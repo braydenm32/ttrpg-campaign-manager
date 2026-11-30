@@ -51,7 +51,7 @@ export const HELP = {
   gmNotes: 'Notes for you alone. They are never sent to players, not even on revealed pages.',
   formattedEditor:
     'Formatted: write the text as it will look. The buttons make headings, bold, italic, lists, quotes, web links, tables and a line across the page, and add page links and pictures; Ctrl+B, Ctrl+I, Ctrl+K and Ctrl+Z work too (⌘ on a Mac). A GM-only passage is a marked box you type in; “Reveal to players” on the box takes the box away and keeps the words, for players to read for good. Text pasted from a web page or Word keeps its headings, bold and lists and drops the rest. Markdown: the plain text box, for anyone who prefers it; both edit the same text, so switching loses nothing, and your choice is remembered on this device. A dashed box marked “Kept as typed” is Markdown the formatted view can’t show, kept exactly as it is. As players see it: the text as players will get it, without the GM-only passages.',
-  fields: 'Free-form details like stats, prices or alignment. Add whatever your game needs. Click the eye to make a detail 🔒 GM only: players never get it, even on a revealed page.',
+  fields: 'Free-form details like stats, prices or alignment. Add whatever your game needs. Click the eye to make a detail 🔒 GM only: players never get it, even on a revealed page. Characters, people and your own page types also have a sheet (World settings › Kinds of page): its details come first, ready to fill in.',
   campaignStatus:
     'What a campaign’s status does. Planning: not played yet; it becomes Active by itself when you start or play its first session. Active: being played; its next session is on the Desk, and comes first if two campaigns are level. Paused: off the Desk, the Session area, “Needs you” and the players’ “next session”, until you press Carry on (on the Desk, the Session area or the campaign); starting one of its sessions carries it on too. Finished: off them as well, until you press Back on the Desk on the campaign; its sessions and recaps stay under All sessions and the Timeline. A session that is still being played stays on the Desk until you wrap it up, whatever the status.',
   gameSystem:
@@ -80,6 +80,14 @@ export const HELP = {
     'Mark a character alive, dead, missing or captured. It shows in lists, on map pins and at the Lectern. Players only see it if you tick “Players know”.',
   print: 'A clean copy to print or save as a PDF (choose "Save as PDF" in the print window). The player copy leaves out secrets, GM notes and anything not revealed.',
   customTypes: 'Add your own kinds of page, such as Ships, Spells or Gods of the Deep. Each gets its own section in Everything.',
+  kindsOfPage:
+    'Everything about what a kind of page is in this world, in one place: your own page types (Ships, Spells…), the sheet each kind has, the conditions offered in a fight, and templates.',
+  sheetSetup:
+    'The details every player character, NPC or page of your own type has, in order and in groups, and where each shows. Until you change it, the world uses a starter set for its game (D&D, Pathfinder, Daggerheart, Call of Cthulhu and more), so you may never need to open this. Each detail is a number, now and most (13 / 20), tick boxes (Hope, Stress, death saves), a word or two, or a paragraph. Tick where it shows: a column on the party card, a chip on the fighter’s line in the initiative order, a tile on the player’s phone (tick boxes there can be tapped by the player). Pages keep their details as they are: the sheet finds them by name, including other names it knows (Armor Class for AC). A detail with the lock is GM only: players never learn its name. Players get only the names of details that show on their phone.',
+  conditionsList:
+    'The conditions offered on every fighter at the Lectern, ready-made for the world’s game (Pathfinder’s Off-guard, Daggerheart’s Vulnerable…). Add your own or take some off; “Back to the ready-made list” undoes your changes. Players are only told ready-made conditions from this list, never one you typed in on the spot.',
+  sheetTicks:
+    'Tap a box to tick it, or tap the last ticked box to take it off. It changes your character’s sheet at once, and your GM sees it.',
 
   // Maps
   maps: 'Upload a map image or draw one in the map builder. Then drop pins and draw regions, and link them to pages so clicking them shows what is there.',
@@ -447,7 +455,7 @@ export const HELP = {
   wantedPages:
     'Names you’ve written as [[links]] in pages or sessions that no page answers to yet, most mentioned first. Pick one and choose a type to make its page (it starts as GM only). You can also click a grey dashed link anywhere to make its page.',
   partyGlance:
-    'Every character in one table, with the details you choose as columns: AC, Passive Perception, Languages, Darkvision, anything from their pages. Choose columns once and they show here and at the Lectern. This table is GM only.',
+    'Every character in one table, with the details you choose as columns: AC, Passive Perception, Languages, Darkvision, anything from their pages. The columns are the “Party card” ticks of the player character sheet (World settings › Kinds of page), so choose them once and they show here and at the Lectern. This table is GM only.',
   gmScreen:
     'Your bookmarks for the table: pin pages you look up every session (house rules, a monster, a random table) to read them here, and ask the Archivist a question without leaving the Lectern. Your saved rolls are with the dice now, as “My rolls”. It’s GM only.',
   names:

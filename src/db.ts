@@ -198,8 +198,19 @@ export interface World {
    * transcripts, Add flavour…). Players' apps get it too (it's only a yes or no) and hide theirs.
    */
   hideAi?: boolean
-  /** The details shown as columns in "party at a glance" (AC, Passive Perception…). Unset: picked from what the party has. */
+  /**
+   * The details shown as columns in "party at a glance" (AC, Passive Perception…), from before the
+   * sheet setup. Read until the GM changes the player character sheet, whose "On the party card"
+   * ticks replace it (src/sheetSetup.ts). Unset: from the sheet, or picked from what the party has.
+   */
   partyFields?: string[]
+  /**
+   * What players get of the player character sheet (src/sheetSetup.ts playersSheet): the fields that
+   * show as tiles on their phone, never a GM-only one. The whole setup stays in gmScreen.sheets.
+   */
+  pcSheet?: SheetField[]
+  /** The GM's own list of conditions offered on fighters. Unset: the starter list for the game. */
+  conditions?: string[]
   /** The party's money, e.g. [{ name: 'gp', amount: 120 }]. Shown on the party loot page. */
   partyCoin?: { name: string; amount: number }[]
   /** The world's own calendar (months, weekdays, moons) and today's date in the world. */
@@ -292,10 +303,37 @@ export interface HeldShow {
   reveal: string[]
 }
 
+/** One detail on a kind of page's sheet (src/sheetSetup.ts). Pages still keep plain details, matched to it by name. */
+export interface SheetField {
+  name: string
+  /** A number; now and most ("13 / 20"); tick boxes ("2 / 6"); a word or two; a paragraph. */
+  kind: 'number' | 'track' | 'ticks' | 'text' | 'long'
+  /** Tick boxes: how many. */
+  boxes?: number
+  /** A heading it sits under on the sheet ("Fighting", "Magic"). */
+  group?: string
+  /** Other names it goes by on imported sheets ("Armor Class" for AC). */
+  aka?: string[]
+  /** A column on the party card. */
+  party?: boolean
+  /** A chip on the fighter's line in the initiative order. */
+  turn?: boolean
+  /** A tile on the player's phone (player characters). */
+  phone?: boolean
+  /** GM only: new details for it start with the lock, and players never learn its name. */
+  gm?: boolean
+}
+
 /** The GM screen at the Lectern: pages pinned for reference, and dice rolls saved as buttons. */
 export interface GmScreen {
   pages: string[]
   rolls: { id: string; name: string; expr: string }[]
+  /**
+   * The sheet setup for each kind of page ('pc', 'npc', 'custom:<type id>'), once the GM changes it
+   * from the starter set (src/sheetSetup.ts). Kept here because public.player_view never sends
+   * gmScreen; players get World.pcSheet.
+   */
+  sheets?: Record<string, SheetField[]>
   /**
    * Boards for showing several handouts at once (src/showBoard.tsx), each named ("Crime scene",
    * "The letters") so they can be set up in prep and put up with one tap. Kept here because

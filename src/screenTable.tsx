@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react'
 import { TimerList, timeLeft, TurnOrder, useNow } from './atTheTable'
 import { linkAsPlayer, localIdOf, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
 import { db, type Entity, type World } from './db'
+import { conditionsFor } from './sheetSetup'
+import { systemOf } from './gameSystem'
 import './liveMap.css'
 
 /**
@@ -53,10 +55,10 @@ function useOwnTable(world: World) {
     if (session.lectern!.journey?.toId) ids.push(session.lectern!.journey.toId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
-    const state = tableStateFor(session, pages, [], [], campaign)
+    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)) })
     if (!state) return null
     return { ...state, campaign: state.session.campaignId && campaign ? campaign.name : undefined }
-  }, [world.id, !!world.shared, liveId])
+  }, [world.id, !!world.shared, liveId, (world.conditions ?? []).join('|'), world.system])
 }
 
 /** What goes on this device's table screen: from its own world, or (a joined world) from the GM's app. */

@@ -1,0 +1,297 @@
+import { db, type Entity, type SheetField, type World } from './db'
+import { CONDITIONS, detailKey, detailOf } from './encounters'
+
+/**
+ * The sheet setup: for each kind of page (player characters, NPCs, the world's own types), which
+ * details its sheet has, what kind each one is (a number, now and most, tick boxes, a word or two, a
+ * paragraph), in which group, and where it shows: a column on the party card, a chip on the
+ * initiative line, a tile on the player's phone.
+ *
+ * Details on pages stay plain name and value, so imports, backups and players' own edits work as
+ * before; the setup is matched to them by name (and the other names it goes by). Until the GM
+ * changes it, a world uses the starter set for its game, so most GMs never open it.
+ *
+ * Where it's kept: the whole setup sits in gmScreen.sheets, which players never get. Players get
+ * only World.pcSheet: the player character fields that show on their phone, never a GM-only one.
+ */
+
+/** Which setup a page uses: its type, or "custom:<id>" for one of the world's own types. */
+export const sheetKindOf = (e: Pick<Entity, 'type' | 'customType'>) => (e.type === 'custom' ? `custom:${e.customType ?? ''}` : e.type)
+
+/** The kinds of page that can have a sheet: characters and people, and the world's own types (Ships, Spells…). */
+export const SHEET_KINDS = ['pc', 'npc'] as const
+
+const f = (name: string, kind: SheetField['kind'], more: Partial<SheetField> = {}): SheetField => ({ name, kind, ...more })
+
+/** A game, as the starter sets know it, from whatever the world or campaign says it plays. */
+export function gameOf(system: string | undefined) {
+  const s = (system ?? '').toLowerCase()
+  if (/d&d|dnd|dungeons|5e|5\.5/.test(s)) return 'dnd'
+  if (/pathfinder\s*2|pf2|starfinder\s*2|sf2/.test(s)) return 'pf2'
+  if (/pathfinder|pf1|starfinder|sf1/.test(s)) return 'pf1'
+  if (/cthulhu|coc/.test(s)) return 'coc'
+  if (/daggerheart/.test(s)) return 'daggerheart'
+  if (/shadowdark/.test(s)) return 'shadowdark'
+  if (/cyberpunk/.test(s)) return 'cyberpunk'
+  if (/vampire|vtm/.test(s)) return 'vampire'
+  if (/blades/.test(s)) return 'blades'
+  return ''
+}
+
+/** The games the starter sets know, as the app says them. */
+export const GAME_NAMES: Record<string, string> = {
+  dnd: 'D&D 5e',
+  pf2: 'Pathfinder 2e and Starfinder 2e',
+  pf1: 'Pathfinder 1e and Starfinder 1e',
+  coc: 'Call of Cthulhu',
+  daggerheart: 'Daggerheart',
+  shadowdark: 'Shadowdark',
+  cyberpunk: 'Cyberpunk RED',
+  vampire: 'Vampire: The Masquerade',
+  blades: 'Blades in the Dark',
+}
+
+const AC = f('AC', 'number', { group: 'Fighting', aka: ['Armor Class', 'Armour Class', 'Armor', 'Armour'], party: true, phone: true })
+const HP = f('HP', 'track', { group: 'Fighting', aka: ['Hit Points', 'Health'], party: true, phone: true })
+const LEVEL = f('Level', 'number', { aka: ['Lvl'], party: true, phone: true })
+const INIT = f('Initiative', 'text', { group: 'Fighting', aka: ['Init'] })
+const SPEED = f('Speed', 'text', { group: 'Fighting' })
+
+/** Player character sheets for each game. A game not listed here has none: the app keeps guessing, as before. */
+const PC_SHEETS: Record<string, SheetField[]> = {
+  dnd: [
+    AC,
+    HP,
+    LEVEL,
+    INIT,
+    SPEED,
+    f('Passive Perception', 'number', { group: 'Senses', aka: ['PP', 'Passive Wisdom (Perception)'], party: true, turn: true }),
+    f('Spell save DC', 'number', { group: 'Magic', aka: ['Spell DC', 'Save DC'] }),
+    f('Death save successes', 'ticks', { group: 'When down', boxes: 3, phone: true }),
+    f('Death save failures', 'ticks', { group: 'When down', boxes: 3, phone: true }),
+  ],
+  pf2: [
+    AC,
+    HP,
+    LEVEL,
+    f('Perception', 'text', { group: 'Senses', party: true, turn: true }),
+    f('Class DC', 'number', { group: 'Magic' }),
+    SPEED,
+    f('Hero Points', 'ticks', { boxes: 3, phone: true, party: true }),
+    f('Dying', 'ticks', { group: 'When down', boxes: 4, phone: true }),
+    f('Wounded', 'number', { group: 'When down' }),
+  ],
+  pf1: [AC, HP, LEVEL, INIT, f('Perception', 'text', { group: 'Senses', party: true, turn: true }), f('CMD', 'number', { group: 'Fighting' }), SPEED],
+  coc: [
+    f('HP', 'track', { aka: ['Hit Points'], party: true, phone: true }),
+    f('Sanity', 'track', { aka: ['SAN'], party: true, phone: true }),
+    f('Magic Points', 'track', { aka: ['MP'], phone: true }),
+    f('Luck', 'number', { phone: true }),
+    f('Move', 'number'),
+    f('Damage bonus', 'text', { aka: ['DB'] }),
+  ],
+  daggerheart: [
+    f('Evasion', 'number', { group: 'Fighting', party: true, turn: true, phone: true }),
+    f('Armor Score', 'track', { group: 'Fighting', aka: ['Armor', 'Armour'] }),
+    f('Thresholds', 'text', { group: 'Fighting', aka: ['Damage thresholds'], turn: true }),
+    f('HP', 'track', { group: 'Fighting', aka: ['Hit Points'], party: true, phone: true }),
+    f('Stress', 'ticks', { boxes: 6, phone: true }),
+    f('Hope', 'ticks', { boxes: 6, party: true, phone: true }),
+    LEVEL,
+  ],
+  shadowdark: [AC, HP, LEVEL, f('Luck token', 'ticks', { boxes: 1, phone: true })],
+  cyberpunk: [
+    f('HP', 'track', { aka: ['Hit Points'], party: true, phone: true }),
+    f('SP head', 'number', { group: 'Armour', aka: ['Head SP'], phone: true }),
+    f('SP body', 'number', { group: 'Armour', aka: ['Body SP'], phone: true }),
+    f('Humanity', 'track', { party: true }),
+    f('Luck', 'track'),
+  ],
+  vampire: [
+    f('Health', 'track', { party: true, phone: true }),
+    f('Willpower', 'track', { phone: true }),
+    f('Hunger', 'ticks', { boxes: 5, party: true, phone: true }),
+    f('Humanity', 'number'),
+    f('Blood Potency', 'number'),
+  ],
+  blades: [
+    f('Stress', 'ticks', { boxes: 9, party: true, phone: true }),
+    f('Trauma', 'ticks', { boxes: 4, phone: true }),
+    f('Harm', 'text', { phone: true }),
+    f('Armor', 'ticks', { boxes: 3, aka: ['Armour'] }),
+  ],
+}
+
+/** NPC and creature sheets for each game: what a GM wants on the initiative line and in a stat block. */
+const NPC_SHEETS: Record<string, SheetField[]> = {
+  dnd: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, SPEED, f('Passive Perception', 'number', { aka: ['PP'], turn: true }), f('CR', 'text', { aka: ['Challenge'] })],
+  pf2: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), f('Perception', 'text', { turn: true }), f('Level', 'number')],
+  pf1: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
+  daggerheart: [
+    f('Difficulty', 'number', { turn: true }),
+    f('Thresholds', 'text', { turn: true }),
+    f('HP', 'track', { aka: HP.aka }),
+    f('Stress', 'ticks', { boxes: 3 }),
+    f('Attack', 'text'),
+  ],
+  shadowdark: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), f('Level', 'number', { aka: ['LV'] })],
+  coc: [f('HP', 'track', { aka: HP.aka }), f('Damage bonus', 'text', { aka: ['DB'] }), f('Armour', 'text', { aka: ['Armor'] })],
+}
+
+/** The starter set for a kind of page in a game ([] for the world's own types, and for games it doesn't know). */
+export function starterSheet(system: string | undefined, kind: string): SheetField[] {
+  const game = gameOf(system)
+  const set = kind === 'pc' ? PC_SHEETS[game] : kind === 'npc' ? NPC_SHEETS[game] : undefined
+  return structuredClone(set ?? [])
+}
+
+const KINDS: SheetField['kind'][] = ['number', 'track', 'ticks', 'text', 'long']
+
+/** A sheet from a backup or another device, made safe to show: names are text, kinds are known, lists are lists. */
+export function cleanSheet(fields: unknown): SheetField[] {
+  if (!Array.isArray(fields)) return []
+  return fields
+    .filter((x): x is SheetField => !!x && typeof x === 'object' && typeof (x as SheetField).name === 'string' && !!(x as SheetField).name.trim())
+    .map((x) => ({
+      ...x,
+      kind: KINDS.includes(x.kind) ? x.kind : 'text',
+      boxes: typeof x.boxes === 'number' && x.boxes > 0 ? Math.min(20, Math.round(x.boxes)) : undefined,
+      group: typeof x.group === 'string' ? x.group : undefined,
+      aka: Array.isArray(x.aka) ? x.aka.filter((a): a is string => typeof a === 'string') : undefined,
+    }))
+}
+
+/** The sheet for a kind of page, as the GM set it up, or the starter set for the game. */
+export function sheetFor(world: Pick<World, 'gmScreen'>, kind: string, system: string | undefined): SheetField[] {
+  const own = world.gmScreen?.sheets?.[kind]
+  return own ? cleanSheet(own) : starterSheet(system, kind)
+}
+
+/** Whether the GM has set up this kind's sheet (or it is still the starter set). */
+export const ownSheet = (world: Pick<World, 'gmScreen'>, kind: string) => !!world.gmScreen?.sheets?.[kind]
+
+/** What players get of the player character sheet: the fields that show on their phone, never a GM-only one. */
+export const playersSheet = (fields: SheetField[]): SheetField[] =>
+  fields.filter((x) => x.phone && !x.gm).map(({ name, kind, boxes, aka, group }) => ({ name, kind, phone: true, ...(boxes ? { boxes } : {}), ...(aka?.length ? { aka } : {}), ...(group ? { group } : {}) }))
+
+/** The player character fields for phone tiles: the GM's (from the world players got) or the starter set's. */
+export function phoneSheet(world: Pick<World, 'pcSheet' | 'gmScreen'> | null | undefined, system: string | undefined): SheetField[] {
+  if (!world) return []
+  if (world.gmScreen?.sheets?.pc) return playersSheet(cleanSheet(world.gmScreen.sheets.pc))
+  return world.pcSheet ? cleanSheet(world.pcSheet) : playersSheet(starterSheet(system, 'pc'))
+}
+
+/** Saves a kind's sheet (or, with null, goes back to the starter set). The player character one also updates what players get. */
+export function saveSheet(worldId: string, kind: string, fields: SheetField[] | null) {
+  return db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const sheets = { ...(w.gmScreen?.sheets ?? {}) }
+      if (fields) sheets[kind] = fields
+      else delete sheets[kind]
+      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, sheets }
+      if (kind === 'pc') {
+        if (fields) w.pcSheet = playersSheet(fields)
+        else delete w.pcSheet
+        // The party card's columns are the sheet's "on the party card" ticks from now on.
+        delete w.partyFields
+      }
+      w.updatedAt = Date.now()
+    })
+}
+
+const names = (x: SheetField) => [x.name, ...(x.aka ?? [])].map(detailKey)
+
+/** Whether a page's detail is this sheet field (by its name, or another name it goes by). */
+export const isField = (x: SheetField, key: string) => names(x).includes(detailKey(key))
+
+/** The page's detail for a sheet field, if it has one. */
+export const detailFor = (e: Pick<Entity, 'fields'>, x: SheetField) => e.fields.find((d) => isField(x, d.key))
+
+/** A page's value for a sheet field: its own detail, else a number after the name in a longer stat line ("AC 15, HP 13"). */
+export function sheetValue(e: Entity, x: SheetField) {
+  const own = detailFor(e, x)
+  if (own) return own.value
+  for (const n of [x.name, ...(x.aka ?? [])]) {
+    const v = detailOf(e, n)
+    if (v) return v
+  }
+  return ''
+}
+
+/** Tick boxes: how many are ticked, and how many there are ("2 / 6"; a lone number uses the setup's count). */
+export function ticksOf(value: string | undefined, boxes = 0) {
+  const m = value?.match(/(\d+)\s*(?:\/|of)\s*(\d+)/)
+  if (m) return { n: Math.min(Number(m[1]), Number(m[2])), max: Number(m[2]) }
+  const n = Number(value?.match(/\d+/)?.[0] ?? 0)
+  return { n: Math.min(n, Math.max(boxes, n)), max: Math.max(boxes, n) }
+}
+
+export const ticksText = (n: number, max: number) => `${n} / ${max}`
+
+/** Now and most ("13 / 20"): either may be missing. */
+export function trackOf(value: string | undefined) {
+  const m = value?.match(/^\s*(-?\d+)?\s*(?:\/|of|out of)\s*(\d+)?/i)
+  if (m) return { now: m[1] ?? '', max: m[2] ?? '' }
+  return { now: value?.match(/-?\d+/)?.[0] ?? (value ?? '').trim(), max: '' }
+}
+export const trackText = (now: string, max: string) => (max.trim() ? `${now.trim()} / ${max.trim()}` : now.trim())
+
+/** The sheet's fields in their groups, in order (fields with no group first, under no heading). */
+export function sheetGroups(fields: SheetField[]) {
+  const groups: { name: string; fields: SheetField[] }[] = []
+  for (const x of fields) {
+    const name = x.group?.trim() ?? ''
+    let g = groups.find((y) => y.name === name)
+    if (!g) {
+      g = { name, fields: [] }
+      if (name) groups.push(g)
+      else groups.unshift(g)
+    }
+    g.fields.push(x)
+  }
+  return groups
+}
+
+/** Conditions for each game, offered on every fighter. A game not listed gets the D&D-shaped list. */
+const CONDITION_SETS: Record<string, string[]> = {
+  dnd: CONDITIONS,
+  shadowdark: CONDITIONS,
+  pf2: [
+    'Blinded', 'Clumsy', 'Concealed', 'Confused', 'Controlled', 'Dazzled', 'Deafened', 'Doomed', 'Drained', 'Dying', 'Enfeebled', 'Fascinated', 'Fatigued',
+    'Fleeing', 'Frightened', 'Grabbed', 'Hidden', 'Immobilized', 'Invisible', 'Off-guard', 'Paralyzed', 'Persistent damage', 'Petrified', 'Prone', 'Quickened',
+    'Restrained', 'Sickened', 'Slowed', 'Stunned', 'Stupefied', 'Unconscious', 'Wounded',
+  ],
+  pf1: [
+    'Bleed', 'Blinded', 'Confused', 'Dazed', 'Dazzled', 'Deafened', 'Entangled', 'Exhausted', 'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless',
+    'Invisible', 'Nauseated', 'Panicked', 'Paralyzed', 'Petrified', 'Pinned', 'Prone', 'Shaken', 'Sickened', 'Staggered', 'Stunned', 'Unconscious',
+  ],
+  daggerheart: ['Hidden', 'Restrained', 'Vulnerable', 'Unconscious'],
+  coc: ['Major wound', 'Dying', 'Unconscious', 'Prone', 'Temporary insanity', 'Indefinite insanity'],
+  cyberpunk: ['Seriously wounded', 'Mortally wounded', 'Stunned', 'Prone', 'Grappled', 'On fire', 'Unconscious'],
+  vampire: ['Impaired', 'Hungry', 'Frenzy', 'Torpor', 'Staked', 'Blinded'],
+  blades: ['Lesser harm', 'Moderate harm', 'Severe harm', 'Shaken', 'Hidden'],
+}
+
+/** The starter conditions for a game. */
+export const starterConditions = (system: string | undefined) => [...(CONDITION_SETS[gameOf(system)] ?? CONDITIONS)]
+
+/** The conditions offered on fighters: the GM's own list for the world, or the starter list for the game. */
+export const conditionsFor = (world: Pick<World, 'conditions'> | null | undefined, system: string | undefined) =>
+  world?.conditions?.length ? world.conditions : starterConditions(system)
+
+/**
+ * Daggerheart's damage thresholds on a page ("Thresholds: 8/15", "Major 8, Severe 15"), so damage
+ * can be turned into hit points to mark: under Major marks 1, Major or more marks 2, Severe or more 3.
+ */
+export function thresholdsOf(e: Entity | undefined) {
+  if (!e) return undefined
+  const d = e.fields.find((x) => /^(damage\s+)?thresholds?$/i.test(x.key.trim()))
+  const nums = d?.value.match(/\d+/g)
+  if (!nums || nums.length < 2) return undefined
+  const [major, severe] = nums.map(Number)
+  return major < severe ? { major, severe } : undefined
+}
+
+export const marksFor = (damage: number, t: { major: number; severe: number }) => (damage <= 0 ? 0 : damage >= t.severe ? 3 : damage >= t.major ? 2 : 1)

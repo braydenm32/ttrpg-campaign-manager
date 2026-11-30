@@ -14,7 +14,7 @@ type Loose = Record<string, unknown>
 const isLoose = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 /** The world's lists, and what each holds. */
-const LISTS = { customTypes: isLoose, partyFields: (x: unknown) => typeof x === 'string', partyCoin: isLoose, ages: isLoose, handouts: isLoose }
+const LISTS = { customTypes: isLoose, partyFields: (x: unknown) => typeof x === 'string', pcSheet: isLoose, conditions: (x: unknown) => typeof x === 'string', partyCoin: isLoose, ages: isLoose, handouts: isLoose }
 const SETTINGS = ['gmScreen', 'safety', 'weather', 'showing', 'spread'] as const
 
 export function cleanWorld<T extends object>(world: T): T {

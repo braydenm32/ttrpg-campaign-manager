@@ -11,7 +11,7 @@ import { Help } from '../help'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
-import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type ThreadStatus, type World } from '../db'
+import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World } from '../db'
 import { HistoryButton } from '../History'
 import { listedEntries } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -53,6 +53,9 @@ import { PageVisibility, SeenMark } from '../reveal'
 import { RevealOnChip, RevealOnField } from '../timedReveal'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
+import { useGameSystem } from '../gameSystem'
+import { isField, phoneSheet, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 
 export default function EntityPage() {
   const { worldId } = useWorld()
@@ -99,6 +102,10 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   // People, places and groups wear their initials where a picture would be; quests, threads, events, lore and tables a type icon ("The Drowned Man" would read as "DM").
   const lettered = ['npc', 'pc', 'faction', 'location', 'shop', 'deity', 'item', 'custom'].includes(e.type)
   const { owners } = useCharacterOwners(e.type === 'pc' ? world : undefined)
+  // The sheet for this kind of page: tiles follow its "player's phone" details, and tick boxes show as boxes.
+  const system = useGameSystem(world, e.campaignId)
+  const tilesSheet = e.type === 'pc' ? phoneSheet(world, system) : []
+  const pageSheet = world && isGM && !world.shared ? sheetFor(world, sheetKindOf(e), system) : tilesSheet
   const pins =
     useLiveQuery(
       async () => {
@@ -190,14 +197,14 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
         </div>
       </header>
 
-      {e.type === 'pc' && !e.template && (keyNumbers(e).length > 0 || isYou) && (
+      {e.type === 'pc' && !e.template && (keyNumbers(e, tilesSheet).length > 0 || isYou) && (
         <section className={`pc-glance ${isYou ? 'you' : ''}`} aria-label="At a glance">
           {isYou && (
             <p className="pc-you">
               <Ico as={UserCircle} /> This is you{owner?.mine ? '' : previewAs ? ` (as ${previewAs.name})` : ''}
             </p>
           )}
-          <NumberTiles c={e} />
+          <NumberTiles c={e} sheet={tilesSheet} />
         </section>
       )}
 
@@ -379,7 +386,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
                     {f.gm && <span title="GM only"><Ico as={Lock} /> </span>}
                     {f.key}
                   </dt>
-                  <dd>{f.value}</dd>
+                  <dd>{pageSheet.find((x) => x.kind === 'ticks' && isField(x, f.key)) ? <ShownTicks value={f.value} field={pageSheet.find((x) => isField(x, f.key))!} /> : f.value}</dd>
                 </div>
               ))}
               {(e.type === 'pc' || e.type === 'npc') && entities.some((x) => x.type === 'item' && x.heldBy === e.id) && (
@@ -441,6 +448,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
 }
 
 /** "today", "yesterday", "3 days ago", else the date: when a page last changed. */
+/** A tick box detail on the page ("2 / 6"), as boxes. */
+function ShownTicks({ value, field }: { value: string; field: SheetField }) {
+  const t = ticksOf(value, field.boxes)
+  return <TickBoxes n={t.n} max={t.max || field.boxes || 3} label={field.name} />
+}
+
 function editedAgo(at: number) {
   const day = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 86400000)
   const days = day(Date.now()) - day(at)
@@ -544,6 +557,10 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const [holderPick, setHolderPick] = useState(false)
   const [pickImage, setPickImage] = useState(false)
   const campaigns = useCampaigns(worldId)
+  // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
+  const system = useGameSystem(world, d.campaignId)
+  const sheet = world && !d.template ? sheetFor(world, sheetKindOf(d), system) : []
+  const onSheet = sheetMatches(d.fields, sheet)
   const dirty = JSON.stringify(d) !== JSON.stringify(opened)
   const changedElsewhere = entity.updatedAt !== opened.updatedAt
   const [kept, setKept] = useState(() => {
@@ -985,7 +1002,9 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <div className="label">
               Details <Help topic="fields" />
             </div>
-            {d.fields.map((f, i) => (
+            <SheetSlots details={d.fields} sheet={sheet} onChange={(next) => set('fields', next)} />
+            {sheet.length > 0 && d.fields.some((_, i) => !onSheet.has(i)) && <div className="label small muted">Other details</div>}
+            {d.fields.map((f, i) => onSheet.has(i) ? null : (
               <div key={i} className={`row field-row ${f.gm ? 'gm-field' : ''}`}>
                 <input
                   value={f.key}

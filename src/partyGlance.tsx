@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { db, type Entity, type World } from './db'
+import type { Entity, SheetField, World } from './db'
 import { Help } from './help'
-import { pagePath } from './paths'
+import { pagePath, worldPath } from './paths'
+import { useGameSystem } from './gameSystem'
+import { isField, ownSheet, saveSheet, sheetFor, sheetValue, ticksOf } from './sheetSetup'
+import { TickBoxes } from './sheetSlots'
 import { detailKey, detailOf } from './encounters'
 import { StatusBadge } from './status'
 
@@ -36,14 +39,29 @@ function partyKeys(party: Entity[]) {
   return [...count.values()].sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).map((c) => c.key)
 }
 
-/** The columns to show: the GM's choice, or (until they choose) up to four details most of the party has. */
-export function glanceColumns(world: World, party: Entity[]) {
+/**
+ * The columns to show: the GM's old choice (world.partyFields, until they change the sheet), else
+ * the player character sheet's "On the party card" details (src/sheetSetup.ts). While the sheet is
+ * still the starter set, only the ones someone in the party has, and until then up to four details
+ * most of the party has.
+ */
+export function glanceColumns(world: World, party: Entity[], sheet: SheetField[] = []) {
   if (world.partyFields) return world.partyFields
+  const ticked = sheet.filter((x) => x.party)
+  if (ownSheet(world, 'pc')) return ticked.map((x) => x.name)
+  const had = ticked.filter((x) => party.some((e) => sheetValue(e, x)))
+  if (had.length) return had.map((x) => x.name)
   const most = (k: string) => party.filter((e) => detailOf(e, k)).length >= Math.max(1, Math.ceil(party.length / 2))
   const picked = partyKeys(party).filter((k) => most(k) && !isLong(party, k))
   // Armour and hit points written inside a stat line still make good columns.
   const fromStats = ['AC', 'HP'].filter((k) => !picked.some((p) => norm(p) === norm(k)) && most(k))
   return [...fromStats, ...picked].slice(0, 4)
+}
+
+/** A character's value for a column: by the sheet's names for it (AC finds "Armor Class"), else by the column's name. */
+function columnValue(e: Entity, key: string, sheet: SheetField[]) {
+  const x = sheet.find((y) => isField(y, key))
+  return x ? sheetValue(e, x) : detailOf(e, key)
 }
 
 export function PartyGlance({
@@ -59,9 +77,21 @@ export function PartyGlance({
   footer?: ReactNode
 }) {
   const [choosing, setChoosing] = useState(false)
-  const columns = glanceColumns(world, party)
-  const keys = partyKeys(party)
-  const setColumns = (next: string[]) => db.worlds.update(world.id, { partyFields: next, updatedAt: Date.now() })
+  const system = useGameSystem(world, party[0]?.campaignId)
+  const sheet = sheetFor(world, 'pc', system)
+  const columns = glanceColumns(world, party, sheet)
+  // What can be a column: the sheet's details, then any other detail the party has.
+  const keys = [...sheet.map((x) => x.name), ...partyKeys(party).filter((k) => !sheet.some((x) => isField(x, k)))]
+  // Choosing columns ticks "On the party card" on the player character sheet, so they follow the GM everywhere.
+  const setColumns = (next: string[]) => {
+    const on = (x: SheetField) => next.some((k) => isField(x, k))
+    const fields: SheetField[] = sheet.map((x) => ({ ...x, party: on(x) || undefined }))
+    for (const k of next) if (!fields.some((x) => isField(x, k))) fields.push({ name: k, kind: 'text', party: true })
+    return saveSheet(world.id, 'pc', fields.map((x) => (x.party ? x : (({ party: _p, ...rest }) => rest)(x))))
+  }
+  const sameColumn = (a: string, b: string) => norm(a) === norm(b) || sheet.some((x) => isField(x, a) && isField(x, b))
+  const cell = (e: Entity, k: string) => columnValue(e, k, sheet)
+  const ticksField = (k: string) => sheet.find((x) => x.kind === 'ticks' && isField(x, k))
   return (
     <div className="party-glance">
       <div className="table-scroll">
@@ -83,9 +113,11 @@ export function PartyGlance({
                 </td>
                 {columns.map((k) => (
                   <td key={k}>
-                    {detailOf(e, k) ? (
-                      <span className="party-glance-value" title={detailOf(e, k)}>
-                        {detailOf(e, k)}
+                    {cell(e, k) && ticksField(k) ? (
+                      <TickBoxes n={ticksOf(cell(e, k), ticksField(k)!.boxes).n} max={ticksOf(cell(e, k), ticksField(k)!.boxes).max} label={k} />
+                    ) : cell(e, k) ? (
+                      <span className="party-glance-value" title={cell(e, k)}>
+                        {cell(e, k)}
                       </span>
                     ) : (
                       <span className="muted">–</span>
@@ -109,19 +141,22 @@ export function PartyGlance({
         <div className="party-glance-choose small">
           {keys.length === 0 && <p className="muted">The characters have no details yet. Add some (AC, Passive Perception, Languages…) on their pages.</p>}
           {keys.map((k) => {
-            const on = columns.some((c) => norm(c) === norm(k))
+            const on = columns.some((c) => sameColumn(c, k))
             return (
               <label key={k} className="row">
                 <input
                   type="checkbox"
                   checked={on}
-                  onChange={() => setColumns(on ? columns.filter((c) => norm(c) !== norm(k)) : [...columns, k])}
+                  onChange={() => setColumns(on ? columns.filter((c) => !sameColumn(c, k)) : [...columns, k])}
                 />
                 {k}
               </label>
             )
           })}
-          <AddColumn onAdd={(k) => !columns.some((c) => norm(c) === norm(k)) && setColumns([...columns, k])} />
+          <AddColumn onAdd={(k) => !columns.some((c) => sameColumn(c, k)) && setColumns([...columns, k])} />
+          <p className="muted">
+            These are the “Party card” ticks of the player character sheet. <Link to={`${worldPath(world.id)}/settings?at=sheets`}>Set up the sheet</Link>
+          </p>
         </div>
       )}
     </div>

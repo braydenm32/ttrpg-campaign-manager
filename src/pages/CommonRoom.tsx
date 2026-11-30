@@ -15,6 +15,7 @@ import { LeadRow, LeadsView } from '../players/Leads'
 import { lastTime, liveSeenAt, markLiveSeen, nextSession, roomStage, type NextSession, type RoomStage } from '../players/roomStage'
 import { plainLinks, initials } from '../text'
 import { HP_KEY, keyNumbers, NumberTiles } from '../players/sheetGlance'
+import { phoneSheet } from '../sheetSetup'
 import { isRunning, useCampaigns, useWorldSessions } from '../threads'
 import { partyOf } from '../sessions'
 import { StatusBadge } from '../status'
@@ -177,6 +178,11 @@ interface RoomContext {
   /** Previewing as one player: their characters' names. */
   previewNames: string[]
 }
+
+/** The player character sheet's phone details for this player's game (src/sheetSetup.ts). */
+const roomSheet = (ctx: RoomContext) => phoneSheet(ctx.world, systemOf(ctx.world, ctx.campaign))
+/** A detail by its exact name, for setMyField. */
+const exactly = (key: string) => new RegExp(`^${key.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
 
 const roomLink = (worldId: string, tab: Tab, at?: string) => (tab === 'now' ? worldPath(worldId) : `${worldPath(worldId)}?tab=${tab}${at ? `&at=${at}` : ''}`)
 
@@ -609,7 +615,12 @@ function YouCard({ ctx }: { ctx: RoomContext }) {
   return (
     <Card title="You" icon={Shield} to={roomLink(worldId, 'me')} more="Your character">
       <CharacterHead ctx={ctx} c={c} />
-      <NumberTiles c={c} onChangeHp={ctx.memberOf && ctx.cloudId ? (value) => setMyField(ctx.cloudId!, c, HP_KEY, value) : undefined} />
+      <NumberTiles
+        c={c}
+        sheet={roomSheet(ctx)}
+        onChangeHp={ctx.memberOf && ctx.cloudId ? (value) => setMyField(ctx.cloudId!, c, HP_KEY, value) : undefined}
+        onSet={ctx.memberOf && ctx.cloudId ? (f, value) => setMyField(ctx.cloudId!, c, exactly(f.key), value) : undefined}
+      />
       {secrets > 0 && (
         <Link className="secret-chip small" to={roomLink(worldId, 'me')}>
           <Ico as={Lock} /> {secrets === 1 ? '1 secret just for you' : `${secrets} secrets just for you`}
@@ -839,14 +850,18 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
       )}
       {mine.map((c) => {
         // The rest of the sheet, without the numbers already in the tiles.
-        const tiles = keyNumbers(c)
+        const tiles = keyNumbers(c, roomSheet(ctx))
         const facts = c.fields.filter((f) => !f.gm && f.value.trim() && !tiles.includes(f))
         const items = entities.filter((e) => e.type === 'item' && e.heldBy === c.id)
         const owned = ctx.owners.get(c.id)
         return (
           <section key={c.id} className="card room-card room-me">
             <CharacterHead ctx={ctx} c={c} big />
-            <NumberTiles c={c} />
+            <NumberTiles
+              c={c}
+              sheet={roomSheet(ctx)}
+              onSet={memberOf && ctx.owners.get(c.id)?.mine && ctx.cloudId ? (f, value) => setMyField(ctx.cloudId!, c, exactly(f.key), value) : undefined}
+            />
             <div className="row wrap me-actions">
               {memberOf && owned?.mine && !owned.pending && <EditMyCharacter entity={c} cloudId={memberOf} system={world.system} />}
               <Link className="button" to={pagePath(worldId, c.id)}>

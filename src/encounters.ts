@@ -13,13 +13,13 @@ export const numberFrom = (text: string | undefined) => {
 export const CONDITIONS = ['Blinded', 'Charmed', 'Concentrating', 'Deafened', 'Exhausted', 'Frightened', 'Grappled', 'Hidden', 'Incapacitated', 'Invisible', 'Paralysed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious']
 
 /**
- * The conditions on a fighter that its player may be told about: only ready-made ones ("Poisoned",
+ * The conditions on a fighter that its player may be told about: only ready-made ones from the world's list ("Poisoned",
  * "Frightened 2"), never one the GM typed in ("Charmed by the Duke", "Cursed (doesn't know yet)").
  */
-export const sayableConditions = (conditions: string[]) =>
+export const sayableConditions = (conditions: string[], list: string[] = CONDITIONS) =>
   conditions.filter((k) => {
     const base = k.trim().replace(/\s+\d{1,2}$/, '').toLowerCase()
-    return CONDITIONS.some((c) => c.toLowerCase() === base)
+    return list.some((c) => c.toLowerCase() === base)
   })
 
 export const detailKey = (k: string) => k.trim().toLowerCase()
