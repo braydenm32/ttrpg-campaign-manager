@@ -16,7 +16,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
 
 type Field = { name: string; kind: string; boxes?: number; gm?: boolean; phone?: boolean; party?: boolean; turn?: boolean }
-type WorldRow = Row & { gmScreen?: { sheets?: Record<string, Field[]> }; pcSheet?: Field[]; conditions?: string[]; system?: string }
+type WorldRow = Row & { gmScreen?: { sheets?: Record<string, Field[]>; conditions?: string[] }; pcSheet?: Field[]; system?: string }
 type Detail = { key: string; value: string; gm?: boolean }
 const worldOf = async (page: Page, id: string) => (await getRecord(page, 'worlds', id)) as WorldRow
 const fieldsOf = async (page: Page, id: string) => ((await getRecord(page, 'entities', id)) as unknown as { fields: Detail[] }).fields
@@ -74,9 +74,11 @@ test('the sheet setup starts from the game, keeps GM-only details from players, 
     await expect(conds).toContainText('Prone')
     await conds.getByRole('textbox', { name: 'New condition' }).fill('Burning')
     await conds.getByRole('button', { name: '+ Add' }).click()
-    await expect.poll(async () => (await worldOf(page, world.id)).conditions).toContain('Burning')
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.conditions).toContain('Burning')
+    // Kept with the GM screen: a typed condition can be a spoiler, so it never goes to players.
+    expect(((await worldOf(page, world.id)) as Row).conditions).toBeUndefined()
     await conds.getByRole('button', { name: 'Back to the ready-made list' }).click()
-    await expect.poll(async () => (await worldOf(page, world.id)).conditions).toBeUndefined()
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.conditions).toBeUndefined()
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }
@@ -139,7 +141,7 @@ test('the initiative line shows the sheet’s details, fighters get the world’
   try {
     await patchRecord(page, 'entities', borrin.id, { fields: [...(borrinBefore.fields as Detail[]), { key: 'Passive Perception', value: '14' }] })
     await patchRecord(page, 'entities', rook.id, { fields: [...(rookBefore.fields as Detail[]), { key: 'Thresholds', value: '6/12' }] })
-    await patchRecord(page, 'worlds', world.id, { conditions: ['Vulnerable', 'Restrained', 'Hidden'] })
+    await patchRecord(page, 'worlds', world.id, { gmScreen: { ...(before.gmScreen ?? { pages: [], rolls: [] }), conditions: ['Vulnerable', 'Restrained', 'Hidden'] } })
     await patchRecord(page, 'sessions', s1.id, {
       lectern: {
         ...(session.lectern as object),

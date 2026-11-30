@@ -209,8 +209,6 @@ export interface World {
    * show as tiles on their phone, never a GM-only one. The whole setup stays in gmScreen.sheets.
    */
   pcSheet?: SheetField[]
-  /** The GM's own list of conditions offered on fighters. Unset: the starter list for the game. */
-  conditions?: string[]
   /** The party's money, e.g. [{ name: 'gp', amount: 120 }]. Shown on the party loot page. */
   partyCoin?: { name: string; amount: number }[]
   /** The world's own calendar (months, weekdays, moons) and today's date in the world. */
@@ -334,6 +332,11 @@ export interface GmScreen {
    * gmScreen; players get World.pcSheet.
    */
   sheets?: Record<string, SheetField[]>
+  /**
+   * The GM's own list of conditions offered on fighters (src/sheetSetup.ts conditionsFor). Unset: the
+   * starter list for the game. Kept here: a typed condition can be a spoiler ("Marked by the Lich").
+   */
+  conditions?: string[]
   /**
    * Boards for showing several handouts at once (src/showBoard.tsx), each named ("Crime scene",
    * "The letters") so they can be set up in prep and put up with one tap. Kept here because

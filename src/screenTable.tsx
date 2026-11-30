@@ -58,7 +58,7 @@ function useOwnTable(world: World) {
     const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)) })
     if (!state) return null
     return { ...state, campaign: state.session.campaignId && campaign ? campaign.name : undefined }
-  }, [world.id, !!world.shared, liveId, (world.conditions ?? []).join('|'), world.system])
+  }, [world.id, !!world.shared, liveId, (world.gmScreen?.conditions ?? []).join('|'), world.system])
 }
 
 /** What goes on this device's table screen: from its own world, or (a joined world) from the GM's app. */

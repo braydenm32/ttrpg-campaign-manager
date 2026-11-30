@@ -278,8 +278,10 @@ const CONDITION_SETS: Record<string, string[]> = {
 export const starterConditions = (system: string | undefined) => [...(CONDITION_SETS[gameOf(system)] ?? CONDITIONS)]
 
 /** The conditions offered on fighters: the GM's own list for the world, or the starter list for the game. */
-export const conditionsFor = (world: Pick<World, 'conditions'> | null | undefined, system: string | undefined) =>
-  world?.conditions?.length ? world.conditions : starterConditions(system)
+export const conditionsFor = (world: Pick<World, 'gmScreen'> | null | undefined, system: string | undefined) => {
+  const own = world?.gmScreen?.conditions
+  return Array.isArray(own) && own.length ? own.filter((k): k is string => typeof k === 'string') : starterConditions(system)
+}
 
 /**
  * Daggerheart's damage thresholds on a page ("Thresholds: 8/15", "Major 8, Severe 15"), so damage

@@ -196,8 +196,16 @@ function clean(x: SheetField): SheetField {
 export function ConditionsEditor({ world }: { world: World }) {
   const system = useGameSystem(world)
   const list = conditionsFor(world, system)
-  const own = !!world.conditions?.length
-  const set = (next: string[] | undefined) => db.worlds.update(world.id, { conditions: next, updatedAt: Date.now() })
+  const own = !!world.gmScreen?.conditions?.length
+  const set = (next: string[] | undefined) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, conditions: next }
+        if (!next) delete w.gmScreen.conditions
+        w.updatedAt = Date.now()
+      })
   const [draft, setDraft] = useState('')
   return (
     <div className="conditions-setup">
@@ -213,7 +221,7 @@ export function ConditionsEditor({ world }: { world: World }) {
               title="Remove"
               aria-label={`Remove the condition ${k}`}
               onClick={async () => {
-                const before = world.conditions
+                const before = world.gmScreen?.conditions
                 await set(list.filter((x) => x !== k))
                 toast(`${k} taken off the list.`, () => set(before))
               }}
