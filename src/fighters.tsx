@@ -5,6 +5,7 @@ import { rollDie } from './dice'
 import { removeWithUndo, toast } from './undo'
 import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing } from '@phosphor-icons/react'
 import type { Combatant, LecternState } from './db'
+import { marksFor } from './sheetSetup'
 
 /**
  * One fighter in the Lectern's Initiative list: a single line (name, initiative, HP bar, quick
@@ -56,6 +57,9 @@ export function tickConditions(c: Combatant) {
  * first, then hit points, never below 0; healing never goes past the most (when it's known) and
  * never adds temporary hit points.
  */
+/** A detail's name made short for the fighter's line: "Passive Perception" is "PP", "Evasion" stays. */
+const short = (name: string) => (name.length > 12 && name.includes(' ') ? name.split(/\s+/).map((w) => w[0]?.toUpperCase()).join('') : name)
+
 export function hurt(x: Combatant, n: number) {
   const temp = Math.min(x.tempHp ?? 0, n)
   if (temp > 0) x.tempHp = (x.tempHp ?? 0) - temp || undefined
@@ -67,7 +71,16 @@ export function heal(x: Combatant, n: number) {
   x.hp = Math.max(0, x.maxHp ? Math.min(now, x.maxHp) : now)
 }
 
-export function HpControl({ c, onChange }: { c: Combatant; onChange: (fn: (c: Combatant) => void) => void }) {
+export function HpControl({
+  c,
+  onChange,
+  thresholds,
+}: {
+  c: Combatant
+  onChange: (fn: (c: Combatant) => void) => void
+  /** Daggerheart: damage is turned into hit points to mark (1, 2 or 3) by the page's thresholds. */
+  thresholds?: { major: number; severe: number }
+}) {
   const [amount, setAmount] = useState('')
   // What HP was before the last change, so a slip can be taken back.
   const [was, setWas] = useState<number | null>(null)
@@ -77,7 +90,8 @@ export function HpControl({ c, onChange }: { c: Combatant; onChange: (fn: (c: Co
     const m = amount.trim().match(/^([+\-−–])?\s*(\d+)/)
     if (!m) return
     const sign = m[1] && times === 1 ? (m[1] === '+' ? 1 : -1) : button
-    const n = Math.floor(Number(m[2]) * times)
+    const typed = Math.floor(Number(m[2]) * times)
+    const n = thresholds && sign < 0 ? marksFor(typed, thresholds) : typed
     setWas(c.hp ?? c.maxHp ?? 0)
     onChange((x) => (sign < 0 ? hurt(x, n) : heal(x, n)))
     setAmount('')
@@ -118,6 +132,11 @@ export function HpControl({ c, onChange }: { c: Combatant; onChange: (fn: (c: Co
       <button className="ghost small" title="Double damage (a weakness, or a critical)" aria-label={`Double damage to ${c.name}`} onClick={() => apply(-1, 2)}>
         ×2
       </button>
+      {thresholds && (
+        <span className="small muted marks-hint" title="Daggerheart: under Major marks 1 HP, Major or more marks 2, Severe or more marks 3">
+          {/^\d+$/.test(amount.trim()) ? `${amount.trim()} damage marks ${marksFor(Number(amount.trim()), thresholds)} HP` : `Major ${thresholds.major}, Severe ${thresholds.severe}`}
+        </span>
+      )}
       <label className="row small muted temp-hp" title="Temporary hit points: damage takes these first">
         Temp
         <DraftText className="hp-input" inputMode="numeric" value={c.tempHp ? String(c.tempHp) : ''} placeholder="0" aria-label={`Temporary HP of ${c.name}`} onCommit={(v) => onChange((x) => void (x.tempHp = toNumber(v) || undefined))} />
@@ -217,6 +236,8 @@ export function Fighter({
   initMod,
   conditionOptions,
   pick,
+  line,
+  thresholds,
 }: {
   c: Combatant
   active: boolean
@@ -228,6 +249,10 @@ export function Fighter({
   conditionOptions: string[]
   /** "Hit several": a tick on the line, to hit everyone ticked at once. */
   pick?: { on: boolean; toggle: () => void }
+  /** Details from their page's sheet ticked "Initiative line" (Passive Perception 13, Hope 2 / 6). */
+  line?: { name: string; value: string }[]
+  /** Daggerheart damage thresholds from their page (see HpControl). */
+  thresholds?: { major: number; severe: number }
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -285,6 +310,11 @@ export function Fighter({
             <Ico as={Shield} /> {c.ac}
           </span>
         )}
+        {line?.map((x) => (
+          <span key={x.name} className="field-chip sheet-chip" title={`${x.name}: ${x.value}`}>
+            {short(x.name)} {x.value}
+          </span>
+        ))}
         {tracked && (
           <>
             <span className="hp-compact" title={`${c.hp ?? '?'} / ${c.maxHp ?? '?'} hit points`}>
@@ -403,7 +433,7 @@ export function Fighter({
             </span>
           </div>
           <div className="row wrap">
-            <HpControl c={c} onChange={(fn) => void changeHp(fn)} />
+            <HpControl c={c} thresholds={thresholds} onChange={(fn) => void changeHp(fn)} />
           </div>
           <div className="row wrap">
             <span className="tags">
@@ -438,7 +468,7 @@ export function Fighter({
  * "Hit several": one number for everyone ticked (an area spell, a trap), as damage, half damage or
  * healing. Foes brought to 0 go Down, as with one at a time. One Undo puts them all back.
  */
-export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'damage' | 'half' | 'heal') {
+export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'damage' | 'half' | 'heal', thresholdsOf?: (id: string) => { major: number; severe: number } | undefined) {
   let before: { cs: Combatant[]; activeId?: string; round: number } | undefined
   const names: string[] = []
   await edit((l) => {
@@ -449,7 +479,11 @@ export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'da
       names.push(x.name)
       const was = x.hp
       if (how === 'heal') heal(x, n)
-      else hurt(x, how === 'half' ? Math.floor(n / 2) : n)
+      else {
+        const dmg = how === 'half' ? Math.floor(n / 2) : n
+        const t = thresholdsOf?.(x.id)
+        hurt(x, t ? marksFor(dmg, t) : dmg)
+      }
       if (x.side === 'foe' && x.hp === 0 && was !== 0 && !x.defeated) removeFighter(l, x.id, 'down')
     }
   })

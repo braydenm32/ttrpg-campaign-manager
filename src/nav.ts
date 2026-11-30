@@ -458,7 +458,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       { id: 'assets', label: 'Files', icon: Folder, to: (f) => w(f, 'assets'), paths: ['assets'], who: own, blurb: 'Pictures, maps and sounds you’ve uploaded.', keywords: 'assets images uploads pictures' },
       { id: 'packs', label: 'Map packs', icon: Stack, to: (f) => w(f, 'packs'), paths: ['packs'], who: own, blurb: 'Your own pictures as map pieces, for any of your worlds.', keywords: 'map pieces assets pack tokens props stamps pictures upload zip' },
       { id: 'archivist', label: 'The Archivist', icon: Books, to: (f) => w(f, 'archivist'), paths: ['archivist'], who: own, when: (f) => !f.noAi, blurb: 'Ask your world a question, or check it for contradictions.', keywords: 'ai claude ask question answer contradictions continuity check' },
-      { id: 'templates', label: 'Templates', icon: Ruler, to: (f) => w(f, 'settings?at=templates'), who: own, searchOnly: true, blurb: 'Starting points for new pages (in World settings).', keywords: 'template starting point' },
+      { id: 'templates', label: 'Templates', icon: Ruler, to: (f) => w(f, 'settings?at=templates'), who: own, searchOnly: true, blurb: 'Starting points for new pages (in World settings › Kinds of page).', keywords: 'template starting point kinds of page' },
     ],
   },
   {
@@ -759,6 +759,9 @@ export const TOOLS: NavTool[] = [
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale' },
   { id: 'hideai', label: 'Hide AI tools', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'settings?at=calendar'), who: own, where: 'World settings', keywords: 'calendar date dates months weeks seasons weather climate' },
+  { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings (Kinds of page)', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
+  { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, where: 'World settings (Kinds of page)', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
+  { id: 'kinds', label: 'Kinds of page', icon: Ruler, to: (f) => w(f, 'settings?at=kinds'), who: own, where: 'World settings', keywords: 'kinds of page page types custom types sheets templates conditions' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
   { id: 'turns', label: 'Turn order', icon: Armchair, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'turn order initiative whose turn combat fight' },

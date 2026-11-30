@@ -27,6 +27,7 @@ import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
 import { OneShotSettings } from '../oneShotPanel'
 import { DeleteWorldButton } from '../worldDelete'
+import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
 
 const TABS = [
   ['world', 'World'],
@@ -135,13 +136,24 @@ export default function WorldSettings() {
             <CalendarEditor world={world} />
           </div>
 
-          <CustomTypes world={world} update={update} />
+          <section id="settings-kinds" className="kinds-of-page">
+            <h2>
+              Kinds of page <Help topic="kindsOfPage" />
+            </h2>
+            <p className="muted small">What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.</p>
+            <CustomTypes world={world} update={update} />
+            <div id="settings-sheets">
+              <SheetSetupEditor world={world} />
+            </div>
+            <div id="settings-conditions">
+              <ConditionsEditor world={world} />
+            </div>
+            <div id="settings-templates">
+              <Templates world={world} />
+            </div>
+          </section>
 
           <WorldPacks world={world} />
-
-          <div id="settings-templates">
-            <Templates world={world} />
-          </div>
 
           <OneShotSettings world={world} />
 
@@ -249,10 +261,10 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
     ) ?? []
   const set = (next: CustomType[]) => update({ customTypes: next })
   return (
-    <section>
-      <h2>
+    <div>
+      <h3>
         🧩 Your own page types <Help topic="customTypes" />
-      </h2>
+      </h3>
       {types.length > 0 && (
         <ul className="custom-types">
           {types.map((c, i) => {
@@ -312,17 +324,17 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
         />
         <button disabled={!draft.one.trim()}>+ New type</button>
       </form>
-    </section>
+    </div>
   )
 }
 
 function Templates({ world }: { world: World }) {
   const templates = useTemplates(world.id)
   return (
-    <section>
-      <h2>
+    <div>
+      <h3>
         <Ico as={Ruler} /> Templates <Help topic="templates" />
-      </h2>
+      </h3>
       {templates.length === 0 ? (
         <>
           <p className="muted">No templates yet. Open any page, edit it, and choose “Save as template”. Or start from three ready-made ones:</p>
@@ -343,7 +355,7 @@ function Templates({ world }: { world: World }) {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   )
 }
 

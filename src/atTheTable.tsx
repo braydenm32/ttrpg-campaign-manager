@@ -28,6 +28,8 @@ import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
 import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { worldPath } from './paths'
+import { conditionsFor } from './sheetSetup'
+import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
 import { beep } from './gameClock'
 import { toast } from './undo'
@@ -61,7 +63,7 @@ export function TableHost({ world }: { world: World }) {
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: world.id }).toArray(), [world.id])
   const playing = usePlaying()
   const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined
-  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain }) : null
+  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)) }) : null
   const json = ready ? JSON.stringify(state) : ''
   const latest = useRef<TableState | null>(null)
   useEffect(() => {

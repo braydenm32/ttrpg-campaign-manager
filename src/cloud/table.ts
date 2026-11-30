@@ -814,7 +814,15 @@ function journeyFor(j: NonNullable<LecternState['journey']>, to: string | undefi
  * the curtain is down on the table screen. A GM-only session, or one in a GM-only
  * campaign, goes out as just "Session 12".
  */
-export function tableStateFor(session: Session, pages: Map<string, Entity>, sounds: Sound[], playing: string[], campaign?: Campaign, opts: { curtain?: boolean } = {}): TableState | null {
+export function tableStateFor(
+  session: Session,
+  pages: Map<string, Entity>,
+  sounds: Sound[],
+  playing: string[],
+  campaign?: Campaign,
+  /** conditions: the world's list for its game (src/sheetSetup.ts conditionsFor), the only ones players are told. */
+  opts: { curtain?: boolean; conditions?: string[] } = {},
+): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
   if (share.off) return null
@@ -862,7 +870,7 @@ export function tableStateFor(session: Session, pages: Map<string, Entity>, soun
               counts[as]++
               const name = pc?.name ?? (unnamed ? `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}` : c.name)
               // Only a player character's own (ready-made) conditions, for its player's phone.
-              const conditions = pc && !share.noConditions ? sayableConditions(c.conditions ?? []) : []
+              const conditions = pc && !share.noConditions ? sayableConditions(c.conditions ?? [], opts.conditions) : []
               return { id: c.id, name, side: c.side, entityId: pc?.id, ...(conditions.length ? { conditions } : {}) }
             }),
           }

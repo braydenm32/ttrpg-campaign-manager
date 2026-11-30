@@ -1,5 +1,5 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
-import { useSessionSystem } from '../gameSystem'
+import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { PartyGlance } from '../partyGlance'
@@ -47,7 +47,8 @@ import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { useOneHp } from '../oneHp'
-import { CONDITIONS, DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
+import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
+import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
 import { addNoteLine, editLectern, noteDraftKey, rollOnLectern, stepTurn, type Edit } from '../playing'
 
 /**
@@ -228,7 +229,7 @@ export default function Lectern() {
             <LecternThreads lectern={lectern} entities={entities} worldId={worldId} sessionId={session.id} />
           </div>
           <div className="lectern-col">
-            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} />
+            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} world={world} campaignId={session.campaignId} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
             <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
             {world && (
@@ -835,7 +836,29 @@ const safeRoll = (dice: string) => {
 
 const ordered = initiativeOrder
 
-function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean }) {
+function Initiative({
+  lectern,
+  edit,
+  entities,
+  tonight,
+  live,
+  world,
+  campaignId,
+}: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean; world?: World | null; campaignId: string }) {
+  // The game's conditions (or the GM's own list), and what the sheet puts on each fighter's line.
+  const system = useGameSystem(world, campaignId)
+  const conditions = conditionsFor(world, system)
+  const lineOf = (c: Combatant) => {
+    const e = c.entityId ? entities.find((x) => x.id === c.entityId) : undefined
+    if (!e || !world) return []
+    return sheetFor(world, sheetKindOf(e), system)
+      .filter((x) => x.turn && !isField(x, 'AC') && !isField(x, 'HP'))
+      .flatMap((x) => {
+        const v = sheetValue(e, x).trim()
+        return v && v.length <= 24 ? [{ name: x.name, value: v }] : []
+      })
+  }
+  const thresholdsFor = (c?: Combatant) => (gameOf(system) === 'daggerheart' && c?.entityId ? thresholdsOf(entities.find((x) => x.id === c.entityId)) : undefined)
   const { round, activeId } = lectern.combat
   const list = ordered(lectern.combat.combatants)
   const up = list.filter((c) => !c.defeated)
@@ -856,7 +879,7 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
     row.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [activeId])
   // Conditions typed in for this fight (any game's: “Burning 2”, “Marked”, “ends round 5”) are offered again for the others.
-  const customConditions = [...new Set(list.flatMap((c) => c.conditions))].filter((k) => !CONDITIONS.includes(k))
+  const customConditions = [...new Set(list.flatMap((c) => c.conditions))].filter((k) => !conditions.includes(k))
   const [line, setLine] = useState('')
   const parsed = parseFighters(line)
   // Tonight's party (the "At the table tonight" ticks), not yet in the fight.
@@ -935,7 +958,7 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
       {list.length === 0 && <p className="muted small">Add the party and the opposition, type or roll initiative, then start.</p>}
       {up.length > 1 &&
         (ticked ? (
-          <HitSeveralBar count={ticked.size} onHit={(n, how) => void hitSeveral(edit, [...ticked], n, how).then(() => setTicked(new Set()))} onDone={() => setTicked(null)} />
+          <HitSeveralBar count={ticked.size} onHit={(n, how) => void hitSeveral(edit, [...ticked], n, how, (id) => thresholdsFor(list.find((c) => c.id === id))).then(() => setTicked(new Set()))} onDone={() => setTicked(null)} />
         ) : (
           <div className="row">
             <button className="ghost small" onClick={() => setTicked(new Set())} title="Tick several fighters and hit them all with one number (an area spell, a trap)">
@@ -955,7 +978,9 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
             change={change}
             edit={edit}
             initMod={initMod(c)}
-            conditionOptions={[...CONDITIONS, ...customConditions]}
+            conditionOptions={[...conditions, ...customConditions]}
+            line={lineOf(c)}
+            thresholds={thresholdsFor(c)}
             pick={ticked ? { on: ticked.has(c.id), toggle: () => setTicked((t) => (t?.has(c.id) ? new Set([...t].filter((x) => x !== c.id)) : new Set([...(t ?? []), c.id]))) } : undefined}
           />
         ))}
