@@ -68,3 +68,18 @@
 .shapes-bar .shape-list { gap: .3rem; }
 .shape-chip { display: inline-flex; align-items: center; gap: .25rem; border-left: 4px solid var(--c); }
 .shape-chip button { padding: 0 .3rem; min-height: 0; }
+
+/* Fighters on the map (src/mapFighters.tsx): a round token per fighter, a gold ring for whose turn it is. */
+.map-fighter { box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--c) 35%, #1a1612); border: 3px solid var(--c); color: #fff; font-weight: 700; line-height: 1; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); text-shadow: 0 1px 2px #000; }
+.map-fighter.down { opacity: .45; filter: grayscale(1); }
+.map-fighter.picked { outline: 2px dashed #fff; outline-offset: 2px; }
+.map-fighter.active { box-shadow: 0 0 0 3px #ffd36b, 0 0 14px 4px rgba(255, 211, 107, .8); animation: fighter-turn 1.6s ease-in-out infinite; }
+@keyframes fighter-turn { 50% { box-shadow: 0 0 0 5px #ffd36b, 0 0 22px 8px rgba(255, 211, 107, .45); } }
+@media (prefers-reduced-motion: reduce) { .map-fighter.active { animation: none; } }
+.fighters-bar .fighter-list { gap: .3rem; }
+.fighter-chip { display: inline-flex; align-items: center; gap: .3rem; }
+.fighter-chip.down { opacity: .55; }
+.fighter-dot { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; font-size: .7em; border: 2px solid; }
+.fighter-chip.side-pc .fighter-dot { border-color: #4fc3f7; }
+.fighter-chip.side-ally .fighter-dot { border-color: #81c784; }
+.fighter-chip.side-foe .fighter-dot { border-color: #e57373; }

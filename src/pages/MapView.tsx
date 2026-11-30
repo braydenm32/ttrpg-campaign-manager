@@ -25,12 +25,15 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Shapes, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
 import { isPlace } from '../nesting'
-import { clearShapes, gmIdOf, marksKey, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
+import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
+import { FightersLayer, fighterSpot, initials, tokenSize, type MapFighter } from '../mapFighters'
+import { editLectern, stepTurn } from '../playing'
+import { initiativeOrder } from '../encounters'
 import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, snapShape } from '../mapShapes'
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
@@ -38,7 +41,7 @@ import { ExportMap } from '../ExportMap'
 import { toClassic } from '../mapDrawing'
 import { canSeeMap, useVisibleMaps } from '../counts'
 
-type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape'
+type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
 const COLORS = ['#e0b354', '#d9534f', '#5bc0de', '#5cb85c', '#a678de', '#f0f0f0']
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -224,6 +227,30 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const frame = useFrameContext()
   const inHand = useLiveQuery(async () => (isGM && frame?.inHandId ? ((await db.sessions.get(frame.inHandId)) ?? null) : null), [isGM, frame?.inHandId])
   const { ask, dialog: sceneDialog } = useReview()
+  // Fighters on the map: the GM's, from the fight in the session in hand; a player's, from the turn order the GM's app sends.
+  // The fight is the live session's when the GM is live, else the session in hand's.
+  const liveId = useLiveSession(worldId)
+  const fightSession = useLiveQuery(async () => (isGM && (liveId ?? frame?.inHandId) ? ((await db.sessions.get((liveId ?? frame?.inHandId)!)) ?? null) : null), [isGM, liveId, frame?.inHandId])
+  const fight = isGM && !world?.shared && fightSession?.worldId === worldId ? fightSession.lectern?.combat : undefined
+  const fightOrder = useMemo(() => (fight ? initiativeOrder(fight.combatants) : []), [fight])
+  const [picked, setPicked] = useState<string>()
+  const fighters: MapFighter[] = fight
+    ? fightOrder.flatMap((c) => (c.spot?.mapId === map.id ? [{ id: c.id, name: c.name, side: c.side, at: c.spot.at, active: fight.activeId === c.id, down: c.defeated }] : []))
+    : (table?.combat?.order ?? []).flatMap((t) => (t.spot?.mapId === gmMapId ? [{ id: t.id, name: t.name, side: t.side, at: t.spot.at, active: table?.combat?.turnId === t.id }] : []))
+  const editFight = fight && fightSession ? editLectern(fightSession.id) : undefined
+  const putFighter = (id: string, pos: [number, number] | undefined) =>
+    editFight?.((l) => {
+      const c = l.combat.combatants.find((x) => x.id === id)
+      if (c) c.spot = pos ? { mapId: map.id, at: fighterSpot(map, pos) } : undefined
+    })
+  const placeFighter = async (pos: [number, number]) => {
+    if (!picked) return
+    await putFighter(picked, pos)
+    // On to the next fighter not on this map yet, so a whole fight goes down tap after tap.
+    const i = fightOrder.findIndex((c) => c.id === picked)
+    const next = [...fightOrder.slice(i + 1), ...fightOrder.slice(0, i)].find((c) => !c.defeated && c.spot?.mapId !== map.id)
+    setPicked(next?.id)
+  }
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
 
@@ -427,6 +454,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 <Ico as={Crosshair} /> Ping
               </button>
             )}
+            {fight && fight.combatants.length > 0 && (
+              <button
+                className={tool === 'fighters' ? 'on' : ''}
+                onClick={() => {
+                  setTool(tool === 'fighters' ? 'select' : 'fighters')
+                  setPicked(fightOrder.find((c) => !c.defeated && c.spot?.mapId !== map.id)?.id)
+                }}
+                title="Put this session’s fighters on the map, with a ring for whose turn it is"
+              >
+                <Ico as={Sword} /> Fighters
+              </button>
+            )}
             {canShape && (
               <button
                 className={tool === 'shape' ? 'on' : ''}
@@ -607,6 +646,53 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
         </div>
       )}
+      {tool === 'fighters' && fight && (
+        <div className="map-toolbar measure-bar fighters-bar">
+          <strong>Fighters</strong> <Help topic="mapFighters" />
+          <span className="fighter-list row wrap" role="group" aria-label="Fighters">
+            {fightOrder.map((c) => {
+              const here = c.spot?.mapId === map.id
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`chip fighter-chip side-${c.side}${picked === c.id ? ' on' : ''}${c.defeated ? ' down' : ''}`}
+                  aria-pressed={picked === c.id}
+                  onClick={() => setPicked(picked === c.id ? undefined : c.id)}
+                  title={here ? `${c.name} is on the map: click the map to move them` : `Click the map where ${c.name} stands`}
+                >
+                  <b className="fighter-dot" aria-hidden>
+                    {initials(c.name)}
+                  </b>
+                  {c.name}
+                  {here ? ' ✓' : ''}
+                  {fight.activeId === c.id ? ' · turn' : ''}
+                </button>
+              )
+            })}
+          </span>
+          <span className="muted small">
+            {picked ? `Click the map where ${fightOrder.find((c) => c.id === picked)?.name ?? 'they'} ${fighters.some((f) => f.id === picked) ? 'moves to' : 'stands'}. Drag a token to move it.` : 'Pick a fighter, then click the map.'}
+          </span>
+          {picked && fighters.some((f) => f.id === picked) && (
+            <button type="button" className="small" onClick={() => void putFighter(picked, undefined)}>
+              Take off the map
+            </button>
+          )}
+          {editFight && (
+            <>
+              <button type="button" className="small" onClick={() => void stepTurn(editFight, -1)} disabled={!fight.activeId} aria-label="Back a turn">
+                ← Back
+              </button>
+              <button type="button" className="small primary" onClick={() => void stepTurn(editFight, 1)}>
+                {fight.activeId ? 'Next turn →' : 'Start the fight'}
+              </button>
+              {fight.activeId && <span className="small">Round {fight.round}</span>}
+            </>
+          )}
+          {!fighters.length && map.visibility !== 'players' && <span className="muted small">This map is GM only: players see the fighters once you reveal it.</span>}
+        </div>
+      )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
           <span className="small">{gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.'}</span> <Help topic="mapSquares" />
@@ -752,6 +838,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
               else if (tool === 'shape') placeShape(pos)
+              else if (tool === 'fighters') void placeFighter(pos)
               else if (tool === 'ping') {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
@@ -869,6 +956,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )}
           <ShapesLayer shapes={shapes} preview={preview} />
+          {fighters.length > 0 && (
+            <FightersLayer
+              fighters={fighters}
+              square={tokenSize(map)}
+              picked={tool === 'fighters' ? picked : undefined}
+              onPick={fight && tool === 'fighters' ? (id) => setPicked(id) : undefined}
+              onMove={fight && (tool === 'select' || tool === 'fighters') ? (id, at) => void putFighter(id, at) : undefined}
+            />
+          )}
           {tool === 'shape' && <Aim onAim={setAim} />}
           {shapeStart && tool === 'shape' && <Marker position={shapeStart} icon={cornerIcon} interactive={false} />}
           <Pings pings={pings.filter((p) => p.mapId === gmMapId)} />

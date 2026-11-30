@@ -1243,6 +1243,8 @@ export interface Combatant {
   initFrom?: 'phone' | 'real'
   /** The roll-call answer that set the number, so each answer fills it once and the GM can type over it. */
   initAnswer?: string
+  /** Where the fighter stands on a battle map (the map's id, and a map point [y, x]), once the GM puts them on one. */
+  spot?: { mapId: string; at: [number, number] }
 }
 
 export interface LecternState {

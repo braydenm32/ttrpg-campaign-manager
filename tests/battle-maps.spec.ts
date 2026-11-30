@@ -1,6 +1,6 @@
 import { expect, open, test, type Page } from './fixtures'
 import { fakeRealtime } from './lib/realtime'
-import { patchRecord, putBack } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -13,7 +13,11 @@ import type { World } from './lib/world'
  *  - spell shapes: the GM's go out in the GM's room, snapped to the squares and sized in feet; a
  *    player's arrives from the members' room, only its sender can clear it, a phone that says hello
  *    gets every shape still up, the table screen draws them, Clear all clears them, and a shape on a
- *    GM-only map goes nowhere. The live rooms are pretend (lib/realtime.ts).
+ *    GM-only map goes nowhere. The live rooms are pretend (lib/realtime.ts);
+ *  - fighters on the map: the GM puts the live session's fighters down tap after tap (each in the
+ *    middle of a square), drags one, starts the fight, and the gold ring follows the turn; players get
+ *    a spot only through the turn order (a foe from a GM-only page as "Enemy 1"), never one under the
+ *    fog, and the table screen draws them.
  * Each test makes its own map and deletes it afterwards (straight in the database).
  */
 
@@ -320,5 +324,103 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     await putBack(page, 'worlds', [[world.id, wasWorld]])
     await removeMap(page, NAME)
     await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('mapShapes.')).forEach((k) => sessionStorage.removeItem(k)))
+  }
+})
+
+test('fighters on the map: placed tap after tap, dragged, a ring for whose turn it is, and only uncovered spots for players', async ({ page, world }) => {
+  const NAME = 'Test fighters battle map'
+  const gm = await fakeRealtime(page)
+  const real = (e: { template?: boolean }) => e.template !== true
+  const pc = world.dump.entities.find((e) => e.type === 'pc' && e.visibility === 'players' && real(e))!
+  const secret = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && real(e))!
+  const sessions = world.dump.sessions as unknown as (Row & { number: number; playedAt?: number; lectern?: object })[]
+  const session = [...sessions].sort((a, b) => b.number - a.number).find((s) => !s.playedAt) ?? sessions[0]
+  await open(page, '/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  const was = (await getRecord(page, 'sessions', session.id))!
+  const tv = await page.context().newPage()
+  try {
+    const lectern = { sceneText: '', presentIds: [], rolls: [], timers: [], ...(was.lectern as object | undefined) }
+    const fight = {
+      round: 0,
+      combatants: [
+        { id: 'c-pc', name: pc.name, init: 18, side: 'pc', conditions: [], entityId: pc.id },
+        { id: 'c-secret', name: secret.name, init: 15, side: 'foe', conditions: [], entityId: secret.id },
+        { id: 'c-gob', name: 'Goblin', init: 9, side: 'foe', conditions: [] },
+      ],
+    }
+    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, lectern: { ...lectern, combat: fight } })
+    await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: session.id })
+    const png = Buffer.from(await picture(page, 1050, 700), 'base64')
+    await uploadMap(page, world, { name: `${NAME}.png`, mimeType: 'image/png', buffer: png })
+    const m = (await mapNamed(page, NAME))!
+    await patchRecord(page, 'maps', m.id, { visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true } })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+
+    // Fighters starts on the first in the turn order; each click puts one down and picks the next.
+    await page.locator('.map-tools').getByRole('button', { name: 'Fighters' }).click()
+    const bar = page.locator('.fighters-bar')
+    await expect(bar.getByRole('button', { pressed: true })).toContainText(pc.name)
+    await clickPicture(page, m, [100, 100])
+    await expect(bar.getByRole('button', { pressed: true })).toContainText(secret.name)
+    await clickPicture(page, m, [330, 300])
+    await expect(bar.getByRole('button', { pressed: true })).toContainText('Goblin')
+    await clickPicture(page, m, [500, 90])
+    await expect(page.locator('.map-fighter')).toHaveCount(3)
+    const spots = async () =>
+      Object.fromEntries(((await getRecord(page, 'sessions', session.id)) as unknown as { lectern: { combat: { combatants: { id: string; spot?: { mapId: string; at: Point } }[] } } }).lectern.combat.combatants.map((c) => [c.id, c.spot]))
+    // In the middle of the square clicked (map points count up from the bottom).
+    await expect.poll(spots).toEqual({ 'c-pc': { mapId: m.id, at: [595, 105] }, 'c-secret': { mapId: m.id, at: [385, 315] }, 'c-gob': { mapId: m.id, at: [595, 525] } })
+
+    // Drag the goblin two squares down: it lands in the middle of that square.
+    const from = await onScreen(page, m, [525, 105])
+    const to = await onScreen(page, m, [530, 250])
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+    await expect.poll(async () => (await spots())['c-gob']?.at).toEqual([455, 525])
+
+    // No ring before the fight starts; then it goes round with the turns.
+    await expect(page.locator('.map-fighter.active')).toHaveCount(0)
+    await bar.getByRole('button', { name: 'Start the fight' }).click()
+    await expect(page.locator('.map-fighter.active')).toHaveCount(1)
+    await expect(page.locator('.map-fighter.active')).toHaveText(/\w/)
+    await bar.getByRole('button', { name: 'Next turn →' }).click()
+    await expect(bar.getByRole('button', { name: new RegExp(`${secret.name}.*turn`) })).toBeVisible()
+
+    // What players are sent: every spot (the map is theirs to see), the GM-only foe as "Enemy 1".
+    const lastTable = () => gm.sent.filter((x) => x.event === 'table' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload as { combat?: { order: { name: string; spot?: { at: Point } }[] } } | undefined
+    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.spot?.at ?? null])).toEqual([
+      [pc.name, [595, 105]],
+      ['Enemy 1', [385, 315]],
+      ['Goblin', [455, 525]],
+    ])
+    expect(JSON.stringify(lastTable())).not.toContain(secret.name)
+
+    // The table screen draws them, ring and all.
+    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await open(tv, `/screen/${world.slug}`)
+    await expect(tv.locator('.live-map .map-fighter')).toHaveCount(3)
+    await expect(tv.locator('.live-map .map-fighter.active')).toHaveText('E1')
+
+    // Under the fog (only the left third uncovered), a fighter's spot isn't sent.
+    await patchRecord(page, 'maps', m.id, { fog: { on: true, shapes: [{ id: 'f1', mode: 'reveal', points: [[0, 0], [0, 250], [700, 250], [700, 0]] }] } })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.spot?.at ?? null])).toEqual([
+      [pc.name, [595, 105]],
+      ['Enemy 1', null],
+      ['Goblin', null],
+    ])
+    // The GM still sees all three.
+    await expect(page.locator('.map-fighter')).toHaveCount(3)
+  } finally {
+    await tv.close()
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await putBack(page, 'sessions', [[session.id, was]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await removeMap(page, NAME)
   }
 })

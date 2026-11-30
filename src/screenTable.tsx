@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
 import { TimerList, timeLeft, TurnOrder, useNow } from './atTheTable'
-import { linkAsPlayer, localIdOf, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
+import { fightMaps, linkAsPlayer, localIdOf, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
 import { db, type Entity, type World } from './db'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
@@ -39,7 +39,7 @@ export interface ScreenInfo {
  * phones get it, when there is one; else one not marked played with a fight or timers up, the one
  * started last; else the last one started and not played (for the title alone).
  */
-function useOwnTable(world: World) {
+export function useOwnTable(world: World) {
   const liveId = useLiveSession(world.id)
   return useLiveQuery(async () => {
     if (world.shared) return null
@@ -55,7 +55,7 @@ function useOwnTable(world: World) {
     if (session.lectern!.journey?.toId) ids.push(session.lectern!.journey.toId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
-    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)) })
+    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session) })
     if (!state) return null
     return { ...state, campaign: state.session.campaignId && campaign ? campaign.name : undefined }
   }, [world.id, !!world.shared, liveId, (world.gmScreen?.conditions ?? []).join('|'), world.system])

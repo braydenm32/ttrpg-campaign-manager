@@ -5,6 +5,8 @@ import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS,
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
 import { gmIdOf, useMarksFromOtherWindows, useTable } from './cloud/table'
+import { useOwnTable } from './screenTable'
+import { tokenSize, type MapFighter } from './mapFighters'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
 import { worldPath } from './paths'
@@ -352,6 +354,10 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   const marks = memberOf ? room : windows
   const shapes = gmMap ? marks.shapes.filter((x) => x.mapId === gmMap) : []
   const pings = gmMap ? marks.pings.filter((x) => x.mapId === gmMap) : []
+  // Fighters on this map: from the turn order players get (the GM's app sends it, or on the GM's device the same filter).
+  const ownFight = useOwnTable(world ?? ({ id: worldId, shared: { memberOf: '' } } as unknown as World))
+  const combat = memberOf ? room.table?.combat : ownFight?.combat
+  const fighters: MapFighter[] = gmMap ? (combat?.order ?? []).flatMap((t) => (t.spot?.mapId === gmMap ? [{ id: t.id, name: t.name, side: t.side, at: t.spot.at, active: combat?.turnId === t.id }] : [])) : []
 
   // Joining the GM's room (the app opening, the phone waking) and a missing piece each say which version this device has.
   const have = useRef(at)
@@ -400,7 +406,7 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   return (
     <div className={`live-map-wrap ${big ? 'big' : ''}`}>
       <Suspense fallback={<p className="muted">Loading the map…</p>}>
-        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} shapes={shapes} pings={pings} />
+        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} shapes={shapes} pings={pings} fighters={fighters} square={map ? tokenSize(map) : 0} />
       </Suspense>
       {!big && (
         <p className="live-map-foot muted small">
