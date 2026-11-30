@@ -23,7 +23,7 @@ import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } fr
 import { GameTimeBar } from '../gameClock'
 import { BeingRecorded, ShowingView, spreadTitle, SpreadView, useSpreadItems } from '../showing'
 import { XCardButton } from './Safety'
-import { RollableFacts, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
+import { JourneyLine, RollableFacts, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
 import { characterNames, useViewMode } from '../viewMode'
 import { systemOf } from '../gameSystem'
@@ -466,6 +466,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
             <Ico as={MusicNotes} /> {t.music.join(', ')}
           </p>
         )}
+        {t.journey && <JourneyLine journey={t.journey} />}
         {t.timers && <TimerList timers={t.timers} />}
         {turn && (
           <p className={`room-turn ${yours ? 'yours' : ''}`}>

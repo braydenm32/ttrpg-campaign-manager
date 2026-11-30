@@ -1,80 +1,137 @@
 import { useState } from 'react'
-import { db, type Entity, type Journey, type LecternState, type World } from './db'
+import { blankLectern, db, type Entity, type Journey, type LecternState, type PlannedTrip, type Session, type World } from './db'
 import { rollDie } from './dice'
 import { Markdown } from './Markdown'
-import { formatDate } from './calendar'
+import { addDays, cleanCalendar, formatDate } from './calendar'
+import { moveScene } from './sceneCards'
+import { toast } from './undo'
+import { Help } from './help'
 import { rollOnTable } from './tables'
 import { daysText, distanceText, OVERLAND, PACES, paceIn } from './mapMeasure'
 import { weatherFor } from './weather'
-import { moveWorldDate } from './worldDate'
+import { moveWorldDate, weatherOn } from './worldDate'
 
 /**
- * Journeys at the Lectern: how far, how fast, then one click per day on the road. Each day moves
- * the world's date on, rolls the weather (bad weather halves the day's travel), checks for an
- * encounter on one of the GM's tables and counts down rations.
+ * Journeys at the Lectern (the Travel fold of Date and time): how far, how fast, then one click per
+ * day on the road, or Skip to arrival. Each day moves the world's date on through the date step,
+ * brings that day's weather (bad weather halves the day's travel), checks for an encounter on one of
+ * the GM's tables and counts down rations. A trip planned on a map (src/mapTrip.tsx) fills it in, and
+ * arriving moves the party to its destination, so the party marker moves on the map.
  */
 
 type Edit = (fn: (l: LecternState) => void) => unknown
 
-export interface SavedRoute {
-  distance: number
-  unit: string
-  /** The map it was measured on. */
-  from: string
-}
-
-const routeKey = (worldId: string) => `atlas.lastRoute.${worldId}`
-
-/** Keeps a route measured on a map (this browser tab only) for the Lectern's journey panel. */
-export function saveRoute(worldId: string, route: SavedRoute) {
-  try {
-    sessionStorage.setItem(routeKey(worldId), JSON.stringify(route))
-  } catch {
-    // Storage is off: the GM can type the distance in instead.
-  }
-}
-
-export function loadRoute(worldId: string): SavedRoute | undefined {
-  try {
-    const r = JSON.parse(sessionStorage.getItem(routeKey(worldId)) ?? 'null') as SavedRoute | null
-    return r && r.distance > 0 && OVERLAND.includes(r.unit) ? r : undefined
-  } catch {
-    return undefined
-  }
-}
-
 const round = (n: number) => Math.round(n * 10) / 10
 
+/** One day on the road, as the journey's log keeps it. */
+type Day = Journey['days'][number]
+
 /**
- * The journey, as the Travel fold of the Lectern's Date and time panel: plan one (or take the route
- * measured on a map), then day by day on the road.
+ * The days a journey takes from where it stands, worked out ahead: each day's weather is the day's
+ * own (the same the date step brings, src/worldDate.ts), bad weather halves the day, an encounter is
+ * rolled on the GM's table and rations go down. `days` caps it (else until they arrive, or a year).
  */
-export function JourneyBody({ world, lectern, edit, entities, partySize }: { world: World; lectern: LecternState; edit: Edit; entities: Entity[]; partySize: number }) {
-  const j = lectern.journey
-  const tables = entities.filter((e) => e.type === 'table')
-  return j ? <OnTheRoad world={world} j={j} edit={edit} tables={tables} entities={entities} partySize={partySize} /> : <PlanJourney world={world} edit={edit} tables={tables} />
+export function planDays(world: World, j: Journey, tables: Entity[], partySize: number, days?: number) {
+  const c = cleanCalendar(world.calendar)
+  const perDay = paceIn(j.pace, j.unit)
+  const table = tables.find((t) => t.id === j.encounterTableId)
+  let travelled = j.travelled
+  let rations = j.rations
+  const out: Day[] = []
+  for (let k = 1; k <= (days ?? 366) && travelled < j.distance - 1e-6; k++) {
+    const date = c?.today ? addDays(c, c.today, k) : undefined
+    const weather = date ? weatherOn(world, date) : weatherFor(c, undefined, world.climate)
+    const went = Math.min(j.distance - travelled, perDay * (weather.slow ? 0.5 : 1))
+    travelled += went
+    if (rations !== undefined) rations = Math.max(0, rations - Math.max(1, partySize))
+    const encounter = table && j.encounterChance && rollDie(j.encounterChance) === 1 ? rollOnTable(table, tables) : undefined
+    out.push({ n: j.days.length + out.length + 1, date: c && date ? formatDate(c, date, false) : undefined, went, weather: weather.text, encounter })
+  }
+  return { days: out, travelled, rations }
 }
 
-function PlanJourney({ world, edit, tables }: { world: World; edit: Edit; tables: Entity[] }) {
-  const [route] = useState(() => loadRoute(world.id))
-  const [to, setTo] = useState('')
-  const [distance, setDistance] = useState('')
-  const [unit, setUnit] = useState('miles')
-  const [pace, setPace] = useState('foot')
+/** "Arrived at Saltmere": the party is there now, so the map's party marker moves (a new scene, with what was planned there). */
+async function arriveThere(sessionId: string, j: Pick<Journey, 'toId'>) {
+  if (!j.toId) return
+  await db.sessions
+    .where('id')
+    .equals(sessionId)
+    .modify((s) => moveScene(s, j.toId))
+}
+
+/**
+ * Skip to arrival: every day of the journey at once (the date moves through the date step once,
+ * to the arrival day), the log filled in, and the party at the destination. One Undo takes it all back.
+ */
+export async function skipToArrival(world: World, sessionId: string, j: Journey, tables: Entity[], partySize: number) {
+  const plan = planDays(world, j, tables, partySize)
+  if (!plan.days.length) return
+  const before = structuredClone((await db.sessions.get(sessionId))?.lectern)
+  const moved = cleanCalendar(world.calendar)?.today ? await moveWorldDate(world.id, plan.days.length, { quiet: true, weather: true }) : undefined
+  await db.sessions
+    .where('id')
+    .equals(sessionId)
+    .modify((s) => {
+      s.lectern = { ...blankLectern(), ...s.lectern }
+      s.lectern.journey = { ...j, travelled: j.distance, rations: plan.rations, days: [...j.days, ...plan.days] }
+      if (j.toId) moveScene(s, j.toId)
+    })
+  const n = plan.days.length
+  const met = plan.days.filter((d) => d.encounter).length
+  const when = plan.days[n - 1].date
+  toast(
+    `Arrived at ${j.to} after ${n} day${n === 1 ? '' : 's'}${when ? `, on ${when}` : ''}.${met ? ` ${met} encounter${met === 1 ? '' : 's'} on the way: see the Travel log.` : ''}${j.toId ? ` The party is at ${j.to} now (the scene too), so its marker moved on the map.` : ''}`,
+    async () => {
+      await db.sessions.update(sessionId, { lectern: before })
+      await moved?.undo?.()
+    },
+  )
+}
+
+/**
+ * The journey, as the Travel fold of the Lectern's Date and time panel: plan one (or take the trip
+ * planned on a map), then day by day on the road, or Skip to arrival.
+ */
+export function JourneyBody({ world, session, lectern, edit, entities, partySize }: { world: World; session: Session; lectern: LecternState; edit: Edit; entities: Entity[]; partySize: number }) {
+  const j = lectern.journey
+  const tables = entities.filter((e) => e.type === 'table')
+  return j ? (
+    <OnTheRoad world={world} session={session} share={!!lectern.share?.journey} j={j} edit={edit} tables={tables} entities={entities} partySize={partySize} />
+  ) : (
+    <PlanJourney key={session.prep?.trip ? 'trip' : 'none'} world={world} session={session} edit={edit} tables={tables} />
+  )
+}
+
+/** A trip planned on a map, in words: "Cinderford → Saltmere, 42 miles". */
+const tripWords = (t: PlannedTrip) => `${t.stops.map((s, i) => s.name ?? (i ? 'a point on the road' : 'here')).join(' → ')}, ${distanceText(t.distance, t.unit)}`
+
+function PlanJourney({ world, session, edit, tables }: { world: World; session: Session; edit: Edit; tables: Entity[] }) {
+  const trip = session.prep?.trip
+  const [to, setTo] = useState(trip ? trip.to : '')
+  const [distance, setDistance] = useState(trip ? String(round(trip.distance)) : '')
+  const [unit, setUnit] = useState(trip?.unit ?? 'miles')
+  const [pace, setPace] = useState(trip?.pace ?? 'foot')
   const [tableId, setTableId] = useState('')
   const [chance, setChance] = useState('6')
   const [rations, setRations] = useState('')
   const d = Number(distance)
+  const forgetTrip = () =>
+    db.sessions
+      .where('id')
+      .equals(session.id)
+      .modify((s) => void (s.prep && delete s.prep.trip))
   return (
     <form
       className="form journey-plan"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
         if (!(d > 0)) return
-        edit(
+        const place = trip?.toId && to.trim() === trip.to ? trip.toId : undefined
+        await edit(
           (l) =>
             void (l.journey = {
               to: to.trim() || 'the road ahead',
+              toId: place,
               distance: d,
               unit,
               pace,
@@ -85,12 +142,17 @@ function PlanJourney({ world, edit, tables }: { world: World; edit: Edit; tables
               days: [],
             }),
         )
+        // The trip from the map is the journey now.
+        if (trip) await forgetTrip()
       }}
     >
-      {route && (
-        <button type="button" className="small" onClick={() => (setDistance(String(round(route.distance))), setUnit(route.unit))}>
-          Use the route you measured on {route.from}: {distanceText(route.distance, route.unit)}
-        </button>
+      {trip && (
+        <p className="notice small trip-note">
+          From the map: <b>{tripWords(trip)}</b>.{' '}
+          <button type="button" className="link small" onClick={forgetTrip}>
+            Forget this trip
+          </button>
+        </p>
       )}
       <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Where to? (Cinderford)" aria-label="Where to" />
       <div className="row wrap">
@@ -108,7 +170,12 @@ function PlanJourney({ world, edit, tables }: { world: World; edit: Edit; tables
           ))}
         </select>
       </div>
-      {d > 0 && <p className="muted small">About {daysText(d / paceIn(pace, unit))} at this pace, in good weather.</p>}
+      {d > 0 && (
+        <p className="muted small">
+          About {daysText(d / paceIn(pace, unit))} at this pace, in good weather{arrivalWords(world, d / paceIn(pace, unit))}.
+        </p>
+      )}
+      {!trip && <p className="muted small">Or plan it on a map: open a map, press Trip and tap the stops.</p>}
       <div className="row wrap small">
         <span>Encounters from</span>
         <select value={tableId} onChange={(e) => setTableId(e.target.value)} aria-label="Encounter table">
@@ -138,7 +205,14 @@ function PlanJourney({ world, edit, tables }: { world: World; edit: Edit; tables
   )
 }
 
-function OnTheRoad({ world, j, edit, tables, entities, partySize }: { world: World; j: Journey; edit: Edit; tables: Entity[]; entities: Entity[]; partySize: number }) {
+/** ", arriving on Wardday, 20 Ashfall": the world's date after so many days on the road. */
+export function arrivalWords(world: Pick<World, 'calendar'>, days: number) {
+  const c = cleanCalendar(world.calendar)
+  if (!c?.today || !(days > 0)) return ''
+  return `, arriving about ${formatDate(c, addDays(c, c.today, Math.max(1, Math.ceil(days - 0.15))))}`
+}
+
+function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize }: { world: World; session: Session; share: boolean; j: Journey; edit: Edit; tables: Entity[]; entities: Entity[]; partySize: number }) {
   const c = world.calendar
   const arrived = j.travelled >= j.distance - 1e-6
   const left = Math.max(0, j.distance - j.travelled)
@@ -157,13 +231,19 @@ function OnTheRoad({ world, j, edit, tables, entities, partySize }: { world: Wor
     }
     const went = moving ? Math.min(left, perDay * (weather.slow ? 0.5 : 1)) : 0
     const encounter = table && j.encounterChance && rollDie(j.encounterChance) === 1 ? rollOnTable(table, tables) : undefined
-    edit((l) => {
+    await edit((l) => {
       const now = l.journey
       if (!now) return
       now.travelled += went
       if (now.rations !== undefined) now.rations = Math.max(0, now.rations - Math.max(1, partySize))
       now.days = [...now.days, { n: now.days.length + 1, date: c && today ? formatDate(c, today, false) : undefined, went, weather: weather.text, encounter }]
     })
+    // The last day: the party is there, and its marker moves on the map.
+    if (moving && j.toId && j.travelled + went >= j.distance - 1e-6) {
+      const before = structuredClone((await db.sessions.get(session.id))?.lectern)
+      await arriveThere(session.id, j)
+      toast(`Arrived at ${j.to}. The party is there now (the scene too), so its marker moved on the map.`, () => db.sessions.update(session.id, { lectern: before }))
+    }
   }
 
   const undo = async () => {
@@ -217,8 +297,20 @@ function OnTheRoad({ world, j, edit, tables, entities, partySize }: { world: Wor
           <button onClick={() => nextDay(false)} title="A day spent in camp: the date, weather and encounter roll, but no distance">
             Rest a day
           </button>
+          <button onClick={() => skipToArrival(world, session.id, j, tables, partySize)} title="Every day of the road at once: the date, each day’s weather and encounter roll, and the party arrives">
+            Skip to arrival
+          </button>
         </div>
       )}
+      <label className="row small">
+        <input type="checkbox" checked={share} onChange={(e) => {
+          const on = e.target.checked
+          void edit((l) => void (l.share = { ...l.share, journey: on || undefined }))
+        }} />
+        <span>
+          Players see how it’s going <span className="muted">(on their phones and the Table screen: the day, how far, and where to only if they know the place)</span> <Help topic="journeyPlayers" />
+        </span>
+      </label>
       <div className="row wrap">
         {j.days.length > 0 && (
           <button className="ghost small" onClick={undo} title="Take back the last day (and move the date back)">

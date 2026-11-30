@@ -25,9 +25,10 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
-import { saveRoute } from '../journey'
+import { pinSpot, TripBar, type TripStop } from '../mapTrip'
+import { isPlace } from '../nesting'
 import { gmIdOf, sendPing, useTable, type MapPing } from '../cloud/table'
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
@@ -35,7 +36,7 @@ import { ExportMap } from '../ExportMap'
 import { toClassic } from '../mapDrawing'
 import { canSeeMap, useVisibleMaps } from '../counts'
 
-type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping'
+type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip'
 const COLORS = ['#e0b354', '#d9534f', '#5bc0de', '#5cb85c', '#a678de', '#f0f0f0']
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -118,7 +119,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [tool, setTool] = useState<Tool>('select')
   const [draft, setDraft] = useState<[number, number][]>([])
   const [measure, setMeasure] = useState<[number, number][]>([])
-  const [routeNote, setRouteNote] = useState('')
+  const [trip, setTrip] = useState<TripStop[]>([])
   // Pings travel on the live link: a synced world for the GM, a joined one for a player.
   const cloudId = world?.shared?.memberOf ?? (world && !world.shared && world.cloud?.enabled ? world.id : undefined)
   const { pings, table } = useTable(cloudId)
@@ -283,6 +284,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       if (e.key === 'Escape') {
         setDraft([])
         setMeasure([])
+        setTrip([])
         setFogCorner(undefined)
         setTool('select')
       }
@@ -307,6 +309,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     setTool('select')
     setEditingPin(id)
     select(id)
+  }
+
+  // A trip starts where the party is (its pin), when the map has it.
+  const startTrip = () => {
+    const at = herePin ? pinSpot(herePin) : undefined
+    setTrip(at && here.place ? [{ at, name: herePin!.label || here.place.name, entityId: herePin!.entityId }] : [])
+    setTool('trip')
   }
 
   return (
@@ -347,6 +356,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             >
               <Ico as={Ruler} /> Ruler
             </button>
+            {isGM && !world?.shared && (
+              <button className={tool === 'trip' ? 'on' : ''} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
+                <Ico as={Path} /> Trip
+              </button>
+            )}
             {cloudId && (
               <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
                 <Ico as={Crosshair} /> Ping
@@ -432,13 +446,28 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           isGM={isGM}
           onUndo={() => setMeasure((m) => m.slice(0, -1))}
           onClear={() => setMeasure([])}
-          onJourney={(distance, unit) => {
-            saveRoute(worldId, { distance, unit, from: map.name })
-            setRouteNote('Saved. Open a session’s Lectern: its Journey panel offers this route.')
+          onJourney={isGM && !world?.shared ? () => {
+            // The measured line becomes a trip, its first point where the party sets out.
+            setTrip(measure.map((at) => ({ at })))
+            setTool('trip')
+          } : undefined}
+        />
+      )}
+      {tool === 'trip' && world && (
+        <TripBar
+          map={map}
+          world={world}
+          stops={trip}
+          onUndo={() => setTrip((t) => t.slice(0, -1))}
+          onClear={() => setTrip([])}
+          session={inHand}
+          entities={entities}
+          onDone={() => {
+            setTrip([])
+            setTool('select')
           }}
         />
       )}
-      {tool === 'measure' && routeNote && <p className="notice small route-note">{routeNote}</p>}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
           <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" />
@@ -566,6 +595,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             onClick={(pos) => {
               if (tool.startsWith('fog')) fogClick(pos)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
+              else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'ping') {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
@@ -588,6 +618,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             const label = `${isHere ? (isGM ? 'The party is here · ' : 'You are here · ') : ''}${statusIcon(entity)} ${p.label || entity?.name || 'Pin'}`.trim()
             const handlers = {
               click: (ev: L.LeafletMouseEvent) => {
+                // Planning a trip: a pin is a stop, by name (and a place's page, so arriving moves the party there).
+                if (tool === 'trip') {
+                  L.DomEvent.stopPropagation(ev)
+                  const at = pinSpot(p)
+                  if (at) setTrip((t) => [...t, { at, name: p.label || entity?.name || undefined, entityId: entity && isPlace(entity) ? entity.id : undefined }])
+                  return
+                }
                 if (tool !== 'select') return
                 L.DomEvent.stopPropagation(ev)
                 // first tap on a touch screen: just show the name (unless it's already showing)
@@ -659,6 +696,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             )
           })}
           {draft.length > 0 && <Polyline positions={draft} pathOptions={{ color: '#fff', dashArray: '4 4' }} />}
+          {tool === 'trip' && trip.length > 0 && (
+            <>
+              <Polyline positions={trip.map((t) => t.at)} pathOptions={{ color: '#ffd36b', weight: 4, className: 'trip-line' }} interactive={false} />
+              {trip.map((t, i) => (
+                <Marker key={i} position={t.at} icon={measureDot} interactive={false} />
+              ))}
+            </>
+          )}
           {tool === 'measure' && measure.length > 0 && (
             <>
               <Polyline positions={measure} pathOptions={{ color: '#ffd36b', weight: 3, dashArray: '8 6', className: 'measure-line' }} interactive={false} />

@@ -232,7 +232,7 @@ export default function Lectern() {
               <DateTimePanel
                 world={world}
                 travelOpen={arriveAt === 'lectern-journey' || !!lectern.journey}
-                travel={<JourneyBody world={world} lectern={lectern} edit={edit} entities={entities} partySize={party.length} />}
+                travel={<JourneyBody world={world} session={session} lectern={lectern} edit={edit} entities={entities} partySize={party.length} />}
               />
             )}
             <ClocksPanel worldId={worldId} entities={entities} />

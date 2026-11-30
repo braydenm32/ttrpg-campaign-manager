@@ -26,6 +26,8 @@ export interface ScreenInfo {
   campaign?: string
   combat?: TableState['combat']
   timers?: TableState['timers']
+  /** How the journey is going, when the GM shows it. */
+  journey?: TableState['journey']
   /** Rolls the whole table sees, newest first. */
   rolls: TableRoll[]
 }
@@ -48,6 +50,7 @@ function useOwnTable(world: World) {
     if (!session) return null
     const ids = (session.lectern!.combat?.combatants ?? []).flatMap((c) => (c.entityId ? [c.entityId] : []))
     if (session.lectern!.sceneId) ids.push(session.lectern!.sceneId)
+    if (session.lectern!.journey?.toId) ids.push(session.lectern!.journey.toId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
     const state = tableStateFor(session, pages, [], [], campaign)
@@ -77,6 +80,7 @@ export function useScreenInfo(world: World): ScreenInfo {
     campaign: cloudId ? joinedCampaign?.name : (own?.campaign ?? undefined),
     combat: from?.combat,
     timers: running.length ? running : undefined,
+    journey: from?.journey,
     rolls,
   }
 }
