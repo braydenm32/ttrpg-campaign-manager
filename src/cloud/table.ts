@@ -457,11 +457,41 @@ export async function sendPing(cloudId: string, mapId: string, at: [number, numb
   return link?.host ? sendAsGM(cloudId, 'ping', out) : send(cloudId, 'ping', out)
 }
 
-const addRoll = (cloudId: string, r: TableRoll) =>
+const addRoll = (cloudId: string, r: TableRoll) => {
   update(cloudId, (s) => {
     const rolls = withOne(s.rolls, r, (l) => [r, ...l].slice(0, 30))
     return rolls === s.rolls ? s : { ...s, rolls }
   })
+  // The table screen in another window of the GM's device hears the rolls the table shares (never a secret one).
+  if (links.get(cloudId)?.host && !r.secret) rollsOut?.postMessage({ worldId: cloudId, roll: { id: r.id, who: r.who, expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed, at: r.at } })
+}
+
+/** Rolls shared at the table, passed between the windows of the GM's device (for the table screen's dice). */
+const ROLLS_CHANNEL = 'codex.tableRolls'
+const rollsOut = typeof BroadcastChannel === 'function' ? new BroadcastChannel(ROLLS_CHANNEL) : undefined
+
+/**
+ * The rolls the whole table sees, newest first: on a player's device from the live table, on the
+ * GM's from this window's link or from another window's (the table screen is a window of its own).
+ * Never a roll sent "just to the GM".
+ */
+export function useSharedRolls(worldId: string, cloudId: string | undefined, own: boolean) {
+  const { rolls } = useTable(cloudId)
+  const [heard, setHeard] = useState<TableRoll[]>([])
+  useEffect(() => {
+    if (!own || typeof BroadcastChannel !== 'function') return
+    const ch = new BroadcastChannel(ROLLS_CHANNEL)
+    ch.onmessage = (e) => {
+      const d = e.data as { worldId?: unknown; roll?: Record<string, unknown> } | null
+      if (d?.worldId !== worldId || !d.roll) return
+      const r = readRoll(worldId, d.roll, true)
+      if (r) setHeard((l) => (l.some((x) => x.id === r.id) ? l : [{ ...r, who: text(d.roll!.who, 40) || r.who }, ...l].slice(0, 30)))
+    }
+    return () => ch.close()
+  }, [worldId, own])
+  const all = [...rolls, ...heard.filter((h) => !rolls.some((r) => r.id === h.id))].filter((r) => !r.secret)
+  return all.sort((a, b) => b.at - a.at)
+}
 
 // ---------- players ----------
 
@@ -756,13 +786,17 @@ export function answerSignal(cloudId: string, id: string) {
  * What players see of a session being run, filtered by the GM's choices on the Lectern. Only
  * pages revealed to everyone are linked, and a fighter made from a page players can't see goes
  * out as "Enemy 2" or "Ally 1" even when names are shown (only names typed in by hand go as they
- * are). Foes appear only once combat has started. A GM-only session, or one in a GM-only
+ * are). Foes appear only once combat has started, and neither the fight nor the timers while
+ * the curtain is down on the table screen. A GM-only session, or one in a GM-only
  * campaign, goes out as just "Session 12".
  */
-export function tableStateFor(session: Session, pages: Map<string, Entity>, sounds: Sound[], playing: string[], campaign?: Campaign): TableState | null {
+export function tableStateFor(session: Session, pages: Map<string, Entity>, sounds: Sound[], playing: string[], campaign?: Campaign, opts: { curtain?: boolean } = {}): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
   if (share.off) return null
+  // Behind the curtain (World.screen.curtain) the fight and the timers wait too, as what's shown does.
+  if (opts.curtain) l.combat = { round: 0, combatants: [] }
+  if (opts.curtain) l.timers = []
   const visible = (id?: string) => {
     const e = id ? pages.get(id) : undefined
     return e && e.visibility === 'players' && !e.template ? e : undefined

@@ -230,6 +230,13 @@ export interface World {
   gameTime?: GameTime | null
   /** Everything the GM has shown, newest first, so players can read a handout again later. */
   handouts?: Showing[]
+  /**
+   * How the table screen (the TV, and players' own table screens) is laid out: which pieces are
+   * on, where each sits if the GM arranged them by hand, and the curtain. Players get it (it's
+   * only switches and spots), so their own table screens look the same; the saved layouts' names
+   * stay in gmScreen.
+   */
+  screen?: TableScreen
   /** The table's safety tools: lines (never in the game) and veils (happens off screen). Everyone sees these. */
   safety?: Safety
   /** Device-only: cloud sync settings for this world. Never uploaded. */
@@ -247,6 +254,42 @@ export interface World {
    * (token) or joined with an invite (memberOf, the GM's cloud world id).
    */
   shared?: SharedInfo
+}
+
+/** A piece of the table screen that can be switched on or off, and moved and resized. */
+export type ScreenPiece = 'show' | 'turns' | 'timers' | 'clock' | 'title' | 'party' | 'weather' | 'dice'
+
+export interface TableScreen {
+  /** Pieces switched on or off; one not listed is as it starts (see SCREEN_PIECES in src/tvScreen.tsx). */
+  on?: Partial<Record<ScreenPiece, boolean>>
+  /** The party's hit points on the party piece (off unless the GM ticks it: the whole room sees the TV). */
+  partyHp?: boolean
+  /** Where each piece sits, once the GM has arranged them by hand (in percent of a 16:9 screen). Unset: the screen lays itself out. */
+  spots?: Partial<Record<ScreenPiece, Spot>>
+  /** The saved layout put up last (an id from gmScreen.screenLayouts), so its chip shows as on. */
+  layoutId?: string
+  /** The curtain is down: table screens show the title card, and what the GM shows waits (gmScreen.held). */
+  curtain?: boolean
+}
+
+/** A table screen layout the GM saved, to put up again with one tap (or from a scene card). */
+export interface ScreenLayout {
+  id: string
+  /** The GM's name for it ("Fight", "Big map"); players never see it. */
+  name: string
+  on?: TableScreen['on']
+  partyHp?: boolean
+  spots?: TableScreen['spots']
+}
+
+/** What the GM showed while the curtain was down: it goes up when the curtain opens. */
+export interface HeldShow {
+  showing?: Showing | null
+  spread?: Spread | null
+  /** Handouts to add to the world's list then (newest first). */
+  handouts: Showing[]
+  /** GM-only pages to reveal then (shown with "Reveal and show", or on a spread). */
+  reveal: string[]
 }
 
 /** The GM screen at the Lectern: pages pinned for reference, and dice rolls saved as buttons. */
@@ -272,6 +315,10 @@ export interface GmScreen {
   packKept?: Record<string, number>
   /** The in-game clock (src/gameClock.tsx), with the GM's own alarm. Players get World.gameTime while it's shown. */
   gameClock?: GameClock
+  /** Table screen layouts the GM saved (src/tvScreen.tsx). */
+  screenLayouts?: ScreenLayout[]
+  /** What's waiting behind the curtain (World.screen.curtain), to go up when it opens. */
+  held?: HeldShow
   /**
    * One-shot mode (src/oneShot.ts): the world can be reset to a starting point after a game, to run
    * it again for the next table. Kept here because public.player_view never sends gmScreen.
@@ -992,6 +1039,8 @@ export interface PrepScene extends CheckItem {
   show?: { kind: 'page'; entityId: string } | { kind: 'image'; assetId: string; /** What players see it called (blank: its page's name if they can see it, else "A picture"). */ title?: string }
   /** GM-only pages revealed to everyone when it starts. */
   revealIds?: string[]
+  /** A saved table screen layout (gmScreen.screenLayouts) put up when it starts. */
+  layoutId?: string
 }
 
 /** The session prep sheet: how it opens, likely scenes, clues to drop and fights ready to run. */

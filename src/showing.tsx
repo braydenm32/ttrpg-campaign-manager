@@ -1,17 +1,14 @@
-import logo from './assets/logo.svg'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
-import { db, newId, saveEntity, type Asset, type Entity, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
+import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { isLiveMap, LiveMap, useShownMap } from './liveMap'
-import { ScreenTable } from './screenTable'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
-import { useRecordingOnThisDevice, useTable } from './cloud/table'
 import { Ico } from './icons'
 import { ArrowSquareOut, Clock, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { Modal, useDialog } from './components'
@@ -22,7 +19,7 @@ import { offerGroupPost } from './groupPost'
 import { saveShowBoard, showBoardsOf } from './showBoards'
 import { visibleHandouts } from './counts'
 import './spread.css'
-import { editClock, ScreenClock } from './gameClock'
+import { editClock } from './gameClock'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -163,6 +160,11 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
   }
   if (s.kind === 'image' && what.assetId) s = { ...s, title: await headingForPlayers(worldId, [what.assetId, s.assetId!], s.title) }
   const shown = { ...s, id: newId(), at: Date.now() }
+  // The curtain is down: it waits, in the GM's own settings, until the curtain opens.
+  if (await curtainDown(worldId)) {
+    await hold(worldId, (h) => ({ ...h, showing: shown, spread: null, handouts: [shown, ...h.handouts.filter((x) => !sameHandout(x, s))] }))
+    return true
+  }
   await db.worlds
     .where('id')
     .equals(worldId)
@@ -186,6 +188,13 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
 export async function revealAndShow(worldId: string, page: Entity) {
   const before = await db.worlds.get(worldId)
   const wasHidden = page.visibility !== 'players'
+  // Behind the curtain, the reveal waits with the show.
+  if (await curtainDown(worldId)) {
+    const was = before?.gmScreen?.held
+    if (wasHidden) await hold(worldId, (h) => ({ ...h, reveal: [...new Set([...h.reveal, page.id])] }))
+    await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
+    return async () => setHeld(worldId, was)
+  }
   if (wasHidden) await db.entities.update(page.id, { visibility: 'players', updatedAt: Date.now() })
   await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
   return async () => {
@@ -243,6 +252,79 @@ export async function removeHandout(worldId: string, id: string, hidePage?: stri
   }
 }
 
+// ——— The curtain: table screens show the title card, and what the GM shows waits ———
+
+/** Whether the curtain is down on this world's table screens. */
+export const curtainDown = async (worldId: string) => !!(await db.worlds.get(worldId))?.screen?.curtain
+
+/** Changes what's waiting behind the curtain (in gmScreen, which players never get). */
+async function hold(worldId: string, fn: (h: HeldShow) => HeldShow) {
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, held: fn(w.gmScreen?.held ?? { handouts: [], reveal: [] }) }
+    })
+}
+
+/** Puts back what was waiting behind the curtain (for Undo), or clears it. */
+async function setHeld(worldId: string, held: HeldShow | undefined) {
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      if (w.gmScreen) w.gmScreen = { ...w.gmScreen, held }
+    })
+}
+
+/**
+ * Brings the curtain down: table screens (the TV, and players' own) show the title card, and
+ * whatever the GM shows next waits behind it (so do the turn order and timers on phones).
+ */
+export async function closeCurtain(worldId: string) {
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => void (w.screen = { ...w.screen, curtain: true }))
+  schedule(200)
+}
+
+/**
+ * Opens the curtain: what waited behind it goes up (pages revealed first), into players'
+ * Handouts too, and table screens fade back in.
+ */
+export async function openCurtain(worldId: string) {
+  const before = await db.worlds.get(worldId)
+  const held = before?.gmScreen?.held
+  for (const id of held?.reveal ?? []) {
+    const page = await db.entities.get(id)
+    if (page && page.visibility !== 'players') await saveEntity({ ...page, visibility: 'players', updatedAt: Date.now() })
+  }
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      w.screen = { ...w.screen, curtain: undefined }
+      if (!held) return
+      if (held.showing || held.spread) {
+        w.showing = held.showing ?? null
+        w.spread = held.spread ?? null
+      }
+      if (held.handouts.length) w.handouts = [...held.handouts, ...(w.handouts ?? []).filter((h) => !held.handouts.some((x) => x.id === h.id || sameHandout(x, h)))].slice(0, 100)
+      if (w.gmScreen) w.gmScreen = { ...w.gmScreen, held: undefined }
+    })
+  schedule(200)
+  if (held?.handouts.length) offerGroupPost(await db.worlds.get(worldId), `New handout${held.handouts.length > 1 ? 's' : ''}: ${titlesInWords(held.handouts.map((h) => h.title))}. In the Common Room.`)
+}
+
+/** In words for the GM: what's waiting behind the curtain, or '' for nothing. */
+export function heldInWords(world: World) {
+  const h = world.gmScreen?.held
+  if (!h) return ''
+  if (h.spread) return spreadTitle(h.spread, h.spread.items.length)
+  return h.showing ? h.showing.title.trim() || 'Untitled' : ''
+}
+
 export async function stopShowing(worldId: string) {
   await db.worlds.update(worldId, { showing: null, spread: null })
   schedule(200)
@@ -256,6 +338,10 @@ export async function stopShowing(worldId: string) {
 export async function showWithUndo(worldId: string, what: Omit<Showing, 'id' | 'at'>) {
   const before = await db.worlds.get(worldId)
   if (!(await showToPlayers(worldId, what))) return
+  if (before?.screen?.curtain) {
+    const held = (await db.worlds.get(worldId))?.gmScreen?.held?.showing
+    return toast(`“${held?.title.trim() || 'Untitled'}” is ready behind the curtain. It goes up when you open it.`, () => setHeld(worldId, before.gmScreen?.held))
+  }
   const shown = (await db.worlds.get(worldId))?.showing
   if (!shown) return
   toast(`“${shown.title.trim() || 'Untitled'}” is on the players’ screens.${isLiveMap(shown) ? ' It stays live: fog you clear or put back shows there at once.' : ''}`, async () => {
@@ -289,8 +375,10 @@ export function onScreensNow(world: World) {
 export async function clearPlayersScreens(worldId: string) {
   const before = await db.worlds.get(worldId)
   const clock = !!before?.gameTime
-  if (!before || (!before.showing && !before.spread && !clock)) return undefined
+  const held = before?.gmScreen?.held
+  if (!before || (!before.showing && !before.spread && !clock && !held)) return undefined
   await db.worlds.update(worldId, { showing: null, spread: null })
+  if (held) await setHeld(worldId, undefined)
   if (clock) await editClock(worldId, (c) => ({ ...c, shown: undefined }))
   schedule(200)
   return async () => {
@@ -303,6 +391,7 @@ export async function clearPlayersScreens(worldId: string) {
         w.showing = before.showing ?? null
         w.spread = before.spread ?? null
       })
+    if (held) await setHeld(worldId, held)
     if (clock) await editClock(worldId, (c) => ({ ...c, shown: true }))
     schedule(200)
   }
@@ -348,6 +437,23 @@ export async function showSpread(worldId: string, board: ShowBoard, reveal: Enti
   if (blocked.length)
     alert(`${titlesInWords(blocked)} ${blocked.length > 1 ? 'are full pictures of fogged maps' : 'is the full picture of a fogged map'}, so players can’t be shown ${blocked.length > 1 ? 'them' : 'it'}. Open the map once so the app can make the fogged copy, then put that on the spread.`)
   if (!items.length) return undefined
+  // Behind the curtain: the spread, its handouts and its reveals wait until it opens.
+  if (await curtainDown(worldId)) {
+    const was = before?.gmScreen?.held
+    const at = Date.now()
+    const id = newId()
+    await hold(worldId, (h) => {
+      const old = [...h.handouts, ...(before?.handouts ?? [])]
+      const fresh: Showing[] = items.map(({ what }, i) => ({ ...what, id: old.find((x) => sameHandout(x, what))?.id ?? newId(), at: at - i }))
+      return {
+        showing: null,
+        spread: { id, at, ...(board.title?.trim() ? { title: board.title.trim() } : {}), items: items.map(({ spot }, i) => ({ ...spot, handoutId: fresh[i].id })) },
+        handouts: [...fresh, ...h.handouts.filter((x) => !fresh.some((f) => f.id === x.id || sameHandout(f, x)))],
+        reveal: [...new Set([...h.reveal, ...reveal.filter((p) => p.visibility !== 'players').map((p) => p.id)])],
+      }
+    })
+    return { id, undo: () => setHeld(worldId, was) }
+  }
   const revealed: Entity[] = []
   for (const p of reveal) {
     const now = await db.entities.get(p.id)
@@ -576,14 +682,29 @@ function ShowingModal({ title, close, children }: { title: string; close: () => 
 /** For the GM: a reminder of what players can see right now, with a way to stop. */
 export function ShowingBanner({ world }: { world: World }) {
   const what = onScreensNow(world)
-  if (!what) return null
+  const curtain = !!world.screen?.curtain
+  if (!what && !curtain) return null
+  const held = curtain ? heldInWords(world) : ''
   return (
     <div className="player-banner showing-banner">
-      <Ico as={Television} /> Showing players: <strong>{what}</strong>
+      <Ico as={Television} />{' '}
+      {curtain ? (
+        <span>
+          The curtain is down on the table screen{held ? <>: <strong>{held}</strong> waits behind it</> : ''}.
+        </span>
+      ) : (
+        <span>
+          Showing players: <strong>{what}</strong>
+        </span>
+      )}
       <Link className="button" to={screenPath(world.id)} target="_blank">
         Table screen
       </Link>
-      <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>
+      {curtain ? (
+        <button onClick={() => openCurtain(world.id)}>Open the curtain</button>
+      ) : (
+        <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>
+      )}
     </div>
   )
 }
@@ -613,7 +734,8 @@ export async function putUpBoard(worldId: string, board: ShowBoard, entities: En
   const done = await showSpread(worldId, { ...board, items }, hidden)
   if (!done) return undefined
   await saveShowBoard(worldId, { ...board, shown: done.id, changed: undefined })
-  toast(`${titlesInWords(items.map((i) => i.title))} ${items.length > 1 ? 'are' : 'is'} on the players’ screens.`, done.undo, hidden.length ? 'Undo (and hide again)' : undefined)
+  const waiting = await curtainDown(worldId)
+  toast(`${titlesInWords(items.map((i) => i.title))} ${items.length > 1 ? 'are' : 'is'} ${waiting ? 'ready behind the curtain' : 'on the players’ screens'}.`, done.undo, hidden.length && !waiting ? 'Undo (and hide again)' : undefined)
   return done.id
 }
 
@@ -837,7 +959,8 @@ const FIRST_PICTURES = 8
  * picture (this scene's first, with a search), a page (revealing it if need be), some text, or a
  * board of several at once. The players' TV screen opens from the button in the heading.
  */
-export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; sceneText?: string; sceneIds?: string[] }) {
+/** `tv`: the live copy of the table screen and its controls (src/tvScreen.tsx), put at the top by the Lectern. */
+export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: ReactNode }) {
   const entities = useVisibleEntities(world.id)
   const pictures = useShowablePictures(world.id, entities, sceneIds)
   const [tab, setTab] = useState<ShowTab>('image')
@@ -871,8 +994,8 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
       extra={
         <>
           {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}
-          <span className={live ? 'show-live on' : 'sr-only'} role="status">
-            {live ? 'On screen' : 'Nothing on screen'}
+          <span className={live || world.screen?.curtain ? 'show-live on' : 'sr-only'} role="status">
+            {world.screen?.curtain ? 'Curtain down' : live ? 'On screen' : 'Nothing on screen'}
           </span>
           <Link
             className="button show-tv"
@@ -886,6 +1009,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
         </>
       }
     >
+      {tv}
       {live && <NowShowing world={world} />}
       <div className="show-tabs" role="tablist" aria-label="What to show">
         {SHOW_TABS.map(([k, label]) => (
@@ -1082,7 +1206,7 @@ function NowShowing({ world }: { world: World }) {
         {picture ? <img src={picture} alt="" /> : <Ico as={world.spread ? SquaresFour : isLiveMap(showing) ? MapTrifold : showing?.kind === 'text' ? Scroll : clockOnly ? Clock : Television} />}
       </span>
       <span className="now-showing-what">
-        <span className="muted small">On players’ screens</span>
+        <span className="muted small">{world.screen?.curtain ? 'On players’ phones (the curtain covers the table screen)' : 'On players’ screens'}</span>
         <strong>{clockOnly ? 'The in-game time' : what}</strong>
         {liveMap && (
           <span className="small">
@@ -1175,55 +1299,5 @@ export function BeingRecorded({ help }: { help?: boolean }) {
     <p className="recording-bar being-recorded" role="status">
       <span className="rec-dot" aria-hidden="true" /> This session is being recorded {help && <Help topic="beingRecorded" />}
     </p>
-  )
-}
-
-/** The players' screen: a full window showing only what's being shown. Opened from the Lectern for a TV. */
-export function PlayersScreen({ world }: { world: World }) {
-  const showing = world.showing
-  const entities = useVisibleEntities(world.id)
-  // Everyone at the table may see it (a player can open it on their own laptop and cast it), so a page or passage for one player stays off it.
-  const items = useSpreadItems(world, true)
-  // A page hidden again since it was shown keeps its name to itself too, and so does one revealed to this player alone.
-  const hiddenPage = showing?.kind === 'page' && !entities.some((e) => e.id === showing.entityId && e.visibility === 'players' && !e.secretForYou)
-  // The table is told while the GM's app records the session: this device's own (the GM's windows don't say it), or, on a player's device, what the GM's app says.
-  const here = useRecordingOnThisDevice(world.id)
-  const { recording: heard } = useTable(world.shared?.memberOf)
-  const recording = here || (!!world.shared?.memberOf && heard)
-  // The in-game clock fills the screen when asked to, or when it's the only thing up.
-  const clockOnly = !!world.gameTime && (world.gameTime.place === 'full' || (!items.length && !showing))
-  // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
-  const nothingElse = !items.length && !showing && !world.gameTime
-  // Keep the screen awake while it's up, where the browser allows it.
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | undefined
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
-    nav.wakeLock?.request('screen').then((l) => (lock = l), () => {})
-    return () => void lock?.release()
-  }, [])
-  return (
-    <div className={`players-screen world-bare ${items.length ? 'with-spread' : ''}`}>
-      {recording && <BeingRecorded />}
-      <ScreenTable world={world} alone={nothingElse} />
-      {/* The in-game clock: in a corner over what's shown, or the whole screen when nothing else is up. */}
-      <ScreenClock world={world} alone={clockOnly} />
-      {clockOnly ? null : items.length ? (
-        <>
-          {world.spread?.title && <h1>{world.spread.title}</h1>}
-          <SpreadView items={items} worldId={world.id} big shared />
-        </>
-      ) : showing ? (
-        <>
-          {!hiddenPage && <h1>{showing.title}</h1>}
-          <ShowingView showing={showing} worldId={world.id} big fixed shared />
-        </>
-      ) : (
-        <div className="players-screen-idle" role="status">
-          <img src={logo} alt="" />
-          <h1>{world.name}</h1>
-          <p className="muted">Nothing on screen yet. What your GM shows the table appears here.</p>
-        </div>
-      )}
-    </div>
   )
 }

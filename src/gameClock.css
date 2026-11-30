@@ -43,7 +43,7 @@
 /* The players' screen for a TV. */
 .screen-clock-corner { position: fixed; z-index: 20; padding: .5em; border-radius: 50%; }
 .screen-clock-corner.look-digital { border-radius: var(--radius); padding: .4em .8em; background: rgb(0 0 0 / .55); }
-.screen-clock-corner.look-digital .game-digital { font-size: clamp(2rem, 4vw, 4.5rem); color: #f3e7cc; }
+.screen-clock-corner.look-digital .game-digital { font-size: clamp(2rem, 4cqw, 4.5rem); color: #f3e7cc; }
 .screen-clock-corner.look-digital .game-date { color: #d8ccb3; }
 .screen-clock-corner .game-dial { filter: drop-shadow(0 4px 14px rgb(0 0 0 / .5)); }
 .screen-clock-corner .game-date { font-size: .75em; background: rgb(0 0 0 / .55); color: #f3e7cc; border-radius: 999px; padding: .1em .7em; }
@@ -53,8 +53,8 @@
 .screen-clock-corner.at-bl { bottom: 1rem; left: 1rem; }
 .screen-clock-corner.at-br { bottom: 1rem; right: 1rem; }
 .screen-clock-full { margin: auto; gap: .6em; }
-.screen-clock-full .game-digital { font-size: clamp(5rem, 22vw, 18rem); }
-.screen-clock-full .game-date { font-size: clamp(1.4rem, 1rem + 1.6vw, 3rem); }
+.screen-clock-full .game-digital { font-size: clamp(5rem, 22cqw, 18rem); }
+.screen-clock-full .game-date { font-size: clamp(1.4rem, 1rem + 1.6cqw, 3rem); }
 
 /* Fingertip-sized controls on a phone. */
 @media (max-width: 800px) {

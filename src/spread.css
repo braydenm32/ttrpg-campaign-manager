@@ -27,10 +27,10 @@
 .players-screen .spread-item:is(.kind-text, .kind-page) .showing-view { overflow: auto; }
 
 /* The players' screen with several up: as big as the window allows, keeping 16:9. */
-.players-screen.with-spread { padding: 1.5vh 1.5vw; justify-content: center; gap: .5em; }
-.players-screen.with-spread > h1 { font-size: 2.2rem; margin: 0; }
-.players-screen.with-spread .spread-stage { width: min(100%, calc((100dvh - 3vh) * 16 / 9)); }
-.players-screen.with-spread:has(> h1) .spread-stage { width: min(100%, calc((100dvh - 3vh - 4rem) * 16 / 9)); }
+.players-screen.with-spread { padding: 1.5cqh 1.5cqw; justify-content: center; gap: .5em; }
+.players-screen.with-spread > h1, .players-screen.with-spread > .screen-show > h1 { font-size: 2.2rem; margin: 0; }
+.players-screen.with-spread .spread-stage { width: min(100%, calc((100cqh - 3cqh) * 16 / 9)); }
+.players-screen.with-spread:has(> h1, > .screen-show > h1) .spread-stage { width: min(100%, calc((100cqh - 3cqh - 4rem) * 16 / 9)); }
 
 /* On a phone and in the Common Room: one under another. */
 .spread-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .9em; }
