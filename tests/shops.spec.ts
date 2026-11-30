@@ -154,10 +154,21 @@ test('a PDF in Files opens in a new tab', async ({ page, world }) => {
   const opener = page.getByRole('button', { name: 'Open open-test.pdf' })
   await expect(opener).toBeVisible()
   try {
-    const tab = page.waitForEvent('popup')
+    // What the app asks the browser to open (a headless browser has no PDF reader, so the new tab itself proves nothing).
+    await page.evaluate(() => {
+      const w = window as unknown as { opened: string[]; open: (u: string) => unknown }
+      w.opened = []
+      w.open = (u: string) => (w.opened.push(u), {})
+    })
     await opener.click()
-    expect((await tab).url()).toMatch(/^blob:/)
-    await (await tab).close()
+    const asked = await page.evaluate(async () => {
+      const url = (window as unknown as { opened: string[] }).opened[0]
+      const blob = await (await fetch(url)).blob()
+      return { url, type: blob.type, start: (await blob.text()).slice(0, 8) }
+    })
+    expect(asked.url).toMatch(/^blob:/)
+    expect(asked).toMatchObject({ type: 'application/pdf', start: '%PDF-1.4' })
+    await expect(page.getByText('didn’t open a new tab')).toHaveCount(0)
   } finally {
     const mine = (await rows(page, 'assets')).filter((a) => a.name === 'open-test.pdf').map((a) => a.id)
     await forget(page, 'assets', mine)
