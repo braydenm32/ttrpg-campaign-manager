@@ -12,6 +12,7 @@ import {
   goLiveWith,
   linkAsHost,
   linkAsPlayer,
+  fightMaps,
   publishTable,
   sendSecretRoll,
   sendSignal,
@@ -65,9 +66,12 @@ export function TableHost({ world }: { world: World }) {
     [key],
   )
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: world.id }).toArray(), [world.id])
+  // The maps fighters stand on (their fog decides which spots players are told).
+  const spots = (lectern?.combat.combatants ?? []).flatMap((c) => (c.spot ? [c.spot.mapId] : [])).join(',')
+  const maps = useLiveQuery(() => fightMaps(session), [spots, session?.id])
   const playing = usePlaying()
-  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined
-  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)) }) : null
+  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && maps !== undefined
+  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), maps }) : null
   const json = ready ? JSON.stringify(state) : ''
   const latest = useRef<TableState | null>(null)
   useEffect(() => {

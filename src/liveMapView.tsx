@@ -7,6 +7,7 @@ import type { MapGrid } from './db'
 import { GridLines } from './mapGrid'
 import type { MapPing, MapShape } from './cloud/table'
 import { Pings, ShapesLayer } from './mapShapes'
+import { FightersLayer, type MapFighter } from './mapFighters'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -23,6 +24,8 @@ export default function LiveMapView({
   grid,
   shapes = [],
   pings = [],
+  fighters = [],
+  square = 0,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -37,6 +40,9 @@ export default function LiveMapView({
   /** Spell shapes and pings on this map, from the live table. */
   shapes?: MapShape[]
   pings?: MapPing[]
+  /** Fighters standing on this map, and a token's width in map pixels. */
+  fighters?: MapFighter[]
+  square?: number
 }) {
   const [h, w] = size
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
@@ -80,6 +86,7 @@ export default function LiveMapView({
       ))}
       {grid && <GridLines grid={grid} width={w} height={h} />}
       <ShapesLayer shapes={shapes} />
+      {fighters.length > 0 && square > 0 && <FightersLayer fighters={fighters} square={square} />}
       <Pings pings={pings} />
       {pins.map((p) => {
         const label = p.label || 'Pin'
