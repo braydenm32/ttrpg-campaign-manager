@@ -13,6 +13,8 @@ interface Folding {
   toggle: (id: string) => void
   /** What the GM typed in the Lectern's search box, lower case. */
   query: string
+  /** Whether the layout in use shows a panel (all of them when left out). The search shows every match anyway. */
+  shown?: (id: string) => boolean
 }
 
 const FoldingContext = createContext<Folding | null>(null)
@@ -87,6 +89,85 @@ export const LECTERN_PANELS = [
   'commonroom', 'callroll', 'show', 'loot', 'sound', 'dice', 'recording', 'tables', 'gmscreen',
 ]
 
+/** Every panel's plain name, for the "More panels" list under a layout. */
+export const PANEL_NAMES: Record<string, string> = {
+  scene: 'Scene',
+  present: 'In this scene',
+  prep: 'Clues and fights',
+  notes: 'What happened',
+  threads: 'Threads',
+  initiative: 'Initiative',
+  party: 'The party',
+  callroll: 'Call for a roll',
+  datetime: 'Date and time',
+  clocks: 'Progress clocks',
+  timers: 'Timers',
+  show: 'Show players',
+  loot: 'Party loot',
+  dice: 'Dice',
+  sound: 'Soundboard',
+  commonroom: 'Players’ Common Room',
+  recording: 'Recording',
+  gmscreen: 'Bookmarks',
+  tables: 'Generators and tables',
+}
+
+export type LayoutId = 'talk' | 'fight' | 'travel' | 'all'
+
+/**
+ * The Lectern's ready-made layouts: which panels show for the moment at the table (about eight
+ * each); the rest wait under "More panels" at the foot. Show players is in every one, so the
+ * curtain is always in reach. "All" is every panel, the way the Lectern used to be.
+ */
+export const LAYOUTS: { id: LayoutId; label: string; panels?: string[] }[] = [
+  { id: 'talk', label: 'Talk', panels: ['scene', 'present', 'prep', 'notes', 'party', 'callroll', 'show', 'dice', 'gmscreen', 'tables'] },
+  { id: 'fight', label: 'Fight', panels: ['initiative', 'party', 'scene', 'show', 'dice', 'timers', 'notes', 'sound'] },
+  { id: 'travel', label: 'Travel', panels: ['datetime', 'scene', 'party', 'clocks', 'show', 'dice', 'tables', 'notes'] },
+  { id: 'all', label: 'All' },
+]
+
+const LAYOUT_KEY = 'lectern.layout'
+const AUTO_KEY = 'lectern.layout.auto'
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const write = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Not remembered this time.
+  }
+}
+
+/**
+ * The layout in use on this device (Talk to start with), panels brought out from "More panels" for
+ * now, and whether a fight switches to Fight by itself (and back again when it ends).
+ */
+export function useLayout() {
+  const saved = read(LAYOUT_KEY)
+  const [id, setId] = useState<LayoutId>(() => (LAYOUTS.some((l) => l.id === saved) ? (saved as LayoutId) : 'talk'))
+  const [extra, setExtra] = useState<Set<string>>(() => new Set())
+  const [auto, setAutoState] = useState(() => read(AUTO_KEY) !== 'off')
+  const layout = LAYOUTS.find((l) => l.id === id)!
+  const choose = useCallback((next: LayoutId) => {
+    setId(next)
+    setExtra(new Set())
+    write(LAYOUT_KEY, next)
+  }, [])
+  /** Brings one panel out (from "More panels", search's "Go to" or the jump row) while this layout is up. */
+  const reveal = useCallback((panel: string) => setExtra((now) => (now.has(panel) ? now : new Set([...now, panel]))), [])
+  const shown = useCallback((panel: string) => !layout.panels || layout.panels.includes(panel) || extra.has(panel), [layout, extra])
+  const setAuto = (on: boolean) => {
+    setAutoState(on)
+    write(AUTO_KEY, on ? 'on' : 'off')
+  }
+  return { id, layout, choose, reveal, shown, auto, setAuto }
+}
+
 export function LecternPanel({
   id,
   name,
@@ -127,8 +208,8 @@ export function LecternPanel({
       </section>
     )
   }
-  const { folded, toggle, query } = folding
-  const matches = !query || `${name} ${keywords}`.toLowerCase().includes(query)
+  const { folded, toggle, query, shown } = folding
+  const matches = query ? `${name} ${keywords}`.toLowerCase().includes(query) : !shown || shown(id)
   if (!matches) return null
   const open = query ? true : !folded.has(id)
   return (

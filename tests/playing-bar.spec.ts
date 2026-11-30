@@ -69,7 +69,7 @@ test('the playing bar follows the GM off the Lectern: whose turn, Next, a quick 
     if (device === 'laptop') await expect(bar).toContainText('then ZZGlass-spider')
     expect(await sideways(page)).toBe(false)
     if (device === 'phone') expect(await smallIn(page, '.playing-dock')).toEqual([])
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bar-${device}.png` })
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/bar-${device}.png` })
 
     // The bar sits at the foot of the window (above the areas on a phone), and doesn't cover the page's end.
     const box = (await bar.boundingBox())!
@@ -145,7 +145,7 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
       await expect(bar.getByRole('button', { name: /^Next/ })).toBeVisible()
     }
     expect(await sideways(page)).toBe(false)
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kit-${device}.png` })
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/kit-${device}.png` })
 
     // Real dice rolled at the table can be typed in, as on the Lectern.
     await kit.getByRole('button', { name: /Rolled real dice/ }).click()
