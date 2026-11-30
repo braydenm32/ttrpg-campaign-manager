@@ -278,6 +278,49 @@ export async function editMyCharacter(cloudId: string, localEntityId: string, sh
   tellOtherPlayers(cloudId)
 }
 
+/** The longest side of a player's portrait, and its type: small enough to send to every phone. */
+const PORTRAIT_SIDE = 768
+
+/** A picture as a JPEG no bigger than PORTRAIT_SIDE on its longest side (a phone photo is several MB). */
+export async function portraitJpeg(file: Blob): Promise<Blob> {
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    throw new Error('Couldn’t open that picture. Use a JPEG, PNG or WebP (on an iPhone, Settings, Camera, Formats, “Most Compatible”).')
+  }
+  const scale = Math.min(1, PORTRAIT_SIDE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Couldn’t read that picture.'))), 'image/jpeg', 0.85))
+}
+
+/**
+ * A player gives the character they play a new portrait. The picture goes into the world's files
+ * under a name only they can use ("portrait-<their id>-…"), and set_my_portrait (on the server)
+ * checks it's theirs, a picture and small, then makes it the character's picture. The GM's app picks
+ * it up like any other file. Players can't send a picture they didn't upload themselves.
+ */
+export async function setMyPortrait(cloudId: string, localEntityId: string, picture: Blob) {
+  const { data: who } = await supabase.auth.getUser()
+  const me = who.user?.id
+  if (!me) throw new Error('Sign in again to change your picture.')
+  const jpeg = await portraitJpeg(picture)
+  const file = `portrait-${me}-${crypto.randomUUID()}`
+  const up = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+  if (up.error) throw up.error
+  const { error } = await supabase.rpc('set_my_portrait', { wid: cloudId, eid: cloudEntityId(localEntityId), file })
+  if (error) throw error
+  await loadMemberWorld(cloudId)
+  tellOtherPlayers(cloudId)
+}
+
 /**
  * A player changes one detail on their sheet (their HP, say) without opening the whole editor. Only
  * that one detail changes on the server (set_my_detail), and only if it still holds what this copy

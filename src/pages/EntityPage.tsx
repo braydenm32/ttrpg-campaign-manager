@@ -29,7 +29,7 @@ import { useViewMode } from '../viewMode'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../print'
 import { AskGmBox } from '../players/Questions'
-import { ShowButton } from '../showing'
+import { ShowToSome, ShowButton } from '../showing'
 import { CalDateInput, formatDate, toDays } from '../calendar'
 import { RelationsBox } from '../relations'
 import { SessionMentions } from '../sessionMentions'
@@ -238,6 +238,10 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           </button>
           <span className={`page-more ${moreOpen ? 'open' : ''}`}>
             {isGM && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
+            {/* To some players only: anyone for a revealed page, or just those it's revealed to by name. */}
+            {isGM && !e.template && (e.visibility === 'players' || !!e.revealedTo?.length) && (
+              <ShowToSome worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} only={e.visibility === 'players' ? undefined : e.revealedTo} preset={e.visibility === 'players' ? undefined : e.revealedTo} />
+            )}
             {isGM && e.type === 'pc' && !e.template && world && <ImportSheetButton worldId={worldId} system={world.system} into={e} label="Update from sheet" />}
             {isGM && <HistoryButton entity={e} />}
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}

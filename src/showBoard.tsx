@@ -486,7 +486,7 @@ export default function ArrangeBoard({
           <button className="primary" onClick={show} disabled={!items.length || (live && !board.changed)}>
             <Ico as={Television} /> {live ? 'Update players’ screen' : items.length > 1 ? `Show all ${items.length}` : 'Show players'}
           </button>
-          {(world.spread || world.showing) && <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>}
+          {(world.spread || world.showing || world.showingFor) && <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>}
           <Link className="small" to={screenPath(world.id)} target="_blank">
             Table screen ↗
           </Link>

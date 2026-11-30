@@ -2358,3 +2358,16 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .trip-bar .trip-stops { max-width: 28em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trip-bar .trip-when b { font-weight: 600; }
 @media (max-width: 640px) { .trip-bar .trip-stops { max-width: 100%; white-space: normal; } }
+
+/* "My story" on Me (src/players/myStory.tsx). */
+.my-story summary {
+  cursor: pointer;
+  min-height: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.my-story-sessions {
+  padding-left: 1.4rem;
+}

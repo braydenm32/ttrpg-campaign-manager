@@ -103,3 +103,25 @@
 @media (pointer: coarse) {
   .board-tabs .chip { min-height: 44px; }
 }
+
+/* "Show to…": pick the players a handout is for (src/showing.tsx ShowToSome). */
+.show-to {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.show-to-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.5rem 0.6rem;
+  min-width: 12rem;
+}
+
+@media (pointer: coarse) {
+  .show-to-pick label {
+    min-height: 44px;
+  }
+}
