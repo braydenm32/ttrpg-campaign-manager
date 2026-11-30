@@ -38,6 +38,8 @@ export interface ImportedPage {
   image?: { name: string; blob: Blob }
   /** From our own Markdown export: a table's lines, a quest's steps and rewards, clocks, an event's date, who carries an item. */
   entries?: string[]
+  /** A table's die, "each line once" and "players can roll" (our own export). */
+  table?: Pick<Entity, 'tableDie' | 'tableOnce' | 'playersRoll'>
   objectives?: { text: string; done: boolean; known: boolean }[]
   rewards?: { text: string; given: boolean; known: boolean }[]
   clocks?: { name: string; filled: number; segments: number; known: boolean }[]
@@ -252,7 +254,11 @@ const KIND_KEYS: Partial<Record<EntityType, string[]>> = {
   event: ['date', 'era', 'calendar date', 'age'],
   quest: ['quest status'],
   item: ['held by', 'quantity'],
+  table: ['roll with', 'each line once', 'players can roll'],
 }
+
+/** "yes", "true" or "on" in front matter. */
+const yes = (v: string) => /^(yes|true|on|y)$/i.test(v.trim())
 
 const SKIP_KEYS = new Set(['title', 'name', 'tags', 'tag', 'type', 'aliases', 'alias', 'summary', 'description', 'cssclass', 'cssclasses', 'publish', 'location', 'parent', 'part of', 'located in', 'image', 'status', 'visibility', GM_TAGS_KEY])
 
@@ -303,6 +309,9 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
       summary: typeof data.summary === 'string' ? data.summary : typeof data.description === 'string' ? data.description : '',
       body: rest,
       ...(found.lines ? { entries: found.lines.map((l) => l.item) } : {}),
+      ...(type === 'table' && (one('roll with') || yes(one('each line once')) || yes(one('players can roll')))
+        ? { table: { ...(one('roll with') ? { tableDie: one('roll with').slice(0, 20) } : {}), ...(yes(one('each line once')) ? { tableOnce: true } : {}), ...(yes(one('players can roll')) ? { playersRoll: true } : {}) } }
+        : {}),
       ...(found.steps ? { objectives: found.steps.map((l) => ({ ...ticked(l.item), known: l.known })) } : {}),
       ...(found.rewards ? { rewards: found.rewards.map((l) => { const t = ticked(l.item); return { text: t.text, given: t.done, known: l.known } }) } : {}),
       ...(found.clocks
@@ -668,6 +677,7 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
       if (p.status) e.status = p.status
       if (p.type === 'event') e.eventOrder = now + i
       if (p.entries) e.entries = p.entries
+      if (p.table) Object.assign(e, p.table)
       if (p.objectives) e.objectives = p.objectives.map((o) => ({ id: newId(), ...o }))
       if (p.rewards) e.rewards = p.rewards.map((r) => ({ id: newId(), ...r }))
       if (p.clocks?.length) e.clocks = p.clocks.map((c) => ({ id: newId(), ...c }))
@@ -709,10 +719,10 @@ const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim()
 const safeFile = (s: string) => s.replace(/[\\/:*?"<>|#^[\]]+/g, '-').trim() || 'Untitled'
 
 /** Every page as a Markdown file, in a folder per type, zipped, ready for Obsidian. */
-export async function exportMarkdown(worldId: string) {
+export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity) => boolean; name?: string } = {}) {
   const world = await db.worlds.get(worldId)
   if (!world) return
-  const entities = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template)
+  const entities = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template && (!opts.only || opts.only(e)))
   const byId = new Map(entities.map((e) => [e.id, e]))
   const files: Record<string, Uint8Array> = {}
   const used = new Set<string>()
@@ -736,6 +746,11 @@ export async function exportMarkdown(worldId: string) {
       if (age) fm.push(`age: ${JSON.stringify(age.name)}`)
     }
     if (e.type === 'quest' && e.questStatus) fm.push(`quest status: ${e.questStatus}`)
+    if (e.type === 'table') {
+      if (e.tableDie) fm.push(`roll with: ${JSON.stringify(e.tableDie)}`)
+      if (e.tableOnce) fm.push('each line once: yes')
+      if (e.playersRoll) fm.push('players can roll: yes')
+    }
     if (e.type === 'item') {
       const holder = e.heldBy === 'party' ? 'party' : e.heldBy && byId.get(e.heldBy) ? `[[${byId.get(e.heldBy)!.name}]]` : ''
       if (holder) fm.push(`held by: ${JSON.stringify(holder)}`)
@@ -789,7 +804,7 @@ export async function exportMarkdown(worldId: string) {
   const zip = zipSync(files, { level: 6 })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }))
-  a.download = `${safeFile(world.name)}-markdown.zip`
+  a.download = `${safeFile(world.name)}-${opts.name ?? 'markdown'}.zip`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

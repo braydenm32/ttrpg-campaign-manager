@@ -333,6 +333,11 @@ export interface GmScreen {
    */
   sheets?: Record<string, SheetField[]>
   /**
+   * Lines already used on tables set to "Use each line once", by table id (each line as written, once
+   * for each time it came up). Kept here, so players never learn which lines are left.
+   */
+  usedLines?: Record<string, string[]>
+  /**
    * The GM's own list of conditions offered on fighters (src/sheetSetup.ts conditionsFor). Unset: the
    * starter list for the game. Kept here: a typed condition can be a spoiler ("Marked by the Lich").
    */
@@ -667,6 +672,12 @@ export interface Entity {
   tiedOffIn?: string
   /** Random tables: one entry per line. Entries can roll dice ({1d6}) or roll on another table ({Table name}). */
   entries?: string[]
+  /** Random tables: what to roll ("d20", "2d6"); lines can then say their numbers ("1-3: Rats"). Unset: one number per line. */
+  tableDie?: string
+  /** Random tables: each line comes up once until the GM starts the table over (the GM's rolls only; used lines are in gmScreen.usedLines). */
+  tableOnce?: boolean
+  /** Random tables: players can roll on it from their phones, and their roll goes to the whole table. */
+  playersRoll?: boolean
   /** Items: who carries it (a character's page id, or 'party' for the shared stash), and how many. */
   heldBy?: string
   quantity?: number
@@ -1745,7 +1756,7 @@ export function templateOf(t: Entity): Entity {
   const keep = <K extends keyof Entity>(...keys: K[]) => Object.fromEntries(keys.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) as Partial<Entity>
   return {
     ...blankEntity(c.worldId, c.type, c.name),
-    ...keep('customType', 'summary', 'body', 'gmNotes', 'tags', 'gmTags', 'fields', 'entries', 'imageId', 'quantity', 'eventEra', 'eventAge', 'threadUrgency'),
+    ...keep('customType', 'summary', 'body', 'gmNotes', 'tags', 'gmTags', 'fields', 'entries', 'tableDie', 'tableOnce', 'playersRoll', 'imageId', 'quantity', 'eventEra', 'eventAge', 'threadUrgency'),
     ...(c.clocks?.length ? { clocks: c.clocks.map((k) => ({ ...k, id: newId(), filled: 0 })) } : {}),
   }
 }

@@ -24,7 +24,7 @@ import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } fr
 import { GameTimeBar } from '../gameClock'
 import { BeingRecorded, ShowingView, spreadTitle, SpreadView, useSpreadItems } from '../showing'
 import { XCardButton } from './Safety'
-import { JourneyLine, RollableFacts, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
+import { JourneyLine, RollableFacts, SharedTableRoller, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
 import { characterNames, useViewMode } from '../viewMode'
 import { systemOf } from '../gameSystem'
@@ -494,6 +494,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
       <div className="room-live-tools">
         <Card title="Dice" icon={Sparkle} help="tableDice">
           <TableDice worldId={world.id} cloudId={memberOf ? cloudId : undefined} who={ctx.who} system={systemOf(world, ctx.campaign)} />
+          <PlayerTables ctx={ctx} />
         </Card>
         <Card title="Tell your GM" icon={ChatCircleDots} help="tableSignals">
           <SignalButtons cloudId={memberOf ? cloudId : undefined} who={ctx.who} />
@@ -506,6 +507,21 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
         </Card>
       </div>
     </>
+  )
+}
+
+/** The tables the GM lets players roll ("Players can roll this"), under the dice while the GM plays live. */
+function PlayerTables({ ctx }: { ctx: RoomContext }) {
+  const tables = ctx.entities.filter((e) => e.type === 'table' && !e.template)
+  const marked = tables.filter((t) => t.playersRoll)
+  if (!marked.length) return null
+  return (
+    <div className="player-tables">
+      <h3 className="small">
+        Roll on a table <Help topic="playersRoll" />
+      </h3>
+      <SharedTableRoller world={ctx.world} tables={tables} choices={marked} entities={ctx.entities} />
+    </div>
   )
 }
 

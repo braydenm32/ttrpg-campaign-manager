@@ -1,0 +1,66 @@
+/* Random tables (src/tables.tsx, src/tableRoller.tsx): numbered lines, the number rolled, rolling one part again. */
+
+.table-entries.numbered {
+  list-style: none;
+  padding-left: 0;
+}
+
+.table-entries.numbered li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+
+.table-line-number {
+  min-width: 2.6rem;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.table-entries.numbered li.used {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.table-rolled .table-number {
+  display: inline-block;
+  min-width: 1.8rem;
+  padding: 0 0.35rem;
+  margin-right: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-align: center;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.reroll-parts {
+  gap: 0.3rem;
+  margin: 0.25rem 0;
+}
+
+.table-options {
+  gap: 1rem;
+  align-items: center;
+}
+
+.table-options .die-input {
+  width: 8rem;
+}
+
+.player-tables {
+  margin-top: 0.75rem;
+}
+
+.player-tables h3 {
+  margin: 0 0 0.35rem;
+}
+
+@media (pointer: coarse) {
+  .reroll-parts button,
+  .share-tables button {
+    min-height: 44px;
+  }
+}

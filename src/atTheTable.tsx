@@ -31,6 +31,8 @@ import { worldPath } from './paths'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
+import { stripForTable } from './Markdown'
+import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast } from './undo'
 
@@ -172,6 +174,25 @@ export function useMe(world: World) {
     gmIds: new Set(characters.map((c) => gmIdOf(c.id))),
     who: characters.map((c) => c.name.split(' ')[0]).join(' & ') || me?.name || 'A player',
   }
+}
+
+/**
+ * A player's roller for the tables their GM lets them roll ("Players can roll this"): on the
+ * table's page, and in the Common Room while the GM plays live. In a joined world each roll goes to
+ * the whole table like a dice roll, with anything just for this player (a ":::for" passage) taken out
+ * first; it never uses a line up. Previewing, or with no table to reach, only this device sees it.
+ */
+export function SharedTableRoller({ world, tables, entities, fixed, choices }: { world: World; tables: Entity[]; entities: Entity[]; fixed?: Entity; choices?: Entity[] }) {
+  const { who } = useMe(world)
+  const cloudId = world.shared?.memberOf
+  const onRolled = async ({ table, n, text }: { table: string; n: number; text: string }) => {
+    if (!cloudId) return undefined
+    const safe = plainLinks(stripForTable(text)).replace(/\s+/g, ' ').trim()
+    if (!safe) return 'That one was just for you, so only you saw it.'
+    const ok = await shareRoll(cloudId, { who, expr: table.slice(0, 60), total: n, detail: safe.slice(0, 300) })
+    return ok ? 'Everyone at the table sees this roll.' : 'Only you saw that one: the table couldn’t be reached.'
+  }
+  return <TableRoller tables={tables} choices={choices} fixed={fixed} worldId={world.id} entities={entities} showSecrets={false} onRolled={onRolled} />
 }
 
 /** For a player in a joined world: listens to the table, and says when it's their turn. */
