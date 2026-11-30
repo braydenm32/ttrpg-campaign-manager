@@ -198,7 +198,9 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
     try {
       const r = roll(withBonus(call.dice, Number(b) || 0))
       setError('')
-      await answerCall(cloudId, { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.expr}`, total: r.total, detail: r.detail, crit: r.crit }, !!call.secret)
+      const sent = await answerCall(cloudId, { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.expr}`, total: r.total, detail: r.detail, crit: r.crit }, !!call.secret)
+      // A secret roll that didn't reach the GM went nowhere else, so say so rather than "only your GM sees it".
+      if (!sent) setError(`Couldn’t reach your GM${call.secret ? ', so they haven’t seen it' : ''}. Tell them you rolled ${r.total}.`)
     } catch (err) {
       setError((err as Error).message)
     }
@@ -213,7 +215,8 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
         </strong>
         {done !== undefined ? (
           <div className="small">
-            You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}. {call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
+            You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}.{' '}
+            {error ? '' : call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
           </div>
         ) : (
           asked.map((c) => (

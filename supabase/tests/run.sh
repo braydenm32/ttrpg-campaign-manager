@@ -26,4 +26,8 @@ db -U supabase_admin -d atlas -f "$here/stubs.sql"
 
 node --disable-warning=ExperimentalWarning "$here/example-world.mjs" > "$tmp/example-world.sql"
 db -U postgres -d atlas -v example="$tmp/example-world.sql" -f "$here/security_audit.sql"
+# The 30 November 2026 gaps, on a fresh database with every migration before them.
+db -U supabase_admin -d postgres -c 'create database atlas2 owner postgres'
+db -U supabase_admin -d atlas2 -f "$here/stubs.sql"
+db -U postgres -d atlas2 -v example="$tmp/example-world.sql" -f "$here/player_gaps.sql"
 node --disable-warning=ExperimentalWarning "$here/shared-asset.test.mjs"

@@ -554,7 +554,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               if (tool.startsWith('fog')) fogClick(pos)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'ping') {
-                if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who)
+                // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
+                if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
               } else if (tool === 'pin') addPin(pos)
               else if (tool === 'region') setDraft((d) => [...d, pos])
               else {

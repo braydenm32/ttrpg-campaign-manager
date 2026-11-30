@@ -31,13 +31,33 @@ export function detailOf(e: Entity, key: string) {
 }
 
 // A field named for it, else the number written after "HP" or "AC" in a longer stat line ("5e: AC 15 (leather), HP 13"), GM fields included: this is the GM's screen.
-const hpOf = (e: Entity) => numberFrom(field(e, /^(hp|hit points|health)$/i)) ?? numberFrom(detailOf(e, 'HP')) ?? numberFrom(detailOf(e, 'Hit points'))
+const hpOf = (e: Entity) => hpPairOf(e).hp
+
+/** "13 / 20", "13 of 20" or "13 out of 20": 13 now, 20 at most. A lone number is both. */
+export function hpPair(text: string | undefined): { hp: number | null; max: number | null } {
+  const m = text?.match(/(\d+)\s*(?:\/|of|out of)\s*(\d+)/i)
+  if (m) return { hp: Number(m[1]), max: Math.max(Number(m[1]), Number(m[2])) }
+  const hp = numberFrom(text)
+  return { hp, max: hp }
+}
+
+/** A page's hit points, now and at most: a detail named for them, else "HP 13/20" inside a longer stat line. */
+function hpPairOf(e: Entity) {
+  const own = field(e, /^(hp|hit points|health)$/i)
+  if (own !== undefined && numberFrom(own) !== null) return hpPair(own)
+  for (const f of e.fields) {
+    const m = f.value.match(/(?:^|[\s,;(])(?:hp|hit points)\s*:?\s*(\d+(?:\s*(?:\/|of|out of)\s*\d+)?)/i)
+    if (m) return hpPair(m[1])
+  }
+  return { hp: null, max: null }
+}
 const acOf = (e: Entity) => field(e, /^(ac|armou?r class|armou?r|defen[cs]e|evasion)$/i) || detailOf(e, 'AC') || undefined
 
 /** A combatant made from a page, with HP and AC read from its Details if it has them. */
 export function fromEntity(e: Entity): Omit<Combatant, 'id'> {
-  const hp = hpOf(e)
-  return { name: e.name, init: null, hp, maxHp: hp, ac: acOf(e), side: e.type === 'pc' ? 'pc' : 'foe', conditions: [], entityId: e.id }
+  // A wounded character ("13 / 20") comes in at 13 of 20, so they can still be healed to 20.
+  const { hp, max } = hpPairOf(e)
+  return { name: e.name, init: null, hp, maxHp: max, ac: acOf(e), side: e.type === 'pc' ? 'pc' : 'foe', conditions: [], entityId: e.id }
 }
 
 /** A planned foe made from a page. */

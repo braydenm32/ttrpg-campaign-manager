@@ -18,6 +18,12 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   viewer receives (`snapshot.sql`), applies `20261107000000_security_audit.sql` twice, and runs
   `checks.sql`: the November 2026 leaks are gone, nothing else players receive changed, and GMs,
   co-GMs and players can still save, join, rename, claim characters and write notes.
+- `player_gaps.sql` loads every migration up to `20261120000000_one_shot_reset.sql` on a fresh
+  database, adds a few things to the made-up world (party table columns, page types of the GM's own,
+  a GM-only random table that a revealed one rolls on, a highlight naming a hidden page, hit points
+  on Wren's sheet), applies `20261130000000_player_gaps.sql` twice and checks: only those three
+  things change in what players receive, and `set_my_detail` changes one detail, only for the player
+  who plays that character, and never over a newer change.
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
 

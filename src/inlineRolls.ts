@@ -100,7 +100,7 @@ export function clickInlineRoll(target: HTMLElement, { tables, showSecrets, isGM
     line = `Rolled ${r.expr}: ${r.total}`
   } else if (button.dataset.table) {
     // Players roll only on the lines they can read.
-    const visible = tables.map((t) => (showSecrets ? t : { ...t, entries: listedEntries(t, false) }))
+    const visible = tables.map((t) => (showSecrets ? t : { ...t, entries: listedEntries(t, false, tables) }))
     const t = visible.find((x) => x.id === button.dataset.table)
     if (!t) return true
     const result = rollOnTable(t, visible).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, n: string, l?: string) => l ?? n)
