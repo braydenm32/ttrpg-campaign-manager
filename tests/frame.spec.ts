@@ -95,8 +95,8 @@ test.describe('player view', () => {
     await expect.poll(() => here(page)).toBe(`${w}?tab=me`)
     await room.getByRole('link', { name: /^Party/ }).click()
     await expect.poll(() => here(page)).toBe(`${w}?tab=party`)
-    await room.getByRole('link', { name: /^Leads/ }).click()
-    await expect.poll(() => here(page)).toBe(`${w}?tab=leads`)
+    await room.getByRole('link', { name: /^Journal/ }).click()
+    await expect.poll(() => here(page)).toBe(`${w}?tab=journal`)
     await page.goBack()
     await expect.poll(() => here(page)).toBe(`${w}?tab=party`)
     await areas(page).getByRole('link', { name: /World/ }).click()
@@ -114,13 +114,17 @@ test.describe('player view', () => {
     await expect.poll(() => here(page)).toBe(w)
   })
 
-  test('on a phone, Notes sits inside Me', async ({ page, world, device }) => {
-    test.skip(device !== 'phone', 'the phone’s bottom bar')
+  test('the old Leads and Notes addresses open the Journal and light it', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
-    await open(page, `${w}?tab=me`)
-    await tabs(page, 'Common Room').getByRole('link', { name: 'Notes' }).click()
-    await expect.poll(() => here(page)).toBe(`${w}?tab=notes`)
-    await expect(areas(page).getByRole('link', { name: 'Me', exact: true })).toHaveAttribute('aria-current', 'page')
+    const room = device === 'phone' ? areas(page) : tabs(page, 'Common Room')
+    for (const old of ['leads', 'notes']) {
+      await open(page, `${w}?tab=${old}`)
+      await expect(page.getByRole('heading', { level: 1, name: /Journal/ })).toBeVisible()
+      await expect(room.getByRole('link', { name: /^Journal/ })).toHaveAttribute('aria-current', 'page')
+    }
+    // The old Notes address becomes the Journal's, at the notes.
+    await expect.poll(() => here(page)).toBe(`${w}?tab=journal&at=notes`)
+    await expect(page.locator('#notes')).toBeInViewport()
   })
 
   test('the More page offers no GM tools', async ({ page, world }) => {

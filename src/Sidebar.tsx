@@ -217,7 +217,7 @@ export function phoneTabIds(frame: Frame): Set<string> {
   return new Set(item.tabs ? tabs.filter((t) => item.tabs!.includes(t)) : tabs)
 }
 
-/** The phone's bar along the bottom: five areas (players: Now, Me, Party, Leads, World) in thumb reach. */
+/** The phone's bar along the bottom: five areas (players: Now, Me, Party, Journal, World) in thumb reach. */
 export function BottomBar({ frame, links }: { frame: Frame; links: FrameLinks }) {
   const { facts, spot } = frame
   const sync = useSyncExternalStore(syncStore.subscribe, syncStore.get)

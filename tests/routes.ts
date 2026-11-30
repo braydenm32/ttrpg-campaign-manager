@@ -99,8 +99,9 @@ export const ROUTES: RouteEntry[] = [
       { url: `${W}?tab=scene`, label: 'Common Room: old address of the scene', gm: 'skip' },
       { url: `${W}?tab=me`, label: 'Common Room: my character', gm: 'skip' },
       { url: `${W}?tab=party`, label: 'Common Room: the party', gm: 'skip' },
-      { url: `${W}?tab=leads`, label: 'Common Room: leads', gm: 'skip' },
-      { url: `${W}?tab=notes`, label: 'Common Room: notes', gm: 'skip' },
+      { url: `${W}?tab=journal`, label: 'Common Room: the Journal', gm: 'skip' },
+      { url: `${W}?tab=leads`, label: 'Common Room: leads (the Journal)', gm: 'skip' },
+      { url: `${W}?tab=notes`, label: 'Common Room: notes (the Journal)', gm: 'skip' },
     ],
   },
   {
