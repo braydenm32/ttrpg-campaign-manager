@@ -8,7 +8,7 @@ import { db, newId, type ShowBoard, type World } from './db'
 /** The world's boards, in the order they were made. The first single board (from before boards had names) counts as one. */
 export function showBoardsOf(world: Pick<World, 'gmScreen'> | null | undefined): ShowBoard[] {
   const g = world?.gmScreen
-  return g?.showBoards ?? (g?.board?.items.length ? [{ ...g.board, id: 'first-board', name: 'Board 1' }] : [])
+  return g?.showBoards ?? (g?.board?.items.length ? [{ ...g.board, id: 'first-board', name: 'Spread 1' }] : [])
 }
 
 /** The board in hand: the one on players' screens now, else the one changed last. */
@@ -16,14 +16,14 @@ export const boardInHand = (list: ShowBoard[], world: Pick<World, 'spread'>) =>
   list.find((b) => !!world.spread && b.shown === world.spread.id) ?? [...list].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
 
 /** A new, empty board, named after how many there are. */
-export const blankBoard = (others: ShowBoard[]): ShowBoard => ({ id: newId(), name: freeName(others, 'Board'), items: [], auto: true })
+export const blankBoard = (others: ShowBoard[]): ShowBoard => ({ id: newId(), name: freeName(others, 'Spread'), items: [], auto: true })
 
-/** "Board 3", or "Crime scene (copy)": a name no other board has. */
+/** "Spread 3", or "Crime scene (copy)": a name no other board has. */
 export function freeName(others: ShowBoard[], base: string) {
   const taken = new Set(others.map((b) => b.name.trim().toLowerCase()))
-  if (base !== 'Board' && !taken.has(base.toLowerCase())) return base
-  for (let n = base === 'Board' ? others.length + 1 : 2; ; n++) {
-    const name = base === 'Board' ? `Board ${n}` : `${base} ${n}`
+  if (base !== 'Spread' && !taken.has(base.toLowerCase())) return base
+  for (let n = base === 'Spread' ? others.length + 1 : 2; ; n++) {
+    const name = base === 'Spread' ? `Spread ${n}` : `${base} ${n}`
     if (!taken.has(name.toLowerCase())) return name
   }
 }

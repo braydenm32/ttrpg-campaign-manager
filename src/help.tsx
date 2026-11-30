@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useViewMode } from './viewMode'
 
 /**
  * Help tips: a small "?" next to each feature that explains it in a sentence or two.
@@ -7,10 +8,10 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
  */
 export const HELP = {
   // Getting around
-  overview: 'Your Desk: the session in hand with the one button for what comes next, everything waiting on you before it, ticking clocks, the party, the sessions coming up and what changed lately. “New page” makes a page of any type.',
+  overview: 'Your Desk: the session in hand with the one button for what comes next, everything waiting on you before it, ticking clocks, the party, the next sessions and what changed lately. “New page” makes a page of any type.',
   areas:
     'The world is split into areas, down the side on a computer and along the bottom on a phone. Desk is what needs you now. Session is the session in hand: prepare it, play it (the Lectern) and wrap it up. Atlas is the world itself (maps, places, people), Story is what’s moving (threads, quests, clocks, timeline), and More has the tools you need now and then. The tabs along the top belong to the area you’re in, and each area remembers where you were. Players get the Common Room and The World instead. On a phone the top bar slides out of the way while you scroll down a page and comes back as soon as you scroll up.',
-  more: 'Things used now and then, in one place: what you reach for at the table (handouts, sounds, table rules, the players’ screen for a TV), the workshop (generators and tables, files, the Archivist, templates) and keeping the world (settings, backups, importing, Recently deleted). The numbers say how many there are (and how much space files take). Search (Ctrl+K) finds every one of them by name too.',
+  more: 'Things used now and then, in one place: what you reach for at the table (handouts, sounds, table rules, the Table screen for a TV), the workshop (generators and tables, files, the Archivist) and keeping the world (settings and backups). Templates, importing and Recently deleted live in World settings, and every page and session has its own Print; search (Ctrl+K) still finds them, and every item here, by name. The numbers say how many there are (and how much space files take).',
   settings:
     'Everything about this world in four tabs: the world itself (name, cover, calendar, your own page types, templates), players and sharing (sync, invite links, the wiki link, co-GMs), this device (look, help tips, Discord, AI keys) and data (backups, importing, recently deleted). Each tab is a step in Back.',
   everything:
@@ -85,11 +86,11 @@ export const HELP = {
   mapView:
     'Click a pin or region to see what is there. "Enter" opens a more detailed map, such as a town inside a region. As GM, use the toolbar to add pins and regions. Clicking a pin shows its page first (Open page); “Edit pin” changes its name, colour, page, category or note.',
   liveMap:
-    '“Show players” puts this map on every player’s screen as they may see it: the fog stays on, and GM-only pins, pieces and labels are left out. It is their copy of the picture, never yours. While it is up it stays live: clear or put back fog, or reveal a pin, and their phones and the Players’ screen (a TV) follow within a second or two, without pressing Show again. The TV keeps the whole map in view; on a phone each player can drag and pinch their own view. “Stop showing” at the top takes it down, and Undo puts it back. A map players can’t see goes out under a name you choose, as a picture only, with no pins. A player who opens the app late gets the map as it stands now. If you use two devices, the one where you pressed “Show players” or last changed the fog is the one that keeps it live.',
+    '“Show players” puts this map on every player’s screen as they may see it: the fog stays on, and GM-only pins, pieces and labels are left out. It is their copy of the picture, never yours. While it is up it stays live: clear or put back fog, or reveal a pin, and their phones and the Table screen (a TV) follow within a second or two, without pressing Show again. The TV keeps the whole map in view; on a phone each player can drag and pinch their own view. “Stop showing” at the top takes it down, and Undo puts it back. A map players can’t see goes out under a name you choose, as a picture only, with no pins. A player who opens the app late gets the map as it stands now. If you use two devices, the one where you pressed “Show players” or last changed the fog is the one that keeps it live.',
   printMap:
     'Print the map, or save it as a PDF. The GM copy is your own picture and, if the map has numbers, every numbered pin and the whole key. The player copy is what players may see: the fog stays on, and GM-only pins, pieces and key entries are left out. A map that is GM only prints as its picture alone, without its name.',
   fog:
-    'Hide the map from players and uncover it as they explore. Uncover a circle (its outline follows the pointer at the size you set; drag to uncover a trail), a box or any shape; switch to Cover to hide a part again. Undo takes back the last one (a whole room or trail at once) and Redo puts it back. Players get a copy of the picture with the fog painted on, so covered areas and the pins in them can’t be peeked at. While the map is on players’ screens (“Show players”), what you uncover or cover shows there at once.',
+    'Hide the map from players and uncover it as they explore. Uncover a circle (its outline follows the pointer at the size you set; drag to uncover a trail), a box or any shape; switch to Cover to hide a part again. Undo takes back the last one (a whole room or trail at once) and Redo puts it back. Players get a copy of the picture with the fog painted on, so covered areas and the pins in them can’t be peeked at. While the map is on players’ screens (“Show players”), what you uncover or cover shows there at once. A region you drew (a room, a district) has its own Uncover and Cover again when you click it, so you draw the outline once and open it with one press. After drawing a fog shape, “Keep as a region” in the note at the bottom turns the same outline into a region you can name.',
   signOut: 'Signing out stops cloud sync on this device; your own worlds stay here. If you joined worlds as a player, it asks whether to remove their copies from this device too. You stay in those worlds: sign in again and Your worlds lists them to open. On a shared or borrowed computer, choose “Sign out and remove all worlds and keys from this device” instead: it saves your latest changes to your account first, says what goes (a world that’s only on this device is gone for good, and so are recordings made here), then removes everything the app keeps on this device, AI keys included.',
   syncProblem: 'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Players and sharing).',
   deviceStorage: 'How much room this app’s worlds, pictures, recordings and Recently deleted take in this browser, and whether the browser has promised to keep them. Without that promise a browser may clear the data when the device runs short of space (Safari on an iPhone can after a week unused), so keep a backup. Installing the app to your home screen usually earns the promise.',
@@ -174,13 +175,13 @@ export const HELP = {
   relationWeb:
     'Everyone and how they’re connected, drawn as a web. It opens on one person and everyone within two links of them: your own character for a player, otherwise the best-connected player character. Click someone to move to them (Back goes back), pick Everyone to see the whole web, or switch to the family tree. In a big world it shows just people, factions and gods; switch to every kind of page to see places and items too. Add links from any page’s Relationships box; removing one offers Undo. On a phone, swiping up or down over the web scrolls the page; drag sideways or use + and − to move around it.',
   gameClock:
-    'The time of day in your world. Set it, then press Run: at real time, faster (1 real minute = 10 game minutes, or any speed you type), or say “Reach 21:00 in 1 h 30 min real time” and it works out the speed and stops there. Passing midnight moves the world’s date on a day. Show players puts it on the players’ screen (a clock face with a sun or moon, or 24-hour digital), in a corner over whatever you’re showing, or filling the screen when nothing else is up; their phones show it too. An alarm (“23:00: the ritual completes”) pings only you. It pauses itself when you mark a session played. It lives on Date and time (press the world’s date in the top bar) beside the date, and at the Lectern while you play. (Clocks, under Story, are progress clocks: a different thing.)',
+    'The time of day in your world. Set it, then press Run: at real time, faster (1 real minute = 10 game minutes, or any speed you type), or say “Reach 21:00 in 1 h 30 min real time” and it works out the speed and stops there. Passing midnight moves the world’s date on a day. Show players puts it on the Table screen (a clock face with a sun or moon, or 24-hour digital), in a corner over whatever you’re showing, or filling the screen when nothing else is up; their phones show it too. An alarm (“23:00: the ritual completes”) pings only you. It pauses itself when you mark a session played. It lives on Date and time (press the world’s date in the top bar) beside the date, and at the Lectern while you play. (Progress clocks, under Story, are a different thing.)',
   dateAndTime:
     'The world’s date and time in one place, opened by pressing the date in the top bar (or Story › Date and time). Move the date on a day, a week or a month, roll today’s weather from the season and climate, and run the in-game time. Players see the date, the season, the moons and the weather, and the in-game time only while you show it. This month’s grid lists dated events and sessions; GM-only ones stay yours. The calendar itself (months, weekdays, seasons, climate) is set up in World settings.',
   dateAndTimePlayers: 'Today’s date in the world, its season and weather, and the time of day while your GM shows it. The month lists the events and sessions you know about.',
   gameTimePlayers: 'The time of day in the game world, as your GM keeps it. It may run faster than real time.',
   clocks:
-    'A progress clock is a circle cut into slices. Fill a slice when a villain’s plan moves on, a rival gets closer or danger grows; when it’s full, it happens. Players only see clocks you mark “Players know”, on pages they can see: each clock says which. Start one here or from a page’s Clocks box; removing one offers Undo.',
+    'A progress clock is a circle cut into slices. Fill a slice when a villain’s plan moves on, a rival gets closer or danger grows; when it’s full, it happens. Players only see clocks you mark “Players know”, on pages they can see: each clock says which. Start one here or from a page’s Progress clocks box; removing one offers Undo.',
   reputation:
     'How far the party’s name has spread (from Town up to Global) and what people make of them, from notorious to celebrated. Each change asks what happened and in which session, and the history lists them all, newest first. Players see the reach and the lean on their Party tab, and only the reasons and place notes you tick for them.',
   reputationNotes:
@@ -228,7 +229,7 @@ export const HELP = {
     'Where this page’s name (or a nickname) was said out loud in a session’s transcript. Click a time to open the session and play that moment, if the recording is on this device.',
   sessionMentions: 'Sessions whose notes or recap link to this page.',
   lectern:
-    'Play: the Lectern is your screen while you run the session: the scene and its read-aloud text, who is there, the fight, the party, and tools (show players, dice, loot, sounds). On a computer it’s three columns; on a phone the scene comes first, Who’s here and Clocks start folded, and the row of buttons at the top jumps to each part. “Record” opens the recording panel. “Wrap up” opens the checklist for after the game and changes nothing by itself: ending the live session is the checklist’s first step (on a phone the button sits at the bottom, away from your thumb).',
+    'Play: the Lectern is your screen while you run the session: the scene and its read-aloud text, who is there, the fight, the party, and tools (show players, dice, loot, sounds). On a computer it’s three columns; on a phone the scene comes first, In this scene and Progress clocks start folded, and the row of buttons at the top jumps to each part. “Record” opens the recording panel. “Wrap up” opens the checklist for after the game and changes nothing by itself: ending the live session is the checklist’s first step (on a phone the button sits at the bottom, away from your thumb).',
   nextScene:
     'Goes on to the next scene you planned: ticks off this one, and puts the next one’s place, read-aloud text and people on screen (and its fight, sounds and handout, if its card has them). A scene with nothing on its card leaves the text and people as you set them. If it reveals pages, you see what players will get first. Undo puts it all back: the last scene, the fight and people it added, and the pages it revealed or showed.',
   sceneChange:
@@ -236,7 +237,7 @@ export const HELP = {
   quickNote: 'Jot something down without stopping the game. It goes at the end of this session’s “What happened”, with the time. What you’ve typed is kept if you leave the Lectern and come back.',
   lecternJump: 'Jumps to that part of the Lectern. Back brings you to the same place again.',
   partyFound:
-    'What the party actually found: add coins to the purse, or give them an item (a new item page, carried by the party). Players see the item in their Party loot straight away. Tick “Keep it secret” to hold that one back: it stays GM only until you reveal it. If the item’s name has a GM-only page’s name in it, or one of a page’s longer nicknames (nicknames are GM only), you’re asked first. Players only ever get the item’s name and what you write for them: its GM notes and GM-only passages stay yours. Undo takes a gift back before any player gets it. Nothing random.',
+    'Party loot as it happens: what the party actually found. Add coins to the purse, or give them an item (a new item page, carried by the party). Players see the item in their Party loot straight away. Tick “Keep it secret” to hold that one back: it stays GM only until you reveal it. If the item’s name has a GM-only page’s name in it, or one of a page’s longer nicknames (nicknames are GM only), you’re asked first. Players only ever get the item’s name and what you write for them: its GM notes and GM-only passages stay yours. Undo takes a gift back before any player gets it. Nothing random.',
   prep:
     'Plan the session: a strong start, the scenes you expect, secrets and clues, and fights ready to run. At the Lectern you tick scenes and clues off as they happen. Removed something by mistake? The note at the bottom of the screen has Undo for a few seconds.',
   lastTime:
@@ -253,16 +254,20 @@ export const HELP = {
   syrinscapeSets:
     'Pick any soundset in your Syrinscape library and its moods appear as buttons: tap one to start it in Syrinscape, tap again to stop. Keep Syrinscape’s player open: it makes the sound. The soundset you picked stays chosen in this world, here and at the Lectern. “Keep these moods as buttons” saves them to your soundboard.',
   showPlayers:
-    'Put a picture, a page or some text on every player’s screen right now, like handing round a letter or showing a monster. It pops up for players who joined, and the button by this heading opens the Players’ screen: a clean screen for a TV or second monitor that shows only what you’re showing. What’s up now sits at the top (the in-game time too, when it’s on their screens) with a Stop button that takes it all down; Undo in the note puts it back. Pictures from this scene come first. Pick a page that isn’t revealed yet and it’s revealed as you show it. A map’s picture always goes out as the players’ copy, never yours with the secrets or the fog lifted; to show a map that follows the fog as you clear it, use “Show players” on the map itself. Once a fight starts, the Players’ screen also shows the turn order (as players’ phones do: no HP, and a fighter from a page they haven’t seen is “Enemy 1”), and any timers you haven’t hidden. “Several” keeps boards you lay out ahead of time, to put up all at once, and everything you show is kept in Handouts.',
+    'Put a picture, a page or some text on every player’s screen right now, like handing round a letter or showing a monster. It pops up for players who joined, and the button by this heading opens the Table screen: a clean screen for a TV or second monitor that shows only what you’re showing. What’s up now sits at the top (the in-game time too, when it’s on their screens) with a Stop button that takes it all down; Undo in the note puts it back. Pictures from this scene come first. Pick a page that isn’t revealed yet and it’s revealed as you show it. A map’s picture always goes out as the players’ copy, never yours with the secrets or the fog lifted; to show a map that follows the fog as you clear it, use “Show players” on the map itself. Once a fight starts, the Table screen also shows the turn order (as players’ phones do: no HP, and a fighter from a page they haven’t seen is “Enemy 1”), and any timers you haven’t hidden. “Spreads” keeps several things you lay out ahead of time, to put up all at once, and everything you show is kept in Handouts.',
   handouts: 'Everything you’ve shown players, newest first. Players can open a letter or picture again any time after you stop showing it. Remove a picture or text to take it back. A page you remove stays revealed unless you choose to hide it again.',
   handoutsReady: 'Handouts you’ve prepared but not shown yet: any GM-only page tagged “handout”. Players can’t see them. “Reveal and show” first says what players will see, then reveals the page to everyone and puts it on their screens (with Undo), and it moves to Shown so far.',
   showSeveral:
-    'Put several handouts up at once, like clues laid out on a table. Pick pictures, pages or text on the right (or on the bottom on a phone), then drag them about on the preview, which is the players’ screen in miniature; drag a corner to resize, or press Tidy up to line them up. Nothing reaches players until you press Show; after that, changes wait until you press Update players’ screen. Players’ phones list them one under another. Pages not revealed yet are revealed when you show the board, after a look at what players will see. Make as many boards as you like (New board), name each one (“Crime scene”, “The letters”) and set them up while you prep; they wait in Handouts and on the Lectern, ready to put up with one tap. Players never see a board’s name, only the heading if you give it one.',
+    'Put several handouts up at once, like clues laid out on a table. Pick pictures, pages or text on the right (or on the bottom on a phone), then drag them about on the preview, which is the players’ screen in miniature; drag a corner to resize, or press Tidy up to line them up. Nothing reaches players until you press Show; after that, changes wait until you press Update players’ screen. Players’ phones list them one under another. Pages not revealed yet are revealed when you show the spread, after a look at what players will see. A layout like this is a spread. Make as many as you like (New spread), name each one (“Crime scene”, “The letters”) and set them up while you prep; they wait in Handouts and on the Lectern, ready to put up with one tap. Players never see a spread’s name, only the heading if you give it one.',
   initiative: 'Add everyone in the fight, roll or type initiative, then step through turns. Each fighter is one line: tap the name for the details (initiative, side, conditions, exact HP), or use −5 / −1 / +1 right on the line. “Defeated” moves someone to the Down list and skips them in the turn order; “Back in” returns them. A foe brought to 0 HP goes there by itself (Undo in the note takes it back), while a player character or ally on 0 keeps their turn. In the ± box, type +5 to heal or -5 to damage; a plain number follows the button you press, and Undo puts HP back. “Something else…” in the condition list lets you type your own, and a number at the end, like “Burning 2”, counts down at the end of their turn. With a keyboard, N moves to the next turn (press ? for all the shortcuts).',
-  dice: 'Roll any dice. Type things like 2d6+3 or 4d6kh3 (keep the highest three), or tap a quick die.',
+  smartAdd:
+    'One box for everyone joining a fight: type a name, and if you like how many and their numbers, like “4 goblins hp 7 ac 15”, “Ogre hp 59 ac 11 init 8”, “goblin x3 hp 2d6” (hit point dice are rolled for each one) or “2 guards ally” (on your side). The line under the box says what it will add before you press Add. Four goblins come in as Goblin, Goblin 2, and so on.',
+  dice:
+    'One dice roller, the same for you and your players. The quick buttons follow your game: Hope and Fear for Daggerheart, pools for Vampire, d100 for Call of Cthulhu, Advantage and Disadvantage for D&D. Type anything else: 2d6+3, 4d6kh3 (keep the highest three), 3d6! (a die that rolls its top face rolls again and adds), 6d10>=6 (counts the dice that show 6 or more), d100<=45 (under a skill of 45: says Hard, Extreme or Fail), 4dF (Fate dice) or duality+2. “My rolls” keeps rolls you make again and again as buttons, on every device you play from. “Rolled real dice?” lets you type in what real dice showed: it’s marked as typed in, so nobody mistakes it for an app roll.',
   randomTables:
-    'Your own tables to roll on: one entry per line. "3x Goblins" makes an entry three times as likely, {2d6} rolls dice inside an entry, and {Weather} rolls on your table called Weather.',
-  improvise: 'Need a name or a tavern right now? Roll one here and save it into your world if it sticks.',
+    'Your own tables to roll on: one entry per line. "3x Goblins" makes an entry three times as likely, {2d6} rolls dice inside an entry, and {Weather} rolls on your table called Weather. Every roll you make stays in the list while you’re here, and each one has the same buttons: Copy, Add to What happened (while you play a session), Show players (as text, without its secret passages) and Save as page (GM only until you reveal it).',
+  improvise:
+    'Generators and tables: your own random tables first, then a person, a tavern, a shop, names or treasure on the spot, with no AI. Every result has the same buttons: Copy, Add to What happened, and (for your tables) Show players. Save as page keeps it, GM only: a new person joins the scene, a new place becomes where the party is.',
 
   // Tools
   boards:
@@ -317,14 +322,14 @@ export const HELP = {
   endSession:
     'The Wrap up checklist: what’s done and what’s left before you mark the session played. First, “End the live session”: players stop seeing the session as being played and whatever is on their screens comes off, the in-game time too (handouts stay in Handouts), with Undo. It shows as done once the session isn’t live and nothing is on their screens, and isn’t counted for a session that never went live. The live link belongs to the device (and tab) that went live: if it was another one, the step says so and isn’t counted, and you end it there. Then: what happened written down, the recording transcribed, the recap written, your pages updated, the session revealed to players, the world’s date moved on. “Mark as played” then gets the next session ready, carrying over the clues they didn’t find and the scenes they didn’t reach (and, for a session made now, where the party is).',
   partyNotPlaying:
-    'Characters marked dead, missing or captured on their page stay out of the Lectern’s party list and “Add the party”, so the table only shows who’s playing. Tap “Show” to see them for a moment. Their pages, the Atlas and what players see are unchanged.',
+    'The Lectern’s party is who’s at the table tonight: untick someone in “At the table tonight” at the top and they step out of The party, “Add the party”, Call for a roll and the journey’s rations. Characters marked dead, missing or captured on their page stay out too. Tap “Show” to see them for a moment. Their pages, the Atlas and what players see are unchanged.',
   partyCampaign: 'When a world has more than one group, pick which campaign this character plays in. The campaign page and the Lectern’s “Add the party” then only show that group.',
   trackAsThread: 'Quests are what the players know they’re doing. A thread is your own tracker for it: how pressing it is, and a warning when it goes cold.',
   claimRequests: 'A player asked to play one of your characters. Approve it and they can edit that character’s sheet and read passages written for them. Until you do, they don’t get its turns or roll calls at the table.',
   gettingStarted: 'Seven first steps for a new world, each with a button to the place where it’s done. Each one ticks itself when it’s done (the two optional ones can be skipped; bringing in notes ticks the first, pages you type yourself don’t), and the card stays on the Desk until all seven are ticked or you press Hide. More › Getting started brings it back, in any world. It’s remembered on this device. The example worlds don’t show it unless you bring it back.',
   inbox:
     'Everything your players sent that waits on you, oldest first: questions, what their characters do between sessions (downtime), asking to play a character, and new characters they wrote up. Answer each one right here. Deleting, approving and turning down wait a few seconds with Undo before they reach the player. The number on Desk and Inbox counts what’s still waiting.',
-  comingUp: 'The next few sessions of each running campaign, with their stage. A campaign is one group’s story in this world; “+ Campaign” starts another.',
+  comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. A campaign is one group’s story in this world; “+ Campaign” starts another.',
   openQuests: 'The quests still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   recentChanges: 'The pages you changed or added most recently, newest first, to pick up where you left off.',
   deskParty: 'The player characters in the session’s campaign, with their armour class and hit points when their pages have them.',
@@ -340,12 +345,12 @@ export const HELP = {
   character: 'Who plays this character. Players ask to play their character from here, and you approve it (here or in World settings) before it counts, so nobody can take someone else’s character or their secrets. You can release a claim later.',
   roomNow:
     'Now changes with the game. Before a session: when you play next, what happened last time and what the party is doing. While your GM runs the session live: the scene, whose turn it is, dice everyone sees, a quiet word to the GM and the X-card, with your character’s numbers right under the scene (tap your HP to change it). At any other time a small Dice card at the foot keeps dice in reach. After a game, until the day of the next one: last time’s recap first, then the loot and the Group notes.',
-  roomMe: 'Your character at a glance: the numbers that matter, what you carry, passages only you can read, and your own notes. “Edit my character” lets you update the sheet, or fill it in from a character sheet file.',
+  roomMe: 'Your character at a glance: the numbers that matter, what you carry, passages only you can read, and your own notes. Tap a detail with a dice by it (Stealth +5, Wisdom 14) to roll it, or type in what your own dice showed; while your GM is live the table sees it. “Edit my character” lets you update the sheet, or fill it in from a character sheet file.',
   roomParty: 'Everyone in the party, who plays them and what each one carries, plus the party’s purse, the stash you share and how far your name has spread. Party loot has every item with its notes.',
   tableRules:
     'What your table agreed before playing. Lines never happen in the game; veils can happen, but off screen. The X-card tells your GM, without your name, that something isn’t OK.',
   tableLink:
-    'Once you go live with this session, players’ Common Room shows which session is on, the scene (only if its page is revealed), the music, your timers and the turn order once combat starts. HP, conditions and your notes never go, and anyone from a page players haven’t seen shows as “Enemy 1” or “Ally 2”. Their rolls and signals (“I’d like to do something”, “I need a break”) come to you here and pop up wherever you are in the app.',
+    'What players’ Common Room shows of this session once you go live (at the top of the Lectern): which session is on, the scene (only if its page is revealed), the music, your timers and the turn order once combat starts. HP, conditions and your notes never go, and anyone from a page players haven’t seen shows as “Enemy 1” or “Ally 2”. Their rolls and signals (“I’d like to do something”, “I need a break”) come to you here and pop up wherever you are in the app; a roll a player sent “just to you” is marked so.',
   inspiration:
     'Inspiration or hero points: tap + to hand one out. Players see how many they have in their Common Room and on their character page, and can ask to use one; you’ll get a pop-up with “Use it”.',
   newCharacter:
@@ -356,10 +361,13 @@ export const HELP = {
   leapYears:
     'Every so many years, chosen months get extra days: February’s 29th, or a festival that only happens in leap years (give it 0 days and 1 leap day, like Shieldmeet). Tick “festival” for days between months, like Midwinter: their dates read “Midwinter” or “3rd day of Needfest”. To line a moon up with a published calendar, set a date it was full.',
   timers:
-    'Countdowns for the table: a fuse burning, a ritual finishing, a time limit on a puzzle. Tap a length to start one (name it first if you like). When it runs out it beeps and says so in a note, wherever you are in the app. Players see your timers on the Players’ screen (a TV) and, while you’re live, in their Common Room, unless you hide one with the eye.',
-  tableDice: 'While your GM is running the session live, rolls here show up for the whole table: the other players and your GM see who rolled what. At other times the dice are just for you.',
+    'Countdowns for the table: a fuse burning, a ritual finishing, a time limit on a puzzle. Tap a length to start one (name it first if you like). When it runs out it beeps and says so in a note, wherever you are in the app. Players see your timers on the Table screen (a TV) and, while you’re live, in their Common Room, unless you hide one with the eye.',
+  tableDice:
+    'Roll with the app, or tap “Rolled real dice?” to type in what your own dice showed (it’s marked as typed in). While your GM is running the session live, rolls here show up for the whole table: the other players and your GM see who rolled what. Tick “Just to my GM” for a roll nobody else should see, like a sneaky Stealth check. When your GM isn’t live, rolls are just for you. “My rolls” keeps rolls you make again and again on this phone.',
   tableSignals:
     'A quiet word to your GM without interrupting: they get a pop-up with your character’s name, and you see when they’ve noticed. For something you’d rather not say out loud, use the X-card instead.',
+  hideAi:
+    'Some tables want no AI at all. Tick “Hide AI tools” and this world shows none of them, for you or your players: the Archivist, Claude’s help with prep, recaps, highlights and imports, transcripts and “Open in Claude” all go. Dice, tables, generators, Spotlight and Read aloud aren’t AI and stay. Nothing is deleted, and unticking it brings everything back.',
   aiTools: 'Keys for transcription, recaps and the Claude tools, and the voice for reading recaps aloud. They stay on this device and are never in worlds or backups, unless you save the keys to your account.',
   archivist:
     'Claude, reading your own world. Ask it anything (“who would want the party dead?”) and it looks up the pages it needs, then answers with links, saying when something is secret. Or have it check your notes for contradictions. Uses your Anthropic API key, or “Open in Claude” or “Open in ChatGPT” for free with your own account there.',
@@ -388,7 +396,7 @@ export const HELP = {
     'Nothing you type here is lost. Save writes it; if you leave another way (a link, Back, another screen) your changes are saved for you, with Undo in the note at the bottom. Closing the tab asks first, and what you typed is also kept on this device. A new page is only added to the world once you write something and save or leave; Cancel, or leaving it untouched, leaves nothing behind. Saving only writes what you changed, so edits made meanwhile by a co-GM or a player are kept.',
   pagePicker: 'Start typing a name to find a page, then click it or press Enter. The ones in the current scene are listed first.',
   goLive:
-    'Opening the Lectern doesn’t show players anything. Tick “Go live to players” in the Start playing box, or press it here at any time: their Common Room then shows this session as being played, with the scene, music, timers and turn order. A “Live” badge stays at the top of every screen until you press Stop, or “End the live session” in Wrap up.',
+    'Opening the Lectern doesn’t show players anything. Tick “Go live to players” in the Start playing box, or press it here, at the top of the Lectern, at any time: their Common Room then shows this session as being played, with the scene, music, timers and turn order. A “Live” badge stays at the top of every screen until you press Stop, or “End the live session” in Wrap up. “Live” always means live to players; a picture on their screens is “On screen”.',
   fightBar: 'On a phone, this bar stays at the top while a fight is on. Tap the name to jump to them in the initiative list.',
   lecternKeys:
     'With a keyboard: N or → for the next turn, B or ← to go back, D to roll a d20, and ? for this list. They don’t work while you’re typing in a box.',
@@ -415,7 +423,7 @@ export const HELP = {
   partyGlance:
     'Every character in one table, with the details you choose as columns: AC, Passive Perception, Languages, Darkvision, anything from their pages. Choose columns once and they show here and at the Lectern. This table is GM only.',
   gmScreen:
-    'Your own GM screen. Pin pages you look up every session (house rules, a monster, a random table) to read them here, save rolls you make again and again (“Goblin attack d20+4”) as buttons, and ask the Archivist a question without leaving the Lectern. It’s GM only.',
+    'Your bookmarks for the table: pin pages you look up every session (house rules, a monster, a random table) to read them here, and ask the Archivist a question without leaving the Lectern. Your saved rolls are with the dice now, as “My rolls”. It’s GM only.',
   names:
     'Names for people, places, taverns and ships, in eight styles (Common, Elvish, Dwarvish, Orcish, Halfling, Northern, Southern, Infernal). “Like my world’s names” learns from the names already in your world (your NPCs for people, your locations for places) and makes up new ones that sound the same. Press More for another batch.',
   treasure:
@@ -429,7 +437,7 @@ export const HELP = {
   downtime:
     'Tell your GM what your character does between sessions: training, research, crafting, visiting someone, working a job. Only your GM (and any co-GM) sees it, and their answer appears here, for you alone.',
   callForRoll:
-    'Ask the table for a roll. Type a line like “@all roll perception 15” (everyone rolls Perception, DC 15), “@Wren @Silas stealth dc 12 secret” or “@all d20+2 strength”, or fill in the boxes. While you’re live, the players asked get a Roll button with their bonus filled in from their character’s details, and their results land here, marked pass or fail. Roll for anyone who isn’t online. “Secret” keeps results from the other players (a result that can’t reach you isn’t sent anywhere else: the player is told to say it out loud); “Tell them the DC” shows it. Press Done to clear it.',
+    'Ask the table for a roll. Type a line like “@all roll perception 15” (everyone rolls Perception, DC 15), “@Wren @Silas stealth dc 12 secret” or “@all d20+2 strength”, or fill in the boxes. While you’re live, the players asked get a Roll button with their bonus filled in from their character’s details, or can type in what their real dice showed, and their results land here, marked pass or fail. Roll for anyone who isn’t online, or type what their real dice showed in the small box by their name (it’s marked as typed in). Only the characters at the table tonight are asked. “Secret” keeps results from the other players (a result that can’t reach you isn’t sent anywhere else: the player is told to say it out loud); “Tell them the DC” shows it. Press Done to clear it.',
   sceneCards:
     'Give a planned scene everything it needs: where it happens, read-aloud text, who’s there, sounds to play, one of this session’s fights, a picture or page to show players, and GM-only pages to reveal. At the Lectern, ▶ Start on the scene does it all at once and ticks it as played (it asks before revealing anything).',
   ruler:
@@ -460,7 +468,8 @@ export const HELP = {
   inlineRolls: 'Write roll:1d8+3 anywhere in a page’s text and it shows as a small dice button: press it to roll, and the result appears beside it. {{Blackwood encounters}} rolls on your table of that name. Players get the buttons too, but only in text they can read. While a session is being played, you can add a roll to its notes.',
   pagePrompts: 'Questions to get a new page going, different for people, places, factions, items, quests and the rest. Answer one and it goes into the description under the question as a heading. Questions that ask for a secret (marked with a lock) go into GM notes instead, so players never see the answer. Change or delete anything afterwards.',
   starterTemplates: 'Three ready-made starting points (a person, a town and a quest), each with the questions worth answering as headings. The secret ones (“Their secret”, “The twist”) sit in GM notes, so players never see what you write there. Add them, change them, or make your own with “Save as template” on any page.',
-  whoWasThere: 'Tick the player characters who were at the table. Everyone starts ticked. It goes into the recap and highlights Claude writes (no moments for someone who wasn’t there), Spotlight, and players see it with the recap. Players whose characters weren’t there aren’t asked for downtime.',
+  whoWasThere:
+    'Tick the player characters at the table. Everyone starts ticked. While you play it’s tonight’s party at the Lectern: The party, “Add the party”, Call for a roll and the journey’s rations follow it. Afterwards it goes into the recap and highlights Claude writes (no moments for someone who wasn’t there), Spotlight, and players see it with the recap. Players whose characters weren’t there aren’t asked for downtime.',
   starsWishes: 'For a few days after a game, each player can send one star (something they loved) and one wish (something they’d like more of) about last session. They’re signed with the player’s name, not anonymous, and only the GM and any co-GM read them, in the Inbox under that session. The form tells players their GM may share them with Claude: the prep helper sends them only if you tick “Include players’ feedback”.',
   sessionNotes: 'Your own notes on one session, under its recap: what you want to remember, theories, names. Only you can see them. They’re kept with your other notes and come with you to any device you sign in on.',
   addToCalendar: 'Puts the booked game night in your calendar, down as four hours: a calendar file opens in Apple Calendar, Outlook and most phones, or add it to Google Calendar. If the date moves, add it again. A repeating game night (every other Friday, say) isn’t offered yet: book each one as it comes.',
@@ -469,7 +478,7 @@ export const HELP = {
   exampleStartHere: 'Vael Ardith comes with four guides written for new GMs: Start Here, the GM’s chapter for the campaign, the clocks and a Player’s Guide. They’re ordinary pages, so you can read them as players would too.',
   recentPages: 'The pages you opened lately on this device, newest first. They’re also the first thing in the search box (Ctrl+K) before you type.',
   duplicate: 'Make a new page that starts as a copy of this one, with “(copy)” after the name. It starts GM only, and who the original was revealed to doesn’t come along.',
-  pictureTitle: 'Players aren’t told the name of a page or map they can’t see, so its picture (or a file named after it) goes out as “A picture”, or whatever you call it here (“A hooded stranger”). Want them to know who it is? Reveal the page, then show it. In the list of pictures, a lock marks one whose page or map players can’t see. The same goes for scene cards and boards: what players see a picture called is under it.',
+  pictureTitle: 'Players aren’t told the name of a page or map they can’t see, so its picture (or a file named after it) goes out as “A picture”, or whatever you call it here (“A hooded stranger”). Want them to know who it is? Reveal the page, then show it. In the list of pictures, a lock marks one whose page or map players can’t see. The same goes for scene cards and spreads: what players see a picture called is under it.',
   beingRecorded: 'Your GM’s app is recording the sound of this session, usually for notes afterwards, and it says so here for as long as it records. The recording stays on your GM’s device unless they send it to AssemblyAI (in the US) to be typed up. A transcript is kept with the world for its GMs (co-GMs too), and may be sent to Anthropic (in the US) to draft a recap. Players never get the recording or the transcript. Not happy being recorded? Say so to your GM.',
 } as const
 
@@ -505,8 +514,34 @@ export function useHelpTips() {
 }
 
 /** A "?" that explains a feature. */
+/**
+ * The same tips in a player's words, for the screens players share with the GM. A player (or the GM
+ * previewing as one) gets these; a topic not listed here reads the same for both.
+ */
+export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
+  areas:
+    'Your world has two areas, down the side on a computer and along the bottom on a phone. The Common Room is the table: when you play next, what happened last time, your character, the party, and dice while your GM runs the session. The World is everything your GM has shown you: maps, places, people, the story so far and the timeline.',
+  everything: 'Every kind of page you can read in this world, with how many there are.',
+  people: 'The people you know about: the characters you’ve met, and the party. The switch at the top goes between NPCs, player characters and factions.',
+  places: 'The places you know about, from regions down to single rooms. Shops (and taverns) are a second kind of place: the switch at the top goes between them.',
+  lore: 'The history, legends and gods you’ve learned about. The switch at the top goes between lore and the gods.',
+  codex: 'Every page you can read, grouped by type. Your GM adds pages here as you discover things.',
+  entityPage:
+    'A page your GM has shared with you. Links take you to other pages you know about; hover over one to peek. A passage marked “for you” is just for your character: the others at the table don’t see it.',
+  search: 'Finds pages you can read by name, nickname and the words in them, plus maps and sessions. It also takes you places: type “dice”, “notes” or “party”. Press Ctrl+K (⌘K on a Mac) anywhere to open it.',
+  maps: 'The maps your GM has shown you. Tap one to open it.',
+  mapView:
+    'Tap a pin or region to see what is there. “Enter” opens a more detailed map, such as a town inside a region. Parts still hidden by fog are places you haven’t explored yet.',
+  timeline: 'What you know of this world’s history and of your own story, in order. Filter by place to see one area’s story.',
+  clocks:
+    'A progress clock is a circle cut into slices. Your GM fills a slice when something moves closer: a villain’s plan, a rival, a danger. When it’s full, it happens. You only see the clocks your GM has let you know about.',
+  handouts: 'Everything your GM has shown you, newest first. Open a letter or picture again whenever you like.',
+  loot: 'What the party has: the shared stash, what each of you carries and the coins in the purse.',
+}
+
 export function Help({ topic, text }: { topic?: HelpTopic; text?: string }) {
   const on = useHelpTips()
+  const { isGM } = useViewMode()
   const [open, setOpenState] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number }>()
@@ -559,7 +594,7 @@ export function Help({ topic, text }: { topic?: HelpTopic; text?: string }) {
     }
   }, [pinned])
   if (!on) return null
-  const body = text ?? (topic ? HELP[topic] : '')
+  const body = text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || HELP[topic]) : '')
   return (
     <span
       ref={ref}

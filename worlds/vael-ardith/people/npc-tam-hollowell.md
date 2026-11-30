@@ -37,6 +37,7 @@ A surface dwarf gone the colour of tallow, beard cut to the jaw the way the Retu
 ### Who he is
 Tam Hollowell was a mason out of [[Skarn]], a good one, with a wife and a workshop and a line of grave-markers cut in the Winter Pass yard. Three and a half years ago he went under the Grimmark with a deep-road party looking for kin who had not come back up with the first Returned, and a year ago he came up alone through the gate of [[Hollowhall]], casting no shadow, with two and a half years gone and nothing to say about them. His wife did not take him back. He walked east to Cinderford because, he says, it was downhill, and took a house in Tanners' Lane where the smell keeps people away. He rarely leaves it. The neighbours say he sets a place at the table for himself, opposite himself, every night.
 
+:::gm
 ### What he wants
 Not to be asked. And, under that, to be told where the others are, by somebody who knows.
 
@@ -45,6 +46,7 @@ The deep roads under the Grimmark as far as the place where he stops remembering
 
 ### How he treats the PCs
 With a mild, absent courtesy, until [[Borrin Halt]] walks in. Then he stands up, and the bowl drops, and he says Borrin's name, and after that he will not be in the same room as him, and will not say why.
+:::
 
 :::gm
 **Secret.** Tam was in Borrin's deep-road party. He came up six months before Borrin did, by the same gate, and he remembers the thing Borrin does not: at the breached Eighth Ward, in the dark, the party was asked for a price, and paid it, and something walked on ahead of them wearing a borrowed shape. The shape was Borrin's. Tam followed it for a long time because he thought it was Borrin. When it turned round he stopped following, and he remembers nothing after that until Hollowhall's gate. The second bowl is for whatever walked beside him up the Stair; he does not know that, and sets it anyway.

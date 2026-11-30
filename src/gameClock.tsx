@@ -273,7 +273,7 @@ export function GameTimeView({ time, world, size, className = '', noDate }: { ti
   )
 }
 
-/** Players' screen for a TV: the clock in a corner over what's shown, or filling the screen. */
+/** The Table screen for a TV: the clock in a corner over what's shown, or filling the screen. */
 export function ScreenClock({ world, alone }: { world: World; alone: boolean }) {
   const time = readTime(world.gameTime)
   if (!time) return null

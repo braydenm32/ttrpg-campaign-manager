@@ -72,7 +72,7 @@ export default function ArrangeBoard({
   onClose: () => void
   sceneIds?: string[]
   boardId?: string
-  /** Open on a new, empty board (the Lectern's "+ New board"). */
+  /** Open on a new, empty board (the Lectern's "+ New spread"). */
   fresh?: boolean
 }) {
   const ref = useDialog(onClose)
@@ -123,7 +123,7 @@ export default function ArrangeBoard({
     const there = board.items.find((i) => sameHandout(i, what))
     if (there) {
       setPicked(there.key)
-      toast(`“${there.title}” is on the board already.`)
+      toast(`“${there.title}” is on the spread already.`)
       return
     }
     const key = newId()
@@ -135,7 +135,7 @@ export default function ArrangeBoard({
     change((list) => list.filter((i) => i.key !== key))
     setPicked(undefined)
     const gone = before.items.find((i) => i.key === key)
-    if (gone) toast(`“${gone.title}” is off the board.`, () => commit(before))
+    if (gone) toast(`“${gone.title}” is off the spread.`, () => commit(before))
   }
   // Neither moves anything, so a tidy board stays tidy.
   const toFront = (key: string) => commit({ ...board, items: [...board.items.filter((i) => i.key !== key), ...board.items.filter((i) => i.key === key)] })
@@ -146,7 +146,7 @@ export default function ArrangeBoard({
     const before = latest.current
     commit({ ...board, items: [], auto: true })
     setPicked(undefined)
-    toast('The board is empty.', () => commit(before))
+    toast('The spread is empty.', () => commit(before))
   }
 
   // Dragging: moves (or, from the corner, resizes) the thing in percent of the board, on screen only until let go.
@@ -243,7 +243,7 @@ export default function ArrangeBoard({
     })
   }
   const rename = (name: string) => setBoard({ ...board, name })
-  const keepName = () => commit({ ...board, name: board.name.trim() || freeName(boards.filter((b) => b.id !== board.id), 'Board') })
+  const keepName = () => commit({ ...board, name: board.name.trim() || freeName(boards.filter((b) => b.id !== board.id), 'Spread') })
 
   const sel = items.find((i) => i.key === picked)
   // The selected picture belongs to a page or map players can't see: that name doesn't go out (showSpread).
@@ -255,16 +255,16 @@ export default function ArrangeBoard({
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal arrange-modal" role="dialog" aria-modal="true" aria-label="Show several at once" ref={ref} tabIndex={-1}>
+      <div className="modal arrange-modal" role="dialog" aria-modal="true" aria-label="Spreads: show several at once" ref={ref} tabIndex={-1}>
         <header>
           <h2>
-            <Ico as={SquaresFour} /> Show several at once <Help topic="showSeveral" />
+            <Ico as={SquaresFour} /> Spreads: show several at once <Help topic="showSeveral" />
           </h2>
           <button className="ghost" onClick={onClose} aria-label="Close">
             ×
           </button>
         </header>
-        <div className="board-bar" role="group" aria-label="Boards">
+        <div className="board-bar" role="group" aria-label="Spreads">
           <div className="board-tabs">
             {boards.map((b) => {
               const up = !!world.spread && world.spread.id === b.shown
@@ -275,11 +275,11 @@ export default function ArrangeBoard({
               )
             })}
             <button className="chip" onClick={startNew}>
-              <Ico as={Plus} /> New board
+              <Ico as={Plus} /> New spread
             </button>
           </div>
           <div className="row wrap board-name">
-            <input ref={nameBox} value={board.name} onChange={(e) => rename(e.target.value)} onBlur={keepName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="This board’s name (GM only)" placeholder="Name, e.g. Crime scene" />
+            <input ref={nameBox} value={board.name} onChange={(e) => rename(e.target.value)} onBlur={keepName} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="This spread’s name (GM only)" placeholder="Name, e.g. Crime scene" />
             <button className="small" onClick={copy} disabled={!board.items.length}>
               <Ico as={Copy} /> Copy
             </button>
@@ -313,7 +313,7 @@ export default function ArrangeBoard({
                     >
                       <SpreadPiece showing={{ ...it, id: it.key, at: 0 }} worldId={world.id} noTitle={it.noTitle} preview />
                       {page && page.visibility !== 'players' && (
-                        <span className="spread-lock" title="Not revealed yet: it’s revealed when you show the board">
+                        <span className="spread-lock" title="Not revealed yet: it’s revealed when you show the spread">
                           <Ico as={Lock} /> revealed on Show
                         </span>
                       )}
@@ -373,7 +373,7 @@ export default function ArrangeBoard({
               )}
             </div>
           </div>
-          <aside className="arrange-tray" aria-label="Add to the board">
+          <aside className="arrange-tray" aria-label="Add to the spread">
             <div className="show-tabs" role="tablist" aria-label="What to add">
               {TRAY_TABS.map(([k, label]) => (
                 <button key={k} type="button" role="tab" aria-selected={tray === k} className={tray === k ? 'on' : ''} title={k === 'handouts' ? 'Everything you’ve shown before, to add again' : undefined} onClick={() => setTray(k)}>
@@ -389,7 +389,7 @@ export default function ArrangeBoard({
                   isOn={(id) => board.items.some((i) => i.kind === 'image' && i.assetId === id)}
                   // Called what players may know it as: "A picture" for one whose page or map they can't see.
                   onPick={(p) => add({ kind: 'image', title: p.title, assetId: p.asset.id })}
-                  uploadTitle="Upload a picture and add it to the board"
+                  uploadTitle="Upload a picture and add it to the spread"
                   onUpload={async (f) => {
                     let id: string
                     try {
@@ -446,7 +446,7 @@ export default function ArrangeBoard({
                   <input value={textTitle} onChange={(e) => setTextTitle(e.target.value)} placeholder="Title, e.g. The ransom note" aria-label="Title" />
                   <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." aria-label="Text" />
                   <button className="primary" disabled={!text.trim()}>
-                    Add to the board
+                    Add to the spread
                   </button>
                 </form>
               )}
@@ -481,14 +481,14 @@ export default function ArrangeBoard({
             onChange={(e) => setBoard({ ...board, title: e.target.value })}
             onBlur={() => commit(board)}
             placeholder="Heading on the screen (optional)"
-            aria-label="Heading on the players’ screen (optional)"
+            aria-label="Heading on the Table screen (optional)"
           />
           <button className="primary" onClick={show} disabled={!items.length || (live && !board.changed)}>
             <Ico as={Television} /> {live ? 'Update players’ screen' : items.length > 1 ? `Show all ${items.length}` : 'Show players'}
           </button>
           {(world.spread || world.showing) && <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>}
           <Link className="small" to={`/screen${worldPath(world.id).slice(2)}`} target="_blank">
-            Players’ screen ↗
+            Table screen ↗
           </Link>
         </footer>
         {dialog}

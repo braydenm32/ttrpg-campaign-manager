@@ -46,6 +46,7 @@ When [[Pell Quillon]] nailed the Tax Notice to the Keep gate, Fray ran off fifty
 
 He has not stopped talking about the wanted bill since the morning he set it. It was the Assessor's people's money, counted out across his counter, ten silver offered for the man "alive", and he is prouder of the clean type on that bill than of anything he has printed in the March.
 
+:::gm
 ### What he wants
 Paying work, a new set of capitals (his Q has been broken since 3006 and he sets it as an O with a comma), and to be thought of as the town's memory, which he quietly believes he is: every job he has set since 3004 is on the spike behind the press.
 
@@ -54,6 +55,7 @@ Who has posted what, and when. What the Reeve's next ordinance says, two days be
 
 ### How he treats the PCs
 As customers and as an audience. He will print anything for them (a handbill, 2 cp; a hundred, 1 sp; a wanted bill with his brother-in-law's face, 3 sp) and tell them all about the last job while he does it. He is no good at secrets and knows it, and tells people so as a kind of warning.
+:::
 
 :::gm
 **Secret.** Mote asked him to break up the type after the run, and he did. But printers keep copy: it is how you prove you set what you were given. The copy-text for the wanted bill is on the spike behind the press, in [[Ansel Mote]]'s small, neat clerk's hand, written on the back of a spoiled Form 9-K blank. Mote writes on the backs of 9-K blanks out of habit, which is where his cipher is too. Anyone holding the copy beside the back of [[The Assessor's Lost Form]] sees the same hand at once; it is the handwriting payoff of [[Why is Dannic's wanted poster dated after his death?]] a session early, if the party thinks to ask a printer.

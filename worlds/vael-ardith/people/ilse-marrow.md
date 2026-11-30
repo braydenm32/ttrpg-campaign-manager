@@ -53,6 +53,7 @@ She never raises her voice; she lowers it, and a drill yard goes quiet to catch 
 ### Who she is
 Ilse Marrow was a supply clerk with the Salt Guard, one of the eight companies that swore to hold Cinderford's walls in 3002. Eight years before that, aged twenty-seven, she was a mercenary supply clerk inside the walls of Ardmere for the whole of the siege, counting out what was left of the grain; she has never again thrown away a crust, and she remembers the first hot pot that came through the water-gate on the last day better than she remembers the faces. Her company's lantern went dark in the second hour of [[The Battle of Cinders]]. She walked out of the burning with a ledger under one arm and a wounded boy under the other, and found herself among the cooks and deserters who lit the ninth lantern. She has been with [[The Ninth Lantern]] ever since, and its captain since 3007.
 
+:::gm
 ### What she wants
 Her people fed, paid if possible, alive if not. A winter without a funeral. A contract that means something. She would very much like an evening off.
 
@@ -61,6 +62,7 @@ The real state of the company's money, which is none. That the Regency has paid 
 
 ### How she treats the PCs
 New, which means not yet in anyone's pocket, which means useful. She is blunt with them, fair, and quietly kind: she learns their names on day one and uses them. She gives them the jobs she can't trust to anyone with a history.
+:::
 
 :::gm
 **What else she knows.** That the Concord has been buying up the company's debt.

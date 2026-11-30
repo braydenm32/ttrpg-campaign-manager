@@ -41,6 +41,7 @@ Auntie Brace was born in the pear country, when there was one, married a sergean
 
 [[Tibbet Marlowe]] slept here for a year when he was too big for Ottilie's boxroom and too young by the calendar for the Keep; she still calls him "my lodger" and keeps his pallet, the one by the door, for anyone she thinks needs it.
 
+:::gm
 ### What she wants
 Her sleepers counted and alive in the morning. She has lost a few, at red moon, who walked out onto the plain, and she takes it personally.
 
@@ -49,6 +50,7 @@ What the Smokes dreams, night by night, for nine years. Which lodgers are Sleepl
 
 ### How she treats the PCs
 As lodgers, which is to say with a pallet, a blanket and a question. She likes anyone who tells her their dream honestly and dislikes anyone who makes one up, which she can tell. Tick gets his pallet. Borrin gets the room with the door, free, and a long look at the floor where his shadow should be.
+:::
 
 :::gm
 **Secret.** The dream-book's seventh volume, 3009 to 3010, holds Tick's dreams for a year, in Brace's hand, a line a night: a stone door, a lamp, a hand on the latch from inside, and from one red moon in Reaping on, "a woman standing behind me who won't turn round". Tick does not know she wrote them down. Brace has read them back since, and understood that his mother was already there.

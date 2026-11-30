@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Entity, type Session, type World } from './db'
-import { roll } from './dice'
+import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
+import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
 import { bonusFor, withBonus } from './rollCall'
 import {
   answerCall,
@@ -12,6 +13,7 @@ import {
   linkAsHost,
   linkAsPlayer,
   publishTable,
+  sendSecretRoll,
   sendSignal,
   setLiveSession,
   shareRoll,
@@ -26,6 +28,7 @@ import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
 import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { worldPath } from './paths'
+import { plainLinks } from './text'
 import { beep } from './gameClock'
 import { toast } from './undo'
 
@@ -193,12 +196,16 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
   const [error, setError] = useState('')
   if (!call || !asked.length || closed === call.id) return null
   const done = answered[call.id]
-  const go = async (c: Entity) => {
+  const go = async (c: Entity, typed?: number) => {
     const b = bonus[c.id] ?? String(bonusFor(c, call.label))
     try {
-      const r = roll(withBonus(call.dice, Number(b) || 0))
+      const r = typed !== undefined ? typedRoll(typed) : roll(withBonus(call.dice, Number(b) || 0))
       setError('')
-      const sent = await answerCall(cloudId, { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.expr}`, total: r.total, detail: r.detail, crit: r.crit }, !!call.secret)
+      const sent = await answerCall(
+        cloudId,
+        { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.typed ? 'real dice' : r.expr}`, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed },
+        !!call.secret,
+      )
       // A secret roll that didn't reach the GM went nowhere else, so say so rather than "only your GM sees it".
       if (!sent) setError(`Couldn’t reach your GM${call.secret ? ', so they haven’t seen it' : ''}. Tell them you rolled ${r.total}.`)
     } catch (err) {
@@ -243,6 +250,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
               <button className="primary">
                 <Ico as={DiceFive} /> Roll
               </button>
+              <RealDice onAdd={(n) => void go(c, n)} />
             </form>
           ))
         )}
@@ -250,6 +258,42 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
       </div>
       <button onClick={() => setClosed(call.id)}>{done !== undefined ? 'OK' : 'Later'}</button>
     </div>
+  )
+}
+
+/** "Or type in your real dice": for a player rolling real dice at the table. */
+function RealDice({ onAdd }: { onAdd: (total: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const [v, setV] = useState('')
+  if (!open)
+    return (
+      <button type="button" className="link small" onClick={() => setOpen(true)}>
+        or type in real dice
+      </button>
+    )
+  const n = Number(v)
+  const ok = v.trim() !== '' && Number.isFinite(n)
+  return (
+    <span className="row">
+      <input
+        className="hp-input"
+        inputMode="numeric"
+        autoFocus
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (ok) onAdd(Math.round(n))
+          }
+        }}
+        aria-label="What your real dice showed, with your bonus"
+        title="What your real dice showed, with your bonus added"
+      />
+      <button type="button" className="small" disabled={!ok} onClick={() => ok && onAdd(Math.round(n))}>
+        Send
+      </button>
+    </span>
   )
 }
 
@@ -328,80 +372,114 @@ export function SignalButtons({ cloudId, who }: { cloudId?: string; who: string 
   )
 }
 
-const QUICK_DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']
-
-/** A dice roller whose rolls the whole table sees, with everyone's latest rolls. */
-export function TableDice({ cloudId, who }: { cloudId?: string; who: string }) {
+/**
+ * A player's dice: the one roller (src/diceRoller.tsx). While the GM plays live, rolls go to the whole
+ * table, or with "Just to my GM" to the GM alone; the rest of the time they're just for you, here.
+ */
+export function TableDice({ worldId, cloudId, who, system }: { worldId: string; cloudId?: string; who: string; system?: string }) {
   const { rolls } = useTable(cloudId)
-  const [local, setLocal] = useState<typeof rolls>([])
-  const [expr, setExpr] = useState('')
-  const [error, setError] = useState('')
-  const doRoll = async (text: string) => {
-    try {
-      const r = roll(text)
-      setError('')
-      if (!cloudId) return setLocal((l) => [{ ...r, who, id: crypto.randomUUID(), at: Date.now() }, ...l].slice(0, 30))
-      const ok = await shareRoll(cloudId, { who, expr: r.expr, total: r.total, detail: r.detail, crit: r.crit })
-      if (!ok) setError('Only you saw that one: the table couldn’t be reached.')
-    } catch (err) {
-      setError((err as Error).message)
-    }
+  const [local, setLocal] = useState<ShownRoll[]>([])
+  const [toGM, setToGM] = useState(false)
+  const mine = useDeviceRolls(worldId)
+  const onRoll = async (r: Roll) => {
+    if (!cloudId) return void setLocal((l) => [{ ...r, who, id: crypto.randomUUID() }, ...l].slice(0, 30))
+    const out = { who, expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed }
+    if (toGM) return (await sendSecretRoll(cloudId, out)) ? undefined : 'Couldn’t reach your GM, so nobody saw that one. Tell them what you rolled.'
+    return (await shareRoll(cloudId, out)) ? undefined : 'Only you saw that one: the table couldn’t be reached.'
   }
-  const list = cloudId ? rolls : local
   return (
-    <div className="table-dice">
-      <div className="row wrap dice-buttons">
-        {QUICK_DICE.map((d) => (
-          <button key={d} onClick={() => doRoll(d)}>
-            {d}
-          </button>
-        ))}
-        <button title="Advantage: roll 2d20, keep the higher" onClick={() => doRoll('2d20kh1')}>
-          Adv
-        </button>
-        <button title="Disadvantage: roll 2d20, keep the lower" onClick={() => doRoll('2d20kl1')}>
-          Dis
-        </button>
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (expr.trim()) doRoll(expr)
-        }}
-      >
-        <input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="Or type dice, e.g. d20+5" aria-label="Dice to roll" />
-        <button className="primary" disabled={!expr.trim()}>
-          <Ico as={DiceFive} /> Roll
-        </button>
-      </form>
-      {error && <p className="error small">{error}</p>}
-      {list.length > 0 && <RollLog rolls={list} />}
-    </div>
+    <DiceRoller
+      className="table-dice"
+      system={system}
+      onRoll={onRoll}
+      log={cloudId ? rolls : local}
+      big={false}
+      mine={mine}
+      extra={
+        cloudId && (
+          <label className="row small just-to-gm">
+            <input type="checkbox" checked={toGM} onChange={(e) => setToGM(e.target.checked)} />
+            <span>
+              Just to my GM <span className="muted">(a sneaky roll: nobody else at the table sees it)</span>
+            </span>
+          </label>
+        )
+      }
+      note={cloudId ? (toGM ? 'Only your GM (and any co-GM) sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
+    />
   )
 }
 
-/** Rolls at the table, newest first. */
-export function RollLog({ rolls, limit = 8 }: { rolls: { id: string; who: string; total: number; expr: string; detail: string; crit?: 'high' | 'low' }[]; limit?: number }) {
-  return (
-    <ul className="roll-log table-rolls" aria-live="polite">
-      {rolls.slice(0, limit).map((r) => (
-        <li key={r.id} className={r.crit ?? ''}>
-          <b className="roll-total-small">{r.total}</b> <span>{r.who}</span>{' '}
-          <span className="muted small">
-            {r.expr}: <RollDetail text={r.detail} />
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Shows dropped dice (from "keep highest/lowest") struck through. */
-export function RollDetail({ text }: { text: string }) {
+/**
+ * A character's details with the ones you roll with as buttons ("Stealth +5", "Wisdom 14", "Spot
+ * Hidden 45"): tap one, then Roll, or type in what your own dice showed. While the GM is live the
+ * roll goes to the table like any other; otherwise only you see it.
+ */
+export function RollableFacts({ facts, system, cloudId, who, name }: { facts: Entity['fields']; system?: string; cloudId?: string; who: string; name: string }) {
+  const [picked, setPicked] = useState<{ key: string; expr: string }>()
+  const [last, setLast] = useState<ShownRoll>()
+  const [real, setReal] = useState('')
+  const [note, setNote] = useState('')
+  const send = async (r: Roll) => {
+    setLast({ ...r, who, id: crypto.randomUUID() })
+    setNote('')
+    if (!cloudId) return
+    const ok = await shareRoll(cloudId, { who, expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed })
+    if (!ok) setNote('Only you saw that one: the table couldn’t be reached.')
+  }
+  const n = Number(real)
   return (
     <>
-      {text.split(/~~(\d+)~~/).map((part, i) => (i % 2 ? <s key={i}>{part}</s> : <span key={i}>{part}</span>))}
+      <dl className="room-facts">
+        {facts.map((f, i) => {
+          const expr = statRoll(f.key, f.value, system)
+          return (
+            <div key={i}>
+              <dt>{f.key}</dt>
+              <dd>
+                {expr ? (
+                  <button
+                    type="button"
+                    className={`link stat-roll ${picked?.key === f.key ? 'on' : ''}`}
+                    title={`Roll ${f.key} (${rollName(expr)})`}
+                    aria-pressed={picked?.key === f.key}
+                    onClick={() => {
+                      setPicked(picked?.key === f.key ? undefined : { key: f.key, expr })
+                      setReal('')
+                    }}
+                  >
+                    {f.value} <Ico as={DiceFive} />
+                  </button>
+                ) : (
+                  plainLinks(f.value)
+                )}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+      {picked && (
+        <form
+          className="row wrap stat-roll-box"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (real.trim() && Number.isFinite(n)) {
+              void send(typedRoll(Math.round(n), picked.key))
+              setReal('')
+            }
+          }}
+        >
+          <button type="button" className="primary" onClick={() => void send({ ...roll(picked.expr), expr: `${picked.key}: ${picked.expr}` })}>
+            <Ico as={DiceFive} /> Roll {picked.key}
+          </button>
+          <span className="muted small">or real dice:</span>
+          <input className="hp-input" inputMode="numeric" value={real} onChange={(e) => setReal(e.target.value)} placeholder="17" aria-label={`What your dice showed for ${picked.key}`} />
+          <button disabled={!real.trim() || !Number.isFinite(n)}>Add</button>
+        </form>
+      )}
+      {last && <RollResult r={last} />}
+      {picked && <p className="muted small">{cloudId ? `Everyone at the table sees ${name}’s roll.` : 'Just for you: nobody else sees it while your GM isn’t playing live.'}</p>}
+      {note && <p className="error small">{note}</p>}
     </>
   )
 }

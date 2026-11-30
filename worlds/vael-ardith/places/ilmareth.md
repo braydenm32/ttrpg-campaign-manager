@@ -15,8 +15,10 @@ Ilmareth is not so much a city as a valley the elves have lived in for so long t
 
 The Circle meets at the Tree's roots. Below them, in dry halls cut into the valley wall, is the Archive of Skins: the tanned and inked hides of elves who chose to leave their memory to Sael when they died, racked by century. The Remembrancers tend it. Whole racks are empty between 1050 and 1200 AW, and the Remembrancers say there was a fire.
 
+:::gm
 ### Hook
 A rack in the Archive that has stood empty for eighteen centuries has a label again, in a modern hand: *Vey, S., living, in the Ashenreach*. Nobody on the Circle admits writing it.
+:::
 
 :::gm
 The hand is an Inkwright's; see [[The Inkwright's]]. [[Aelith Sorn]], then in Caer Ardith, was on the road to Cinderford within the week.

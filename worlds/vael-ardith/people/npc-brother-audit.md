@@ -43,6 +43,7 @@ He keeps the Ledger's shrine on [[Temple Row]]: a lectern, a ledger, a brass lam
 
 The Quay calls him the Concord's man. He is not. He is the god's, and he will tell you the god does not love anybody, including the Concord.
 
+:::gm
 ### What he wants
 Books that balance. In particular: the market's weights true for one full Coinday without anyone threatening him; the Ninth Lantern's contract kept, because every company contract in the March was signed under the Ledger's red-and-black page and he regards a broken one as theft; and a petitioner, just one, who pays the whole instalment on a dear prayer without being reminded.
 
@@ -51,6 +52,7 @@ What Cinderford prays for, which is more than anyone should know: who wants a hu
 
 ### How he treats the PCs
 Courteously, exactly, and without favour. He will write down a PC's prayer and hold them to its cost. Ask him what the company owes and he gives a sum that makes the room go quiet. Lie to him and he writes the lie down beside your name, and reads it back to you on Coinday. He likes soldiers, in his way: they are the only people in town who pray as if they expect to be billed.
+:::
 
 :::gm
 **Secret, his.** He has written down two prayers of [[Garrick Sallow]]'s, paid for in copper, in Sallow's own words:

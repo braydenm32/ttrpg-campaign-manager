@@ -40,6 +40,7 @@ He lets a sentence go off on its own halfway through an image and comes back wit
 ### Who he is
 Brother Tallow was a lamp-keeper in a Vesh library when the war came, and a lamp-keeper in a field hospital when the war came closer. On the night of [[The Battle of Cinders]] he was one of the cooks, drivers and walking wounded hiding in the pear orchard behind the lines, and he followed a ninth lantern nobody had counted up to the Keep. He did not light it; the company's legend names who did, and he lets the legend talk. He was the one who knelt and fed it oil at dawn the morning after Cinders, while the cage was still hot. He has tended it every night since, in its iron cage on [[Lantern Hill]], and in nine years it has not gone out. He carries the first of the three cage keys on a cord round his neck.
 
+:::gm
 ### What he wants
 To keep the flame lit. To teach [[Ysse Lampwright]] everything before his eyes go entirely. To be wrong about what he suspects.
 
@@ -48,6 +49,7 @@ The lantern's moods, which he talks about like a horse's: it leans east in a gre
 
 ### How he treats the PCs
 Gentle, delighted by visitors, especially ones who ask questions. He is fiercely protective of Ysse and a little in awe of her. He asks every PC to describe the flame to him, every time they see it, "so I know it's still pretty".
+:::
 
 :::gm
 **The oil.** He knows the oil has been tasting wrong for three weeks. He has been blaming his tongue.

@@ -52,6 +52,7 @@ Jeb Marrowick was a cider-man's son and a kiln-hand, and he married Aud Teal, of
 
 He is headman because the eleven who came up out of the cellars needed one and he was the one who did not leave. He cuts slag for the Cinderford kilns, which is the village's whole trade with the world, and he has taught the Pellows to cut, and he keeps the Old Post swept and the goats counted and the square untouched. In 3009 a Fort Mercy crew came for the smith's wife's necklace, and he killed the crew-boss at the first stroke, and the square turned, and Vexa Glassjaw herself came a month later and the two of them talked for an hour by the kiln without once looking at each other, and since then Ambercote is the one place in the Ashenreach the Glassers do not dig. He does not call it a truce. He calls it manners.
 
+:::gm
 ### What he wants
 Salt and iron, which Kettle's cousins bring. To be left alone with his dead, which the world mostly allows. For nobody with a pick to come within a day of the square, ever. He wants nothing from the company and will say so, courteously: "You hold a ford. We're not on it."
 
@@ -62,6 +63,7 @@ The southern glass better than any Glasser, because he walks it for slag and the
 
 ### How he treats the PCs
 With courtesy and no warmth. Soldiers of the Ninth are "the ford's people" and are welcome to water, cheese at the price, and a night in the cider-house cellar, and are watched. Anyone carrying a pick, a mattock or a sapper's tools is asked, once, pleasantly, to leave them outside the village, and if they do not, the conversation is over. A Hollowborn is looked at longer than is comfortable and then treated with great gentleness, because of Cass. Anyone who stands beside Aud and does not touch her and does not say anything is, without a word on either side, allowed to stay as long as they like.
+:::
 
 :::gm
 ### The secret

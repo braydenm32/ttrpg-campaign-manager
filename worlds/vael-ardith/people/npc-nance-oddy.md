@@ -54,6 +54,7 @@ Nance Oddy married into the mill at nineteen and ground barley for the pear coun
 
 The count is her work. She keeps the stakes between the Treaty Stone and the mill herself now, since the company stopped coming past the Stone in 3010: fifty paces and a rag, cut from whatever she can get, some of them the company's own old stakes carried back from where the Glassers left them. She keeps the Toll, a tin-box ledger of every party that has passed in eight years. She keeps the bench. She is, without anyone having decided it, the Ash Road's only clerk, and the company's stake-sergeant has twice tried to put her on the roll as a follower so she can draw rations, and she has twice refused, "because then you'd think you could tell me things".
 
+:::gm
 ### What she wants
 The company back. Not the Keep, not the town: the stake-party, in Seedwake, with a cart and a tun of water and twenty soldiers who swear at the stakes and fill her butt and scratch their corner of the bench, the way it was for seven springs. Two blank springs in the company's corner of the bench are, to Nance, the whole of the Ninth Lantern's decline, and she will say so to any soldier who stops. "You used to come as far as me. Then you stopped. That's the whole story of you, lad, in a bench."
 
@@ -61,13 +62,16 @@ She also wants the pear to fall, and is afraid of it, and does not say either.
 
 ### What she knows
 How many stakes stand this morning and stood last night, which Glasser crews use the track and how often they come back one short, and who moves the stakes, and she will answer a plain question about it plainly. The count of every party east and west for eight years, which is to say she knows exactly how many soldiers the Ninth sent out in each spring and that it was fewer every year. That Kettle's people take salt and iron south twice a month to somewhere they do not name. That the dwarf Gerda leaves a pebble at the Stone and a loaf at the mill and talks to the tree before she talks to Nance. That the pear has started to go red.
+:::
 
 :::gm
 She also knows what came past her fork on 7 and 8 Ashfall (on the 7th, the sealed House cart that turned off the Ash Road for Fort Mercy), and the drummer-girl on the 9th.
 :::
 
+:::gm
 ### How she treats the PCs
 As a count first and people second, which she thinks is good manners. Soldiers of the Ninth get the blank springs, once, in full. Anyone who fills their skins and goes is counted and forgotten. Anyone who sits on the bench, lets her finish a sentence, and does not touch the tree is fed: ash-bread, cheese that has come a long way, and water that tastes of the Stone's cistern, which is to say of pilgrims' tears. A Hollowborn who looks at the wheel-pit and then at her gets a long look back and the question she has never asked anyone: "How many?"
+:::
 
 :::gm
 ### The secret

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { withoutAi } from './hidden'
 import { Help } from '../help'
 import { Link } from 'react-router-dom'
 import { db, type Recording, type Session, type Transcript, type TranscriptLine } from '../db'
@@ -57,7 +58,7 @@ export async function dropCloudTranscripts(sessions: Session[]) {
  * Under each recording: turn it into text (on this device, or in the cloud with speaker labels),
  * then read it, search it, click a line to hear it, and name the speakers.
  */
-export function TranscriptPanel({
+function TranscriptPanelWithAi({
   sessionId,
   recording,
   worldId,
@@ -414,3 +415,6 @@ function setSpeakers(sessionId: string, assetId: string, labels: string[], from:
       tr.speakers = next
     })
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const TranscriptPanel = withoutAi(TranscriptPanelWithAi)

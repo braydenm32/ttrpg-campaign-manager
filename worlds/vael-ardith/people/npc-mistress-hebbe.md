@@ -44,6 +44,7 @@ A narrow woman of fifty with reading-glass eyes, ink to the second knuckle, and 
 ### Who she is
 The toll on the bridge belongs to the Reeve's son by charter, and he has not sat in the gatehouse since the week he got it. Mistress Hebbe has. She learned the ring as a girl in Fallowden, from a Veramund clerk who passed through. She came up with [[Odile Fairweather]]'s household in 3003, clerked the rebuilding accounts, and took the toll-box when the bridge reopened, and nothing has crossed the Cinder by that road since without going into her book: who, what, how many, which way, and in what coin. The company's gatehouse holds the bridge-head and she holds the company's gatehouse, which the duty sergeants have learned to live with. [[Mirrel Vosk]] reads the wanted bills aloud at her counter most mornings; she corrects his pronunciation.
 
+:::gm
 ### What she wants
 A tidy book, a full box, and the Reeve's son to stay away. She is paid by the quarter, and the quarter is late.
 
@@ -52,6 +53,7 @@ Everything that crossed the bridge, in order, for eight years, and in what coin 
 
 ### How she treats the PCs
 As a penny each, free if they are in company colours and she has seen them at muster. She is not unkind; she is busy. A PC who pays with a coin she has not heard before gets her full attention, which is not always a comfort. Ask her a question with a cart in the queue and she answers after the cart. Ask her with a penny on the counter and she answers properly.
+:::
 
 :::gm
 **The log.** The entry the party needs, in Hebbe's small square hand, under 7 Ashfall, first line of the day: *Dawn. House cart, sealed, east. 5 cp.* The five pence were paid in new Sevenhaven silver with Tollamund's house-mark on it. She noticed the coin, because the House's own drivers pay in Regency copper to be polite; she did not notice the cart, because [[Tollamund & Daughters]] sends glass-carts east every week. She shows the log to the company on the Captain's word or the Reeve's, or for a silver and a promise not to say where it came from, and the entry sends the party to the Burned Mill turn-off and [[Fort Mercy]] (session 2).

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { aiHidden, withoutAi } from './hidden'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Books, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
@@ -34,6 +35,12 @@ export default function Archivist() {
   const tab = params.get('tab') === 'check' ? 'check' : 'ask'
   if (!world) return <Skeleton />
   if (!isGM) return <Empty>The Archivist is a GM tool. Switch back to the GM view to use it.</Empty>
+  if (aiHidden(world))
+    return (
+      <Empty>
+        AI tools are hidden in this world, so the Archivist is too. <Link to={`${worldPath(worldId)}/settings?at=ai`}>Show them again</Link> in World settings.
+      </Empty>
+    )
   return (
     <div className="page archivist more-screen">
       <header className="page-header">
@@ -95,7 +102,7 @@ const NEW_CONVERSATION: Conversation = { turns: [], history: [], spent: 0 }
 /** Questions are short jobs, so they use the quicker model. */
 const ASK_MODEL = QUICK_MODEL
 
-export function AskWorld({ world, entities, sessions }: { world: World; entities: Entity[]; sessions: Session[] }) {
+function AskWorldWithAi({ world, entities, sessions }: { world: World; entities: Entity[]; sessions: Session[] }) {
   const game = useGameSystem(world)
   const settings = useAiSettings()
   const key = settings.anthropicKey.trim()
@@ -464,3 +471,6 @@ ${MARKUP_NOTE}`
     </section>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const AskWorld = withoutAi(AskWorldWithAi)

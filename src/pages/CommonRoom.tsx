@@ -23,9 +23,10 @@ import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } fr
 import { GameTimeBar } from '../gameClock'
 import { BeingRecorded, ShowingView, spreadTitle, SpreadView, useSpreadItems } from '../showing'
 import { XCardButton } from './Safety'
-import { SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
+import { RollableFacts, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
 import { characterNames, useViewMode } from '../viewMode'
+import { systemOf } from '../gameSystem'
 import { Ico } from '../icons'
 import {
   Backpack,
@@ -292,7 +293,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
       {/* While the GM is live the big dice are at the top; the rest of the time a small card keeps them in reach. */}
       {stage !== 'during' && (
         <Card title="Dice" icon={Sparkle} className="room-dice-foot">
-          <TableDice cloudId={undefined} who={ctx.who} />
+          <TableDice worldId={worldId} cloudId={undefined} who={ctx.who} system={systemOf(world, campaign)} />
         </Card>
       )}
       <RoomFoot ctx={ctx} />
@@ -473,7 +474,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
       </section>
       <div className="room-live-tools">
         <Card title="Dice" icon={Sparkle} help="tableDice">
-          <TableDice cloudId={memberOf ? cloudId : undefined} who={ctx.who} />
+          <TableDice worldId={world.id} cloudId={memberOf ? cloudId : undefined} who={ctx.who} system={systemOf(world, ctx.campaign)} />
         </Card>
         <Card title="Tell your GM" icon={ChatCircleDots} help="tableSignals">
           <SignalButtons cloudId={memberOf ? cloudId : undefined} who={ctx.who} />
@@ -792,14 +793,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
               </Link>
             </div>
             {facts.length > 0 && (
-              <dl className="room-facts">
-                {facts.map((f, i) => (
-                  <div key={i}>
-                    <dt>{f.key}</dt>
-                    <dd>{plainLinks(f.value)}</dd>
-                  </div>
-                ))}
-              </dl>
+              <RollableFacts facts={facts} system={systemOf(world, ctx.campaign)} cloudId={memberOf && ctx.table ? ctx.cloudId : undefined} who={ctx.who} name={c.name.split(' ')[0]} />
             )}
             {items.length > 0 && (
               <div className="small">

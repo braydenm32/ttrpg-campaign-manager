@@ -56,6 +56,7 @@ Cass was born in the cider-house cellar at Ambercote in Bloomtide 3003, eight mo
 
 She keeps the roll. When she was five her uncle gave her a slate and the job of writing down who everyone in the square had been, from the eleven who remembered, and she has the two hundred and twelve by heart now and in chalk, in her own order, which is the order you meet them walking in from the goat-track. She counts them every morning. She shows visitors round, because the grown-ups cannot bear to, and because, as she says, "they like me doing it", and she does not say who she means by they.
 
+:::gm
 ### What she wants
 To see [[The Smokes]], where Kettle's cousins say there are more than thirty children with the eye, and a girl called Still who draws the dream on walls, and to find out whether any of them dream what she dreams. And not to have the dream the lake children have. Kettle's cousins have told her about the Dreaming Widow's sermons, kindly, and she has lain awake since, because the big eye under the water is not what she sees, and she has begun to be afraid that hers is wrong.
 
@@ -66,6 +67,7 @@ All two hundred and twelve names, and which of them were kind. That at the full 
 
 ### How she treats the PCs
 As visitors, which means a tour, fast and complete, and the rule, and the names. A Hollowborn PC she stops in front of and looks at with the grey eye and says, "Which do you dream?" and will not move until she is answered. When [[Tibbet Marlowe|Tick]] comes, she goes very quiet, and takes his hand. Quorl she likes at once, because he writes things down.
+:::
 
 :::gm
 ### The secret

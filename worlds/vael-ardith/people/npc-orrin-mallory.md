@@ -48,6 +48,7 @@ The Mallorys have kept the keys of the throne room in the Sun Palace at [[Caer A
 
 He has kept every sheet. So did his father, and his father's father, in the cellar of the house on Keyward Lane, in chests: nine generations of linen, each square dated in the corner in the hand of the man who lifted it. The household thinks it is a Mallory eccentricity. It is a record, the only one the Palace keeps that nobody has edited, and since the first of Ashfall the dust on the newest sheets is grey.
 
+:::gm
 ### What he wants
 Out. He has a cousin with a vineyard in the Fallowden country and he would like to die somewhere with a floor that is only a floor. He cannot leave: the keys pass at death, his son died at Cinders with the Regency levies, and if he walks away there is no tenth and the Council will give the keys to a Quiet Office clerk, and Orrin, who has watched the Council for thirty years, would rather hear the floor himself than let that man hear it.
 
@@ -58,6 +59,7 @@ That the throne room floor has made a sound since the night of Cinders, 14 Ashfa
 
 ### How he treats the PCs
 With the household's courtesy, and then, if they are from the March, with a kind of hunger: they have stood near the other end of the thing he hears. He asks about the lantern the way a man asks about a letter from home. He is careful: he has lived thirty years near the Quiet Office and looks round before every third sentence. He will not be seen with them in daylight.
+:::
 
 :::gm
 **Secret.** The dust on the Empty Throne's sheet has been fine grey ash since 1 Ashfall 3011, the month the lantern began to fail in earnest, and it smells, very faintly, of lake water and burnt pears. Orrin has a stack of the dated sheets of it in his cellar, and the newest under his arm. It is the First Ward answering the Ninth: the Hearthstone is dulled, not cracked, and the ash is not coming through the floor so much as *appearing* on the one object in the realm that has sat over the Ward every day for three thousand years. If the Ninth is resealed (session 8), the dust on the morning of 10 Leafrot is dust again, and Orrin weeps on the sheet and changes it. If the Ninth cracks, the sheet on that morning is black.

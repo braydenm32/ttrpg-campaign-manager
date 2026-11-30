@@ -42,11 +42,13 @@ Lusk Pardew has been Examiner of Excise at Whitepost for twenty years, and has n
 
 He is honest, competent, and therefore posted here. The Regency has never discovered that he actually likes it. In 2997 the Office of Revenue sent a twenty-four-year-old called [[Pell Quillon]] to Whitepost for his first posting, with a perfectly straight back and a satchel of forms, and Pardew gave him the second desk and a very good reference. Pell is still in his debt for the reference. They have not corresponded in fourteen years, and each privately assumes the other has forgotten.
 
+:::gm
 ### What he wants
 To keep the bees. To be allowed to do the job properly. To know, before he dies, who is on the other end of the orders he receives, and why a post as unimportant as his has been given the one clerk-seal in the Regency that never fails.
 
 ### What he knows
 Every cart that has come through since 3001: its load, its weight, and what it sounded like. That the glass that comes out of the Rent hums at three paces if it is Lithic and at six if it is angry, and that nobody asks him why it is getting louder.
+:::
 
 :::gm
 Someone in the capital knew about humming glass before he did, because the standing instruction was drafted before he ever heard it hum; he has worked this out and says it to no one.
@@ -54,8 +56,10 @@ Someone in the capital knew about humming glass before he did, because the stand
 
 He is more afraid than he looks.
 
+:::gm
 ### How he treats the PCs
 Courteously and exactly. Every traveller is examined, every cart, every pack; he will not hold up a person for longer than the job needs and will not hurry them. He will look at your sword and ask you to wrap it. He will look at your face and ask nothing at all. If you say "Pell Quillon sent me" he will stop and say, "Is he well?" with an expression you did not expect from a man who examines glass.
+:::
 
 :::gm
 **Secret.** Pardew has kept a copy of every sealed order he was ever given, in a flat cedar box under the bed upstairs, in order, for twenty years: one hundred and forty-one, and the newest is the Office of Charters' standing instruction to pass **Tollamund & Daughters' crates unexamined and unrecorded**, a week after the Gilt Run, over a clerk-seal that has never failed. He has obeyed it. He does not like it. On 4 Ashfall he logged the pay wagon in the yard-book (the escort turned back, two House drivers took it on) *because it was sealed and not crated*, which is a loophole an honest man can find. He would give the box to Pell Quillon, and to nobody else, and to Pell only if Pell asked in his own hand. He has not offered, because nobody has asked.

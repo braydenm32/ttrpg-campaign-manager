@@ -47,6 +47,7 @@ Sister Seraphine Ashe is the envoy of [[The Church of the Unburnt Saint]] to the
 
 She was born in [[Qerath]] by the Glass Sea, walked the coals at [[Halcyra]] at sixteen, and was chosen to come west by [[Ilyra of Halcyra]] herself, who touched her face and said, "You'll do." She left Halcyra on foot, under a vow; the mission's goods came after her by cart, and its cut stone by mule. She bought her white clay lamp for the road at [[The Lamp at the Foot]], heard the lamp-seller's story through to the end, and said "I know".
 
+:::gm
 ### What she wants
 The town, for the Saint. The flame, for the Saint, "to keep it safe". And the people around the flame, especially the ones it seems to trust.
 
@@ -55,6 +56,7 @@ That the Saint walked out of the fire at Cinders unburnt. That the Ninth Lantern
 
 ### How she treats the PCs
 As people worth saving, which is flattering and frightening. She feeds them, mends their wounds without charge, listens. She learns what each one wants and offers it, gently, in the Saint's name. Each PC who visits the House should feel the pull: warmth, belonging, a longing they didn't know they had.
+:::
 
 :::gm
 **Secret.** The Saint speaks through Seraphine. Not always: in prayer, at full red moon, and whenever Ilyra wishes to look at someone through her eyes. When Ilyra looks through her quietly (as in session 4) her amber eyes burn gold. At the full red moon, or when the Saint takes her fully (session 8), they go ember-red, the room grows hot, and her voice drops half an octave and becomes very, very old.

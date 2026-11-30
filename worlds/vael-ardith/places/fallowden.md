@@ -17,8 +17,10 @@ The old imperial road runs on from here to Cinderford: four days in good weather
 
 The town is bored, rich, and quietly ashamed of the view to the east on clear days.
 
+:::gm
 ### Hook
 The quarter-day pay wagon that should have reached Cinderford this Ashfall did leave Fallowden on 2 Ashfall, under an escort in Regency colours. The Three Cups' ostler will swear to it.
+:::
 
 :::gm
 The wagon overnighted in the wagon-yard at [[Whitepost]] on the 4th. The escort's sergeant paid for his drinks at the Three Cups in new Concord silver.

@@ -45,18 +45,22 @@ They are [[Tollamund & Daughters]]' daughters, which is a title, not a kinship: 
 
 Fennel has been with the house since it opened, took the post because it was the only clerkship in the March that paid, and is paid in lamp-oil as often as coin, which suits a Vesh.
 
+:::gm
 ### What they want
 What the Grandmother wants, before she says it. Each of them is also, privately, a person, and the party can find out which one wants what if they take the trouble: Perrin wants the books to balance, Odessa wants to be asked a question she has not already answered, Sal wants to see Sevenhaven again, and Fennel wants to be paid on time.
 
 ### What they know
 The debts of everyone in the March to the shilling. Who came to the mill after dark and how often. Which strongboxes in the vault are whose.
+:::
 
 :::gm
 They also know what the Grandmother wants with the lantern, which they will never say, and which only Odessa has fully understood.
 :::
 
+:::gm
 ### How they treat the PCs
 As entries. Courteously. A PC changing a coin gets Perrin's eyebrow; a PC asking a question gets Odessa's answer, which is the Grandmother's; a PC who follows Sal through town is noticed by the third corner and is not minded. Fennel can be bribed in lamp-oil, knows it, and is a little ashamed.
+:::
 
 :::gm
 **Secret.** Perrin works, quietly, for [[Cousin Pennamund]]: the Concord Table sent him to find out why the Grandmother is buying the March, and Perrin, who wants the books to balance and has seen what does not, leaves him notes in the margins of the ledgers he is allowed to read. She has not told him about the lantern, because she does not know; she has told him about the 600 gold under the third line, and that the pay-box went east to Fort Mercy on the House's own cart. If the party makes an ally of Pennamund, Perrin is how he gets them the House's copy of the loan-chit.

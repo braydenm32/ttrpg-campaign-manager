@@ -42,6 +42,7 @@ A lean woman in her thirties with cropped dark hair, a surveyor's coat too good 
 ### Who she is
 Ottoline Crane came east on the Ash Road in 3006, alone, with a mule and a surveyor's chain, a year after [[Fort Mercy]] burned, and walked into the Glassers' camp asking whether anyone had pulled papers out of the fort's cellar. Nobody had. She stayed. Within a year she was finding more metal under the glass than any digger with a pick, and within two [[Vexa Glassjaw]] had made her second, which among Glassers means the one who is allowed to argue. She keeps the dig tallies, settles the fights Vexa cannot be bothered with, and has read the half-burned papers in the records vault, which Vexa never has.
 
+:::gm
 ### What she wants
 To finish something a dead man started, and to understand it first. She is not a Glasser for the money, though she takes it.
 
@@ -50,6 +51,7 @@ Where every worked thing under the glass for a mile round the fort lies, by feel
 
 ### How she treats the PCs
 As the first people in three years she can talk to about paper. She is cool, exact and curious, and warms visibly to anyone who can read anything: Ysse's lamp-craft, Borrin's dwarf-script, Quorl's ledgers. She will not cross Vexa in front of the crews, and will tell the party, privately, exactly how far Vexa can be pushed and on what.
+:::
 
 :::gm
 **Secret.** She is Ilbert Crane's granddaughter. Crane was Master of Works to Aurel IX and ran [[The Emperor's Digs]] from 2979, filed as *Drainage Works (Western)*; his papers vanished when the Quiet Office burned Fort Mercy's vault in 3005, the fire that killed 261. Ottoline, raised in Caer Ardith on his stories of a stone that leaned over a chasm, came east after the fire to find what survived. The half-burned papers in the records vault are his: she recognised the hand on the first sheet. Among them is a section drawing of a shaft beneath "the Mercy camp" going down to a chamber with writing in it, and below the chamber a seam, marked in his hand *cold; stop here*. Vexa's diggers broke into the chamber from above without knowing the drawing existed. Ottoline has not told Vexa whose papers they are, because Vexa would sell them. [[A Lithic Road-Marker]] laid on the floor of the black-glass chamber turns to point down the seam along the line of her grandfather's section drawing; she will trade a great deal to hold it for an hour, and she is the one who tells the party it points at the Stone.

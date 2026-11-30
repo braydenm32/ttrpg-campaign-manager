@@ -320,6 +320,8 @@ From most hidden to least:
 
 Every `:::gm` or `:::for` needs its closing `:::` line. If one is missing, everything after it stays hidden (so nothing leaks), and the checker warns you.
 
+**Prep headings.** On a page players can see, sections written for you rather than for them (“What she wants”, “What he knows”, “How they treat the PCs”, “Hook”) go inside a `:::gm` block, heading and all, so a player reading the page meets the character, not your notes on how to run them.
+
 **Rumours.** Rumour lists are player-visible. Write the rumours plain and put the truth key in a `:::gm` block straight after the list ("Which are true: 1. … 2. …"). Never put a verdict in brackets inside the list.
 
 ### 6d. Links and relationships

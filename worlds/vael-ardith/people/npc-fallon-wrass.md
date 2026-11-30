@@ -53,6 +53,7 @@ Fallon Wrass came to [[Sevenhaven]] from [[Keel]] at seventeen with a letter fro
 
 The House found out within the week, because the House finds out everything said under the fourth arch. He was not dismissed. He was promoted, to Clerk of Account (Second Table) with his own room, on the third floor, with no window and a door that locks from the corridor at the closing bell, and the account was taken off his desk and his desk was given the Vessary salt-tithe, which has not changed since 2740. This is how Shellbacks punish. It is very effective.
 
+:::gm
 ### What he wants
 To be demoted. Back to the long table, the window, the noise, the ledgers that change. He has worked out that the only way down is to be caught being wrong in a small way, and he cannot make himself be wrong. Failing that: to tell what he read to someone who can use it, so that the room will have been worth something.
 
@@ -63,6 +64,7 @@ He also knows, from his mother's letters, that [[Keel]]'s drowned bells rang on 
 
 ### How he treats the PCs
 With the terrified gratitude of a man who has been alone in a room for a year and has found someone who wants to know what he knows. If they are from the March he will stare at them, and then ask whether the lantern is real. He will not talk in the Counting-House. At the Seventh Chair, at the far end, after the bowl, he talks until Aud sends him home, and then he writes it down, which he must not do, and does.
+:::
 
 :::gm
 **What he read.** The Ninth Lantern's note, 4,200 and then 4,800, "held by Tollamund & Daughters for the Table". And the last line of the inventory of pledged goods: *lamp (1)*. One, like a chair.

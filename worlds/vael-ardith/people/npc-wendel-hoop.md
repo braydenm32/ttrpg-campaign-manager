@@ -42,6 +42,7 @@ In 3003 the Regency rented the room over his yard for [[The Assessor's Office]] 
 
 Then [[Pell Quillon]] arrived with his warrant, found out the rent was owing, went white, and paid a month out of his own purse on the spot. Wendel has defended him in every argument on the street since, with the adze if need be.
 
+:::gm
 ### What he wants
 His rent: two silver a month, thirty-three months, six gold and six silver in all, and he has it chalked on the slate by his gate where the Regency's clerks have to walk past it. Failing that, the form. Failing that, a quiet tenant and a yard that does not burn.
 
@@ -50,6 +51,7 @@ Everything said in the room upstairs, more or less, because the floor is pine an
 
 ### How he treats the PCs
 Like neighbours who might be useful. Help him get his rent (or just get Pell to sign him a paper saying it is owed) and he will tell them what he hears through the ceiling. Insult Pell and he puts down the mallet and picks up the adze.
+:::
 
 :::gm
 **Secrets, in the order he will part with them.**

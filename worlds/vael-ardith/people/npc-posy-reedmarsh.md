@@ -51,6 +51,7 @@ Posy Reedmarsh, Mother of the Water, is the eldest of the Mothers on the Cinder 
 
 She is [[Kettle Brindlewake]]'s superior, in the way a river is superior to a fish. She is [[Nan Crupp]]'s cousin, and says so with a small, formal sigh.
 
+:::gm
 ### What she wants
 The bridge-penny abolished for barge-folk. The Charter says no toll on a barge, her crew or her cargo "within a long rope's length of her"; the Reeve's toll-keeper says the Quay is seventy paces from the bridge-steps and a long rope is sixty. She is right and she cannot make anyone care, and the thing eats her. She wants the Clans to stay neutral; she wants the Reedmarsh Water to keep its winter mooring at Sedgemere; and she wants the Concord to stop being so polite about it.
 
@@ -59,6 +60,7 @@ The river. Every tow that goes under the Weir, every body that comes down, every
 
 ### How she treats the PCs
 With perfect, unhurried courtesy, and she makes them wait for it. Visitors are brought tea, and given a stool, and asked for a true thing about the river. A PC who says something she did not know, even a small thing, is a person to whom she will say a second sentence. A PC who says anything about Cinderford's bridge-penny before she has raised it is a person she will not hear again until the following morning. She respects people who bring her something she cannot get from the water, and she is the best ally in the March for anyone willing to be slow.
+:::
 
 :::gm
 **What she knows, in full.** She has known since Reaping that a man who was not a clerk was sending letters to the capital by clan post, and read the first, and has not read another. She knows what the Concord pays at the Weir, because she is paid it.

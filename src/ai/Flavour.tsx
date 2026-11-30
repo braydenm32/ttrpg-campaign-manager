@@ -1,4 +1,5 @@
 import { ChatTeardropText, Sparkle } from '@phosphor-icons/react'
+import { withoutAi } from './hidden'
 import { db, type Entity, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -24,7 +25,7 @@ function nearby(world: World, entities: Entity[], parentId?: string) {
   return [...new Set([...around, ...factions])].map((e) => indexLine(e, world, byId)).join('\n')
 }
 
-export function GeneratorFlavour({ world, entities, preview, parentId, onUse }: { world: World; entities: Entity[]; preview: string; parentId?: string; onUse: (text: string) => void }) {
+function GeneratorFlavourWithAi({ world, entities, preview, parentId, onUse }: { world: World; entities: Entity[]; preview: string; parentId?: string; onUse: (text: string) => void }) {
   // Kept outside the panel, so it's still here after a look at another page (see kept.ts).
   const [flavour, setFlavour] = useKept(`flavour:${world.id}`, '')
   const parent = entities.find((e) => e.id === parentId)
@@ -98,7 +99,7 @@ export const keepSecretsSecret = (text: string) => {
 }
 
 /** On an NPC's page: a few lines they might say, for the GM to read out in character. */
-export function NpcLines({ world, entity, entities }: { world: World; entity: Entity; entities: Entity[] }) {
+function NpcLinesWithAi({ world, entity, entities }: { world: World; entity: Entity; entities: Entity[] }) {
   const kept = `npcLines:${entity.id}`
   const game = useGameSystem(world)
   const [situation, setSituation] = useKept(`${kept}:situation`, '')
@@ -178,3 +179,9 @@ ${pageText(entity, world, entities)}`,
     </section>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const GeneratorFlavour = withoutAi(GeneratorFlavourWithAi)
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const NpcLines = withoutAi(NpcLinesWithAi)

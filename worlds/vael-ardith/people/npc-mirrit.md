@@ -45,6 +45,7 @@ Mirrit was born in a tanner's loft off Tanners' Lane on the night of [[The Battl
 
 On her evening off she sits by the door of [[The Last Candle]] for the noise, and leaves before she has finished her beer. The Candle is crowded in more ways than one. The dead do not drink, she says, if you push her. They come to check their tabs.
 
+:::gm
 ### What she wants
 For Hesk to live, which he will not, and for the Keep to buy his oil again, which she thinks would make the lantern happier, though she could not tell you why she thinks a lantern can be happy. A room with a door. One day in which nothing stands behind anyone.
 
@@ -55,6 +56,7 @@ For Hesk to live, which he will not, and for the Keep to buy his oil again, whic
 
 ### How she treats the PCs
 As customers: fair prices, exact change, no conversation she has not been paid for. She warms, slowly, to anyone who treats Hesk as a man rather than a cough, and to anyone who buys a lamp-trimmer's kit and knows what it is. With [[Tick]] she is courteous and flat. The six do not seek each other out; there is nothing one of them could tell the others. She is the one person in the Smokes he has never made laugh, and he keeps trying.
+:::
 
 :::gm
 **What the order-book says.** One sealed Keel tin to "the Assessor's Office, paid in advance", by a clerk with a cold, and eleven more since Reaping, the same way. She served him herself, by daylight, every time. She also knows how the moth seal is pressed, where the wax bin is, and that anyone who stood at the counter for a minute could reach both.

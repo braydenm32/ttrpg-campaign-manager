@@ -169,6 +169,17 @@ test('Notes: the downtime card is called Downtime, whether or not you have a cha
   await expect(card).not.toContainText('Between sessions')
 })
 
+test('the preview opens as the first character until “Every player” is picked, and remembers the pick', async ({ page, world }) => {
+  await page.addInitScript((key) => localStorage.removeItem(key), `previewAs.${world.id}`)
+  await open(page, `/w/${world.slug}?tab=me`)
+  const picker = page.locator('.preview-as select')
+  await expect(picker).not.toHaveValue('')
+  await expect(page.locator('.room-me').first()).toBeVisible()
+  await picker.selectOption({ label: 'Every player' })
+  await expect(page.locator('.common-room')).toContainText('Previewing as every player')
+  expect(await page.evaluate((key) => localStorage.getItem(key), `previewAs.${world.id}`)).toBe('')
+})
+
 test('Me: previewing as one character shows them, and nothing GM-only', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, `${w}?tab=me`)

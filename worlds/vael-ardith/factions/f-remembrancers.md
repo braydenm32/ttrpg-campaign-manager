@@ -41,11 +41,13 @@ Visiting scholars with letters of introduction, kind questions, and a standing o
 - [[Aelith Sorn]]: scholar in the field, charming, thorough, never in a hurry.
 - [[Caelo once-Mar]]: Inkwright under the Archive of Skins, tutor of Readers.
 
+:::gm
 ### What they want in the Ashenreach
 Lithic writing, ward-lore, anything older than the empire. They will pay well for rubbings, relics and fragments. They are also, quietly, looking for a book that does not exist: Sael's own account of what it did.
 
 ### How they treat the party
 With flattery and an open purse. A Remembrancer will listen to a PC for hours, take notes, and offer coin for a story. They do not lie. They simply do not tell you what they intend to do with what you give them.
+:::
 
 ### Resources
 Gold, libraries, a network of scholars across the continent, and the most patient memory in Vael Ardith.

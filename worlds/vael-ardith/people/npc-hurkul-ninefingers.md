@@ -53,6 +53,7 @@ He speaks in as few words as will carry the weight. He asks the price, tells you
 ### Who he is
 He was armourer to the Iron Tithe, [[Ismere once-Fenn]]'s company, and was two days behind the field at Cinders with the forge-wagon mending axles. The lantern of the Tithe went dark in the first hour. He came east when the ash was cool to find the wagon's owners' gear, found only a few, and stayed. He holds his smithy under a Mothers' writ, because an orc outside a company needs one, and he is careful with it. On Ironday at dusk he walks to the anvil under the tin roof on [[Temple Row]] and says [[Grum]]'s words over it ("Hold. Hold. Hold, you rusty bastards."). He is not a priest. He is the one the company looks at when it needs somebody to.
 
+:::gm
 ### What he wants
 To keep his hands in work, his slate honest, and the ninth lantern's pattern on his wall for the day somebody comes to say what it is for. To see the Iron Tithe's name chalked somewhere other than the Field of Lanterns. To be asked, once, by Ismere, how the forge-wagon was.
 
@@ -61,6 +62,7 @@ Every horse and every blade in the Ninth, and which owners are not looking after
 
 ### How he treats the PCs
 Fairly, which is rarer than kindly. He prices each of them by the kit they walk in with and charges everyone the same rate. A PC who brings a glass-fused sword gets a long look and a quote. A wick with no coin gets a chair by the trough and a nail to hold. He tells [[Varra Nine-Knuckles]], flatly and without malice, that he cannot work for her, and watches how she takes it. He asks [[Tick]] what the cages are for and answers himself.
+:::
 
 :::gm
 **Secret.** He shod horses and sharpened blades in the Palace barracks forge in Caer Ardith in 2981, and on the evening of 14 Frostcall he was the smith a young Iron Guard named Mirrel Vosk handed his sword to, with the words "No notches. Never used." There were none. He has known ever since what the Second Blade of the Ninth Lantern did not do at the Gilded Gallery door. They have never spoken of it; Vosk comes every Ironday to have a dagger edged that does not need it.

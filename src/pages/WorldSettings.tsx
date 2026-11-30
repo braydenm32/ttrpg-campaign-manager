@@ -6,6 +6,7 @@ import '../more.css'
 import { ThemePicker } from '../theme'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
+import { HideAiSettings } from '../ai/hidden'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
@@ -143,6 +144,8 @@ export default function WorldSettings() {
           </div>
 
           <OneShotSettings world={world} />
+
+          <HideAiSettings world={world} update={update} />
         </>
       )}
 

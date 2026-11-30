@@ -20,7 +20,7 @@ const PLACES: [string, string, string, [string, string] | null][] = [
   ['Timeline', 'Timeline', '/timeline', ['Timeline', '/timeline']],
   ['Relationships', 'Relationships', '/web', ['Relationships', '/web']],
   ['Loose threads', 'Threads', '/threads', ['Leads', '?tab=leads']],
-  ['Clocks', 'Clocks', '/clocks', ['Leads', '?tab=leads']],
+  ['Clocks', 'Progress clocks', '/clocks', ['Leads', '?tab=leads']],
   ['Party loot', 'Party loot', '/loot', ['Party', '?tab=party']],
   // Players are offered Handouts only once the GM has shown something (search follows the menus' `when`).
   ['Handouts', 'Handouts', '/handouts', null],

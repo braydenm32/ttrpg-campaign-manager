@@ -52,6 +52,7 @@ Daughter of Helmar Quist, the Regency commander who held Ardmere for 211 days ag
 
 She is not warm. She is reliable. The two are different, and she knows which she was built for.
 
+:::gm
 ### What she wants
 To measure the Rent a fifth time before the figure changes again, which it will. To be paid for it, though that is a lesser matter. To put her father's papers into the right hands.
 
@@ -60,6 +61,7 @@ The ground: every stake on the Ash Road, every boundary in town, and the shape o
 
 ### How she treats the PCs
 As survey-hands: she assigns, measures, corrects and, at the end of the day, tells them to the pace how far they came. A PC who counts steps gets her respect. A PC who lies gets the figure. She will hire an escort to the cairn for 3 gp and a copy of the sheet, and hold to the bargain to the letter.
+:::
 
 :::gm
 **Secret.** She holds **Helmar Quist's ledger** of promises broken at Ardmere (see [[Quist & Daughter, Surveyors]]). It names Ilse Marrow, as the clerk who told Quist the truth about the stores on day ninety and was not believed, and the Long Spoons, who were promised forty acres a head on the Ardmere bend. Spoons was their pot-boy. Orla has not told either of them, because she does not know whether they would thank her. If asked straight by either, she gives it up, and tells the truth about how she read it.

@@ -37,11 +37,13 @@ No hierarchy that outsiders can see. **Standers** are the ones who have stopped 
 ### Notable members
 - [[Warden Uthrem]]: half-stone, at the Ninth Stone.
 
+:::gm
 ### What they want in the Ashenreach
 To keep the Ninth Ward standing. The old stone is failing, the crack widens, and the Warden at the Ninth Stone is more rock than man. They are running out of time, and they do not say what they hope will save it.
 
 ### How they treat the party
 Gently, and with a courtesy that is never quite warmth. A Warden who likes a PC will say so slowly, over a long afternoon, and then be silent for a week. They are far more afraid than they appear.
+:::
 
 ### Resources
 Knowledge of the wards that the world forgot; the Ninth Stone itself; a few allies like the Mothers; and time, which is running out.

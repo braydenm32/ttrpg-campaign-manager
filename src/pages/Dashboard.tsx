@@ -736,7 +736,7 @@ function DeskClocks({ world, entities }: { world: World; entities: Entity[] }) {
     <section className="card desk-clocks">
       <div className="card-head">
         <h2>
-          Clocks <Help topic="clocks" />
+          Progress clocks <Help topic="clocks" />
         </h2>
         <Link className="small" to={`${worldPath(world.id)}/clocks`}>
           All {clocks.length}
@@ -836,7 +836,7 @@ function ComingUp({
     <section className="card coming-up">
       <div className="card-head">
         <h2>
-          Coming up <Help topic="comingUp" />
+          Next sessions <Help topic="comingUp" />
         </h2>
         <button className="small" onClick={onNewCampaign}>
           <Ico as={Plus} /> Campaign

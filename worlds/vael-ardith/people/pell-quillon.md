@@ -52,6 +52,7 @@ Every sentence arrives fully dressed, with its clauses in order and its sub-clau
 
 The notice itself is the Tax Notice, in Triplicate. The company can dispute it on Form 9-K (Declaration of Wages Owed But Not Payable, Countersigned), and claim its arrears on Form 44-A (Declaration of Non-Receipt of Imperial Funds). He will explain both to anyone who stands still.
 
+:::gm
 ### What he wants
 To complete his forms. All of them. Correctly. He is the only honest Regency man in the [[The Ashenreach|Ashenreach]], and he does not know it, because it hasn't occurred to him that the others aren't.
 
@@ -60,6 +61,7 @@ The Regency's tax law, in detail. The Regency's own absurd ledger of "wages inte
 
 ### How he treats the PCs
 With nervous courtesy, then growing horror as he realises the Regency owes the company far more than the company owes the Regency. He is easily bullied and impossible to bribe (he would have to log it). Treat him kindly and he will fight for them in the only way he knows: on paper.
+:::
 
 :::gm
 **Secret.** He has none. That is the joke and the tragedy. Pell is harmless, honest, and being used: the Quiet Office sent him to the March as cover for Ansel Mote, chosen precisely because nobody would ever suspect him of anything.

@@ -47,6 +47,7 @@ The **Dreaming Widow**, the Widow of Stillwater, leads the Sleepless, the dream-
 
 Nobody in the Smokes knows her real name. She came up out of Stillwater the night it drowned, with the lake still on her, and preached her first sermon from the jetty there in 3006. She has preached in the Smokes ever since.
 
+:::gm
 ### What she wants
 Rest. She preaches that the buried god under the world is not dead but sleeping, and that if he wakes he will end everything that hurts: hunger, grief, cold, debt, war, the long grey grind of the ash. Rest for everyone, forever. She believes it completely.
 
@@ -55,6 +56,7 @@ The dream, better than anyone alive, and what it asks of people who keep still. 
 
 ### How she treats the PCs
 As fellow sleepers who haven't woken yet. She is gentle, sad and sincere, and she wants to save them too.
+:::
 
 :::gm
 **The dream and the lantern.** In the dream she sees the vast shape under water, the eye the size of a lake opening, and hears the voice that says a sentence nobody can keep on waking. She calls the lantern on the hill "the stopper in the bottle".

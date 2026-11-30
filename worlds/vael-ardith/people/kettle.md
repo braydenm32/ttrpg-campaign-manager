@@ -72,6 +72,7 @@ Her talk comes at a run and mostly in questions, and every one of them ends in "
 ### Who she is
 Kettle Brindlewake is captain of the barge *Grey Dumpling*, the busiest vessel on the river Cinder, and Barge-Mother of a clan of [[Halflings|halfling]] bargefolk (her cousins [[Dob and Marigold]] pole the barge and say little) who carry grain, letters, salt fish, passengers and anything else that fits in a hold between [[Cinderford]] and the Ardis. Some of what fits in the hold is legal. She runs the floating market on [[The Low Quay]] and is cousin, twice removed, to [[Fennick Bottlebrook]], whom she considers the family disappointment for going straight. On the Cinder she answers to [[Barge-Mother Posy Reedmarsh]] at Sedgemere; on the Ardis to [[Barge-Mother Thimble Fairlock]], who trained her on her own deck and has said since Kettle was nine that she will hang.
 
+:::gm
 ### What she wants
 Profit. Gossip. A fine dinner. For the river to keep running and nobody important to notice her. Mostly gossip.
 
@@ -80,6 +81,7 @@ Everything that comes down the river and much that goes up it. Who's buying Glas
 
 ### How she treats the PCs
 She likes them best. She liked [[Varra Nine-Knuckles]] the moment Varra stepped onto her barge and asked if she needed a hand with the ropes. She treats the party like favourite nieces and nephews: feeds them, scolds them, overcharges them slightly less than everyone else, and expects visits.
+:::
 
 :::gm
 **Secret.** Kettle sells to everyone: Quiet Office, Concord, Church, Glassers and the Sleepless. She carries [[Ansel Mote]]'s letters to [[Caer Ardith]] and reads every one first (steam, a hot knife). She knows Mote is not a clerk. She hasn't told anyone, because the price isn't right yet and because she is, very sensibly, afraid of him.

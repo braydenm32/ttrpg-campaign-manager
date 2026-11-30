@@ -58,15 +58,16 @@ She signs the takings-rolls. Every soul who enters a Mercy House in Halcyra is w
 
 She also chooses, from the Hollowborn on her rolls, the ones who go to [[Qerath]] every Seedwake to sail for [[Ostrakai]]. She has chosen nine. None has written. The harbourmaster's wall at Qerath keeps a name for every one that has sailed; she goes down each Seedwake to watch the ship out, and comes back up the Spine, and signs the next page.
 
+:::gm
 ### What she wants
 For the Saint to be what she believes the Saint is: mercy, with a face, made large enough to stop the world hurting. She has believed it for nine years with her whole exact heart, and she wants, more than she has wanted anything since the coals, never to be given a reason to stop.
-
 
 ### What she knows
 The rolls, every page: who was taken in, who was seen again, who was not. Which of the Hollowborn on her rolls went up the hill first, and in what order. That [[Brother Iosune]] burned on the coals and went west anyway and she wrote *worthy* on his page. That [[Seraphine Ashe]] was chosen by the Saint's own hand and that nobody chosen that way has come back to Halcyra the same, or at all. That a lamp-maker called Tavan Soran, brother to two sisters who kept a bathhouse on the lower terrace and now keep one in the ash country, came into the Lower House in 3007 "to rest" and is on her rolls as *seen again*, and that his sisters' letters are answered by the Synod's clerk and not by her, because she is not allowed.
 
 ### How she treats the PCs
 With the Mercy House's whole kindness, which is real: a meal, a bed, a lamp lit for whoever they have lost, a hand on the wrist that takes the pain out of a wound, and their names used warmly from the first minute. She asks what they dream. If one of them is Hollowborn she looks at the grey eye and then, deliberately, at the other one, and writes nothing down in front of them, which is a courtesy she extends to no one else. If they are from the March she asks after the Soran sisters by name, and the House, and the lamp, in that order, and the order is the tell.
+:::
 
 :::gm
 **What she wants, in full.** She has a letter in her desk that says the Saint will die, and she wants, more than she has wanted anything since the coals, for the letter to be wrong. Under that, and not said: for the forty-first name to stay off the wall. Her public line, "she paints none of the names", is a priest's truth: she painted one, once.

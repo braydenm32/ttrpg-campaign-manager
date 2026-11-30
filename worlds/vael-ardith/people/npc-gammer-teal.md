@@ -43,6 +43,7 @@ Gammer Teal was born in the pear country and lived eighty-odd years with two ord
 
 She is eldest at [[Stillwater]], which means she settles the fish-shares and nothing else, and she is the only person on the lake [[The Dreaming Widow]] did not convert.
 
+:::gm
 ### What she wants
 To be left alone, to die with both eyes shut, and for nobody to go near the Rent. She is not frightened of the dead under the water. She is frightened of what they are waiting for.
 
@@ -51,6 +52,7 @@ What the Hollowborn dream, plainly, because she dreams it too and did not grow u
 
 ### How she treats the PCs
 As fools until proved otherwise, and then as fools she likes. She tells them the truth flat and once. [[Tibbet Marlowe]] she looks at for a long time and then says, "You're one of Ottilie's six. You've stopped, then. Good." [[Borrin Halt]] she will not let in the house.
+:::
 
 :::gm
 **Secret.** Once, the winter after the drowning, the voice in the dream spoke to her alone and said "not yet", warmly, and she has not slept properly since. She knows the difference between that voice and the Hollowborn dream the way the lamp-keeper knows the difference between the two voices in the flame: it was too kind. She has told nobody, because the Widow would make a sermon of it.

@@ -59,6 +59,7 @@ She came back in 3003 with a sack of flour, a trowel and her two girls, Nettie a
 
 She laughs at funerals. It is not callousness. It is a Raveler custom she took up in the first winter, from watching them do it, because she had no other way through.
 
+:::gm
 ### What she wants
 For somebody to go down and bring up her husband's ring, which he took off to knead every morning of his life and put in the till-tin with the day's takings. She does not want the money. She wants the ring.
 
@@ -69,6 +70,7 @@ She also knows, because she has asked every Raveler and every Glasser who has be
 
 ### How she treats the PCs
 As customers first and as a project second. The first time she sees them she feeds them, and chalks it. By the second time she has asked them what they are doing on the hill, and by the third, whether any of them has been down. If a Raveler (Quorl) is among them she puts the best of the day's bread in front of him and leaves it there. She never asks outright. She says, "I don't suppose you're going down the culvert," and goes to see to the oven.
+:::
 
 :::gm
 **Secret.** She feeds the Ravelers free so that one of them will fetch the ring. She has not told a living soul this, and she does not know that her husband's apron went into the river in the flood of 3003 and was caught at the Sedgemere weir by [[Keld Owes-Nothing]], who keeps it folded on the shelf in her hut with the other things the river would not keep. If the party carries that news to her she will give them the Hearthday loaf, still warm, and cry in the oven-room with the door shut for as long as it takes.

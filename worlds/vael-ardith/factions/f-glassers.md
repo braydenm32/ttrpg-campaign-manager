@@ -51,11 +51,13 @@ Cheerful, filthy scavengers who will sell you a boot, a bell or a king's ring, a
 - [[Tam Sixfingers]]: the Market Reeve at Gutter Market, with a cudgel and a memory for faces.
 - [[Mardle Ock]]: the Returned dwarf digger, who hums in the dark and says he will not go below the cellar.
 
+:::gm
 ### What they want in the Ashenreach
 Coin, food, and a dig that pays. They want the garrison to look away from the Fort Mercy road. They want buyers who will not ask where the thing came from. And they want to know what is written in the glass.
 
 ### How they treat the party
 As customers first, rivals second, and potential hires third. A fair price is an honest price, and a PC who haggles well is respected.
+:::
 
 ### Resources
 A crowd of strong backs, a fort, a market stall or four, and an unusual collection of relics.

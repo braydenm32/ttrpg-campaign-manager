@@ -30,7 +30,7 @@ const ArrangeBoard = lazy(() => import('./showBoard'))
 /**
  * "Show to players": the GM puts a picture, a page or some text on every player's screen.
  * It's kept on the world (World.showing), so it reaches players with the next sync: players who
- * joined get it as a pop-up, and the Players' screen (a second window for a TV at the table) shows
+ * joined get it as a pop-up, and the Table screen (a second window for a TV at the table) shows
  * it full size. The server only passes on a page the viewer may see, and strips secret passages
  * from text (public.player_view).
  *
@@ -346,7 +346,7 @@ export async function showSpread(worldId: string, board: ShowBoard, reveal: Enti
     items.push({ what, spot: { x: it.x, y: it.y, w: it.w, h: it.h, ...(it.noTitle ? { noTitle: true } : {}) } })
   }
   if (blocked.length)
-    alert(`${titlesInWords(blocked)} ${blocked.length > 1 ? 'are full pictures of fogged maps' : 'is the full picture of a fogged map'}, so players can’t be shown ${blocked.length > 1 ? 'them' : 'it'}. Open the map once so the app can make the fogged copy, then put that on the board.`)
+    alert(`${titlesInWords(blocked)} ${blocked.length > 1 ? 'are full pictures of fogged maps' : 'is the full picture of a fogged map'}, so players can’t be shown ${blocked.length > 1 ? 'them' : 'it'}. Open the map once so the app can make the fogged copy, then put that on the spread.`)
   if (!items.length) return undefined
   const revealed: Entity[] = []
   for (const p of reveal) {
@@ -563,7 +563,7 @@ export function ShowingBanner({ world }: { world: World }) {
     <div className="player-banner showing-banner">
       <Ico as={Television} /> Showing players: <strong>{what}</strong>
       <Link className="button" to={`/screen${worldPath(world.id).slice(2)}`} target="_blank">
-        Players’ screen
+        Table screen
       </Link>
       <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>
     </div>
@@ -603,7 +603,7 @@ export async function putUpBoard(worldId: string, board: ShowBoard, entities: En
  * The GM's boards, each ready to go up with one tap, and the way to the arranging screen (to make
  * or change one). On the Lectern and in Handouts.
  */
-export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneIds?: string[]; /** "+ New board" opens an empty board (the Lectern's tab). */ newBoard?: boolean }) {
+export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneIds?: string[]; /** "+ New spread" opens an empty spread (the Lectern's tab). */ newBoard?: boolean }) {
   const entities = useVisibleEntities(world.id)
   const { ask, dialog } = useReview()
   // Which board the arranging screen opens on: one picked here, or (null) the board in hand.
@@ -613,7 +613,7 @@ export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneI
   return (
     <div className="show-boards">
       {boards.length > 0 && (
-        <ul className="show-board-list" aria-label="Boards ready to show">
+        <ul className="show-board-list" aria-label="Spreads ready to show">
           {boards.map((b) => {
             const live = !!world.spread && world.spread.id === b.shown
             return (
@@ -645,11 +645,11 @@ export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneI
             setOpen(null)
           }}
         >
-          + New board
+          + New spread
         </button>
       ) : (
         <button type="button" className="show-several" onClick={() => setOpen(null)} title="Lay out several pictures, pages and texts, then show them all at once">
-          <Ico as={SquaresFour} /> {boards.length ? 'Boards for showing several…' : 'Show several at once…'}
+          <Ico as={SquaresFour} /> {boards.length ? 'Spreads: several at once…' : 'Show several at once…'}
         </button>
       )}
       {open !== undefined && (
@@ -809,7 +809,7 @@ const SHOW_TABS: [ShowTab, string][] = [
   ['image', 'Pictures'],
   ['page', 'Pages'],
   ['text', 'Text'],
-  ['boards', 'Several'],
+  ['boards', 'Spreads'],
 ]
 /** Pictures listed before "Show all". */
 const FIRST_PICTURES = 8
@@ -848,20 +848,20 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
       id="show"
       sectionId="lectern-show"
       name="Show players"
-      keywords="handout picture screen tv reveal several board"
+      keywords="handout picture screen tv reveal several board boards spread spreads table screen"
       title={<><Ico as={Television} /> Show players <Help topic="showPlayers" /></>}
       extra={
         <>
           {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}
           <span className={live ? 'show-live on' : 'sr-only'} role="status">
-            {live ? 'Live' : 'Nothing on screen'}
+            {live ? 'On screen' : 'Nothing on screen'}
           </span>
           <Link
             className="button show-tv"
             to={`/screen${worldPath(world.id).slice(2)}`}
             target="_blank"
-            aria-label="Open the players’ screen (for a TV)"
-            title="Open the players’ screen, for a TV or second monitor at the table"
+            aria-label="Open the table screen (for a TV)"
+            title="Open the table screen, for a TV or second monitor at the table"
           >
             <Ico as={ArrowSquareOut} />
           </Link>
@@ -871,7 +871,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
       {live && <NowShowing world={world} />}
       <div className="show-tabs" role="tablist" aria-label="What to show">
         {SHOW_TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={k === 'boards' ? 'Several at once: boards laid out ahead of time' : undefined} onClick={() => setTab(k)}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={k === 'boards' ? 'Spreads: several things at once, laid out ahead of time' : undefined} onClick={() => setTab(k)}>
             {label}
           </button>
         ))}
@@ -952,7 +952,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
       {tab === 'boards' && (
         <div className="show-boards-tab">
           <p className="muted small">
-            Lay out a few pictures, pages and notes ahead of time, then put the whole board up with one tap. <Help topic="showSeveral" />
+            Lay out a few pictures, pages and notes ahead of time, then put the whole spread up with one tap. <Help topic="showSeveral" />
           </p>
           <ShowBoards world={world} sceneIds={sceneIds} newBoard />
         </div>

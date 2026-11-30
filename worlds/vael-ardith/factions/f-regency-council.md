@@ -38,11 +38,13 @@ Eleven Councillors. Seven hold the great Seats (Treasury, War, Justice, Charters
 - [[Marius Vell]]: Regent-Chancellor, patient, courteous, never in a hurry.
 - [[Pell Quillon]]: Fourth Assistant Under-Collector at [[The Assessor's Office]]; harmless and honest.
 
+:::gm
 ### What they want in the Ashenreach
 Quiet, taxes, and no debt that can be called in. They want the treaty honoured on paper, the company paid by someone else, and their name on the credit. They are also, increasingly, interested in the lantern.
 
 ### How they treat the party
 As staff. Orders arrive; thanks do not. Anyone who does the Council a visible favour is offered a title they cannot afford to hold.
+:::
 
 ### Resources
 The treasury, such as it is; the river tolls; the old imperial archives, which hold maps nobody should be able to find.

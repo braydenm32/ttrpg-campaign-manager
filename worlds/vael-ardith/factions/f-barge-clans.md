@@ -45,11 +45,13 @@ Each clan is led by a **Barge-Mother** or **Barge-Father**. Boats are commanded 
 - Regent: the barge's cat, named for the Regent-Chancellor, and treated with about as much respect.
 - [[Nan Crupp]]: not a clan halfling, but she sells what the river tells her to Kettle by the pennyweight.
 
+:::gm
 ### What they want in the Ashenreach
 Trade routes that stay open, tolls that stay low, and a steady supply of customers. They want the Ninth Lantern to stay because a garrison keeps the road open. They also want to hear everything first.
 
 ### How they treat the party
 As friends, so long as friendship is profitable. A PC who tells a good story gets a discount. A PC who pays in gossip gets a better one.
+:::
 
 ### Resources
 Boats, contacts, smuggling routes, a network of family ties from the coast to the mountains, and the best information on the continent.

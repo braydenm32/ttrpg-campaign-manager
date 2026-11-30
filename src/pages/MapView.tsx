@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, Modal, VisibilityBadge } from '../components'
@@ -261,8 +261,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   }
   const finishFogShape = async () => {
     if (draft.length < 3) return
-    await addFog({ ...rectShape([0, 0], [0, 0], fogMode), points: draft })
+    const points = draft
+    await addFog({ ...rectShape([0, 0], [0, 0], fogMode), points })
     setDraft([])
+    // The same outline can be kept as a region pin, so it can be named, noted and uncovered again later.
+    toast(
+      fogMode === 'reveal' ? 'That shape is uncovered.' : 'That shape is covered.',
+      async () => {
+        const id = newId()
+        await db.pins.add({ id, worldId, mapId: map.id, label: 'New region', kind: 'region', points, color: COLORS[2], visibility: 'gm', note: '' })
+        setTool('select')
+        setEditingPin(id)
+        select(id)
+      },
+      'Keep as a region',
+    )
   }
 
   useEffect(() => {
@@ -680,6 +693,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   maps={allMaps.filter((m) => m.id !== map.id)}
                   onClose={() => select()}
                   onEdit={isGM ? () => setEditingPin(selected.id) : undefined}
+                  fog={isGM && selected.kind === 'region' && selected.points && map.fog?.on ? <RegionFog map={map} pin={selected} /> : undefined}
                   scenes={
                     isGM && inHand && world
                       ? (inHand.prep?.scenes ?? [])
@@ -1158,9 +1172,12 @@ function PinDetails({
   onEdit,
   scenes = [],
   sessionName,
+  fog,
 }: {
   pin: Pin
   entity?: Entity
+  /** The GM's Uncover and Cover again for a region on a fogged map. */
+  fog?: ReactNode
   entities: Entity[]
   maps: WorldMap[]
   onClose: () => void
@@ -1211,9 +1228,10 @@ function PinDetails({
             Enter {childMap.name} →
           </Link>
         )}
+        {fog}
         {onEdit && (
           <button onClick={onEdit}>
-            <Ico as={PencilSimple} /> Edit pin
+            <Ico as={PencilSimple} /> Edit {pin.kind === 'region' ? 'region' : 'pin'}
           </button>
         )}
       </div>
@@ -1233,6 +1251,46 @@ function PinDetails({
         </section>
       ))}
     </div>
+  )
+}
+
+/**
+ * "Uncover" and "Cover again" on a region of a fogged map: the region's own outline goes into the fog,
+ * so a room or district drawn once can be opened for the players with one press. Undo takes it back.
+ */
+function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
+  const points = pin.points ?? []
+  const shown = pinRevealed(map.fog, pin)
+  const put = async (mode: FogShape['mode']) => {
+    const shape: FogShape = { id: newId(), mode, points }
+    fogChangedHere(map.id)
+    await db.maps
+      .where('id')
+      .equals(map.id)
+      .modify((m) => {
+        m.fog = { on: true, ...m.fog, shapes: [...(m.fog?.shapes ?? []), shape] }
+      })
+    toast(mode === 'reveal' ? `Players now see “${pin.label || 'this region'}”.` : `“${pin.label || 'This region'}” is covered again.`, () => {
+      fogChangedHere(map.id)
+      return db.maps
+        .where('id')
+        .equals(map.id)
+        .modify((m) => {
+          if (m.fog) m.fog.shapes = m.fog.shapes.filter((s) => s.id !== shape.id)
+        })
+    })
+  }
+  return (
+    <>
+      <button className={shown ? '' : 'primary'} onClick={() => put('reveal')} title="Lift the fog from this region for the players">
+        ☀️ Uncover
+      </button>
+      {shown && (
+        <button onClick={() => put('hide')} title="Put the fog back over this region">
+          <Ico as={CloudFog} /> Cover again
+        </button>
+      )}
+    </>
   )
 }
 

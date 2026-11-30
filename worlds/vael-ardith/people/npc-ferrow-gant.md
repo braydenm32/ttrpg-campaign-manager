@@ -59,6 +59,7 @@ Ferrow Gant was a corporal of the Regency's 11th Foot, a line regiment, and the 
 
 On 3 Ashfall 3008 he was holding the lamp at Lowbarrow when the pick went through, and the man inside the glass bubble, grey and whole and still sitting at his count, was Tally. Ferrow named him to the crew, and the crew named the pit, and he has kept the grave since. He has been crew-boss of the Cut since the first windlass went up, and has kept the Ripe One since the first tarpaulin, and the Cut trusts his thimble and his splits because he has never once lied about either. He has one lung and a chest that whistles in a greywind, and he will not die of it this year, probably.
 
+:::gm
 ### What he wants
 A small thing that is not small. In the chest with the silver was a roll of the 11th's company seals, the quartermaster's own: the paper of a dead regiment, claims and vaults and widows' pensions, each seal a lead disc on a ribbon with the regiment's number and a clerk's mark. Vexa has the roll in her records vault at Fort Mercy and has never seen the use of it. Ferrow wants one seal, the pensions seal, carried to "a widow of the 11th" at Whitepost: Bethan, who keeps the back room at [[The Sunburst]] for her daughter and has drawn no pension in nine years because the Regency has no record that her husband is dead. He does not say why. He cannot leave the Cut, cannot walk to the fort and back in a day with his chest, and cannot ask Vexa, because asking Vexa for anything is a split. He will ask the party, slowly, after the second thimble, and he will ask them not to say who sent it.
 
@@ -69,6 +70,7 @@ The glass south of the road better than anyone but Vexa, and the Cut's pit to th
 
 ### How he treats the PCs
 As customers, slowly; as soldiers, with a pity he does not hide; as people who might be going to Whitepost, with great care. He likes anyone who reads the coin on the grave and puts it back. He likes a quartermaster's clerk, or anyone who talks like one, out of all proportion. He dislikes being hurried and anyone who touches the sash. [[Ilse Marrow]], if she ever came this far, he would recognise as a supply clerk at twenty paces and talk to for an hour.
+:::
 
 :::gm
 ### The secret
