@@ -1,4 +1,6 @@
 import { expect, open, test, type Page } from './fixtures'
+import { fakeRealtime } from './lib/realtime'
+import { patchRecord, putBack } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -7,7 +9,11 @@ import type { World } from './lib/world'
  *    its walls and doors kept inside the fog, which never reaches players; the fog's Room tool then
  *    uncovers one room up to its walls and its door, and says so when the walls don't close a spot in;
  *  - Squares on an uploaded picture: a first guess, "Squares across", "Mark one square" (two corners
- *    on the map), nudging, and the lines drawn over the picture.
+ *    on the map), nudging, and the lines drawn over the picture;
+ *  - spell shapes: the GM's go out in the GM's room, snapped to the squares and sized in feet; a
+ *    player's arrives from the members' room, only its sender can clear it, a phone that says hello
+ *    gets every shape still up, the table screen draws them, Clear all clears them, and a shape on a
+ *    GM-only map goes nowhere. The live rooms are pretend (lib/realtime.ts).
  * Each test makes its own map and deletes it afterwards (straight in the database).
  */
 
@@ -222,5 +228,97 @@ test('Squares on an uploaded picture: a guess, squares across, marking one, nudg
     await expect.poll(async () => (await mapNamed(page, NAME))?.grid?.size).toBeCloseTo(g.size, 1)
   } finally {
     await removeMap(page, NAME)
+  }
+})
+
+test('spell shapes go to everyone looking at the map, until cleared, and never from a GM-only map', async ({ page, world }) => {
+  const NAME = 'Test shapes battle map'
+  const gm = await fakeRealtime(page)
+  await open(page, '/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  const tv = await page.context().newPage()
+  try {
+    const png = Buffer.from(await picture(page, 1050, 700), 'base64')
+    await uploadMap(page, world, { name: `${NAME}.png`, mimeType: 'image/png', buffer: png })
+    const m = (await mapNamed(page, NAME))!
+    await patchRecord(page, 'maps', m.id, { visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true } })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:table:${world.id}`)
+    const shapesSent = () => gm.sent.filter((x) => x.event === 'shape')
+
+    // The GM's fireball: a 20 ft circle (4 squares), its middle on the corner nearest the click.
+    await page.locator('.map-tools').getByRole('button', { name: 'Shapes' }).click()
+    const bar = page.locator('.shapes-bar')
+    await expect(bar.getByLabel('Size in feet')).toHaveValue('20')
+    await clickPicture(page, m, [214, 204])
+    await expect(page.locator('path.map-shape')).toHaveCount(1)
+    await expect.poll(() => shapesSent().length).toBe(1)
+    expect(shapesSent()[0].topic).toBe(`realtime:table:${world.id}`)
+    expect(shapesSent()[0].payload).toMatchObject({ mapId: m.id, kind: 'circle', at: [490, 210], size: 280, label: '20 ft', who: 'GM' })
+
+    // A cone: where it starts, then the way it points.
+    await bar.getByRole('button', { name: /Cone/ }).click()
+    await clickPicture(page, m, [352, 348])
+    await expect(bar).toContainText('Now click the way it points')
+    await clickPicture(page, m, [560, 350])
+    await expect.poll(() => shapesSent().length).toBe(2)
+    expect(shapesSent()[1].payload).toMatchObject({ kind: 'cone', at: [350, 350], size: 210, label: '15 ft' })
+    expect(shapesSent()[1].payload.to).toBeTruthy()
+
+    // A player's shape arrives from the members' room, under their name.
+    const members = `members:${world.id}`
+    gm.say(members, 'shape', { id: 'p-shape', mapId: m.id, kind: 'square', at: [350, 525], size: 140, label: '10 ft', who: 'Wren', uid: 'u-wren' })
+    await expect(bar).toContainText('Wren’s 10 ft square')
+    await expect(page.locator('path.map-shape')).toHaveCount(3)
+
+    // A phone that opens says hello, and gets every shape still up (the player's with whose it is).
+    const before = gm.sent.length
+    gm.say(members, 'hello', { uid: 'u-ash' })
+    await expect.poll(() => gm.sent.slice(before).filter((x) => x.event === 'shapes').length).toBeGreaterThan(0)
+    const up = gm.sent.slice(before).find((x) => x.event === 'shapes')!
+    expect(up.topic).toBe(`realtime:table:${world.id}`)
+    const listed = up.payload.shapes as { id: string; by?: { uid?: string } }[]
+    expect(listed).toHaveLength(3)
+    expect(listed.find((x) => x.id === 'p-shape')?.by?.uid).toBe('u-wren')
+
+    // Only the player who placed it can clear it.
+    gm.say(members, 'shape-clear', { ids: ['p-shape'], uid: 'u-ash' })
+    gm.say(members, 'shape-clear', { ids: [], mapId: m.id, uid: 'u-ash' })
+    await page.waitForTimeout(300)
+    await expect(page.locator('path.map-shape')).toHaveCount(3)
+    gm.say(members, 'shape-clear', { ids: ['p-shape'], uid: 'u-wren' })
+    await expect(bar).not.toContainText('Wren’s')
+    await expect(page.locator('path.map-shape')).toHaveCount(2)
+
+    // On the table screen (a window of its own), once the map is up.
+    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await open(tv, `/screen/${world.slug}`)
+    await expect(tv.locator('.live-map .live-picture')).toBeVisible()
+    await expect(tv.locator('.live-map path.map-shape')).toHaveCount(2)
+    await expect(tv.locator('.live-map .grid-lines')).toHaveCount(1)
+
+    // Clear all: gone here, from the room and from the table screen.
+    await bar.getByRole('button', { name: 'Clear all' }).click()
+    await expect(page.locator('path.map-shape')).toHaveCount(0)
+    await expect.poll(() => gm.sent.filter((x) => x.event === 'shape-clear' && x.payload.mapId === m.id).length).toBe(1)
+    await expect(tv.locator('.live-map path.map-shape')).toHaveCount(0)
+
+    // On a GM-only map a shape stays on the GM's screen: nothing is sent.
+    await patchRecord(page, 'maps', m.id, { visibility: 'gm' })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await page.locator('.map-tools').getByRole('button', { name: 'Shapes' }).click()
+    await expect(bar).toContainText('This map is GM only')
+    const sentBefore = shapesSent().length
+    await clickPicture(page, m, [700, 420])
+    await expect(page.locator('path.map-shape')).toHaveCount(1)
+    await page.waitForTimeout(300)
+    expect(shapesSent()).toHaveLength(sentBefore)
+  } finally {
+    await tv.close()
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await removeMap(page, NAME)
+    await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('mapShapes.')).forEach((k) => sessionStorage.removeItem(k)))
   }
 })

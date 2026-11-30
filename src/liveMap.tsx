@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { gmIdOf } from './cloud/table'
+import { gmIdOf, useMarksFromOtherWindows, useTable } from './cloud/table'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
 import { worldPath } from './paths'
@@ -344,6 +344,14 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   const wholeSize = useImageSize(!map && !picture ? use.find((p) => p.whole)?.url : undefined)
   const size: [number, number] | undefined = map ? [map.height, map.width] : (picture?.size ?? wholeSize)
   const isNow = world?.showing?.id === showing.id
+  // Spell shapes and pings on this map: from the live table on a player's device, from the GM's other
+  // windows on the GM's (the table screen is a window of its own). Only for a map this device knows.
+  const room = useTable(memberOf)
+  const windows = useMarksFromOtherWindows(worldId, own)
+  const gmMap = map ? gmIdOf(map.id) : undefined
+  const marks = memberOf ? room : windows
+  const shapes = gmMap ? marks.shapes.filter((x) => x.mapId === gmMap) : []
+  const pings = gmMap ? marks.pings.filter((x) => x.mapId === gmMap) : []
 
   // Joining the GM's room (the app opening, the phone waking) and a missing piece each say which version this device has.
   const have = useRef(at)
@@ -392,7 +400,7 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   return (
     <div className={`live-map-wrap ${big ? 'big' : ''}`}>
       <Suspense fallback={<p className="muted">Loading the map…</p>}>
-        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} />
+        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} shapes={shapes} pings={pings} />
       </Suspense>
       {!big && (
         <p className="live-map-foot muted small">
