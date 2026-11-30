@@ -26,7 +26,7 @@ import {
 import { useCharacterOwners } from './players/owners'
 import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
-import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Sparkle, Sword, Timer } from '@phosphor-icons/react'
+import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { worldPath } from './paths'
 import { plainLinks } from './text'
 import { beep } from './gameClock'
@@ -52,7 +52,7 @@ export function TableHost({ world }: { world: World }) {
   const foundCampaign = useLiveQuery(async () => campaignId && { id: campaignId, campaign: (await db.campaigns.get(campaignId)) ?? null }, [campaignId])
   const campaign = !campaignId ? null : foundCampaign && foundCampaign.id === campaignId ? foundCampaign.campaign : undefined
   const lectern = session?.lectern
-  const ids = [lectern?.sceneId, ...(lectern?.combat.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x)
+  const ids = [lectern?.sceneId, lectern?.journey?.toId, ...(lectern?.combat.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x)
   const key = ids.join(',')
   const pages = useLiveQuery(
     async () => new Map((await db.entities.bulkGet(key ? key.split(',') : [])).filter((e): e is Entity => !!e).map((e) => [e.id, e])),
@@ -542,6 +542,27 @@ export function clockText(ms: number) {
 }
 
 /** Countdowns the GM is running, as players see them. */
+/** "Day 3 on the road to Hollowmere, about 2 days to go", with a bar for how far along: what players see of a journey. */
+export function JourneyLine({ journey: j, big }: { journey: NonNullable<TableState['journey']>; big?: boolean }) {
+  const to = j.to ? ` to ${j.to}` : ''
+  const words =
+    j.daysLeft === undefined
+      ? j.to
+        ? `Arrived at ${j.to}`
+        : 'Journey’s end'
+      : j.day
+        ? `Day ${j.day} on the road${to}, about ${j.daysLeft === 1 ? 'a day' : `${j.daysLeft} days`} to go`
+        : `Setting out${j.to ? ` for ${j.to}` : ''}, about ${j.daysLeft === 1 ? 'a day' : `${j.daysLeft} days`} away`
+  return (
+    <div className={`journey-line ${big ? 'big' : ''}`}>
+      <span>
+        <Ico as={Path} /> {words}
+      </span>
+      <progress max={1} value={j.progress} aria-label="How far along the road" />
+    </div>
+  )
+}
+
 export function TimerList({ timers }: { timers: NonNullable<TableState['timers']> }) {
   const now = useNow(500, timers.some((t) => t.endsAt !== undefined))
   return (

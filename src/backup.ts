@@ -333,7 +333,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             to: s.lectern.rollCall.to.map(id),
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
-          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId) },
+          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
@@ -348,6 +348,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             show: !sc.show ? undefined : sc.show.kind === 'page' ? { ...sc.show, entityId: id(sc.show.entityId) } : { ...sc.show, assetId: id(sc.show.assetId) },
           })),
           encounters: s.prep.encounters.map((enc) => ({ ...enc, foes: enc.foes.map((f) => ({ ...f, entityId: opt(f.entityId) })) })),
+          // A trip planned on a map: the map and the places it stops at.
+          trip: s.prep.trip && { ...s.prep.trip, mapId: id(s.prep.trip.mapId), toId: opt(s.prep.trip.toId), stops: s.prep.trip.stops.map((st) => ({ ...st, entityId: opt(st.entityId) })) },
         },
       })),
     )

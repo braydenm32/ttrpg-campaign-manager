@@ -1,7 +1,8 @@
 import { liveQuery } from 'dexie'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { blankLectern, db, newId, type Campaign, type Entity, type Session, type Sound } from '../db'
+import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
+import { paceIn } from '../travel'
 import { recordingStore } from '../recordingStore'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
@@ -67,6 +68,12 @@ export interface TableState {
   call?: { id: string; label: string; dice: string; dc?: number; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
   /** Running or paused countdowns. endsAt is on the sender's clock until it arrives, then on this device's. */
   timers?: { id: string; label: string; endsAt?: number; left?: number }[]
+  /**
+   * The journey, when the GM ticks "Players see how it's going": the day, how far along (0 to 1),
+   * about how many days are left, and where to only when the place's page is one everyone can see.
+   * Never the encounter table, the encounters or the rations.
+   */
+  journey?: { day: number; progress: number; daysLeft?: number; to?: string }
 }
 
 export interface TableRoll {
@@ -363,7 +370,17 @@ function readTable(p: Record<string, unknown>): TableState | null {
       }))
     : undefined
   const call = p.call as Record<string, unknown> | undefined
+  const jr = p.journey as Record<string, unknown> | undefined
   return {
+    journey:
+      jr && typeof jr === 'object'
+        ? {
+            day: num(jr.day),
+            progress: Math.max(0, Math.min(1, num(jr.progress))),
+            daysLeft: typeof jr.daysLeft === 'number' && Number.isFinite(jr.daysLeft) ? Math.max(0, jr.daysLeft) : undefined,
+            to: text(jr.to, 200) || undefined,
+          }
+        : undefined,
     call:
       call && typeof call === 'object' && text(call.id)
         ? {
@@ -782,6 +799,13 @@ export function answerSignal(cloudId: string, id: string) {
   void sendAsGM(cloudId, 'signal-seen', { id })
 }
 
+/** What players get of a journey (see TableState.journey). */
+function journeyFor(j: NonNullable<LecternState['journey']>, to: string | undefined): TableState['journey'] {
+  const progress = Math.max(0, Math.min(1, j.travelled / j.distance))
+  const left = j.distance - j.travelled
+  return { day: j.days.length, progress: Math.round(progress * 100) / 100, daysLeft: left > 1e-6 ? Math.max(1, Math.round(left / paceIn(j.pace, j.unit))) : undefined, ...(to ? { to } : {}) }
+}
+
 /**
  * What players see of a session being run, filtered by the GM's choices on the Lectern. Only
  * pages revealed to everyone are linked, and a fighter made from a page players can't see goes
@@ -821,6 +845,7 @@ export function tableStateFor(session: Session, pages: Map<string, Entity>, soun
       : undefined,
     timers: l.timers?.some((t) => !t.hidden) ? l.timers.filter((t) => !t.hidden).map(({ id, label, endsAt, left }) => ({ id, label, endsAt, left })) : undefined,
     music: music.length ? music : undefined,
+    journey: share.journey && l.journey && l.journey.distance > 0 ? journeyFor(l.journey, visible(l.journey.toId)?.name) : undefined,
     // Nothing about a fight until the GM starts it, so setting one up gives nothing away.
     combat:
       l.combat.activeId && order.length

@@ -10,22 +10,8 @@ import { toast } from './undo'
  * their scale: one grid square is 5 feet.
  */
 
-export const UNITS = ['miles', 'km', 'leagues', 'ft', 'm'] as const
-/** Units for overland travel, where days on the road make sense. */
-export const OVERLAND = ['miles', 'km', 'leagues']
-/** Miles in one of each unit. */
-const IN_MILES: Record<string, number> = { miles: 1, km: 0.621371, leagues: 3, ft: 1 / 5280, m: 0.000621371 }
-
-/** How far a group goes in a day, in miles (about 8 hours on the road; ships sail on through the night). */
-export const PACES = [
-  { id: 'foot', label: 'On foot', perDay: 24 },
-  { id: 'hurry', label: 'Hurrying', perDay: 30 },
-  { id: 'horse', label: 'Riding', perDay: 40 },
-  { id: 'wagon', label: 'Wagon', perDay: 18 },
-  { id: 'ship', label: 'Sailing ship', perDay: 48 },
-  { id: 'flying', label: 'Flying mount', perDay: 80 },
-] as const
-export type PaceId = (typeof PACES)[number]['id']
+import { OVERLAND, PACES, travelDays, UNITS } from './travel'
+export { OVERLAND, PACES, paceIn, travelDays, UNITS, type PaceId } from './travel'
 
 /** The scale a map uses: the GM's, or for a battle map drawn here, 5 ft a square. */
 export function scaleOf(map: WorldMap): MapScale | undefined {
@@ -67,18 +53,7 @@ export function daysText(days: number) {
   return `${weeks % 1 ? `${Math.floor(weeks)}½` : weeks} weeks`
 }
 
-/** Days for a distance at a pace, when the map's unit is an overland one. */
-export function travelDays(d: number, unit: string, pace: PaceId) {
-  if (!OVERLAND.includes(unit)) return undefined
-  const miles = d * IN_MILES[unit]
-  return miles / PACES.find((p) => p.id === pace)!.perDay
-}
 
-/** A day's travel at a pace, in a distance unit (miles, km or leagues). */
-export function paceIn(pace: string, unit: string) {
-  const p = PACES.find((x) => x.id === pace) ?? PACES[0]
-  return p.perDay / (IN_MILES[unit] ?? 1)
-}
 
 /** The ruler's readout: distance, and for overland maps how long it takes at each pace. */
 export function MeasureBar({
@@ -94,7 +69,7 @@ export function MeasureBar({
   isGM: boolean
   onUndo: () => void
   onClear: () => void
-  /** Starts a journey at the Lectern with this distance (GM, overland maps). */
+  /** Turns the measured line into a trip (GM, overland maps). */
   onJourney?: (distance: number, unit: string) => void
 }) {
   const scale = scaleOf(map)
@@ -123,8 +98,8 @@ export function MeasureBar({
             </span>
           )}
           {isGM && overland && onJourney && (
-            <button className="small" onClick={() => onJourney(d, scale.unit)} title="Plan a journey of this length at the Lectern">
-              Make it a journey
+            <button className="small" onClick={() => onJourney(d, scale.unit)} title="Turn this line into a trip: see the arrival date, then Set out or Skip to arrival">
+              Plan a trip along this line
             </button>
           )}
         </>

@@ -1084,6 +1084,25 @@ export interface SessionPrep {
    */
   heading?: string
   ideas?: string
+  /**
+   * A trip planned on a map ("Plan a trip": tap the stops), waiting for Set out at the Lectern, where
+   * it fills in the journey. Kept here rather than in the Lectern's state, which is saved as one piece
+   * and can lose a change when another device rolls a die at the same moment.
+   */
+  trip?: PlannedTrip
+}
+
+/** A trip planned on a map: its stops, how far and how fast, and where it ends. */
+export interface PlannedTrip {
+  mapId: string
+  /** Stops in order, the first where the party sets out from; a stop on a pin carries its name and page. */
+  stops: { at: [number, number]; name?: string; entityId?: string }[]
+  distance: number
+  unit: string
+  pace: string
+  /** Where it ends: the last stop's name ("the road ahead" if it's not on a pin) and its place page. */
+  to: string
+  toId?: string
 }
 
 export const blankPrep = (): SessionPrep => ({ strongStart: '', scenes: [], clues: [], encounters: [] })
@@ -1147,7 +1166,7 @@ export interface LecternState {
    * that, with names, and the GM's own rolls kept private. noConditions keeps player characters'
    * conditions off players' phones (they're sent by default: only ready-made ones, only on player characters).
    */
-  share?: { off?: boolean; hideNames?: boolean; noMusic?: boolean; rolls?: boolean; noConditions?: boolean }
+  share?: { off?: boolean; hideNames?: boolean; noMusic?: boolean; rolls?: boolean; noConditions?: boolean; /** Players see how the journey is going (off unless the GM ticks it). */ journey?: boolean }
   /** The roll the GM last called for ("everyone roll Perception, DC 15") and the results so far. */
   rollCall?: RollCall
   /** Countdowns ("the bridge falls in 3 minutes"): endsAt while running, left (ms) while paused. Hidden ones aren't shown to players. */
@@ -1158,6 +1177,8 @@ export interface LecternState {
 
 export interface Journey {
   to: string
+  /** The place page it goes to (a trip planned on a map): arriving moves the party there, so the map's party marker moves. */
+  toId?: string
   distance: number
   unit: string
   pace: string

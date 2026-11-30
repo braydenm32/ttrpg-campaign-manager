@@ -177,13 +177,14 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
           clues: [],
           encounters: [],
           scenes: [{ id: 'sc1', text: 'Arrive', done: false, placeId: place, pinId: pin, presentIds: [npc], soundIds: [sound], revealIds: [npc], show: { kind: 'page', entityId: place } }],
+          trip: { mapId: map, stops: [{ at: [0, 0] }, { at: [1, 1], name: 'The Inn', entityId: place }], distance: 3, unit: 'miles', pace: 'foot', to: 'The Inn', toId: place },
         },
         lectern: {
           sceneText: '',
           presentIds: [],
           combat: { round: 0, combatants: [] },
           rolls: [],
-          journey: { to: 'x', distance: 1, unit: 'mi', pace: 'normal', travelled: 0, encounterTableId: table, days: [] },
+          journey: { to: 'x', toId: place, distance: 1, unit: 'mi', pace: 'normal', travelled: 0, encounterTableId: table, days: [] },
           rollCall: { id: 'rc', label: 'Perception', dice: 'd20', to: [pc], at: now, answers: [{ id: 'a1', entityId: pc, who: 'Hero', expr: 'd20', total: 12, detail: '12' }] },
         },
       },
@@ -222,8 +223,8 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     // Files in a zip backup are unpacked just after the world opens.
     await expect.poll(async () => ((await read('assets')) as { id: string }[]).length).toBe(1)
     const [s] = (await read('sessions')) as {
-      prep: { scenes: { placeId: string; pinId: string; presentIds: string[]; soundIds: string[]; revealIds: string[]; show: { entityId: string } }[] }
-      lectern: { journey: { encounterTableId: string }; rollCall: { to: string[]; answers: { entityId: string }[] } }
+      prep: { scenes: { placeId: string; pinId: string; presentIds: string[]; soundIds: string[]; revealIds: string[]; show: { entityId: string } }[]; trip: { mapId: string; toId: string; stops: { entityId?: string }[] } }
+      lectern: { journey: { encounterTableId: string; toId: string }; rollCall: { to: string[]; answers: { entityId: string }[] } }
     }[]
     const sc = s.prep.scenes[0]
     expect(sc.placeId).toBe(id('The Inn'))
@@ -232,6 +233,12 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     expect(sc.show.entityId).toBe(id('The Inn'))
     expect(sc.soundIds).toEqual([sounds[0].id])
     expect(s.lectern.journey.encounterTableId).toBe(id('Road encounters'))
+    // A journey and a trip planned on a map keep pointing at their place (and the trip at its map).
+    expect(s.lectern.journey.toId).toBe(id('The Inn'))
+    expect(s.prep.trip.toId).toBe(id('The Inn'))
+    expect(s.prep.trip.stops[1].entityId).toBe(id('The Inn'))
+    const [m] = (await read('maps')) as { id: string }[]
+    expect(s.prep.trip.mapId).toBe(m.id)
     expect(s.lectern.rollCall.to).toEqual([id('Hero')])
     expect(s.lectern.rollCall.answers[0].entityId).toBe(id('Hero'))
     const [p] = (await read('pins')) as { id: string; note: string }[]

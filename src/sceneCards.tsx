@@ -234,6 +234,23 @@ export async function goToScene(world: World, session: Session, scene: PrepScene
 }
 
 /**
+ * Inside a change of the session: the party is now at `placeId`. What was planned for that place
+ * comes with it (its read-aloud text and who's there); otherwise both are cleared. Used by the Scene
+ * picker and by arriving at the end of a journey.
+ */
+export function moveScene(s: Session, placeId: string | undefined) {
+  const planned = placeId ? (s.prep?.scenes.find((x) => x.placeId === placeId && !x.done) ?? s.prep?.scenes.find((x) => x.placeId === placeId)) : undefined
+  s.lectern = { ...blankLectern(), ...s.lectern }
+  const l = s.lectern
+  l.sceneId = placeId
+  l.sceneText = planned?.readAloud?.trim() ? planned.readAloud : ''
+  l.presentIds = [...new Set(planned?.presentIds ?? [])]
+  l.planSceneId = planned?.id ?? l.planSceneId
+  const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
+  if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
+}
+
+/**
  * The party moves to another place by hand (the Scene picker): a new scene. What was planned for
  * that place, if anything, comes with it; otherwise the read-aloud text and who's here are cleared,
  * so last scene's text can't be read out by mistake. Undo puts it back.
@@ -241,20 +258,10 @@ export async function goToScene(world: World, session: Session, scene: PrepScene
 export async function changePlace(session: Session, placeId: string | undefined, placeName?: string) {
   // The session as it is saved now, not as the screen last drew it: text typed a moment ago must be in what Undo puts back.
   const before = sceneSnapshot((await db.sessions.get(session.id)) ?? session)
-  const planned = placeId ? session.prep?.scenes.find((x) => x.placeId === placeId && !x.done) ?? session.prep?.scenes.find((x) => x.placeId === placeId) : undefined
   await db.sessions
     .where('id')
     .equals(session.id)
-    .modify((s) => {
-      s.lectern = { ...blankLectern(), ...s.lectern }
-      const l = s.lectern
-      l.sceneId = placeId
-      l.sceneText = planned?.readAloud?.trim() ? planned.readAloud : ''
-      l.presentIds = [...new Set(planned?.presentIds ?? [])]
-      l.planSceneId = planned?.id ?? l.planSceneId
-      const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
-      if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
-    })
+    .modify((s) => moveScene(s, placeId))
   sceneToast = toast(placeId ? `The scene is now ${placeName ?? 'somewhere new'}.` : 'The scene is cleared.', () => restoreScene(session.id, before))
 }
 

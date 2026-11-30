@@ -362,7 +362,7 @@ export const HELP = {
   tableRules:
     'What your table agreed before playing. Lines never happen in the game; veils can happen, but off screen. The X-card tells your GM, without your name, that something isn’t OK.',
   tableLink:
-    'What players’ Common Room shows of this session once you go live (at the top of the Lectern): which session is on, the scene (only if its page is revealed), the music, your timers and the turn order once combat starts. Each player also sees their own character’s usual conditions (Poisoned, Prone; untick it below to keep them to yourself). HP, conditions you typed in your own words, foes’ conditions and your notes never go, and anyone from a page players haven’t seen shows as “Enemy 1” or “Ally 2”. Their rolls and signals (“I’d like to do something”, “I need a break”) come to you here and pop up wherever you are in the app; a roll a player sent “just to you” is marked so.',
+    'What players’ Common Room shows of this session once you go live (at the top of the Lectern): which session is on, the scene (only if its page is revealed), the music, your timers, the turn order once combat starts, and how a journey is going if you tick that in the Travel fold. Each player also sees their own character’s usual conditions (Poisoned, Prone; untick it below to keep them to yourself). HP, conditions you typed in your own words, foes’ conditions and your notes never go, and anyone from a page players haven’t seen shows as “Enemy 1” or “Ally 2”. Their rolls and signals (“I’d like to do something”, “I need a break”) come to you here and pop up wherever you are in the app; a roll a player sent “just to you” is marked so.',
   inspiration:
     'Inspiration or hero points: tap + to hand one out. Players see how many they have in their Common Room and on their character page, and can ask to use one; you’ll get a pop-up with “Use it”.',
   newCharacter:
@@ -459,7 +459,9 @@ export const HELP = {
   sceneCards:
     'Give a planned scene everything it needs: where it happens, read-aloud text, who’s there, sounds to play, one of this session’s fights, a picture or page to show players, GM-only pages to reveal, and a table screen layout you saved at the Lectern (under Show players). At the Lectern, ▶ Start on the scene does it all at once and ticks it as played (it asks before revealing anything).',
   ruler:
-    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, one square is 5 feet. GM: if the map has no scale yet, measure something you know the length of and name it.',
+    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, one square is 5 feet. GM: if the map has no scale yet, measure something you know the length of and name it. “Plan a trip along this line” turns what you measured into a trip (see Trip).',
+  trip:
+    'Plan the party’s next trip on the map. Press Trip, then tap where they set out (it starts at the party’s pin when there is one) and each stop along the way, ending on where they’re going; tapping a pin uses its name. The bar shows how far it is, how long at the pace you pick, and the date they’d arrive. “Set out” takes the trip to the Lectern’s Travel fold, filled in, to run day by day with encounters and rations. “Skip to arrival” runs every day at once: the date moves on, each day gets its weather, and the party arrives (their marker moves and a new scene starts there); one Undo takes it all back. The map needs a scale in miles or kilometres, and a session to put the trip in.',
   ping:
     'Point at a spot on the map. Everyone looking at the same map sees a pulsing ring there for a few seconds, with your name: you and your players, whenever the world is synced (you don’t need to be live). On a map that’s still GM only, the ring shows on your screen alone and nothing is sent to players.',
   mapScale:
@@ -467,7 +469,9 @@ export const HELP = {
   seasons:
     'Name your world’s seasons and when each starts; “Use the usual four” places spring, summer, autumn and winter like Earth’s. The season shows with the date, and with the climate it decides the weather you roll. Players see the season and the weather.',
   journey:
-    'Run a trip day by day, in the Travel fold of the Lectern’s Date and time. Say where to, how far (or use a route you measured with the map ruler) and how fast. “Next day on the road” moves the world’s date on, brings that day’s weather (a blizzard or gale halves the day), checks for an encounter on a table of yours and counts down rations. “Rest a day” does the same without moving. Undo last day moves the date back and brings the earlier weather back.',
+    'Run a trip day by day, in the Travel fold of the Lectern’s Date and time. Say where to, how far (or use a route you measured with the map ruler) and how fast. “Next day on the road” moves the world’s date on, brings that day’s weather (a blizzard or gale halves the day), checks for an encounter on a table of yours and counts down rations. “Rest a day” does the same without moving. Undo last day moves the date back and brings the earlier weather back. A trip planned on a map (Trip) comes here filled in; when its last stop is a place, arriving moves the party there. “Skip to arrival” runs the rest of the way at once.',
+  journeyPlayers:
+    'Tick it and players’ Common Room and the table screen show how the trip is going: “Day 3 on the road to Hollowmere, about 2 days to go”, with a bar. The place is named only if its page is one players can see. The encounter table, the encounters and the rations stay with you.',
   highlights:
     'The best bits of a session: memorable moments, lines worth quoting and playful awards (“Bravest Fool”). Players see them with the session’s recap and in the Common Room. When Claude writes the recap it suggests some; tick the ones to keep.',
   storySoFar:

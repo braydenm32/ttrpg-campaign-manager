@@ -2311,3 +2311,16 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .stat-roll, .stat-roll-box :is(button, input), .type-in :is(button, input), .just-to-gm input { min-height: 44px; }
   .stat-roll { min-width: 44px; }
 }
+
+/* What players see of a journey (JourneyLine in atTheTable.tsx). */
+.journey-line { display: flex; flex-direction: column; gap: .25em; margin: .3em 0 .5em; }
+.journey-line progress { width: 100%; max-width: 22em; height: .5em; accent-color: var(--accent); }
+.journey-line.big { margin: .2em 0 0; align-items: flex-end; }
+.journey-line.big progress { max-width: 14em; }
+
+/* The map's Trip bar (src/mapTrip.tsx). */
+.trip-bar { flex-wrap: wrap; row-gap: .35em; }
+.trip-bar select { width: auto; flex: 0 0 auto; }
+.trip-bar .trip-stops { max-width: 28em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-bar .trip-when b { font-weight: 600; }
+@media (max-width: 640px) { .trip-bar .trip-stops { max-width: 100%; white-space: normal; } }

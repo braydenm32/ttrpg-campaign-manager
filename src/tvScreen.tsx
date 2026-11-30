@@ -7,7 +7,7 @@ import { ForcePlayerView } from './viewMode'
 import { schedule } from './cloud/sync'
 import { useRecordingOnThisDevice, useTable, gmIdOf } from './cloud/table'
 import { ScreenClock } from './gameClock'
-import { TimerList } from './atTheTable'
+import { JourneyLine, TimerList } from './atTheTable'
 import { ScreenRolls, ScreenTable, ScreenTurns, useScreenInfo, type ScreenInfo } from './screenTable'
 import { BeingRecorded, closeCurtain, heldInWords, openCurtain, ShowingView, SpreadView, useSpreadItems } from './showing'
 import { formatDate } from './calendar'
@@ -141,7 +141,7 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
         case 'title':
           return <ScreenTitle info={info} />
         case 'weather':
-          return <ScreenWeather world={world} />
+          return <ScreenWeather world={world} info={info} />
         case 'party':
           return <ScreenParty world={world} info={info} hp={!!screen?.partyHp} />
         case 'dice':
@@ -169,7 +169,7 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
   const clock = on('clock') && !!world.gameTime
   // The in-game clock fills the screen when asked to, or when it's the only thing up.
   const clockOnly = clock && (world.gameTime!.place === 'full' || !shown)
-  const top = on('title') || on('weather')
+  const top = on('title') || on('weather') || !!info.journey
   // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
   const nothingElse = !shown && !clock && !top && !on('party')
   return (
@@ -181,7 +181,7 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
       {top && (
         <div className="screen-top">
           {on('title') && <ScreenTitle info={info} />}
-          {on('weather') && <ScreenWeather world={world} />}
+          {(on('weather') || info.journey) && <ScreenWeather world={world} info={info} only={!on('weather')} />}
         </div>
       )}
       {clockOnly ? null : (shown ?? <TitleCard world={world} info={info} waiting />)}
@@ -224,14 +224,16 @@ function ScreenTitle({ info }: { info: ScreenInfo }) {
 }
 
 /** Today in the world and its weather, as players see them in Date and time. */
-function ScreenWeather({ world }: { world: World }) {
-  const today = world.calendar?.today ? formatDate(world.calendar, world.calendar.today) : ''
-  const weather = world.weather?.text?.trim()
-  if (!today && !weather) return null
+/** With the journey under it when the GM shows how it's going (`only`: the journey without the date). */
+function ScreenWeather({ world, info, only }: { world: World; info: ScreenInfo; only?: boolean }) {
+  const today = !only && world.calendar?.today ? formatDate(world.calendar, world.calendar.today) : ''
+  const weather = only ? '' : world.weather?.text?.trim()
+  if (!today && !weather && !info.journey) return null
   return (
     <div className="screen-weather">
       {today && <span>{today}</span>}
       {weather && <span className="muted">{weather}</span>}
+      {info.journey && <JourneyLine journey={info.journey} big />}
     </div>
   )
 }
