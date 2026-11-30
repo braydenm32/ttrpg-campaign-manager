@@ -1,4 +1,5 @@
 import { newId, type Combatant, type Encounter, type EncounterFoe, type Entity, type LecternState } from './db'
+import { roll } from './dice'
 
 const field = (e: Entity, pattern: RegExp) => e.fields.find((f) => pattern.test(f.key.trim()))?.value
 export const fieldOf = field
@@ -93,17 +94,30 @@ export function addCombatants(l: LecternState, cs: Omit<Combatant, 'id'>[]) {
 /** Everyone in a planned encounter, as combatants ready for initiative. */
 export function encounterCombatants(enc: Encounter): Omit<Combatant, 'id'>[] {
   return enc.foes.flatMap((f) =>
-    Array.from({ length: Math.min(Math.max(1, f.count), 30) }, () => ({
+    Array.from({ length: Math.min(Math.max(1, f.count), 30) }, () => {
+      // Hit point dice are rolled for each one ("2d8+4"); a number is the same for all.
+      const hp = f.hpDice ? rollHp(f.hpDice) ?? f.hp ?? null : f.hp ?? null
+      return {
       name: f.name,
       init: null,
-      hp: f.hp ?? null,
-      maxHp: f.hp ?? null,
+      hp,
+      maxHp: hp,
       ac: f.ac || undefined,
       side: f.side,
       conditions: [],
       entityId: f.entityId,
-    })),
+    }
+    }),
   )
+}
+
+/** Rolls hit point dice, or nothing if they can't be read. */
+function rollHp(dice: string) {
+  try {
+    return Math.max(1, roll(dice).total)
+  } catch {
+    return undefined
+  }
 }
 
 /**

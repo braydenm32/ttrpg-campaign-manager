@@ -395,7 +395,7 @@ test('a fight runs from one-line fighters: quick HP, Defeated folds into Down, c
     await first.getByLabel(/Add a condition to/).selectOption('__custom')
     await first.getByLabel(/Condition for/).fill('Burning 1')
     await first.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(first.locator('.tag', { hasText: 'Burning 1' })).toBeVisible()
+    await expect(first.locator('.tag', { hasText: 'Burning · 1 round' })).toBeVisible()
     await panel.getByRole('button', { name: 'Start combat ▶' }).click()
     await panel.getByRole('button', { name: 'Next turn ▶' }).click()
     await expect(toast(page)).toContainText('Burning')

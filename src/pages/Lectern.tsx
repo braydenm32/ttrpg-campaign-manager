@@ -46,7 +46,8 @@ import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
-import { CONDITIONS, DownList, Fighter } from '../fighters'
+import { useOneHp } from '../oneHp'
+import { CONDITIONS, DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
 import { addNoteLine, editLectern, noteDraftKey, rollOnLectern, stepTurn, type Edit } from '../playing'
 
 /**
@@ -134,6 +135,7 @@ export default function Lectern() {
     <div className="page wide lectern-page">
       <FightBar lectern={lectern} edit={edit} />
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
+      <OneHp lectern={lectern} edit={edit} entities={entities} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} />
       <section className="session-strip lectern-strip" aria-label="This session">
         <div className="strip-title">
@@ -339,6 +341,12 @@ function FightSwitch({ fighters, layout }: { fighters: number; layout: ReturnTyp
       before.current = undefined
     }
   }, [fighters, id, choose, auto])
+  return null
+}
+
+/** Player characters' hit points: the tracker and their pages agree (src/oneHp.tsx). Draws nothing. */
+function OneHp({ lectern, edit, entities }: PanelProps & { entities: Entity[] }) {
+  useOneHp(lectern, edit, entities)
   return null
 }
 
@@ -834,6 +842,8 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
   const down = list.filter((c) => c.defeated)
   // Which fighters have their details open; the rest stay on one line.
   const [opened, setOpened] = useState<Set<string>>(new Set())
+  // "Hit several": who's ticked (null while it's off).
+  const [ticked, setTicked] = useState<Set<string> | null>(null)
   const listRef = useRef<HTMLOListElement>(null)
   // When the turn passes, bring whoever's up into view (if you're looking at the fight at all).
   const lastTurn = useRef(activeId)
@@ -923,6 +933,17 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
         </p>
       )}
       {list.length === 0 && <p className="muted small">Add the party and the opposition, type or roll initiative, then start.</p>}
+      {up.length > 1 &&
+        (ticked ? (
+          <HitSeveralBar count={ticked.size} onHit={(n, how) => void hitSeveral(edit, [...ticked], n, how).then(() => setTicked(new Set()))} onDone={() => setTicked(null)} />
+        ) : (
+          <div className="row">
+            <button className="ghost small" onClick={() => setTicked(new Set())} title="Tick several fighters and hit them all with one number (an area spell, a trap)">
+              Hit several
+            </button>
+            <Help topic="damageHelper" />
+          </div>
+        ))}
       <ol className="initiative" ref={listRef}>
         {up.map((c) => (
           <Fighter
@@ -935,6 +956,7 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
             edit={edit}
             initMod={initMod(c)}
             conditionOptions={[...CONDITIONS, ...customConditions]}
+            pick={ticked ? { on: ticked.has(c.id), toggle: () => setTicked((t) => (t?.has(c.id) ? new Set([...t].filter((x) => x !== c.id)) : new Set([...(t ?? []), c.id]))) } : undefined}
           />
         ))}
       </ol>
@@ -985,6 +1007,16 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
         <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
           <Ico as={Shield} /> Add the party ({pcs.length})
         </button>
+      )}
+      {list.some((c) => c.side === 'pc' && c.entityId) && (
+        <label className="row small muted one-hp">
+          <input type="checkbox" checked={!lectern.scratchHp} onChange={(e) => {
+            const on = e.target.checked
+            void edit((l) => void (l.scratchHp = on ? undefined : true))
+          }} />
+          Player characters’ HP is the same number as on their page (and their phone)
+          <Help topic="oneHp" />
+        </label>
       )}
     </LecternPanel>
   )
