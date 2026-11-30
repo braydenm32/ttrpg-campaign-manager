@@ -56,7 +56,8 @@ const RelationWeb = lazy(() => import('./pages/RelationWeb'))
 import ClocksPage from './clocks'
 import DateTime from './pages/DateTime'
 import SafetyPage, { XCardAlert } from './pages/Safety'
-import { PlayersScreen, ShowingBanner, ShowingPopup } from './showing'
+import { ShowingBanner, ShowingPopup } from './showing'
+import { PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
@@ -280,7 +281,9 @@ function ScreenRoute() {
     )
   return (
     <ForcePlayerView>
-      <PlayersScreen world={world} />
+      <div className="tv-frame">
+        <PlayersScreen world={world} />
+      </div>
     </ForcePlayerView>
   )
 }

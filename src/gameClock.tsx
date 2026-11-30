@@ -274,11 +274,13 @@ export function GameTimeView({ time, world, size, className = '', noDate }: { ti
 }
 
 /** The Table screen for a TV: the clock in a corner over what's shown, or filling the screen. */
-export function ScreenClock({ world, alone }: { world: World; alone: boolean }) {
+export function ScreenClock({ world, alone, piece }: { world: World; alone: boolean; /** In a piece of an arranged table screen: as big as its box. */ piece?: boolean }) {
   const time = readTime(world.gameTime)
   if (!time) return null
-  if (alone || time.place === 'full') return <GameTimeView time={time} world={world} size="min(62vh, 80vw)" className="screen-clock-full" />
-  return <GameTimeView time={time} world={world} size="clamp(110px, 14vw, 240px)" className={`screen-clock-corner at-${time.place}`} />
+  // Sized in hundredths of the table screen (cqw, cqh), so the GM's small copy of it looks the same.
+  if (piece) return <GameTimeView time={time} world={world} size="min(78cqh, 92cqw)" className="screen-clock-piece" />
+  if (alone || time.place === 'full') return <GameTimeView time={time} world={world} size="min(62cqh, 80cqw)" className="screen-clock-full" />
+  return <GameTimeView time={time} world={world} size="clamp(110px, 14cqw, 240px)" className={`screen-clock-corner at-${time.place}`} />
 }
 
 /** For players (the Common Room, Date and time): the time in the world, while the GM shows it. */

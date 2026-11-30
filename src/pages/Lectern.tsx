@@ -27,6 +27,7 @@ import { LecternPrep } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
+import { TvControls } from '../tvScreen'
 import { WorldToday } from '../calendar'
 import { ClocksPanel } from '../clocks'
 import { GameClockPanel } from '../gameClock'
@@ -233,7 +234,7 @@ export default function Lectern() {
             {world && <JourneyPanel world={world} lectern={lectern} edit={edit} entities={entities} partySize={party.length} />}
           </div>
           <div className="lectern-col">
-            {world && <ShowPanel world={world} sceneText={lectern.sceneText} sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]} />}
+            {world && <ShowPanel world={world} sceneText={lectern.sceneText} sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]} tv={<TvControls world={world} />} />}
             {world && <LootPanel world={world} sessionId={session.id} />}
             {world && <Dice lectern={lectern} edit={edit} shareTo={shareTo} world={world} campaignId={session.campaignId} />}
             <Soundboard worldId={worldId} compact />

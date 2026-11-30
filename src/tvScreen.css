@@ -1,0 +1,107 @@
+/* The table screen's pieces and the GM's control of it (src/tvScreen.tsx). Sizes on the screen are in
+   cqw/cqh: the TV window is a size container, and so is the GM's small live copy of it, so both look alike. */
+
+/* The whole window on the TV (or a player's laptop). */
+.tv-frame { width: 100vw; height: 100vh; height: 100dvh; container-type: size; overflow: hidden; position: relative; }
+.tv-frame > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden auto; }
+
+/* What's shown fades in each time it changes. It's no box of its own, so the screen lays out as before. */
+.screen-show { display: contents; }
+.screen-show > * { animation: screen-fade .45s ease-out both; }
+@keyframes screen-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* The title card: the world's cover and name, the campaign and the session. */
+.title-card { gap: .5em; }
+.title-card .title-cover { width: min(60cqw, 900px); max-height: 52cqh; height: auto; object-fit: cover; border-radius: var(--radius); opacity: 1; box-shadow: 0 10px 40px rgb(0 0 0 / .5); animation: none; }
+.title-card .title-campaign { font-size: 1.25em; color: var(--accent-text, var(--accent)); letter-spacing: .04em; }
+.title-card .title-session { font-size: 1.1em; }
+.title-card.small { font-size: .8em; }
+.title-card.small .title-cover { width: min(40cqw, 640px); max-height: 40cqh; }
+.players-screen.curtain { justify-content: center; }
+.players-screen.curtain .title-card { animation: screen-fade .6s ease-out both; }
+
+/* What's shown leaves room for the title line and the party (cqh: the TV's height, or the copy's). */
+.players-screen .showing-view.big img { max-height: 80cqh; }
+.players-screen:has(> .screen-top) .showing-view.big img, .players-screen:has(> .screen-party) .showing-view.big img { max-height: 62cqh; }
+.players-screen:has(> .screen-top):has(> .screen-party) .showing-view.big img { max-height: 50cqh; }
+
+/* The title line and the date and weather, along the top. */
+.screen-top { align-self: stretch; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; flex-wrap: wrap; order: -1; }
+.screen-title, .screen-weather { display: flex; flex-direction: column; gap: .1em; line-height: 1.2; }
+.screen-title > span:first-child { font-size: 1.15em; font-weight: 600; }
+.screen-weather { text-align: right; margin-left: auto; }
+
+/* The party, along the bottom. */
+.screen-party { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .4em 1.4em; }
+.screen-party li { display: flex; align-items: center; gap: .45em; }
+.screen-face { width: 2.2em; height: 2.2em; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+.screen-face.initials { display: grid; place-items: center; background: var(--panel); font-weight: 700; }
+.screen-party-hp { font-variant-numeric: tabular-nums; color: #f3e7cc; background: rgb(0 0 0 / .45); border-radius: 999px; padding: 0 .55em; font-size: .85em; }
+
+/* The table's dice, under the turn order. */
+.screen-rolls h2 { margin: 0 0 .2em; }
+.screen-rolls ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25em; }
+.screen-rolls li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'who total' 'what total'; gap: 0 .6em; background: rgb(255 255 255 / .08); border-radius: 6px; padding: .25em .6em; animation: screen-fade .35s ease-out both; }
+.screen-roll-who { grid-area: who; font-size: .8em; }
+.screen-roll-what { grid-area: what; font-size: .7em; color: #d8ccb3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-rolls b { grid-area: total; font-size: 1.5em; align-self: center; font-variant-numeric: tabular-nums; }
+.screen-rolls li.crit-high b { color: #8fe39a; }
+.screen-rolls li.crit-low b { color: #ff9b8f; }
+
+/* Arranged by the GM: a 16:9 stage, as big as the window allows, each piece where it was put. */
+.players-screen.arranged { padding: 0; justify-content: center; }
+.tv-stage { position: relative; width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; margin: auto; container-type: size; overflow: hidden; }
+.tv-piece { position: absolute; box-sizing: border-box; container-type: size; display: flex; flex-direction: column; align-items: stretch; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; font-size: clamp(.7rem, 1.6cqw, 3rem); }
+.tv-piece > .players-screen-idle { margin: auto; }
+.tv-piece .showing-view { width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+.tv-piece .showing-view img, .tv-piece .showing-view.big img { max-height: 100%; height: 100%; width: 100%; object-fit: contain; }
+.tv-piece .showing-view:has(.live-map-wrap) { flex: 1; }
+.tv-piece .live-map.big { height: 100cqh; max-height: none; border-radius: 0; background: transparent !important; }
+.tv-piece .spread-stage { width: min(100%, calc(100cqh * 16 / 9)); margin: auto; }
+.tv-piece > h1, .tv-piece > .screen-show > h1 { font-size: 1.6em; margin: 0 0 .2em; text-align: center; }
+.tv-piece .screen-box { max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: .4em; padding: .5em .7em; border-radius: var(--radius); background: rgb(13 13 18 / .88); color: #f3e7cc; overflow: hidden; line-height: 1.25; }
+.tv-piece .screen-box .screen-turns { min-height: 0; display: flex; flex-direction: column; flex: 1; }
+.tv-piece .screen-box h2 { margin: 0; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: #d8ccb3; display: flex; justify-content: space-between; gap: .6em; }
+.tv-piece .screen-box h2 span { text-transform: none; letter-spacing: 0; }
+.tv-piece .screen-box .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+.tv-piece .screen-box .turn-order > .muted { display: none; }
+.tv-piece .screen-box .turn-order ol { margin: 0; gap: .25em; }
+.tv-piece .screen-box .turn-order li { background: rgb(255 255 255 / .08); color: inherit; padding: .3em .6em; }
+.tv-piece .screen-box .turn-order li.active { background: #f3e7cc; color: #1b1508; font-weight: 700; }
+.tv-piece .screen-box .turn-order li .muted, .tv-piece .screen-box .timer-list .muted { color: #d8ccb3; }
+.tv-piece .screen-box .timer-list { margin: 0; gap: .25em; }
+.tv-piece .screen-box .timer-list li { background: rgb(255 255 255 / .08); padding: .3em .6em; }
+.tv-piece .screen-box .timer-list li.done { background: color-mix(in srgb, var(--danger) 45%, transparent); }
+.tv-piece .screen-clock-piece { margin: auto; }
+.tv-piece .screen-title, .tv-piece .screen-weather { height: 100%; justify-content: center; font-size: min(1em, 34cqh); }
+.tv-piece .screen-title > span, .tv-piece .screen-weather > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-piece .screen-party { margin: auto 0; height: 100%; align-content: center; }
+
+/* ——— The GM's control, at the top of Show players ——— */
+.tv-controls { display: flex; flex-direction: column; gap: .5em; padding-bottom: .7em; margin-bottom: .7em; border-bottom: 1px solid var(--border); }
+.tv-buttons { gap: .4em; align-items: center; }
+.tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.tv-layouts { gap: .35em; align-items: center; }
+.tv-layout { gap: 0; align-items: center; }
+.tv-layouts .chip.on { background: var(--accent); color: var(--accent-ink, #1b1508); border-color: var(--accent); }
+.tv-layouts form { gap: .35em; }
+.tv-layouts form input { width: 12em; }
+.tv-pieces summary { cursor: pointer; font-size: .92em; }
+.tv-pieces ul { list-style: none; margin: .4em 0 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
+.tv-pieces label { align-items: flex-start; gap: .5em; }
+.tv-pieces .tv-sub { margin-left: 1.8em; margin-top: .2em; }
+
+/* The live copy: the real screen at 1280 by 720, scaled down to fit. */
+.tv-copy { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--bg); box-shadow: inset 0 0 0 4px rgb(0 0 0 / .35); }
+.tv-copy-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; user-select: none; container-type: size; overflow: hidden; background: var(--bg); }
+.tv-copy-inner > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden; }
+
+/* Arranging: a box over each piece to drag, and a corner to resize it. */
+.tv-arrange { position: absolute; inset: 0; }
+.tv-arrange-piece { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tv-arrange-piece:active { cursor: grabbing; }
+.tv-arrange-piece:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.tv-arrange-name { position: absolute; left: 3px; top: 3px; font-size: 11px; line-height: 1.2; padding: 1px 5px; border-radius: 3px; background: var(--accent); color: var(--accent-ink, #1b1508); white-space: nowrap; max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.tv-arrange-piece .spread-resize { opacity: 1; }
+.tv-piece .screen-box .timer-time { font-size: 1.2em; }
+.tv-piece:is(.piece-turns, .piece-timers, .piece-dice) { justify-content: flex-start; }

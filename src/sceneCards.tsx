@@ -13,6 +13,7 @@ import { schedule } from './cloud/sync'
 import { askToReveal, type Review } from './reveal'
 import { A_PICTURE, pictureTitleOf, pictureTitles, showToPlayers } from './showing'
 import { dismissToast, toast } from './undo'
+import { layoutsOf, putUpLayout } from './tvScreen'
 
 /**
  * Scene cards: a prep scene can carry what it needs (the place, read-aloud text, who's there, the
@@ -22,7 +23,7 @@ import { dismissToast, toast } from './undo'
 
 /** Whether a scene has anything for "Start" to do. */
 export const hasCard = (s: PrepScene) =>
-  !!(s.placeId || s.readAloud?.trim() || s.presentIds?.length || s.soundIds?.length || s.encounterId || s.show || s.revealIds?.length)
+  !!(s.placeId || s.readAloud?.trim() || s.presentIds?.length || s.soundIds?.length || s.encounterId || s.show || s.revealIds?.length || s.layoutId)
 
 /** What starting a scene will do, in a few words, for its button's tooltip. */
 export function cardSummary(s: PrepScene, entities: Entity[], session: Session) {
@@ -40,6 +41,7 @@ export function cardSummary(s: PrepScene, entities: Entity[], session: Session) 
     s.encounterId && `fight: ${session.prep?.encounters.find((e) => e.id === s.encounterId)?.name ?? 'one you prepared'}`,
     s.show && 'show players',
     reveal && `reveal ${reveal}`,
+    s.layoutId && 'table screen layout',
   ].filter(Boolean)
   return bits.join(' · ')
 }
@@ -162,8 +164,21 @@ export async function startScene(world: World, session: Session, scene: PrepScen
     if (a) shown = await showToPlayers(world.id, { kind: 'image', title: scene.show.title?.trim() || (await pictureTitleOf(world.id, a.id)).title, assetId: a.id })
   }
   const shownId = shown ? (await db.worlds.get(world.id))?.showing?.id : undefined
+  // Its table screen layout, if it still exists.
+  const layout = scene.layoutId ? layoutsOf(worldBefore).find((l) => l.id === scene.layoutId) : undefined
+  if (layout) await putUpLayout(world.id, layout)
   return async () => {
     await backToPlanning?.()
+    // The layout that was up before, unless the GM has changed it since (the curtain stays as it is now).
+    if (layout)
+      await db.worlds
+        .where('id')
+        .equals(world.id)
+        .modify((w) => {
+          if (w.screen?.layoutId !== layout.id) return
+          const was = worldBefore?.screen
+          w.screen = { ...w.screen, on: was?.on, partyHp: was?.partyHp, spots: was?.spots, layoutId: was?.layoutId }
+        })
     for (const e of toReveal) {
       const now = await db.entities.get(e.id)
       if (now?.visibility === 'players') await db.entities.update(e.id, { visibility: e.visibility, updatedAt: Date.now() })
@@ -181,7 +196,7 @@ export async function startScene(world: World, session: Session, scene: PrepScen
             w.spread = worldBefore?.spread ?? null
           }
         })
-    if (toReveal.length || shownId) schedule(200)
+    if (toReveal.length || shownId || layout) schedule(200)
   }
 }
 
@@ -268,6 +283,7 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
     const revealed = new Set(reveals.split(','))
     return pictureTitles(pages.map((e) => (revealed.has(e.id) ? { ...e, visibility: 'players' as const } : e)), maps)(asset ?? { id: picture.assetId, name: '' })
   }, [picture?.assetId, session.worldId, reveals])
+  const layouts = layoutsOf(useLiveQuery(() => db.worlds.get(session.worldId), [session.worldId]))
   const byId = new Map(entities.map((e) => [e.id, e]))
   const places = entities.filter((e) => e.type === 'location' || e.type === 'shop')
   const people = entities.filter((e) => ['npc', 'pc', 'faction', 'deity'].includes(e.type))
@@ -450,6 +466,26 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
           onPick={(id) => id && onChange((s) => void (s.revealIds = [...(s.revealIds ?? []), id]))}
         />
       </div>
+      {(layouts.length > 0 || scene.layoutId) && (
+        <label>
+          <span>Table screen layout</span>
+          <select
+            value={scene.layoutId ?? ''}
+            onChange={(e) => {
+              const v = e.target.value || undefined
+              onChange((s) => void (s.layoutId = v))
+            }}
+          >
+            <option value="">Leave it as it is</option>
+            {layouts.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+            {scene.layoutId && !layouts.some((l) => l.id === scene.layoutId) && <option value={scene.layoutId}>A layout since deleted</option>}
+          </select>
+        </label>
+      )}
       <p className="muted small">
         At the Lectern, <b>▶ Start</b> on this scene does all of this at once. <Help topic="sceneCards" />
       </p>

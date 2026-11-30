@@ -12,8 +12,8 @@
 
 /* The players' screen: as much of the window as there is, under the heading. */
 .players-screen .showing-view:has(.live-map-wrap) { width: 100%; flex: 1; }
-.players-screen .live-map.big { height: calc(100dvh - 7.5rem - clamp(2em, 6vw, 6em)); max-height: none; border-radius: 0; background: transparent !important; }
-.players-screen .live-map.big .leaflet-tooltip.pin-name { font-size: clamp(.8rem, .55rem + .7vw, 1.5rem); padding: .1em .5em; }
+.players-screen .live-map.big { height: calc(100cqh - 7.5rem - clamp(2em, 6cqw, 6em)); max-height: none; border-radius: 0; background: transparent !important; }
+.players-screen .live-map.big .leaflet-tooltip.pin-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); padding: .1em .5em; }
 
 /* One of several things up at once: the map fills its piece, and (on the GM's arranging board) the piece is what's dragged. */
 .spread-item .live-map-wrap { flex: 1; min-height: 0; }
@@ -26,7 +26,7 @@
 .print-choice small { display: block; font-weight: 400; }
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
-.screen-table { --screen-table-w: clamp(15rem, 24vw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: rgb(13 13 18 / .88); color: #f3e7cc; font-size: clamp(1.05rem, .7rem + 1.15vw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px rgb(0 0 0 / .45); }
+.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: rgb(13 13 18 / .88); color: #f3e7cc; font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px rgb(0 0 0 / .45); }
 .screen-table h2 { margin: 0; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: #d8ccb3; display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
@@ -43,17 +43,17 @@
 .screen-table .timer-list li.done .timer-time { color: #fff; }
 .screen-table .timer-list .muted { color: #d8ccb3; }
 /* What's shown moves over rather than sitting under it; the in-game clock steps aside too. */
-.players-screen:has(.screen-table), .players-screen.with-spread:has(.screen-table) { padding-right: calc(clamp(15rem, 24vw, 30rem) + 2rem); }
-.players-screen:has(.screen-table) .screen-clock-corner:is(.at-tr, .at-br) { right: calc(clamp(15rem, 24vw, 30rem) + 2rem); }
+.players-screen:has(.screen-table), .players-screen.with-spread:has(.screen-table) { padding-right: calc(clamp(15rem, 24cqw, 30rem) + 2rem); }
+.players-screen:has(.screen-table) .screen-clock-corner:is(.at-tr, .at-br) { right: calc(clamp(15rem, 24cqw, 30rem) + 2rem); }
 /* Nothing else up: turn order and timers take the middle of the screen, in place of "Nothing on screen yet". */
 .players-screen:has(.screen-table.alone) .players-screen-idle { display: none; }
-.screen-table.alone { position: static; margin: auto; width: min(92vw, 34rem); max-height: calc(100dvh - 2 * clamp(1em, 3vw, 3em)); font-size: clamp(1.2rem, .9rem + 1.3vw, 2.4rem); }
-.players-screen:has(.screen-table.alone) { padding-right: clamp(1em, 3vw, 3em); }
+.screen-table.alone { position: static; margin: auto; width: min(92cqw, 34rem); max-height: calc(100cqh - 2 * clamp(1em, 3cqw, 3em)); font-size: clamp(1.2rem, .9rem + 1.3cqw, 2.4rem); }
+.players-screen:has(.screen-table.alone) { padding-right: clamp(1em, 3cqw, 3em); }
 /* A narrow or upright window (a phone propped up, half a laptop screen): a strip along the top instead. */
-@media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  .screen-table { position: static; order: -1; width: 100%; max-height: 40dvh; }
-  .players-screen:has(.screen-table) { padding-right: clamp(1em, 3vw, 3em); }
-  .players-screen.with-spread:has(.screen-table) { padding-right: 1.5vw; justify-content: flex-start; }
+@container (max-width: 760px) or (max-aspect-ratio: 1/1) {
+  .screen-table { position: static; order: -1; width: 100%; max-height: 40cqh; }
+  .players-screen:has(.screen-table) { padding-right: clamp(1em, 3cqw, 3em); }
+  .players-screen.with-spread:has(.screen-table) { padding-right: 1.5cqw; justify-content: flex-start; }
   .players-screen:has(.screen-table) .screen-clock-corner:is(.at-tr, .at-br) { right: 1rem; }
-  .players-screen:has(.screen-table) .live-map.big { height: calc(60dvh - 6rem); }
+  .players-screen:has(.screen-table) .live-map.big { height: calc(60cqh - 6rem); }
 }

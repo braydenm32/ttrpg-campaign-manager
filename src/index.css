@@ -940,8 +940,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .show-thumbs { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; max-height: 220px; overflow: auto; }
 .show-thumb { padding: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 6px; }
 .show-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.players-screen { min-height: 100vh; padding: 2em; display: flex; flex-direction: column; align-items: center; gap: 1em; font-size: 1.25rem; }
-.players-screen > h1 { font-size: 2.6rem; text-align: center; }
+.players-screen { min-height: 100cqh; padding: 2em; display: flex; flex-direction: column; align-items: center; gap: 1em; font-size: 1.25rem; }
+.players-screen > h1, .screen-show > h1 { font-size: 2.6rem; text-align: center; }
 .players-screen .showing-view { width: min(1200px, 100%); }
 .players-screen .lead { font-size: 1.5rem; color: var(--text); }
 .players-screen .showing-view .markdown :is(h2, h3) { font-size: 1.7rem; }
