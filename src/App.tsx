@@ -18,6 +18,7 @@ import { UpdateBanner } from './appUpdate'
 import { MoveBanner } from './move'
 import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
+import { PlayingBar } from './playingBar'
 import { SearchButton } from './search'
 import SharedWorld from './pages/SharedWorld'
 import JoinWorld from './pages/JoinWorld'
@@ -517,6 +518,12 @@ function WorldShell() {
           </ErrorBoundary>
         </main>
       </div>
+      {/* While a session is being played: whose turn, Next, a quick note and the table kit, on every GM screen. */}
+      {isGM && !shared && (
+        <Part>
+          <PlayingBar world={world} />
+        </Part>
+      )}
       <Part>
         <BottomBar frame={frame} links={links} />
       </Part>

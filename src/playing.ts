@@ -1,0 +1,113 @@
+import { blankLectern, db, newId, type LecternState } from './db'
+import { roll, type Roll } from './dice'
+import { tickConditions } from './fighters'
+import { initiativeOrder } from './encounters'
+import { addHappened } from './sessions'
+import { shareRoll } from './cloud/table'
+import { toast } from './undo'
+
+/**
+ * What running a session needs from anywhere, not only from the Lectern: passing the turn, rolling
+ * the GM's dice, and a quick line for “What happened”. The Lectern and the playing bar (with its
+ * table kit, src/playingBar.tsx) both use these, so a turn passed or a note added in one shows in the other.
+ */
+
+export type Edit = (fn: (l: LecternState) => void) => unknown
+
+/**
+ * Changes a session's Lectern atomically, starting from what's saved, so quick clicks never
+ * overwrite each other. Anyone who turns up in a scene is also listed as featured in the session.
+ */
+export const editLectern =
+  (sessionId: string): Edit =>
+  (fn) =>
+    db.sessions
+      .where('id')
+      .equals(sessionId)
+      .modify((s) => {
+        s.lectern = { ...blankLectern(), ...s.lectern }
+        fn(s.lectern)
+        const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
+        if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
+      })
+
+/**
+ * Passes the turn on (1) or back (-1), counting rounds, skipping anyone who is down; on a fight that
+ * hasn't started, starts it. Passing the turn on also counts down the conditions of whoever just
+ * finished (“Burning 2” becomes “Burning 1”), and says which ones ran out.
+ */
+export async function stepTurn(edit: Edit, dir: 1 | -1) {
+  const ended: string[] = []
+  await edit((l) => {
+    const order = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
+    if (!order.length) return
+    const i = order.findIndex((c) => c.id === l.combat.activeId)
+    if (i < 0) {
+      l.combat.activeId = order[0].id
+      l.combat.round = Math.max(1, l.combat.round)
+      // Starting the fight closes "Ask for initiative": phones stop offering the roll.
+      if (l.rollCall?.initiative) l.rollCall = undefined
+      return
+    }
+    if (dir === 1) for (const k of tickConditions(order[i])) ended.push(`${k} on ${order[i].name}`)
+    let j = i + dir
+    if (j >= order.length) {
+      j = 0
+      l.combat.round++
+    } else if (j < 0) {
+      if (l.combat.round <= 1) return
+      j = order.length - 1
+      l.combat.round--
+    }
+    l.combat.activeId = order[j].id
+  })
+  if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
+}
+
+/** Whose turn it is, and who comes after them (skipping anyone down), in a running fight. */
+export function turnNow(l: LecternState) {
+  const order = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
+  const i = order.findIndex((c) => c.id === l.combat.activeId)
+  if (i < 0) return undefined
+  return { round: l.combat.round, order, at: i, now: order[i], next: order.length > 1 ? order[(i + 1) % order.length] : undefined }
+}
+
+/** The dice as players get them: a saved roll goes out as its dice alone ("Assassin in the choir: d20+7" is the GM's own name for it). */
+const diceOnly = (r: Roll) => (r.expr.includes(': ') && !r.typed ? r.expr.slice(r.expr.lastIndexOf(': ') + 2) : r.expr)
+
+/** Sends one of the GM's rolls to the players following live (its dice, never the GM's name for it). */
+export const sendRoll = (worldId: string, r: Roll) =>
+  shareRoll(worldId, { who: 'GM', expr: r.typed ? 'Real dice' : diceOnly(r), total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed })
+
+/**
+ * Rolls dice on the Lectern (and for players to see, if the GM chose that). Throws on dice it can't
+ * read. A saved roll's name ("Assassin in the choir") stays in the GM's own list: players only get the dice.
+ */
+export function rollOnLectern(edit: Edit, what: string | Roll, shareTo?: string) {
+  const r = typeof what === 'string' ? roll(what) : what
+  edit((l) => void (l.rolls = [{ ...r, id: newId(), at: Date.now() }, ...l.rolls].slice(0, 30)))
+  if (shareTo) void sendRoll(shareTo, r)
+  return r
+}
+
+/** Where the quick note keeps what's typed but not added yet (this tab only), so the Lectern and the bar share one draft. */
+export const noteDraftKey = (sessionId: string) => `lectern.note.${sessionId}`
+
+/** Adds a line with the time at the end of the session's "What happened" notes. */
+export const addNoteLine = (sessionId: string, line: string) => {
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return db.sessions
+    .where('id')
+    .equals(sessionId)
+    .modify((s) => addHappened(s, `- ${time} ${line}`))
+}
+
+/** The last lines of “What happened” that the quick note added (or any last lines), newest first. */
+export function lastNoteLines(happened: string | undefined, n: number) {
+  return (happened ?? '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-*]\s+/, '').trim())
+    .filter(Boolean)
+    .slice(-n)
+    .reverse()
+}

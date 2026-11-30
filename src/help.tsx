@@ -409,6 +409,10 @@ export const HELP = {
   pagePicker: 'Start typing a name to find a page, then click it or press Enter. The ones in the current scene are listed first.',
   goLive:
     'Opening the Lectern doesn’t show players anything. Tick “Go live to players” in the Start playing box, or press it here, at the top of the Lectern, at any time: their Common Room then shows this session as being played, with the scene, music, timers and turn order. A “Live” badge stays at the top of every screen until you press Stop, or “End the live session” in Wrap up. “Live” always means live to players; a picture on their screens is “On screen”.',
+  playingBar:
+    'While a session is being played, this bar follows you to every screen. Back to Play opens the Lectern again, the middle says whose turn it is (Next passes it on, the same as on the Lectern), and the quick note adds a line to What happened with the time. It goes away when you wrap the session up.',
+  tableKit:
+    'Table kit pops up everything you reach for mid-game at once: the fight order, the dice (with “Rolled real dice?” for a roll made at the table), your latest notes and your Bookmarks. The same button folds it away. Rolls and notes land in the same session as the Lectern’s, so nothing is lost when you go back.',
   fightBar: 'On a phone, this bar stays at the top while a fight is on. Tap the name to jump to them in the initiative list.',
   lecternKeys:
     'With a keyboard: N or → for the next turn, B or ← to go back, D to roll a d20, and ? for this list. They don’t work while you’re typing in a box.',
