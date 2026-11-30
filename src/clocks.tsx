@@ -13,6 +13,8 @@ import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
 import { toast } from './undo'
+import { cleanCalendar, formatDate } from './calendar'
+import { setClockFill } from './worldDate'
 
 /**
  * Progress clocks (as in Blades in the Dark): a circle cut into slices that fill as a plan, a threat
@@ -100,6 +102,7 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
               />{' '}
               Players know
             </label>
+            <FillsByItself clock={clock} owner={owner} />
             <button
               className="ghost small"
               title="Remove this clock"
@@ -125,6 +128,34 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
     </div>
   )
 }
+
+/**
+ * "Fills by itself": a slice every so many days of the world's date (the ritual in six days), filled
+ * when the date moves on, with the date's Undo. The schedule is the GM's (gmScreen.clockFills), so
+ * players who know the clock still don't learn when it moves.
+ */
+function FillsByItself({ clock, owner }: { clock: Clock; owner: Entity }) {
+  const { world } = useWorld()
+  const c = cleanCalendar(world?.calendar)
+  if (!world || !c?.today) return null
+  const f = world.gmScreen?.clockFills?.[clock.id]
+  const every = f?.every ?? 0
+  return (
+    <label className="inline-check clock-fills" title="Fill a slice by itself as the world’s date moves on. Players never see this schedule.">
+      <select value={every} onChange={(e) => setClockFill(world.id, clock.id, owner.id, Number(e.target.value))} aria-label={`How often “${clock.name}” fills by itself`}>
+        {FILL_EVERY.map((n) => (
+          <option key={n} value={n}>
+            {n === 0 ? 'Fills by hand' : n === 1 ? 'A slice every day' : n === 7 ? 'A slice every week' : `A slice every ${n} days`}
+          </option>
+        ))}
+      </select>
+      {f && isTicking(clock) && <span className="muted">next {formatDate(c, f.next, false)}</span>}
+      <Help topic="clockFills" />
+    </label>
+  )
+}
+
+const FILL_EVERY = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 30]
 
 /**
  * Who really sees a clock, the way the server decides it: it's marked "Players know" and its page

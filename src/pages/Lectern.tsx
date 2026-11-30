@@ -5,7 +5,7 @@ import { Help } from '../help'
 import { PartyGlance } from '../partyGlance'
 import { BookmarksPanel, useWorldRolls } from '../gmScreen'
 import { askForInitiative, CallForRoll, useTakeAnswers } from '../rollCallPanel'
-import { JourneyPanel } from '../journey'
+import { JourneyBody } from '../journey'
 import { FoldingProvider, LECTERN_PANELS, LecternPanel, useFolding } from '../lecternPanel'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -28,9 +28,8 @@ import { Soundboard } from '../sound/Soundboard'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
-import { WorldToday } from '../calendar'
 import { ClocksPanel } from '../clocks'
-import { GameClockPanel } from '../gameClock'
+import { DateTimePanel } from '../gameClock'
 import { Ico, TypeIcon } from '../icons'
 import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
@@ -87,7 +86,9 @@ export default function Lectern() {
       next.set('at', moved)
       return setParams(next, { replace: true })
     }
-    if (arriveAt?.startsWith('lectern-')) openPanel(arriveAt.slice('lectern-'.length))
+    // The in-game time and the journey are parts of Date and time now (the journey its Travel fold).
+    if (arriveAt === 'lectern-journey') openPanel('datetime')
+    else if (arriveAt?.startsWith('lectern-')) openPanel(arriveAt.slice('lectern-'.length))
     // Only when the address's panel changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arriveAt, openPanel])
@@ -167,7 +168,6 @@ export default function Lectern() {
         </div>
         <div className="row wrap lectern-extras">
           <WhoWasThere session={session} entities={entities} compact />
-          {world && <WorldToday world={world} isGM folded />}
           <PreviouslyOn session={session} />
           {!!(world?.safety?.lines.length || world?.safety?.veils.length) && (
             <details className="small safety-reminder">
@@ -228,10 +228,15 @@ export default function Lectern() {
             <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
             <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
-            {world && <GameClockPanel world={world} />}
+            {world && (
+              <DateTimePanel
+                world={world}
+                travelOpen={arriveAt === 'lectern-journey' || !!lectern.journey}
+                travel={<JourneyBody world={world} lectern={lectern} edit={edit} entities={entities} partySize={party.length} />}
+              />
+            )}
             <ClocksPanel worldId={worldId} entities={entities} />
             <Timers lectern={lectern} edit={edit} shared={!!world?.cloud?.enabled} />
-            {world && <JourneyPanel world={world} lectern={lectern} edit={edit} entities={entities} partySize={party.length} />}
           </div>
           <div className="lectern-col">
             {world && <ShowPanel world={world} sceneText={lectern.sceneText} sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]} tv={<TvControls world={world} />} />}
@@ -269,7 +274,7 @@ function TakeAnswers({ lectern, edit, cloudId }: PanelProps & { cloudId?: string
 }
 
 /** Panels that became part of another: Improvise is in Generators and tables. */
-const MOVED_PANELS: Record<string, string> = { 'lectern-improvise': 'lectern-tables' }
+const MOVED_PANELS: Record<string, string> = { 'lectern-improvise': 'lectern-tables', 'lectern-gametime': 'lectern-datetime' }
 
 const WRAP_UP_TITLE = 'Opens the Wrap up checklist and changes nothing by itself. Its first step ends the live session for players.'
 

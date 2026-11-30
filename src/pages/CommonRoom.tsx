@@ -18,7 +18,7 @@ import { HP_KEY, keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { isRunning, useCampaigns, useWorldSessions } from '../threads'
 import { partyOf } from '../sessions'
 import { StatusBadge } from '../status'
-import { formatDate } from '../calendar'
+import { TodayInWorld } from '../calendar'
 import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } from '../counts'
 import { GameTimeBar } from '../gameClock'
 import { BeingRecorded, ShowingView, spreadTitle, SpreadView, useSpreadItems } from '../showing'
@@ -233,7 +233,6 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
   const joined = params.get('joined') === '1'
   // A paused or finished campaign isn't looking for a date (unless it's the one being played live right now).
   const voting = ctx.campaigns.filter((c) => c.schedule?.length && (!!ctx.table || isRunning(c)))
-  const today = world.calendar?.today ? formatDate(world.calendar, world.calendar.today) : ''
   const scheduler = voting.length > 0 && (
     <div id="when" className="room-when">
       {voting.map((c) => (
@@ -250,11 +249,11 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
       <TabHead title={stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
         <span className="room-sub muted small">
           {campaign?.name}
-          {today && <span className="phone-only">{`${campaign ? ' · ' : ''}${today}`}</span>}
         </span>
       </TabHead>
       <SignedOutCard world={world} />
       <ApprovedCharacterNotes world={world} />
+      <TodayInWorld world={world} />
       <GameTimeBar world={world} />
       {joined && <InstallCard place="joined" />}
       {stage === 'during' && (

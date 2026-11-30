@@ -19,7 +19,7 @@ const FoldingContext = createContext<Folding | null>(null)
 
 const KEY = 'lectern.folded'
 /** Folded until the GM opens them: the panels used now and then rather than every scene. */
-const FOLDED_AT_FIRST = ['tables', 'timers', 'gmscreen', 'journey', 'recording', 'threads']
+const FOLDED_AT_FIRST = ['tables', 'timers', 'gmscreen', 'recording', 'threads']
 
 function loadFolded(): Set<string> {
   try {
@@ -83,7 +83,7 @@ export const FoldingProvider = FoldingContext.Provider
 
 /** Every panel's id, in the order they're registered, so "Fold all" can fold them all. */
 export const LECTERN_PANELS = [
-  'notes', 'scene', 'present', 'party', 'threads', 'prep', 'initiative', 'timers', 'gametime', 'clocks', 'journey',
+  'notes', 'scene', 'present', 'party', 'threads', 'prep', 'initiative', 'timers', 'datetime', 'clocks',
   'commonroom', 'callroll', 'show', 'loot', 'sound', 'dice', 'recording', 'tables', 'gmscreen',
 ]
 

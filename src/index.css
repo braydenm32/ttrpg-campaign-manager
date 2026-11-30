@@ -1495,6 +1495,20 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 
 /* Seasons, weather and journeys */
 .world-today .weather { display: inline-flex; gap: .3em; align-items: baseline; }
+.weather-tools { gap: .3em; }
+.weather-own { gap: .4em; flex: 1 1 100%; }
+.weather-own input { flex: 1 1 220px; min-width: 0; }
+.ahead-line { flex: 1 1 100%; }
+.ahead-line .gm-only { font-style: italic; }
+.world-cover .ahead-line a { color: inherit; }
+.dt-today { margin: .2em 0 .6em; }
+.dt-jumps { gap: .4em; margin: .5em 0; }
+.skip-ahead { gap: .4em; }
+.dt-travel { margin-top: .6em; border-top: 1px solid var(--border); padding-top: .4em; }
+.dt-travel > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: .4em; font-weight: 600; }
+.today-in-world { display: flex; flex-direction: row; flex-wrap: wrap; gap: .3em 1em; align-items: center; padding: .6em .9em; }
+.today-in-world .weather { display: inline-flex; gap: .3em; align-items: baseline; }
+.clock-fills select { max-width: 13em; }
 .journey-plan input:not(.hp-input) { width: 100%; }
 .journey-progress { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; margin: .4em 0; }
 .journey-progress span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
