@@ -3,63 +3,164 @@ import { Link } from 'react-router-dom'
 import { blankEntity, db, type Entity } from './db'
 import { Markdown, stripSecrets } from './Markdown'
 import { Ico } from './icons'
-import { Copy, DiceFive, FloppyDisk, NotePencil, Television } from '@phosphor-icons/react'
+import { ArrowsClockwise, Copy, DiceFive, FloppyDisk, NotePencil, Television } from '@phosphor-icons/react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { pagePath } from './paths'
 import { addHappened, sessionStage } from './sessions'
 import { secretNamesInPlain } from './links'
 import { useReview } from './reveal'
 import { toast } from './undo'
-import { hideHiddenTables, rollOnTable } from './tables'
+import { hideHiddenTables, rerollable, rerollPart, rolledText, rollTable, type Rolled, type UsedLines } from './tables'
 import { showWithUndo } from './showing'
+import './tables.css'
 
 /*
  * The table roller and the result card, apart from tables.tsx: that file is read by Markdown's inline
  * rolls on every screen, and these reach the session, reveal and Show players screens.
  */
 
+/** Saves which lines a GM's roll used up on tables that use each line once. */
+function saveUsed(worldId: string, used: UsedLines) {
+  return db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, usedLines: used }
+      w.updatedAt = Date.now()
+    })
+}
+
+/** "Start over": every line of a table that uses each line once can come up again (with Undo). */
+export async function startTableOver(worldId: string, tableId: string, name: string) {
+  const w = await db.worlds.get(worldId)
+  const before = w?.gmScreen?.usedLines?.[tableId]
+  if (!before?.length) return
+  const set = (lines: string[] | undefined) =>
+    db.worlds
+      .where('id')
+      .equals(worldId)
+      .modify((x) => {
+        const used = { ...(x.gmScreen?.usedLines ?? {}) }
+        if (lines) used[tableId] = lines
+        else delete used[tableId]
+        x.gmScreen = { pages: [], rolls: [], ...x.gmScreen, usedLines: used }
+        x.updatedAt = Date.now()
+      })
+  await set(undefined)
+  toast(`${name} starts over: every line can come up again.`, () => set(before))
+}
+
+/** What a player's roll on a table sends to the whole table (see SharedTableRoller in src/atTheTable.tsx). */
+export type OnRolled = (r: { table: string; n: number; text: string }) => Promise<string | undefined>
+
 /**
  * Pick a table (or use the one given) and roll on it. Used on table pages, the Generators page, the
  * Lectern and Bookmarks. Every roll is kept while you're here (the newest first, the rest folded), and
  * each one has the same buttons (ResultCard): Copy, Add to What happened, Show players, Save as page.
+ * Each roll says the number it came to, and a part of it (dice, another table) can be rolled again on
+ * its own. The GM's rolls skip lines already used on a table that uses each line once.
  */
-export function TableRoller({ tables, worldId, entities, fixed, showSecrets, sessionId }: { tables: Entity[]; worldId: string; entities: Entity[]; fixed?: Entity; showSecrets: boolean; sessionId?: string }) {
+export function TableRoller({
+  tables,
+  worldId,
+  entities,
+  fixed,
+  showSecrets,
+  sessionId,
+  onRolled,
+  choices,
+}: {
+  tables: Entity[]
+  /** The tables to pick from, when not all of `tables` (which other tables' "{Name}" can still roll on). */
+  choices?: Entity[]
+  worldId: string
+  entities: Entity[]
+  fixed?: Entity
+  showSecrets: boolean
+  sessionId?: string
+  /** A player's roll on a table their GM lets them roll: it goes to the whole table too. */
+  onRolled?: OnRolled
+}) {
   const [chosen, setChosen] = useState('')
-  const [results, setResults] = useState<{ id: string; table: string; tableId: string; text: string }[]>([])
-  const table = fixed ?? tables.find((t) => t.id === chosen) ?? tables[0]
+  const [results, setResults] = useState<{ id: string; rolled: Rolled }[]>([])
+  const [note, setNote] = useState('')
+  const world = useLiveQuery(() => (showSecrets ? db.worlds.get(worldId) : undefined), [worldId, showSecrets])
+  const pickable = choices ?? tables
+  const table = fixed ?? pickable.find((t) => t.id === chosen) ?? pickable[0]
   if (!table) return null
-  const go = () => {
-    const text = rollOnTable(table, tables)
-    setResults((r) => [{ id: crypto.randomUUID(), table: table.name, tableId: table.id, text: showSecrets ? text : hideHiddenTables(text, tables) }, ...r].slice(0, 30))
+  const usedNow = world?.gmScreen?.usedLines ?? {}
+  // The GM's rolls use lines up; a player's never do (they can't see which are used).
+  const once = (t: Entity) => showSecrets && !!t.tableOnce
+  const go = async () => {
+    const used = structuredClone(usedNow)
+    const rolled = rollTable(table, tables, showSecrets ? { used } : {})
+    setResults((r) => [{ id: crypto.randomUUID(), rolled }, ...r].slice(0, 30))
+    setNote('')
+    if (showSecrets && JSON.stringify(used) !== JSON.stringify(usedNow)) await saveUsed(worldId, used)
+    if (onRolled) setNote((await onRolled({ table: table.name, n: rolled.n, text: shown(rolledText(rolled)) })) ?? '')
   }
+  const again = async (id: string, path: number[]) => {
+    const r = results.find((x) => x.id === id)
+    if (!r) return
+    const used = structuredClone(usedNow)
+    const rolled = rerollPart(r.rolled, path, tables, showSecrets ? { used } : {})
+    setResults((all) => all.map((x) => (x.id === id ? { ...x, rolled } : x)))
+    if (showSecrets && JSON.stringify(used) !== JSON.stringify(usedNow)) await saveUsed(worldId, used)
+  }
+  const shown = (text: string) => (showSecrets ? text : hideHiddenTables(text, tables))
+  const usedHere = usedNow[table.id]?.length ?? 0
   const [first, ...older] = results
-  const result = (r: (typeof results)[number], old = false) => (
-    <div key={r.id} className={`table-result ${old ? 'old' : ''}`}>
-      {!fixed && <span className="muted small">{r.table}: </span>}
-      <Markdown text={r.text} entities={entities} worldId={worldId} showSecrets={showSecrets} />
-      <ResultCard worldId={worldId} title={r.table} text={r.text} from={r.tableId} gm={showSecrets} sessionId={sessionId} entities={entities} quiet={old} />
-    </div>
-  )
+  const result = (r: (typeof results)[number], old = false) => {
+    const text = shown(rolledText(r.rolled))
+    const parts = rerollable(r.rolled)
+    return (
+      <div key={r.id} className={`table-result ${old ? 'old' : ''}`}>
+        <span className="muted small table-rolled" title={`Rolled ${r.rolled.die}`}>
+          {!fixed && `${r.rolled.table}: `}
+          {r.rolled.n > 0 && <b className="table-number">{r.rolled.n}</b>}
+        </span>
+        <Markdown text={text} entities={entities} worldId={worldId} showSecrets={showSecrets} />
+        {!old && parts.length > 0 && (
+          <div className="row wrap small reroll-parts" role="group" aria-label="Roll one part again">
+            <span className="muted">Again:</span>
+            {parts.map((p) => (
+              <button key={p.path.join('.')} className="ghost small" onClick={() => void again(r.id, p.path)} title={`Roll ${p.label} again, keep the rest`}>
+                <Ico as={ArrowsClockwise} /> {p.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <ResultCard worldId={worldId} title={r.rolled.table} text={text} from={r.rolled.tableId} gm={showSecrets} sessionId={sessionId} entities={entities} quiet={old} />
+      </div>
+    )
+  }
   return (
     <div className="table-roller">
       <div className="row wrap">
         {!fixed && (
           <select value={table.id} onChange={(e) => setChosen(e.target.value)} aria-label="Which table">
-            {tables.map((t) => (
+            {pickable.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
             ))}
           </select>
         )}
-        <button className="primary" onClick={go}>
+        <button className="primary" onClick={() => void go()}>
           <Ico as={DiceFive} /> Roll{fixed ? ` on ${table.name}` : ''}
         </button>
-        {!fixed && (
+        {!fixed && !onRolled && (
           <Link className="small" to={`${pagePath(worldId, table.id)}`}>
             Open table
           </Link>
         )}
+        {once(table) && usedHere > 0 && (
+          <button className="ghost small" onClick={() => void startTableOver(worldId, table.id, table.name)} title="Every line can come up again">
+            Start over ({usedHere} used)
+          </button>
+        )}
       </div>
+      {note && <p className="small muted">{note}</p>}
       {first && result(first)}
       {older.length > 0 && (
         <details className="table-older">

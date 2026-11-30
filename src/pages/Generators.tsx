@@ -23,7 +23,8 @@ import { useKept } from '../ai/kept'
 import { Markdown } from '../Markdown'
 import { TableRoller } from '../tableRoller'
 import { Ico } from '../icons'
-import { Coins, DiceFive, IdentificationCard, Table } from '@phosphor-icons/react'
+import { Coins, DiceFive, DownloadSimple, IdentificationCard, Table } from '@phosphor-icons/react'
+import { exportMarkdown } from '../importers'
 import { NameGenerator, StarterTables, TreasureGenerator } from '../moreGenerators'
 import { pagePath } from '../paths'
 import { NewPageButton } from '../NewPage'
@@ -98,6 +99,12 @@ export default function Generators() {
                   </li>
                 ))}
             </ul>
+            <p className="row wrap small share-tables">
+              <button className="ghost small" onClick={() => void exportMarkdown(worldId, { only: (e) => e.type === 'table', name: 'tables' })}>
+                <Ico as={DownloadSimple} /> Download your tables (.zip)
+              </button>
+              <Help topic="shareTables" />
+            </p>
           </>
         ) : (
           <Empty>No tables of your own yet. Make one, like “What’s in the sewer?” or “Tavern rumours”, or start from the ready-made ones below.</Empty>

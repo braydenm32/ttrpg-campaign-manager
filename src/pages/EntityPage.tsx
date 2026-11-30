@@ -13,8 +13,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Empty, Skeleton, TagInput } from '../components'
 import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World } from '../db'
 import { HistoryButton } from '../History'
-import { listedEntries } from '../tables'
+import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
+import { SharedTableRoller } from '../atTheTable'
 import { newThread, threadLinks, URGENCY, useCampaigns, useWorldSessions } from '../threads'
 import { asPlayerSees, saveFileAsAsset, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { findBacklinks, Markdown } from '../Markdown'
@@ -261,10 +262,21 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
         <div className="entity-main">
           {e.type === 'table' && (
             <div className="card">
-              <TableRoller tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} worldId={worldId} entities={entities} showSecrets={isGM} />
-              <ol className="table-entries">
-                {listedEntries(e, isGM, entities).map((x, i) => (
-                  <li key={i}>{x}</li>
+              {!isGM && e.playersRoll && world?.shared?.memberOf ? (
+                <SharedTableRoller world={world} tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} entities={entities} />
+              ) : (
+                <TableRoller tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} worldId={worldId} entities={entities} showSecrets={isGM} />
+              )}
+              {isGM && (e.tableDie || e.tableOnce || e.playersRoll) && (
+                <p className="small muted table-settings">
+                  {[e.tableDie && `Roll ${e.tableDie}`, e.tableOnce && 'Each line once', e.playersRoll && 'Players can roll this'].filter(Boolean).join(' · ')}
+                </p>
+              )}
+              <ol className="table-entries numbered">
+                {numberedLines(e, isGM, entities, isGM && e.tableOnce ? world?.gmScreen?.usedLines?.[e.id] : undefined).map((x, i) => (
+                  <li key={i} className={x.used ? 'used' : undefined} title={x.used ? 'Used: comes up again once you start the table over' : undefined}>
+                    <span className="table-line-number">{x.label}</span> {x.text}
+                  </li>
                 ))}
               </ol>
             </div>
@@ -963,8 +975,33 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               onChange={(ev) => set('entries', ev.target.value.split('\n'))}
               placeholder={'A rat the size of a dog\n3x Nothing but the smell\n{1d6} goblins arguing over a boot\nA door to {Dungeon rooms}'}
             />
-            <small className="muted">“3x” makes an entry three times as likely. {'{2d6}'} rolls dice; {'{Another table}'} rolls on your other table.</small>
+            <small className="muted">
+              “3x” makes an entry three times as likely. {'{2d6}'} rolls dice; {'{Another table}'} rolls on your other table.
+              {d.tableDie?.trim() ? ' With a die, “1-3: Rats” gives a line its own numbers.' : ''}
+            </small>
           </label>
+        )}
+        {d.type === 'table' && (
+          <div className="row wrap table-options">
+            <label className="row">
+              <span>
+                Roll with <Help topic="tableNumbers" />
+              </span>
+              <input
+                className="die-input"
+                value={d.tableDie ?? ''}
+                placeholder="one per line"
+                aria-label="Roll with"
+                onChange={(ev) => set('tableDie', ev.target.value.trim() ? ev.target.value : undefined)}
+              />
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={!!d.tableOnce} onChange={(ev) => set('tableOnce', ev.target.checked || undefined)} /> Use each line once <Help topic="tableOnce" />
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={!!d.playersRoll} onChange={(ev) => set('playersRoll', ev.target.checked || undefined)} /> Players can roll this <Help topic="playersRoll" />
+            </label>
+          </div>
         )}
         <label>
           Summary
