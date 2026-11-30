@@ -181,6 +181,8 @@ const COPY_TAIL = /@(?:m[0-9a-f]{8}|[\w-]{8})$/
 export const idHere = (id: string, tail: string) => id.replace(COPY_TAIL, '') + tail
 
 export const worldPath = (worldId: string) => `/w/${worldSlug.get(worldId) ?? worldId}`
+/** The table screen (for a TV, or a player's own laptop): a window of its own, outside the world's menus. */
+export const screenPath = (worldId: string) => `/screen${worldPath(worldId).slice(2)}`
 export const pagePath = (worldId: string, entityId: string) => `${worldPath(worldId)}/p/${pageSlug.get(entityId) ?? entityId}`
 export function typePath(worldId: string, type: string, customId?: string) {
   const section = TYPE_SLUGS[type as EntityType] ?? type

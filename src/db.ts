@@ -1044,6 +1044,13 @@ export interface Combatant {
   entityId?: string
   /** Out of the fight (listed under "Down", skipped in the turn order) without being removed. */
   defeated?: boolean
+  /**
+   * Where the initiative number came from, after "Ask for initiative": rolled on the player's phone,
+   * or real dice typed in (by the player or the GM). Cleared when the GM types or rolls it here.
+   */
+  initFrom?: 'phone' | 'real'
+  /** The roll-call answer that set the number, so each answer fills it once and the GM can type over it. */
+  initAnswer?: string
 }
 
 export interface LecternState {
@@ -1061,9 +1068,10 @@ export interface LecternState {
   /**
    * What joined players see of this session in their Common Room while it's being run: the scene's
    * name (if its page is revealed), the turn order and the music. Unset means the usual: all of
-   * that, with names, and the GM's own rolls kept private.
+   * that, with names, and the GM's own rolls kept private. noConditions keeps player characters'
+   * conditions off players' phones (they're sent by default: only ready-made ones, only on player characters).
    */
-  share?: { off?: boolean; hideNames?: boolean; noMusic?: boolean; rolls?: boolean }
+  share?: { off?: boolean; hideNames?: boolean; noMusic?: boolean; rolls?: boolean; noConditions?: boolean }
   /** The roll the GM last called for ("everyone roll Perception, DC 15") and the results so far. */
   rollCall?: RollCall
   /** Countdowns ("the bridge falls in 3 minutes"): endsAt while running, left (ms) while paused. Hidden ones aren't shown to players. */
@@ -1102,6 +1110,8 @@ export interface RollCall {
   to: string[]
   at: number
   answers: RollAnswer[]
+  /** "Ask for initiative": answers go straight into the fight's initiative numbers. */
+  initiative?: boolean
 }
 
 export interface RollAnswer {

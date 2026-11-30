@@ -9,13 +9,13 @@ import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { isLiveMap, LiveMap, useShownMap } from './liveMap'
 import { ScreenTable } from './screenTable'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
-import { Markdown, stripSecrets } from './Markdown'
+import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
-import { useRecordingOnThisDevice } from './cloud/table'
+import { useRecordingOnThisDevice, useTable } from './cloud/table'
 import { Ico } from './icons'
 import { ArrowSquareOut, Clock, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { Modal, useDialog } from './components'
-import { worldPath } from './paths'
+import { screenPath, worldPath } from './paths'
 import { askToReveal, useReview } from './reveal'
 import { saveFailed, toast } from './undo'
 import { offerGroupPost } from './groupPost'
@@ -394,12 +394,13 @@ export type SpreadItem = Spread['items'][number] & { handout: Showing }
  * The handouts up now (World.spread) that players get, each with its spot: as public.player_view
  * sends them, so the players' screen on the GM's own device shows no more than a player's phone.
  */
-export function useSpreadItems(world: World | null | undefined): SpreadItem[] {
+export function useSpreadItems(world: World | null | undefined, shared?: boolean): SpreadItem[] {
   const worldId = world?.id ?? ''
   const entities = useVisibleEntities(worldId)
   const maps = useLiveQuery(() => db.maps.where({ worldId }).toArray(), [worldId]) ?? []
   if (!world?.spread) return []
-  const forAll = entities.filter((e) => e.visibility === 'players')
+  // On the table screen (shared), not a page that's revealed to this player alone either.
+  const forAll = entities.filter((e) => e.visibility === 'players' && !(shared && e.secretForYou))
   const shown = new Map(visibleHandouts(world, forAll, false, maps).map((h) => [h.id, h]))
   return world.spread.items.flatMap((i) => {
     const handout = shown.get(i.handoutId)
@@ -411,10 +412,10 @@ export function useSpreadItems(world: World | null | undefined): SpreadItem[] {
 export const readingOrder = <T extends Spot>(items: T[]) => [...items].sort((a, b) => Math.round(a.y / 12) - Math.round(b.y / 12) || a.x - b.x)
 
 /** One handout on the table: a picture with its name under it, or a page or text as a sheet of paper. */
-export function SpreadPiece({ showing, worldId, noTitle, preview }: { showing: Showing; worldId: string; noTitle?: boolean; preview?: boolean }) {
+export function SpreadPiece({ showing, worldId, noTitle, preview, shared }: { showing: Showing; worldId: string; noTitle?: boolean; preview?: boolean; shared?: boolean }) {
   return (
     <>
-      <ShowingView showing={showing} worldId={worldId} big fixed preview={preview} />
+      <ShowingView showing={showing} worldId={worldId} big fixed preview={preview} shared={shared} />
       {!noTitle && <div className="spread-name">{showing.title}</div>}
     </>
   )
@@ -425,13 +426,13 @@ export function SpreadPiece({ showing, worldId, noTitle, preview }: { showing: S
  * 16:9 table that scales to the window, text and all; on a phone or in the Common Room they're a
  * list, one under another, in reading order.
  */
-export function SpreadView({ items, worldId, big }: { items: SpreadItem[]; worldId: string; big?: boolean }) {
+export function SpreadView({ items, worldId, big, shared }: { items: SpreadItem[]; worldId: string; big?: boolean; shared?: boolean }) {
   if (big)
     return (
       <div className="spread-stage">
         {items.map((i, n) => (
           <div key={i.handoutId} className={`spread-item kind-${i.handout.kind} ${i.noTitle ? 'no-name' : ''}`} style={{ left: `${i.x}%`, top: `${i.y}%`, width: `${i.w}%`, height: `${i.h}%`, zIndex: n + 1 }}>
-            <SpreadPiece showing={i.handout} worldId={worldId} noTitle={i.noTitle} />
+            <SpreadPiece showing={i.handout} worldId={worldId} noTitle={i.noTitle} shared={shared} />
           </div>
         ))}
       </div>
@@ -449,12 +450,29 @@ export function SpreadView({ items, worldId, big }: { items: SpreadItem[]; world
 }
 
 /** What's being shown, as players see it: never a secret passage or a page they can't see. */
-export function ShowingView({ showing, worldId, big, preview, fixed }: { showing: Showing; worldId: string; big?: boolean; preview?: boolean; /** A map keeps all of itself in view and can't be moved (the players' screen, a piece among several). */ fixed?: boolean }) {
+export function ShowingView({
+  showing,
+  worldId,
+  big,
+  preview,
+  fixed,
+  shared,
+}: {
+  showing: Showing
+  worldId: string
+  big?: boolean
+  preview?: boolean
+  /** A map keeps all of itself in view and can't be moved (the players' screen, a piece among several). */
+  fixed?: boolean
+  /** On the table screen, which the whole table may see: nothing that's for this player alone. */
+  shared?: boolean
+}) {
   const entities = useVisibleEntities(worldId)
+  const strip = shared ? stripForTable : stripSecrets
   const live = isLiveMap(showing)
   const image = useAssetUrl(showing.kind === 'image' && !live ? showing.assetId : undefined)
   // preview: the GM's arranging board, showing a page not revealed yet as players will see it once it is.
-  const page = showing.kind === 'page' ? entities.find((e) => e.id === showing.entityId && (preview || e.visibility === 'players')) : undefined
+  const page = showing.kind === 'page' ? entities.find((e) => e.id === showing.entityId && (preview || e.visibility === 'players') && !(shared && e.secretForYou)) : undefined
   const pageImage = useAssetUrl(page?.imageId)
   // A picture that never arrives says so, rather than "Loading" forever.
   const [slow, setSlow] = useState<string>()
@@ -475,17 +493,17 @@ export function ShowingView({ showing, worldId, big, preview, fixed }: { showing
           <p className="muted">{slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
         ))}
       {showing.kind === 'text' && (
-        <Markdown text={stripSecrets(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
+        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
       )}
       {showing.kind === 'page' &&
         (page ? (
           <>
             {pageImage && <img src={pageImage} alt={page.name} />}
             {page.summary && <p className="lead">{page.summary}</p>}
-            <Markdown text={page.body} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
+            <Markdown text={shared ? stripForTable(page.body) : page.body} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
           </>
         ) : (
-          <p className="muted">This page isn’t revealed to players.</p>
+          <p className="muted">{shared && entities.some((e) => e.id === showing.entityId && e.secretForYou) ? 'This page isn’t on the table screen.' : 'This page isn’t revealed to players.'}</p>
         ))}
     </div>
   )
@@ -562,7 +580,7 @@ export function ShowingBanner({ world }: { world: World }) {
   return (
     <div className="player-banner showing-banner">
       <Ico as={Television} /> Showing players: <strong>{what}</strong>
-      <Link className="button" to={`/screen${worldPath(world.id).slice(2)}`} target="_blank">
+      <Link className="button" to={screenPath(world.id)} target="_blank">
         Table screen
       </Link>
       <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>
@@ -858,7 +876,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [] }: { world: World; s
           </span>
           <Link
             className="button show-tv"
-            to={`/screen${worldPath(world.id).slice(2)}`}
+            to={screenPath(world.id)}
             target="_blank"
             aria-label="Open the table screen (for a TV)"
             title="Open the table screen, for a TV or second monitor at the table"
@@ -1164,11 +1182,14 @@ export function BeingRecorded({ help }: { help?: boolean }) {
 export function PlayersScreen({ world }: { world: World }) {
   const showing = world.showing
   const entities = useVisibleEntities(world.id)
-  const items = useSpreadItems(world)
-  // A page hidden again since it was shown keeps its name to itself too.
-  const hiddenPage = showing?.kind === 'page' && !entities.some((e) => e.id === showing.entityId && e.visibility === 'players')
-  // The table is told while this device records the session (the GM's own windows don't say it).
-  const recording = useRecordingOnThisDevice(world.id)
+  // Everyone at the table may see it (a player can open it on their own laptop and cast it), so a page or passage for one player stays off it.
+  const items = useSpreadItems(world, true)
+  // A page hidden again since it was shown keeps its name to itself too, and so does one revealed to this player alone.
+  const hiddenPage = showing?.kind === 'page' && !entities.some((e) => e.id === showing.entityId && e.visibility === 'players' && !e.secretForYou)
+  // The table is told while the GM's app records the session: this device's own (the GM's windows don't say it), or, on a player's device, what the GM's app says.
+  const here = useRecordingOnThisDevice(world.id)
+  const { recording: heard } = useTable(world.shared?.memberOf)
+  const recording = here || (!!world.shared?.memberOf && heard)
   // The in-game clock fills the screen when asked to, or when it's the only thing up.
   const clockOnly = !!world.gameTime && (world.gameTime.place === 'full' || (!items.length && !showing))
   // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
@@ -1189,12 +1210,12 @@ export function PlayersScreen({ world }: { world: World }) {
       {clockOnly ? null : items.length ? (
         <>
           {world.spread?.title && <h1>{world.spread.title}</h1>}
-          <SpreadView items={items} worldId={world.id} big />
+          <SpreadView items={items} worldId={world.id} big shared />
         </>
       ) : showing ? (
         <>
           {!hiddenPage && <h1>{showing.title}</h1>}
-          <ShowingView showing={showing} worldId={world.id} big fixed />
+          <ShowingView showing={showing} worldId={world.id} big fixed shared />
         </>
       ) : (
         <div className="players-screen-idle" role="status">

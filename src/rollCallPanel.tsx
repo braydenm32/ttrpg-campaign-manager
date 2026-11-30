@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, X } from '@phosphor-icons/react'
-import { newId, type Entity, type LecternState, type RollAnswer, type RollCall } from './db'
+import { newId, type Combatant, type Entity, type LecternState, type RollAnswer, type RollCall } from './db'
 import { roll, typedRoll } from './dice'
 import { Help } from './help'
 import { removeWithUndo } from './undo'
@@ -13,11 +13,72 @@ import { bonusFor, parseCall, passes, withBonus } from './rollCall'
 type Edit = (fn: (l: LecternState) => void) => unknown
 
 /**
+ * Players' results arrive on the live link: kept with the call so they last, and for "Ask for
+ * initiative" put straight into the fight. On the Lectern itself, so it works with the panels folded.
+ * Each answer fills a fighter's number once (the GM can type over it after); a phone fills a
+ * character's number only the first time in a call, while the GM's own "Roll for them" or typed-in
+ * real dice always do.
+ */
+export function useTakeAnswers(lectern: LecternState, edit: Edit, cloudId?: string) {
+  const call = lectern.rollCall
+  const { answers } = useTable(cloudId)
+  const fresh = call ? answers.filter((a) => a.callId === call.id && !call.answers.some((x) => x.id === a.id)) : []
+  const freshKey = fresh.map((a) => a.id).join(',')
+  // What's still to go into the fight: answers to an initiative call that no fighter has taken yet.
+  const due = call?.initiative ? call.answers.filter((a) => a.entityId && lectern.combat.combatants.some((c) => c.entityId === a.entityId && c.side === 'pc' && c.initAnswer !== a.id && (a.byGM || !c.initAnswer))) : []
+  const dueKey = due.map((a) => a.id).join(',')
+  useEffect(() => {
+    if (!call || (!freshKey && !dueKey)) return
+    const add = fresh.map(({ callId: _c, ...a }) => a as RollAnswer)
+    edit((l) => {
+      if (l.rollCall?.id !== call.id) return
+      const have = new Set(l.rollCall.answers.map((a) => a.id))
+      // A character's newer roll replaces an older one.
+      for (const a of add) {
+        if (have.has(a.id)) continue
+        l.rollCall.answers = [...l.rollCall.answers.filter((x) => !(a.entityId && x.entityId === a.entityId)), a]
+      }
+      if (l.rollCall.initiative) fillInitiative(l)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshKey, dueKey])
+}
+
+/** "Ask for initiative": each answer becomes its character's number in the fight (see useTakeAnswers). */
+export function fillInitiative(l: LecternState) {
+  for (const a of l.rollCall?.answers ?? []) {
+    if (!a.entityId) continue
+    for (const c of l.combat.combatants) {
+      if (c.entityId !== a.entityId || c.side !== 'pc' || c.initAnswer === a.id || (!a.byGM && c.initAnswer)) continue
+      c.init = a.total
+      c.initAnswer = a.id
+      c.initFrom = a.typed ? 'real' : a.byGM ? undefined : 'phone'
+    }
+  }
+}
+
+/**
+ * "Ask for initiative": a roll call for the characters at the table tonight, who are put in the
+ * fight if they aren't yet, with their numbers cleared so the answers fill them in.
+ */
+export function askForInitiative(l: LecternState, party: Entity[], fromEntity: (e: Entity) => Omit<Combatant, 'id'>, add: (l: LecternState, cs: Omit<Combatant, 'id'>[]) => void) {
+  const missing = party.filter((e) => !l.combat.combatants.some((c) => c.entityId === e.id))
+  if (missing.length) add(l, missing.map(fromEntity))
+  for (const c of l.combat.combatants)
+    if (c.side === 'pc' && c.entityId && party.some((e) => e.id === c.entityId)) {
+      c.init = null
+      c.initAnswer = undefined
+      c.initFrom = undefined
+    }
+  l.rollCall = { id: newId(), label: 'Initiative', dice: 'd20', to: party.map((e) => e.id), at: Date.now(), answers: [], initiative: true }
+}
+
+/**
  * The Lectern's "Call for a roll": type "@all roll perception 15" or fill in the boxes, and
  * players who are following live get a Roll button. Results come back into one list, marked
  * against the DC. Anyone not online can be rolled for here, with the bonus from their page.
  */
-export function CallForRoll({ lectern, edit, party, cloudId, live }: { lectern: LecternState; edit: Edit; party: Entity[]; cloudId?: string; live: boolean }) {
+export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternState; edit: Edit; party: Entity[]; live: boolean }) {
   const call = lectern.rollCall
   const [line, setLine] = useState('')
   const [label, setLabel] = useState('')
@@ -28,25 +89,6 @@ export function CallForRoll({ lectern, edit, party, cloudId, live }: { lectern: 
   const [showDc, setShowDc] = useState(false)
   const [problem, setProblem] = useState('')
   const parsed = line.trim() ? parseCall(line, party) : null
-
-  // Players' results arrive on the live link; keep them with the call so they last.
-  const { answers } = useTable(cloudId)
-  const fresh = call ? answers.filter((a) => a.callId === call.id && !call.answers.some((x) => x.id === a.id)) : []
-  const freshKey = fresh.map((a) => a.id).join(',')
-  useEffect(() => {
-    if (!freshKey || !call) return
-    const add = fresh.map(({ callId: _c, ...a }) => a as RollAnswer)
-    edit((l) => {
-      if (l.rollCall?.id !== call.id) return
-      const have = new Set(l.rollCall.answers.map((a) => a.id))
-      // A character's newer roll replaces an older one.
-      for (const a of add) {
-        if (have.has(a.id)) continue
-        l.rollCall.answers = [...l.rollCall.answers.filter((x) => !(a.entityId && x.entityId === a.entityId)), a]
-      }
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [freshKey])
 
   const start = (c: Omit<RollCall, 'id' | 'at' | 'answers'>) => {
     try {

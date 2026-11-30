@@ -3,7 +3,7 @@ import { DraftText } from './components'
 import { Ico } from './icons'
 import { rollDie } from './dice'
 import { removeWithUndo, toast } from './undo'
-import { Shield, DiceFive, Skull, CaretDown } from '@phosphor-icons/react'
+import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing } from '@phosphor-icons/react'
 import type { Combatant, LecternState } from './db'
 
 /**
@@ -12,7 +12,7 @@ import type { Combatant, LecternState } from './db'
  * that count down, and the "Down" list for fighters who are out.
  */
 
-export const CONDITIONS = ['Blinded', 'Charmed', 'Concentrating', 'Deafened', 'Exhausted', 'Frightened', 'Grappled', 'Hidden', 'Incapacitated', 'Invisible', 'Paralysed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious']
+export { CONDITIONS } from './encounters'
 
 export const toNumber = (v: string) => {
   const n = parseInt(v, 10)
@@ -239,8 +239,9 @@ export function Fighter({
     <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 ? 'down' : ''}`}>
       <div className="fighter-line">
         <button className="fighter-name" aria-expanded={open} onClick={onToggle} title={open ? 'Hide the details' : 'Show the details: initiative, side, conditions…'}>
-          <span className="init-chip" title="Initiative">
+          <span className="init-chip" title={c.initFrom === 'phone' ? 'Initiative, rolled on their phone' : c.initFrom === 'real' ? 'Initiative, from real dice typed in' : 'Initiative'}>
             {c.init ?? '–'}
+            {c.initFrom && <Ico as={c.initFrom === 'phone' ? DeviceMobile : HandPointing} />}
           </span>
           <strong className="combatant-name">{c.name}</strong>
           <Ico as={CaretDown} />
@@ -297,14 +298,24 @@ export function Fighter({
                 placeholder="–"
                 title="Initiative"
                 saveOn="leave"
-                onCommit={(v) => change(c.id, (x) => void (x.init = toNumber(v)))}
+                onCommit={(v) =>
+                  change(c.id, (x) => {
+                    x.init = toNumber(v)
+                    x.initFrom = undefined
+                  })
+                }
               />
             </label>
             <button
               className="ghost"
               title={`Roll d20${initMod ? ` ${initMod > 0 ? '+' : ''}${initMod}` : ''}`}
               aria-label={`Roll initiative for ${c.name}`}
-              onClick={() => change(c.id, (x) => void (x.init = rollDie(20) + initMod))}
+              onClick={() =>
+                change(c.id, (x) => {
+                  x.init = rollDie(20) + initMod
+                  x.initFrom = undefined
+                })
+              }
             >
               <Ico as={DiceFive} />
             </button>

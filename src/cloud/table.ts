@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { blankLectern, db, newId, type Campaign, type Entity, type Session, type Sound } from '../db'
-import { initiativeOrder } from '../encounters'
+import { initiativeOrder, sayableConditions } from '../encounters'
 import { recordingStore } from '../recordingStore'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
@@ -40,8 +40,8 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    If the post fails, nothing goes anywhere else: the player is told it didn't reach the GM.
  * The GM's messages go only to the GM's room (every server has it since 20261029010000_review_fixes.sql),
  * and players' apps only believe GM messages from there: one in the members' room is a player's.
- * Only what the GM's own filters let through is ever sent: never HP, conditions, scene notes or
- * a page players can't see.
+ * Only what the GM's own filters let through is ever sent: never HP, scene notes, a condition
+ * the GM typed in, a foe's conditions or a page players can't see.
  */
 
 export interface TableTurn {
@@ -50,6 +50,12 @@ export interface TableTurn {
   side: 'pc' | 'ally' | 'foe'
   /** The GM's id of a player character's page, so its player gets "your turn". */
   entityId?: string
+  /**
+   * A player character's ready-made conditions ("Poisoned", "Frightened 2"), so its player sees
+   * them on their phone. Never a foe's or ally's, never one the GM typed in, and none at all
+   * with the Lectern's "Players see their characters' conditions" off.
+   */
+  conditions?: string[]
 }
 
 export interface TableState {
@@ -58,7 +64,7 @@ export interface TableState {
   music?: string[]
   combat?: { round: number; turnId?: string; order: TableTurn[] }
   /** A roll the GM has called for: who should roll (the GM's ids of their characters; empty for everyone) and what. */
-  call?: { id: string; label: string; dice: string; dc?: number; secret?: boolean; to: string[] }
+  call?: { id: string; label: string; dice: string; dc?: number; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
   /** Running or paused countdowns. endsAt is on the sender's clock until it arrives, then on this device's. */
   timers?: { id: string; label: string; endsAt?: number; left?: number }[]
 }
@@ -367,6 +373,7 @@ function readTable(p: Record<string, unknown>): TableState | null {
             dc: typeof call.dc === 'number' && Number.isFinite(call.dc) ? call.dc : undefined,
             secret: call.secret === true || undefined,
             to: Array.isArray(call.to) ? call.to.slice(0, 20).map((x) => text(x)).filter(Boolean) : [],
+            initiative: call.initiative === true || undefined,
           }
         : undefined,
     timers: timers?.length ? timers : undefined,
@@ -383,6 +390,7 @@ function readTable(p: Record<string, unknown>): TableState | null {
               name: text(t?.name),
               side: SIDES.includes(t?.side as 'pc') ? (t.side as TableTurn['side']) : 'foe',
               entityId: text(t?.entityId) || undefined,
+              conditions: Array.isArray(t?.conditions) ? (t.conditions as unknown[]).slice(0, 12).map((k) => text(k, 40)).filter(Boolean) : undefined,
             })),
           }
         : undefined,
@@ -775,7 +783,7 @@ export function tableStateFor(session: Session, pages: Map<string, Entity>, soun
     },
     scene: place ? { name: place.name, entityId: place.id } : undefined,
     call: l.rollCall
-      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, secret: l.rollCall.secret, to: l.rollCall.to }
+      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, secret: l.rollCall.secret, to: l.rollCall.to, ...(l.rollCall.initiative ? { initiative: true } : {}) }
       : undefined,
     timers: l.timers?.some((t) => !t.hidden) ? l.timers.filter((t) => !t.hidden).map(({ id, label, endsAt, left }) => ({ id, label, endsAt, left })) : undefined,
     music: music.length ? music : undefined,
@@ -794,7 +802,9 @@ export function tableStateFor(session: Session, pages: Map<string, Entity>, soun
               const as = c.side === 'foe' ? 'foe' : unnamed && c.side === 'pc' ? 'ally' : c.side
               counts[as]++
               const name = pc?.name ?? (unnamed ? `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}` : c.name)
-              return { id: c.id, name, side: c.side, entityId: pc?.id }
+              // Only a player character's own (ready-made) conditions, for its player's phone.
+              const conditions = pc && !share.noConditions ? sayableConditions(c.conditions ?? []) : []
+              return { id: c.id, name, side: c.side, entityId: pc?.id, ...(conditions.length ? { conditions } : {}) }
             }),
           }
         : undefined,

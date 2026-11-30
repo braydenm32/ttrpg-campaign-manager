@@ -217,13 +217,13 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
       <Ico as={Megaphone} />
       <div>
         <strong>
-          Your GM asks for a roll: {call.label}
+          {call.initiative ? 'Your GM asks for initiative' : `Your GM asks for a roll: ${call.label}`}
           {call.dc !== undefined && <span className="muted"> (DC {call.dc})</span>}
         </strong>
         {done !== undefined ? (
           <div className="small">
             You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}.{' '}
-            {error ? '' : call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
+            {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
           </div>
         ) : (
           asked.map((c) => (

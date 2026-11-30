@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { PartyGlance } from '../partyGlance'
 import { BookmarksPanel, useWorldRolls } from '../gmScreen'
-import { CallForRoll } from '../rollCallPanel'
+import { askForInitiative, CallForRoll, useTakeAnswers } from '../rollCallPanel'
 import { JourneyPanel } from '../journey'
 import { FoldingProvider, LECTERN_PANELS, LecternPanel, useFolding } from '../lecternPanel'
 import { useEffect, useRef, useState } from 'react'
@@ -31,7 +31,7 @@ import { WorldToday } from '../calendar'
 import { ClocksPanel } from '../clocks'
 import { GameClockPanel } from '../gameClock'
 import { Ico, TypeIcon } from '../icons'
-import { Armchair, CastleTurret, CloudFog, Coins, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
+import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
@@ -132,6 +132,7 @@ export default function Lectern() {
   return (
     <div className="page wide lectern-page">
       <FightBar lectern={lectern} edit={edit} />
+      <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} />
       <section className="session-strip lectern-strip" aria-label="This session">
         <div className="strip-title">
@@ -223,9 +224,9 @@ export default function Lectern() {
             <LecternThreads lectern={lectern} entities={entities} worldId={worldId} sessionId={session.id} />
           </div>
           <div className="lectern-col">
-            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} />
+            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
-            <CallForRoll lectern={lectern} edit={edit} party={party} cloudId={world?.cloud?.enabled ? worldId : undefined} live={live} />
+            <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
             {world && <GameClockPanel world={world} />}
             <ClocksPanel worldId={worldId} entities={entities} />
             <Timers lectern={lectern} edit={edit} shared={!!world?.cloud?.enabled} />
@@ -258,6 +259,12 @@ export default function Lectern() {
       </FoldingProvider>
     </div>
   )
+}
+
+/** Players' roll-call answers (and asked-for initiative) taken in, whichever panels are open. Draws nothing. */
+function TakeAnswers({ lectern, edit, cloudId }: PanelProps & { cloudId?: string }) {
+  useTakeAnswers(lectern, edit, cloudId)
+  return null
 }
 
 /** Panels that became part of another: Improvise is in Generators and tables. */
@@ -764,6 +771,8 @@ async function stepTurn(edit: Edit, dir: 1 | -1) {
     if (i < 0) {
       l.combat.activeId = order[0].id
       l.combat.round = Math.max(1, l.combat.round)
+      // Starting the fight closes "Ask for initiative": phones stop offering the roll.
+      if (l.rollCall?.initiative) l.rollCall = undefined
       return
     }
     if (dir === 1) for (const k of tickConditions(order[i])) ended.push(`${k} on ${order[i].name}`)
@@ -781,7 +790,7 @@ async function stepTurn(edit: Edit, dir: 1 | -1) {
   if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
 }
 
-function Initiative({ lectern, edit, entities, tonight }: PanelProps & { entities: Entity[]; tonight: Entity[] }) {
+function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean }) {
   const { round, activeId } = lectern.combat
   const list = ordered(lectern.combat.combatants)
   const up = list.filter((c) => !c.defeated)
@@ -810,6 +819,9 @@ function Initiative({ lectern, edit, entities, tonight }: PanelProps & { entitie
     return e ? modifierFrom(field(e, /^(init|initiative)/i)) : 0
   }
   const step = (dir: 1 | -1) => stepTurn(edit, dir)
+  // "Ask for initiative": who has answered so far.
+  const asking = lectern.rollCall?.initiative ? lectern.rollCall : undefined
+  const waiting = asking ? tonight.filter((e) => asking.to.includes(e.id) && !asking.answers.some((a) => a.entityId === e.id)) : []
   const change = (id: string, fn: (c: Combatant) => void) =>
     edit((l) => {
       const c = l.combat.combatants.find((x) => x.id === id)
@@ -837,6 +849,14 @@ function Initiative({ lectern, edit, entities, tonight }: PanelProps & { entitie
         <button className="primary" onClick={() => step(1)} disabled={!up.length}>
           {activeId ? 'Next turn ▶' : 'Start combat ▶'}
         </button>
+        {live && tonight.length > 0 && !activeId && !asking && (
+          <button
+            title="Players at the table tonight get a Roll initiative button on their phone (or type in what their real dice showed). Their numbers land here."
+            onClick={() => edit((l) => askForInitiative(l, tonight, fromEntity, addCombatants))}
+          >
+            <Ico as={DeviceMobile} /> Ask for initiative
+          </button>
+        )}
         <button
           title="Roll for everyone without a number yet (not player characters)"
           onClick={() =>
@@ -849,6 +869,22 @@ function Initiative({ lectern, edit, entities, tonight }: PanelProps & { entitie
         </button>
       </div>
 
+      {asking && (
+        <p className="small ask-initiative" role="status">
+          <Ico as={DeviceMobile} />{' '}
+          {waiting.length ? (
+            <>
+              Asked for initiative: waiting for {waiting.map((e) => e.name.split(' ')[0]).join(', ')}. <span className="muted">Type a number here for anyone without a phone.</span>
+            </>
+          ) : (
+            <>Everyone has rolled initiative.</>
+          )}{' '}
+          <button className="link" onClick={() => edit((l) => void (l.rollCall?.initiative && (l.rollCall = undefined)))} title="Phones stop offering the roll">
+            {waiting.length ? 'Stop asking' : 'Done'}
+          </button>
+          <Help topic="askInitiative" />
+        </p>
+      )}
       {list.length === 0 && <p className="muted small">Add the party and the opposition, type or roll initiative, then start.</p>}
       <ol className="initiative" ref={listRef}>
         {up.map((c) => (
@@ -1031,7 +1067,7 @@ function CommonRoomPanel({ world, lectern, edit, live }: PanelProps & { world: W
     <LecternPanel id="commonroom" name="Players’ Common Room" keywords="live players go live share rolls" title={<><Ico as={Armchair} /> Players’ Common Room <Help topic="tableLink" /></>}>
       <p className="muted small">
         {live
-          ? 'You’re live: they see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start combat. Never HP, conditions or your notes.'
+          ? 'You’re live: they see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start combat. Never HP, foes’ conditions or your notes.'
           : 'Players see nothing of this session until you go live (Go live, at the top of the Lectern). Their dice and signals still reach you.'}
       </p>
       <label className="row small">
@@ -1043,6 +1079,12 @@ function CommonRoomPanel({ world, lectern, edit, live }: PanelProps & { world: W
       <label className="row small">
         <input type="checkbox" checked={!share.noMusic} onChange={(e) => set('noMusic', !e.target.checked)} />
         Show what music is playing
+      </label>
+      <label className="row small">
+        <input type="checkbox" checked={!share.noConditions} onChange={(e) => set('noConditions', !e.target.checked)} />
+        <span>
+          Players see their own character’s conditions <span className="muted">(the usual ones, like Poisoned; never ones you typed in your own words)</span>
+        </span>
       </label>
       <label className="row small">
         <input type="checkbox" checked={!!share.rolls} onChange={(e) => set('rolls', e.target.checked)} />

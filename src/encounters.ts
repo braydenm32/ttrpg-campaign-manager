@@ -8,6 +8,19 @@ export const numberFrom = (text: string | undefined) => {
   return m ? Number(m[0]) : null
 }
 
+/** The ready-made conditions offered on every fighter. Anything else is typed in by the GM. */
+export const CONDITIONS = ['Blinded', 'Charmed', 'Concentrating', 'Deafened', 'Exhausted', 'Frightened', 'Grappled', 'Hidden', 'Incapacitated', 'Invisible', 'Paralysed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious']
+
+/**
+ * The conditions on a fighter that its player may be told about: only ready-made ones ("Poisoned",
+ * "Frightened 2"), never one the GM typed in ("Charmed by the Duke", "Cursed (doesn't know yet)").
+ */
+export const sayableConditions = (conditions: string[]) =>
+  conditions.filter((k) => {
+    const base = k.trim().replace(/\s+\d{1,2}$/, '').toLowerCase()
+    return CONDITIONS.some((c) => c.toLowerCase() === base)
+  })
+
 export const detailKey = (k: string) => k.trim().toLowerCase()
 const norm = detailKey
 
