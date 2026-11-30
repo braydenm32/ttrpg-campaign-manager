@@ -9,12 +9,12 @@ import { JourneyBody } from '../journey'
 import { FoldingProvider, LECTERN_PANELS, LecternPanel, useFolding } from '../lecternPanel'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { addHappened, partyOf } from '../sessions'
+import { partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { ENTITY_LABELS, LIFE_STATUS, blankEntity, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
-import { modifierFrom, roll, rollDie, type Roll } from '../dice'
+import { modifierFrom, roll, rollDie } from '../dice'
 import { addCombatants, fieldOf, fighterLineWords, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
@@ -35,7 +35,7 @@ import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, 
 import { pagePath, worldPath } from '../paths'
 import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
-import { shareRoll, useLiveSession, useTable } from '../cloud/table'
+import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
@@ -46,7 +46,8 @@ import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
-import { CONDITIONS, DownList, Fighter, tickConditions } from '../fighters'
+import { CONDITIONS, DownList, Fighter } from '../fighters'
+import { addNoteLine, editLectern, noteDraftKey, rollOnLectern, stepTurn, type Edit } from '../playing'
 
 /**
  * The Lectern (Session › Play): one screen for running a session at the table. A strip across the
@@ -101,20 +102,7 @@ export default function Lectern() {
   if (session === null || session.worldId !== worldId) return <Empty>Session not found.</Empty>
 
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
-  /**
-   * Changes the Lectern atomically, starting from what's saved, so quick clicks never overwrite each
-   * other. Anyone who turns up in a scene is also listed as featured in the session.
-   */
-  const edit = (fn: (l: LecternState) => void) =>
-    db.sessions
-      .where('id')
-      .equals(session.id)
-      .modify((s) => {
-        s.lectern = { ...blankLectern(), ...s.lectern }
-        fn(s.lectern)
-        const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
-        if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
-      })
+  const edit = editLectern(session.id)
 
   const shareTo = live && world?.cloud?.enabled && lectern.share?.rolls && !lectern.share.off ? worldId : undefined
   const w = worldPath(worldId)
@@ -290,7 +278,7 @@ function RecordChip({ onOpen }: { onOpen: () => void }) {
 
 /** A line for “What happened”, always in reach near the top. What's typed is kept if you leave and come back. */
 function QuickNote({ session }: { session: Session }) {
-  const key = `lectern.note.${session.id}`
+  const key = noteDraftKey(session.id)
   const [text, setTextState] = useState(() => {
     try {
       return sessionStorage.getItem(key) ?? ''
@@ -326,15 +314,6 @@ function QuickNote({ session }: { session: Session }) {
       <Help topic="quickNote" />
     </form>
   )
-}
-
-/** Adds a line with the time at the end of the session's "What happened" notes. */
-const addNoteLine = (sessionId: string, line: string) => {
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return db.sessions
-    .where('id')
-    .equals(sessionId)
-    .modify((s) => addHappened(s, `- ${time} ${line}`))
 }
 
 /**
@@ -439,8 +418,6 @@ function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
     </LecternPanel>
   )
 }
-
-type Edit = (fn: (l: LecternState) => void) => unknown
 
 interface PanelProps {
   lectern: LecternState
@@ -763,39 +740,6 @@ const safeRoll = (dice: string) => {
 
 const ordered = initiativeOrder
 
-/**
- * Passes the turn on (1) or back (-1), counting rounds, skipping anyone who is down; on a fight that
- * hasn't started, starts it. Passing the turn on also counts down the conditions of whoever just
- * finished (“Burning 2” becomes “Burning 1”), and says which ones ran out.
- */
-async function stepTurn(edit: Edit, dir: 1 | -1) {
-  const ended: string[] = []
-  await edit((l) => {
-    const order = ordered(l.combat.combatants).filter((c) => !c.defeated)
-    if (!order.length) return
-    const i = order.findIndex((c) => c.id === l.combat.activeId)
-    if (i < 0) {
-      l.combat.activeId = order[0].id
-      l.combat.round = Math.max(1, l.combat.round)
-      // Starting the fight closes "Ask for initiative": phones stop offering the roll.
-      if (l.rollCall?.initiative) l.rollCall = undefined
-      return
-    }
-    if (dir === 1) for (const k of tickConditions(order[i])) ended.push(`${k} on ${order[i].name}`)
-    let j = i + dir
-    if (j >= order.length) {
-      j = 0
-      l.combat.round++
-    } else if (j < 0) {
-      if (l.combat.round <= 1) return
-      j = order.length - 1
-      l.combat.round--
-    }
-    l.combat.activeId = order[j].id
-  })
-  if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
-}
-
 function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean }) {
   const { round, activeId } = lectern.combat
   const list = ordered(lectern.combat.combatants)
@@ -957,19 +901,6 @@ function Initiative({ lectern, edit, entities, tonight, live }: PanelProps & { e
       )}
     </LecternPanel>
   )
-}
-
-/**
- * Rolls dice on the Lectern (and for players to see, if the GM chose that). Throws on dice it can't
- * read. A saved roll's name ("Assassin in the choir") stays in the GM's own list: players only get the dice.
- */
-function rollOnLectern(edit: Edit, what: string | Roll, shareTo?: string) {
-  const r = typeof what === 'string' ? roll(what) : what
-  edit((l) => void (l.rolls = [{ ...r, id: newId(), at: Date.now() }, ...l.rolls].slice(0, 30)))
-  // A saved roll goes out as its dice alone ("Assassin in the choir: d20+7" is the GM's own name for it).
-  const dice = r.expr.includes(': ') && !r.typed ? r.expr.slice(r.expr.lastIndexOf(': ') + 2) : r.expr
-  if (shareTo) void shareRoll(shareTo, { who: 'GM', expr: r.typed ? 'Real dice' : dice, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed })
-  return r
 }
 
 /** The GM's dice: the one roller, with the GM's saved rolls as "My rolls" (kept with the world, on every GM device). */
