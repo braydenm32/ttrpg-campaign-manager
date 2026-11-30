@@ -278,15 +278,32 @@ export async function editMyCharacter(cloudId: string, localEntityId: string, sh
   tellOtherPlayers(cloudId)
 }
 
-/** A player changes one number on their sheet (their HP, say) without opening the whole editor. Goes through the same path as the editor. */
-export function setMyField(cloudId: string, entity: Entity, key: RegExp, value: string) {
-  let done = false
-  const fields = entity.fields.map((f) => {
-    if (done || f.gm || !key.test(f.key.trim())) return f
-    done = true
-    return { ...f, value }
-  })
-  return editMyCharacter(cloudId, entity.id, { summary: entity.summary, fields, playerBody: entity.playerBody ?? '' })
+/**
+ * A player changes one detail on their sheet (their HP, say) without opening the whole editor. Only
+ * that one detail changes on the server (set_my_detail), and only if it still holds what this copy
+ * shows, so a change the GM made a moment ago is never written over: the player is told the new
+ * number instead. A server without set_my_detail yet gets the whole sheet, as the editor sends it.
+ */
+export async function setMyField(cloudId: string, entity: Entity, key: RegExp, value: string) {
+  const field = entity.fields.find((f) => !f.gm && key.test(f.key.trim()))
+  if (!field) throw new Error('That detail isn’t on your sheet any more. Your GM may have changed it.')
+  const { data, error } = await supabase.rpc('set_my_detail', { wid: cloudId, eid: cloudEntityId(entity.id), key: field.key, value, expected: field.value })
+  if (error && error.code === 'PGRST202') {
+    const fields = entity.fields.map((f) => (f === field ? { ...f, value } : f))
+    return editMyCharacter(cloudId, entity.id, { summary: entity.summary, fields, playerBody: entity.playerBody ?? '' })
+  }
+  if (error) throw error
+  const result = (data ?? {}) as { ok?: boolean; value?: string | null }
+  // The fresh copy shows the new number (or the GM's); if it can't be fetched now, the next refresh brings it.
+  await loadMemberWorld(cloudId).catch(() => undefined)
+  if (!result.ok) {
+    throw new Error(
+      typeof result.value === 'string'
+        ? `Your GM changed ${field.key} a moment ago: it’s ${result.value.trim() || 'empty'} now. Check it, then try again.`
+        : 'That detail isn’t on your sheet any more. Your GM may have changed it.',
+    )
+  }
+  tellOtherPlayers(cloudId)
 }
 
 /** A group note someone else saved while this player was typing. */

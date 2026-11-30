@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { strFromU8, unzipSync } from 'fflate'
 import { deflateRawSync } from 'node:zlib'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { getRecord, putBack } from './lib/records'
@@ -422,5 +423,92 @@ test('a character sheet’s portrait is only fetched from the sites sheets come 
     expect(made.every((e) => !e.imageId)).toBe(true)
   } finally {
     await forget(page, 'entities', (await ours()).map((e) => e.id))
+  }
+})
+
+test('Markdown export keeps table lines, quest steps, clocks, event dates and who carries an item, and they import back', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const holder = world.dump.entities.find((e) => e.type === 'pc')!
+  const base = { worldId: world.id, summary: '', body: 'Some text.', tags: [], gmNotes: '', visibility: 'gm', createdAt: 1, updatedAt: 1 }
+  const made = [
+    { ...base, id: 'export-test-table', type: 'table', name: 'Export Test Table', fields: [], entries: ['3x Two goblins', '# a GM note', 'You hear {Weather}'] },
+    {
+      ...base,
+      id: 'export-test-quest',
+      type: 'quest',
+      name: 'Export Test Quest',
+      fields: [],
+      questStatus: 'active',
+      objectives: [
+        { id: 'o1', text: 'Find the key', done: true, known: true },
+        { id: 'o2', text: 'The twist', done: false, known: false },
+      ],
+      rewards: [{ id: 'r1', text: '50 gold', known: true }],
+      clocks: [{ id: 'c1', name: 'The flood', segments: 6, filled: 2, known: false }],
+    },
+    { ...base, id: 'export-test-event', type: 'event', name: 'Export Test Event', fields: [], eventDate: 'Year of Ash', eventEra: 'campaign', eventWhen: { year: 1490, month: 3, day: 14 } },
+    { ...base, id: 'export-test-item', type: 'item', name: 'Export Test Item', fields: [], heldBy: holder.id, quantity: 3 },
+  ]
+  await open(page, `/w/${world.slug}/settings?tab=data`)
+  await putBack(page, 'entities', made.map((e) => [e.id, e] as [string, typeof e]))
+  let back: Stored[] = []
+  try {
+    await open(page, `/w/${world.slug}/settings?tab=data`)
+    const [download] = await Promise.all([page.waitForEvent('download'), importArea(page).getByRole('button', { name: /Download pages as Markdown/ }).click()])
+    const files = unzipSync(new Uint8Array(readFileSync(await download.path())))
+    const file = (name: string) => {
+      const key = Object.keys(files).find((k) => k.endsWith(`/${name}.md`))
+      expect(key, name).toBeTruthy()
+      return strFromU8(files[key!])
+    }
+    const table = file('Export Test Table')
+    expect(table).toContain('## Table lines\n\n- 3x Two goblins\n- # a GM note\n- You hear {Weather}')
+    const quest = file('Export Test Quest')
+    expect(quest).toContain('quest status: active')
+    expect(quest).toContain('## Quest steps\n\n- [x] Find the key')
+    expect(quest).toContain('## Quest steps (GM only)\n\n- [ ] The twist')
+    expect(quest).toContain('## Rewards\n\n- [ ] 50 gold')
+    expect(quest).toContain('## Clocks (GM only)\n\n- The flood: 2/6')
+    const event = file('Export Test Event')
+    expect(event).toContain('date: "Year of Ash"')
+    expect(event).toContain('calendar date: 1490-3-14')
+    expect(event).toContain('era: during the campaign')
+    const item = file('Export Test Item')
+    expect(item).toContain(`held by: "[[${holder.name}]]"`)
+    expect(item).toContain('quantity: 3')
+
+    // The same files, imported back under new names, come in with all of it.
+    const again = [
+      ['Import Test Table', table],
+      ['Import Test Quest', quest],
+      ['Import Test Event', event],
+      ['Import Test Item', item],
+    ].map(([name, text]) => ({ name: `${name}.md`, mimeType: 'text/markdown', buffer: Buffer.from(text) }))
+    await source(page, 'Obsidian').setInputFiles(again)
+    await importArea(page).getByRole('button', { name: /^Import 4 pages/ }).click()
+    await expect(importArea(page)).toContainText('Added 4 pages')
+    back = (await rows(page, 'entities')).filter((e) => e.worldId === world.id && e.name?.startsWith('Import Test '))
+    const got = (name: string) => back.find((e) => e.name === name) as unknown as Record<string, unknown>
+    expect(got('Import Test Table').type).toBe('table')
+    expect(got('Import Test Table').entries).toEqual(['3x Two goblins', '# a GM note', 'You hear {Weather}'])
+    expect(got('Import Test Table').body).toBe('Some text.')
+    const q = got('Import Test Quest')
+    expect(q.questStatus).toBe('active')
+    expect((q.objectives as { text: string; done: boolean; known: boolean }[]).map(({ text, done, known }) => ({ text, done, known }))).toEqual([
+      { text: 'Find the key', done: true, known: true },
+      { text: 'The twist', done: false, known: false },
+    ])
+    expect((q.rewards as { text: string; given: boolean; known: boolean }[]).map(({ text, given, known }) => ({ text, given, known }))).toEqual([{ text: '50 gold', given: false, known: true }])
+    expect((q.clocks as { name: string; segments: number; filled: number; known: boolean }[]).map(({ name, segments, filled, known }) => ({ name, segments, filled, known }))).toEqual([
+      { name: 'The flood', segments: 6, filled: 2, known: false },
+    ])
+    expect(q.body).toBe('Some text.')
+    const ev = got('Import Test Event')
+    expect([ev.eventDate, ev.eventEra, ev.eventWhen]).toEqual(['Year of Ash', 'campaign', { year: 1490, month: 3, day: 14 }])
+    expect(ev.fields).toEqual([])
+    const it = got('Import Test Item')
+    expect([it.heldBy, it.quantity]).toEqual([holder.id, 3])
+  } finally {
+    await forget(page, 'entities', [...made.map((e) => e.id), ...back.map((e) => e.id)])
   }
 })

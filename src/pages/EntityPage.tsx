@@ -255,7 +255,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             <div className="card">
               <TableRoller tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} worldId={worldId} entities={entities} showSecrets={isGM} />
               <ol className="table-entries">
-                {listedEntries(e, isGM).map((x, i) => (
+                {listedEntries(e, isGM, entities).map((x, i) => (
                   <li key={i}>{x}</li>
                 ))}
               </ol>

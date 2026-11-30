@@ -36,6 +36,20 @@ export interface ImportedPage {
   partOf?: string[]
   status?: Entity['status']
   image?: { name: string; blob: Blob }
+  /** From our own Markdown export: a table's lines, a quest's steps and rewards, clocks, an event's date, who carries an item. */
+  entries?: string[]
+  objectives?: { text: string; done: boolean; known: boolean }[]
+  rewards?: { text: string; given: boolean; known: boolean }[]
+  clocks?: { name: string; filled: number; segments: number; known: boolean }[]
+  questStatus?: Entity['questStatus']
+  eventDate?: string
+  eventEra?: Entity['eventEra']
+  eventWhen?: Entity['eventWhen']
+  /** The name of the age of history an event belongs to (matched to the world's ages). */
+  eventAge?: string
+  /** "party", or the key or name of the character who carries it. */
+  heldBy?: string
+  quantity?: number
 }
 
 export interface ImportPlan {
@@ -198,6 +212,48 @@ function pullPicture(embed: string, images: string[]) {
   return ''
 }
 
+/**
+ * The lists our Markdown export writes under the page's text ("## Table lines", "## Quest steps",
+ * "## Clocks (GM only)"…), one "- " line each. Reading a note back, they come out of the text and go
+ * back where they were. Only the lists a page of that kind has are read; any other heading stays text.
+ */
+const LISTS = { lines: 'Table lines', steps: 'Quest steps', rewards: 'Rewards', clocks: 'Clocks' } as const
+type ListName = keyof typeof LISTS
+const GM_LIST = ' (GM only)'
+
+function takeLists(text: string, wanted: ListName[]) {
+  const found: Partial<Record<ListName, { item: string; known: boolean }[]>> = {}
+  const out: string[] = []
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const head = lines[i].match(/^##\s+(.+?)\s*$/)
+    const name = head && wanted.find((n) => head[1] === LISTS[n] || head[1] === LISTS[n] + GM_LIST)
+    if (!name) {
+      out.push(lines[i])
+      continue
+    }
+    const known = !head![1].endsWith(GM_LIST)
+    const list = (found[name] ??= [])
+    while (i + 1 < lines.length && /^(\s*|- .*)$/.test(lines[i + 1])) {
+      i++
+      if (lines[i].startsWith('- ')) list.push({ item: lines[i].slice(2), known })
+    }
+  }
+  return { found, text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim() }
+}
+
+const ticked = (item: string) => {
+  const m = item.match(/^\[([ xX])\]\s+(.*)$/)
+  return m ? { text: m[2].trim(), done: m[1] !== ' ' } : { text: item.trim(), done: false }
+}
+
+/** An event's date, era and age, a quest's status and an item's holder, from our export's front matter. */
+const KIND_KEYS: Partial<Record<EntityType, string[]>> = {
+  event: ['date', 'era', 'calendar date', 'age'],
+  quest: ['quest status'],
+  item: ['held by', 'quantity'],
+}
+
 const SKIP_KEYS = new Set(['title', 'name', 'tags', 'tag', 'type', 'aliases', 'alias', 'summary', 'description', 'cssclass', 'cssclasses', 'publish', 'location', 'parent', 'part of', 'located in', 'image', 'status', 'visibility', GM_TAGS_KEY])
 
 export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan> {
@@ -218,8 +274,12 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
     const name = (typeof data.title === 'string' && data.title) || (typeof data.name === 'string' && data.name) || baseName(path).replace(/\.(md|markdown)$/i, '')
     const imageName = linkName(data.image) ?? images[0]
     const imageBlob = imageName ? byName.get(baseName(imageName).toLowerCase()) : undefined
+    const tags = [...asList(data.tags), ...asList(data.tag)].map((t) => t.replace(/^#/, ''))
+    const type = guessType(typeof data.type === 'string' ? data.type : undefined, ...folders, ...tags)
+    const kindKeys = new Set(KIND_KEYS[type] ?? [])
+    const one = (k: string) => (typeof data[k] === 'string' ? (data[k] as string).trim() : '')
     const fields = Object.entries(data)
-      .filter(([k, v]) => !SKIP_KEYS.has(k) && (typeof v === 'string' ? v.trim() : v.length))
+      .filter(([k, v]) => !SKIP_KEYS.has(k) && !kindKeys.has(k) && (typeof v === 'string' ? v.trim() : v.length))
       .map(([k, v]) => {
         const gm = k.startsWith(GM_PREFIX) && k.length > GM_PREFIX.length
         const key = gm ? k.slice(GM_PREFIX.length).trim() : k
@@ -229,13 +289,39 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
     const names = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? v.split(',') : []).map((a) => a.trim()).filter(Boolean)
     const aliases = [...names(data.aliases), ...names(data.alias)]
     const gmTags = asList(data[GM_TAGS_KEY])
-    const tags = [...asList(data.tags), ...asList(data.tag)].map((t) => t.replace(/^#/, ''))
+    const wanted: ListName[] = ['clocks', ...(type === 'table' ? ['lines' as const] : []), ...(type === 'quest' ? ['steps' as const, 'rewards' as const] : [])]
+    const { found, text: rest } = takeLists(text, wanted)
+    const when = one('calendar date').match(/^(-?\d+)-(\d+)-(\d+)$/)
+    const era = one('era').toLowerCase()
+    const quest = one('quest status').toLowerCase()
+    const qty = Number(one('quantity'))
+    const held = one('held by')
     pages.push({
       key: path,
       name: name.trim(),
-      type: guessType(typeof data.type === 'string' ? data.type : undefined, ...folders, ...tags),
+      type,
       summary: typeof data.summary === 'string' ? data.summary : typeof data.description === 'string' ? data.description : '',
-      body: text,
+      body: rest,
+      ...(found.lines ? { entries: found.lines.map((l) => l.item) } : {}),
+      ...(found.steps ? { objectives: found.steps.map((l) => ({ ...ticked(l.item), known: l.known })) } : {}),
+      ...(found.rewards ? { rewards: found.rewards.map((l) => { const t = ticked(l.item); return { text: t.text, given: t.done, known: l.known } }) } : {}),
+      ...(found.clocks
+        ? {
+            clocks: found.clocks.flatMap((l) => {
+              const m = l.item.match(/^(.*?):\s*(\d+)\s*\/\s*(\d+)\s*$/)
+              if (!m) return []
+              const segments = Math.max(1, Math.min(24, Number(m[3])))
+              return [{ name: m[1].trim() || 'Clock', segments, filled: Math.min(segments, Number(m[2])), known: l.known }]
+            }),
+          }
+        : {}),
+      ...(type === 'event' && one('date') ? { eventDate: one('date') } : {}),
+      ...(type === 'event' && /during/.test(era) ? { eventEra: 'campaign' as const } : type === 'event' && /before/.test(era) ? { eventEra: 'pre' as const } : {}),
+      ...(type === 'event' && when ? { eventWhen: { year: Number(when[1]), month: Number(when[2]), day: Number(when[3]) } } : {}),
+      ...(type === 'event' && one('age') ? { eventAge: one('age') } : {}),
+      ...(type === 'quest' && ['open', 'active', 'done', 'failed'].includes(quest) ? { questStatus: quest as Entity['questStatus'] } : {}),
+      ...(type === 'item' && held ? { heldBy: linkName(held) ?? held } : {}),
+      ...(type === 'item' && Number.isFinite(qty) && qty > 0 ? { quantity: qty } : {}),
       tags,
       fields,
       aliases: aliases.length ? aliases : undefined,
@@ -551,6 +637,7 @@ export function planImport(source: ImportSource, files: Map<string, Blob>) {
 /** Adds the planned pages to a world, all GM only. Returns how many were added. */
 export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean) {
   const existing = await db.entities.where({ worldId }).toArray()
+  const ages = (await db.worlds.get(worldId))?.ages ?? []
   const taken = new Set(existing.map((e) => e.name.trim().toLowerCase()))
   const pages = skipExisting ? plan.pages.filter((p) => !taken.has(p.name.toLowerCase())) : plan.pages
   // Every page gets an id of its own, even when two share a key (a link to that key finds the first).
@@ -580,6 +667,17 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
       if (p.gmTags) e.gmTags = [...new Set(p.gmTags)]
       if (p.status) e.status = p.status
       if (p.type === 'event') e.eventOrder = now + i
+      if (p.entries) e.entries = p.entries
+      if (p.objectives) e.objectives = p.objectives.map((o) => ({ id: newId(), ...o }))
+      if (p.rewards) e.rewards = p.rewards.map((r) => ({ id: newId(), ...r }))
+      if (p.clocks?.length) e.clocks = p.clocks.map((c) => ({ id: newId(), ...c }))
+      if (p.questStatus) e.questStatus = p.questStatus
+      if (p.eventDate) e.eventDate = p.eventDate
+      if (p.eventEra) e.eventEra = p.eventEra
+      if (p.eventWhen) e.eventWhen = p.eventWhen
+      const age = p.eventAge && ages.find((a) => a.name.trim().toLowerCase() === p.eventAge!.toLowerCase())
+      if (age) e.eventAge = age.id
+      if (p.quantity) e.quantity = p.quantity
       // Part of a page of its own kind if one is named (or is its folder), else in the place it names.
       const kin = (p.partOf ?? []).map(find).find((id) => id && id !== e.id && sameKind(kindOf.get(id)!, p))
       const place = p.parent ? find(p.parent) : undefined
@@ -591,6 +689,12 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
       if (p.image) e.imageId = await saveFileAsAsset(worldId, p.image.blob, p.image.name, [p.name])
       rows.push(e)
     }
+    // Who carries an item: the party's stash, or a character (once every page has its id).
+    pages.forEach((p, i) => {
+      if (!p.heldBy) return
+      const holder = /^party$/i.test(p.heldBy) ? 'party' : find(p.heldBy)
+      if (holder && holder !== rows[i].id) rows[i].heldBy = holder
+    })
     // Two pages naming each other (or a longer circle) would loop: the first of the circle comes out of it.
     const byId = new Map([...existing, ...rows].map((x) => [x.id, x]))
     for (const r of rows) if (r.parentId && above(r, byId).some((x) => x.parentId === r.id)) r.parentId = undefined
@@ -601,6 +705,7 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
 
 // ---------- export ----------
 
+const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim()
 const safeFile = (s: string) => s.replace(/[\\/:*?"<>|#^[\]]+/g, '-').trim() || 'Untitled'
 
 /** Every page as a Markdown file, in a folder per type, zipped, ready for Obsidian. */
@@ -622,6 +727,20 @@ export async function exportMarkdown(worldId: string) {
     if (e.aliases?.length) fm.push(`aliases: [${e.aliases.map((t) => JSON.stringify(t)).join(', ')}]`)
     if (e.gmTags?.length) fm.push(`${GM_TAGS_KEY}: [${e.gmTags.map((t) => JSON.stringify(t)).join(', ')}]`)
     if (e.status) fm.push(`status: ${e.status}`)
+    // An event's date, a quest's status and who carries an item, read back in by planMarkdown (KIND_KEYS).
+    if (e.type === 'event') {
+      if (e.eventDate) fm.push(`date: ${JSON.stringify(e.eventDate)}`)
+      if (e.eventWhen) fm.push(`calendar date: ${e.eventWhen.year}-${e.eventWhen.month}-${e.eventWhen.day}`)
+      fm.push(`era: ${e.eventEra === 'campaign' ? 'during the campaign' : 'before the campaign'}`)
+      const age = e.eventEra !== 'campaign' && world.ages?.find((a) => a.id === e.eventAge)
+      if (age) fm.push(`age: ${JSON.stringify(age.name)}`)
+    }
+    if (e.type === 'quest' && e.questStatus) fm.push(`quest status: ${e.questStatus}`)
+    if (e.type === 'item') {
+      const holder = e.heldBy === 'party' ? 'party' : e.heldBy && byId.get(e.heldBy) ? `[[${byId.get(e.heldBy)!.name}]]` : ''
+      if (holder) fm.push(`held by: ${JSON.stringify(holder)}`)
+      if (e.quantity && e.quantity !== 1) fm.push(`quantity: ${e.quantity}`)
+    }
     const parent = e.parentId && byId.get(e.parentId)
     // A page of its own kind it's part of goes back in as "part of"; a place as "location".
     if (parent) fm.push(`${isPartOf(parent, e) ? 'part of' : 'location'}: ${JSON.stringify(`[[${parent.name}]]`)}`)
@@ -646,6 +765,20 @@ export async function exportMarkdown(worldId: string) {
       body = body.replace(m[0], `![[${name}]]`)
     }
     const parts = [`---\n${fm.join('\n')}\n---\n`, image, body]
+    // A table's lines, a quest's steps and rewards, and clocks, as lists import reads back (takeLists).
+    // The ones players don't know yet go under a "(GM only)" heading and come back GM only.
+    const list = (name: ListName, items: { line: string; known?: boolean }[]) => {
+      for (const known of [true, false]) {
+        const these = items.filter((x) => !!x.known === known)
+        if (these.length) parts.push(`\n\n## ${LISTS[name]}${known ? '' : GM_LIST}\n\n${these.map((x) => `- ${x.line}`).join('\n')}`)
+      }
+    }
+    if (e.type === 'table') list('lines', (e.entries ?? []).filter((x) => x.trim()).map((line) => ({ line: line.trim(), known: true })))
+    if (e.type === 'quest') {
+      list('steps', (e.objectives ?? []).map((o) => ({ line: `[${o.done ? 'x' : ' '}] ${oneLine(o.text)}`, known: o.known })))
+      list('rewards', (e.rewards ?? []).map((r) => ({ line: `[${r.given ? 'x' : ' '}] ${oneLine(r.text)}`, known: r.known })))
+    }
+    list('clocks', (e.clocks ?? []).map((c) => ({ line: `${oneLine(c.name)}: ${c.filled}/${c.segments}`, known: c.known })))
     if (e.playerBody) parts.push(`\n\n## In the player’s words\n\n${e.playerBody}`)
     const rels = (e.relations ?? []).filter((r) => byId.has(r.to))
     if (rels.length) parts.push(`\n\n## Relationships\n\n${rels.map((r) => `- ${r.kind} [[${byId.get(r.to)!.name}]]${r.note ? ` (${r.note})` : ''}`).join('\n')}`)

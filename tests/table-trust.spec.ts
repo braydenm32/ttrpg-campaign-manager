@@ -8,6 +8,8 @@ import { PORT } from './lib/server'
 
 /**
  * Who can say what at the table, and what reaches players (laptop only):
+ *  - a player's word for the GM ("I'd like to do something", a secret roll) goes only to the GM's
+ *    inbox: if it can't get there it goes nowhere else, and the player is told;
  *  - the live link: a player's app only believes the GM's own room ("table:<world>"), so a player
  *    posting GM messages in the room every player can post in ("members:<world>") changes nothing;
  *    rolls show the name from the member list (by user id), and a name that only claims to be the
@@ -156,6 +158,14 @@ test('a player’s app believes only the GM’s room: a player passing for the G
     await expect(recorded).toBeVisible()
     rt.say('table:testcopy', 'recording', { recording: false, by: 'co-gm-phone' })
     await expect(recorded).toHaveCount(0)
+
+    // A word for the GM that can't get into the GM's inbox goes nowhere else (never to the room
+    // every player's app hears), and the player is told.
+    await page.route(/\/realtime\/v1\/api\/broadcast/, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }))
+    await page.getByRole('button', { name: /I’d like to do something/ }).click()
+    await expect(page.getByText(/Couldn’t reach your GM/)).toBeVisible()
+    await page.waitForTimeout(500)
+    expect(rt.sent.filter((m) => m.event === 'signal' || m.event === 'call-answer')).toEqual([])
   } finally {
     await page.evaluate((id) => localStorage.removeItem(`codex.room.liveSeen.${id}`), copy.id)
     await copy.remove()

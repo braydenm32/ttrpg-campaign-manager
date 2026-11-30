@@ -32,11 +32,33 @@ export function tableEntries(t: Entity): Entry[] {
     })
 }
 
-/** A table's lines as listed on its page: no # notes, and for players no secret passages (a line can be one). */
-export function listedEntries(t: Entity, showSecrets: boolean) {
+/**
+ * For players: a "{Name}" that is neither dice nor a table they can see points at a GM-only table, so
+ * it reads "something" instead of that table's name. (The server does the same for the lines a
+ * player's app is sent, in player_view.)
+ */
+export function hideHiddenTables(text: string, tables: Entity[]) {
+  const seen = new Set(tables.filter((t) => t.type === 'table').map((t) => t.name.trim().toLowerCase()))
+  return text.replace(/\{([^{}]+)\}/g, (whole, inner: string) => {
+    if (seen.has(inner.trim().toLowerCase())) return whole
+    try {
+      roll(inner)
+      return whole
+    } catch {
+      return 'something'
+    }
+  })
+}
+
+/**
+ * A table's lines as listed on its page: no # notes, and for players no secret passages (a line can
+ * be one) and, given the tables they can see, no names of GM-only ones.
+ */
+export function listedEntries(t: Entity, showSecrets: boolean, tables?: Entity[]) {
   return (t.entries ?? [])
     .filter((line) => line.trim() && !line.trim().startsWith('#'))
     .map((line) => (showSecrets ? line : stripSecrets(line).trim()))
+    .map((line) => (showSecrets || !tables ? line : hideHiddenTables(line, tables)))
     .filter(Boolean)
 }
 
@@ -65,7 +87,10 @@ export function TableRoller({ tables, worldId, entities, fixed, showSecrets }: {
   const [results, setResults] = useState<{ table: string; text: string }[]>([])
   const table = fixed ?? tables.find((t) => t.id === chosen) ?? tables[0]
   if (!table) return null
-  const go = () => setResults((r) => [{ table: table.name, text: rollOnTable(table, tables) }, ...r].slice(0, 5))
+  const go = () => {
+    const text = rollOnTable(table, tables)
+    setResults((r) => [{ table: table.name, text: showSecrets ? text : hideHiddenTables(text, tables) }, ...r].slice(0, 5))
+  }
   return (
     <div className="table-roller">
       <div className="row wrap">

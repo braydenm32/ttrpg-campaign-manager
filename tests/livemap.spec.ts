@@ -12,7 +12,7 @@ import type { World } from './lib/world'
  *    pins players may see), in the GM's room only, and a player's app lays it over the picture
  *    without the GM pressing Show again; a "map" said in the room every player can post in is ignored;
  *  - the players' screen shows the turn order as players' phones do (a fighter made from a GM-only
- *    page is "Enemy 1") and the timers the GM hasn't hidden, and nothing once they're over;
+ *    page is "Enemy 1", or "Ally 1" on the party's side) and the timers the GM hasn't hidden, and nothing once they're over;
  *  - "Print" on a map offers the GM copy or the player copy, and the player copy is the fogged one.
  * The live rooms are pretend (lib/realtime.ts): nothing leaves the machine. Each test puts back what it changed.
  */
@@ -433,6 +433,8 @@ test('the players’ screen shows the turn order as players know it, and the tim
   const pc = world.dump.entities.find((e) => e.type === 'pc' && e.visibility === 'players' && real(e))!
   const secret = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && real(e))!
   const known = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'players' && real(e))!
+  // A GM-only page fighting on the party's side: its name stays secret too ("Ally 1").
+  const helper = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && real(e) && e.id !== secret.id)!
   await open(page, '/')
   const was = (await getRecord(page, 'sessions', session.id))!
   const lectern = { sceneText: '', presentIds: [], rolls: [], ...(was.lectern as object | undefined) }
@@ -442,6 +444,7 @@ test('the players’ screen shows the turn order as players know it, and the tim
     combatants: [
       { id: 'c-pc', name: pc.name, init: 18, side: 'pc', conditions: [], entityId: pc.id },
       { id: 'c-secret', name: secret.name, init: 15, side: 'foe', conditions: [], entityId: secret.id, hp: 20, maxHp: 30 },
+      { id: 'c-helper', name: helper.name, init: 12, side: 'pc', conditions: [], entityId: helper.id },
       { id: 'c-known', name: known.name, init: 9, side: 'ally', conditions: [], entityId: known.id },
       { id: 'c-down', name: 'Fallen sellsword', init: 3, side: 'foe', conditions: [], defeated: true },
     ],
@@ -457,12 +460,12 @@ test('the players’ screen shows the turn order as players know it, and the tim
     await expect(panel.getByRole('heading', { name: /Turn order/ })).toContainText('Round 2')
     const order = panel.locator('.turn-order li')
     const named = (name: string) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    await expect(order).toHaveText([named(pc.name), /Enemy 1/, named(known.name)])
+    await expect(order).toHaveText([named(pc.name), /Enemy 1/, /Ally 1/, named(known.name)])
     await expect(order.nth(1)).toHaveClass(/active/)
     await expect(panel.locator('.timer-list li')).toHaveText([/The tide comes in\s*[45]:\d\d/])
     // Nothing of what players don't know is on the page at all: the hidden foe's name, its hit points, the hidden timer, who is down.
     const html = await page.locator('.players-screen').innerHTML()
-    for (const hiddenThing of [secret.name, 'Assassin arrives', 'Fallen sellsword', '20/30']) expect(html).not.toContain(hiddenThing)
+    for (const hiddenThing of [secret.name, helper.name, 'Assassin arrives', 'Fallen sellsword', '20/30']) expect(html).not.toContain(hiddenThing)
 
     // While the GM runs another session live (with no fight in it), the screen follows that one, as players' phones do.
     const other = sessions.find((x) => x.id !== session.id)!

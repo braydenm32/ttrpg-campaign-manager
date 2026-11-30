@@ -36,7 +36,7 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    roll's result isn't in a room every player's app hears:
  *    - "signal" (player → GM): "I'd like to do something", "I need a break" or "I'll use inspiration".
  *    - "call-answer" (player → GM): a player's result for the roll the GM called for.
- *    A server without this room refuses the post, and the player's app sends to the members' room instead.
+ *    If the post fails, nothing goes anywhere else: the player is told it didn't reach the GM.
  * The GM's messages go only to the GM's room (every server has it since 20261029010000_review_fixes.sql),
  * and players' apps only believe GM messages from there: one in the members' room is a player's.
  * Only what the GM's own filters let through is ever sent: never HP, conditions, scene notes or
@@ -210,21 +210,14 @@ const room = (cloudId: string) => `members:${cloudId}`
 const gmRoom = (cloudId: string) => `table:${cloudId}`
 const inbox = (cloudId: string) => `gm:${cloudId}`
 
-/** When the server last refused the GM's inbox (one without the room yet), so players don't ask every time. */
-const inboxRefused = new Map<string, number>()
-const ASK_AGAIN = 10 * 60_000
-
-/** A player's message for the GM's eyes only: to the GM's inbox, or the members' room on a server without one. */
+/**
+ * A player's message for the GM's eyes only (a secret roll, "I need a break"): to the GM's inbox, where
+ * only GMs listen, tried twice. It never falls back to the members' room, which every player's app
+ * hears: if the inbox can't be reached, it isn't sent at all and the player is told. (It once fell back
+ * on any failed send, for a server without the inbox; every server has had it since 20261102000000_review_round5.sql.)
+ */
 async function sendToGM(cloudId: string, event: string, payload: object) {
-  const refused = inboxRefused.get(cloudId)
-  if (!refused || Date.now() - refused > ASK_AGAIN) {
-    if (await postOnce(inbox(cloudId), event, payload)) {
-      inboxRefused.delete(cloudId)
-      return true
-    }
-    inboxRefused.set(cloudId, Date.now())
-  }
-  return send(cloudId, event, payload)
+  return (await postOnce(inbox(cloudId), event, payload)) || postOnce(inbox(cloudId), event, payload)
 }
 
 /** A player's message: to the members' room, where everyone listens. */
@@ -431,11 +424,15 @@ const addPing = (cloudId: string, ping: MapPing) =>
     return pings === s.pings ? s : { ...s, pings }
   })
 
-/** Points at a spot on a map for everyone looking at it. */
-export async function sendPing(cloudId: string, mapId: string, at: [number, number], who: string) {
+/**
+ * Points at a spot on a map for everyone looking at it. With `onlyHere` (a GM's ping on a map players
+ * can't see) it shows on this screen and goes nowhere, so players are never sent that map's id.
+ */
+export async function sendPing(cloudId: string, mapId: string, at: [number, number], who: string, onlyHere = false) {
   const link = links.get(cloudId)
   const ping = { id: newId(), mapId, at, who, gm: !!link?.host }
   addPing(cloudId, { ...ping, time: Date.now() })
+  if (onlyHere) return true
   const out = { ...ping, uid: await myUserId() }
   return link?.host ? sendAsGM(cloudId, 'ping', out) : send(cloudId, 'ping', out)
 }
@@ -760,10 +757,13 @@ export function tableStateFor(session: Session, pages: Map<string, Entity>, soun
             turnId: l.combat.activeId,
             order: order.map((c) => {
               const pc = c.side === 'pc' ? visible(c.entityId) : undefined
-              counts[c.side]++
-              // Its name came from a page players haven't been shown ("The Masked Duke"): that stays secret.
-              const secret = c.side !== 'pc' && !!c.entityId && !visible(c.entityId)
-              const name = pc?.name ?? ((share.hideNames || secret) && c.side !== 'pc' ? `${c.side === 'foe' ? 'Enemy' : 'Ally'} ${counts[c.side]}` : c.name)
+              // Its name came from a page players haven't been shown ("The Masked Duke"): that stays secret,
+              // on any side (a hidden page fighting beside the party goes out as "Ally 2").
+              const secret = !!c.entityId && !visible(c.entityId)
+              const unnamed = secret || (share.hideNames && c.side !== 'pc')
+              const as = c.side === 'foe' ? 'foe' : unnamed && c.side === 'pc' ? 'ally' : c.side
+              counts[as]++
+              const name = pc?.name ?? (unnamed ? `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}` : c.name)
               return { id: c.id, name, side: c.side, entityId: pc?.id }
             }),
           }

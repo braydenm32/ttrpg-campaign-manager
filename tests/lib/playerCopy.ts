@@ -36,7 +36,8 @@ export async function makePlayerCopy(page: Page, world: World, kind: 'wiki' | 'm
             { id: 'q-2', entityId: '', body: 'Can my character spend the week studying the old map?', createdAt: now },
           ],
         }
-  const { cloud: _c, showing: _s, ...base } = world.dump.worlds[0] as Row & { cloud?: unknown; showing?: unknown }
+  // As player_view sends it: no party table columns (20261130000000).
+  const { cloud: _c, showing: _s, partyFields: _p, ...base } = world.dump.worlds[0] as Row & { cloud?: unknown; showing?: unknown; partyFields?: unknown }
   await putBack(page, 'worlds', [[id, { ...base, id, shared } as Row]])
   await putBack(page, 'entities', pages.map((p) => [p.id, p] as [string, Row]))
   const remove = async () => {
