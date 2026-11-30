@@ -266,6 +266,9 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         board: undefined,
         // A one-shot's "Past runs" page has a new id too (the starting point stays on the old device).
         oneShot: b.world.gmScreen.oneShot && { ...b.world.gmScreen.oneShot, logId: opt(b.world.gmScreen.oneShot.logId) },
+        // Clocks that fill by themselves and pages that reveal on a world day point at pages too.
+        clockFills: b.world.gmScreen.clockFills && Object.fromEntries(Object.entries(b.world.gmScreen.clockFills).map(([k, f]) => [k, { ...f, pageId: id(f.pageId) }])),
+        revealOn: b.world.gmScreen.revealOn && Object.fromEntries(Object.entries(b.world.gmScreen.revealOn).map(([k, d]) => [id(k), d])),
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))

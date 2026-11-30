@@ -144,7 +144,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     format: 'campaign-codex-world',
     version: 1,
     exportedAt: new Date().toISOString(),
-    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [] } },
+    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } } } },
     campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now }],
     entities: [
       ent(place, 'The Inn'),
@@ -212,8 +212,11 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
       )
     const ents = (await read('entities')) as { id: string; name: string; rewards?: { itemId?: string }[] }[]
     const id = (name: string) => ents.find((e) => e.name === name)!.id
-    const [w] = (await read('worlds')) as { gmScreen: { pages: string[] } }[]
+    const [w] = (await read('worlds')) as { gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown> } }[]
     expect(w.gmScreen.pages).toEqual([id('The Innkeeper')])
+    // A clock that fills by itself and a page that reveals on a world day keep pointing at their page.
+    expect(w.gmScreen.clockFills['clock-1'].pageId).toBe(id('The Innkeeper'))
+    expect(Object.keys(w.gmScreen.revealOn)).toEqual([id('The Innkeeper')])
     expect(ents.find((e) => e.name === 'Find the sword')!.rewards![0].itemId).toBe(id('Sword'))
     const sounds = (await read('sounds')) as { id: string }[]
     // Files in a zip backup are unpacked just after the world opens.
