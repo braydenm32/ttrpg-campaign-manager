@@ -26,8 +26,10 @@ import {
 import { useCharacterOwners } from './players/owners'
 import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
-import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, Sparkle, Sword, Timer } from '@phosphor-icons/react'
-import { worldPath } from './paths'
+import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
+import { pagePath, worldPath } from './paths'
+import { askQuestion } from './cloud/players'
+import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
@@ -127,8 +129,26 @@ const SIGNAL_TEXT: Record<SignalKind, string> = {
   act: 'would like to do something.',
   break: 'needs a break.',
   inspiration: 'wants to use inspiration.',
+  want: 'would like something from a shop.',
 }
-const SIGNAL_ICON = { act: HandWaving, break: Coffee, inspiration: Sparkle }
+const SIGNAL_ICON = { act: HandWaving, break: Coffee, inspiration: Sparkle, want: ShoppingBag }
+
+/** "Sam would like Longsword (15 gp), from Anvil & Ember": the item and its shop as the GM has them, never as the player wrote them. */
+function WantedItem({ id, who }: { id: string; who: string }) {
+  const found = useLiveQuery(async () => {
+    const item = await db.entities.get(id)
+    return { item, shop: item?.heldBy ? await db.entities.get(item.heldBy) : undefined }
+  }, [id])
+  if (!found?.item) return <><b>{who}</b> {SIGNAL_TEXT.want}</>
+  const price = priceOf(found.item)
+  return (
+    <>
+      <b>{who}</b> would like <Link to={pagePath(found.item.worldId, found.item.id)}>{found.item.name}</Link>
+      {price ? ` (${price})` : ''}
+      {found.shop ? `, from ${found.shop.name}` : ''}.
+    </>
+  )
+}
 
 /** For the GM: players' signals, wherever the GM is in the app. */
 export function TableSignals({ world }: { world: World }) {
@@ -139,7 +159,7 @@ export function TableSignals({ world }: { world: World }) {
       {signals.map((s) => (
         <div key={s.id} className={`table-signal signal-${s.kind}`}>
           <span>
-            <Ico as={SIGNAL_ICON[s.kind]} /> <b>{s.who}</b> {SIGNAL_TEXT[s.kind]}
+            <Ico as={SIGNAL_ICON[s.kind]} /> {s.kind === 'want' && s.entityId ? <WantedItem id={s.entityId} who={s.who} /> : <><b>{s.who}</b> {SIGNAL_TEXT[s.kind]}</>}
           </span>
           {s.kind === 'inspiration' && s.entityId && (
             <button
@@ -362,6 +382,40 @@ export function TurnOrder({ combat, mine }: { combat: NonNullable<TableState['co
         })}
       </ol>
     </div>
+  )
+}
+
+/**
+ * For a player who joined the world, on a shop's Stock table: "I'd like this" asks the GM for an item.
+ * It goes as a question on the item's page (kept in the GM's Questions, private to them), and as a
+ * note that pops up if the GM has the app open. The GM still does the selling ("Sold to the party").
+ */
+export function WantThis({ world, item, shop }: { world: World; item: Entity; shop: Entity }) {
+  const { who } = useMe(world)
+  const cloudId = world.shared?.memberOf
+  const [state, setState] = useState<'' | 'sending' | 'failed'>('')
+  if (!cloudId) return null
+  const asked = (world.shared?.questions ?? []).some((q) => q.entityId === item.id && !q.answer && q.body.startsWith('I’d like this'))
+  if (asked) return <span className="small muted want-asked">Asked your GM</span>
+  const go = async () => {
+    setState('sending')
+    const price = priceOf(item, false)
+    try {
+      await askQuestion(cloudId, item.id, `I’d like this: ${item.name}${price ? ` (${price})` : ''}, from ${shop.name}.`)
+      void sendSignal(cloudId, 'want', who, gmIdOf(item.id))
+      setState('')
+      toast(`Your GM has your request for “${item.name}”. They sell it to the party when it’s agreed.`)
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <>
+      <button className="small" disabled={state === 'sending'} onClick={() => void go()} aria-label={`I’d like ${item.name}`} title="Asks your GM for it">
+        <Ico as={ShoppingBag} /> I’d like this
+      </button>
+      {state === 'failed' && <span className="error small"> Couldn’t reach your GM. Try again, or tell them.</span>}
+    </>
   )
 }
 

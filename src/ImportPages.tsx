@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { markImported } from './importedMark'
 import { ENTITY_LABELS, type EntityType } from './db'
 import { Help } from './help'
-import { applyImport, exportMarkdown, planImport, readFiles, type ImportPlan, type ImportSource } from './importers'
+import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
 import { Ico } from './icons'
-import { Folder } from '@phosphor-icons/react'
+import { ArrowsClockwise, Folder } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheet'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
@@ -138,6 +138,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       {error && <p className="error small">{error}</p>}
       {!compact && (
         <>
+      <UpdateFromNotes worldId={worldId} />
       <h3 className="data-heading">
         ✍️ Hand-written notes <Help topic="importNotes" />
       </h3>
@@ -159,5 +160,128 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * "Update from Obsidian": pick the vault again. Pages whose note changed are refreshed if nobody edited
+ * them here; pages edited here are listed, to replace only if ticked; new notes come in GM only.
+ * Picking a folder needs a computer (an iPhone can pick a .zip of the vault).
+ */
+function UpdateFromNotes({ worldId }: { worldId: string }) {
+  const [u, setU] = useState<NotesUpdate>()
+  const [replace, setReplace] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState('')
+  const [said, setSaid] = useState('')
+  const [error, setError] = useState('')
+  const read = async (list: FileList | null) => {
+    if (!list?.length) return
+    setBusy('Reading your notes…')
+    setError('')
+    setSaid('')
+    try {
+      const plan = await planImport('markdown', await readFiles([...list]))
+      if (!plan.pages.length) setError('Couldn’t find any notes there. Pick your vault folder, or a .zip of it.')
+      else {
+        setU(await planNotesUpdate(worldId, plan))
+        setReplace(new Set())
+      }
+    } catch (e) {
+      if (e instanceof ZipError) console.warn('Reading the update:', e.reason)
+      setError((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+  const picker = (folder: boolean) => (
+    <input
+      type="file"
+      hidden
+      multiple
+      accept={folder ? undefined : '.md,.markdown,.zip'}
+      {...(folder ? ({ webkitdirectory: '' } as object) : {})}
+      onChange={(e) => (read(e.target.files), (e.target.value = ''))}
+    />
+  )
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+  const go = async () => {
+    if (!u) return
+    setBusy('Updating…')
+    try {
+      const { updated, added } = await updateFromNotes(worldId, u, replace)
+      setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (GM only).`)
+      setU(undefined)
+    } catch (e) {
+      setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed: ${(e as Error).message}`)
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div className="notes-update" id="settings-update-notes">
+      <h3 className="data-heading">
+        <Ico as={ArrowsClockwise} /> Update from Obsidian <Help topic="updateFromNotes" />
+      </h3>
+      {!u ? (
+        <div className="row wrap">
+          <label className="button">
+            <Ico as={Folder} /> Pick the vault again
+            {picker(true)}
+          </label>
+          <label className="button">
+            .zip or notes
+            {picker(false)}
+          </label>
+          <span className="muted small">Changed notes refresh their pages; new notes come in GM only. Nothing is deleted.</span>
+        </div>
+      ) : (
+        <div className="card">
+          <p>
+            {u.refresh.length || u.added.length || u.ask.length ? (
+              <>
+                {plural(u.refresh.length, 'page')} to update from changed notes, {plural(u.added.length, 'new note')} to add
+                {u.same > 0 && <span className="muted">, {u.same} unchanged</span>}.
+              </>
+            ) : (
+              'Nothing has changed since the last import.'
+            )}
+          </p>
+          {u.refresh.length > 0 && <p className="small muted">Updating: {u.refresh.slice(0, 8).map((r) => r.name).join(', ')}{u.refresh.length > 8 ? ` and ${u.refresh.length - 8} more` : ''}.</p>}
+          {u.ask.length > 0 && (
+            <fieldset className="notes-ask">
+              <legend className="small">
+                Changed here too, or not from a note: tick the ones to replace with the note. The rest stay as they are.
+              </legend>
+              {u.ask.map((a) => (
+                <label key={a.id} className="inline-check small">
+                  <input
+                    type="checkbox"
+                    checked={replace.has(a.id)}
+                    onChange={(e) =>
+                      setReplace((r) => {
+                        const next = new Set(r)
+                        if (e.target.checked) next.add(a.id)
+                        else next.delete(a.id)
+                        return next
+                      })
+                    }
+                  />
+                  {a.name} <span className="muted">({a.why === 'edited' ? 'edited here since the import' : 'already in this world, not from a note'})</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className="row">
+            <button className="primary" disabled={!!busy || !(u.refresh.length || u.added.length || replace.size)} onClick={() => void go()}>
+              Update
+            </button>
+            <button onClick={() => setU(undefined)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {busy && <p className="muted small">{busy}</p>}
+      {said && <p className="small">{said}</p>}
+      {error && <p className="error small">{error}</p>}
+    </div>
   )
 }

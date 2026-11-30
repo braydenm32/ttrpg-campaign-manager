@@ -12,11 +12,14 @@ import {
   npcMarkdown,
   npcToEntity,
   placeToEntities,
-  SHOP_KIND_NAMES,
+  SHOP_PICK,
+  stockText,
+  townOf,
   type GeneratedNpc,
   type GeneratedPlace,
-  type ShopKind,
+  type ShopPick,
 } from '../generators'
+import { ShopChoices } from '../shopStock'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { GeneratorFlavour, keepSecretsSecret } from '../ai/Flavour'
 import { useKept } from '../ai/kept'
@@ -39,16 +42,16 @@ export default function Generators() {
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
-  const [shopKind, setShopKind] = useKept<ShopKind>(`${kept}:shopKind`, 'blacksmith')
+  const [shopPick, setShopPick] = useKept<ShopPick>(`${kept}:shop`, SHOP_PICK)
   const [place, setPlace] = useKept<GeneratedPlace>(`${kept}:place`, () => generateTavern())
   const [npc, setNpc] = useKept<GeneratedNpc>(`${kept}:npc`, () => generateNpc())
   const [parentId, setParentId] = useKept(`${kept}:parent`, '')
   const [flavour, setFlavour] = useKept(`${kept}:flavour`, '')
 
-  const reroll = (k = kind, sk = shopKind) => {
+  const reroll = (k = kind, sk = shopPick) => {
     setFlavour('')
     if (k === 'tavern') setPlace(generateTavern())
-    else if (k === 'shop') setPlace(generateShop(sk))
+    else if (k === 'shop') setPlace(generateShop(sk, entities))
     else setNpc(generateNpc())
   }
 
@@ -63,7 +66,7 @@ export default function Generators() {
   const rolled =
     kind === 'npc'
       ? `## ${npc.name}\n\n${npcMarkdown(npc)}\n\n> ${npcGreeting(npc)}`
-      : `## ${place.name}\n\n${place.body}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
+      : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, GM only until you reveal it.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
   const preview = flavour ? `${rolled}\n\n${keepSecretsSecret(flavour)}` : rolled
 
   if (!isGM) return <Empty>Generators are a GM tool. Switch back to the GM view to use them.</Empty>
@@ -131,19 +134,14 @@ export default function Generators() {
             ))}
           </div>
           {kind === 'shop' && (
-            <select
-              value={shopKind}
-              aria-label="Kind of shop"
-              onChange={(e) => {
-                const sk = e.target.value as ShopKind
-                setShopKind(sk)
+            <ShopChoices
+              pick={shopPick}
+              tables={entities}
+              onChange={(sk) => {
+                setShopPick(sk)
                 reroll('shop', sk)
               }}
-            >
-              {SHOP_KIND_NAMES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
+            />
           )}
           <button onClick={() => reroll()}>
             <Ico as={DiceFive} /> Reroll
@@ -153,7 +151,20 @@ export default function Generators() {
           <Markdown text={preview} entities={entities} worldId={worldId} showSecrets />
         </div>
         <div className="row wrap">
-          <select value={parentId} onChange={(e) => setParentId(e.target.value)} aria-label="Place it in">
+          <select
+            value={parentId}
+            onChange={(e) => {
+              setParentId(e.target.value)
+              // A shop placed in a village or a city is rolled again to suit it.
+              const town = kind === 'shop' ? townOf(entities.find((x) => x.id === e.target.value)) : undefined
+              if (town && town !== shopPick.town) {
+                const sk = { ...shopPick, town }
+                setShopPick(sk)
+                reroll('shop', sk)
+              }
+            }}
+            aria-label="Place it in"
+          >
             <option value="">Place it in… (optional)</option>
             {entities
               .filter((e) => e.type === 'location')

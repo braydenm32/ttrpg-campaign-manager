@@ -100,13 +100,14 @@ interface Sender {
   said: string
 }
 
-export type SignalKind = 'act' | 'break' | 'inspiration'
+/** `want`: "I'd like this" in a shop (the item is entityId, the GM's own id for it). */
+export type SignalKind = 'act' | 'break' | 'inspiration' | 'want'
 
 export interface TableSignal {
   id: string
   kind: SignalKind
   who: string
-  /** The GM's id of the character (for inspiration). */
+  /** The GM's id of the character (for inspiration), or of the item a player would like (want). */
   entityId?: string
   at: number
 }
@@ -272,7 +273,7 @@ async function myUserId() {
 const text = (x: unknown, max = 80) => (typeof x === 'string' ? x.slice(0, max) : '')
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
 const SIDES = ['pc', 'ally', 'foe'] as const
-const KINDS: SignalKind[] = ['act', 'break', 'inspiration']
+const KINDS: SignalKind[] = ['act', 'break', 'inspiration', 'want']
 
 // ---------- who's who: names come from the world's member list, not from what a message says ----------
 
