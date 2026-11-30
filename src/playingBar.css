@@ -104,6 +104,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-roller .dice-buttons { gap: 8px; }
   .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
   .kit-show-roll { width: 44px; }
+  .kit-roller :is(.type-in-open, .type-in button) { min-height: 44px; }
+  .kit-roller .type-in button[aria-label="Close"] { min-width: 44px; }
   .kit-note .play-note { flex: none; }
   .kit-bookmarks a { min-height: 44px; gap: 10px; }
   .kit-backdrop { display: block; position: fixed; z-index: 870; inset: 0 0 var(--bottombar-h, 0px) 0; width: auto; height: auto; padding: 0; margin: 0; border: none; border-radius: 0; background: rgb(8 7 10 / .55); }

@@ -281,7 +281,7 @@ function KitDice({ world, session, lectern }: { world: World; session: Session; 
   return (
     <section className="kit-part kit-dice">
       <h3 className="kit-label">Dice</h3>
-      <DiceRoller system={system} log={[]} big={false} typeIn={false} className="kit-roller" onRoll={(r) => void rollOnLectern(edit, r, shareTo)} />
+      <DiceRoller system={system} log={[]} big={false} className="kit-roller" onRoll={(r) => void rollOnLectern(edit, r, shareTo)} />
       {last && (
         <div className="kit-roll">
           <RollResult r={last} />

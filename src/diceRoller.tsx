@@ -52,7 +52,6 @@ export function DiceRoller({
   extra,
   logLimit = 8,
   className = '',
-  typeIn = true,
 }: {
   /** The game being played, for the quick buttons. */
   system?: string
@@ -69,8 +68,6 @@ export function DiceRoller({
   extra?: ReactNode
   logLimit?: number
   className?: string
-  /** Offer “Rolled real dice?” (left out of the table kit, which keeps to the quick buttons). */
-  typeIn?: boolean
 }) {
   const [expr, setExpr] = useState('')
   const [error, setError] = useState('')
@@ -115,7 +112,7 @@ export function DiceRoller({
         </button>
       </form>
       {mine && <MyRollButtons mine={mine} busy={busy} onRoll={(r) => go(() => ({ ...roll(r.expr), expr: `${r.name}: ${r.expr}` }))} />}
-      {typeIn && <TypeInRoll busy={busy} onAdd={(total, what) => go(() => typedRoll(total, what))} />}
+      <TypeInRoll busy={busy} onAdd={(total, what) => go(() => typedRoll(total, what))} />
       {extra}
       {note && <p className="muted small dice-note">{note}</p>}
       {error && <p className="error small">{error}</p>}

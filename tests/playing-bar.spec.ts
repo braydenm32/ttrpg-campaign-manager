@@ -147,10 +147,17 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
     expect(await sideways(page)).toBe(false)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kit-${device}.png` })
 
+    // Real dice rolled at the table can be typed in, as on the Lectern.
+    await kit.getByRole('button', { name: /Rolled real dice/ }).click()
+    await kit.getByRole('textbox', { name: 'What your dice showed (the total)' }).fill('17')
+    await kit.locator('form.type-in').getByRole('button', { name: 'Add' }).click()
+    await expect(kit.locator('.roll-result')).toContainText('typed in')
+    if (device === 'phone') expect(await smallIn(page, '.playing-dock')).toEqual([])
+
     // A roll lands in the session's rolls, the same as the Lectern's dice.
     await kit.getByRole('button', { name: 'd20', exact: true }).first().click()
     await expect(kit.locator('.roll-result')).toBeVisible()
-    await expect.poll(async () => (await lecternOf(page, s1.id)).lectern.rolls.length).toBe(1)
+    await expect.poll(async () => (await lecternOf(page, s1.id)).lectern.rolls.length).toBe(2)
 
     // On a laptop the kit stays up from page to page; a phone folds it once you've gone somewhere.
     await kit.getByRole('link', { name: /Cinderford/ }).click()

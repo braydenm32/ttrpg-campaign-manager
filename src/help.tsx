@@ -412,7 +412,7 @@ export const HELP = {
   playingBar:
     'While a session is being played, this bar follows you to every screen. Back to Play opens the Lectern again, the middle says whose turn it is (Next passes it on, the same as on the Lectern), and the quick note adds a line to What happened with the time. It goes away when you wrap the session up.',
   tableKit:
-    'Table kit pops up everything you reach for mid-game at once: the fight order, the dice, your latest notes and your Bookmarks. The same button folds it away. Rolls and notes land in the same session as the Lectern’s, so nothing is lost when you go back.',
+    'Table kit pops up everything you reach for mid-game at once: the fight order, the dice (with “Rolled real dice?” for a roll made at the table), your latest notes and your Bookmarks. The same button folds it away. Rolls and notes land in the same session as the Lectern’s, so nothing is lost when you go back.',
   fightBar: 'On a phone, this bar stays at the top while a fight is on. Tap the name to jump to them in the initiative list.',
   lecternKeys:
     'With a keyboard: N or → for the next turn, B or ← to go back, D to roll a d20, and ? for this list. They don’t work while you’re typing in a box.',
