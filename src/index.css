@@ -1390,6 +1390,19 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .new-character-status { margin: .2em 0; }
 .new-character-status.declined { color: var(--muted); }
 .my-new-characters { display: flex; flex-direction: column; align-items: flex-start; gap: .3em; margin-top: .4em; }
+/* Players' suggested edits (src/players/Suggestions.tsx). */
+.my-suggestions { list-style: none; padding: 0; margin: .4em 0; display: flex; flex-direction: column; gap: .3em; }
+.suggestion-status.declined { color: var(--muted); }
+.line-changes { font-size: .9em; border: 1px solid var(--line, rgb(127 127 127 / .3)); border-radius: 6px; overflow: hidden; margin: .5em 0; max-height: 50vh; overflow-y: auto; }
+.line-changes .line { white-space: pre-wrap; overflow-wrap: anywhere; padding: .1em .5em; }
+.line-changes .line .sign { display: inline-block; width: 1.2em; opacity: .8; }
+.line-changes .line.del { background: color-mix(in srgb, var(--danger) 16%, transparent); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+.line-changes .line.add { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.line-changes .line.same { color: var(--muted); }
+.line-changes .line.gap { color: var(--muted); text-align: center; }
+.review-suggestion del { color: var(--danger); }
+.review-suggestion ins { color: var(--good); text-decoration: none; }
+.suggestion-missed blockquote { margin: .3em 0; }
 .new-character .field-row input:first-child { max-width: 10em; }
 .holiday { color: var(--accent-text, var(--accent)); display: inline-flex; align-items: center; gap: .3em; }
 .month-day.festival { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
@@ -2098,7 +2111,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 
 /* Joined players on a phone: every button and link is a whole fingertip (44px). */
 @media (max-width: 800px) {
-  .question .link, .choose-character a, .choose-character button, .my-new-characters button, .room-foot-note a, .player-mode .page > a:first-child { min-height: 44px; display: inline-flex; align-items: center; }
+  .question .link, .choose-character a, .choose-character button, .my-new-characters button, .my-suggestions button, .room-foot-note a, .player-mode .page > a:first-child { min-height: 44px; display: inline-flex; align-items: center; }
   .room-foot-note a { padding: 0 .2em; }
   .player-mode .segmented button { min-height: 44px; min-width: 44px; justify-content: center; }
 }

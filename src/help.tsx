@@ -355,7 +355,7 @@ export const HELP = {
   scratchpad:
     'For anything that isn’t about one page: plans, names, clues. Keep your own notes (My notes) or write in the party’s shared Group notes.',
   journal:
-    'Everything you keep and ask, in one place: the quests and leads the party is following, your notes (My notes, just for you, and the Group notes the whole party writes in), the handouts your GM has shown you, and Ask your GM (questions, and what your character does between sessions). The buttons at the top jump to each part.',
+    'Everything you keep and ask, in one place: the quests and leads the party is following, your notes (My notes, just for you, and the Group notes the whole party writes in), the handouts your GM has shown you, and Ask your GM (questions, suggested changes to pages, and what your character does between sessions). The buttons at the top jump to each part.',
   gmPlayerNotes:
     'What your players have written together in Group notes. Only they can edit it, and their private notes stay private.',
   coGM:
@@ -372,7 +372,7 @@ export const HELP = {
   claimRequests: 'A player asked to play one of your characters. Approve it and they can edit that character’s sheet and read passages written for them. Until you do, they don’t get its turns or roll calls at the table.',
   gettingStarted: 'Seven first steps for a new world, each with a button to the place where it’s done. Each one ticks itself when it’s done (the two optional ones can be skipped; bringing in notes ticks the first, pages you type yourself don’t), and the card stays on the Desk until all seven are ticked or you press Hide. More › Getting started brings it back, in any world. It’s remembered on this device. The example worlds don’t show it unless you bring it back.',
   inbox:
-    'Everything your players sent that waits on you, oldest first: questions, what their characters do between sessions (downtime), asking to play a character, and new characters they wrote up. Answer each one right here. Deleting, approving and turning down wait a few seconds with Undo before they reach the player. The number on Desk and Inbox counts what’s still waiting.',
+    'Everything your players sent that waits on you, oldest first: questions, what their characters do between sessions (downtime), asking to play a character, new characters they wrote up, and edits or new pages they suggest. Answer each one right here. Deleting, approving and turning down wait a few seconds with Undo before they reach the player. The number on Desk and Inbox counts what’s still waiting.',
   comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. A campaign is one group’s story in this world; “+ Campaign” starts another.',
   openQuests: 'The quests still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   recentChanges: 'The pages you changed or added most recently, newest first, to pick up where you left off.',
@@ -401,6 +401,10 @@ export const HELP = {
     'Write up the character you’d like to play and send it to your GM. They can approve it (it becomes your character, ready to play) or get back to you with a note. A note they write when approving shows at the top of your Common Room.',
   newCharacterGm:
     'A player wrote up a character they’d like to play. Approve it and the app makes a player character page from it, revealed and already theirs. Or turn it down with a note saying why. A note you write reaches the player either way.',
+  suggestEdit:
+    'Players can suggest changes to the world: Suggest an edit on any page they can read, or Suggest a new page in their Journal. They write what the page should say and send it to you. Nothing changes until you take it in your Inbox, and they see whether you took it or turned it down, with your note.',
+  suggestionsGm:
+    'A player suggested an edit to a page, or a page the world doesn’t have yet. For an edit you see just the lines they changed, in red (taken out) and green (put in). Taking it changes only those lines on your page: secret passages, GM notes and everything else they can’t see stay as they are. If a line has changed since they saw it, the app shows you what they wanted, to copy in by hand. A new page is made as the kind you pick, for players or for you alone. Undo is there for a few seconds either way.',
   gmReply: 'Add a line to your players’ Group notes, signed “GM”: a nudge, a reminder of something they saw, an answer to a question they wrote down. They see it next time they look.',
   leapYears:
     'Every so many years, chosen months get extra days: February’s 29th, or a festival that only happens in leap years (give it 0 days and 1 leap day, like Shieldmeet). Tick “festival” for days between months, like Midwinter: their dates read “Midwinter” or “3rd day of Needfest”. To line a moon up with a published calendar, set a date it was full.',
@@ -590,6 +594,8 @@ export function useHelpTips() {
  * previewing as one) gets these; a topic not listed here reads the same for both.
  */
 export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
+  suggestEdit:
+    'See something wrong on a page, or something your character knows that isn’t there? Suggest an edit (on the page) or a new page (here in the Journal) and send it to your GM. Only your GM sees it. Nothing changes until they take it; you’ll see here whether they did, with any note they wrote.',
   aheadInWorld: 'What’s coming up in the game world in the next ten days: holidays, and dated events you know about.',
   areas:
     'Your world has two areas, down the side on a computer and along the bottom on a phone. The Common Room is the table: when you play next, what happened last time, your character, the party, and dice while your GM runs the session. The World is everything your GM has shown you: maps, places, people, the story so far and the timeline.',

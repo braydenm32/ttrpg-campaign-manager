@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '../components'
-import { answerQuestion, type CharacterRequest } from '../cloud/players'
+import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../cloud/players'
 import { cloudErrorMessage } from '../cloud/client'
 import { db, saveEntity, type PlayerQuestion, type World } from '../db'
 import { Help } from '../help'
@@ -11,10 +11,11 @@ import { AskForm, pageLink, QuestionList } from '../players/Questions'
 import { useViewMode } from '../viewMode'
 import { DowntimeItem } from '../players/Downtime'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
+import { ReviewSuggestion } from '../players/Suggestions'
 import { approveClaimLater, declineClaimLater, deleteDowntimeLater, deleteQuestionLater } from '../players/inboxActions'
 import { useInbox } from '../Sidebar'
 import { Ico } from '../icons'
-import { ChatCircleDots, EyeClosed, Hourglass, MaskHappy, Question, Tray, UserCirclePlus, UsersThree } from '@phosphor-icons/react'
+import { ChatCircleDots, EyeClosed, FilePlus, Hourglass, MaskHappy, NotePencil, Question, Tray, UserCirclePlus, UsersThree } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
@@ -82,6 +83,8 @@ const KINDS = {
   downtime: { label: 'Downtime', icon: Hourglass },
   claim: { label: 'Claim', icon: MaskHappy },
   character: { label: 'New character', icon: UserCirclePlus },
+  edit: { label: 'Suggested edit', icon: NotePencil },
+  page: { label: 'Suggested page', icon: FilePlus },
 }
 
 /** The top line of an inbox item: what it is, who sent it and when. */
@@ -108,6 +111,7 @@ function GmInbox({ world }: { world: World }) {
   const pages = useLiveQuery(() => db.entities.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const sessions = useLiveQuery(() => db.sessions.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const [reading, setReading] = useState<CharacterRequest>()
+  const [suggested, setSuggested] = useState<PageSuggestion>()
   const [params] = useSearchParams()
   const focus = params.get('item')
   useEffect(() => {
@@ -168,6 +172,34 @@ function GmInbox({ world }: { world: World }) {
         </div>
       ),
     })),
+    ...inbox.suggestions.map((x) => {
+      const edit = !!x.suggestion.base
+      return {
+        at: x.createdAt,
+        node: (
+          <div key={x.id} className="card question inbox-item" data-kind={edit ? 'edit' : 'page'} id={`item-${x.id}`}>
+            <ItemHead kind={edit ? 'edit' : 'page'} who={inbox.nameOf(x.userId)} at={x.createdAt} />
+            <p>
+              {edit ? (
+                <>
+                  Suggested an edit to <Link to={pagePath(world.id, x.entityId)}>{pages.find((p) => p.id === x.entityId)?.name ?? x.suggestion.base?.name}</Link>. Nothing changes until you take it.
+                </>
+              ) : (
+                <>
+                  Suggested a new page: <b>{x.suggestion.name}</b>
+                  {x.suggestion.summary && <span className="muted"> · {x.suggestion.summary}</span>}
+                </>
+              )}
+            </p>
+            <div className="row wrap">
+              <button className="primary" onClick={() => setSuggested(x)}>
+                Read it
+              </button>
+            </div>
+          </div>
+        ),
+      }
+    }),
   ].sort((a, b) => (a.at || '0').localeCompare(b.at || '0'))
   const answered = [
     ...inbox.answered.map((q) => ({ at: q.answeredAt ?? q.createdAt, node: <QuestionItem key={q.id} world={world} q={q} who={inbox.nameOf(q.userId)} pages={pages} onChange={inbox.reload} /> })),
@@ -193,8 +225,8 @@ function GmInbox({ world }: { world: World }) {
         <div className="inbox-empty card" data-inbox-count={0}>
           <Ico as={Tray} size="2em" />
           <p>
-            <b>Nothing waiting.</b> When a player asks you something, says what they do between sessions, asks to play a character or sends one they wrote up, it
-            arrives here.
+            <b>Nothing waiting.</b> When a player asks you something, says what they do between sessions, asks to play a character, sends one they wrote up or
+            suggests a change to a page, it arrives here.
           </p>
         </div>
       )}
@@ -206,6 +238,7 @@ function GmInbox({ world }: { world: World }) {
         </details>
       )}
       {reading && <ReviewCharacter world={world} request={reading} player={inbox.nameOf(reading.userId)} onClose={() => setReading(undefined)} onDone={inbox.reload} />}
+      {suggested && <ReviewSuggestion world={world} suggestion={suggested} player={inbox.nameOf(suggested.userId)} onClose={() => setSuggested(undefined)} onDone={inbox.reload} />}
     </div>
   )
 }
@@ -222,7 +255,7 @@ function InboxEmpty({ world }: { world: World }) {
         <Ico as={Tray} size="2em" />
         <p>
           <b>Your players write to you here.</b> Questions about a page or anything at all, what their characters do between sessions, asking to play a
-          character, and new characters they wrote up. Each one is answered right here, oldest first.
+          character, new characters they wrote up, and changes they suggest to pages. Each one is answered right here, oldest first.
         </p>
         <p className="muted">
           {cloud ? 'Sign in on this device to see what your players have sent.' : 'It needs your players invited: turn on cloud sync for this world, then send them an invite link.'}

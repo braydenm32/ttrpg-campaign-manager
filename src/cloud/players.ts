@@ -627,3 +627,70 @@ export async function answerCharacterRequest(worldId: string, id: string, approv
   if (error) throw error
   await tellPlayers(worldId)
 }
+
+// ---- Players' suggested edits and new pages ----
+
+/** What a player suggests: a page's name, line and text. `base` is what they saw (for an edit). */
+export interface SuggestedPage {
+  name: string
+  summary: string
+  body: string
+  base?: { name: string; summary: string; body: string }
+}
+
+export interface PageSuggestion {
+  id: string
+  userId: string
+  /** The GM's page id ('' for a new page; once a new page is taken, the page made for it). */
+  entityId: string
+  suggestion: SuggestedPage
+  status: 'pending' | 'accepted' | 'declined'
+  gmNote: string
+  createdAt: string
+  updatedAt: string
+}
+
+const toSuggestion = (r: Record<string, unknown>): PageSuggestion => ({
+  id: r.id as string,
+  userId: r.user_id as string,
+  entityId: (r.entity_id as string) ?? '',
+  suggestion: r.suggestion as SuggestedPage,
+  status: r.status as PageSuggestion['status'],
+  gmNote: (r.gm_note as string) ?? '',
+  createdAt: r.created_at as string,
+  updatedAt: (r.updated_at as string) ?? (r.created_at as string),
+})
+const SUGGESTION_COLUMNS = 'id, user_id, entity_id, suggestion, status, gm_note, created_at, updated_at'
+
+/** A player sends a suggestion: for a page in their copy (its local id), or a new page (''). */
+export async function suggestPage(cloudId: string, localEntityId: string, suggestion: SuggestedPage) {
+  const { error } = await supabase.rpc('suggest_page', { wid: cloudId, eid: localEntityId ? cloudEntityId(localEntityId) : '', suggestion })
+  if (error) throw error
+}
+
+/** A player's own suggestions in a world, newest first (the server only hands a player their own). */
+export async function listMySuggestions(cloudId: string, me: string): Promise<PageSuggestion[]> {
+  const { data, error } = await supabase.from('page_suggestions').select(SUGGESTION_COLUMNS).eq('world_id', cloudId).eq('user_id', me).order('created_at', { ascending: false })
+  if (error) throw error
+  return data.map(toSuggestion)
+}
+
+/** A player takes back a waiting suggestion, or clears away an answered one. */
+export async function withdrawSuggestion(id: string) {
+  const { error } = await supabase.rpc('withdraw_suggestion', { sid: id })
+  if (error) throw error
+}
+
+/** Suggestions waiting for the GM. */
+export async function listSuggestions(worldId: string): Promise<PageSuggestion[]> {
+  const { data, error } = await supabase.from('page_suggestions').select(SUGGESTION_COLUMNS).eq('world_id', worldId).eq('status', 'pending').order('created_at')
+  if (error) throw error
+  return data.map(toSuggestion)
+}
+
+/** The GM answers. Taking a new page names the page the GM's app made for it. */
+export async function answerSuggestion(worldId: string, id: string, accept: boolean, note: string, entityId = '') {
+  const { error } = await supabase.rpc('answer_suggestion', { sid: id, accept, note, eid: entityId })
+  if (error) throw error
+  await tellPlayers(worldId)
+}

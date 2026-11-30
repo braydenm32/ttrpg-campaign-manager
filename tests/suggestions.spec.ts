@@ -1,0 +1,214 @@
+import type { Browser, BrowserContext, Route } from '@playwright/test'
+import { expect, here, open, test, type Device, type Page } from './fixtures'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { getRecord } from './lib/records'
+import { makePlayerCopy, offline } from './lib/playerCopy'
+import { PORT } from './lib/server'
+import { mergeSuggestion } from '../src/suggestions'
+
+/**
+ * Players suggest an edit, or a new page (the server's side, page_suggestions and its functions in
+ * supabase/migrations/20261202000000_page_suggestions.sql, needs the real cloud):
+ *  - the change goes into the GM's page line by line: secret passages are never touched, and a line
+ *    the GM changed since (or one in a passage) is left for the GM, not guessed at;
+ *  - a player sends one from a page (what they saw and what they want) and from the Journal (a new
+ *    page), and sees it waiting;
+ *  - the GM reads it in the Inbox as red and green lines, takes it (the page changes, secrets kept;
+ *    the answer goes once the Undo note does) or turns it down with a note, and a new page is made
+ *    as the kind the GM picks.
+ */
+
+const toast = (page: Page) => page.locator('.undo-toast')
+
+test('a suggested edit changes only the lines the player changed, never a secret passage', () => {
+  const gm = ['The inn is old.', '', ':::gm', 'The innkeeper is a spy.', '', 'She reports to the Duke.', ':::', '', 'It has three rooms.', ':::for Wren', 'Wren knows the cellar.', ':::', 'The stew is cheap.'].join('\n')
+  // What a player gets: no GM passage, and theirs marked ":::foryou".
+  const seen = ['The inn is old.', '', '', 'It has three rooms.', ':::foryou', 'Wren knows the cellar.', ':::', 'The stew is cheap.'].join('\n')
+  const sent = ['The inn is very old.', '', '', 'It has four rooms.', 'The ale is good.', ':::foryou', 'Wren knows the cellar.', ':::', 'The stew is cheap.', 'Sam was here.'].join('\n')
+  const r = mergeSuggestion(gm, seen, sent)
+  expect(r.missed).toEqual([])
+  expect(r.applied).toBe(3)
+  expect(r.text).toBe(
+    ['The inn is very old.', '', ':::gm', 'The innkeeper is a spy.', '', 'She reports to the Duke.', ':::', '', 'It has four rooms.', 'The ale is good.', ':::for Wren', 'Wren knows the cellar.', ':::', 'The stew is cheap.', 'Sam was here.'].join('\n'),
+  )
+  // Taking out everything they saw leaves the GM's passages where they were.
+  // (Their copy of Wren's passage isn't the GM's, so that part is handed back, not guessed at.)
+  const cleared = mergeSuggestion(gm, seen, '')
+  expect(cleared.text).toBe([':::gm', 'The innkeeper is a spy.', '', 'She reports to the Duke.', ':::', ':::for Wren', 'Wren knows the cellar.', ':::'].join('\n'))
+  expect(cleared.missed).toEqual([expect.objectContaining({ removed: [':::foryou', 'Wren knows the cellar.', ':::'] })])
+  // A line inside a passage, or one the GM has rewritten since, isn't changed: it's handed back.
+  const inPassage = mergeSuggestion(gm, seen, seen.replace('Wren knows the cellar.', 'Wren hates the cellar.'))
+  expect(inPassage.text).toBe(gm)
+  expect(inPassage.missed).toEqual([expect.objectContaining({ removed: ['Wren knows the cellar.'], lines: ['Wren hates the cellar.'] })])
+  const rewritten = mergeSuggestion(gm.replace('three rooms', 'five rooms'), seen, seen.replace('three rooms', 'four rooms'))
+  expect(rewritten.applied).toBe(0)
+  expect(rewritten.missed).toHaveLength(1)
+  // A line the player saw that matches one hidden in a GM passage is never taken from the passage.
+  expect(mergeSuggestion('Secret below.\n:::gm\nThe end.\n:::\nThe end.', 'Secret below.\nThe end.', 'Secret below.').text).toBe('Secret below.\n:::gm\nThe end.\n:::')
+  // Nothing seen (a page with only secrets): new words go at the end.
+  expect(mergeSuggestion(':::gm\nHidden.\n:::', '', 'Out in the open.').text).toBe(':::gm\nHidden.\n:::\nOut in the open.')
+})
+
+test('a joined player suggests an edit from a page, and a new page from the Journal', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone (the screens test opens these on a phone)')
+  await offline(page)
+  const sent: { wid: string; eid: string; suggestion: { name: string; summary: string; body: string; base?: { name: string; summary: string; body: string } } }[] = []
+  const rows: Record<string, unknown>[] = []
+  await page.route('**/rest/v1/rpc/suggest_page', async (route) => {
+    const body = route.request().postDataJSON()
+    sent.push(body)
+    rows.unshift({ id: `s${rows.length + 1}`, user_id: 'u-sam', entity_id: body.eid, suggestion: body.suggestion, status: 'pending', gm_note: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '"s"' })
+  })
+  await page.route('**/rest/v1/page_suggestions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  const npc = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'players' && e.body && !e.body.includes(':::'))!
+  const theirs = `${npc.id}@mtestcop`
+  try {
+    await open(page, `/w/${copy.id}/p/${theirs}`)
+    await page.getByRole('button', { name: 'Suggest an edit' }).click()
+    const dialog = page.getByRole('dialog', { name: `Suggest an edit to ${npc.name}` })
+    const text = dialog.getByLabel('The page')
+    await expect(text).toHaveValue(npc.body)
+    // Nothing changed yet: nothing to send.
+    await expect(dialog.getByRole('button', { name: 'Send to my GM' })).toBeDisabled()
+    await text.fill(`${npc.body}\nSam heard they owe the harbourmaster money.`)
+    await dialog.getByRole('button', { name: 'Send to my GM' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent[0]).toMatchObject({ wid: 'testcopy', eid: theirs, suggestion: { name: npc.name, body: `${npc.body}\nSam heard they owe the harbourmaster money.`, base: { name: npc.name, body: npc.body } } })
+    await expect(page.locator('.my-suggestions')).toContainText(`Your edit to ${npc.name} is waiting for your GM.`)
+
+    // The Journal lists it too, and suggests a page that isn't there yet.
+    await open(page, `/w/${copy.id}?tab=journal`)
+    const box = page.locator('#suggest')
+    await expect(box.locator('.my-suggestions')).toContainText(npc.name)
+    await box.getByRole('button', { name: 'Suggest a new page' }).click()
+    const form = page.getByRole('dialog', { name: 'Suggest a new page' })
+    await form.getByLabel('Name').fill('The Drowned Bell')
+    await form.getByLabel('About it').fill('A bell you can hear from the docks at low tide.')
+    await form.getByRole('button', { name: 'Send to my GM' }).click()
+    await expect(form).toHaveCount(0)
+    expect(sent[1]).toMatchObject({ wid: 'testcopy', eid: '', suggestion: { name: 'The Drowned Bell', body: 'A bell you can hear from the docks at low tide.' } })
+    expect(sent[1].suggestion.base).toBeUndefined()
+    await expect(box.locator('.my-suggestions')).toContainText('Your new page, The Drowned Bell, waiting for your GM.')
+  } finally {
+    await copy.remove()
+  }
+})
+
+/** A fresh browser profile at the test's screen size, refusing anything but the test server. */
+async function freshContext(browser: Browser, device: Device) {
+  const phone = device === 'phone'
+  const context = await browser.newContext({
+    baseURL: `http://localhost:${PORT}`,
+    serviceWorkers: 'block',
+    viewport: phone ? { width: 390, height: 844 } : { width: 1366, height: 860 },
+    ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}),
+  })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  return context
+}
+
+test.describe('the GM (a pretend cloud)', () => {
+  test.describe.configure({ timeout: 120_000 })
+  let context: BrowserContext
+  test.afterEach(async () => context?.close())
+
+  test('the GM takes an edit (secrets kept), makes a suggested page and turns one down, each with Undo', async ({ browser, device }) => {
+    context = await freshContext(browser, device)
+    const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+    await fakeCloud(context, state)
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('The Salt Coast')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const worldRow = await page.evaluate(
+      () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+            get.onsuccess = () => resolve(get.result[0])
+          }
+        }),
+    )
+    const wid = worldRow.id as string
+    state.worldId = wid
+    const now = Date.now()
+    const body = ['The inn is old.', '', ':::gm', 'The innkeeper is a spy.', ':::', '', 'It has three rooms.'].join('\n')
+    const inn = { id: 'inn', worldId: wid, type: 'location', name: 'The Gull', summary: 'A harbour inn', body, gmNotes: 'Bar the cellar door.', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }
+    await putRows(page, 'entities', [inn])
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    const sam = '00000000-0000-4000-8000-000000000001'
+    state.world_members.push({ world_id: wid, user_id: sam, display_name: 'Sam', role: 'player', created_at: '2026-10-01T10:00:00Z' })
+    const seen = ['The inn is old.', '', '', 'It has three rooms.'].join('\n')
+    const rows: Record<string, unknown>[] = [
+      { id: 's1', world_id: wid, user_id: sam, entity_id: 'inn', status: 'pending', gm_note: '', created_at: '2026-10-20T19:00:00Z', updated_at: '2026-10-20T19:00:00Z', suggestion: { name: 'The Gull', summary: 'A harbour inn', body: seen.replace('three rooms', 'four rooms'), base: { name: 'The Gull', summary: 'A harbour inn', body: seen } } },
+      { id: 's2', world_id: wid, user_id: sam, entity_id: '', status: 'pending', gm_note: '', created_at: '2026-10-21T19:00:00Z', updated_at: '2026-10-21T19:00:00Z', suggestion: { name: 'The Drowned Bell', summary: 'Heard at low tide', body: 'A bell under the harbour.' } },
+      { id: 's3', world_id: wid, user_id: sam, entity_id: 'inn', status: 'pending', gm_note: '', created_at: '2026-10-22T19:00:00Z', updated_at: '2026-10-22T19:00:00Z', suggestion: { name: 'The Gull', summary: 'A pirate den', body: seen, base: { name: 'The Gull', summary: 'A harbour inn', body: seen } } },
+    ]
+    const answers: Record<string, unknown>[] = []
+    await page.route('**/rest/v1/page_suggestions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
+    await page.route('**/rest/v1/rpc/answer_suggestion', async (route: Route) => {
+      const a = route.request().postDataJSON()
+      answers.push(a)
+      rows.splice(rows.findIndex((r) => r.id === a.sid), 1)
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' })
+    })
+
+    await open(page, `${here(page).replace(/\/$/, '')}/questions`)
+    const items = page.locator('.inbox-list .inbox-item')
+    await expect(items).toHaveCount(3)
+    expect(await items.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))).toEqual(['edit', 'page', 'edit'])
+
+    // An edit: just the changed line, red and green; taking it changes that line, secrets and GM notes kept.
+    await items.first().getByRole('button', { name: 'Read it' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Sam’s edit to The Gull' })
+    await expect(dialog.locator('.line-changes .line.del')).toHaveText(['−It has three rooms.'])
+    await expect(dialog.locator('.line-changes .line.add')).toHaveText(['+It has four rooms.'])
+    await dialog.getByLabel('A note for Sam (optional)').fill('Thanks!')
+    await dialog.getByRole('button', { name: 'Take it and change the page' }).click()
+    await expect(toast(page)).toContainText('The Gull changed as Sam suggested.')
+    await expect.poll(async () => ((await getRecord(page, 'entities', 'inn')) as { body: string }).body).toBe(body.replace('three rooms', 'four rooms'))
+    expect(((await getRecord(page, 'entities', 'inn')) as { gmNotes: string }).gmNotes).toBe('Bar the cellar door.')
+    // Undo puts the page back, and nothing was sent.
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'entities', 'inn')) as { body: string }).body).toBe(body)
+    await expect(items).toHaveCount(3)
+    expect(answers).toEqual([])
+    // Again, for real this time: the answer goes once the note does.
+    await items.first().getByRole('button', { name: 'Read it' }).click()
+    await dialog.getByRole('button', { name: 'Take it and change the page' }).click()
+    await toast(page).getByRole('button', { name: 'Close' }).click()
+    await expect.poll(() => answers.length).toBe(1)
+    expect(answers[0]).toMatchObject({ sid: 's1', accept: true })
+    await expect.poll(async () => ((await getRecord(page, 'entities', 'inn')) as { body: string }).body).toBe(body.replace('three rooms', 'four rooms'))
+    await expect(items).toHaveCount(2)
+
+    // A new page, as the kind the GM picks.
+    await items.first().getByRole('button', { name: 'Read it' }).click()
+    const made = page.getByRole('dialog', { name: 'Sam’s new page' })
+    await made.getByLabel('Kind of page').selectOption({ label: 'Place' })
+    await made.getByRole('button', { name: 'Take it and make the page' }).click()
+    await toast(page).getByRole('button', { name: 'Close' }).click()
+    await expect.poll(() => answers.length).toBe(2)
+    const newId = String(answers[1].eid)
+    expect(answers[1]).toMatchObject({ sid: 's2', accept: true })
+    expect(await getRecord(page, 'entities', newId)).toMatchObject({ name: 'The Drowned Bell', type: 'location', visibility: 'players', summary: 'Heard at low tide', body: 'A bell under the harbour.' })
+
+    // Turned down, with a note; the page isn't touched.
+    await items.first().getByRole('button', { name: 'Read it' }).click()
+    const third = page.getByRole('dialog', { name: 'Sam’s edit to The Gull' })
+    await expect(third).toContainText('A pirate den')
+    await third.getByLabel('A note for Sam (optional)').fill('Not yet, anyway.')
+    await third.getByRole('button', { name: 'Turn down' }).click()
+    await toast(page).getByRole('button', { name: 'Close' }).click()
+    await expect.poll(() => answers.length).toBe(3)
+    expect(answers[2]).toMatchObject({ sid: 's3', accept: false, note: 'Not yet, anyway.' })
+    expect(((await getRecord(page, 'entities', 'inn')) as { summary: string }).summary).toBe('A harbour inn')
+    await expect(page.locator('.inbox-empty')).toBeVisible()
+  })
+})

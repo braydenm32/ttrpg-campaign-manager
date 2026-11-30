@@ -10,6 +10,7 @@ import { addToPartyNotes, MyNote, NotesText, PlayerNotesBox } from '../players/N
 import { ApprovedCharacterNotes, MyNewCharacters } from '../players/NewCharacters'
 import { ChooseCharacter, EditMyCharacter } from '../players/Characters'
 import { SessionScheduler, showDate } from '../players/Schedule'
+import { MySuggestions, SuggestNewPageButton } from '../players/Suggestions'
 import { AskForm, pageLink, QuestionList } from '../players/Questions'
 import { LeadRow, LeadsView } from '../players/Leads'
 import { lastTime, liveSeenAt, markLiveSeen, nextSession, roomStage, type NextSession, type RoomStage } from '../players/roomStage'
@@ -44,6 +45,7 @@ import {
   MusicNotes,
   Newspaper,
   Notepad,
+  NotePencil,
   Question,
   Scroll,
   Shield,
@@ -1124,6 +1126,20 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
             </>
           ) : (
             <p className="muted small">Players ask their GM questions here. Only the GM (and any co-GM) reads them.</p>
+          )}
+        </section>
+        <section className="card room-card" id="suggest">
+          <h3 className="room-card-title">
+            <Ico as={NotePencil} /> Suggest a change <Help topic="suggestEdit" />
+          </h3>
+          {memberOf ? (
+            <>
+              <p className="muted small">See something wrong on a page, or something missing? Use Suggest an edit on the page, or suggest a page the world doesn’t have yet. Nothing changes until your GM takes it.</p>
+              <MySuggestions world={world} entities={entities} />
+              <SuggestNewPageButton world={world} />
+            </>
+          ) : (
+            <p className="muted small">Players can suggest an edit to a page, or a new page, for their GM to take or turn down.</p>
           )}
         </section>
         <div id="downtime">
