@@ -13,8 +13,9 @@ import { toast } from './undo'
 import { OVERLAND, PACES, travelDays, UNITS } from './travel'
 export { OVERLAND, PACES, paceIn, travelDays, UNITS, type PaceId } from './travel'
 
-/** The scale a map uses: the GM's, or for a battle map drawn here, 5 ft a square. */
+/** The scale a map uses: its squares (5 ft each unless set), the GM's, or for a battle map drawn here, 5 ft a square. */
 export function scaleOf(map: WorldMap): MapScale | undefined {
+  if (map.grid && map.grid.size > 0) return { pixels: map.grid.size, distance: map.grid.feet || 5, unit: 'ft' }
   if (map.scale && map.scale.pixels > 0 && map.scale.distance > 0) return map.scale
   const d = map.drawing
   if (d?.scene === 'battle' && d.gridSize > 0) return { pixels: d.gridSize, distance: 5, unit: 'ft' }
@@ -87,7 +88,7 @@ export function MeasureBar({
       ) : scale ? (
         <>
           <span className="measure-total">{distanceText(d, scale.unit)}</span>
-          {scale.unit === 'ft' && map.drawing?.scene === 'battle' && <span className="muted small">({Math.round(px / scale.pixels)} squares)</span>}
+          {scale.unit === 'ft' && (map.drawing?.scene === 'battle' || !!map.grid) && <span className="muted small">({Math.round(px / scale.pixels)} squares)</span>}
           {overland && (
             <span className="measure-paces small">
               {PACES.map((p) => (
@@ -106,7 +107,7 @@ export function MeasureBar({
       ) : (
         <span className="muted small">{isGM ? 'This map has no scale yet. Name the length of this line to set one:' : 'Your GM hasn’t set this map’s scale yet.'}</span>
       )}
-      {points.length >= 2 && isGM && (
+      {points.length >= 2 && isGM && !map.grid && (
         naming || !scale ? (
           <form
             className="row"

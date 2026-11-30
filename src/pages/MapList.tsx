@@ -12,6 +12,7 @@ import { MapTrifold, PencilSimple } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { playersImageId } from '../fog'
 import { useVisibleMaps } from '../counts'
+import { isVttFile, readVtt } from '../mapArt/vttImport'
 
 export default function MapList() {
   const { worldId } = useWorld()
@@ -25,17 +26,23 @@ export default function MapList() {
   const upload = async (file: File) => {
     setBusy(true)
     try {
-      const { width, height } = await imageSize(file)
-      const imageId = await saveFileAsAsset(worldId, file, file.name, ['map'])
+      const name = file.name.replace(/\.[^.]+$/, '')
+      // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors for the fog's Room tool.
+      const vtt = isVttFile(file.name) ? await readVtt(await file.text(), imageSize) : undefined
+      const picture = vtt?.picture ?? file
+      const { width, height } = vtt ?? (await imageSize(file))
+      const ext = vtt ? (vtt.picture.type === 'image/png' ? 'png' : vtt.picture.type === 'image/webp' ? 'webp' : 'jpg') : ''
+      const imageId = await saveFileAsAsset(worldId, picture, vtt ? `${name}.${ext}` : file.name, ['map'])
       const id = newId()
       await db.maps.add({
         id,
         worldId,
-        name: file.name.replace(/\.[^.]+$/, ''),
+        name,
         imageId,
         width,
         height,
         visibility: 'gm',
+        ...(vtt ? { grid: vtt.grid, ...(vtt.walls.length ? { fog: { on: false, shapes: [], walls: vtt.walls } } : {}) } : {}),
         createdAt: Date.now(),
       })
       navigate(`${worldPath(worldId)}/maps/${id}`)
@@ -57,7 +64,7 @@ export default function MapList() {
           <button className="primary" onClick={() => setDrawing(true)}><Ico as={PencilSimple} /> Draw a new map</button>
           <label className="button">
             {busy ? 'Uploading…' : '+ Upload map image'}
-            <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            <input type="file" accept="image/*,.dd2vtt,.uvtt,.df2vtt" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </label>
           </div>
         )}
@@ -65,7 +72,7 @@ export default function MapList() {
       {maps.length === 0 ? (
         <Empty>
           {isGM
-            ? 'Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan…), then add clickable pins and regions.'
+            ? 'Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan, or a Dungeondraft .dd2vtt file), then add clickable pins and regions.'
             : 'Your GM hasn’t shared a map yet.'}
         </Empty>
       ) : (

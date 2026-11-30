@@ -141,3 +141,59 @@ export function roomFogShapes(drawing: Drawing, W: number, H: number, [lat, lng]
     .sort((a, b) => a.n - b.n)
     .map(({ l, n }) => ({ id: newId(), mode: n % 2 ? ('hide' as const) : mode, points: toFog(l) }))
 }
+
+/** Most of the map filled from one click means the walls don't close that spot in. */
+const OPEN_SHARE = 0.6
+
+/**
+ * The fog "Room" tool on a map brought in from a .dd2vtt file: no floor is drawn, so it floods out
+ * from the click across the picture and stops at the file's walls and doors (kept in map.fog.walls,
+ * in map points). 'open' means the walls there don't close a room in.
+ */
+export function wallFogShapes(walls: [number, number][][], W: number, H: number, [lat, lng]: [number, number], mode: FogShape['mode'], square = 70): FogShape[] | 'open' {
+  const g = square > 0 ? square : 70
+  // about a thousand cells across, and never fewer than three to a square
+  const ms = Math.max(Math.min(1, 1000 / Math.max(W, H)), Math.min(1, 3 / g))
+  const mw = Math.max(1, Math.round(W * ms))
+  const mh = Math.max(1, Math.round(H * ms))
+  const c = document.createElement('canvas')
+  c.width = mw
+  c.height = mh
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.scale(ms, ms)
+  ctx.strokeStyle = '#000'
+  ctx.lineWidth = Math.max(0.12 * g, 1.5 / ms)
+  ctx.lineCap = 'square'
+  ctx.lineJoin = 'round'
+  for (const w of walls) {
+    if (w.length < 2) continue
+    ctx.beginPath()
+    w.forEach(([wy, wx], i) => (i ? ctx.lineTo(wx, H - wy) : ctx.moveTo(wx, H - wy)))
+    ctx.stroke()
+  }
+  const mask = ctx.getImageData(0, 0, mw, mh).data
+  const blocked = new Uint8Array(mw * mh)
+  for (let i = 0; i < blocked.length; i++) blocked[i] = mask[i * 4 + 3] > 127 ? 1 : 0
+  const floor = new Float32Array(mw * mh).fill(1)
+  const [x, y] = [lng, H - lat]
+  const start = Math.min(mh - 1, Math.max(0, Math.floor(y * ms))) * mw + Math.min(mw - 1, Math.max(0, Math.floor(x * ms)))
+  const seen = flood(floor, blocked, mw, mh, start)
+  if (!seen) return 'open'
+  let n = 0
+  for (let i = 0; i < seen.length; i++) n += seen[i]
+  if (n > OPEN_SHARE * seen.length) return 'open'
+  const grown = grow(seen, mw, mh, Math.max(1, Math.round(0.1 * g * ms)))
+  const rgba = new Uint8ClampedArray(mw * mh * 4)
+  for (let i = 0; i < grown.length; i++) if (grown[i]) rgba[i * 4 + 3] = 255
+  const loops = traceLoops(rgba, mw, mh, ms, 2)
+    .map((l) => simplify(l, 0.04 * g))
+    .filter((l) => l.length > 2 && loopArea(l) > (0.25 * g) ** 2)
+  if (!loops.length) return 'open'
+  const depth = (l: Point[]) => loops.filter((o) => o !== l && inside(o, l[0])).length
+  const toFog = (l: Point[]) => l.map(([lx, ly]) => [H - ly, lx] as [number, number])
+  return loops
+    .map((l) => ({ l, n: depth(l) }))
+    .filter(({ n }) => mode === 'reveal' || n % 2 === 0)
+    .sort((a, b) => a.n - b.n)
+    .map(({ l, n }) => ({ id: newId(), mode: n % 2 ? ('hide' as const) : mode, points: toFog(l) }))
+}
