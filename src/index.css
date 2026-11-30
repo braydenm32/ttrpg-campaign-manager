@@ -533,6 +533,18 @@ button.social.facebook .social-icon { background: #1877f2; }
 .lectern-panel.folded .lectern-panel-head { margin: 0; }
 .lectern-panel.folded .fold-toggle svg { transform: rotate(-90deg); }
 .lectern-tools { margin-bottom: .8em; gap: .5em; }
+/* Talk, Fight, Travel, All: the Lectern's layouts, and the panels a layout leaves out at the foot. */
+.lectern-layouts { margin: 0 0 .8em; gap: .4em; }
+.more-panels { display: flex; flex-direction: column; gap: .5em; margin: 1em 0 .5em; padding: .8em 1em; border: 1px dashed var(--border); border-radius: var(--radius); }
+.more-panels .row { gap: .4em; }
+.more-panels-auto { gap: .5em; align-items: center; flex-wrap: nowrap; }
+.more-panels-auto input { width: auto; flex: none; margin: 0; }
+@media (max-width: 800px) {
+  .lectern-layouts .segmented { flex: 1; }
+  .lectern-layouts .segmented button, .more-panels button { min-height: 44px; }
+  .lectern-layouts .segmented button { flex: 1; justify-content: center; }
+  .more-panels label { min-height: 44px; align-items: center; }
+}
 .lectern-search { flex: 1 1 260px; max-width: 520px; }
 .lectern-found { margin-bottom: 1em; }
 .lectern-found h2 { margin: 0 0 .4em; }

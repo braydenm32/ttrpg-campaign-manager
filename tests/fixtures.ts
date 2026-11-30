@@ -100,6 +100,9 @@ export async function setView(page: Page, world: World, view: View) {
         // The preview opens as the first character unless "Every player" was picked; tests start
         // from every player (room.spec checks the first-character default).
         if (view === 'player' && localStorage.getItem(preview) === null) localStorage.setItem(preview, '')
+        // The Lectern opens on the Talk layout; most tests look at every panel, so they start from All
+        // (tests/lectern-layouts.spec.ts checks the layouts themselves).
+        if (localStorage.getItem('lectern.layout') === null) localStorage.setItem('lectern.layout', 'all')
       } catch {
         /* about:blank */
       }

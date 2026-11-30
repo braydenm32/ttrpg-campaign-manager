@@ -6,8 +6,8 @@ import { PartyGlance } from '../partyGlance'
 import { BookmarksPanel, useWorldRolls } from '../gmScreen'
 import { askForInitiative, CallForRoll, useTakeAnswers } from '../rollCallPanel'
 import { JourneyBody } from '../journey'
-import { FoldingProvider, LECTERN_PANELS, LecternPanel, useFolding } from '../lecternPanel'
-import { useEffect, useRef, useState } from 'react'
+import { FoldingProvider, LAYOUTS, LECTERN_PANELS, LecternPanel, PANEL_NAMES, useFolding, useLayout, type LayoutId } from '../lecternPanel'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
@@ -76,9 +76,20 @@ export default function Lectern() {
     setParams(next, { replace: true })
   }
   const folding = useFolding(query)
-  // Arriving at one panel (`?at=lectern-timers`, from search's "Go to"): open it if it's folded, then go to it.
+  // Talk, Fight or Travel: which panels show (the rest are under "More panels" at the foot).
+  const layout = useLayout()
+  // Arriving at one panel (`?at=lectern-timers`, from search's "Go to"): bring it out if the layout
+  // leaves it out, open it if it's folded, then go to it.
   const arriveAt = params.get('at')
-  const openPanel = folding.unfold
+  const { reveal } = layout
+  const unfoldPanel = folding.unfold
+  const openPanel = useCallback(
+    (id: string) => {
+      reveal(id)
+      unfoldPanel(id)
+    },
+    [reveal, unfoldPanel],
+  )
   useEffect(() => {
     // A panel that was merged into another (old links and bookmarks): to the one it's in now.
     const moved = arriveAt && MOVED_PANELS[arriveAt]
@@ -107,8 +118,8 @@ export default function Lectern() {
   const shareTo = live && world?.cloud?.enabled && lectern.share?.rolls && !lectern.share.off ? worldId : undefined
   const w = worldPath(worldId)
   const { scenes, at, current } = plannedScenes(session)
-  // Opening a folded panel before jumping to it.
-  const unfold = (id: string) => () => folding.value.folded.has(id) && folding.value.toggle(id)
+  // Bringing a panel out (and opening it if it's folded) before jumping to it.
+  const unfold = (id: string) => () => openPanel(id)
   // "At the table tonight": the characters ticked in the strip (everyone playing, until the GM unticks someone).
   const party = presentCharacters(session, entities)
   // "Wrap up" only opens the checklist. Ending the live session is the checklist's first step.
@@ -166,7 +177,8 @@ export default function Lectern() {
           )}
         </div>
       </section>
-      <FoldingProvider value={folding.value}>
+      <FightSwitch fighters={lectern.combat.combatants.length} layout={layout} />
+      <FoldingProvider value={{ ...folding.value, shown: layout.shown }}>
         <JumpRow
           label="Parts of the Lectern"
           className="lectern-jump phone-only"
@@ -181,6 +193,7 @@ export default function Lectern() {
             { id: 'lectern-notes', label: 'Notes', open: unfold('notes') },
           ]}
         />
+        <LayoutChips current={layout.id} choose={layout.choose} />
         <div className="lectern">
           {/* Inside the columns' grid so a phone can put the scene before these. */}
           <div className={`lectern-top ${query.trim() ? 'searching' : ''}`}>
@@ -249,10 +262,84 @@ export default function Lectern() {
             <span className="muted small">When the night is over.</span>
           </div>
         )}
+        {!query.trim() && layout.layout.panels && (
+          <MorePanels
+            hidden={HIDDEN_ORDER.filter((id) => !layout.shown(id) && (id !== 'commonroom' || !!world?.cloud?.enabled))}
+            open={(id) => {
+              openPanel(id)
+              requestAnimationFrame(() => jumpTo(`lectern-${id}`))
+            }}
+            auto={layout.auto}
+            setAuto={layout.setAuto}
+          />
+        )}
         {query.trim() && <p className="muted small lectern-search-note">Showing the panels that match “{query.trim()}”. Clear the search to see them all.</p>}
       </FoldingProvider>
     </div>
   )
+}
+
+/** The panels "More panels" offers, in the order they stand on the Lectern. */
+const HIDDEN_ORDER = ['scene', 'present', 'prep', 'notes', 'threads', 'initiative', 'party', 'callroll', 'datetime', 'clocks', 'timers', 'show', 'loot', 'dice', 'sound', 'commonroom', 'recording', 'gmscreen', 'tables']
+
+/** Talk, Fight, Travel, All: the Lectern's layouts, as a row of chips. The one in use is kept on this device. */
+function LayoutChips({ current, choose }: { current: LayoutId; choose: (id: LayoutId) => void }) {
+  return (
+    <div className="lectern-layouts row" role="group" aria-label="Lectern layout">
+      <div className="segmented small">
+        {LAYOUTS.map((l) => (
+          <button key={l.id} className={current === l.id ? 'on' : ''} aria-pressed={current === l.id} onClick={() => choose(l.id)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+      <Help topic="lecternLayouts" />
+    </div>
+  )
+}
+
+/** Under a layout: the panels it leaves out, one tap to bring each out, and whether a fight switches to Fight by itself. */
+function MorePanels({ hidden, open, auto, setAuto }: { hidden: string[]; open: (id: string) => void; auto: boolean; setAuto: (on: boolean) => void }) {
+  return (
+    <section className="more-panels" aria-label="More panels">
+      {hidden.length > 0 && (
+        <div className="row wrap">
+          <span className="muted small">More panels:</span>
+          {hidden.map((id) => (
+            <button key={id} className="small" onClick={() => open(id)}>
+              + {PANEL_NAMES[id] ?? id}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="row small more-panels-auto">
+        <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Switch to Fight when a fight starts, and back when it ends
+      </label>
+    </section>
+  )
+}
+
+/**
+ * Switches to the Fight layout when fighters arrive (from Talk or Travel, if the GM leaves that on),
+ * and back to the layout before once the fight is cleared. "All" is never switched.
+ */
+function FightSwitch({ fighters, layout }: { fighters: number; layout: ReturnType<typeof useLayout> }) {
+  const last = useRef(fighters)
+  const before = useRef<LayoutId | undefined>(undefined)
+  const { id, choose, auto } = layout
+  useEffect(() => {
+    const was = last.current
+    last.current = fighters
+    if (!auto) return
+    if (!was && fighters && (id === 'talk' || id === 'travel')) {
+      before.current = id
+      choose('fight')
+    } else if (was && !fighters && id === 'fight' && before.current) {
+      choose(before.current)
+      before.current = undefined
+    }
+  }, [fighters, id, choose, auto])
+  return null
 }
 
 /** Players' roll-call answers (and asked-for initiative) taken in, whichever panels are open. Draws nothing. */
