@@ -564,6 +564,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .fighter-name { flex: 1 1 8em; min-width: 0; display: flex; align-items: center; gap: .5em; padding: .2em .3em; background: none; border: none; box-shadow: none; text-align: left; color: var(--text); font-weight: normal; justify-content: flex-start; }
 .fighter-name svg:last-child { flex: none; color: var(--muted); transition: transform .15s; }
 .fighter-name[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.init-chip svg { margin-left: .15em; font-size: .85em; vertical-align: -2px; opacity: .8; }
 .init-chip { flex: none; min-width: 2em; text-align: center; font: 700 .9rem var(--font-body); padding: .1em .35em; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); }
 .hp-compact { display: inline-flex; align-items: center; gap: .35em; flex: none; }
 .hp-quick { display: inline-flex; gap: .1em; flex: none; }
@@ -1284,6 +1285,12 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .room-live.yours { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .room-live h2.room-scene { font-family: var(--font-book); font-size: 1.4rem; font-weight: 600; color: var(--heading); }
 .room-turn { font-size: 1.05rem; }
+.you-strip { display: flex; align-items: flex-start; gap: .4em; margin: .4em 0 .2em; }
+.you-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; flex: 1; min-width: 0; }
+.you-strip li { display: flex; flex-wrap: wrap; align-items: center; gap: .35em .6em; padding: .35em .6em; border-radius: 8px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); border: 1px solid var(--border); }
+.you-hp { font-weight: 700; font-variant-numeric: tabular-nums; }
+.table-screen-link { margin-left: auto; gap: .3em; }
+.ask-initiative { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; margin: .4em 0; }
 .room-turn.yours b { color: var(--accent); }
 .room-live-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1em; }
 @media (min-width: 800px) {

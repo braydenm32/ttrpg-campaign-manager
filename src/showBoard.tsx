@@ -7,7 +7,7 @@ import { Help } from './help'
 import { saveFileAsAsset, useVisibleEntities } from './hooks'
 import { Ico } from './icons'
 import { stripSecrets } from './Markdown'
-import { worldPath } from './paths'
+import { screenPath } from './paths'
 import { useReview } from './reveal'
 import { A_PICTURE, PicturePicker, pictureTitleOf, putUpBoard, sameHandout, SpreadPiece, stopShowingAll, useShowablePictures } from './showing'
 import { blankBoard, boardInHand, deleteShowBoard, freeName, saveShowBoard, showBoardsOf } from './showBoards'
@@ -487,7 +487,7 @@ export default function ArrangeBoard({
             <Ico as={Television} /> {live ? 'Update players’ screen' : items.length > 1 ? `Show all ${items.length}` : 'Show players'}
           </button>
           {(world.spread || world.showing) && <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>}
-          <Link className="small" to={`/screen${worldPath(world.id).slice(2)}`} target="_blank">
+          <Link className="small" to={screenPath(world.id)} target="_blank">
             Table screen ↗
           </Link>
         </footer>

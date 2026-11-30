@@ -46,7 +46,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react'
 import type { EntityType } from './db'
-import { sectionType, worldPath } from './paths'
+import { screenPath, sectionType, worldPath } from './paths'
 
 /**
  * The world's menus, in one place. Every way around a world is listed here: the areas (the
@@ -396,7 +396,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         id: 'screen',
         label: 'Table screen (for a TV)',
         icon: Television,
-        to: (f) => `/screen/${worldPath(f.worldId).slice(3)}`,
+        to: (f) => screenPath(f.worldId),
         who: own,
         external: true,
         blurb: 'Opens in a new tab: put it on a second screen and show the players pictures and pages.',
@@ -523,6 +523,16 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
       { id: 'rules', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), who: players, when: (f) => !!f.safety, blurb: 'Safety tools: lines, veils and the X-card your table agreed on.', keywords: 'safety tools lines veils x-card' },
       { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), who: readers, when: (f) => !!f.handouts, blurb: 'What your GM has shown you.', keywords: 'shown' },
       {
+        id: 'screen',
+        label: 'Table screen',
+        icon: Television,
+        to: (f) => screenPath(f.worldId),
+        who: players,
+        external: true,
+        blurb: 'Opens in a new tab: what your GM shows the table, full size, for a laptop or TV of your own.',
+        keywords: 'tv second screen big screen cast players screen table screen',
+      },
+      {
         id: 'lookup',
         label: 'Look it up',
         icon: BookOpenText,
@@ -574,7 +584,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/', from: 'the world’s name in the top bar (your worlds)' },
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
-  { path: '/screen/:worldId', from: 'More › Table screen, and “Table screen” while showing something' },
+  { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now while the GM is live' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
   { path: '/w/:worldId/chronicle', from: 'old links to the Chronicle: it’s now “What changed” in each session’s Wrap up, so this opens the latest one' },

@@ -36,6 +36,7 @@ import {
   ChatCircleDots,
   Coins,
   HandPalm,
+  Heart,
   Hourglass,
   Lock,
   MegaphoneSimple,
@@ -51,7 +52,7 @@ import {
   Television,
   UsersThree,
 } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { pagePath, screenPath, worldPath } from '../paths'
 import { useKeepScroll } from '../jump'
 import { PlayerDowntime } from '../players/Downtime'
 import { SignedOutCard } from '../players/SignedOut'
@@ -454,7 +455,9 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
             <span className="live-dot" /> Playing now
           </span>
           <span className="muted small">{sessionName(t.session)}</span>
+          <TableScreenLink worldId={world.id} />
         </div>
+        <YouAtTheTable ctx={ctx} />
         <h2 className="room-scene">
           <Ico as={CastleTurret} /> {scenePage ? <Link to={pagePath(world.id, scenePage.id)}>{scenePage.name}</Link> : (t.scene?.name ?? 'Your GM is setting the scene')}
         </h2>
@@ -487,6 +490,54 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
         </Card>
       </div>
     </>
+  )
+}
+
+/** The table screen on this device, in a tab of its own (for a laptop or a TV). */
+function TableScreenLink({ worldId }: { worldId: string }) {
+  return (
+    <span className="row table-screen-link">
+      <Link className="button small" to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
+        <Ico as={Television} /> Table screen
+      </Link>
+      <Help topic="playersScreen" />
+    </span>
+  )
+}
+
+/**
+ * The game-night strip: each of your characters with their hit points (from their page, which you
+ * can change under You) and, in a fight, the conditions your GM has put on them ("Poisoned", "Prone").
+ */
+function YouAtTheTable({ ctx }: { ctx: RoomContext }) {
+  const order = ctx.table?.combat?.order ?? []
+  if (!ctx.mine.length) return null
+  return (
+    <div className="you-strip">
+      <ul aria-label="You at the table">
+      {ctx.mine.map((c) => {
+        const hp = c.fields.find((f) => !f.gm && HP_KEY.test(f.key.trim()) && f.value.trim())
+        const turn = order.find((x) => x.entityId === gmIdOf(c.id))
+        return (
+          <li key={c.id}>
+            <b>{c.name.split(' ')[0]}</b>
+            {hp && (
+              <span className="you-hp" title={hp.key}>
+                <Ico as={Heart} /> {hp.value}
+              </span>
+            )}
+            {turn?.conditions?.map((k) => (
+              <span key={k} className="tag">
+                {k}
+              </span>
+            ))}
+            {turn && !turn.conditions?.length && <span className="muted small">no conditions</span>}
+          </li>
+        )
+      })}
+      </ul>
+      <Help topic="youAtTheTable" />
+    </div>
   )
 }
 

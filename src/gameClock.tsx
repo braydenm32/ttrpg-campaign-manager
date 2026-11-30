@@ -7,7 +7,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { useNow } from './atTheTable'
-import { worldPath } from './paths'
+import { screenPath, worldPath } from './paths'
 import { toast } from './undo'
 import './gameClock.css'
 
@@ -532,7 +532,7 @@ export function GameClockCard({ world }: { world: World }) {
           </div>
           <p className="muted small">
             In a corner it sits over whatever you’re showing; with nothing else up, it fills the screen.{' '}
-            <Link to={`/screen${worldPath(id).slice(2)}`} target="_blank">
+            <Link to={screenPath(id)} target="_blank">
               Open the players’ screen
             </Link>
           </p>

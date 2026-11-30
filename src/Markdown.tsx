@@ -364,6 +364,17 @@ export function stripSecrets(text: string) {
 }
 
 /**
+ * Text for a screen the whole table sees (the table screen on a player's own device): every hidden
+ * part goes, a ":::foryou" passage too, since the player may have it on a TV or cast to a room.
+ */
+export function stripForTable(text: string) {
+  return splitSecrets(text)
+    .filter((seg) => seg.kind === 'text')
+    .map((seg) => seg.body)
+    .join('\n')
+}
+
+/**
  * Wraps text the app puts into a page as a GM-only passage (notes from a notebook, a "Secret" from
  * Claude's flavour, the session log's GM-only lines) in ":::gm" … ":::". None of its own lines can
  * end the passage early, or open another: a line starting ":::" gets a backslash in front, so
