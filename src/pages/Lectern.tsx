@@ -1,11 +1,11 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
+import { useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { PartyGlance } from '../partyGlance'
-import { GmScreenPanel } from '../gmScreen'
+import { BookmarksPanel, useWorldRolls } from '../gmScreen'
 import { CallForRoll } from '../rollCallPanel'
 import { JourneyPanel } from '../journey'
-import { NameGenerator, TreasureGenerator } from '../moreGenerators'
 import { FoldingProvider, LECTERN_PANELS, LecternPanel, useFolding } from '../lecternPanel'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -14,22 +14,11 @@ import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { ENTITY_LABELS, LIFE_STATUS, blankEntity, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
-import { modifierFrom, roll, rollDie } from '../dice'
-import { addCombatants, fieldOf, fromEntity, initiativeOrder, numberFrom } from '../encounters'
-import {
-  generateNpc,
-  generateShop,
-  generateTavern,
-  npcGreeting,
-  npcToEntity,
-  placeToEntities,
-  SHOP_KIND_NAMES,
-  type GeneratedNpc,
-  type GeneratedPlace,
-} from '../generators'
+import { modifierFrom, roll, rollDie, type Roll } from '../dice'
+import { addCombatants, fieldOf, fighterLineWords, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
-import { TablesPanel } from '../tables'
+import { GeneratorsPanel } from '../lecternGenerators'
 import { ThreadCard } from '../ThreadCard'
 import { newThread, threadLinks, useWorldSessions } from '../threads'
 import { isOpenThread } from '../counts'
@@ -44,7 +33,8 @@ import { GameClockPanel } from '../gameClock'
 import { Ico, TypeIcon } from '../icons'
 import { Armchair, CastleTurret, CloudFog, Coins, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
-import { clockText, GoLive, RollDetail, RollLog, timeLeft, useNow } from '../atTheTable'
+import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
+import { DiceRoller, RollLog } from '../diceRoller'
 import { shareRoll, useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
@@ -54,7 +44,7 @@ import { secretNamesInPlain } from '../links'
 import { markSaved, removeWithUndo, SavedMark, toast } from '../undo'
 import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
-import { WhoWasThere } from '../attendance'
+import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { CONDITIONS, DownList, Fighter, tickConditions } from '../fighters'
 
@@ -89,7 +79,16 @@ export default function Lectern() {
   const arriveAt = params.get('at')
   const openPanel = folding.unfold
   useEffect(() => {
+    // A panel that was merged into another (old links and bookmarks): to the one it's in now.
+    const moved = arriveAt && MOVED_PANELS[arriveAt]
+    if (moved) {
+      const next = new URLSearchParams(params)
+      next.set('at', moved)
+      return setParams(next, { replace: true })
+    }
     if (arriveAt?.startsWith('lectern-')) openPanel(arriveAt.slice('lectern-'.length))
+    // Only when the address's panel changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arriveAt, openPanel])
   useKeepScroll(!!session && !!world)
   // Leaving the Lectern (to Wrap up, say) takes its “Scene 2: …” note with it.
@@ -120,7 +119,8 @@ export default function Lectern() {
   const { scenes, at, current } = plannedScenes(session)
   // Opening a folded panel before jumping to it.
   const unfold = (id: string) => () => folding.value.folded.has(id) && folding.value.toggle(id)
-  const party = partyOf(entities, session.campaignId, { activeOnly: true })
+  // "At the table tonight": the characters ticked in the strip (everyone playing, until the GM unticks someone).
+  const party = presentCharacters(session, entities)
   // "Wrap up" only opens the checklist. Ending the live session is the checklist's first step.
   const wrapUp = () => navigate(`${w}/s/${session.id}?end=1`)
   // The Record chip: open the Recording panel (with its consent note) and go to it.
@@ -147,9 +147,12 @@ export default function Lectern() {
             {lectern.combat.round > 0 && <span>Fight · round {lectern.combat.round}</span>}
           </span>
           <span className="grow" />
-          {world && <GoLive world={world} session={session} />}
-          {world?.cloud?.enabled && <Help topic="goLive" />}
-          <RecordChip onOpen={openRecording} />
+          {/* What's running, in one place: live to players (the one Go live) and recording. */}
+          <span className="row play-status" role="group" aria-label="What’s running">
+            {world && <GoLive world={world} session={session} />}
+            {world?.cloud?.enabled && <Help topic="goLive" />}
+            <RecordChip onOpen={openRecording} />
+          </span>
           {stage !== 'playing' && stage !== 'played' ? (
             // Already here, so nothing to open: with Record ticked, the recording panel (and its consent note) comes up.
             <StartPlayingButton session={session} onStarted={(c) => c.record && openRecording()} />
@@ -182,7 +185,7 @@ export default function Lectern() {
             { id: 'lectern-scene', label: 'Scene', open: unfold('scene') },
             { id: 'lectern-initiative', label: 'Initiative', open: unfold('initiative') },
             { id: 'lectern-present', label: 'People', open: unfold('present') },
-            { id: 'lectern-clocks', label: 'Clocks', open: unfold('clocks') },
+            { id: 'lectern-clocks', label: 'Progress clocks', open: unfold('clocks') },
             { id: 'lectern-show', label: 'Show', open: unfold('show') },
             { id: 'lectern-dice', label: 'Dice', open: unfold('dice') },
             { id: 'lectern-notes', label: 'Notes', open: unfold('notes') },
@@ -220,8 +223,8 @@ export default function Lectern() {
             <LecternThreads lectern={lectern} entities={entities} worldId={worldId} sessionId={session.id} />
           </div>
           <div className="lectern-col">
-            <Initiative lectern={lectern} edit={edit} entities={entities} campaignId={session.campaignId} />
-            {world && <Party world={world} entities={entities} campaignId={session.campaignId} />}
+            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} />
+            {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
             <CallForRoll lectern={lectern} edit={edit} party={party} cloudId={world?.cloud?.enabled ? worldId : undefined} live={live} />
             {world && <GameClockPanel world={world} />}
             <ClocksPanel worldId={worldId} entities={entities} />
@@ -231,27 +234,16 @@ export default function Lectern() {
           <div className="lectern-col">
             {world && <ShowPanel world={world} sceneText={lectern.sceneText} sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]} />}
             {world && <LootPanel world={world} sessionId={session.id} />}
-            <Dice lectern={lectern} edit={edit} shareTo={shareTo} />
+            {world && <Dice lectern={lectern} edit={edit} shareTo={shareTo} world={world} campaignId={session.campaignId} />}
             <Soundboard worldId={worldId} compact />
-            {world?.cloud?.enabled && <CommonRoomPanel world={world} session={session} lectern={lectern} edit={edit} live={live} />}
+            {world?.cloud?.enabled && <CommonRoomPanel world={world} lectern={lectern} edit={edit} live={live} />}
             <LecternPanel id="recording" sectionId="lectern-recording" name="Recording" keywords="record microphone audio transcript" title={<><Ico as={Microphone} /> Recording</>}>
               <Recorder session={session} />
             </LecternPanel>
-            <TablesPanel tables={entities.filter((e) => e.type === 'table')} worldId={worldId} entities={entities} />
             {world && (
-              <GmScreenPanel
-                world={world}
-                entities={entities}
-                onRoll={(expr, name) => {
-                  try {
-                    return rollOnLectern(edit, expr, shareTo, name)
-                  } catch (err) {
-                    return { error: (err as Error).message }
-                  }
-                }}
-              />
+              <BookmarksPanel world={world} entities={entities} />
             )}
-            {world && <QuickGenerators lectern={lectern} edit={edit} world={world} entities={entities} parentId={lectern.sceneId} />}
+            {world && <GeneratorsPanel edit={edit} world={world} entities={entities} parentId={lectern.sceneId} sessionId={session.id} />}
           </div>
         </div>
         {stage !== 'played' && stage !== 'planned' && stage !== 'preparing' && (
@@ -267,6 +259,9 @@ export default function Lectern() {
     </div>
   )
 }
+
+/** Panels that became part of another: Improvise is in Generators and tables. */
+const MOVED_PANELS: Record<string, string> = { 'lectern-improvise': 'lectern-tables' }
 
 const WRAP_UP_TITLE = 'Opens the Wrap up checklist and changes nothing by itself. Its first step ends the live session for players.'
 
@@ -387,12 +382,12 @@ function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
     <LecternPanel
       id="loot"
       sectionId="lectern-loot"
-      name="Party found"
-      keywords="loot treasure coin gold money item purse found give"
-      title={<><Ico as={Coins} /> Party found <Help topic="partyFound" /></>}
+      name="Party loot"
+      keywords="loot treasure coin gold money item purse found give party found"
+      title={<><Ico as={Coins} /> Party loot <Help topic="partyFound" /></>}
       extra={
         <Link className="small" to={`${w}/loot?from=${sessionId}`}>
-          Party loot
+          All of it
         </Link>
       }
     >
@@ -487,7 +482,7 @@ function FoundPages({ query, entities, worldId, lectern, edit }: PanelProps & { 
                 </button>
               ) : (
                 <button className="ghost small" disabled={lectern.presentIds.includes(e.id)} onClick={() => edit((l) => void l.presentIds.push(e.id))}>
-                  {lectern.presentIds.includes(e.id) ? '✓ Here' : '+ Who’s here'}
+                  {lectern.presentIds.includes(e.id) ? '✓ In the scene' : '+ In this scene'}
                 </button>
               )}
               {(e.type === 'npc' || e.type === 'pc') && (
@@ -588,7 +583,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
               <span className="muted">Found here: </span>
               <span className="tags">
                 {here.map((e) => (
-                  <button key={e.id} className="tag" title="Add to who's present" onClick={() => edit((l) => void l.presentIds.push(e.id))}>
+                  <button key={e.id} className="tag" title="Add to In this scene" onClick={() => edit((l) => void l.presentIds.push(e.id))}>
                     + <TypeIcon type={e.type} /> {e.name}
                   </button>
                 ))}
@@ -631,7 +626,7 @@ const shorten = (text: string, n: number) => (text.length > n ? `${text.slice(0,
 function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: Entity[]; worldId: string }) {
   const present = lectern.presentIds.map((id) => entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)
   return (
-    <LecternPanel id="present" sectionId="lectern-present" name="Who's here" keywords="npcs present people characters" title={<><Ico as={User} /> Who's here <Help topic="pagePicker" /></>}>
+    <LecternPanel id="present" sectionId="lectern-present" name="In this scene" keywords="who's here whos here npcs present people characters" title={<><Ico as={User} /> In this scene <Help topic="pagePicker" /></>}>
       {present.length === 0 && <p className="muted small">Add the NPCs and others in this scene to keep their notes in reach.</p>}
       {present.map((e) => (
         <div key={e.id} className="present">
@@ -744,6 +739,15 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
 
 const field = fieldOf
 
+/** Dice for a fighter's hit points, rolled; nothing if they can't be read. */
+const safeRoll = (dice: string) => {
+  try {
+    return Math.max(1, roll(dice).total)
+  } catch {
+    return null
+  }
+}
+
 const ordered = initiativeOrder
 
 /**
@@ -777,7 +781,7 @@ async function stepTurn(edit: Edit, dir: 1 | -1) {
   if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
 }
 
-function Initiative({ lectern, edit, entities, campaignId }: PanelProps & { entities: Entity[]; campaignId: string }) {
+function Initiative({ lectern, edit, entities, tonight }: PanelProps & { entities: Entity[]; tonight: Entity[] }) {
   const { round, activeId } = lectern.combat
   const list = ordered(lectern.combat.combatants)
   const up = list.filter((c) => !c.defeated)
@@ -797,12 +801,10 @@ function Initiative({ lectern, edit, entities, campaignId }: PanelProps & { enti
   }, [activeId])
   // Conditions typed in for this fight (any game's: “Burning 2”, “Marked”, “ends round 5”) are offered again for the others.
   const customConditions = [...new Set(list.flatMap((c) => c.conditions))].filter((k) => !CONDITIONS.includes(k))
-  const [name, setName] = useState('')
-  const [count, setCount] = useState(1)
-  const [hp, setHp] = useState('')
-  const [init, setInit] = useState('')
-  // This campaign's party, leaving out anyone dead, missing or captured.
-  const pcs = partyOf(entities, campaignId, { activeOnly: true }).filter((e) => !lectern.combat.combatants.some((c) => c.entityId === e.id))
+  const [line, setLine] = useState('')
+  const parsed = parseFighters(line)
+  // Tonight's party (the "At the table tonight" ticks), not yet in the fight.
+  const pcs = tonight.filter((e) => !lectern.combat.combatants.some((c) => c.entityId === e.id))
   const initMod = (c: Combatant) => {
     const e = entities.find((x) => x.id === c.entityId)
     return e ? modifierFrom(field(e, /^(init|initiative)/i)) : 0
@@ -883,35 +885,29 @@ function Initiative({ lectern, edit, entities, campaignId }: PanelProps & { enti
         </div>
       )}
       <form
-        className="add-combatant"
+        className="add-combatant smart-add"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!name.trim()) return
-          const max = numberFrom(hp)
-          const n = Math.min(Math.max(1, count), 20)
+          if (!parsed) return
+          const f = parsed
           edit((l) =>
             addCombatants(
               l,
-              Array.from({ length: n }, () => ({
-                name: name.trim(),
-                init: init === '' ? null : Number(init),
-                hp: max,
-                maxHp: max,
-                side: 'foe' as const,
-                conditions: [],
-              })),
+              Array.from({ length: f.count }, () => {
+                // Dice for HP ("2d6+2") are rolled for each one.
+                const hp = f.hp === undefined ? null : /d/i.test(f.hp) ? safeRoll(f.hp) : numberFrom(f.hp)
+                return { name: f.name, init: f.init ?? null, hp, maxHp: hp, ac: f.ac, side: f.side, conditions: [] }
+              }),
             ),
           )
-          setName('')
-          setInit('')
+          setLine('')
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Goblin" />
-        <input type="number" value={init} onChange={(e) => setInit(e.target.value)} placeholder="Init" title="Initiative (leave blank to roll later)" />
-        <input value={hp} onChange={(e) => setHp(e.target.value)} placeholder="HP" title="Hit points (optional)" />
-        <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} title="How many" />
-        <button disabled={!name.trim()}>Add</button>
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add fighters, e.g. 4 goblins hp 7 ac 15" aria-label="Add fighters: a name, and how many, hp, ac and init if you like" />
+        <button disabled={!parsed}>Add</button>
+        <Help topic="smartAdd" />
       </form>
+      {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
       {pcs.length > 0 && (
         <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
           <Ico as={Shield} /> Add the party ({pcs.length})
@@ -921,85 +917,42 @@ function Initiative({ lectern, edit, entities, campaignId }: PanelProps & { enti
   )
 }
 
-const QUICK_DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']
-
 /**
  * Rolls dice on the Lectern (and for players to see, if the GM chose that). Throws on dice it can't
  * read. A saved roll's name ("Assassin in the choir") stays in the GM's own list: players only get the dice.
  */
-function rollOnLectern(edit: Edit, text: string, shareTo?: string, label?: string) {
-  const r = roll(text)
-  edit((l) => void (l.rolls = [{ ...r, expr: label ? `${label}: ${r.expr}` : r.expr, id: newId(), at: Date.now() }, ...l.rolls].slice(0, 30)))
-  if (shareTo) void shareRoll(shareTo, { who: 'GM', expr: r.expr, total: r.total, detail: r.detail, crit: r.crit })
+function rollOnLectern(edit: Edit, what: string | Roll, shareTo?: string) {
+  const r = typeof what === 'string' ? roll(what) : what
+  edit((l) => void (l.rolls = [{ ...r, id: newId(), at: Date.now() }, ...l.rolls].slice(0, 30)))
+  // A saved roll goes out as its dice alone ("Assassin in the choir: d20+7" is the GM's own name for it).
+  const dice = r.expr.includes(': ') && !r.typed ? r.expr.slice(r.expr.lastIndexOf(': ') + 2) : r.expr
+  if (shareTo) void shareRoll(shareTo, { who: 'GM', expr: r.typed ? 'Real dice' : dice, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed })
   return r
 }
 
-function Dice({ lectern, edit, shareTo }: PanelProps & { shareTo?: string }) {
-  const [expr, setExpr] = useState('')
-  const [error, setError] = useState('')
-  const doRoll = (text: string) => {
-    try {
-      rollOnLectern(edit, text, shareTo)
-      setError('')
-    } catch (err) {
-      setError((err as Error).message)
-    }
-  }
-  const last = lectern.rolls[0]
+/** The GM's dice: the one roller, with the GM's saved rolls as "My rolls" (kept with the world, on every GM device). */
+function Dice({ lectern, edit, shareTo, world, campaignId }: PanelProps & { shareTo?: string; world: World; campaignId: string }) {
+  const mine = useWorldRolls(world)
+  const system = useSessionSystem(world, { campaignId })
   return (
-    <LecternPanel id="dice" sectionId="lectern-dice" name="Dice" keywords="roll d20 advantage" title={<><Ico as={DiceFive} /> Dice <Help topic="dice" /></>}>
-      <div className="row wrap dice-buttons">
-        {QUICK_DICE.map((d) => (
-          <button key={d} onClick={() => doRoll(d)}>
-            {d}
-          </button>
-        ))}
-        <button title="Advantage: roll 2d20, keep the higher" onClick={() => doRoll('2d20kh1')}>
-          Adv
-        </button>
-        <button title="Disadvantage: roll 2d20, keep the lower" onClick={() => doRoll('2d20kl1')}>
-          Dis
-        </button>
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          doRoll(expr)
-        }}
-      >
-        <input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2d6+3, 4d6kh3, d20-1" />
-        <button className="primary">Roll</button>
-      </form>
-      {error && <p className="error small">{error}</p>}
-      {last && (
-        <div className={`roll-result ${last.crit ?? ''}`}>
-          <span className="roll-total">{last.total}</span>
-          <span className="muted small">
-            {last.expr}: <RollDetail text={last.detail} />
-          </span>
-        </div>
-      )}
+    <LecternPanel id="dice" sectionId="lectern-dice" name="Dice" keywords="roll d20 advantage saved rolls my rolls macros real dice typed hope fear pool" title={<><Ico as={DiceFive} /> Dice <Help topic="dice" /></>}>
+      <DiceRoller
+        system={system}
+        log={lectern.rolls}
+        mine={mine}
+        onRoll={(r) => void rollOnLectern(edit, r, shareTo)}
+        note={shareTo ? 'Players see your rolls (you chose that in Players’ Common Room). Saved rolls go out as their dice, without your name for them.' : undefined}
+      />
       {lectern.rolls.length > 1 && (
-        <details>
-          <summary className="small">Earlier rolls</summary>
-          <ul className="roll-log small">
-            {lectern.rolls.slice(1).map((r) => (
-              <li key={r.id}>
-                <b>{r.total}</b> <span className="muted">{r.expr}: <RollDetail text={r.detail} /></span>
-              </li>
-            ))}
-          </ul>
-          <button
-            className="ghost small"
-            onClick={() => {
-              const before = lectern.rolls
-              removeWithUndo('Rolls cleared.', () => edit((l) => void (l.rolls = [])), () => edit((l) => void (l.rolls = before)))
-            }}
-          >
-            Clear
-          </button>
-        </details>
+        <button
+          className="ghost small"
+          onClick={() => {
+            const before = lectern.rolls
+            removeWithUndo('Rolls cleared.', () => edit((l) => void (l.rolls = [])), () => edit((l) => void (l.rolls = before)))
+          }}
+        >
+          Clear rolls
+        </button>
       )}
     </LecternPanel>
   )
@@ -1066,117 +1019,20 @@ function SessionNotes({ session, entities, worldId }: { session: Session; entiti
   )
 }
 
-type GenKind = 'npc' | 'tavern' | 'shop' | 'name' | 'loot'
-
-function QuickGenerators({ edit, world, entities, parentId }: PanelProps & { world: World; entities: Entity[]; parentId?: string }) {
-  const worldId = world.id
-  const [kind, setKind] = useState<GenKind>('npc')
-  const [shopKind, setShopKind] = useState(SHOP_KIND_NAMES[0])
-  const [npc, setNpc] = useState<GeneratedNpc>(() => generateNpc())
-  const [place, setPlace] = useState<GeneratedPlace>(() => generateTavern())
-  const [greeting, setGreeting] = useState(() => npcGreeting(npc))
-  const [savedName, setSavedName] = useState('')
-  const reroll = (k: GenKind, sk = shopKind) => {
-    setSavedName('')
-    if (k === 'npc') {
-      const n = generateNpc()
-      setNpc(n)
-      setGreeting(npcGreeting(n))
-    } else if (k === 'tavern' || k === 'shop') {
-      const p = k === 'tavern' ? generateTavern() : generateShop(sk)
-      setPlace(p)
-      setGreeting(npcGreeting(p.keeper))
-    }
-  }
-  const save = async () => {
-    const created = kind === 'npc' ? [npcToEntity(worldId, npc, parentId)] : placeToEntities(worldId, place, parentId)
-    await db.entities.bulkAdd(created)
-    // A new NPC joins the scene; a new place becomes where the party is.
-    edit((l) => {
-      if (kind === 'npc') l.presentIds.push(created[0].id)
-      else l.sceneId = created[0].id
-    })
-    setSavedName(created[0].name)
-  }
-  return (
-    <LecternPanel id="improvise" name="Improvise" keywords="generate npc tavern shop name random" title={<><Ico as={DiceFive} /> Improvise <Help topic="improvise" /></>}>
-      <div className="row wrap">
-        <div className="segmented">
-          {(['npc', 'tavern', 'shop', 'name', 'loot'] as const).map((k) => (
-            <button
-              key={k}
-              className={kind === k ? 'on' : ''}
-              onClick={() => {
-                setKind(k)
-                reroll(k)
-              }}
-            >
-              {{ npc: '🧙 NPC', tavern: '🍺 Tavern', shop: '⚒️ Shop', name: '🏷️ Names', loot: '💰 Treasure' }[k]}
-            </button>
-          ))}
-        </div>
-        {kind === 'shop' && (
-          <select
-            value={shopKind}
-            onChange={(e) => {
-              setShopKind(e.target.value)
-              reroll('shop', e.target.value)
-            }}
-          >
-            {SHOP_KIND_NAMES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        )}
-      </div>
-      {kind === 'name' ? (
-        <NameGenerator world={world} entities={entities} compact />
-      ) : kind === 'loot' ? (
-        <TreasureGenerator world={world} compact />
-      ) : (
-        <>
-          {kind === 'npc' ? (
-            <div className="small">
-              <strong>{npc.name}</strong>, a {npc.manner} {npc.ancestry} {npc.role} with {npc.look}.
-              <div>
-                <b>Wants:</b> {npc.wants}.
-              </div>
-              <div className="secret">
-                <b>Secret:</b> {npc.secret}.
-              </div>
-            </div>
-          ) : (
-            <div className="small">
-              <strong>{place.name}</strong>: {place.summary}. Run by {place.keeper.name}, {place.keeper.manner}.
-            </div>
-          )}
-          <blockquote className="small">{greeting}</blockquote>
-          <div className="row wrap">
-            <button onClick={() => reroll(kind)}><Ico as={DiceFive} /> Reroll</button>
-            <button className="primary" onClick={save} disabled={!!savedName}>
-              {savedName ? '✓ Saved' : kind === 'npc' ? 'Save and add to scene' : 'Save and set as scene'}
-            </button>
-          </div>
-        </>
-      )}
-    </LecternPanel>
-  )
-}
-
 /** What players' Common Room shows of this session, and what they're rolling. */
-function CommonRoomPanel({ world, session, lectern, edit, live }: PanelProps & { world: World; session: Session; live: boolean }) {
+function CommonRoomPanel({ world, lectern, edit, live }: PanelProps & { world: World; live: boolean }) {
   const { rolls } = useTable(world.id)
   const share = lectern.share ?? {}
   const set = (key: keyof NonNullable<LecternState['share']>, on: boolean) =>
     edit((l) => void (l.share = { ...l.share, [key]: on || undefined }))
   const theirs = rolls.filter((r) => r.who !== 'GM')
+  const secret = theirs.filter((r) => r.secret).length
   return (
     <LecternPanel id="commonroom" name="Players’ Common Room" keywords="live players go live share rolls" title={<><Ico as={Armchair} /> Players’ Common Room <Help topic="tableLink" /></>}>
-      <GoLive world={world} session={session} />
       <p className="muted small">
         {live
-          ? 'They see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start combat. Never HP, conditions or your notes.'
-          : 'Players see nothing of this session until you go live. Their dice and signals still reach you.'}
+          ? 'You’re live: they see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start combat. Never HP, conditions or your notes.'
+          : 'Players see nothing of this session until you go live (Go live, at the top of the Lectern). Their dice and signals still reach you.'}
       </p>
       <label className="row small">
         <input type="checkbox" checked={!share.hideNames} onChange={(e) => set('hideNames', !e.target.checked)} />
@@ -1194,7 +1050,7 @@ function CommonRoomPanel({ world, session, lectern, edit, live }: PanelProps & {
       </label>
       {theirs.length > 0 ? (
         <>
-          <h3 className="small">Players’ rolls</h3>
+          <h3 className="small">Players’ rolls{secret > 0 && <span className="muted"> ({secret} just to you)</span>}</h3>
           <RollLog rolls={theirs} limit={6} />
         </>
       ) : (
@@ -1205,11 +1061,11 @@ function CommonRoomPanel({ world, session, lectern, edit, live }: PanelProps & {
 }
 
 /** The party at a glance (the details the GM picked), with inspiration to hand out. */
-function Party({ world, entities, campaignId }: { world: World; entities: Entity[]; campaignId: string }) {
+function Party({ world, entities, campaignId, tonight }: { world: World; entities: Entity[]; campaignId: string; tonight: Entity[] }) {
   const everyone = partyOf(entities, campaignId)
-  // Characters who aren't playing (dead, missing, captured) fold away here, as in "Add the party";
-  // their pages, and the Atlas, are unchanged.
-  const playing = partyOf(entities, campaignId, { activeOnly: true })
+  // Characters who aren't here tonight (unticked in "At the table tonight", or dead, missing, captured)
+  // fold away here, as in "Add the party"; their pages, and the Atlas, are unchanged.
+  const playing = everyone.filter((e) => tonight.includes(e))
   const out = everyone.filter((e) => !playing.includes(e))
   const [showOut, setShowOut] = useState(false)
   const party = showOut ? everyone : playing
@@ -1249,9 +1105,9 @@ function Party({ world, entities, campaignId }: { world: World; entities: Entity
   )
 }
 
-/** "Bombus, dead" or "2 dead, 1 missing": who's folded away from the Lectern's party. */
+/** "Bombus, dead" or "2 dead, 1 not here tonight": who's folded away from the Lectern's party. */
 function notPlaying(out: Entity[]) {
-  const word = (e: Entity) => LIFE_STATUS[e.status ?? 'alive'].label.toLowerCase()
+  const word = (e: Entity) => (!e.status || e.status === 'alive' ? 'not here tonight' : LIFE_STATUS[e.status].label.toLowerCase())
   if (out.length === 1) return `${out[0].name}, ${word(out[0])}`
   const n = new Map<string, number>()
   for (const e of out) n.set(word(e), (n.get(word(e)) ?? 0) + 1)
@@ -1367,7 +1223,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
       </div>
       {/* Said whether or not a timer is running yet: a new one is shown to players unless it's hidden. */}
       <p className="muted small timers-shown-note">
-        Players can see every timer you start: on the Players’ screen (a TV){shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye to make it GM only.
+        Players can see every timer you start: on the Table screen (a TV){shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye to make it GM only.
       </p>
     </LecternPanel>
   )

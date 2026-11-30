@@ -57,7 +57,7 @@ test.describe('GM view', () => {
     await tabs(page, 'Atlas').getByRole('link', { name: 'Places' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/locations`)
     await areas(page).getByRole('link', { name: 'Story' }).click()
-    await tabs(page, 'Story').getByRole('link', { name: 'Clocks' }).click()
+    await tabs(page, 'Story').getByRole('link', { name: 'Progress clocks' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/clocks`)
     await areas(page).getByRole('link', { name: 'Atlas' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/locations`)

@@ -48,11 +48,13 @@ The people who keep the peace by being too expensive to fight. The Kingslayers a
 ### Others you will meet
 - [[Skarra]]: the Ninth's orc sapper, who writes home to her mother every month and does not say what about.
 
+:::gm
 ### What they want in the Ashenreach
 A garrison that holds, a contract that is honoured, and no one poking at the Ninth Ward. They will tolerate the Ninth Lantern for as long as it keeps its word. If it does not, they will say so once, plainly.
 
 ### How they treat the party
 Orcs get a measuring look and a short sentence. Everyone else gets courtesy and a precise sense of what is not being said. Varra, an exile, gets nothing from them but cold, and that is its own kind of message.
+:::
 
 :::for Varra Nine-Knuckles
 Your grandmother Grashka struck the blow that killed the Emperor. Almost nobody outside the Mothers' council knows you are her granddaughter, and Vosk has said nothing. When a Daughter of the Writ passes you in silence, it is because you are an exile; they would be no warmer if they knew the rest.

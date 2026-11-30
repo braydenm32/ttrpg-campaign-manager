@@ -54,6 +54,7 @@ Durn Mallow was a smith on the lit side of [[The Underlook Forge]] before the wa
 
 In Emberwane 3004, a month after the Return, he made a key. Hand-long, black iron, the bow shaped like a shut door, the teeth in a pattern no lock in Hollowhall has ever matched. He looked at it, said it was wrong, and melted it. He has made it, by the Warden's slate, three hundred and forty-six times since, about one a week, and melted every one, and the hall has stopped watching, and the surface clans tell it as a joke, and the Returned on the dark side do not laugh, and neither does he.
 
+:::gm
 ### What he wants
 To stop. He says this plainly to anyone who asks, and it is the only plain thing he says. He would like to make a hinge, a hoop, a chisel, and go to the Cup, and sleep. He has tried not making the key. By the ninth day his hands shake and the forge-note under the hall gets into his teeth and he makes it, and it is wrong, and he melts it.
 
@@ -62,6 +63,7 @@ Every tooth of the key, which he could cut blind. That the thing under the mount
 
 ### How he treats the PCs
 As a nuisance until they say the word "door" or "ward" or "Borrin", and then with a stillness that is worse than anger. If one of them is Returned he will look at the floor behind them, once, which no Returned ever does, and then at their face. If one of them has stood near the Ninth Stone he can smell it on them, he says, "like a forge that's gone out", and he will take them to the Cup and buy the thimble and ask them what the crack sounds like, and listen to the answer with his eyes shut.
+:::
 
 :::gm
 **Secret.** Durn knows why. Under the Grimmark the dwarves found the Eighth Ward breached and a thing on the far side that took their shadows as the price of passage ([[The Nine Great Wards]]). When the Returned came up in 3004 they shut the door at the bottom of the Sealed Stair behind them, from below, with a key whose shape the thing gave them, so that they could lock it and so that they could never forget it; and the thing dreams through the shadows it keeps, and in Durn, who was a smith, it dreams that key ([[Why does the Returned smith forge the same key?]]). It is also, tooth for tooth, the key to the Lithic doors on the ward-road under the March, which the standing dead shut and which [[Hathe's Door-Key]] turns because Hathe's key was cut for the dead; Durn's turns them because it was cut *from the other side*. The Red Seam door under the Glass Barrow is one of those doors. The Cold Seam's landing is another. The Ninth Stone's root is the third. The thing under the Eighth wants them open, from below, so that what is under all nine stones can reach each other, and it has found a dwarf who makes keys.

@@ -36,6 +36,7 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    roll's result isn't in a room every player's app hears:
  *    - "signal" (player → GM): "I'd like to do something", "I need a break" or "I'll use inspiration".
  *    - "call-answer" (player → GM): a player's result for the roll the GM called for.
+ *    - "secret-roll" (player → GM): a roll a player made "Just to my GM".
  *    If the post fails, nothing goes anywhere else: the player is told it didn't reach the GM.
  * The GM's messages go only to the GM's room (every server has it since 20261029010000_review_fixes.sql),
  * and players' apps only believe GM messages from there: one in the members' room is a player's.
@@ -69,6 +70,12 @@ export interface TableRoll {
   total: number
   detail: string
   crit?: 'high' | 'low'
+  /** What it means in words ("3 successes", "with Hope"). An older app sends none: its detail says it. */
+  outcome?: string
+  /** Typed in from real dice, not rolled by the app. */
+  typed?: boolean
+  /** A player's roll sent to the GM alone ("Just to my GM"): only ever in the GM's own list. */
+  secret?: boolean
   at: number
   /** A player's roll, from the members' room: who sent it, so its name can be looked up again. */
   from?: Sender
@@ -101,6 +108,9 @@ export interface CallAnswer {
   total: number
   detail: string
   crit?: 'high' | 'low'
+  outcome?: string
+  /** Typed in from real dice. */
+  typed?: boolean
 }
 
 /** "Look here": a spot on a map (the GM's map id, image coordinates [y, x]). */
@@ -393,6 +403,8 @@ function readRoll(cloudId: string, p: Record<string, unknown>, fromGM: boolean):
     total: num(p.total),
     detail: text(p.detail, 300),
     crit: p.crit === 'high' || p.crit === 'low' ? p.crit : undefined,
+    outcome: text(p.outcome, 60) || undefined,
+    typed: p.typed === true || undefined,
     at: Date.now(),
     from,
   }
@@ -521,7 +533,18 @@ export async function answerCall(cloudId: string, a: Omit<CallAnswer, 'id'>, sec
   update(cloudId, (s) => ({ ...s, answered: { ...s.answered, [a.callId]: a.total } }))
   keepAnswers(cloudId, get(cloudId).answered)
   const ok = await sendToGM(cloudId, 'call-answer', answer)
-  if (!secret) await shareRoll(cloudId, { who: a.who, expr: a.expr, total: a.total, detail: a.detail, crit: a.crit })
+  if (!secret) await shareRoll(cloudId, { who: a.who, expr: a.expr, total: a.total, detail: a.detail, crit: a.crit, outcome: a.outcome, typed: a.typed })
+  return ok
+}
+
+/**
+ * A player's roll "Just to my GM": to the GM's inbox only, where no other player's app listens. Kept
+ * in this player's own list too. False when it couldn't be sent (then it went nowhere).
+ */
+export async function sendSecretRoll(cloudId: string, r: Omit<TableRoll, 'id' | 'at' | 'from' | 'secret'>) {
+  const roll = { ...r, id: newId(), at: Date.now() }
+  const ok = await sendToGM(cloudId, 'secret-roll', { ...roll, uid: await myUserId() })
+  if (ok) addRoll(cloudId, { ...roll, secret: true })
   return ok
 }
 
@@ -593,7 +616,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     if (!call || call.id !== callId || !text(p.id)) return
     const entityId = text(p.entityId) || undefined
     if (call.to.length && (!entityId || !call.to.includes(entityId))) return
-    const a: CallAnswer = { id: text(p.id), callId, entityId, who: text(p.who) || 'A player', expr: text(p.expr, 60), total: num(p.total), detail: text(p.detail, 300), crit: p.crit === 'high' || p.crit === 'low' ? p.crit : undefined }
+    const a: CallAnswer = { id: text(p.id), callId, entityId, who: text(p.who) || 'A player', expr: text(p.expr, 60), total: num(p.total), detail: text(p.detail, 300), crit: p.crit === 'high' || p.crit === 'low' ? p.crit : undefined, outcome: text(p.outcome, 60) || undefined, typed: p.typed === true || undefined }
     update(cloudId, (s) => (s.answers.some((x) => x.id === a.id) ? s : { ...s, answers: [...s.answers, a].slice(-60) }))
   }
   const onSignal = (p: Record<string, unknown>) => {
@@ -607,6 +630,13 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     r.on('call-answer', onAnswer)
     r.on('signal', onSignal)
   }
+  // A player's roll just for the GM: only from the inbox (one in the members' room isn't secret, so it's ignored).
+  gmInbox.on('secret-roll', (p) => {
+    const roll = readRoll(cloudId, p, false)
+    if (!roll) return
+    addRoll(cloudId, { ...roll, secret: true })
+    learn(roll.from?.uid ?? '')
+  })
   // Players stop showing "playing now" (and "being recorded") if they hear nothing for a few minutes, so say it again now and then (only while live or recording).
   const beat = setInterval(remind, HEARTBEAT)
   return () => {

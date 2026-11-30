@@ -45,8 +45,10 @@ Everywhere else the story ends *and the village burned anyway*, and soldiers lik
 **Which are true.** 1. True, and no gardener can explain it. 2. About one in five, by Mab's count, which is better than the Regency's. 3. True: once in 3003 (the prefect's own carriage-traces were cut that night, and the village produced a signed receipt for "cords") and once in 3008. 4. True. 5. True; the badge is Marrow's old company, the Salt Guard, and the roll is a scrap of the muster of the levy that served under it.
 :::
 
+:::gm
 ### Hook
 The half-burned levy roll in the shrine reads *H. Len-*; a Salt Guard badge is nailed above it. A soldier who has prayed here knows what the roll says. A soldier who has not will not look.
+:::
 
 ### Things to do
 Tie a strand and take a button. Buy a cheese from [[Mab Lennard]] and be told, once, that the Corporal "gave it up." Sit under the Tree on Rope Day with the pilgrims (6 Frostcall) and watch the Forty serve a cup around, and nobody drink until it reaches the newest. Visit the burn-ground. Count the names on the chapel wall and find the single column. Ask the sweeper why the Tree has to be swept.

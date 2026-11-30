@@ -56,6 +56,7 @@ Mother Corvane is the head of [[The Rook-Court]] in [[Cinderford]]: the [[Ravele
 
 She is unbribable. She simply charges more. She has not used her deed-name in forty years, and nobody dares ask it. These days she keeps to the rookery at Corvel Rise and has not come down to town in a year; her seat in the Chapel's upstairs room is kept empty, and [[Skrell]] runs her errands and carries her bodies. She keeps [[Hathe's Door-Key]] in the reliquary there and lends it for funerals.
 
+:::gm
 ### What she wants
 To decode the last words. Every word spoken by the dying since the war goes into the Rook-Court's great ledger, and Corvane means to read them all, one way or another.
 
@@ -64,6 +65,7 @@ The last words of almost everyone who has died in the March since 3002. Which de
 
 ### How she treats the PCs
 As customers and as future customers. She is helpful, ghoulish and expensive. She will sell them a dead man's last words for a living man's secret. She is fond of Quorl and will be fond of anyone he trusts.
+:::
 
 :::gm
 **Secret.** For nine years the Ravelers have noticed that the last words, set side by side, are not random. Corvane has built four of the five words from the Court's ledgers and a Hask priestess's letter: **"the lamp is the ..."**. She lacks the last until [[Halloran Pike]] says it at his funeral in session 5 and she will be sure. She has not told the Rook-Court elders, or Quorl. She also knows [[Brother Tallow]] is frightened of his own lamp.

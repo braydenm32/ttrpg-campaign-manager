@@ -49,6 +49,7 @@ His voice is gravel, and almost everything he says is a joke, delivered with the
 ### Who he is
 He is "Mirrel, Vosk's son" in the orc way, of Mother Vosk's line, which he mentions to no one. Mirrel Vosk has been a soldier for thirty-four years, which is longer than most of the company has been alive. He has served in five companies and buried four of them. He is the Ninth Lantern's **Second Blade**, the captain's deputy by orc custom, who stands at her left and says the things she can't. He carries the third of the three cage keys. Old soldiers say he served the old empire once, and nobody has ever got him to say where. He says he was a baker.
 
+:::gm
 ### What he wants
 To keep recruits alive long enough to be useful, and the useful ones alive long enough to get old. To see [[Captain Marrow]] sleep a full night. To keep the company out of other people's palaces.
 
@@ -57,6 +58,7 @@ Every soldier in the company by name, and which of them are wobbling toward [[Ga
 
 ### How he treats the PCs
 Hard, then fair, then fond, in that order, and he never admits to the third. He gives every recruit a nickname in the first week and it is always unkind and always sticks. He looks at [[Varra Nine-Knuckles]] for a long moment on the first day and gives her none.
+:::
 
 :::gm
 **Secret.** Vosk served in the Iron Guard under Grashka, now Mother of Mothers. On the afternoon of 14 Frostcall 2981 he stood at the door of the Gilded Gallery in [[Caer Ardith]] during petitions on the bean tax, and watched Grashka step out of the line. It took one blow. Then the Guard walked out, all of them, and he walked with them, and nobody stopped them. That was [[The Kingslaying]].

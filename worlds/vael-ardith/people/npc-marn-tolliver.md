@@ -45,6 +45,7 @@ Marn Tolliver took the north holding at Bellwether the spring after the battle w
 
 Marn keeps the dairy, the forty goats, and the tally on the window-frame. The tally is knots, one a red moon, with the number of lanterns that went up the lane. She is proud of it, and a little afraid of it, and has never thrown a knot away.
 
+:::gm
 ### What she wants
 To keep the holding and the child. For the bridge toll to stop catching her goats. For the lantern to stay lit, because the company buys her cheese. For Ember to sleep through a night.
 
@@ -53,6 +54,7 @@ Everything on the orchard lane after dark, in knots. The goats, to the head. Tha
 
 ### How she treats the PCs
 Like customers, until they ring the bell correctly, and then like family she has not yet decided to like. She feeds them cheese. She will talk about tolls for an hour. A PC who offers to speak to the Reeve about the goats is promoted at once from customer to ally.
+:::
 
 :::gm
 **Secret.** She holds the **jars**. Since Reaping, sealed clay jars of pale ash have been left in her goat-shed by Smokes families coming back from Stillwater, for a copper a jar from [[Ambry Coyle]], on the Dreaming Widow's word. At dusk on Coinday a boy from the Assessor's Office, [[Nib]], takes them away in a handcart. She was told it was blotting-sand for the Office. She thought nothing of it until the lantern guttered on the 14th, and the whole March said "ash", and she remembered the smell of the jars. She has not told a soul. She is scared of what she has been selling.

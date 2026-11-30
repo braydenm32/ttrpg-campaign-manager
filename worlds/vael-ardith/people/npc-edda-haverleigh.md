@@ -51,6 +51,7 @@ Edda Haverleigh signs the quarterly pay notice to the Company of the Ninth Lante
 
 She is [[Hester Pruitt|Widow Pruitt]]'s niece, her dead mother's sister's girl, and the two write monthly: Pruitt's letters ask the capital for help and get forms; Edda's letters say the forms are coming and ask after the Assessor's health. Neither has ever written the word "deferred". Both know the other knows.
 
+:::gm
 ### What she wants
 To have done nothing wrong, which is the one thing she can no longer have. Failing that, to give what she knows to someone who will not get her sent to the Marches for it, and to see her aunt, whom she has not seen since she was nineteen, before one of them is posted somewhere worse.
 
@@ -61,6 +62,7 @@ She knows [[Pell Quillon]]'s reports, which come in by the same post that takes 
 
 ### How she treats the PCs
 Like a woman being handed a knife she has been looking for and did not want to find. If they are from the March she is frightened of them and cannot stop asking questions: is her aunt eating, is the Assessor really as kind as the letters say, is it true about the lantern. She will not be seen with them in the Hall. At [[The Nine Generations]], at the end of the long table, after the second cup, she will talk, if they talk first and nobody in a good coat is near.
+:::
 
 :::gm
 **The mechanism.** Every quarter the Council votes the Ninth Lantern's wages in full, in open session, and minutes the vote; the notice still says nought, and nobody in the Hall has ever asked Edda how both can be true. The Treasury signs the sum out of the Martial account, and Edda's office draws the notice. Since Hollowfrost 3009 the sum has been signed out "to Account Deferred, by order of the Regent-Chancellor", and the notice has said nought. Account Deferred is not a strongroom. It is a ledger line, numbered, in the Chair's own office, countersigned each quarter by the Chair's private secretary, and it has taken in eleven quarters of a garrison's wages and paid out, to the Treasury's knowledge, nothing. This is what [[Pell Quillon]] finds in sessions 4 and 5; Edda has known it since the sixth of Hollowfrost 3009 and has told nobody, because the last clerk who asked was posted to the Marches.

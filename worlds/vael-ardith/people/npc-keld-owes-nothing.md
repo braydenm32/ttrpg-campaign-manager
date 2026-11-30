@@ -50,18 +50,22 @@ Keld Owes-Nothing is the Raveler of the Sedgemere weir. She takes the drowned of
 
 She is also the keeper of **the slate**: a black board the length of a door, on the hut's wall, chalked in a small square hand, with every thing the weir has ever caught, from the year the stakes went in. She reads it aloud to anyone who asks and nobody does. She sends the last words of Sedgemere's dying, when she hears them, up to Corvel Rise by a crow trained for it; the words go in the Court's forty books under "the weir", with no name.
 
+:::gm
 ### What she wants
 Quiet. To go on doing the work. For the river to keep bringing her people and for nobody to ask why she has not gone back to town.
 
 ### What she knows
 The river. The slate is the best record in the March of what has come down the Cinder since the flood, and she knows which of its entries are lies by what the water did.
+:::
 
 :::gm
 She knows the cold water of the 8th and the 13th was not weather. She knows who she is, and who her sister is, and what a dying Salt Guard man whispered to her in the winter after Cinders, which is why she bet.
 :::
 
+:::gm
 ### How she treats the PCs
 Courteously, from the doorway, standing. She will answer a question that is asked directly and respectfully. She will not volunteer. A PC who helps lift a body off the stakes without being asked, and does not flinch, is a person she will talk to for the length of a cup of tea. [[Quorl Many-Words]] gets a long look, and then nothing, and then, at dusk, one sentence she did not have to say.
+:::
 
 :::gm
 **The slate** (read aloud, in the order she reads it; she begins in the middle):

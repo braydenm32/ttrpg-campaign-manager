@@ -33,7 +33,7 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **Alive, dead, missing.** [[Dannic Rook]] is marked dead (which doesn't stop him climbing out of the river). Status shows in lists, at the Lectern and on map pins.
 
-**Clocks.** [[The Ninth Lantern]] has a Mutiny clock; most factions have one. The big one is on [[The Sleeper Below]]: twelve slices, three filled, ticked at each full Ember. **Story › Clocks** shows them all, and [[The Clocks]] is the GM's crib: what ticks each one, what rolls it back and what happens when it fills.
+**Clocks.** [[The Ninth Lantern]] has a Mutiny clock; most factions have one. The big one is on [[The Sleeper Below]]: twelve slices, three filled, ticked at each full Ember. **Story › Progress clocks** shows them all, and [[The Clocks]] is the GM's crib: what ticks each one, what rolls it back and what happens when it fills.
 
 **Threads.** **Story › Threads** holds every mystery you've left dangling, like "Who is cutting the lantern oil?" and "Why does Borrin's shadow lag?". Each says what you know and when it pays off, and a thread that goes cold gets flagged.
 

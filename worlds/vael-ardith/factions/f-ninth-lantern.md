@@ -78,11 +78,13 @@ Every wick is given a hooded tin wick-lamp the size of a fist, lit from the Lant
 - [[Gerda Hollin]]: surface-dwarf corporal at the gatehouse, who reveres the Lithic and watches the road.
 - [[Noume Flarewick]]: Vesh signaller, who talks to the far patrols in lamp-code and cannot stop looking at the cage.
 
+:::gm
 ### What they want
 Food, pay, and not to be the company that lost the lantern. Failing those, a reason to stay.
 
 ### How they treat the party
 The recruits are wicks: carried, bullied, fed last. A wick who does something brave gets a nickname inside a week. A wick who runs gets the same nickname, but it is less kind.
+:::
 
 ### Resources
 The Keep, the gatehouse at the bridge-head in [[The Ford]] (the company keeps the gate; the toll belongs to the Reeve's son), a quartermaster's store that is mostly rumour, and 140 people who can fight. Debts to [[Tollamund & Daughters]] that grow each Coinday.

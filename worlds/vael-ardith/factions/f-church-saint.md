@@ -47,11 +47,13 @@ A mission of mercy. [[The House of Unburnt Light]] stands outside Cinderford wit
 - [[Sister Seraphine]]: envoy, charming, quick, a little too certain.
 - [[Ilyra of Halcyra]]: the Saint, far away; her presence is felt through her people.
 
+:::gm
 ### What they want in the Ashenreach
 To "save" the Ninth Lantern, which means taking it into the Church's keeping. They also want the company's loyalty, the town's gratitude, and the good opinion of anyone who matters. They would like a pilgrimage route to the Treaty Stone.
 
 ### How they treat the party
 With affection. The envoy remembers names and birthdays, and always finds something the PC needs. The warmth is real, and the hunger behind it is just as real.
+:::
 
 ### Resources
 Gold from Iskaveth, food, medicine, a standing army of devoted volunteers, and the ear of the poor.

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { withoutAi } from './hidden'
 import { Link } from 'react-router-dom'
 import { Help } from '../help'
 import { db, ENTITY_LABELS, newId, type Entity, type Session, type World, type WorldUpdate } from '../db'
@@ -21,7 +22,7 @@ const GROUPS: { title: string; kinds: WorldUpdate['kind'][] }[] = [
  * The changes Claude suggests to the world after a session, as a checklist. The GM ticks, edits
  * or skips each one, then applies them all at once. Nothing changes until then.
  */
-export function WorldUpdatesReview({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
+function WorldUpdatesReviewWithAi({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
   const draft = session.recapDraft!
   const [items, setItems] = useState<WorldUpdate[]>(draft.updates ?? [])
   const [editing, setEditing] = useState<string>()
@@ -294,3 +295,6 @@ function UnreadableUpdates({ text }: { text: string }) {
     </div>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const WorldUpdatesReview = withoutAi(WorldUpdatesReviewWithAi)

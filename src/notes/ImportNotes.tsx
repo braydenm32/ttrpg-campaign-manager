@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { withoutAi } from '../ai/hidden'
 import { useGameSystem } from '../gameSystem'
 import { markImported } from '../importedMark'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -418,7 +419,7 @@ function NotesReview({
 }
 
 /** The button that opens it. */
-export function ImportNotesButton({ worldId, className, label = 'Import hand-written notes' }: { worldId: string; className?: string; label?: string }) {
+function ImportNotesButtonWithAi({ worldId, className, label = 'Import hand-written notes' }: { worldId: string; className?: string; label?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -429,3 +430,6 @@ export function ImportNotesButton({ worldId, className, label = 'Import hand-wri
     </>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools): reading hand-writing is Claude's job. */
+export const ImportNotesButton = withoutAi(ImportNotesButtonWithAi)

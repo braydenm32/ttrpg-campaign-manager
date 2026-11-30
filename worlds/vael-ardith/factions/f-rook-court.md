@@ -43,11 +43,13 @@ Cheerful, morbid undertakers with a gift for black humour. They take payment in 
 - [[Skrell Already-Gone]]: Corvane's runner, who runs her errands and carries the Ninth's dead to the Rise at a flat sprint.
 - [[Mourn]]: the doorkeeper of the Velvet Ledger, once of the Court, who laughs at the wrong things.
 
+:::gm
 ### What they want in the Ashenreach
 To bury the dead decently, to keep the doors of [[The Doorkeeper's Chapel]] swinging, and to read the ledger. Since Hathe died, the dead do not always pass, and the Court would very much like to know why.
 
 ### How they treat the party
 As customers, colleagues, and possible future clients. A Raveler will help anyone, for a price, and will tell any story for a better one. They are never cruel and never entirely candid.
+:::
 
 :::for Quorl Many-Words
 Seven dying soldiers have whispered the same sentence to you. You have not told Mother Corvane. You are not sure why.

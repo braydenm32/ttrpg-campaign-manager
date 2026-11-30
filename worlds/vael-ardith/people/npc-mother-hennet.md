@@ -56,6 +56,7 @@ Hesper Hennet cooked for the Ruddy Hundred, the Seventh Company on the wall the 
 
 Everything in the Candle is hers and tells a story she will not tell: the dark lantern, the stuffed crow in the Seventh's sergeant-major's hat, the nail in the wall with a loop of rope on it where the soldiers say their private word to the Corporal, and the slate. The slate is the size of a door. Every soldier who ever drank here is on it, the dead included, and nothing is rubbed out. When a column fills she copies it into a book under the bar and starts again, smaller. On the eve of Cinders, the 13th, she reads the oldest columns aloud at dusk, the names with no tab under them, and nobody drinks until she is done; the Seventh's are read last ([[Feasts, Fasts and Holy Days]]).
 
+:::gm
 ### What she wants
 For the Ninth not to die the way the Seventh did. She has watched eight companies go out, and she knows the order the signs come in: late pay, thin stew, a lieutenant buying rounds, a slate that stops filling because the men have stopped coming in. She watches the Ninth for them every night, and will say so to a PC she likes, once.
 
@@ -64,6 +65,7 @@ Who owes what, to the penny, for nine years. Who drank with whom. That [[Fennick
 
 ### How she treats the PCs
 As five new lines on the slate. She pours before they ask and chalks before they pay. A PC who drinks on tick and comes back to pay gets a nod; a PC who stops a fight before her ladle has to gets a free bowl; a PC who asks about the Seventh gets the dark lantern pointed at and no more.
+:::
 
 :::gm
 The night the lantern gutters (end of session 1) she stands in the Candle door and looks up the hill for a long time, then goes back in and chalks the date on the slate, in the corner, with nothing beside it.

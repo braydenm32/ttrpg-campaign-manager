@@ -165,8 +165,8 @@ test('changing the scene at the Lectern replaces the read-aloud text and who’s
   try {
     const scene = page.locator('#lectern-scene')
     const present = page.locator('#lectern-present')
-    // On a phone Who's here starts folded.
-    const unfold = present.getByRole('button', { name: /^Open Who/ })
+    // On a phone In this scene starts folded.
+    const unfold = present.getByRole('button', { name: /^Open In this scene/ })
     if (await unfold.count()) await unfold.click()
     const text = scene.getByRole('textbox', { name: 'Read-aloud text' })
     await text.fill('The old room, read aloud.')
@@ -503,7 +503,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     const unfold = panel.getByRole('button', { name: /^Open Show players/ })
     if (await unfold.count()) await unfold.click()
     await expect(panel.getByRole('status').first()).toHaveText('Nothing on screen')
-    await expect(panel.getByRole('link', { name: 'Open the players’ screen (for a TV)' })).toBeVisible()
+    await expect(panel.getByRole('link', { name: 'Open the table screen (for a TV)' })).toBeVisible()
     const tabs = panel.getByRole('tablist', { name: 'What to show' })
     await expect(tabs.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true')
     // A few pictures to start with, the rest a tap away.
@@ -529,14 +529,14 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     // What's up sits at the top with Stop.
     const now = panel.locator('.now-showing')
     await expect(now).toContainText(person.name)
-    await expect(panel.locator('.show-live')).toHaveText('Live')
+    await expect(panel.locator('.show-live')).toHaveText('On screen')
     await now.getByRole('button', { name: 'Stop' }).click()
     await expect(now).toHaveCount(0)
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
     await expect(toast(page)).toContainText('Players’ screens are clear.')
     // Boards have a tab of their own.
-    await tabs.getByRole('tab', { name: 'Several' }).click()
-    await expect(panel.getByRole('button', { name: '+ New board' })).toBeVisible()
+    await tabs.getByRole('tab', { name: 'Spreads' }).click()
+    await expect(panel.getByRole('button', { name: '+ New spread' })).toBeVisible()
     await expect(panel.locator('.show-pics')).toHaveCount(0)
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])

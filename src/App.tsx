@@ -262,7 +262,7 @@ function ScreenRoute() {
   useEffect(() => {
     if (!name) return
     const before = document.title
-    document.title = `Players’ screen · ${name}`
+    document.title = `Table screen · ${name}`
     return () => {
       document.title = before
     }

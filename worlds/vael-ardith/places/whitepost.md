@@ -55,8 +55,10 @@ For ninety years carters and the Emperor's couriers overnighted in the **wagon-y
 **Which are true.** 1. True. He logs the offer instead, and it goes into the ledger under "Other Receipts". 2. True, and the schedule is a census: the Regency counts what the Glassers dig and who carries it west. 3. True; see below. 4. False, mostly; a surprising number of carters come back with a different cart. 5. The bread is true. The beds are an honest 8 cp.
 :::
 
+:::gm
 ### Hook
 Since 3010 the schedule has carried a line for "glass, humming, per hundredweight". Whoever drew it up knows precisely what a Glasser's cart carries. The Examiner is the only man in the Regency who has ever actually listened to it.
+:::
 
 ### Things to do
 Have your cart examined and learn what the Examiner's one sentence is. Read the Schedule. Buy a Writ of Safe Conduct for the dead, and keep it. Eat the bread. Sleep at the Sunburst. Count the empty stalls in the wagon-yard. Ask Hollis Tarne about the pay wagons and see him reach for his book.

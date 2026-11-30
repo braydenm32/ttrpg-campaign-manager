@@ -36,6 +36,7 @@ import {
   Sun,
   Television,
   Timer,
+  ChartPieSlice,
   Trash,
   ArrowsCounterClockwise,
   Tray,
@@ -96,6 +97,10 @@ export interface NavFacts {
   leads?: number
   /** Old corkboards the world still has (corkboards are retired; More lists them only while some are left). */
   boards?: number
+  /** The world is run as a one-shot (More then lists One-shot reset). */
+  oneShot?: boolean
+  /** "Hide AI tools" is on for this world: the Archivist leaves the menus and search. */
+  noAi?: boolean
   /** Campaigns the viewer can see. */
   campaigns?: { id: string; name: string }[]
 }
@@ -123,8 +128,13 @@ export interface NavTab {
   keywords?: string
   /** One line about it, for the More page. */
   blurb?: string
-  /** Opens in a new tab (the players' screen for a TV). */
+  /** Opens in a new tab (the table screen for a TV). */
   external?: boolean
+  /**
+   * Left off the More page (true, or while this holds) but still a "Go to" place in search: things
+   * that live inside another screen (Import is in Data and backups) or a note rather than a place.
+   */
+  searchOnly?: boolean | ((f: NavFacts) => boolean)
 }
 
 export type AreaId = 'desk' | 'session' | 'atlas' | 'story' | 'more' | 'room' | 'world' | 'rules'
@@ -287,7 +297,7 @@ export const AREAS: NavArea[] = [
         keywords: 'loose threads leads hooks',
       },
       { id: 'quests', label: 'Quests', icon: Compass, to: (f) => w(f, 'quests'), types: ['quest'], who: own, keywords: 'objectives rewards' },
-      { id: 'clocks', label: 'Clocks', icon: Timer, to: (f) => w(f, 'clocks'), paths: ['clocks'], who: own, count: (f) => f.clocks || undefined, keywords: 'countdown progress' },
+      { id: 'clocks', label: 'Progress clocks', icon: ChartPieSlice, to: (f) => w(f, 'clocks'), paths: ['clocks'], who: own, count: (f) => f.clocks || undefined, keywords: 'clocks countdown progress' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
       {
         id: 'date',
@@ -384,13 +394,13 @@ export const MORE_GROUPS: MoreGroup[] = [
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
         id: 'screen',
-        label: 'Players’ screen (for a TV)',
+        label: 'Table screen (for a TV)',
         icon: Television,
         to: (f) => `/screen/${worldPath(f.worldId).slice(3)}`,
         who: own,
         external: true,
         blurb: 'Opens in a new tab: put it on a second screen and show the players pictures and pages.',
-        keywords: 'tv second screen show players',
+        keywords: 'tv second screen show players players’ screen players screen',
       },
       {
         id: 'scratchpad',
@@ -446,8 +456,8 @@ export const MORE_GROUPS: MoreGroup[] = [
       },
       { id: 'assets', label: 'Files', icon: Folder, to: (f) => w(f, 'assets'), paths: ['assets'], who: own, blurb: 'Pictures, maps and sounds you’ve uploaded.', keywords: 'assets images uploads pictures' },
       { id: 'packs', label: 'Map packs', icon: Stack, to: (f) => w(f, 'packs'), paths: ['packs'], who: own, blurb: 'Your own pictures as map pieces, for any of your worlds.', keywords: 'map pieces assets pack tokens props stamps pictures upload zip' },
-      { id: 'archivist', label: 'The Archivist', icon: Books, to: (f) => w(f, 'archivist'), paths: ['archivist'], who: own, blurb: 'Ask your world a question, or check it for contradictions.', keywords: 'ai claude ask question answer contradictions continuity check' },
-      { id: 'templates', label: 'Templates', icon: Ruler, to: (f) => w(f, 'settings?at=templates'), who: own, blurb: 'Starting points for new pages (in World settings).', keywords: 'template starting point' },
+      { id: 'archivist', label: 'The Archivist', icon: Books, to: (f) => w(f, 'archivist'), paths: ['archivist'], who: own, when: (f) => !f.noAi, blurb: 'Ask your world a question, or check it for contradictions.', keywords: 'ai claude ask question answer contradictions continuity check' },
+      { id: 'templates', label: 'Templates', icon: Ruler, to: (f) => w(f, 'settings?at=templates'), who: own, searchOnly: true, blurb: 'Starting points for new pages (in World settings).', keywords: 'template starting point' },
     ],
   },
   {
@@ -466,18 +476,29 @@ export const MORE_GROUPS: MoreGroup[] = [
         blurb: 'Cloud sync, invites, the wiki link and who plays whom.',
         keywords: 'invite players sync share wiki link co-gm claims',
       },
-      { id: 'backups', label: 'Data and backups', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data'), paths: ['settings?tab=data'], who: own, blurb: 'Download the whole world as one file.', keywords: 'backup download export markdown obsidian json copy save' },
-      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, blurb: 'Bring in pages, or a character from D&D Beyond, Foundry and others.', keywords: 'import character sheet dndbeyond d&d beyond foundry pathbuilder obsidian kanka markdown world anvil' },
+      {
+        id: 'backups',
+        label: 'Data and backups',
+        icon: DownloadSimple,
+        to: (f) => w(f, 'settings?tab=data'),
+        paths: ['settings?tab=data'],
+        who: own,
+        blurb: 'Download the whole world as one file, import pages and character sheets, and Recently deleted.',
+        keywords: 'backup download export markdown obsidian json copy save import recently deleted',
+      },
+      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: 'Bring in pages, or a character from D&D Beyond, Foundry and others.', keywords: 'import character sheet dndbeyond d&d beyond foundry pathbuilder obsidian kanka markdown world anvil' },
       {
         id: 'oneshot',
         label: 'One-shot reset',
         icon: ArrowsCounterClockwise,
         to: (f) => w(f, 'settings?at=oneshot'),
         who: own,
+        // On the More page only for a world run as a one-shot; search finds it always (that's how to switch it on).
+        searchOnly: (f) => !f.oneShot,
         blurb: 'Run the world again: put it back to its starting point after a game.',
         keywords: 'one-shot oneshot one shot reset restart replay run again convention starting point fresh table',
       },
-      { id: 'deleted', label: 'Recently deleted', icon: Trash, to: (f) => w(f, 'settings?tab=data&at=deleted'), who: own, blurb: 'Bring back what you deleted in the last month.', keywords: 'bin trash restore undelete' },
+      { id: 'deleted', label: 'Recently deleted', icon: Trash, to: (f) => w(f, 'settings?tab=data&at=deleted'), who: own, searchOnly: true, blurb: 'Bring back what you deleted in the last month.', keywords: 'bin trash restore undelete' },
       {
         id: 'start',
         label: 'Getting started',
@@ -487,7 +508,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         blurb: 'The first steps for a new world, on the Desk again if you hid them.',
         keywords: 'getting started first steps new world checklist tutorial how to begin onboarding',
       },
-      { id: 'print', label: 'Print', icon: Printer, to: () => undefined, who: own, blurb: 'Every page and session has a Print button, for a GM copy or a player copy.', keywords: 'pdf paper' },
+      { id: 'print', label: 'Print', icon: Printer, to: () => undefined, who: own, searchOnly: true, blurb: 'Every page and session has a Print button, for a GM copy or a player copy.', keywords: 'pdf paper' },
     ],
   },
 ]
@@ -553,7 +574,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/', from: 'the world’s name in the top bar (your worlds)' },
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
-  { path: '/screen/:worldId', from: 'More › Players’ screen, and “Players’ screen” while showing something' },
+  { path: '/screen/:worldId', from: 'More › Table screen, and “Table screen” while showing something' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
   { path: '/w/:worldId/chronicle', from: 'old links to the Chronicle: it’s now “What changed” in each session’s Wrap up, so this opens the latest one' },
@@ -577,7 +598,8 @@ export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => sh
 /** The More page's groups for a viewer, each with only what they can open now. */
 export function moreFor(f: NavFacts) {
   const groups = f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS
-  return groups.map((g) => ({ ...g, items: g.items.filter((t) => t.who.includes(f.viewer) && (!t.when || t.when(f))) })).filter((g) => g.items.length)
+  const onPage = (t: NavTab) => !(typeof t.searchOnly === 'function' ? t.searchOnly(f) : t.searchOnly)
+  return groups.map((g) => ({ ...g, items: g.items.filter((t) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && onPage(t)) })).filter((g) => g.items.length)
 }
 
 /** Where an area goes when chosen without a remembered page: its own address, else its first tab. */
@@ -708,21 +730,22 @@ const lectern = (panel?: string) => (f: NavFacts) => (f.sessionId ? w(f, `s/${f.
 export const TOOLS: NavTool[] = [
   // ——— The GM's Lectern ———
   { id: 'initiative', label: 'Initiative', icon: Play, to: lectern('initiative'), who: own, where: 'the Lectern', keywords: 'initiative turn order combat tracker fight battle round hp conditions encounter' },
-  { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage' },
+  { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage saved rolls my rolls macros real dice typed in hope fear pool' },
   { id: 'callroll', label: 'Call for a roll', icon: Play, to: lectern('callroll'), who: own, where: 'the Lectern', keywords: 'roll call ask for a roll check saving throw save perception' },
   { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, where: 'the Lectern', keywords: 'timer timers countdown stopwatch minutes' },
   { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('gametime'), who: own, where: 'the Lectern', keywords: 'in-game time time of day hour day night game time' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, where: 'the Lectern', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
-  { id: 'gmscreen', label: 'GM screen', icon: PushPin, to: lectern('gmscreen'), who: own, where: 'the Lectern', keywords: 'gm screen reference pinned rules macros' },
-  { id: 'improvise', label: 'Improvise', icon: DiceFive, to: lectern('improvise'), who: own, where: 'the Lectern', keywords: 'improvise random name npc tavern shop generate' },
+  { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
+  { id: 'improvise', label: 'Generators and tables', icon: DiceFive, to: lectern('tables'), who: own, where: 'the Lectern', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
   { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
   // ——— Elsewhere for the GM ———
-  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal' },
+  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale' },
+  { id: 'hideai', label: 'Hide AI tools', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'settings?at=calendar'), who: own, where: 'World settings', keywords: 'calendar date dates months weeks seasons weather climate' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },

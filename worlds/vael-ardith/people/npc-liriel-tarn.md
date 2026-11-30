@@ -57,6 +57,7 @@ Liriel Tarn is a warden of the Wild, one of [[Orvanne]]'s barefoot priests who g
 
 Her daughter is [[Merane Tarn]], seventy, freckled, anxious, with three exam tattoos on one wrist, who was apprenticed to the Remembrancer [[Aelith Sorn]] and went east with her to the ash country last spring, and writes home every month in a hand that gets smaller.
 
+:::gm
 ### What she wants
 Merane home. Not later: now, before whatever Aelith Sorn went east to do is done, with Merane carrying the satchels. Liriel does not know what that is. She knows Aelith's face, which she has watched across the hall for three hundred years and has never once seen want anything, and she knows that is not what faces do.
 
@@ -67,6 +68,7 @@ The Saelwood, every ford and path, and that since 3005 the paths end and the for
 
 ### How she treats the PCs
 As outsiders in a closed wood, which means with a bow in reach until she has decided; then, if they are from the March and know her daughter's name, as the first people in half a year who can tell her whether Merane is eating. She will trade green wine, a ledge and a route out through the wardens' paths (which the Circle does not know about and the Concord would pay a fortune for) for news of Merane, and more for Merane herself. She does not lie, and she does not forgive the way elves forgive, kindly, at a century's distance. She forgives the way the Wild does, which is not at all.
+:::
 
 :::gm
 **The case.** The Unlettered pour for the clerks who copy the Archive's stores lists, and Liriel has read the Circle's requisition for a cutting table, salt and a lead-lined case with Aelith's name on the chit. She knows what such a case is for: skins are carried in them. She does not know whose skin, and has not let herself guess.

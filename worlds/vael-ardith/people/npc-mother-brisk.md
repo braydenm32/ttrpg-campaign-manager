@@ -43,6 +43,7 @@ Mother Brisk has kept the hearth-house of [[Maelis]] on [[Temple Row]] since the
 
 She is also, by town custom, the keeper of the birth-rolls: every child born in Cinderford since the rebuilding is written in a book she keeps in a chest under the kettle-shelf, and anyone who stirs the soup may read it.
 
+:::gm
 ### What she wants
 Everyone fed. Everyone home. The Rent left alone, which she says plainly to any priest on the Row who starts talking about mercy, and does.
 
@@ -51,6 +52,7 @@ Who is hungry, which is to say who is in trouble, before anyone else in town. Th
 
 ### How she treats the PCs
 As mouths first and soldiers second. She feeds them, tells them to come back when they are hungry rather than when they have questions, and answers the questions anyway while they eat. [[Tibbet Marlowe]] she has fed since he could hold a bowl; she calls him "the fourth" when she forgets and "Tibbet" when she remembers.
+:::
 
 :::gm
 **The rolls.** The chest under the kettle-shelf holds the town birth-rolls from Seedwake 3003 and, copied in at the front from Ottilie's hand, the births of the war years. Under 14 Ashfall 3002: six names, and Tick's is the fourth. In the margin beside each of the six, a column of heights in Ottilie's hand, dated at every full Ember, climbing in steps and stopping two years ago (see [[Why did the Cinders-born grow up so fast?]]). Brisk has read the column and understood none of it and all of it. She shows the book to anyone who stirs the soup; she talks about the six only to Ottilie, Tick, or someone Tick brings.

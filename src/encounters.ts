@@ -113,3 +113,67 @@ export function encounterLoaded(l: LecternState | undefined, enc: Encounter) {
 }
 
 export const foeCount = (enc: Encounter) => enc.foes.reduce((n, f) => n + Math.max(1, f.count), 0)
+
+/** What the one add box read from a line like "4 goblins hp 7 ac 15". */
+export interface FighterLine {
+  name: string
+  count: number
+  /** A number, or dice ("2d6+2") rolled for each one. */
+  hp?: string
+  ac?: string
+  init?: number
+  side: 'foe' | 'ally'
+}
+
+/** "goblins" → "goblin", "wolves" → "wolf", "harpies" → "harpy", "witches" → "witch": the last word of a name, for several of a kind. */
+function singular(word: string) {
+  const w = word.toLowerCase()
+  // The first letter as it was typed ("Orcs" stays capital).
+  const keepCase = (to: string) => word.charAt(0) + to.slice(1)
+  if (/^(zombies|pixies|faeries|brownies|sorties|aunties)$/.test(w)) return keepCase(w.slice(0, -1))
+  if (/men$/.test(w)) return keepCase(w.replace(/men$/, 'man'))
+  if (/(?<!ee)ves$/.test(w) && w.length > 4) return keepCase(w.replace(/ves$/, 'f'))
+  if (/[^aeiou]ies$/.test(w)) return keepCase(w.replace(/ies$/, 'y'))
+  if (/(x|ch|sh|ss)es$/.test(w)) return keepCase(w.replace(/es$/, ''))
+  if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) return keepCase(w.slice(0, -1))
+  return word
+}
+
+/**
+ * Reads one line typed into the add box: "4 goblins hp 7 ac 15", "Ogre HP 59, AC 11, init 8",
+ * "goblin x3 hp 2d6", "2 guards ally". A number at the start (or "x3" after the name) is how many;
+ * "hp", "ac" and "init" take the word after them; "ally" or "friend" puts them on the party's side.
+ * Several of a kind come in singular ("4 goblins" are Goblin, Goblin 2…). Null when there's no name.
+ */
+export function parseFighters(line: string): FighterLine | null {
+  let rest = ` ${line.replace(/[,;]/g, ' ')} `
+  const take = (re: RegExp) => {
+    const m = rest.match(re)
+    if (!m) return undefined
+    rest = rest.replace(m[0], ' ')
+    return m[1]
+  }
+  const hp = take(/\s(?:hp|hit\s*points|health)[:=]?\s*(\d*d\d+(?:[+-]\d+)?|\d+)(?=\s)/i)
+  const ac = take(/\s(?:ac|armou?r(?:\s*class)?|def(?:ence|ense)?)[:=]?\s*(\d+)(?=\s)/i)
+  const init = take(/\s(?:init(?:iative)?)[:=]?\s*(-?\d+)(?=\s)/i)
+  const ally = take(/\s(ally|allies|friend|friends|friendly)(?=\s)/i)
+  let count = Number(take(/^\s*(\d{1,2})\s*[x×]?(?=\s)/i) ?? take(/\s[x×]\s*(\d{1,2})(?=\s)/i) ?? take(/\s(\d{1,2})\s*[x×](?=\s)/i) ?? 1)
+  count = Math.min(Math.max(1, count || 1), 20)
+  let name = rest.replace(/\s+/g, ' ').trim()
+  if (!name) return null
+  if (count > 1) name = name.replace(/\S+$/, singular)
+  name = name.charAt(0).toUpperCase() + name.slice(1)
+  return { name, count, hp, ac, init: init === undefined ? undefined : Number(init), side: ally ? 'ally' : 'foe' }
+}
+
+/** In words, what the add box will add: "4 × Goblin, HP 7, AC 15, initiative to roll". */
+export function fighterLineWords(f: FighterLine) {
+  return [
+    `${f.count > 1 ? `${f.count} × ` : ''}${f.name}${f.side === 'ally' ? ' (on your side)' : ''}`,
+    f.hp && `HP ${f.hp}${/d/i.test(f.hp) && f.count > 1 ? ' each, rolled' : ''}`,
+    f.ac && `AC ${f.ac}`,
+    f.init === undefined ? 'initiative to roll' : `initiative ${f.init}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+}

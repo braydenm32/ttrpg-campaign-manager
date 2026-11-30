@@ -52,6 +52,7 @@ Caelo once-Mar is the Inkwright of [[The Inkwright's]], the old ink-house under 
 
 Two people matter to him in the March. A century and a half ago, a quick, gracious Unlettered called [[Aelith Sorn]] learned the pre-1200 hands at his couch, and he wrote her Reader's lines himself and told her she was the best he had taught. And eighty years ago a young priestess of [[Isaurana]] called [[Sorrel Vey]] came to his room with her back covered in a script her dead grandmother had taught her to call decorative, and asked him to read it. He told her he could not. She left Sael soon after, and he has never said what passed. Both women are in [[Cinderford]] now.
 
+:::gm
 ### What he wants
 The record copied, not taken: a thing read aloud and set down on parchment may be kept, and a thing cut out of someone is only stolen. He has spent his life inking what people wanted kept and watching the century take the rest. He wants Aelith to come home before she becomes what the Circle sent her to be. He is three hundred and he is not sure he has time for that.
 
@@ -60,6 +61,7 @@ The old scripts, every hand before 1200, which almost nobody else alive can read
 
 ### How he treats the PCs
 With the Inkwright's courtesy, which is total and tells you nothing. He takes wrists. He asks an elf PC whether their third tattoo has ever been read; he asks a human what they would want kept if they had only one line; he asks anyone from the March, after the second question, whether Madame Vey is well, in a voice that is suddenly not the Inkwright's at all. If they are Aelith's friends he is kind to them and watches. If they are Sorrel's he will tell them, eventually, in his room with the door shut, what he did eighty years ago, and ask them to help him do the rest.
+:::
 
 :::gm
 **Secret.** He can read all of it, and he carries it: the whole of Sorrel's back is on the inside of his own left arm, in a cipher of his own, under his sleeve, *We came because called*, the eleven names, the Fourth Ward's sign and the rest, and he has told no one. He knows the Archive's empty racks between 1050 and 1200 held [[The Saelish Trespass]], that the Circle lit the fire, and that not every skin burned; he knows the Saelish black burns at the red moon because the Old Tree's sap is in it and the Old Tree is the Fourth Ward's dressing, and that the Circle would not stop using it if told. Eighty years ago he read Sorrel's back entire with her hand on his wrist, recognised the Fourth Ward's sign and the Trespass dead, and understood in one night what Sael had done and that the girl in front of him was carrying the only copy. He told her he could not read it. He told her the script was very old, that the Circle would want to see it, and that she should leave Sael by the coast road before the Circle asked, and he gave her the name of a Shellback pilot. That is why Sorrel Vey left Sael eighty years ago and never went back, and she has never known it was a kindness; she thinks he was embarrassed. He has lied to the Circle about her ink in every census since, which for an Inkwright is the one unforgivable thing, and he would do it again.

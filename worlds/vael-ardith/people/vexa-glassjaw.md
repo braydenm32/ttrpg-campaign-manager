@@ -50,6 +50,7 @@ Her voice is harsh and amused, and it clicks.
 ### Who she is
 In the orc way she was once **Vexa, Harrag's daughter**. The [[The Mothers of the Iron|Mothers]] took the name twenty years ago, when Grashka herself cast her out for selling her company's contract to the highest bidder in the middle of a siege. She calls herself Vexa of Nobody now, and laughs about it. She has led [[The Glassers]] for eight years and held [[Fort Mercy]], the old abandoned Regency fort on the ash, for three: salvage gangs who cut into the glasslands, the villages war-sorcery fused into glass, and dig out what's inside.
 
+:::gm
 ### What she wants
 To dig deeper. Under the glasslands there are older things than villages: walls, carvings, roads. The deeper she goes the stranger they get, and the better they sell.
 
@@ -58,6 +59,7 @@ The glasslands better than anyone. Where the dead are thickest under the glass. 
 
 ### How she treats the PCs
 As customers or competitors. She respects strength and despises soldiers who serve for nothing. She'll be interested in [[Varra Nine-Knuckles]] at once (another exile), and try to recruit her.
+:::
 
 :::gm
 **Secret.** Thirty feet below the cellar panel at Fort Mercy, Vexa's diggers broke into a Lithic chamber fused into black glass, and on the glass is writing: the angular script of [[Ul-Tarran]]. She can't read it. She thinks it's a map. It is in fact a warning, and part of an account of the Godslaying, carved by the Lithic before they turned to stone. Its last line reads, if anyone ever reads it, "The lamp holds the lock; the heart holds the lamp."

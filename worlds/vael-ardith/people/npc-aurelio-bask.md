@@ -55,6 +55,7 @@ A Greywake's Spear, the Second Company on the wall at Cinders, who ran. At the f
 
 He makes the best coats in the March and the worst conversation, and he knows which is which.
 
+:::gm
 ### What he wants
 To be addressed once, by a soldier of the Ninth, as someone who stayed alive. To buy the Ninth's winter boots back from himself before Fennick has to. To say what he saw that night to somebody who will not think less of him.
 
@@ -63,6 +64,7 @@ Every cloth in the March by weight and dye. Which soldiers have sold their tabar
 
 ### How he treats the PCs
 Tenderly, if he thinks they are young, with an exact eye for the fit. He measures them without being asked and charges them nothing for it. He will say a good deal about thread and nothing about the tabard, and a PC who understands the difference gets a coat at cost. He is very attentive to anyone who wears the Ninth's lantern, and a little afraid of them.
+:::
 
 :::gm
 **Secret.** On the night of Cinders he was in the cooks' camp in the Weeping Orchard, and he saw [[Mother Hennet]] lift a soup-pot out of her fire with her one hand and tip something into it that glowed. *He saw the glow through the steam. She did not look at it.* A man he did not know ran past a moment after with a lantern that had not been lit a minute before, and a woman's voice shouting after him. Years later, in 3004, he stood at the Keep gate being turned away, and an old man with a beard and a limp was waved through behind him, and Bask knew the face. He has said nothing for seven years. It is the one oath he has kept.

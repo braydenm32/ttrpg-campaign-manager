@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { withoutAi } from './hidden'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sparkle } from '@phosphor-icons/react'
 import { blankPrep, db, newId, type Entity, type Session, type World } from '../db'
@@ -58,7 +59,7 @@ export function parsePrep(text: string): Suggestion {
   return out
 }
 
-export function PrepHelper({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
+function PrepHelperWithAi({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
   const sessions = useLiveQuery(() => db.sessions.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   // Stars and wishes players sent about the last sessions: what to keep doing, and what they'd like more of.
   // They're the players' own words, so they only go to Claude when the GM ticks "Include players' feedback".
@@ -288,3 +289,6 @@ ${planned.length ? `What I've planned so far (add to it, don't repeat it):\n${pl
     </section>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const PrepHelper = withoutAi(PrepHelperWithAi)

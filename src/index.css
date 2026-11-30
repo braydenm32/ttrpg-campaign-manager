@@ -2250,3 +2250,41 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .syrinscape-sets .sound-group { margin-top: .6em; }
 .syrinscape-sets > .row { align-items: flex-end; }
 .syrinscape-card { margin-top: 1em; } .syrinscape-card h2 { margin-top: 0; }
+
+/* ——— Round 1: one dice roller, result card, smart add, Live chip ——— */
+.dice-roller { display: flex; flex-direction: column; gap: .5em; }
+.dice-roller > form.row input { flex: 1; min-width: 0; }
+.dice-note { margin: 0; }
+.roll-outcome { color: var(--link); }
+.roll-result.high .roll-outcome { color: var(--good-text, var(--good)); }
+.roll-result.low .roll-outcome { color: var(--danger); }
+.typed-tag { font-size: .78em; padding: 0 .5em; border-style: dashed; }
+.type-in-open { align-self: flex-start; }
+.type-in { gap: .35em; }
+.type-in input:not(.hp-input) { flex: 1 1 10em; min-width: 0; }
+.type-in .hp-input, .stat-roll-box .hp-input, .typed-answer .hp-input { width: 4.5em; }
+.my-rolls { display: flex; flex-direction: column; gap: .3em; }
+.my-rolls .row { gap: .35em; }
+.my-rolls form input:not(.hp-input) { flex: 1 1 9em; min-width: 0; }
+.my-rolls .wide-dice { width: 7em; }
+.my-rolls-hint { margin: 0; }
+.just-to-gm { gap: .4em; align-items: flex-start; }
+.just-to-gm input { margin-top: .2em; }
+.stat-roll { display: inline-flex; align-items: center; gap: .25em; text-align: left; }
+.stat-roll.on { font-weight: 600; }
+.stat-roll-box { gap: .4em; margin-top: .5em; align-items: center; }
+.roll-call-actions { gap: .3em; }
+.typed-answer { gap: .25em; }
+.typed-answer input { padding: .15em .35em; }
+.gen-kinds { flex-wrap: wrap; }
+.result-card { gap: .35em; margin-top: .4em; }
+.result-card.quiet button { font-size: .85em; }
+.table-older { margin-top: .4em; }
+.table-older summary { cursor: pointer; color: var(--muted); font-size: .85em; }
+.smart-add { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.smart-add-preview { margin: .2em 0 0; }
+.play-status { gap: .4em; align-items: center; }
+@media (max-width: 800px) {
+  .stat-roll, .stat-roll-box :is(button, input), .type-in :is(button, input), .just-to-gm input { min-height: 44px; }
+  .stat-roll { min-width: 44px; }
+}

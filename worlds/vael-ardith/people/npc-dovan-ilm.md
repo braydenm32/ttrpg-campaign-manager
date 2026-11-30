@@ -53,6 +53,7 @@ Dovan Ilm keeps [[The Lamp at the Foot]], the lamp-stall where the Thousand Step
 
 His brother Tamas was [[Ilyra of Halcyra]]'s lover before she was anyone's saint: a potter's son and a healer's apprentice, two years older than she was, who followed the companies east with her in 3002 as a stretcher-bearer and came home without her, and waited. For five years she prayed on the plateau, unseen, and he kept her room over the stall and sold lamps beside Dovan and did not marry. On 1 Highsun 3007, the morning the Synod declared her, Tamas climbed the Steps with a white lamp and went in at the Lamp Court's gate with her mother and her sister, and the gate shut, and no one of the three has written since. The Synod says the Saint's household does not need letters. Dovan sells lamps under the Steps his brother went up.
 
+:::gm
 ### What he wants
 A letter. Any letter. Failing that, to know whether what went in at the gate in 3007 is still his brother, which is the question the second telling of the story is for: he tells it the second time with Tamas in it, and watches the buyer's face, and has learned to tell grief from the Synod by what the face does at the name.
 
@@ -63,6 +64,7 @@ The story, both versions. The Steps: every Vesh on them, every landing, which la
 
 ### How he treats the PCs
 As buyers, first. Two pence, the story, the next. If they come back for a second lamp he looks at them properly and tells it with Tamas in it and watches. If they are from the March of Cinders he will ask, in the plateau's soft way, whether it is true the lamp there is failing, and whether the Saint's envoy is well, and whether she still says "I know" before people have finished. If they stay to the small hours, when the square is lamps and nothing else, he will sit on the bench and talk about his brother the way a man talks about a limb.
+:::
 
 :::gm
 **Secret.** There has been one letter. In Emberwane 3009 a Vesh lamp-keeper dismissed from the Lamp Court's own lattice-lamps came down the Steps at night, bought a lamp, and put a folded paper under it: a half-sheet in Tamas's hand, which Dovan would know anywhere, with six words on it and no name. *She is not hungry yet. Tamas.* Nothing else. Dovan keeps it in the lining of his apron and has shown it to nobody, because the Vesh who carried it was found at the foot of the Steps the next morning with her neck broken and the Synod called it a fall. He does not know what "hungry" means. The GM does: Ilyra is ascending on dead Hathe's power and will finish on the Ninth Ward's leak ([[The Unburnt Saint]]), and the three people who knew her before are kept in the light behind the lattice as what she was, which she visits, and does not eat, yet. Tamas is alive. So are the mother and the sister. What they are *for* is the Church's secret and Ilyra's, and the letter is the only word out of the Lamp Court in nine years that was not the Synod's.

@@ -46,11 +46,13 @@ Seven **Houses**, one per bay, each ruled by a **Principal**. Under them, **Fact
 ### Notable members
 - [[Grandmother Tollamund]]: Shellback banker, 340 years old, who holds the Ninth Lantern's paper.
 
+:::gm
 ### What they want in the Ashenreach
 Peace until the debt matures. Then a clean transfer of every claim the Regency has made on the march. They would like the company to stay, because an unpaid army is cheaper than a paid one, and to be sad about leaving.
 
 ### How they treat the party
 With appetite. Credit is offered to anyone with a pulse. A PC in debt to the House becomes a useful friend; a PC who pays in full becomes a mystery.
+:::
 
 ### Resources
 Money, shipping, the best lawyers on the continent, a mercenary company or two on retainer, and the only reliable coin in the Ashenreach.

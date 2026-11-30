@@ -55,6 +55,7 @@ Everything about him is pitched to be overlooked: the apology comes first, the s
 ### Who he is
 Ansel Mote is the clerk of [[Pell Quillon]], the Assessor, and arrived in [[Cinderford]] on 16 Reaping, a month ahead of him, with nine crates and a tenth of his own, to "set the office in order" at [[The Assessor's Office]] and reopen it with [[Hester Pruitt|Widow Pruitt]]. He has put it in a very good order. On his first evening in town he took tea in the parlour of [[The Velvet Ledger]] and asked nothing; on his second he bought a round at [[The Last Candle]] and asked nothing; he tipped well both times. He lodges above Gannet's Tallow & Wicks on [[Temple Row]], pays his rent early, attends no temple, and is in bed by nine. People forget he's in the room. He is very good at being forgotten.
 
+:::gm
 ### What he wants
 Nobody knows. If asked, he wants a quiet life and a good pension.
 
@@ -63,6 +64,7 @@ He says he knows nothing. He has read every file in the Assessor's Office and co
 
 ### How he treats the PCs
 Mildly, helpfully, invisibly. He is the clerk who finds the form they need. He remembers their names, and their friends' names, and where they sleep.
+:::
 
 :::gm
 **The truth.** Ansel Mote is an agent of [[The Quiet Office]], the Regency's spies and assassins, sent by [[Marius Vell]]'s own office to bring the Ninth Lantern's flame under Regency control. His orders: break the company, put a pliant captain in charge, and have the lantern "escorted to the capital for safekeeping". Vell knows what the flame is. Mote does not, quite; he knows only that his master wants it badly and wants it alive.

@@ -55,6 +55,7 @@ She cannot be. Not because she is virtuous: because she carries the Concord's le
 
 Under her stern bench, in a lead tube, is the Clans' own copy of the Charter of the Open River, the paper that ended the Toll War in 1255 and gives every barge the right of passage on every river in Vael Ardith. She has shown it to three people. One was a Shellback. One was an emperor. One was Kettle, aged nine, who asked.
 
+:::gm
 ### What she wants
 The rivers open, the tolls low, the letters moving. For the Clans to come out of the ash country's trouble owing nobody and owed by everyone, which is the only safe position on a river. And, since Ashfall, an answer to a question she has not asked anyone, because there is nobody above her to ask.
 
@@ -63,6 +64,7 @@ Everything that has gone up or down the Ardis in sixty years, and most of what w
 
 ### How she treats the PCs
 As Kettle's, which means she has heard about them, which means she is already sure what they will cost. She is courteous, unhurried, and gives nothing away for free except the one thing she gives everyone: a true answer to a question honestly asked, once. Ask the right one. She likes soldiers who know what they are owed and sailors who know what they owe.
+:::
 
 :::gm
 **What she knows, in full.** The Concord bought the garrison's Regency paper the afternoon the Regency stopped paying, and Thimble knows because she carried the letters that did it, both ways, and knew what was in them. She knows which boats were at the Cinder's mouth in the first week of Ashfall, who hired drivers there, and what the drivers said in the Seventh Chair afterwards. A sergeant of the Ninth Lantern sends a letter north to the Grimmark every month; she knows who carries it, and has never asked what is in it, and does not need to.

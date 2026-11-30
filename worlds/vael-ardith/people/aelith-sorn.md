@@ -50,6 +50,7 @@ Her politeness is a kind of weather: even, mild, and with no edge anywhere you c
 ### Who she is
 Aelith Sorn is a Remembrancer of [[Sael]], one of the elven loremasters of [[The Remembrancers]], whose charge is to keep and recover the history Sael's elves lose as their memories fade each century. She has come to [[Cinderford]] "to study the battlefield and its glass", with letters of introduction from [[Ilmareth]], a modest purse and an apprentice, [[Merane Tarn]]. She arrived last spring, after six years in the elven quarter of Caer Ardith, and keeps rooms on [[Temple Row]] with Merane. Since the Church of the Unburnt Saint took notice of her she has slept most nights in the House's best guest room. She is unfailingly courteous to everyone.
 
+:::gm
 ### What she wants
 To learn what Sael forgot. Not the small things; the great one. Elves know there is a hole in their history, a burned place, and nobody left who can say what stood in it. She wants to know what it was.
 
@@ -58,6 +59,7 @@ More history than anyone in the March. The ancient script of [[Ul-Tarran]] (she 
 
 ### How she treats the PCs
 As useful, courteous, temporary acquaintances. She will pay well for relics, writing, rubbings and stories: fifty gold for [[A Lithic Road-Marker]], and she will ask, once, where it was found. She is a gracious guest and a genuinely brilliant scholar, and she will help them read things nobody else can.
+:::
 
 :::gm
 **Secret.** Aelith will betray anyone to learn what Sael forgot. She came east a week after the Archive of Skins' empty rack, labelled "Vey, S., living, in the Ashenreach", was found. She can read about one line in five of Sorrel's ink, and nobody else in the March can read it at all. She knows the hole in Sael's history is [[The Saelish Trespass]], and she knows that [[Sorrel Vey]]'s skin is the only surviving record of it. She means to read it, with or without Sorrel's consent, and with or without Sorrel attached.

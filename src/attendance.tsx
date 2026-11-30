@@ -5,8 +5,10 @@ import { partyOf } from './sessions'
 
 /**
  * Who was there: the player characters at the table for a session (Session.present). Ticked on the
- * Lectern's strip and in Wrap up, everyone ticked until the GM says otherwise. It reaches the recap and
- * highlights prompts, Spotlight, and players (on the recap); downtime is offered to those who were there.
+ * Lectern's strip ("At the table tonight") and in Wrap up ("Who was there"), everyone ticked until the
+ * GM says otherwise. While playing it is the night's party at the Lectern: "Add the party", Call for a
+ * roll, the journey's rations and The party panel follow it. It reaches the recap and highlights
+ * prompts, Spotlight, and players (on the recap); downtime is offered to those who were there.
  */
 
 /** The ids of the characters who were there: the ticked ones, or (nothing ticked yet) the whole party. */
@@ -54,7 +56,7 @@ export function WhoWasThere({ session, entities, compact }: { session: Session; 
   return (
     <fieldset className={`who-was-there ${compact ? 'compact' : ''}`}>
       <legend className="small">
-        Who was there <Help topic="whoWasThere" />
+        {compact ? 'At the table tonight' : 'Who was there'} <Help topic="whoWasThere" />
       </legend>
       {shown.map((e) => (
         <label key={e.id} className="inline-check small who-chip">

@@ -54,6 +54,7 @@ She is also the last priest in the Grimmark who knows the Standing rite entire: 
 
 Her granddaughter is [[Gerda Hollin]], corporal of a tally at the Lantern Keep in Cinderford, who writes home every quarter and whose letters since the spring have all been about a Returned recruit with no shadow who makes the sign of Tharos back at her.
 
+:::gm
 ### What she wants
 For the Returned to stop standing at the shrine. For Tharos to answer, which she has stopped expecting. For somebody, before she dies, to need the rite for what it is for.
 
@@ -62,6 +63,7 @@ The rite, entire. That a Lithic who Stands at a ward strengthens it, and that fe
 
 ### How she treats the PCs
 As Gerda's, if they are from the Ninth Lantern, which means she already knows their names and their faults. She is grave, unhurried, kind in the way a wall is kind, and she asks each of them one question and waits. A surface-dwarf PC she treats as kin and tests. A Returned PC she looks at straight, which almost nobody does, and asks whether it was warm. A Vesh she asks what the stone looks like to them. She will come south if asked. Nobody has asked.
+:::
 
 :::gm
 **Secret.** She has said the rite once, for a dwarf, not a Lithic: [[Durn Mallow]], the Returned key-smith, in Leafrot 3010, who came up to the gate after his three-hundredth key and asked her for it because he wanted to stop. She said it, all of it, through the night, with her hand on his head, because he asked and because a hold-priest does not refuse the one rite she has. It did not take: a dwarf is not stone, and he walked back down to the forge in the morning. But she felt something *under* him answer the words, the way a bell answers a bell, and she has not slept well since. She will not say who. If the party learns it from Durn she will not deny it; she will ask what his keys do now.

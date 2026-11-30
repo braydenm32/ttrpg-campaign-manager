@@ -114,6 +114,23 @@ export function PreviewAsPicker({ world }: { world: World }) {
         .filter((e) => e.visibility === 'players' && !e.template)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((e) => ({ id: `character:${e.id}`, label: e.name, as: { userId: `character:${e.id}`, name: e.name, characterNames: [e.name] } }))
+  // The preview opens as a real player (the one picked last in this world, else the first), so the GM
+  // sees what a player actually gets; "Every player" stays a choice, and is remembered too.
+  const key = `previewAs.${world.id}`
+  const ids = choices.map((c) => c.id).join('\n')
+  useEffect(() => {
+    if (previewAs || !choices.length) return
+    let stored: string | null = null
+    try {
+      stored = localStorage.getItem(key)
+    } catch {
+      /* storage unavailable */
+    }
+    if (stored === '') return
+    setPreviewAs((choices.find((c) => c.id === stored) ?? choices[0]).as)
+    // Picked again only when the choices themselves change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, key])
   if (!choices.length) return null
   return (
     <label className="preview-as small">
@@ -122,7 +139,14 @@ export function PreviewAsPicker({ world }: { world: World }) {
       </span>
       <select
         value={previewAs?.userId ?? ''}
-        onChange={(e) => setPreviewAs(choices.find((x) => x.id === e.target.value)?.as)}
+        onChange={(e) => {
+          try {
+            localStorage.setItem(key, e.target.value)
+          } catch {
+            /* remembered until the page closes */
+          }
+          setPreviewAs(choices.find((x) => x.id === e.target.value)?.as)
+        }}
       >
         <option value="">Every player</option>
         {choices.map((c) => (

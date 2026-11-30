@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { DraftText } from './components'
 import { PagePicker } from './PagePicker'
 import { blankLectern, blankPrep, db, newId, type CheckItem, type Encounter, type Entity, type Session, type SessionPrep, type World } from './db'
-import { addCombatants, encounterCombatants, encounterLoaded, foeCount, foeFromEntity, numberFrom } from './encounters'
+import { addCombatants, encounterCombatants, encounterLoaded, fighterLineWords, foeCount, foeFromEntity, numberFrom, parseFighters } from './encounters'
 import { Help } from './help'
 import { cardSummary, hasCard, SceneCardEditor } from './sceneCards'
 import { LecternPanel } from './lecternPanel'
@@ -328,10 +328,8 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
 }
 
 function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entities: Entity[]; worldId: string; onChange: (fn: (e: Encounter) => void) => void }) {
-  const [name, setName] = useState('')
-  const [count, setCount] = useState(1)
-  const [hp, setHp] = useState('')
-  const [ac, setAc] = useState('')
+  const [line, setLine] = useState('')
+  const parsed = parseFighters(line)
   const foe = (id: string, fn: (f: Encounter['foes'][number]) => void) =>
     onChange((e) => {
       const f = e.foes.find((x) => x.id === id)
@@ -414,24 +412,20 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
         </table>
       )}
       <form
-        className="add-combatant"
+        className="add-combatant smart-add"
         onSubmit={(e) => {
           e.preventDefault()
-          const n = name.trim()
-          if (!n) return
-          onChange((x) => void x.foes.push({ id: newId(), name: n, count: Math.max(1, Math.min(30, count)), hp: numberFrom(hp), ac: ac.trim() || undefined, side: 'foe' }))
-          setName('')
-          setHp('')
-          setAc('')
-          setCount(1)
+          if (!parsed) return
+          const f = parsed
+          onChange((x) => void x.foes.push({ id: newId(), name: f.name, count: Math.min(30, f.count), hp: f.hp && !/d/i.test(f.hp) ? numberFrom(f.hp) : undefined, ac: f.ac, side: f.side }))
+          setLine('')
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Foe, e.g. Bandit" />
-        <input type="number" min={1} max={30} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} title="How many" />
-        <input value={hp} onChange={(e) => setHp(e.target.value)} placeholder="HP" />
-        <input value={ac} onChange={(e) => setAc(e.target.value)} placeholder="AC" />
-        <button disabled={!name.trim()}>Add</button>
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add foes, e.g. 4 bandits hp 11 ac 12" aria-label="Add foes: a name, and how many, hp and ac if you like" />
+        <button disabled={!parsed}>Add</button>
+        <Help topic="smartAdd" />
       </form>
+      {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords({ ...parsed, init: 0 }).replace(/, initiative 0$/, '')}.</p>}
       <PagePicker
         entities={entities.filter((e) => ['npc', 'pc', 'faction', 'deity', 'custom'].includes(e.type))}
         placeholder="+ Add from a page (reads HP and AC from its details)…"

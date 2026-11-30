@@ -38,6 +38,7 @@ relations:
 ### Who they are
 [[Kettle Brindlewake]]'s cousins on her mother's side, and the whole crew of [[The Grey Dumpling]] on a normal run: Dob poles, Marigold ropes, Kettle talks. They were born on the Ardis, came up the Cinder with Kettle when she bought the barge, and have never asked what is in the false floor, which is why they are still her crew. They sleep aboard. They eat what Kettle cooks. They say little, and nothing to the gate-watch.
 
+:::gm
 ### What they want
 A quiet river, a dry hold, and Kettle alive at the end of the season, in that order. Marigold would like Regent to like her. Regent would not.
 
@@ -46,6 +47,7 @@ Every snag, shelf and shallow between Cinderford and Sevenhaven. Who came aboard
 
 ### How they treat the PCs
 Dob nods. Marigold says "Captain's aft," and that is the welcome. A PC who helps pole through the ford shallows without being asked earns a word from Dob, which is something to tell people about. Regent sits in the lap of whoever most dislikes cats.
+:::
 
 :::gm
 **Secret.** They know what is under the false floor: four casks of the Ninth Lantern's good oil, bought from Fennick for bread and never resold, and a warm crate that hums ([[The Glass-Fused Hand]]). On the deck, which they step round, a small sealed box addressed to "the Warden, Ninth Stone". They will not speak of any of it to the party, the gate-watch, or the Quiet Office, whose letters Kettle reads before she delivers them. If Kettle is arrested, Dob poles the Dumpling downriver by night with everything aboard, and Marigold goes to the Cinder ferry to tell Nan Crupp, which is how the town finds out.

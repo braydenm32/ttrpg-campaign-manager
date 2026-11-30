@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { withoutAi } from './hidden'
 import { ArrowSquareOut, ClipboardText } from '@phosphor-icons/react'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -72,7 +73,7 @@ export interface Opened {
  * app; the address is worked out on the press, since building the message can mean writing out the
  * whole world.
  */
-export function OpenInChat({ text, onOpened, disabled, help = true }: { text: () => string; onOpened: (o: Opened) => void; disabled?: boolean; help?: boolean }) {
+function OpenInChatWithAi({ text, onOpened, disabled, help = true }: { text: () => string; onOpened: (o: Opened) => void; disabled?: boolean; help?: boolean }) {
   const open = (app: ChatApp) => (e: MouseEvent<HTMLAnchorElement>) => {
     if (disabled) {
       e.preventDefault()
@@ -157,3 +158,6 @@ export function OpenedNote({ opened, photos = 0, back = 'copy its whole reply an
     </p>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const OpenInChat = withoutAi(OpenInChatWithAi)

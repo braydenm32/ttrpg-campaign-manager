@@ -59,6 +59,7 @@ He talks fast, precisely and slightly too much, especially when nervous, and he 
 ### Who he is
 Fennick Bottlebrook was born on a barge on the river Cinder and ran away to be a clerk, which his family of smugglers considers worse than prison. He became quartermaster of [[The Ninth Lantern]] in 3006 when the previous quartermaster was found to have sold the company's winter boots to the company. Fennick has sold nothing to the company. He has sold a great deal *for* it.
 
+:::gm
 ### What he wants
 For the books to balance. They won't. Failing that, for the company to eat. He would also like, very much, for nobody to look closely at the books.
 
@@ -67,6 +68,7 @@ Exactly how much food is left (eleven days, nine if the new recruits eat like [[
 
 ### How he treats the PCs
 Fussy, friendly and transactional. He will find them gear if they find him something to sell. He keeps a small separate ledger of favours owed, and honours it scrupulously.
+:::
 
 :::gm
 **Secret.** Fennick cooks the books to feed the company: double-entry with three sets of doubles, salvage sold through his cousin [[Kettle Brindlewake]], and loans he has signed personally with a halfling clan, whose paper [[Grandmother Tollamund]] at [[Tollamund & Daughters]] now holds. He countersigned Marrow's credit line with her in Thawmere 3009, and he owes the counting-house more than he will earn in his life. Tollamund has not called it in. Tollamund is waiting for something.

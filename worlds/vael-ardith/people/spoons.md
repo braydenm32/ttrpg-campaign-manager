@@ -56,6 +56,7 @@ Corporal Aldane has been called **Spoons** so long that the company roll lists h
 
 He runs the company's betting book from a corner table at [[The Last Candle]]: odds on births, deaths, promotions, desertions, weather, the Captain's temper, the colour of the Reeve's hat. His book is honest. He's very proud of that.
 
+:::gm
 ### What he wants
 To win the big one. His longest-running pool is on **the night the lantern goes out**: nine years of soldiers have bet a silver on a date, and the pot is real money now: the board says 41 gold, the pot is 43. Spoons will give you forty to one against any named night; the Frostcall window is 14 to 1. He has his own silver on a date coming up very soon.
 
@@ -64,6 +65,7 @@ Everyone's debts, everyone's vices, and everyone's odds. Who's drinking with [[G
 
 ### How he treats the PCs
 As a fresh market. He opens a book on each PC in their first week (odds on survival, on promotion, on "first to sleep with somebody unwise") and tells them their odds, cheerfully. Bet with him and he becomes a friend for life, a short one or long.
+:::
 
 :::gm
 **Secret.** Twice, the first time about 30 Reaping (a fortnight before session 1), Spoons saw [[Garrick Sallow]] and [[Dannic Rook]] at the lantern's oil store after midnight, swapping tins. He knew what it meant. He moved his own silver in the lantern pool to the next red moon, and said nothing, to protect the pool. When Rook deserted, Spoons doubled his stake. Sallow's own fat stack sits on "before the red moon's gone".

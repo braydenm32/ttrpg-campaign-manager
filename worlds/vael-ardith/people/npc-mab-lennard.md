@@ -47,6 +47,7 @@ Mab Lennard is the elder sister of a cheesemaker's son who put down a torch on 1
 
 The soldiers call her brother Dask, or Hob, or Little Fenn. She has never called him anything but his name, and has not said it aloud since the day, and will not. "He gave it up. I'm not giving it back." She hears her brother's prayers answered, in her estimate, about one in five.
 
+:::gm
 ### What she wants
 For the village to be left alone to remember properly. For the Regency to stop banning rope. For her brother to be a soldier's saint and not a joke. For somebody to say what happened in the four hours.
 
@@ -55,6 +56,7 @@ The Dunmeer story, whole. The roll of the forty, one by one, in the order they w
 
 ### How she treats the PCs
 As customers, kindly, and as soldiers' children, more kindly. She looks at their boots, and their wrists, and what they carry, and asks nothing. She will give a strand free to a soldier who says "No, sir" with a straight face. She will sell a cheese to a Regency officer and give him change in a very small coin.
+:::
 
 :::gm
 **Secret.** The first rope was the clerk's. The Salt Guard's supply clerk, a young woman with a quill behind her ear and a very white face, brought the lieutenant tent-line from the worst coil in her stores, rotten with years of damp. It broke. A second coil: it broke too. The third rope was a halter taken from the Lennard byre, and Mab handed it over herself, because the line had broken twice and the children were watching, and she wanted it over. She has never forgiven herself. She has never forgiven the clerk either, and does not know whether to. She knew the line was rotten at the first touch, and saw the clerk's face when it broke the second time: a face of someone who had meant it and was afraid of what the meaning had done.

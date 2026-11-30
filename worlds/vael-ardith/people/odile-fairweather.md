@@ -54,6 +54,7 @@ She finishes other people's sentences, usually more bluntly than they would have
 ### Who she is
 Odile Fairweather came to [[Cinderford]] in 3003, a widow of forty-seven, the year after [[The Battle of Cinders]], with a wagon, two sons and a charter from the Treaty commissioners to rebuild a town that everyone else had given up for ash. She rebuilt it. Grey stone, slate roofs, wells sunk below the ash line, a toll bridge at [[The Ford]] and the bell-ward's stroke to shut it. One of her sons died of the glass-lung in 3006; the other holds the toll, with [[Mistress Hebbe]] as his clerk at the company gatehouse. She has been Reeve for eight years, elected three times, never opposed, and has outlasted three captains. She keeps the only key to the locked shrine of Aurelan on Temple Row, and will not say why. She holds court at [[The Reeve's House]], on the north side of the square.
 
+:::gm
 ### What she wants
 A town that outlives [[The Ninth Lantern]]. A charter nobody can tear up. Grain stores for two winters. Roads. She thinks of the company the way a farmer thinks of weather: necessary, unreliable, and not to be relied upon for the harvest.
 
@@ -68,6 +69,7 @@ Courteous, brisk and practical: they are the company's, so they are useful to he
 2. A cellar on Tanners' Lane flooded with water so cold it has a skin of ice in Ashfall.
 3. A quarrel on the Low Quay between Kettle's cousins and a Glasser, over a crate nobody will name.
 4. A coin that rang wrong in [[Mistress Hebbe]]'s hand this month, and the question of where it came from.
+:::
 
 :::gm
 **Secret.** Odile has quietly agreed to sell Cinderford's charter to [[The Concord Houses]], through [[Grandmother Tollamund]]. In return the Concord will pay the town's debts, guarantee its grain, and garrison it with Concord-paid soldiers if the Ninth Lantern stands down. The papers are drafted and waiting at [[Tollamund & Daughters]]. She signs them between sessions 3 and 7, but she has not sealed them. She tells herself she's waiting for the right terms. Really she's waiting to see if the company survives.

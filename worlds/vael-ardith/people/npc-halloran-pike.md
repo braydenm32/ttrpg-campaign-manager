@@ -52,6 +52,7 @@ Old Pike has sat by the Candle fire for seven years, since he signed on in 3004 
 
 He touches the lantern cage three times when he passes under it, and the soldiers say he is the one who puts the ring of salt round its foot. He has never denied it.
 
+:::gm
 ### What he wants
 To die in his cot with nobody owing him anything, and to tell the real story once, to the right person, and only once.
 
@@ -60,6 +61,7 @@ What the ash plains were like the first winter, before the Ash Road was staked. 
 
 ### How he treats the PCs
 As an audience. He tells them the lantern legend their first night, wrong in one place, and watches to see who corrects him; whoever does gets the corner of the hearth next to him and a different wrong version every night after. He is kind to Ysse and will not look at the lantern when she is near it.
+:::
 
 :::gm
 He calls Borrin "the other one who came back".

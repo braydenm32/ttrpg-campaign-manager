@@ -46,11 +46,13 @@ In the orc way she is **Grashka, Ulvra's daughter**, and she is **Mother of Moth
 
 She heard [[Varra Nine-Knuckles]]'s case herself, and cast her out herself, and took the knuckle Varra put into her hand: the one Varra lost at twelve in a portcullis chain, which her mother had kept.
 
+:::gm
 ### What she wants
 The wards shut. The companies paid. The orcs alive. In that order.
 
 ### What she knows
 What happens if a ward is ever broken.
+:::
 
 :::gm
 **Who she was.** She is Varra's grandmother. Thirty years ago she was a commander of the Iron Guard, the orc soldier caste the empire bred in 2104 to guard its emperors. Everyone knows the Guard murdered Emperor Aurel IX in [[The Kingslaying]]; nobody outside the Mothers knows whose hand struck. She knows why the Emperor died.

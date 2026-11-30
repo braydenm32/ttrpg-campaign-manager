@@ -52,6 +52,7 @@ She speaks very slowly. Each sentence arrives the way a barge comes into dock: l
 ### Who she is
 **Grandmother Tollamund** is three hundred and forty years old and the head of [[Tollamund & Daughters]], the [[Shellbacks|Shellback]] counting-house in [[Cinderford]], a Sevenhaven house older than [[The Concord Houses]] it now banks for. She has bought up a good deal of the March's paper, and the Ninth Lantern has eaten on her credit since 3009. Her "daughters", [[The Tollamund Daughters|Perrin, Odessa and Sal]], are sharp, courteous humans in their forties who do her talking and walking. They are not her daughters: the house name is older than any of them, and they are some three hundred years younger than she is. A Concord factor from [[Sevenhaven]], [[Cousin Pennamund]], has lately come to sit beside her and watch, very slowly, her purchases.
 
+:::gm
 ### What she wants
 To own the company's debt, which she does. To be paid, eventually; she can wait. She can wait longer than anyone in the March will live.
 
@@ -60,6 +61,7 @@ What everyone owes. What everyone can pay. What the Regency's treasury looks lik
 
 ### How she treats the PCs
 Politely, patiently, as future clients. She will lend them money at reasonable interest. She will remember every copper. She asks each of them, once, whether they have ever been to the sea.
+:::
 
 :::gm
 **Secret.** Tollamund wants the lantern. Not the town, not the company, not even the debt: the flame. Asked straight, she says only: "It is a key. ... To a door ... my people closed." She believes a light of the Nine is the only thing that can open the way back to [[The Ness of Thurm]], which her people sealed behind them when they left in 1350. Her grandmother's grandmother told her of it: the mountains running down to the sea, the long slow songs, the night they went. She will not say why they went. She wants to go home before she dies.

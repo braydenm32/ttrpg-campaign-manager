@@ -20,13 +20,16 @@ async function shot(page: Page, name: string) {
 }
 
 /** The GM tools, by their names on the More page. */
-const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'Templates', 'World settings', 'Players and sharing', 'Data and backups', 'Recently deleted']
+const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Players and sharing', 'Data and backups']
+/** Moved off the More page into World settings (search still finds them: search.spec.ts). */
+const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print']
 
 test.describe('the More page', () => {
-  test('the GM’s lists their tools in three groups, with counts, and Print is a note, not a button', async ({ page, world, device }) => {
+  test('the GM’s lists their tools in three groups, with counts, and no Print, templates, import or bin (search finds those)', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}/more`)
     for (const g of ['At the table', 'Workshop', 'Keeping the world']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
     for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
+    for (const id of SEARCH_ONLY) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
     // Counts where they help: the corkboard, and the files with their size.
@@ -34,7 +37,7 @@ test.describe('the More page', () => {
     await expect(page.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
     await expect(page.getByRole('link', { name: /Print/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Print/ })).toHaveCount(0)
-    await expect(page.locator('.more-note')).toContainText('Every page and session has a Print button')
+    // Print is a button on every page and session, so the More page no longer gives it a line.
     await shot(page, `more-gm-${device}`)
   })
 
@@ -74,10 +77,8 @@ test('World settings: each tab is a step in Back, and More’s items open their 
   await expect.poll(() => here(page)).toBe(`${w}/settings`)
   await expect(tab('World')).toHaveAttribute('aria-selected', 'true')
 
-  // Recently deleted on the More page opens the Data tab at the bin.
-  await open(page, `${w}/more`)
-  await page.locator('.more-item[data-id="deleted"]').click()
-  await expect.poll(() => here(page)).toBe(`${w}/settings?tab=data&at=deleted`)
+  // Recently deleted (found by search now, not on the More page) opens the Data tab at the bin.
+  await open(page, `${w}/settings?tab=data&at=deleted`)
   await expect(page.getByRole('heading', { name: /Recently deleted/ })).toBeInViewport()
 })
 
@@ -294,7 +295,7 @@ test.describe('before players see something', () => {
     const pageBefore = await getRecord(page, 'entities', hidden.id)
     try {
       await page.getByRole('button', { name: /Show several at once/ }).click()
-      const board = page.getByRole('dialog', { name: 'Show several at once' })
+      const board = page.getByRole('dialog', { name: 'Spreads: show several at once' })
       await expect(board.getByRole('status')).toContainText('Add pictures, pages or text')
       // Two pictures and a page not revealed yet.
       const thumbs = board.locator('.show-thumb.named')
@@ -363,17 +364,17 @@ test.describe('before players see something', () => {
     const boardsNow = async () => (((await getRecord(page, 'worlds', world.id))!.gmScreen as { showBoards?: { name: string; items: unknown[] }[] } | undefined)?.showBoards ?? [])
     try {
       await page.getByRole('button', { name: /Show several at once/ }).click()
-      const dialog = page.getByRole('dialog', { name: 'Show several at once' })
-      const name = dialog.getByLabel('This board’s name (GM only)')
-      await expect(name).toHaveValue('Board 1')
+      const dialog = page.getByRole('dialog', { name: 'Spreads: show several at once' })
+      const name = dialog.getByLabel('This spread’s name (GM only)')
+      await expect(name).toHaveValue('Spread 1')
       await name.fill('Crime scene')
       await name.press('Enter')
       const thumbs = dialog.locator('.show-thumb.named')
       await thumbs.nth(0).click()
       await thumbs.nth(1).click()
       // A second board, with one picture.
-      await dialog.getByRole('button', { name: 'New board' }).click()
-      await expect(name).toHaveValue('Board 2')
+      await dialog.getByRole('button', { name: 'New spread' }).click()
+      await expect(name).toHaveValue('Spread 2')
       await name.fill('The letters')
       await name.press('Enter')
       await thumbs.nth(2).click()
@@ -387,7 +388,7 @@ test.describe('before players see something', () => {
       await dialog.getByRole('button', { name: 'Close' }).click()
 
       // Both wait in Handouts; one tap puts a board up, as arranged.
-      const ready = page.getByRole('list', { name: 'Boards ready to show' })
+      const ready = page.getByRole('list', { name: 'Spreads ready to show' })
       await expect(ready.locator('li')).toHaveCount(2)
       await shot(page, `show-boards-ready-${device}`)
       await ready.getByRole('button', { name: /The letters/ }).first().click()

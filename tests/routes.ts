@@ -88,7 +88,7 @@ export const ROUTES: RouteEntry[] = [
     ],
     note: 'Uses long ids, not short names.',
   },
-  { path: '/screen/:worldId', screen: "Players' screen (TV)", who: 'special', kind: 'screen', samples: [{ url: '/screen/{world}' }], note: 'Always the player view.' },
+  { path: '/screen/:worldId', screen: "Table screen (TV)", who: 'special', kind: 'screen', samples: [{ url: '/screen/{world}' }], note: 'Always the player view.' },
   {
     path: '/w/:worldId',
     screen: 'World home: GM dashboard / players’ Common Room',
@@ -209,7 +209,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/w/:worldId/sounds', screen: 'Soundboard', who: 'gm', kind: 'screen', samples: [{ url: `${W}/sounds` }] },
   { path: '/w/:worldId/questions', screen: 'Inbox (GM) / Questions (players)', who: 'both', kind: 'screen', samples: [{ url: `${W}/questions` }], note: 'Needs cloud sync; offline it explains that (desk.spec.ts tries it with a pretend cloud).' },
   { path: '/w/:worldId/web', screen: 'Relationships web', who: 'both', kind: 'screen', samples: [{ url: `${W}/web` }, { url: `${W}/web?view=family`, label: 'family tree' }] },
-  { path: '/w/:worldId/clocks', screen: 'Clocks', who: 'both', kind: 'screen', samples: [{ url: `${W}/clocks` }] },
+  { path: '/w/:worldId/clocks', screen: 'Progress clocks', who: 'both', kind: 'screen', samples: [{ url: `${W}/clocks` }] },
   { path: '/w/:worldId/date', screen: 'Date and time (the date in the top bar)', who: 'both', kind: 'screen', samples: [{ url: `${W}/date` }] },
   { path: '/w/:worldId/safety', screen: 'Table rules (safety tools)', who: 'both', kind: 'screen', samples: [{ url: `${W}/safety` }] },
   { path: '/w/:worldId/handouts', screen: 'Handouts', who: 'both', kind: 'screen', samples: [{ url: `${W}/handouts` }] },

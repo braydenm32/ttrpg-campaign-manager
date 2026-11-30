@@ -94,14 +94,17 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 /** Opens worlds in the GM view or the player view (the app remembers it per world on the device). */
 export async function setView(page: Page, world: World, view: View) {
   await page.addInitScript(
-    ({ key, view }) => {
+    ({ key, view, preview }) => {
       try {
         localStorage.setItem(key, view)
+        // The preview opens as the first character unless "Every player" was picked; tests start
+        // from every player (room.spec checks the first-character default).
+        if (view === 'player' && localStorage.getItem(preview) === null) localStorage.setItem(preview, '')
       } catch {
         /* about:blank */
       }
     },
-    { key: `viewMode.${world.id}`, view },
+    { key: `viewMode.${world.id}`, view, preview: `previewAs.${world.id}` },
   )
 }
 

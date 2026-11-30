@@ -50,6 +50,7 @@ He uses your first name early and often, as though you'd been friends for years,
 ### Who he is
 Garrick Sallow is the third son of a minor Regency house in the [[Fallowden]] country, which means he inherited a name, a good sword and nothing else. He bought a commission in a river company during the last years of [[The War of the Empty Throne]], fought well at the tail end of it, and came to [[The Ninth Lantern]] in 3008, when it still had money. He is a competent officer. He is popular. He thinks, honestly, that he would be a better captain than [[Captain Marrow]], and he may be right.
 
+:::gm
 ### What he wants
 Command. A paid company. A commission from someone who can afford one. To be on the winning side, once, from the start.
 
@@ -58,6 +59,7 @@ Which soldiers are angriest and what each of them wants. That the Regency could 
 
 ### How he treats the PCs
 Charming. He buys new recruits a drink at [[The Last Candle]] in their first week and asks about their families. He will try to recruit at least one PC to his "reasonable" view, and he will remember who said no.
+:::
 
 :::gm
 **Secret.** Sallow is paid by [[The Quiet Office]], through [[Ansel Mote]], to break the company: mutiny, then a new captain (him), then the lantern handed to the Regency "for safekeeping". He was promised a captaincy under the Regency and a seat on the March's council. He knows there are people in the Regency who would very much like the lantern brought "under proper authority". He tells himself he's saving the company. The money is very good.

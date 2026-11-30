@@ -50,6 +50,7 @@ She lets a silence run a beat longer than is comfortable, smiles into it, and ma
 
 She came out of [[Sael]] eighty years ago and has never gone back.
 
+:::gm
 ### What she wants
 Information, as all Isaurana's priests do. And one thing more, privately: to have the ink on her own skin read. She doesn't know what it says. She knows it is old, that her grandmother inked it onto her when she was a girl, two centuries ago, and that the Remembrancers of Sael would very much like to read it. A few of them, she suspects, would rather it were gone.
 
@@ -58,6 +59,7 @@ More than anyone in town, about almost everyone. Who's sleeping with whom, who's
 
 ### How she treats the PCs
 As guests: warmly, attentively, with interest that may or may not be professional. She will trade a secret for a secret, never for coin. She enjoys clever people and is merciless to clumsy ones.
+:::
 
 :::gm
 **Secret.** Sorrel Vey is [[Captain Marrow]]'s lover. It began as a negotiation for the company's credit and became something neither of them planned. It is the only thing in Sorrel's life she does not write in the book. She has never said it aloud; in session 4 she says it to [[Sister Seraphine]]'s face, once, on purpose. She keeps a small sleep-talk book of what Ilse murmurs, and has never read it back. When Marrow refused her money twice, Sorrel began paying the company's small debts instead, through an anonymous "friend of the company" credit that turns up in [[Fennick Bottlebrook]]'s books every Coinday. Marrow does not know.

@@ -1,13 +1,6 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { Entity } from './db'
 import { roll, rollDie } from './dice'
-import { Help } from './help'
-import { LecternPanel } from './lecternPanel'
-import { Markdown, stripSecrets } from './Markdown'
-import { Ico } from './icons'
-import { DiceFive } from '@phosphor-icons/react'
-import { pagePath, typePath } from './paths'
+import { stripSecrets } from './Markdown'
 
 /**
  * Random tables the GM writes: one entry per line, rolled on with one click.
@@ -79,60 +72,4 @@ export function rollOnTable(t: Entity, tables: Entity[], depth = 0): string {
       return whole
     }
   })
-}
-
-/** Pick a table (or use the one given) and roll on it. Used on table pages, the Generators page and the Lectern. */
-export function TableRoller({ tables, worldId, entities, fixed, showSecrets }: { tables: Entity[]; worldId: string; entities: Entity[]; fixed?: Entity; showSecrets: boolean }) {
-  const [chosen, setChosen] = useState('')
-  const [results, setResults] = useState<{ table: string; text: string }[]>([])
-  const table = fixed ?? tables.find((t) => t.id === chosen) ?? tables[0]
-  if (!table) return null
-  const go = () => {
-    const text = rollOnTable(table, tables)
-    setResults((r) => [{ table: table.name, text: showSecrets ? text : hideHiddenTables(text, tables) }, ...r].slice(0, 5))
-  }
-  return (
-    <div className="table-roller">
-      <div className="row wrap">
-        {!fixed && (
-          <select value={table.id} onChange={(e) => setChosen(e.target.value)} aria-label="Which table">
-            {tables.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <button className="primary" onClick={go}>
-          <Ico as={DiceFive} /> Roll{fixed ? ` on ${table.name}` : ''}
-        </button>
-        {!fixed && (
-          <Link className="small" to={`${pagePath(worldId, table.id)}`}>
-            Open table
-          </Link>
-        )}
-      </div>
-      {results.map((r, i) => (
-        <div key={results.length - i} className={`table-result ${i ? 'old' : ''}`}>
-          {!fixed && <span className="muted small">{r.table}: </span>}
-          <Markdown text={r.text} entities={entities} worldId={worldId} showSecrets={showSecrets} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** The Lectern and Generators panel: roll on any of your tables. */
-export function TablesPanel({ tables, worldId, entities }: { tables: Entity[]; worldId: string; entities: Entity[] }) {
-  return (
-    <LecternPanel id="tables" name="Random tables" keywords="roll table rumours encounters" title={<><Ico as={DiceFive} /> Random tables <Help topic="randomTables" /></>}>
-      {tables.length ? (
-        <TableRoller tables={tables} worldId={worldId} entities={entities} showSecrets />
-      ) : (
-        <p className="muted small">
-          No tables yet. <Link to={`${typePath(worldId, 'table')}`}>Make one</Link>, like “What’s in the sewer?” or “Tavern rumours”.
-        </p>
-      )}
-    </LecternPanel>
-  )
 }

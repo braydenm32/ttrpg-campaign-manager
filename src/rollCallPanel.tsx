@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, X } from '@phosphor-icons/react'
 import { newId, type Entity, type LecternState, type RollAnswer, type RollCall } from './db'
-import { roll } from './dice'
+import { roll, typedRoll } from './dice'
 import { Help } from './help'
 import { removeWithUndo } from './undo'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
-import { RollDetail } from './atTheTable'
+import { RollDetail, TypedTag } from './diceRoller'
 import { useTable } from './cloud/table'
 import { bonusFor, parseCall, passes, withBonus } from './rollCall'
 
@@ -69,12 +69,19 @@ export function CallForRoll({ lectern, edit, party, cloudId, live }: { lectern: 
     if (!call) return
     const expr = withBonus(call.dice, bonusFor(e, call.label))
     const r = roll(expr)
-    const a: RollAnswer = { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, byGM: true }
+    answerFor(e, { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, byGM: true })
+  }
+  /** What they rolled on real dice, typed in by the GM. */
+  const typedFor = (e: Entity, total: number) => {
+    if (!call) return
+    const r = typedRoll(total, call.label)
+    answerFor(e, { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total, detail: r.detail, typed: true, byGM: true })
+  }
+  const answerFor = (e: Entity, a: RollAnswer) =>
     edit((l) => {
-      if (l.rollCall?.id !== call.id) return
+      if (l.rollCall?.id !== call?.id || !l.rollCall) return
       l.rollCall.answers = [...l.rollCall.answers.filter((x) => x.entityId !== e.id), a]
     })
-  }
 
   return (
     <LecternPanel id="callroll" name="Call for a roll" keywords="ask roll check save perception dc everyone party" title={<><Ico as={Megaphone} /> Call for a roll <Help topic="callForRoll" /></>}>
@@ -99,17 +106,29 @@ export function CallForRoll({ lectern, edit, party, cloudId, live }: { lectern: 
                     <span>
                       <b className="roll-total-small">{a.total}</b>{' '}
                       <span className="muted small">
-                        {a.expr}: <RollDetail text={a.detail} />
-                        {a.byGM && ' (you rolled)'}
+                        {a.typed ? (
+                          <>
+                            <TypedTag />
+                            {a.byGM && ' (by you)'}
+                          </>
+                        ) : (
+                          <>
+                            {a.expr}: <RollDetail text={a.detail} />
+                            {a.byGM && ' (you rolled)'}
+                          </>
+                        )}
                       </span>
                       {pass !== undefined && <span className="tag">{pass ? 'pass' : 'fail'}</span>}
                     </span>
                   ) : (
                     <span className="muted small">{live ? 'waiting…' : ''}</span>
                   )}
-                  <button className="ghost small" onClick={() => rollFor(e)} title={`Roll ${withBonus(call.dice, bonusFor(e, call.label))} for ${e.name}`}>
-                    {a ? 'Reroll' : 'Roll for them'}
-                  </button>
+                  <span className="row roll-call-actions">
+                    <TypedAnswer name={e.name} onAdd={(n) => typedFor(e, n)} />
+                    <button className="ghost small" onClick={() => rollFor(e)} title={`Roll ${withBonus(call.dice, bonusFor(e, call.label))} for ${e.name}`}>
+                      {a ? 'Reroll' : 'Roll for them'}
+                    </button>
+                  </span>
                 </li>
               )
             })}
@@ -200,5 +219,24 @@ export function CallForRoll({ lectern, edit, party, cloudId, live }: { lectern: 
         </>
       )}
     </LecternPanel>
+  )
+}
+
+/** A small box for what a player's real dice showed, typed in by the GM ("Wren rolled 17"). */
+function TypedAnswer({ name, onAdd }: { name: string; onAdd: (total: number) => void }) {
+  const [v, setV] = useState('')
+  const n = Number(v)
+  return (
+    <form
+      className="row typed-answer"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (v.trim() === '' || !Number.isFinite(n)) return
+        onAdd(Math.round(n))
+        setV('')
+      }}
+    >
+      <input className="hp-input" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="Real" title={`What ${name}’s real dice showed: type it and press Enter`} aria-label={`What ${name}’s real dice showed`} />
+    </form>
   )
 }

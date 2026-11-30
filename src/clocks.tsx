@@ -8,7 +8,7 @@ import { LecternPanel } from './lecternPanel'
 import { useVisibleEntities, useWorld } from './hooks'
 import { useViewMode } from './viewMode'
 import { Ico, TypeIcon } from './icons'
-import { Timer } from '@phosphor-icons/react'
+import { ChartPieSlice } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
@@ -156,7 +156,7 @@ function NewClock({ entities }: { entities: Entity[] }) {
   if (!open)
     return (
       <button className="add-extra" onClick={() => setOpen(true)}>
-        <Ico as={Timer} /> + New clock
+        <Ico as={ChartPieSlice} /> + New clock
       </button>
     )
   return (
@@ -201,14 +201,14 @@ export function ClocksBox({ entity, isGM, worldId }: { entity: Entity; isGM: boo
   if (!clocks.length && !adding)
     return (
       <button className="add-extra" onClick={() => setAdding(true)}>
-        <Ico as={Timer} /> + New clock
+        <Ico as={ChartPieSlice} /> + New clock
       </button>
     )
   return (
     <section className="clocks">
       <div className="section-header">
         <h2>
-          <Ico as={Timer} /> Clocks <Help topic="clocks" />
+          <Ico as={ChartPieSlice} /> Progress clocks <Help topic="clocks" />
         </h2>
         {isGM && !adding && <button onClick={() => setAdding(true)}>+ New clock</button>}
       </div>
@@ -252,7 +252,7 @@ export function ClocksPanel({ worldId, entities }: { worldId: string; entities: 
   const all = tickingClocks(entities)
   if (!all.length) return null
   return (
-    <LecternPanel id="clocks" sectionId="lectern-clocks" name="Clocks" keywords="progress countdown plan faction" title={<><Ico as={Timer} /> <Link to={`${worldPath(worldId)}/clocks`}>Clocks</Link> <Help topic="clocks" /></>}>
+    <LecternPanel id="clocks" sectionId="lectern-clocks" name="Progress clocks" keywords="clocks progress countdown plan faction" title={<><Ico as={ChartPieSlice} /> <Link to={`${worldPath(worldId)}/clocks`}>Progress clocks</Link> <Help topic="clocks" /></>}>
       <div className="clock-list compact">
         {all.map(({ clock, owner }) => (
           <ClockRow key={clock.id} clock={clock} owner={owner} isGM showOwner worldId={worldId} />
@@ -276,13 +276,13 @@ export default function ClocksPage() {
     <div className="page">
       <header className="page-header">
         <h1>
-          <Ico as={Timer} /> Clocks <Help topic="clocks" />
+          <Ico as={ChartPieSlice} /> Progress clocks <Help topic="clocks" />
         </h1>
       </header>
       {isGM && (
         // The time of day used to lead this page; it now sits with the world's date. Old links to it land here.
         <p className="muted small clocks-moved">
-          These are progress clocks. The time of day (In-game time) is with the world’s date: <Link to={`${worldPath(worldId)}/date`}>Date and time</Link>.
+          These are progress clocks, not the time of day. The time of day (In-game time) is with the world’s date: <Link to={`${worldPath(worldId)}/date`}>Date and time</Link>.
         </p>
       )}
       {isGM && <NewClock entities={entities} />}

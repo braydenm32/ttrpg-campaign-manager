@@ -47,11 +47,13 @@ He lets a small, pleasant pause open before every refusal, so that you are halfw
 ### Who he is
 Marius Vell is Regent-Chancellor of [[The Regency Council]], which has ruled [[The Regency of Ardith]] "until an heir is found" since [[The Kingslaying]] in 2981. He was a junior councillor then; he has been Chair of the Council since 2992, and has styled himself Regent-Chancellor, "acting for a decade", since 3001. In that time no heir has been found, though several have been looked for, and two found dead.
 
+:::gm
 ### What he wants
 Publicly: order, stability, an heir, and the Treaty honoured. Privately: that no one, not the Concord, not the Mothers, not the Saint, can ever tell the Regency no again.
 
 ### What he knows
 What the old imperial archives hold, which is more than anyone alive has read. They are very thorough.
+:::
 
 :::gm
 **Secret.** What Vell wants is a puppet emperor on the empty throne and the power of a ward behind him. He commissioned [[The Quiet Office]]'s work in [[Cinderford]]: stop the company's pay, divert it, break the company from within through [[Garrick Sallow]], and bring the flame to [[Caer Ardith]]. His agent there is [[Ansel Mote]].

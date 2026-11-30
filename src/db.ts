@@ -191,8 +191,13 @@ export interface World {
   coverId?: string
   /** The world's own colour, one of WORLD_COLORS, for its cover and book. */
   color?: string
-  /** The GM screen at the Lectern: pinned pages and saved rolls. GM-only, never sent to players. */
+  /** Bookmarks at the Lectern (pinned pages) and the GM's saved rolls ("My rolls"). GM-only, never sent to players. */
   gmScreen?: GmScreen
+  /**
+   * "Hide AI tools": the GM's choice that this world shows no AI buttons (the Archivist, recaps,
+   * transcripts, Add flavour…). Players' apps get it too (it's only a yes or no) and hide theirs.
+   */
+  hideAi?: boolean
   /** The details shown as columns in "party at a glance" (AC, Passive Perception…). Unset: picked from what the party has. */
   partyFields?: string[]
   /** The party's money, e.g. [{ name: 'gp', amount: 120 }]. Shown on the party loot page. */
@@ -1051,7 +1056,8 @@ export interface LecternState {
   /** The planned scene (from the prep) being played now, so "Next scene" knows where it is. */
   planSceneId?: string
   combat: { round: number; activeId?: string; combatants: Combatant[] }
-  rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; at: number }[]
+  /** The GM's rolls at the Lectern, newest first. `typed`: typed in from real dice. */
+  rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; outcome?: string; typed?: boolean; at: number }[]
   /**
    * What joined players see of this session in their Common Room while it's being run: the scene's
    * name (if its page is revealed), the turn order and the music. Unset means the usual: all of
@@ -1107,6 +1113,9 @@ export interface RollAnswer {
   total: number
   detail: string
   crit?: 'high' | 'low'
+  outcome?: string
+  /** Typed in from real dice (by the player, or by the GM for them). */
+  typed?: boolean
   /** Rolled by the GM for them. */
   byGM?: boolean
 }

@@ -52,6 +52,7 @@ A herb-wife of the pear country, widowed at Cinders (her husband was a Greywake'
 
 She runs [[Harrow's Simples]] on a corner with two doors, because two doors is how a woman with two kinds of customers stays out of trouble.
 
+:::gm
 ### What she wants
 To keep the shop and the window. To sleep, though she does not say so. To be asked, once, by Ottilie, whether the knots do any good, so that she can say yes and be believed.
 
@@ -60,6 +61,7 @@ Who in the Keep is not sleeping and why. Which of the soldiers on watch are at t
 
 ### How she treats the PCs
 As patients. She takes one look at them and prescribes. A Hollowborn PC gets the front door and a very careful question about whether they want the knot, because she has learned not to push it. A soldier who has not slept gets a dream-knot and a lecture. Anyone who mentions the Sleepless is looked at as if they had mentioned a death.
+:::
 
 :::gm
 **Secret.** Her son, **Jem**, seventeen, was born in a pit-camp in the foothills the winter the dwarves went under, with the grey eye. She dosed him with the knots for five years (from nine to fourteen) so that the dreams would stop and he would be an ordinary boy. They stopped. He went quiet, then wrong, then, at fourteen, when the knots stopped working, he ran to the Widow, and now he sleeps in a Waker cell in the cellar under [[Ambry Coyle]]'s tannery and will not come home. She knows exactly where, and she will tell a PC this, once, if they ask why she keeps selling the knots. She leaves his supper on a shelf in the back room every night, and in the morning it is gone.

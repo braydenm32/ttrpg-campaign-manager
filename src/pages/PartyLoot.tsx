@@ -23,7 +23,7 @@ export default function PartyLoot() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
   const entities = useVisibleEntities(worldId)
-  // Opened from the Lectern's "Party found" panel: a way straight back to the table.
+  // Opened from the Lectern's "Party loot" panel: a way straight back to the table.
   const from = useSearchParams()[0].get('from')
   const fromSession = useLiveQuery(async () => (from ? ((await db.sessions.get(from)) ?? null) : null), [from])
   useKeepScroll(!!world)

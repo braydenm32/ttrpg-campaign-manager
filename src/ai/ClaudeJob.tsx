@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { withoutAi } from './hidden'
 import { Link, useLocation } from 'react-router-dom'
 import { PenNib, Sparkle } from '@phosphor-icons/react'
 import { Help } from '../help'
@@ -38,7 +39,7 @@ export interface JobRequest {
  * The one-click job keeps going if the GM leaves the page (see jobs.ts): coming back shows it still
  * writing, or hands over the answer it finished meanwhile.
  */
-export function ClaudeJob({
+function ClaudeJobWithAi({
   worldId,
   jobId,
   jobTitle,
@@ -223,3 +224,6 @@ export function ModelTag({ model }: { model: ClaudeModel }) {
     </span>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const ClaudeJob = withoutAi(ClaudeJobWithAi)

@@ -7,6 +7,8 @@ import { db, type World } from './db'
 import { Help, HELP } from './help'
 import { useVisibleEntities } from './hooks'
 import { Ico } from './icons'
+import { oneShotOf } from './oneShot'
+import { aiHidden } from './ai/hidden'
 import { areaHome, areasFor, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenThread, openLeads, partyLoot, tickingClocks, useVisibleHandouts } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
@@ -86,6 +88,8 @@ export function useFrame(world: World | null | undefined): Frame {
     threads: entities.filter(isOpenThread).length,
     leads: openLeads(entities).length,
     boards,
+    oneShot: viewer === 'gm' && !!oneShotOf(world),
+    noAi: aiHidden(world),
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
   }
   const help: LocateHelp = {

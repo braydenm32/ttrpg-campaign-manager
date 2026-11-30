@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { withoutAi } from './hidden'
 import { Help } from '../help'
 import { Link, useLocation } from 'react-router-dom'
 import { db, type Entity, type Session, type World } from '../db'
@@ -22,7 +23,7 @@ import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
  * Two ways: open Claude or ChatGPT with everything filled in (free with an account there),
  * or one click with the GM's own Anthropic API key. Either way, the GM reviews before anything is saved.
  */
-export function RecapPanel({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
+function RecapPanelWithAi({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
   const game = useSessionSystem(world, session)
   const settings = useAiSettings()
   const [mode, setMode] = useState<'idle' | 'paste'>('idle')
@@ -261,3 +262,6 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
     </section>
   )
 }
+
+/** Hidden while the world's AI tools are (World settings › Hide AI tools). */
+export const RecapPanel = withoutAi(RecapPanelWithAi)
