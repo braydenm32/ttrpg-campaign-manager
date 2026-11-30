@@ -58,6 +58,8 @@ export interface ImportPlan {
   source: string
   pages: ImportedPage[]
   skipped: number
+  /** Markdown: the folder every note sits in (a vault picked as a folder), left off where a note is remembered. */
+  root?: string
 }
 
 export type ImportSource = 'markdown' | 'kanka' | 'worldanvil'
@@ -342,7 +344,9 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
       image: imageBlob && imageName ? { name: baseName(imageName), blob: imageBlob } : undefined,
     })
   }
-  return { source: 'Markdown', pages, skipped }
+  const first = pages[0]?.key.split('/')[0]
+  const root = pages.length > 0 && pages.every((p) => p.key.includes('/') && p.key.split('/')[0] === first) ? first : undefined
+  return { source: 'Markdown', pages, skipped, root }
 }
 
 // ---------- HTML (Kanka) ----------
@@ -663,31 +667,13 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
   pages.forEach((p, i) => kindOf.set(ids[i], { type: p.type, name: p.name || 'Untitled' }))
   const now = Date.now()
   // Pictures and pages go in together, so if anything fails (a full device, say) nothing is left half done.
-  return db.transaction('rw', [db.entities, db.assets], async () => {
+  return db.transaction('rw', [db.entities, db.assets, db.worlds], async () => {
     const rows: Entity[] = []
     for (const [i, p] of pages.entries()) {
       const e = blankEntity(worldId, p.type, p.name || 'Untitled')
       e.id = ids[i]
-      e.summary = p.summary
-      e.body = p.body
-      e.tags = [...new Set(p.tags)]
-      e.fields = p.fields
-      if (p.aliases) e.aliases = [...new Set(p.aliases)]
-      if (p.gmTags) e.gmTags = [...new Set(p.gmTags)]
-      if (p.status) e.status = p.status
+      fillFrom(e, p, ages)
       if (p.type === 'event') e.eventOrder = now + i
-      if (p.entries) e.entries = p.entries
-      if (p.table) Object.assign(e, p.table)
-      if (p.objectives) e.objectives = p.objectives.map((o) => ({ id: newId(), ...o }))
-      if (p.rewards) e.rewards = p.rewards.map((r) => ({ id: newId(), ...r }))
-      if (p.clocks?.length) e.clocks = p.clocks.map((c) => ({ id: newId(), ...c }))
-      if (p.questStatus) e.questStatus = p.questStatus
-      if (p.eventDate) e.eventDate = p.eventDate
-      if (p.eventEra) e.eventEra = p.eventEra
-      if (p.eventWhen) e.eventWhen = p.eventWhen
-      const age = p.eventAge && ages.find((a) => a.name.trim().toLowerCase() === p.eventAge!.toLowerCase())
-      if (age) e.eventAge = age.id
-      if (p.quantity) e.quantity = p.quantity
       // Part of a page of its own kind if one is named (or is its folder), else in the place it names.
       const kin = (p.partOf ?? []).map(find).find((id) => id && id !== e.id && sameKind(kindOf.get(id)!, p))
       const place = p.parent ? find(p.parent) : undefined
@@ -709,8 +695,147 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
     const byId = new Map([...existing, ...rows].map((x) => [x.id, x]))
     for (const r of rows) if (r.parentId && above(r, byId).some((x) => x.parentId === r.id)) r.parentId = undefined
     await db.entities.bulkAdd(rows)
+    // Notes remember their pages, so "Update from Obsidian" can refresh them later.
+    if (plan.source === 'Markdown' && rows.length) await rememberNotes(worldId, pages.map((p, i) => [rows[i], p] as const), plan)
     return rows.length
   })
+}
+
+/** What an imported page takes from its note (everything but where it sits, who holds it and its picture). */
+function fillFrom(e: Entity, p: ImportedPage, ages: { id: string; name: string }[]) {
+  e.name = p.name || e.name || 'Untitled'
+  e.summary = p.summary
+  e.body = p.body
+  e.tags = [...new Set(p.tags)]
+  e.fields = p.fields
+  e.aliases = p.aliases ? [...new Set(p.aliases)] : undefined
+  e.gmTags = p.gmTags ? [...new Set(p.gmTags)] : undefined
+  if (p.status) e.status = p.status
+  if (p.entries) e.entries = p.entries
+  if (p.table) Object.assign(e, p.table)
+  if (p.objectives) e.objectives = p.objectives.map((o) => ({ id: newId(), ...o }))
+  if (p.rewards) e.rewards = p.rewards.map((r) => ({ id: newId(), ...r }))
+  if (p.clocks?.length) e.clocks = p.clocks.map((c) => ({ id: newId(), ...c }))
+  if (p.questStatus) e.questStatus = p.questStatus
+  if (p.eventDate) e.eventDate = p.eventDate
+  if (p.eventEra) e.eventEra = p.eventEra
+  if (p.eventWhen) e.eventWhen = p.eventWhen
+  const age = p.eventAge && ages.find((a) => a.name.trim().toLowerCase() === p.eventAge!.toLowerCase())
+  if (age) e.eventAge = age.id
+  if (p.quantity) e.quantity = p.quantity
+  if (!e.aliases) delete e.aliases
+  if (!e.gmTags) delete e.gmTags
+}
+
+// ---------- "Update from Obsidian" ----------
+
+/** A short fingerprint of some text (FNV-1a), to tell whether a note or a page changed. */
+function fingerprint(text: string) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+/** A note as read (its picture by name only). */
+const noteSum = (p: ImportedPage) => fingerprint(JSON.stringify({ ...p, key: undefined, partOf: undefined, image: p.image?.name }))
+
+/** What of a page an update could change: if this is as it was imported, nobody has edited it here. */
+const pageSum = (e: Entity) =>
+  fingerprint(
+    JSON.stringify([e.name, e.summary, e.body, e.tags, e.fields, e.aliases ?? [], e.gmTags ?? [], e.entries ?? [], e.tableDie ?? '', !!e.tableOnce, !!e.playersRoll, (e.objectives ?? []).map((o) => [o.text, o.done]), (e.rewards ?? []).map((r) => [r.text, r.given]), e.status ?? '', e.questStatus ?? '', e.eventDate ?? '', e.quantity ?? 0]),
+  )
+
+/**
+ * A note's place in the vault, the same whether the vault was picked as a folder ("Vault/NPCs/Ada.md")
+ * or as a .zip of it ("NPCs/Ada.md"): the folder every note shares is left off.
+ */
+function notePaths(plan: ImportPlan) {
+  const cut = plan.root ? plan.root.length + 1 : 0
+  return new Map(plan.pages.map((p) => [p, p.key.replace(/\\/g, '/').slice(p.key.startsWith(`${plan.root}/`) ? cut : 0).toLowerCase()]))
+}
+
+/** Keeps which note each page came from, with the GM screen (never sent to players). */
+async function rememberNotes(worldId: string, pairs: (readonly [Entity, ImportedPage])[], plan: ImportPlan) {
+  const paths = notePaths(plan)
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const from = { ...(w.gmScreen?.fromNotes ?? {}) }
+      for (const [e, p] of pairs) from[e.id] = { file: paths.get(p) ?? p.key, note: noteSum(p), page: pageSum(e) }
+      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, fromNotes: from }
+      w.updatedAt = Date.now()
+    })
+}
+
+/** What picking the vault again would do (see updateFromNotes). */
+export interface NotesUpdate {
+  /** Pages whose note changed, and that nobody edited here: refreshed. */
+  refresh: { id: string; name: string; page: ImportedPage }[]
+  /** Pages edited here since (or that didn't come from a note) whose note is different: only if the GM says so. */
+  ask: { id: string; name: string; page: ImportedPage; why: 'edited' | 'not from a note' }[]
+  /** Notes with no page yet: they come in GM only. */
+  added: ImportedPage[]
+  /** Notes that haven't changed. */
+  same: number
+  plan: ImportPlan
+}
+
+/**
+ * "Update from Obsidian": the vault picked again, set against the pages it made. A page whose note
+ * changed is refreshed if nobody edited it here; one edited here (or one with the same name that
+ * didn't come from a note) is listed, to replace only if the GM ticks it. New notes come in GM only.
+ * Nothing is deleted: a page whose note is gone stays.
+ */
+export async function planNotesUpdate(worldId: string, plan: ImportPlan): Promise<NotesUpdate> {
+  const world = await db.worlds.get(worldId)
+  const pages = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template)
+  const byId = new Map(pages.map((e) => [e.id, e]))
+  const from = world?.gmScreen?.fromNotes ?? {}
+  const byFile = new Map(Object.entries(from).filter(([id]) => byId.has(id)).map(([id, r]) => [r.file, { id, ...r }]))
+  const byName = new Map(pages.map((e) => [e.name.trim().toLowerCase(), e]))
+  const paths = notePaths(plan)
+  const out: NotesUpdate = { refresh: [], ask: [], added: [], same: 0, plan }
+  for (const p of plan.pages) {
+    const known = byFile.get(paths.get(p)!)
+    if (known) {
+      const e = byId.get(known.id)!
+      if (noteSum(p) === known.note) out.same++
+      else if (pageSum(e) === known.page) out.refresh.push({ id: e.id, name: e.name, page: p })
+      else out.ask.push({ id: e.id, name: e.name, page: p, why: 'edited' })
+      continue
+    }
+    const named = byName.get(p.name.trim().toLowerCase())
+    if (named && !from[named.id]) out.ask.push({ id: named.id, name: named.name, page: p, why: 'not from a note' })
+    else if (!named) out.added.push(p)
+    else out.same++
+  }
+  return out
+}
+
+/** Carries out an update: the refreshed pages, the ones the GM ticked, and the new notes. Returns how many of each. */
+export async function updateFromNotes(worldId: string, u: NotesUpdate, replace: Set<string>) {
+  const ages = (await db.worlds.get(worldId))?.ages ?? []
+  const chosen = [...u.refresh, ...u.ask.filter((a) => replace.has(a.id))]
+  const pairs: (readonly [Entity, ImportedPage])[] = []
+  await db.transaction('rw', [db.entities, db.assets, db.worlds], async () => {
+    for (const c of chosen) {
+      const e = await db.entities.get(c.id)
+      if (!e) continue
+      // Where it sits, kept as a detail at import ("Located in"), stays.
+      const placed = e.fields.filter((f) => /^(located in|part of)$/i.test(f.key.trim()) && !c.page.fields.some((x) => x.key.toLowerCase() === f.key.toLowerCase()))
+      fillFrom(e, c.page, ages)
+      e.fields = [...e.fields, ...placed]
+      // A picture comes in only if the page has none yet, so updating never makes copies.
+      if (c.page.image && !e.imageId) e.imageId = await saveFileAsAsset(worldId, c.page.image.blob, c.page.image.name, [e.name])
+      e.updatedAt = Date.now()
+      await db.entities.put(e)
+      pairs.push([e, c.page] as const)
+    }
+    if (pairs.length) await rememberNotes(worldId, pairs, u.plan)
+  })
+  const added = u.added.length ? await applyImport(worldId, { ...u.plan, pages: u.added }, true) : 0
+  return { updated: pairs.length, added }
 }
 
 // ---------- export ----------

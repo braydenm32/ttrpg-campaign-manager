@@ -338,6 +338,12 @@ export interface GmScreen {
    */
   usedLines?: Record<string, string[]>
   /**
+   * Pages that came from Obsidian or Markdown notes, by page id: the note's file in the vault, and a
+   * fingerprint of the note and of the page as imported (src/importers.ts updateFromNotes). Kept here:
+   * a vault's folder and file names can give secrets away ("GM/Twists/Orlov is the Lich.md").
+   */
+  fromNotes?: Record<string, { file: string; note: string; page: string }>
+  /**
    * The GM's own list of conditions offered on fighters (src/sheetSetup.ts conditionsFor). Unset: the
    * starter list for the game. Kept here: a typed condition can be a spoiler ("Marked by the Lich").
    */

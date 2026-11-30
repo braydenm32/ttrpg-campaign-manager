@@ -7,11 +7,11 @@ import { Empty, Skeleton, TagInput } from '../components'
 import { VisibilityControl } from '../reveal'
 import { db, type Asset } from '../db'
 import { BIG_FILE, formatBytes, saveFileAsAsset, useBlobUrl, useWorld } from '../hooks'
-import { outOfRoom } from '../undo'
+import { outOfRoom, toast } from '../undo'
 import { ShowButton, unshowableImages } from '../showing'
 import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
-import { Eye, File, Folder, Lock } from '@phosphor-icons/react'
+import { BookOpenText, Eye, File, Folder, Lock } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
 
 export default function Assets() {
@@ -208,6 +208,7 @@ function AssetCard({
           <span />
         )}
         <div className="row">
+          {isPdf(asset) && <OpenPdf asset={asset} />}
           {url && (
             <a className="button" href={url} download={asset.name} aria-label={`Download ${asset.name}`} title="Download">
               ⬇
@@ -217,5 +218,27 @@ function AssetCard({
         </div>
       </div>
     </div>
+  )
+}
+
+/** A PDF, by its type or its name (files from some phones come without a type). */
+const isPdf = (a: Asset) => a.mime === 'application/pdf' || /\.pdf$/i.test(a.name)
+
+/**
+ * "Open" on a PDF: the browser's own PDF reader in a new tab (search, zoom and page numbers come with
+ * it). The file is the copy on this device, so nothing is sent anywhere. Some phones save it instead.
+ */
+function OpenPdf({ asset }: { asset: Asset }) {
+  const open = () => {
+    const url = URL.createObjectURL(asset.blob.type === 'application/pdf' ? asset.blob : new Blob([asset.blob], { type: 'application/pdf' }))
+    const tab = window.open(url, '_blank')
+    // The new tab has it by the time it's loaded; let it go a little later.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    if (!tab) toast('This browser didn’t open a new tab. Use Download (⬇) and open the file from there.')
+  }
+  return (
+    <button className="button" onClick={open} aria-label={`Open ${asset.name}`} title="Read it in your browser’s PDF reader, in a new tab">
+      <Ico as={BookOpenText} /> Open
+    </button>
   )
 }

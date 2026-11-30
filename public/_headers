@@ -26,14 +26,16 @@
 #   img-src      https: because a GM's own text may show pictures from the web.
 #   style-src, font-src  the app's own (its fonts are in public/fonts, so Google isn't contacted).
 #                'unsafe-inline' is needed for styles the app and its maps set on the page.
-#   object-src, base-uri, form-action  no plugins, and links and forms stay on this site.
+#   object-src   no plugins, except the browser's own PDF reader for a PDF from Files (Open), which
+#                is a copy on this device (blob:).
+#   base-uri, form-action  links and forms stay on this site.
 #   frame-ancestors  no other site may show the app inside a frame (stops click-jacking).
 #                The move from the old GitHub address uses a new tab, not a frame.
 #
 # Permissions-Policy: the microphone and screen sharing are for recording the table (screen
 # sharing brings in an online call's sound). Nothing uses the camera, location or the other ones.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/; worker-src 'self' blob:; connect-src 'self' data: blob: https://ysrxumagiiaoihlhofqt.supabase.co wss://ysrxumagiiaoihlhofqt.supabase.co https://api.anthropic.com https://api.assemblyai.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ https://packs.wardedatlas.com https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com https://syrinscape.com https://dndbeyond.com https://*.dndbeyond.com https://media-waterdeep.cursecdn.com https://forge-vtt.com https://*.forge-vtt.com https://pathbuilder2e.com https://api.open5e.com https://*.fandom.com https://pathfinderwiki.com https://starfinderwiki.com https://dicecloud.com; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/; worker-src 'self' blob:; connect-src 'self' data: blob: https://ysrxumagiiaoihlhofqt.supabase.co wss://ysrxumagiiaoihlhofqt.supabase.co https://api.anthropic.com https://api.assemblyai.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ https://packs.wardedatlas.com https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com https://syrinscape.com https://dndbeyond.com https://*.dndbeyond.com https://media-waterdeep.cursecdn.com https://forge-vtt.com https://*.forge-vtt.com https://pathbuilder2e.com https://api.open5e.com https://*.fandom.com https://pathfinderwiki.com https://starfinderwiki.com https://dicecloud.com; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin

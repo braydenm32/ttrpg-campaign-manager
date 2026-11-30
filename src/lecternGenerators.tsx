@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DiceFive } from '@phosphor-icons/react'
 import { db, type Entity, type LecternState, type World } from './db'
-import { generateNpc, generateShop, generateTavern, npcGreeting, npcToEntity, placeToEntities, SHOP_KIND_NAMES, type GeneratedNpc, type GeneratedPlace } from './generators'
+import { generateNpc, generateShop, generateTavern, npcGreeting, npcToEntity, placeToEntities, SHOP_PICK, stockText, townOf, type GeneratedNpc, type GeneratedPlace, type ShopPick } from './generators'
+import { ShopChoices } from './shopStock'
 import { Help } from './help'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
@@ -24,19 +25,20 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
   const worldId = world.id
   const tables = entities.filter((e) => e.type === 'table')
   const [kind, setKind] = useState<Kind>(tables.length ? 'tables' : 'npc')
-  const [shopKind, setShopKind] = useState(SHOP_KIND_NAMES[0])
+  // A shop rolled here suits the scene's place (a village, a city) when its page says which.
+  const [shopPick, setShopPick] = useState<ShopPick>(() => ({ ...SHOP_PICK, town: townOf(entities.find((e) => e.id === parentId)) ?? SHOP_PICK.town }))
   const [npc, setNpc] = useState<GeneratedNpc>(() => generateNpc())
   const [place, setPlace] = useState<GeneratedPlace>(() => generateTavern())
   const [greeting, setGreeting] = useState(() => npcGreeting(npc))
   const [round, setRound] = useState(0)
-  const reroll = (k: Kind, sk = shopKind) => {
+  const reroll = (k: Kind, sk = shopPick) => {
     setRound((n) => n + 1)
     if (k === 'npc') {
       const n = generateNpc()
       setNpc(n)
       setGreeting(npcGreeting(n))
     } else if (k === 'tavern' || k === 'shop') {
-      const p = k === 'tavern' ? generateTavern() : generateShop(sk)
+      const p = k === 'tavern' ? generateTavern() : generateShop(sk, entities)
       setPlace(p)
       setGreeting(npcGreeting(p.keeper))
     }
@@ -53,7 +55,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
   const text =
     kind === 'npc'
       ? `**${npc.name}**, a ${npc.manner} ${npc.ancestry} ${npc.role} with ${npc.look}. Wants: ${npc.wants}. > ${greeting}`
-      : `**${place.name}**: ${place.summary}. Run by ${place.keeper.name}, ${place.keeper.manner}. > ${greeting}`
+      : `**${place.name}**: ${place.summary}. Run by ${place.keeper.name}, ${place.keeper.manner}.${place.items?.length ? `\n\n${stockText(place.items)}\n\n` : ' '}> ${greeting}`
   return (
     <LecternPanel
       id="tables"
@@ -82,18 +84,14 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
           ))}
         </div>
         {kind === 'shop' && (
-          <select
-            value={shopKind}
-            aria-label="Kind of shop"
-            onChange={(e) => {
-              setShopKind(e.target.value)
-              reroll('shop', e.target.value)
+          <ShopChoices
+            pick={shopPick}
+            tables={entities}
+            onChange={(sk) => {
+              setShopPick(sk)
+              reroll('shop', sk)
             }}
-          >
-            {SHOP_KIND_NAMES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+          />
         )}
       </div>
       {kind === 'tables' ? (
@@ -123,6 +121,16 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
           ) : (
             <div className="small">
               <strong>{place.name}</strong>: {place.summary}. Run by {place.keeper.name}, {place.keeper.manner}.
+              {place.items?.length ? (
+                <ul className="shop-stock-preview">
+                  {place.items.map((i) => (
+                    <li key={i.name}>
+                      {i.name}
+                      {i.quantity ? ` × ${i.quantity}` : ''}: {i.price || 'no price'}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           )}
           <blockquote className="small">{greeting}</blockquote>

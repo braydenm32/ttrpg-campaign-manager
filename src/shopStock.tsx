@@ -2,7 +2,9 @@ import { Link } from 'react-router-dom'
 import { Storefront } from '@phosphor-icons/react'
 import { DraftText } from './components'
 import { db, newId, saveEntity, type Entity, type World } from './db'
+import { PRICE_LABELS, SHOP_KIND_NAMES, stockTables, STOCK_LABELS, TOWN_LABELS, type ShopPick } from './generators'
 import { Help } from './help'
+import { WantThis } from './atTheTable'
 import { Ico } from './icons'
 import { pagePath } from './paths'
 import { changeCoin, coinKey, tidyPurse } from './purse'
@@ -76,10 +78,12 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
   const items = entities.filter((x) => x.type === 'item' && x.heldBy === holder.id && !x.template).sort((a, b) => a.name.localeCompare(b.name))
   if (!items.length) return null
   const purse = tidyPurse(world?.partyCoin).filter((c) => c.amount)
+  // A player who joined the world can ask for what a shop sells.
+  const wants = !isGM && holder.type === 'shop' && !!world?.shared?.memberOf
   return (
     <section className="stock" id="page-stock">
       <h2>
-        <Ico as={Storefront} /> {holder.type === 'shop' ? 'Stock' : 'Kept here'} <Help topic="stock" />
+        <Ico as={Storefront} /> {holder.type === 'shop' ? 'Stock' : 'Kept here'} <Help topic={wants ? 'wantThis' : 'stock'} />
       </h2>
       {isGM && purse.length > 0 && <p className="muted small">The party’s purse: {purse.map((c) => `${c.amount} ${c.name}`).join(', ')}</p>}
       <div className="table-scroll">
@@ -89,7 +93,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
               <th>Item</th>
               <th>How many</th>
               <th>Price</th>
-              {isGM && <th aria-label="Sell" />}
+              {isGM ? <th aria-label="Sell" /> : wants && <th aria-label="Ask for it" />}
             </tr>
           </thead>
           <tbody>
@@ -102,6 +106,11 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 </td>
                 <td>{i.quantity ?? 1}</td>
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
+                {!isGM && wants && world && (
+                  <td>
+                    <WantThis world={world} item={i} shop={holder} />
+                  </td>
+                )}
                 {isGM && (
                   <td>
                     {world && (
@@ -117,5 +126,58 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
         </table>
       </div>
     </section>
+  )
+}
+
+/**
+ * The choices for rolling a shop (Generators, and the Lectern's Generators and tables): what kind
+ * (the ready-made ones and your own "Stock: …" tables), prices, the size of the place and how full
+ * the shelves are. Any change rolls the shop again.
+ */
+export function ShopChoices({ pick, tables, onChange }: { pick: ShopPick; tables: Pick<Entity, 'id' | 'name' | 'type' | 'entries'>[]; onChange: (p: ShopPick) => void }) {
+  const own = stockTables(tables)
+  const set = <K extends keyof ShopPick>(k: K, v: ShopPick[K]) => onChange({ ...pick, [k]: v })
+  const kind = SHOP_KIND_NAMES.includes(pick.kind) || own.some((o) => o.kind === pick.kind) ? pick.kind : SHOP_KIND_NAMES[0]
+  return (
+    <span className="row wrap shop-choices">
+      <select value={kind} aria-label="Kind of shop" onChange={(e) => set('kind', e.target.value)}>
+        {SHOP_KIND_NAMES.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+        {own.length > 0 && (
+          <optgroup label="Your stock tables">
+            {own.map((o) => (
+              <option key={o.kind} value={o.kind}>
+                {o.label}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      <select value={pick.prices} aria-label="Prices" onChange={(e) => set('prices', e.target.value as ShopPick['prices'])}>
+        {(Object.keys(PRICE_LABELS) as ShopPick['prices'][]).map((k) => (
+          <option key={k} value={k}>
+            {PRICE_LABELS[k]}
+          </option>
+        ))}
+      </select>
+      <select value={pick.town} aria-label="Town" onChange={(e) => set('town', e.target.value as ShopPick['town'])}>
+        {(Object.keys(TOWN_LABELS) as ShopPick['town'][]).map((k) => (
+          <option key={k} value={k}>
+            {TOWN_LABELS[k]}
+          </option>
+        ))}
+      </select>
+      <select value={pick.stock} aria-label="Stock" onChange={(e) => set('stock', e.target.value as ShopPick['stock'])}>
+        {(Object.keys(STOCK_LABELS) as ShopPick['stock'][]).map((k) => (
+          <option key={k} value={k}>
+            {STOCK_LABELS[k]}
+          </option>
+        ))}
+      </select>
+      <Help topic="shopChoices" />
+    </span>
   )
 }
