@@ -438,6 +438,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   .help-button::after { content: ''; position: absolute; inset: -14px; }
   :where(button.small, button.ghost, button.link.small, .button.small) { min-height: 36px; min-width: 36px; }
   .modal header button { min-width: 44px; min-height: 44px; }
+  /* Date and time: the weather's buttons and a clock's "fills by itself" are whole fingertips. */
+  .weather-tools :is(button, select), .clock-fills select { min-height: 44px; }
   /* The GM previewing as a player: the way back is a whole fingertip too. */
   .player-banner > button { min-height: 44px; }
   /* A page's picture: Upload, Use an existing image and Remove are whole fingertips. */
