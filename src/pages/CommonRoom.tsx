@@ -66,6 +66,7 @@ import { MyTableName } from '../players/Rename'
 import { StarsAndWishesCard } from '../players/StarsWishes'
 import { MySessionNote } from '../players/SessionNote'
 import { PartyReputationCard, useCharacterFame } from '../reputation'
+import { MyStory } from '../players/myStory'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
@@ -829,6 +830,7 @@ function NoCharacter({ ctx }: { ctx: RoomContext }) {
 
 function MeTab({ ctx }: { ctx: RoomContext }) {
   const { world, worldId, memberOf, mine, entities } = ctx
+  const fame = useCharacterFame(worldId, entities)
   if (!mine.length)
     return (
       <>
@@ -854,6 +856,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
     )
   const revealed = entities.filter((e) => e.secretForYou)
   const secrets = onlyYouKnow(entities, ctx.previewNames)
+  const fameOf = fame
   return (
     <>
       <TabHead title="Me" help="roomMe" />
@@ -899,6 +902,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
                 ))}
               </div>
             )}
+            <MyStory c={c} sessions={ctx.sessions} worldId={worldId} fame={fameOf(c.id)} />
             {memberOf && (
               <>
                 <h3 className="small">My notes on {c.name.split(' ')[0]}</h3>

@@ -4,7 +4,7 @@ import type { Showing } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
-import { removeHandout, revealAndShow, ShowBoards, ShowingView, showWithUndo } from '../showing'
+import { removeHandout, revealAndShow, ShowBoards, ShowingView, showToSome, showWithUndo } from '../showing'
 import { useViewMode } from '../viewMode'
 import { useState } from 'react'
 import { Ico } from '../icons'
@@ -128,10 +128,24 @@ export default function Handouts() {
                     </strong>
                   </button>
                   <span className="muted small">{new Date(h.at).toLocaleDateString()}</span>
+                  {isGM && !!h.to?.length && (
+                    <span className="chip small" title="Shown to these players only, never on the TV">
+                      Only for {players.filter((p) => h.to!.includes(p.userId)).map((p) => p.name).join(', ') || `${h.to.length} player${h.to.length > 1 ? 's' : ''}`}
+                    </span>
+                  )}
                   {h.kind === 'page' && h.entityId && <Link to={`${pagePath(worldId, h.entityId)}`} className="small">Open page</Link>}
                   {isGM && (
                     <span className="row">
-                      <button className="small" onClick={() => showWithUndo(worldId, h)}>
+                      <button
+                        className="small"
+                        onClick={async () => {
+                          // One shown to some players only goes to them again, and nobody else.
+                          if (!h.to?.length) return showWithUndo(worldId, h)
+                          const { id: _id, at: _at, to, ...what } = h
+                          const undo = await showToSome(worldId, what, to)
+                          if (undo) toast(`“${h.title.trim() || 'Untitled'}” is on their phones again.`, undo)
+                        }}
+                      >
                         <Ico as={Television} /> Show again
                       </button>
                       <button

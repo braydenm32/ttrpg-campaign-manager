@@ -120,9 +120,12 @@ export function useVisibleMaps(worldId: string) {
  * viewer can see that page, a picture unless it's a map's clean picture (one with fog or secrets on
  * it). `entities` are the pages the viewer can see.
  */
-export function visibleHandouts(world: Pick<World, 'handouts'> | null | undefined, entities: Entity[], isGM: boolean, maps: WorldMap[] = []): Showing[] {
-  const list = world?.handouts ?? []
-  if (isGM) return list
+export function visibleHandouts(world: Pick<World, 'handouts'> | null | undefined, entities: Entity[], isGM: boolean, maps: WorldMap[] = [], viewer?: string): Showing[] {
+  const all = world?.handouts ?? []
+  if (isGM) return all
+  // One shown to some players only: for them (the GM previewing as one of them), never on the TV.
+  // A player's own copy has no `to`: the server sends it only to them.
+  const list = all.filter((h) => !h.to?.length || (!!viewer && h.to.includes(viewer)))
   const hiddenImages = new Set(
     maps.flatMap((m) => [
       ...(m.fog?.on || m.playerImageId ? [m.imageId] : []),
@@ -135,10 +138,10 @@ export function visibleHandouts(world: Pick<World, 'handouts'> | null | undefine
 
 /** visibleHandouts for the current viewer. */
 export function useVisibleHandouts(world: World | null | undefined, entities: Entity[]) {
-  const { isGM } = useViewMode()
+  const { isGM, previewAs } = useViewMode()
   const worldId = world?.id ?? ''
   const maps = useLiveQuery(() => (isGM ? [] : db.maps.where({ worldId }).toArray()), [worldId, isGM]) ?? []
-  return visibleHandouts(world, entities, isGM, maps)
+  return visibleHandouts(world, entities, isGM, maps, previewAs?.userId)
 }
 
 /** Scenes played and clues found out of those planned. Lines left empty aren't counted. */

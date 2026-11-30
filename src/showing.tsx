@@ -10,7 +10,8 @@ import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
-import { ArrowSquareOut, Clock, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
+import { ArrowSquareOut, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
+import { playerLabel, useWorldPlayers } from './players/Secrets'
 import { Modal, useDialog } from './components'
 import { screenPath, worldPath } from './paths'
 import { askToReveal, useReview } from './reveal'
@@ -171,6 +172,8 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
     .modify((w) => {
       w.showing = shown
       w.spread = null
+      // Something for everyone takes the place of one shown to some players only.
+      w.showingFor = null
       w.handouts = [shown, ...(w.handouts ?? []).filter((h) => !sameHandout(h, s))].slice(0, 100)
     })
   // Don't wait for the usual pause after an edit: the table is waiting.
@@ -178,6 +181,45 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
   // Players away from the table find it later; offer to tell the group chat.
   offerGroupPost(await db.worlds.get(worldId), shown.title.trim() ? `New handout: “${shown.title.trim()}”. It’s in the Common Room.` : 'A new handout is in the Common Room.')
   return true
+}
+
+/**
+ * "Show to…": a handout for some players only (their user ids). It pops up on their phones and waits
+ * in their Handouts; it never goes on the TV, on anyone else's phone, or to the group chat, and
+ * what's on everyone's screens stays as it is. Returns a function that takes it back (for Undo).
+ */
+export async function showToSome(worldId: string, what: Omit<Showing, 'id' | 'at' | 'to'>, to: string[]) {
+  if (!to.length) return undefined
+  let s = what
+  const instead = s.kind === 'image' && s.assetId ? await unshowableImages(worldId) : undefined
+  if (instead?.has(s.assetId!)) {
+    const safe = instead.get(s.assetId!)
+    if (!safe) {
+      toast('This is the full picture of a fogged map, so players can’t be shown it. Open the map once so the app can make the fogged copy, then show that.')
+      return undefined
+    }
+    s = { ...s, assetId: safe }
+  }
+  const before = await db.worlds.get(worldId)
+  const shown: Showing = { ...s, to: [...new Set(to)], id: newId(), at: Date.now() }
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      w.showingFor = shown
+      w.handouts = [shown, ...(w.handouts ?? [])].slice(0, 100)
+    })
+  schedule(200)
+  return async () => {
+    await db.worlds
+      .where('id')
+      .equals(worldId)
+      .modify((w) => {
+        w.handouts = (w.handouts ?? []).filter((h) => h.id !== shown.id)
+        if (w.showingFor?.id === shown.id) w.showingFor = before?.showingFor ?? null
+      })
+    schedule(200)
+  }
 }
 
 /**
@@ -326,7 +368,7 @@ export function heldInWords(world: World) {
 }
 
 export async function stopShowing(worldId: string) {
-  await db.worlds.update(worldId, { showing: null, spread: null })
+  await db.worlds.update(worldId, { showing: null, spread: null, showingFor: null })
   schedule(200)
 }
 
@@ -376,8 +418,8 @@ export async function clearPlayersScreens(worldId: string) {
   const before = await db.worlds.get(worldId)
   const clock = !!before?.gameTime
   const held = before?.gmScreen?.held
-  if (!before || (!before.showing && !before.spread && !clock && !held)) return undefined
-  await db.worlds.update(worldId, { showing: null, spread: null })
+  if (!before || (!before.showing && !before.spread && !before.showingFor && !clock && !held)) return undefined
+  await db.worlds.update(worldId, { showing: null, spread: null, showingFor: null })
   if (held) await setHeld(worldId, undefined)
   if (clock) await editClock(worldId, (c) => ({ ...c, shown: undefined }))
   schedule(200)
@@ -387,9 +429,10 @@ export async function clearPlayersScreens(worldId: string) {
       .equals(worldId)
       .modify((w) => {
         // Unless something else has gone up since.
-        if (w.showing || w.spread) return
+        if (w.showing || w.spread || w.showingFor) return
         w.showing = before.showing ?? null
         w.spread = before.spread ?? null
+        w.showingFor = before.showingFor ?? null
       })
     if (held) await setHeld(worldId, held)
     if (clock) await editClock(worldId, (c) => ({ ...c, shown: true }))
@@ -829,6 +872,57 @@ export function ShowButton({ worldId, what, disabled }: { worldId: string; what:
       </button>
       {dialog}
     </>
+  )
+}
+
+/**
+ * "Show to…": the same as Show players, for some players only (it pops up on their phones, never on
+ * the TV or anyone else's). `only`: the players who may be picked (a page revealed to some players
+ * by name can go only to them); `preset`: ticked to start with.
+ */
+export function ShowToSome({ worldId, what, only, preset }: { worldId: string; what: Omit<Showing, 'id' | 'at' | 'to'>; only?: string[]; preset?: string[] }) {
+  const world = useLiveQuery(() => db.worlds.get(worldId), [worldId])
+  const all = useWorldPlayers(world, [])
+  const players = only ? all.filter((p) => only.includes(p.userId)) : all
+  const [to, setTo] = useState<string[]>(preset ?? [])
+  const [open, setOpen] = useState(false)
+  const { askTitle, dialog } = usePictureTitle()
+  if (!world?.cloud?.enabled || !players.length) return null
+  const chosen = players.filter((p) => to.includes(p.userId))
+  const go = async () => {
+    let title = what.title
+    if (what.kind === 'image' && what.assetId) {
+      const t = await askTitle(await pictureTitleOf(worldId, what.assetId))
+      if (t === null) return
+      title = t
+    }
+    const undo = await showToSome(worldId, { ...what, title }, chosen.map((p) => p.userId))
+    if (!undo) return
+    setOpen(false)
+    const names = chosen.map((p) => p.name)
+    toast(`“${title.trim() || 'Untitled'}” is on ${titlesInWords(names).replace(/[“”]/g, '')}’s phone${names.length > 1 ? 's' : ''}, and nobody else’s.`, undo)
+  }
+  return (
+    <span className="show-to">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title="Show it to some players only, on their phones">
+        <Ico as={DeviceMobile} /> Show to…
+      </button>
+      {open && (
+        <span className="show-to-pick card" role="group" aria-label="Show to which players">
+          {players.map((p) => (
+            <label key={p.userId} className="inline-check small">
+              <input type="checkbox" checked={to.includes(p.userId)} onChange={(e) => setTo(e.target.checked ? [...to, p.userId] : to.filter((x) => x !== p.userId))} />
+              {playerLabel(p)}
+            </label>
+          ))}
+          <button type="button" className="primary small" disabled={!chosen.length} onClick={() => void go()}>
+            {chosen.length ? `Show to ${chosen.map((p) => p.name).join(', ')}` : 'Pick who sees it'}
+          </button>
+          <Help topic="showToSome" />
+        </span>
+      )}
+      {dialog}
+    </span>
   )
 }
 

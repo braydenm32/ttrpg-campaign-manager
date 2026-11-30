@@ -226,6 +226,11 @@ export interface World {
   /** What the GM is showing every player right now (a handout, a page or some text). */
   showing?: Showing | null
   /**
+   * Shown to some players only, right now (its `to`): on their phones instead of `showing`, never on
+   * the TV. The server sends it as `showing` to those players and not at all to anyone else.
+   */
+  showingFor?: Showing | null
+  /**
    * Several handouts on players' screens at once, as the GM arranged them (instead of `showing`).
    * Only which handouts and where each sits: what they are comes from `handouts`, which the server
    * filters for each player, so this needs nothing of its own in public.player_view.
@@ -578,6 +583,12 @@ export interface Showing {
   entityId?: string
   text?: string
   at: number
+  /**
+   * Shown to some players only (their user ids): it pops up on their phones and waits in their
+   * Handouts, never on the TV or anyone else's. The server sends it only to them, without this list
+   * (public.player_view, 20261201000000_players_round5.sql).
+   */
+  to?: string[]
 }
 
 export interface Safety {

@@ -4,12 +4,12 @@ import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { approveClaim, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes } from '../cloud/players'
+import { approveClaim, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes, setMyPortrait } from '../cloud/players'
 import { Modal } from '../components'
 import { db, type Entity, type World } from '../db'
 import { useCharacterOwners } from './owners'
 import { Ico } from '../icons'
-import { FileArrowUp, MaskHappy, PencilSimple } from '@phosphor-icons/react'
+import { FileArrowUp, MaskHappy, PencilSimple, UserSquare } from '@phosphor-icons/react'
 import { ImportSheet } from '../sheets/ImportSheet'
 import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
@@ -154,6 +154,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
             <button type="button" onClick={() => setImporting(true)}>
               <Ico as={FileArrowUp} /> Fill in from a character sheet
             </button>
+            <PortraitPicker entity={entity} cloudId={cloudId} />
             <label>
               One-line summary
               <input value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={500} placeholder="e.g. Half-elf bard with a stolen lute" />
@@ -365,6 +366,39 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
         </>
       )}
       {!banner && <MyNewCharacters world={world} compact />}
+      {error && <p className="error small">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * In "Edit my character": a new portrait for the character, from the player's own photos. It's
+ * saved straight away (shrunk on the device first), apart from the rest of the form.
+ */
+function PortraitPicker({ entity, cloudId }: { entity: Entity; cloudId: string }) {
+  const [state, setState] = useState<'' | 'sending' | 'done'>('')
+  const [error, setError] = useState('')
+  const pick = async (f: File | undefined) => {
+    if (!f) return
+    setState('sending')
+    setError('')
+    try {
+      await setMyPortrait(cloudId, entity.id, f)
+      setState('done')
+    } catch (err) {
+      setState('')
+      setError(cloudErrorMessage(err))
+    }
+  }
+  return (
+    <div className="portrait-pick">
+      <label className="button">
+        <Ico as={UserSquare} /> {entity.imageId ? 'A new picture' : 'Add a picture'}
+        <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${entity.name}`} onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
+      </label>
+      <Help topic="myPortrait" />
+      {state === 'sending' && <span className="muted small"> Sending…</span>}
+      {state === 'done' && <span className="small"> ✓ Your GM and the table see it now.</span>}
       {error && <p className="error small">{error}</p>}
     </div>
   )

@@ -8,7 +8,7 @@ import { VisibilityControl } from '../reveal'
 import { db, type Asset } from '../db'
 import { BIG_FILE, formatBytes, saveFileAsAsset, useBlobUrl, useWorld } from '../hooks'
 import { outOfRoom, toast } from '../undo'
-import { ShowButton, unshowableImages } from '../showing'
+import { ShowButton, ShowToSome, unshowableImages } from '../showing'
 import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
 import { BookOpenText, Eye, File, Folder, Lock } from '@phosphor-icons/react'
@@ -174,6 +174,7 @@ function AssetCard({
             what={{ kind: 'image', title: asset.name.replace(/\.[^.]+$/, ''), assetId: asset.id }}
             disabled={unshowable.has(asset.id) && !unshowable.get(asset.id) ? 'Open the map once to make the players’ fogged copy first.' : undefined}
           />
+          {!(unshowable.has(asset.id) && !unshowable.get(asset.id)) && <ShowToSome worldId={asset.worldId} what={{ kind: 'image', title: asset.name.replace(/\.[^.]+$/, ''), assetId: asset.id }} />}
           {unshowable.has(asset.id) && (
             <div className="muted small">
               {unshowable.get(asset.id) ? 'Your copy of a map: players are shown theirs, without the hidden parts.' : 'The full picture of a fogged map: players can’t be shown it.'}

@@ -104,6 +104,12 @@ export const HELP = {
   deviceStorage: 'How much room this app’s worlds, pictures, recordings and Recently deleted take in this browser, and whether the browser has promised to keep them. Without that promise a browser may clear the data when the device runs short of space (Safari on an iPhone can after a week unused), so keep a backup. Installing the app to your home screen usually earns the promise.',
   unusedFiles: 'Files no page, map, handout, sound or session uses (as a picture, in its text, or as a recording). Handy for tidying up: deleted files go to Recently deleted for a month. Each file also says what uses it.',
   stock: 'Items a shop sells (or that are kept at this place): set an item’s “Carried by, or sold at” to the shop. A shop you roll in Generators comes with its stock already made into item pages here. The price is the item’s Price detail; players see it when the item is revealed to them, and a player who joined your world can tap “I’d like this” to ask you for it. “Sold to the party” moves one into the party stash, reveals it, and takes the price from the purse (Undo puts both back).',
+  showToSome:
+    'Show a handout to some players only: tick who. It pops up on their phones and waits in their Handouts; it never goes on the TV or anyone else’s phone, and nobody is told who else got it. What’s on everyone’s screens stays as it is. A page revealed to some players by name can be shown only to them. Show players (for everyone) or Stop showing takes it off their phones.',
+  myStory:
+    'Your character’s story so far: the sessions they were at (newest first, each with its recap), the awards and lines your GM noted for them, and what people say of them. It’s built from what you can already see, and fills in as you play.',
+  myPortrait:
+    'A picture of your character, from your own photos or drawings. It’s made smaller on your device, then your GM and everyone at the table see it on your character’s page. Your GM can change or remove it.',
   shopChoices:
     'How the shop is rolled. Prices: bargain, fair or steep. Town: a village has fewer and cheaper things, one of each; a city has more of each and dearer prices. Stock: how full the shelves are. For any game, make a table whose name starts “Stock:” (“Stock: Spaceport chandler”), one thing per line with its price after a bar (“Plasma cell | 40 cr”), and it shows here as a kind of shop. Saving makes each thing an item page in the shop, GM only until you reveal it.',
   wantThis:
