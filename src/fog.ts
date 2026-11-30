@@ -276,8 +276,9 @@ async function renderFogNow(mapId: string) {
   }
 }
 
-/** Turns fog off and removes the players' copy of the picture. */
+/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls, for next time). */
 export async function removeFog(map: WorldMap) {
   if (map.fog?.imageId) await db.assets.delete(map.fog.imageId)
-  await db.maps.update(map.id, { fog: undefined })
+  const walls = map.fog?.walls
+  await db.maps.update(map.id, { fog: walls?.length ? { on: false, shapes: [], walls } : undefined })
 }

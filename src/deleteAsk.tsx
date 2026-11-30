@@ -117,7 +117,7 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
       goes: [
         shared ? 'The map (its picture stays, as something else uses it)' : 'The map and its picture',
         pins.length ? plural(pins.length, 'pin') : '',
-        map.fog ? 'Its fog of war' : '',
+        map.fog?.on ? 'Its fog of war' : '',
       ].filter(Boolean),
       affects: ways ? { title: 'Changed until you restore it', lines: [`${plural(ways, 'pin')} on other maps ${ways === 1 ? 'stops' : 'stop'} opening this one`] } : undefined,
       stays: linked ? [`The ${linked === 1 ? 'page its pins open' : `${linked} pages its pins open`}`] : undefined,

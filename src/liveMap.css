@@ -57,3 +57,9 @@
   .players-screen:has(.screen-table) .screen-clock-corner:is(.at-tr, .at-br) { right: 1rem; }
   .players-screen:has(.screen-table) .live-map.big { height: calc(60cqh - 6rem); }
 }
+
+/* Squares on an uploaded battle map (src/mapGrid.tsx): thin dark lines with a pale edge, the same at any zoom. */
+.grid-lines { pointer-events: none; }
+.grid-lines path { fill: none; stroke: rgba(20, 16, 10, .55); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.squares-setting .squares-nudge button { min-width: 2.2em; }
+.squares-setting .hp-input { width: 5.5em; flex: none; }

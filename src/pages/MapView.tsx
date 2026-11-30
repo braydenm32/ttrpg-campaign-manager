@@ -27,6 +27,7 @@ import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, r
 import { Ico, TypeIcon } from '../icons'
 import { CloudFog, Crosshair, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
+import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
 import { isPlace } from '../nesting'
 import { gmIdOf, sendPing, useTable, type MapPing } from '../cloud/table'
@@ -36,7 +37,7 @@ import { ExportMap } from '../ExportMap'
 import { toClassic } from '../mapDrawing'
 import { canSeeMap, useVisibleMaps } from '../counts'
 
-type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip'
+type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark'
 const COLORS = ['#e0b354', '#d9534f', '#5bc0de', '#5cb85c', '#a678de', '#f0f0f0']
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -146,7 +147,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const here = useWhereWeAre(world, entities, table?.scene?.entityId)
   // The pin for where the party is: the place itself, or the nearest place it's inside.
   const herePin = here.around.map((id) => allPins.find((p) => p.entityId === id)).find(Boolean)
-  const hasRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
+  const drawnRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
+  // a map brought in from a .dd2vtt file has its walls and doors instead
+  const hasRooms = drawnRooms || (!map.drawing && !!map.fog?.walls?.length)
   // A pin in a link from the GM (or from a player) is found the same way as the map itself.
   const selectedId = params.get('pin') ? idHere(params.get('pin')!, copyTail(world?.shared)) : null
   // The legend's choice of categories lives in the address, so Back keeps it; picking a pin keeps it too.
@@ -241,8 +244,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const addFog = (shape: ReturnType<typeof rectShape>) => addFogShapes([shape])
   // Room tool: the room's floor (stopping at walls and doors) becomes fog shapes like any other
   const fogRoom = async (pos: [number, number]) => {
-    if (!exportDrawing) return
     setRoomNote('')
+    if (!drawnRooms && map.fog?.walls?.length) {
+      const { wallFogShapes } = await import('../mapArt/roomFog')
+      const found = wallFogShapes(map.fog.walls, map.width, map.height, pos, fogMode, map.grid?.size)
+      if (found === 'open') setRoomNote('The walls don’t close that spot in. Click inside a room, or use Shape.')
+      else await addFogShapes(found)
+      return
+    }
+    if (!exportDrawing) return
     const { roomFogShapes } = await import('../mapArt/roomFog')
     const found = roomFogShapes(exportDrawing, map.width, map.height, pos, fogMode)
     if (found === 'none') setRoomNote('That isn’t inside a room. Click on a room’s floor.')
@@ -286,6 +296,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         setMeasure([])
         setTrip([])
         setFogCorner(undefined)
+        setGridCorner(undefined)
         setTool('select')
       }
     }
@@ -309,6 +320,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     setTool('select')
     setEditingPin(id)
     select(id)
+  }
+
+  // Map settings › Squares › Mark one square: two opposite corners of one square on the picture.
+  const [gridCorner, setGridCorner] = useState<[number, number]>()
+  const markSquare = (pos: [number, number]) => {
+    if (!gridCorner) return setGridCorner(pos)
+    setGridCorner(undefined)
+    const [ax, ay] = toPicture(gridCorner, map.height)
+    const [bx, by] = toPicture(pos, map.height)
+    const [w, h] = [Math.abs(bx - ax), Math.abs(by - ay)]
+    // a slip of the mouse (or a long thin box) isn't a square
+    if (w < 4 || h < 4 || Math.max(w, h) > 2 * Math.min(w, h)) return toast('That wasn’t one square: click one corner of a square, then the corner across from it.')
+    const size = (w + h) / 2
+    const wrap = (n: number) => Math.round((((n % size) + size) % size) * 10) / 10
+    const was = map.grid
+    void db.maps.update(map.id, { grid: { lines: true, ...map.grid, size, x: wrap(Math.min(ax, bx)), y: wrap(Math.min(ay, by)) } })
+    setTool('select')
+    toast(`Squares lined up: about ${Math.round(map.width / size)} across.`, () => db.maps.update(map.id, { grid: was }))
   }
 
   // A trip starts where the party is (its pin), when the map has it.
@@ -468,6 +497,20 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }}
         />
       )}
+      {tool === 'grid-mark' && (
+        <div className="map-toolbar measure-bar">
+          <span className="small">{gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.'}</span> <Help topic="mapSquares" />
+          <button
+            className="small"
+            onClick={() => {
+              setGridCorner(undefined)
+              setTool('select')
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
           <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" />
@@ -590,12 +633,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={url} bounds={bounds} />
+          {map.grid?.lines && !map.drawing && <GridLines grid={map.grid} width={map.width} height={map.height} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           <ClickHandler
             onClick={(pos) => {
               if (tool.startsWith('fog')) fogClick(pos)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
+              else if (tool === 'grid-mark') markSquare(pos)
               else if (tool === 'ping') {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
@@ -714,11 +759,22 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           <Pings pings={pings.filter((p) => p.mapId === gmMapId)} />
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
+          {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
         {(selected || showSettings || (showKey && numbered)) && (
           <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
             {showSettings && isGM ? (
-              <MapSettings map={map} entities={entities} onClose={() => setShowSettings(false)} onDeleted={() => navigate(`${worldPath(worldId)}/maps`)} />
+              <MapSettings
+                map={map}
+                entities={entities}
+                onClose={() => setShowSettings(false)}
+                onDeleted={() => navigate(`${worldPath(worldId)}/maps`)}
+                onMarkSquare={() => {
+                  setShowSettings(false)
+                  setGridCorner(undefined)
+                  setTool('grid-mark')
+                }}
+              />
             ) : selected ? (
               isGM && editingPin === selected.id ? (
                 <PinEditor
@@ -1465,7 +1521,7 @@ function PinEditor({ pin, entities, maps, categories, onClose, onDone }: { pin: 
   )
 }
 
-function MapSettings({ map, entities, onClose, onDeleted }: { map: WorldMap; entities: Entity[]; onClose: () => void; onDeleted: () => void }) {
+function MapSettings({ map, entities, onClose, onDeleted, onMarkSquare }: { map: WorldMap; entities: Entity[]; onClose: () => void; onDeleted: () => void; onMarkSquare: () => void }) {
   const update = (patch: Partial<WorldMap>) => db.maps.update(map.id, patch)
   return (
     <div className="form">
@@ -1495,7 +1551,9 @@ function MapSettings({ map, entities, onClose, onDeleted }: { map: WorldMap; ent
         </select>
         <small className="muted">Pins linked to that location will offer "Enter map".</small>
       </label>
-      <ScaleSetting map={map} />
+      {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
+      {!map.drawing && <SquaresSetting map={map} onMark={onMarkSquare} />}
+      {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input
           type="checkbox"

@@ -817,7 +817,24 @@ export interface WorldMap {
   scale?: MapScale
   /** Dungeon and town maps: numbers on the pins and linked pieces, with a key beside the map. */
   numbers?: boolean
+  /**
+   * Squares on an uploaded battle map (Map settings › Squares, or brought in from a .dd2vtt file):
+   * the ruler counts them and spell shapes snap to them. Players get it too, to see the lines.
+   */
+  grid?: MapGrid
   createdAt: number
+}
+
+export interface MapGrid {
+  /** How wide one square is, in image pixels. */
+  size: number
+  /** Where the lines start, in image pixels from the left and from the top (0 up to size). */
+  x: number
+  y: number
+  /** Draw the lines over the picture (a picture with its own grid needs none). */
+  lines: boolean
+  /** How far one square is, in feet (5 unless the GM says otherwise). */
+  feet?: number
 }
 
 /**
@@ -857,6 +874,11 @@ export interface MapFog {
   imageId?: string
   /** What that picture was made from (map image version and shapes), to know when to remake it. */
   renderedFrom?: string
+  /**
+   * The walls and doors of a map brought in from a .dd2vtt file, in map points [y, x] like fog
+   * shapes, for the fog's Room tool. Kept in the fog, which never reaches players (a secret door is a door).
+   */
+  walls?: [number, number][][]
 }
 
 export interface Pin {

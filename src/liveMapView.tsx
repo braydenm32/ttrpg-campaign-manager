@@ -3,6 +3,8 @@ import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo } from 'react'
 import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
+import type { MapGrid } from './db'
+import { GridLines } from './mapGrid'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -16,6 +18,7 @@ export default function LiveMapView({
   pins,
   big,
   title,
+  grid,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -25,6 +28,8 @@ export default function LiveMapView({
   pins: LivePin[]
   big?: boolean
   title: string
+  /** The map's squares, when its lines are shown (an uploaded battle map). */
+  grid?: MapGrid
 }) {
   const [h, w] = size
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
@@ -66,6 +71,7 @@ export default function LiveMapView({
           ]}
         />
       ))}
+      {grid && <GridLines grid={grid} width={w} height={h} />}
       {pins.map((p) => {
         const label = p.label || 'Pin'
         if (p.points && (p.kind === 'region' || p.piece))

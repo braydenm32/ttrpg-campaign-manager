@@ -392,7 +392,7 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   return (
     <div className={`live-map-wrap ${big ? 'big' : ''}`}>
       <Suspense fallback={<p className="muted">Loading the map…</p>}>
-        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} />
+        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} />
       </Suspense>
       {!big && (
         <p className="live-map-foot muted small">

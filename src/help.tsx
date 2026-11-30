@@ -90,7 +90,7 @@ export const HELP = {
     'Tap a box to tick it, or tap the last ticked box to take it off. It changes your character’s sheet at once, and your GM sees it.',
 
   // Maps
-  maps: 'Upload a map image or draw one in the map builder. Then drop pins and draw regions, and link them to pages so clicking them shows what is there.',
+  maps: 'Upload a map image or draw one in the map builder. Then drop pins and draw regions, and link them to pages so clicking them shows what is there. A Dungeondraft export (.dd2vtt) uploads too: it comes in with its squares set, and its walls and doors let the fog’s Room tool uncover one room at a time.',
   mapView:
     'Click a pin or region to see what is there. "Enter" opens a more detailed map, such as a town inside a region. As GM, use the toolbar to add pins and regions. Clicking a pin shows its page first (Open page); “Edit pin” changes its name, colour, page, category or note.',
   liveMap:
@@ -457,7 +457,7 @@ export const HELP = {
   pinNames:
     'Names shows each pin’s name beside it (regions and drawn places get theirs once you zoom in). Each map remembers the setting and where you were looking on this device. When the party is somewhere on the map, its pin is ringed in blue and a button takes you to it. Players only get names for the pins they can see. On a phone, Tools holds the rest of the toolbar.',
   fogRoom:
-    'Click inside a room to uncover just that room, right up to its walls. It stops at walls drawn across the room and at doors, gates and bars, so click in the next room to open that one too. Secret rooms are left alone until you mark their door as found. With Cover chosen, it covers the room again. Only on maps with rooms drawn in the map builder.',
+    'Click inside a room to uncover just that room, right up to its walls. It stops at walls drawn across the room and at doors, gates and bars, so click in the next room to open that one too. Secret rooms are left alone until you mark their door as found. With Cover chosen, it covers the room again. Only on maps with rooms drawn in the map builder, and on maps uploaded as a Dungeondraft (.dd2vtt) file, whose walls and doors it follows (there, secret doors count as doors).',
   keysInAccount:
     'Keeps your AssemblyAI and Anthropic keys in your Warded Atlas account, so any device you sign in on gets them without pasting, and signing out takes them off that device again. No other user can read them, and they never go into worlds, backups, share links or anything players or co-GMs receive. They are stored as plain text in the app’s database, which only the person who runs the app looks after, so set a monthly spending limit in the Anthropic Console. On a shared computer, keys someone else typed in stay theirs: they never go into your account, and come back when you sign out. Untick to take them out of your account.',
   keepAtAssembly:
@@ -501,11 +501,13 @@ export const HELP = {
   sceneCards:
     'Give a planned scene everything it needs: where it happens, read-aloud text, who’s there, sounds to play, one of this session’s fights, a picture or page to show players, GM-only pages to reveal, and a table screen layout you saved at the Lectern (under Show players). At the Lectern, ▶ Start on the scene does it all at once and ticks it as played (it asks before revealing anything).',
   ruler:
-    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, one square is 5 feet. GM: if the map has no scale yet, measure something you know the length of and name it. “Plan a trip along this line” turns what you measured into a trip (see Trip).',
+    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, or one with Squares set in Map settings, one square is 5 feet and the squares are counted. GM: if the map has no scale yet, measure something you know the length of and name it. “Plan a trip along this line” turns what you measured into a trip (see Trip).',
   trip:
     'Plan the party’s next trip on the map. Press Trip, then tap where they set out (it starts at the party’s pin when there is one) and each stop along the way, ending on where they’re going; tapping a pin uses its name. The bar shows how far it is, how long at the pace you pick, and the date they’d arrive. “Set out” takes the trip to the Lectern’s Travel fold, filled in, to run day by day with encounters and rations. “Skip to arrival” runs every day at once: the date moves on, each day gets its weather, and the party arrives (their marker moves and a new scene starts there); one Undo takes it all back. The map needs a scale in miles or kilometres, and a session to put the trip in.',
   ping:
     'Point at a spot on the map. Everyone looking at the same map sees a pulsing ring there for a few seconds, with your name: you and your players, whenever the world is synced (you don’t need to be live). On a map that’s still GM only, the ring shows on your screen alone and nothing is sent to players.',
+  mapSquares:
+    'For a battle map you uploaded: tick Squares and the ruler counts 5 ft squares, and spell shapes and fighters snap to them. Type how many squares the picture is across, or press “Mark one square” and click two opposite corners of one square on the map. Then nudge them into line with − + and the arrows. “Show the lines” draws them over the picture, for your players and the TV too; leave it off when the picture has its own grid. A Dungeondraft (.dd2vtt) file comes in with its squares already set.',
   mapScale:
     'How far the map is from its left edge to its right, so the ruler can measure distances and travel time. You can also set it with the ruler: measure a road or river you know the length of and name it.',
   seasons:
