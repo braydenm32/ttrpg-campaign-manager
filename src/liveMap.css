@@ -63,3 +63,8 @@
 .grid-lines path { fill: none; stroke: rgba(20, 16, 10, .55); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .squares-setting .squares-nudge button { min-width: 2.2em; }
 .squares-setting .hp-input { width: 5.5em; flex: none; }
+
+/* Spell shapes (src/mapShapes.tsx) and their list in the Shapes bar. */
+.shapes-bar .shape-list { gap: .3rem; }
+.shape-chip { display: inline-flex; align-items: center; gap: .25rem; border-left: 4px solid var(--c); }
+.shape-chip button { padding: 0 .3rem; min-height: 0; }

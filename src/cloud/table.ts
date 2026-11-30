@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
 import { paceIn } from '../travel'
@@ -139,11 +139,43 @@ export interface MapPing {
   time: number
   /** A player's ping: who sent it, so its name can be looked up again. */
   from?: Sender
+  /** Only on this screen (a GM's ping on a map players can't see). */
+  local?: boolean
+}
+
+/** A spell shape on a map ("my fireball goes here"), kept until whoever placed it (or the GM) clears it. */
+export type ShapeKind = 'circle' | 'cone' | 'line' | 'square'
+export interface MapShape {
+  id: string
+  /** The GM's map id. */
+  mapId: string
+  kind: ShapeKind
+  /** In map points [y, x]: a circle's or square's middle, a cone's or line's starting point. */
+  at: [number, number]
+  /** A cone or line: a point it points towards. */
+  to?: [number, number]
+  /** In map pixels: a circle's radius, a cone's or line's length, a square's side. */
+  size: number
+  /** A line's width, in map pixels. */
+  width?: number
+  /** Its size as chosen ("20 ft"), to say in the list. */
+  label: string
+  who: string
+  /** Placed by the GM (drawn in the GM's colour). */
+  gm?: boolean
+  /** Only on this device: a GM's shape on a map players can't see, or a world that isn't synced. */
+  local?: boolean
+  /** A player's shape: who placed it, so its name can be looked up again and only they (or the GM) can clear it. */
+  from?: Sender
+  /** When it was placed, on this device's clock. */
+  time: number
 }
 
 interface TableStore {
   table: TableState | null
   pings: MapPing[]
+  /** Spell shapes on maps, until cleared. */
+  shapes: MapShape[]
   /** For the GM: players' results for called rolls. */
   answers: CallAnswer[]
   /** For a player: the calls answered from here, and the result. */
@@ -161,7 +193,7 @@ interface TableStore {
   sent: Record<string, 'sent' | 'seen'>
 }
 
-const empty: TableStore = { table: null, pings: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
+const empty: TableStore = { table: null, pings: [], shapes: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
 const stores = new Map<string, TableStore>()
 const listeners = new Map<string, Set<() => void>>()
 const links = new Map<string, { members: LiveRoom; table: LiveRoom; host: boolean }>()
@@ -189,18 +221,103 @@ function keepAnswers(cloudId: string, answered: Record<string, number>) {
   }
 }
 
-/** A world's live table as this device knows it; a player's answered roll calls come back from storage. */
+/** A world's live table as this device knows it; a player's answered roll calls and the shapes on maps come back from storage. */
 function get(cloudId: string) {
   let s = stores.get(cloudId)
   if (!s) {
-    s = { ...empty, answered: storedAnswers(cloudId) }
+    s = { ...empty, answered: storedAnswers(cloudId), shapes: storedShapes(cloudId) }
     stores.set(cloudId, s)
   }
   return s
 }
 function update(cloudId: string, fn: (s: TableStore) => TableStore) {
-  stores.set(cloudId, fn(get(cloudId)))
+  const before = get(cloudId)
+  const after = fn(before)
+  stores.set(cloudId, after)
+  if (after.shapes !== before.shapes) keepShapes(cloudId, after.shapes)
+  if (after.shapes !== before.shapes || after.pings !== before.pings) tellTableScreen(cloudId, after, before)
   listeners.get(cloudId)?.forEach((l) => l())
+}
+
+// ---------- shapes kept through a reload (this tab only) ----------
+
+const shapesKey = (key: string) => `mapShapes.${key}`
+const SHAPES_KEPT = 60
+
+function storedShapes(key: string): MapShape[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(shapesKey(key)) ?? '[]')
+    // Kept by this tab itself, so each is read back as it was (still checked: storage is only a cache).
+    return Array.isArray(v) ? v.flatMap((x: Record<string, unknown>) => {
+      const from = x?.from as Record<string, unknown> | undefined
+      const shape = readShape(key, x, !from, from ? { uid: text(from.uid, 64) || undefined, said: text(from.said, 40) } : undefined)
+      return shape ? [{ ...shape, ...(x.local === true ? { local: true } : {}) }] : []
+    }) : []
+  } catch {
+    return []
+  }
+}
+function keepShapes(key: string, shapes: MapShape[]) {
+  try {
+    if (shapes.length) sessionStorage.setItem(shapesKey(key), JSON.stringify(shapes))
+    else sessionStorage.removeItem(shapesKey(key))
+  } catch {
+    // Storage blocked: they last until the page reloads.
+  }
+}
+
+/**
+ * The key a world's map marks live under: its cloud id when it's synced or joined, else (a GM's world
+ * that isn't synced) one for this device alone, so shapes still work at the GM's own screen and TV.
+ */
+export const marksKey = (worldId: string, cloudId: string | undefined) => cloudId ?? `local:${worldId}`
+
+// ---------- the table screen (a window of its own on the GM's device) hears the marks ----------
+
+/** Shapes and pings, passed between the windows of the GM's device (for the table screen's live map). */
+const MARKS_CHANNEL = 'codex.mapMarks'
+const marksOut = typeof BroadcastChannel === 'function' ? new BroadcastChannel(MARKS_CHANNEL) : undefined
+/** The world a marks key is for, when this device is its GM's (only then does a TV window here need telling). */
+const gmWorldOf = (key: string) => (key.startsWith('local:') ? key.slice(6) : links.get(key)?.host ? key : undefined)
+
+function tellTableScreen(key: string, s: TableStore, before?: TableStore) {
+  const worldId = gmWorldOf(key)
+  if (!worldId || !marksOut) return
+  // Nothing kept on this screen alone (a GM-only map) goes even to the TV: the TV is for players' eyes.
+  const shapes = s.shapes.filter((x) => !x.local || key.startsWith('local:'))
+  const pings = s.pings.filter((p) => !before?.pings.some((b) => b.id === p.id) && !p.local)
+  marksOut.postMessage({ worldId, key, shapes, pings })
+}
+if (marksOut)
+  // A table screen that just opened asks: each of the GM's windows says what it has.
+  marksOut.onmessage = (e) => {
+    const asked = (e.data as { ask?: unknown } | null)?.ask
+    if (typeof asked !== 'string') return
+    for (const key of [asked, `local:${asked}`]) {
+      const s = stores.get(key)
+      if (s && gmWorldOf(key)) tellTableScreen(key, s)
+    }
+  }
+
+/** For the table screen (a window of its own): the shapes and pings the GM's other windows on this device have. */
+export function useMarksFromOtherWindows(worldId: string, on: boolean) {
+  // Shapes by the key they're kept under in the GM's windows (a synced world's and an unsynced one's are apart).
+  const [heard, setHeard] = useState<{ shapes: Record<string, MapShape[]>; pings: MapPing[] }>({ shapes: {}, pings: [] })
+  useEffect(() => {
+    if (!on || typeof BroadcastChannel !== 'function') return
+    const ch = new BroadcastChannel(MARKS_CHANNEL)
+    ch.onmessage = (e) => {
+      const d = e.data as { worldId?: unknown; key?: unknown; shapes?: unknown; pings?: unknown } | null
+      if (d?.worldId !== worldId) return
+      const key = text(d.key)
+      const shapes = Array.isArray(d.shapes) ? d.shapes.flatMap((x) => readShape(worldId, x as Record<string, unknown>, true) ?? []) : []
+      const pings = Array.isArray(d.pings) ? d.pings.flatMap((x) => readPing(worldId, x as Record<string, unknown>, true) ?? []).map((p, i) => ({ ...p, gm: (d.pings as MapPing[])[i]?.gm, who: text((d.pings as MapPing[])[i]?.who, 40) || p.who })) : []
+      setHeard((h) => ({ shapes: { ...h.shapes, [key]: shapes }, pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20) }))
+    }
+    ch.postMessage({ ask: worldId })
+    return () => ch.close()
+  }, [worldId, on])
+  return useMemo(() => ({ shapes: Object.values(heard.shapes).flat(), pings: heard.pings }), [heard])
 }
 
 /** The live table for a synced or joined world (its cloud id). */
@@ -326,7 +443,7 @@ function setRoster(cloudId: string, roster: Roster) {
   rosters.set(cloudId, roster)
   // Whatever arrived before the list did gets its proper name now.
   const named = <T extends { who: string; from?: Sender }>(x: T) => (x.from ? { ...x, who: senderName(cloudId, x.from) } : x)
-  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named) }))
+  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named), shapes: s.shapes.some((x) => x.from) ? s.shapes.map(named) : s.shapes }))
 }
 
 /** A player's app: the member list and who plays whom come with the joined world, so the names follow it. */
@@ -446,6 +563,88 @@ function readPing(cloudId: string, p: Record<string, unknown>, fromGM: boolean):
   return { id: text(p.id), mapId: text(p.mapId), at: [num(at[0]), num(at[1])], who: from ? senderName(cloudId, from) : text(p.who, 40) || 'GM', gm: fromGM, time: Date.now(), from }
 }
 
+const SHAPE_KINDS: ShapeKind[] = ['circle', 'cone', 'line', 'square']
+const spot = (x: unknown): [number, number] | undefined =>
+  Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6) ? [x[0], x[1]] : undefined
+
+/**
+ * A shape as it arrived. From the GM's room it's the GM's, unless the GM's app passed on a player's
+ * (it says whose); from the members' room, the player's who sent it.
+ */
+function readShape(cloudId: string, p: Record<string, unknown>, fromGM: boolean, from?: Sender): MapShape | null {
+  const kind = p?.kind as ShapeKind
+  const at = spot(p?.at)
+  const size = num(p?.size)
+  if (!text(p?.id) || !text(p?.mapId) || !SHAPE_KINDS.includes(kind) || !at || !(size > 0 && size < 1e6)) return null
+  const to = spot(p.to)
+  const width = num(p.width)
+  const sender = from ?? (fromGM ? undefined : senderOf(p))
+  return {
+    id: text(p.id),
+    mapId: text(p.mapId),
+    kind,
+    at,
+    ...(to ? { to } : {}),
+    size,
+    ...(width > 0 && width < 1e6 ? { width } : {}),
+    label: text(p.label, 30),
+    who: sender ? senderName(cloudId, sender) : text(p.who, 40) || 'GM',
+    gm: !sender || undefined,
+    ...(sender ? { from: sender } : {}),
+    time: Date.now(),
+  }
+}
+
+/** Keeps a shape once; a newer copy of one already here (passed on by the GM's app) changes nothing. */
+const addShapes = (cloudId: string, shapes: MapShape[]) =>
+  update(cloudId, (s) => {
+    const fresh = shapes.filter((x) => !s.shapes.some((y) => y.id === x.id))
+    return fresh.length ? { ...s, shapes: [...s.shapes, ...fresh].slice(-SHAPES_KEPT) } : s
+  })
+
+/** Takes shapes off: the GM's word takes any, a player's only their own (as far as anyone can tell who sent it). */
+function dropShapes(cloudId: string, p: Record<string, unknown>, fromGM: boolean) {
+  const ids = Array.isArray(p.ids) ? p.ids.slice(0, SHAPES_KEPT).map((x) => text(x)).filter(Boolean) : []
+  const mapId = fromGM ? text(p.mapId) : ''
+  const uid = fromGM ? undefined : text(p.uid, 64)
+  update(cloudId, (s) => {
+    const shapes = s.shapes.filter((x) => {
+      if (!(ids.includes(x.id) || (mapId && x.mapId === mapId && !x.local))) return true
+      return !fromGM && (!uid || x.from?.uid !== uid)
+    })
+    return shapes.length === s.shapes.length ? s : { ...s, shapes }
+  })
+}
+
+/**
+ * Puts a spell shape on a map for everyone looking at it, until it's cleared. With `onlyHere` (a GM's
+ * shape on a map players can't see, or a world that isn't synced) it stays on this device, and on the
+ * table screen of an unsynced world, and goes nowhere else.
+ */
+export async function sendShape(key: string, shape: Omit<MapShape, 'id' | 'time' | 'gm' | 'from' | 'local'>, onlyHere = false) {
+  const link = links.get(key)
+  const own = { ...shape, id: newId(), gm: !!link?.host || key.startsWith('local:') || undefined }
+  const uid = link && !link.host ? await myUserId() : undefined
+  update(key, (s) => ({ ...s, shapes: [...s.shapes, { ...own, time: Date.now(), ...(onlyHere ? { local: true } : {}), ...(uid ? { from: { uid, said: shape.who } } : {}) }].slice(-SHAPES_KEPT) }))
+  if (onlyHere || !link) return true
+  return link.host ? sendAsGM(key, 'shape', own) : send(key, 'shape', { ...own, uid })
+}
+
+/** Clears shapes: by id (a player's own), or every shape on a map (the GM's "Clear all"). */
+export async function clearShapes(key: string, ids: string[], mapId?: string) {
+  const link = links.get(key)
+  const host = !link || !!link.host
+  update(key, (s) => ({ ...s, shapes: s.shapes.filter((x) => !(ids.includes(x.id) || (host && mapId && x.mapId === mapId))) }))
+  if (!link) return true
+  return link.host ? sendAsGM(key, 'shape-clear', { ids, ...(mapId ? { mapId } : {}) }) : send(key, 'shape-clear', { ids, uid: await myUserId() })
+}
+
+/** The shapes on a map, as this device knows them (key from marksKey). */
+export function useShapes(key: string | undefined, mapId: string) {
+  const { shapes } = useTable(key)
+  return shapes.filter((x) => x.mapId === mapId)
+}
+
 /**
  * Keeps a roll or ping once (each has its own id). The GM's room's copy wins over a members' room
  * one: an older GM app still sends its own to both rooms, and the members' room copy reads as a player's.
@@ -469,7 +668,7 @@ const addPing = (cloudId: string, ping: MapPing) =>
 export async function sendPing(cloudId: string, mapId: string, at: [number, number], who: string, onlyHere = false) {
   const link = links.get(cloudId)
   const ping = { id: newId(), mapId, at, who, gm: !!link?.host }
-  addPing(cloudId, { ...ping, time: Date.now() })
+  addPing(cloudId, { ...ping, time: Date.now(), ...(onlyHere ? { local: true } : {}) })
   if (onlyHere) return true
   const out = { ...ping, uid: await myUserId() }
   return link?.host ? sendAsGM(cloudId, 'ping', out) : send(cloudId, 'ping', out)
@@ -556,7 +755,22 @@ export function linkAsPlayer(cloudId: string) {
       const ping = readPing(cloudId, p, fromGM)
       if (ping) addPing(cloudId, ping)
     })
+    r.on('shape', (p) => {
+      const shape = readShape(cloudId, p, fromGM)
+      if (shape) addShapes(cloudId, [shape])
+    })
+    r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
   }
+  // A phone that opens or wakes hears every shape still up from the GM's app (players' ones with whose they are).
+  // That list is the GM's app's, so one cleared meanwhile goes; a shape placed here a moment ago stays.
+  table.on<{ shapes?: unknown }>('shapes', (p) => {
+    if (!Array.isArray(p.shapes)) return
+    const listed = p.shapes.slice(0, SHAPES_KEPT).flatMap((x: Record<string, unknown>) => {
+      const by = x?.by as Record<string, unknown> | undefined
+      return readShape(cloudId, x, true, by && typeof by === 'object' ? { uid: text(by.uid, 64) || undefined, said: text(by.said, 40) } : undefined) ?? []
+    })
+    update(cloudId, (s) => ({ ...s, shapes: [...listed, ...s.shapes.filter((x) => !listed.some((y) => y.id === x.id) && (x.local || Date.now() - x.time < 10_000))].slice(-SHAPES_KEPT) }))
+  })
   return () => {
     if (links.get(cloudId) === link) links.delete(cloudId)
     stopRoster()
@@ -635,8 +849,14 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     if (now) void sendAsGM(cloudId, 'table', wire(now))
     if (recordingHere(cloudId)) sayRecording(cloudId, true)
   }
+  // The shapes still up (never one kept on this screen alone), for a phone that just opened or woke.
+  const shapesUp = () => {
+    const shapes = get(cloudId).shapes.filter((x) => !x.local)
+    if (shapes.length) void sendAsGM(cloudId, 'shapes', { shapes: shapes.map(({ from, time: _t, local: _l, gm: _g, ...x }) => (from ? { ...x, by: from } : x)) })
+  }
   members.on('hello', (p) => {
     remind()
+    shapesUp()
     learn(text(p.uid, 64))
   })
   table.on(JOINED, remind)
@@ -664,6 +884,13 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
       addPing(cloudId, ping)
       learn(ping.from?.uid ?? '')
     })
+    r.on('shape', (p) => {
+      const shape = readShape(cloudId, p, fromGM)
+      if (!shape) return
+      addShapes(cloudId, [shape])
+      learn(shape.from?.uid ?? '')
+    })
+    r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
   }
   members.on('downtime', () => update(cloudId, (s) => ({ ...s, downtime: Date.now() })))
   const onAnswer = (p: Record<string, unknown>) => {

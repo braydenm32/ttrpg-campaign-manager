@@ -5,6 +5,8 @@ import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomContr
 import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid } from './db'
 import { GridLines } from './mapGrid'
+import type { MapPing, MapShape } from './cloud/table'
+import { Pings, ShapesLayer } from './mapShapes'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -19,6 +21,8 @@ export default function LiveMapView({
   big,
   title,
   grid,
+  shapes = [],
+  pings = [],
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -30,6 +34,9 @@ export default function LiveMapView({
   title: string
   /** The map's squares, when its lines are shown (an uploaded battle map). */
   grid?: MapGrid
+  /** Spell shapes and pings on this map, from the live table. */
+  shapes?: MapShape[]
+  pings?: MapPing[]
 }) {
   const [h, w] = size
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
@@ -72,6 +79,8 @@ export default function LiveMapView({
         />
       ))}
       {grid && <GridLines grid={grid} width={w} height={h} />}
+      <ShapesLayer shapes={shapes} />
+      <Pings pings={pings} />
       {pins.map((p) => {
         const label = p.label || 'Pin'
         if (p.points && (p.kind === 'region' || p.piece))

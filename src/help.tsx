@@ -506,6 +506,8 @@ export const HELP = {
     'Plan the party’s next trip on the map. Press Trip, then tap where they set out (it starts at the party’s pin when there is one) and each stop along the way, ending on where they’re going; tapping a pin uses its name. The bar shows how far it is, how long at the pace you pick, and the date they’d arrive. “Set out” takes the trip to the Lectern’s Travel fold, filled in, to run day by day with encounters and rations. “Skip to arrival” runs every day at once: the date moves on, each day gets its weather, and the party arrives (their marker moves and a new scene starts there); one Undo takes it all back. The map needs a scale in miles or kilometres, and a session to put the trip in.',
   ping:
     'Point at a spot on the map. Everyone looking at the same map sees a pulsing ring there for a few seconds, with your name: you and your players, whenever the world is synced (you don’t need to be live). On a map that’s still GM only, the ring shows on your screen alone and nothing is sent to players.',
+  mapShapes:
+    'Show where a spell lands: pick Circle, Cone, Line or Square, set its size in feet (a circle’s is its radius, so 20 ft is a fireball), and click the map. A cone or line takes two clicks: where it starts, then the way it points. On a map with squares it snaps to the lines. Everyone looking at this map sees it, players’ phones and the table screen too, until it’s cleared: × by a shape takes it off, and Clear all takes off every shape on the map, players’ ones too. Players can place their own (in their own colour) and clear only theirs. On a map that’s still GM only, your shapes stay on your screen. The map needs squares or a scale in feet.',
   mapSquares:
     'For a battle map you uploaded: tick Squares and the ruler counts 5 ft squares, and spell shapes and fighters snap to them. Type how many squares the picture is across, or press “Mark one square” and click two opposite corners of one square on the map. Then nudge them into line with − + and the arrows. “Show the lines” draws them over the picture, for your players and the TV too; leave it off when the picture has its own grid. A Dungeondraft (.dd2vtt) file comes in with its squares already set.',
   mapScale:
@@ -605,6 +607,8 @@ export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
     'A progress clock is a circle cut into slices. Your GM fills a slice when something moves closer: a villain’s plan, a rival, a danger. When it’s full, it happens. You only see the clocks your GM has let you know about.',
   handouts: 'Everything your GM has shown you, newest first. Open a letter or picture again whenever you like.',
   loot: 'What the party has: the shared stash, what each of you carries and the coins in the purse.',
+  mapShapes:
+    'Show where your spell lands: pick Circle, Cone, Line or Square, set its size in feet (a circle’s is its radius, so 20 ft is a fireball), and tap the map. A cone or line takes two taps: where it starts, then the way it points. Everyone at the table sees it in your colour, on their phones and the table screen, until you (or your GM) clear it with the × by it.',
 }
 
 export function Help({ topic, text }: { topic?: HelpTopic; text?: string }) {

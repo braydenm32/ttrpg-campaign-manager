@@ -25,19 +25,20 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Shapes, Path, DoorOpen, DownloadSimple, Eye, HandPalm, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Tag, Toolbox } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
 import { isPlace } from '../nesting'
-import { gmIdOf, sendPing, useTable, type MapPing } from '../cloud/table'
+import { clearShapes, gmIdOf, marksKey, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
+import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, snapShape } from '../mapShapes'
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { ExportMap } from '../ExportMap'
 import { toClassic } from '../mapDrawing'
 import { canSeeMap, useVisibleMaps } from '../counts'
 
-type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark'
+type Tool = 'select' | 'pin' | 'region' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape'
 const COLORS = ['#e0b354', '#d9534f', '#5bc0de', '#5cb85c', '#a678de', '#f0f0f0']
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -126,6 +127,36 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const { pings, table } = useTable(cloudId)
   const me = useMe(world ?? ({ id: '' } as never))
   const gmMapId = gmIdOf(map.id)
+  // Spell shapes: the GM's own world (synced or not), or a player in a world they joined.
+  const marks = marksKey(worldId, cloudId)
+  const shapes = useShapes(marks, gmMapId)
+  const canShape = isGM ? !world?.shared : !!world?.shared?.memberOf
+  const [shapeKind, setShapeKind] = useState<ShapeKind>('circle')
+  const [shapeFeet, setShapeFeet] = useState<Record<string, number>>({})
+  const feet = shapeFeet[shapeKind] ?? SHAPE_KINDS.find((k) => k.kind === shapeKind)!.feet
+  const [shapeStart, setShapeStart] = useState<[number, number]>()
+  const [aim, setAim] = useState<[number, number]>()
+  const shapeSize = feetToPixels(map, feet)
+  const lineWidth = feetToPixels(map, 5)
+  // A shape on a map players can't see stays on this screen, so its id never goes out (as a ping does).
+  const shapeHere = isGM && map.visibility !== 'players'
+  const placeShape = (pos: [number, number]) => {
+    if (!shapeSize) return
+    const at = snapShape(map, shapeKind, pos, shapeSize)
+    if ((shapeKind === 'cone' || shapeKind === 'line') && !shapeStart) return setShapeStart(at)
+    const shape = { mapId: gmMapId, kind: shapeKind, size: shapeSize, label: `${feet} ft`, who: isGM ? 'GM' : me.who }
+    const placed = shapeStart ? { ...shape, at: shapeStart, to: pos, ...(shapeKind === 'line' && lineWidth ? { width: lineWidth } : {}) } : { ...shape, at }
+    setShapeStart(undefined)
+    void sendShape(marks, placed, shapeHere)
+  }
+  const preview =
+    tool === 'shape' && shapeSize && aim
+      ? shapeStart
+        ? { kind: shapeKind, at: shapeStart, to: aim, size: shapeSize, width: lineWidth }
+        : shapeKind === 'circle' || shapeKind === 'square'
+          ? { kind: shapeKind, at: snapShape(map, shapeKind, aim, shapeSize), size: shapeSize }
+          : undefined
+      : undefined
   const [showSettings, setShowSettings] = useState(false)
   const [fogBar, setFogBar] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -197,7 +228,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
 
   useEffect(() => {
-    if (!isGM) setTool((t) => (t === 'measure' || t === 'ping' ? t : 'select'))
+    if (!isGM) setTool((t) => (t === 'measure' || t === 'ping' || t === 'shape' ? t : 'select'))
   }, [isGM])
   const placingId = placing?.id
   useEffect(() => {
@@ -297,6 +328,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         setTrip([])
         setFogCorner(undefined)
         setGridCorner(undefined)
+        setShapeStart(undefined)
         setTool('select')
       }
     }
@@ -393,6 +425,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             {cloudId && (
               <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
                 <Ico as={Crosshair} /> Ping
+              </button>
+            )}
+            {canShape && (
+              <button
+                className={tool === 'shape' ? 'on' : ''}
+                onClick={() => {
+                  setShapeStart(undefined)
+                  setTool(tool === 'shape' ? 'select' : 'shape')
+                }}
+                title="Put a spell shape on the map (a circle, cone, line or square) for everyone looking at it"
+              >
+                <Ico as={Shapes} /> Shapes
               </button>
             )}
           </div>
@@ -496,6 +540,72 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             setTool('select')
           }}
         />
+      )}
+      {tool === 'shape' && (
+        <div className="map-toolbar measure-bar shapes-bar">
+          <strong>Shapes</strong> <Help topic="mapShapes" />
+          {!shapeSize ? (
+            <span className="muted small">{isGM ? 'Shapes need a map measured in feet: give it Squares in Map settings, or a scale in feet.' : 'Your GM hasn’t given this map squares yet.'}</span>
+          ) : (
+            <>
+              <div className="segmented" role="group" aria-label="Kind of shape">
+                {SHAPE_KINDS.map((k) => (
+                  <button
+                    key={k.kind}
+                    className={shapeKind === k.kind ? 'on' : ''}
+                    aria-pressed={shapeKind === k.kind}
+                    onClick={() => {
+                      setShapeKind(k.kind)
+                      setShapeStart(undefined)
+                    }}
+                  >
+                    <span aria-hidden>{k.icon}</span> {k.label}
+                  </button>
+                ))}
+              </div>
+              <label className="row small">
+                {shapeKind === 'circle' ? 'Radius' : shapeKind === 'square' ? 'Side' : 'Length'}
+                <input
+                  className="hp-input"
+                  type="number"
+                  min={5}
+                  max={500}
+                  step={5}
+                  value={feet}
+                  onChange={(e) => setShapeFeet((f) => ({ ...f, [shapeKind]: Math.max(1, Math.min(1000, Number(e.target.value) || 0)) }))}
+                  aria-label="Size in feet"
+                />
+                ft
+              </label>
+              <span className="muted small">
+                {shapeStart ? 'Now click the way it points.' : shapeKind === 'cone' || shapeKind === 'line' ? 'Click where it starts, then the way it points.' : 'Click where it goes.'}
+                {shapeHere && ' This map is GM only: the shape stays on your screen.'}
+              </span>
+            </>
+          )}
+          {shapes.length > 0 && (
+            <span className="shape-list row wrap">
+              {shapes.map((x) => {
+                const mine = isGM ? true : !x.gm && x.from?.uid === world?.shared?.me
+                return (
+                  <span key={x.id} className="chip shape-chip" style={{ ['--c' as string]: shapeColour(x) }}>
+                    {shapeName(x)}
+                    {mine && (
+                      <button type="button" className="ghost small" aria-label={`Clear ${shapeName(x)}`} onClick={() => void clearShapes(marks, [x.id])}>
+                        ×
+                      </button>
+                    )}
+                  </span>
+                )
+              })}
+              {isGM && shapes.length > 1 && (
+                <button type="button" className="small" onClick={() => void clearShapes(marks, shapes.map((x) => x.id), gmMapId)}>
+                  Clear all
+                </button>
+              )}
+            </span>
+          )}
+        </div>
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
@@ -641,6 +751,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
+              else if (tool === 'shape') placeShape(pos)
               else if (tool === 'ping') {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
@@ -757,6 +868,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               ))}
             </>
           )}
+          <ShapesLayer shapes={shapes} preview={preview} />
+          {tool === 'shape' && <Aim onAim={setAim} />}
+          {shapeStart && tool === 'shape' && <Marker position={shapeStart} icon={cornerIcon} interactive={false} />}
           <Pings pings={pings.filter((p) => p.mapId === gmMapId)} />
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
@@ -817,33 +931,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
 }
 
 const measureDot = L.divIcon({ className: '', html: '<div class="measure-dot"></div>', iconSize: [10, 10], iconAnchor: [5, 5] })
-
-/** Pings on this map: a ring that pulses for a few seconds, with who sent it. */
-function Pings({ pings }: { pings: MapPing[] }) {
-  const [now, setNow] = useState(() => Date.now())
-  const fresh = pings.filter((p) => now - p.time < PING_FOR)
-  const key = fresh.map((p) => p.id).join(',')
-  useEffect(() => {
-    if (!key) return
-    const t = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(t)
-  }, [key])
-  // A new ping arrives: count from now, so it isn't gone before it's drawn.
-  useEffect(() => setNow(Date.now()), [pings.length])
-  return (
-    <>
-      {fresh.map((p) => (
-        <Marker key={p.id} position={p.at} icon={pingIcon(p.gm)} interactive={false}>
-          <Tooltip permanent direction="top" offset={[0, -18]} className="ping-name">
-            {p.who}
-          </Tooltip>
-        </Marker>
-      ))}
-    </>
-  )
-}
-const PING_FOR = 5000
-const pingIcon = (gm?: boolean) => L.divIcon({ className: '', html: `<div class="map-ping${gm ? ' gm' : ''}"><span></span><span></span></div>`, iconSize: [40, 40], iconAnchor: [20, 20] })
 
 /** A pin's name: kept showing by it (when names are on), or on hover. */
 function PinName({ label, on, center, here }: { label: string; on: boolean; center?: boolean; here?: boolean }) {
@@ -1229,6 +1316,12 @@ function FogBrush({ radius, mode, onStroke }: { radius: number; mode: 'reveal' |
       {at && <Circle center={at} radius={radius} interactive={false} className="fog-brush" pathOptions={{ color: colour, weight: 1.5, dashArray: '5 4', fill: false }} />}
     </>
   )
+}
+
+/** Where the pointer is over the map, for a shape's preview. */
+function Aim({ onAim }: { onAim: (at?: [number, number]) => void }) {
+  useMapEvents({ mousemove: (e) => onAim([e.latlng.lat, e.latlng.lng]), mouseout: () => onAim(undefined) })
+  return null
 }
 
 function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void }) {
