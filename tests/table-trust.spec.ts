@@ -172,7 +172,7 @@ test('a player’s app believes only the GM’s room: a player passing for the G
   }
 })
 
-test('the GM’s app talks only in the GM’s room, and a saved roll’s name stays on the GM screen', async ({ page, world }) => {
+test('the GM’s app talks only in the GM’s room, and a saved roll’s name stays with the GM', async ({ page, world }) => {
   const rt = await fakeRealtime(page)
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
@@ -193,11 +193,11 @@ test('the GM’s app talks only in the GM’s room, and a saved roll’s name st
     await open(page, `${w}/s/${s1.id}/lectern`)
     // The live session goes out, from the GM's room.
     await expect.poll(() => rt.sent.filter((m) => m.event === 'table').map((m) => m.topic)).toContain(`realtime:table:${world.id}`)
-    const panel = page.locator('section.lectern-panel', { has: page.getByRole('heading', { name: /GM screen/ }) })
-    const unfold = panel.getByRole('button', { name: /^Open GM screen/ })
+    // Saved rolls are the "My rolls" buttons of the Lectern's one dice roller.
+    const panel = page.locator('#lectern-dice')
+    const unfold = panel.getByRole('button', { name: /^Open Dice/ })
     if (await unfold.count()) await unfold.click()
-    await panel.getByRole('button', { name: 'Saved rolls' }).click()
-    await panel.getByRole('button', { name: /Assassin in the choir/ }).click()
+    await panel.locator('.my-rolls').getByRole('button', { name: /Assassin in the choir/ }).click()
     await expect.poll(() => rt.sent.filter((m) => m.event === 'dice').length).toBeGreaterThan(0)
     // Give a copy to another room time to go out too, if there were one.
     await page.waitForTimeout(500)
