@@ -582,6 +582,20 @@ button.social.facebook .social-icon { background: #1877f2; }
 .init-chip { flex: none; min-width: 2em; text-align: center; font: 700 .9rem var(--font-body); padding: .1em .35em; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); }
 .hp-compact { display: inline-flex; align-items: center; gap: .35em; flex: none; }
 .hp-quick { display: inline-flex; gap: .1em; flex: none; }
+.fighter-pick { display: inline-flex; align-items: center; flex: none; }
+.fighter-pick input { width: auto; margin: 0; }
+.temp-chip { color: var(--ward); font-weight: 600; }
+.one-hp { gap: .4em; align-items: center; margin-top: .6em; flex-wrap: nowrap; }
+.one-hp input { width: auto; flex: none; margin: 0; }
+.copy-fight { margin-top: .5em; gap: .4em; }
+.copy-fight select { width: auto; max-width: 100%; }
+@media (max-width: 800px) { .copy-fight select { min-height: 44px; } }
+.temp-hp { gap: .3em; align-items: center; }
+.hit-several { gap: .4em; align-items: center; margin: .3em 0 .5em; padding: .4em .6em; border: 1px solid var(--accent); border-radius: var(--radius); }
+@media (max-width: 800px) {
+  .fighter-pick { min-width: 44px; min-height: 44px; justify-content: center; }
+  .hit-several button { min-height: 44px; }
+}
 .hp-quick button { min-width: 2.4em; justify-content: center; padding: .2em .4em; }
 .fighter-conds { padding-left: .3em; }
 .fighter-details { display: flex; flex-direction: column; gap: .4em; padding-top: .3em; border-top: 1px dashed var(--border); }

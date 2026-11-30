@@ -1,4 +1,5 @@
-import { blankLectern, blankPrep, db, newId, type CalDate, type Campaign, type CheckItem, type Entity, type PrepScene, type Session } from './db'
+import { blankLectern, blankPrep, db, newId, type CalDate, type Campaign, type CheckItem, type Encounter, type Entity, type PrepScene, type Session } from './db'
+import { encounterLoaded } from './encounters'
 
 /** Today's date on this device, "2026-10-26" (not UTC, which is a day off in the evening or morning in many places). */
 export function localDate(t: number | Date = new Date()) {
@@ -10,14 +11,54 @@ export function localDate(t: number | Date = new Date()) {
 const carried = <T extends CheckItem>(items: T[] | undefined, n: number) =>
   (items ?? []).filter((x) => !x.done && x.text.trim()).map((x) => ({ id: newId(), done: false, text: /\(from #\d+\)$/.test(x.text) ? x.text : `${x.text} (from #${n})` }))
 
-/** An unplayed scene from session #n, with its scene card (all but its fight, which belongs to that session's plan). */
-const carriedScenes = (scenes: PrepScene[] | undefined, n: number): PrepScene[] => {
+/**
+ * An unplayed scene from session #n, with its scene card. Its fight comes with it when that fight
+ * waits for the next session too (`fights` maps the old fight to its copy there); otherwise the card
+ * drops it, as the fight belongs to that session's plan.
+ */
+const carriedScenes = (scenes: PrepScene[] | undefined, n: number, fights: Map<string, string> = new Map()): PrepScene[] => {
   const left = (scenes ?? []).filter((x) => !x.done && x.text.trim())
   return carried(left, n).map((c, i) => {
     const card = { ...left[i] }
-    delete card.encounterId
+    const fight = card.encounterId && fights.get(card.encounterId)
+    if (fight) card.encounterId = fight
+    else delete card.encounterId
     return { ...card, ...c }
   })
+}
+
+/**
+ * Fights planned before fights were marked when they're fought (sessions started before this date):
+ * nothing tells which of them were fought, so they don't carry over.
+ */
+const FIGHTS_MARKED_FROM = Date.UTC(2026, 10, 30)
+
+/**
+ * Whether a planned fight was fought: marked when it was loaded into the Lectern, or its scene was
+ * played, or its fighters are still in the initiative list.
+ */
+export const wasFought = (s: Pick<Session, 'prep' | 'lectern'>, enc: Encounter) =>
+  !!enc.fought || !!s.prep?.scenes.some((x) => x.done && x.encounterId === enc.id) || encounterLoaded(s.lectern, enc)
+
+/** A copy of a fight for another session: new ids, not fought yet, and tagged with where it came from (if `n`). */
+export const copyFight = (enc: Encounter, n?: number): Encounter => ({
+  ...structuredClone(enc),
+  id: newId(),
+  name: n === undefined || /\(from #\d+\)$/.test(enc.name) ? enc.name : `${enc.name} (from #${n})`,
+  foes: enc.foes.map((f) => ({ ...f, id: newId() })),
+  fought: undefined,
+})
+
+/** The fights session #n planned and never fought, as copies for the next session (and which became which). */
+function waitingFights(s: Session | undefined) {
+  const map = new Map<string, string>()
+  if (!s?.prep || (s.startedAt ?? s.createdAt ?? 0) < FIGHTS_MARKED_FROM) return { fights: [] as Encounter[], map }
+  const fights = s.prep.encounters.filter((e) => e.foes.length && !wasFought(s, e)).map((e) => {
+    const copy = copyFight(e, s.number)
+    map.set(e.id, copy.id)
+    return copy
+  })
+  return { fights, map }
 }
 
 /**
@@ -71,8 +112,10 @@ export async function createNextSession(worldId: string, campaignId: string, dat
   const number = (prev?.number ?? 0) + 1
   const prep = blankPrep()
   if (prev?.prep) {
+    const { fights, map } = waitingFights(prev)
     prep.clues = carried(prev.prep.clues, prev.number)
-    prep.scenes = carriedScenes(prev.prep.scenes, prev.number)
+    prep.encounters = fights
+    prep.scenes = carriedScenes(prev.prep.scenes, prev.number, map)
   }
   const lectern = blankLectern()
   if (prev?.lectern) {
@@ -94,7 +137,7 @@ export async function createNextSession(worldId: string, campaignId: string, dat
     visibility: 'gm',
     entityIds: [],
     recordings: [],
-    prep: prep.clues.length || prep.scenes.length ? prep : undefined,
+    prep: prep.clues.length || prep.scenes.length || prep.encounters.length ? prep : undefined,
     lectern: prev?.lectern ? lectern : undefined,
     createdAt: Date.now(),
   }
@@ -300,8 +343,29 @@ export async function unmarkPlayed(session: Session) {
 }
 
 /**
+ * The fights a session never fought, for the session after it: copies of the ones it doesn't have
+ * yet, and which fight each one is there (a copy of the same name already there counts as it).
+ */
+function waitingFightsFor(session: Session, next: Session) {
+  const { fights, map } = waitingFights(session)
+  const have = new Map((next.prep?.encounters ?? []).map((e) => [e.name, e.id]))
+  const fresh: Encounter[] = []
+  let there = 0
+  for (const [old, copyId] of map) {
+    const copy = fights.find((f) => f.id === copyId)!
+    const same = have.get(copy.name)
+    if (same) {
+      map.set(old, same)
+      there++
+    } else fresh.push(copy)
+  }
+  return { fights: fresh, map, there }
+}
+
+/**
  * "Mark as played", at the end of Wrap up: the session is done and the next one becomes the one in
- * hand (see inHand). Unfound clues and unplayed scenes carry over to it: into a new session if the
+ * hand (see inHand). Unfound clues, unplayed scenes and fights never fought (with their scene cards'
+ * links to them) carry over to it, and so does a fight still going when the night ended: into a new session if the
  * campaign has none waiting, or added to the end of the next one's plan if it's already made. A date
  * still ahead (or none) becomes today, the day it was played. Gives back the next session, how much
  * was carried into one that already existed, and an undo that takes all of it back (and the session
@@ -322,10 +386,14 @@ export async function markPlayed(session: Session) {
     const texts = new Set((have ?? []).map((x) => x.text))
     return items.filter((x) => !texts.has(x.text))
   }
+  // Fights never fought wait too (a fight of that name there already, from making it just now, is the same one).
+  const toFight = waitingFightsFor(session, next)
   const clues = fresh(carried(session.prep?.clues, session.number), next.prep?.clues)
-  const scenes = fresh(carriedScenes(session.prep?.scenes, session.number), next.prep?.scenes)
-  const added = new Set<string>([...clues, ...scenes].map((x) => x.id))
-  if (added.size)
+  const scenes = fresh(carriedScenes(session.prep?.scenes, session.number, toFight.map), next.prep?.scenes)
+  // A fight still going when the night ended carries on where it stopped, if the next session has none of its own.
+  const running = session.lectern?.combat.combatants.some((c) => !c.defeated) && (session.lectern?.combat.round ?? 0) > 0 && !next.lectern?.combat.combatants.length ? session.lectern!.combat : undefined
+  const added = new Set<string>([...clues, ...scenes, ...toFight.fights].map((x) => x.id))
+  if (added.size || running)
     await db.sessions
       .where('id')
       .equals(next.id)
@@ -333,9 +401,14 @@ export async function markPlayed(session: Session) {
         s.prep ??= blankPrep()
         s.prep.clues = [...s.prep.clues, ...clues]
         s.prep.scenes = [...s.prep.scenes, ...scenes]
+        s.prep.encounters = [...s.prep.encounters, ...toFight.fights]
+        if (running) {
+          s.lectern = { ...blankLectern(), ...s.lectern }
+          s.lectern.combat = structuredClone(running)
+        }
       })
   // The new session as this left it, to tell on Undo whether anybody has touched it since.
-  const asMade = made && (added.size ? await db.sessions.get(made.id) : made)
+  const asMade = made && (added.size || running ? await db.sessions.get(made.id) : made)
   const undo = async () => {
     // All three go back as they were: a session that was never started isn't left "being played".
     await db.sessions.update(session.id, { playedAt: undefined, date: session.date, startedAt: session.startedAt })
@@ -344,15 +417,17 @@ export async function markPlayed(session: Session) {
       const now = await db.sessions.get(made.id)
       if (now && JSON.stringify(now) === JSON.stringify(asMade)) return void (await db.sessions.delete(made.id))
     }
-    if (added.size)
+    if (added.size || running)
       await db.sessions
         .where('id')
         .equals(next.id)
         .modify((s) => {
+          if (running && s.lectern && JSON.stringify(s.lectern.combat) === JSON.stringify(running)) s.lectern.combat = { round: 0, combatants: [] }
           if (!s.prep) return
           s.prep.clues = s.prep.clues.filter((x) => !added.has(x.id))
           s.prep.scenes = s.prep.scenes.filter((x) => !added.has(x.id))
+          s.prep.encounters = s.prep.encounters.filter((x) => !added.has(x.id))
         })
   }
-  return { next, undo, carried: { clues: clues.length, scenes: scenes.length } }
+  return { next, undo, carried: { clues: clues.length, scenes: scenes.length, fights: toFight.fights.length + toFight.there, fightGoing: !!running } }
 }

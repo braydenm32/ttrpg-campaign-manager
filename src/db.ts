@@ -1113,6 +1113,8 @@ export interface Encounter {
   name: string
   notes: string
   foes: EncounterFoe[]
+  /** Set once it's been loaded into the Lectern's fight. A fight never fought carries on to the next session. */
+  fought?: boolean
 }
 
 export interface EncounterFoe {
@@ -1120,6 +1122,8 @@ export interface EncounterFoe {
   name: string
   count: number
   hp?: number | null
+  /** Hit points as dice ("2d8+4"), rolled for each one when the fight is loaded. Used instead of hp when set. */
+  hpDice?: string
   ac?: string
   side: Combatant['side']
   /** The NPC page this foe comes from, if any. */
@@ -1133,6 +1137,8 @@ export interface Combatant {
   init: number | null
   hp?: number | null
   maxHp?: number | null
+  /** Temporary hit points: damage takes these first, and healing never adds to them. */
+  tempHp?: number
   ac?: string
   side: 'pc' | 'ally' | 'foe'
   conditions: string[]
@@ -1160,6 +1166,8 @@ export interface LecternState {
   combat: { round: number; activeId?: string; combatants: Combatant[] }
   /** The GM's rolls at the Lectern, newest first. `typed`: typed in from real dice. */
   rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; outcome?: string; typed?: boolean; at: number }[]
+  /** Player characters' hit points stay on the tracker only (a scratch copy) instead of following their pages. */
+  scratchHp?: boolean
   /**
    * What joined players see of this session in their Common Room while it's being run: the scene's
    * name (if its page is revealed), the turn order and the music. Unset means the usual: all of

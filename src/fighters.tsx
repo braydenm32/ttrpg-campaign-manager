@@ -30,6 +30,12 @@ export const countsDown = (k: string) => {
 }
 
 /** Ticks a fighter's counting conditions down by one. Returns the ones that just ran out. */
+/** A condition as a chip says it: “Burning 2” is “Burning · 2 rounds”, so the number reads as rounds left. */
+export function conditionWords(k: string) {
+  const m = countsDown(k) ? k.match(COUNTING) : null
+  return m ? `${m[1]} · ${m[2]} round${m[2] === '1' ? '' : 's'}` : k
+}
+
 export function tickConditions(c: Combatant) {
   const ended: string[] = []
   c.conditions = c.conditions.flatMap((k) => {
@@ -45,21 +51,35 @@ export function tickConditions(c: Combatant) {
   return ended
 }
 
+/**
+ * Damage (n > 0) or healing (n < 0... use heal) on one fighter: damage takes temporary hit points
+ * first, then hit points, never below 0; healing never goes past the most (when it's known) and
+ * never adds temporary hit points.
+ */
+export function hurt(x: Combatant, n: number) {
+  const temp = Math.min(x.tempHp ?? 0, n)
+  if (temp > 0) x.tempHp = (x.tempHp ?? 0) - temp || undefined
+  const now = (x.hp ?? x.maxHp ?? 0) - (n - temp)
+  x.hp = Math.max(0, now)
+}
+export function heal(x: Combatant, n: number) {
+  const now = (x.hp ?? x.maxHp ?? 0) + n
+  x.hp = Math.max(0, x.maxHp ? Math.min(now, x.maxHp) : now)
+}
+
 export function HpControl({ c, onChange }: { c: Combatant; onChange: (fn: (c: Combatant) => void) => void }) {
   const [amount, setAmount] = useState('')
   // What HP was before the last change, so a slip can be taken back.
   const [was, setWas] = useState<number | null>(null)
   // "+8" heals and "-8" damages whatever button or key is used; a bare number follows the button (Enter damages).
-  const apply = (button: 1 | -1) => {
+  // ½ and ×2 damage half or double what's typed (resisted, or a weakness), rounded down.
+  const apply = (button: 1 | -1, times = 1) => {
     const m = amount.trim().match(/^([+\-−–])?\s*(\d+)/)
     if (!m) return
-    const sign = m[1] ? (m[1] === '+' ? 1 : -1) : button
-    const n = Number(m[2])
+    const sign = m[1] && times === 1 ? (m[1] === '+' ? 1 : -1) : button
+    const n = Math.floor(Number(m[2]) * times)
     setWas(c.hp ?? c.maxHp ?? 0)
-    onChange((x) => {
-      const now = (x.hp ?? x.maxHp ?? 0) + sign * n
-      x.hp = Math.max(0, x.maxHp ? Math.min(now, x.maxHp) : now)
-    })
+    onChange((x) => (sign < 0 ? hurt(x, n) : heal(x, n)))
     setAmount('')
   }
   if (c.hp == null && c.maxHp == null)
@@ -92,6 +112,16 @@ export function HpControl({ c, onChange }: { c: Combatant; onChange: (fn: (c: Co
       <button className="ghost" title="Heal" aria-label={`Heal ${c.name}`} onClick={() => apply(1)}>
         +
       </button>
+      <button className="ghost small" title="Half damage (resisted), rounded down" aria-label={`Half damage to ${c.name}`} onClick={() => apply(-1, 0.5)}>
+        ½
+      </button>
+      <button className="ghost small" title="Double damage (a weakness, or a critical)" aria-label={`Double damage to ${c.name}`} onClick={() => apply(-1, 2)}>
+        ×2
+      </button>
+      <label className="row small muted temp-hp" title="Temporary hit points: damage takes these first">
+        Temp
+        <DraftText className="hp-input" inputMode="numeric" value={c.tempHp ? String(c.tempHp) : ''} placeholder="0" aria-label={`Temporary HP of ${c.name}`} onCommit={(v) => onChange((x) => void (x.tempHp = toNumber(v) || undefined))} />
+      </label>
       {was !== null && (
         <button
           className="ghost small"
@@ -186,6 +216,7 @@ export function Fighter({
   edit,
   initMod,
   conditionOptions,
+  pick,
 }: {
   c: Combatant
   active: boolean
@@ -195,6 +226,8 @@ export function Fighter({
   edit: EditL
   initMod: number
   conditionOptions: string[]
+  /** "Hit several": a tick on the line, to hit everyone ticked at once. */
+  pick?: { on: boolean; toggle: () => void }
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -230,14 +263,15 @@ export function Fighter({
       }),
     )
   }
-  const nudge = (d: number) =>
-    changeHp((x) => {
-      const now = (x.hp ?? x.maxHp ?? 0) + d
-      x.hp = Math.max(0, x.maxHp ? Math.min(now, x.maxHp) : now)
-    })
+  const nudge = (d: number) => changeHp((x) => (d < 0 ? hurt(x, -d) : heal(x, d)))
   return (
     <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 ? 'down' : ''}`}>
       <div className="fighter-line">
+        {pick && (
+          <label className="fighter-pick" title={`Tick to hit ${c.name} with the others`}>
+            <input type="checkbox" checked={pick.on} onChange={pick.toggle} aria-label={`Hit ${c.name} too`} />
+          </label>
+        )}
         <button className="fighter-name" aria-expanded={open} onClick={onToggle} title={open ? 'Hide the details' : 'Show the details: initiative, side, conditions…'}>
           <span className="init-chip" title={c.initFrom === 'phone' ? 'Initiative, rolled on their phone' : c.initFrom === 'real' ? 'Initiative, from real dice typed in' : 'Initiative'}>
             {c.init ?? '–'}
@@ -260,6 +294,7 @@ export function Fighter({
               <span className="small">
                 {c.hp ?? '?'}
                 {c.maxHp != null && <span className="muted">/{c.maxHp}</span>}
+                {!!c.tempHp && <span className="temp-chip" title={`${c.tempHp} temporary hit points`}> +{c.tempHp}</span>}
               </span>
             </span>
             <span className="hp-quick">
@@ -275,8 +310,8 @@ export function Fighter({
       {c.conditions.length > 0 && !open && (
         <div className="tags fighter-conds small">
           {c.conditions.map((k) => (
-            <span key={k} className="tag">
-              {k}
+            <span key={k} className="tag" title={countsDown(k) ? 'Counts down at the end of their turn' : undefined}>
+              {conditionWords(k)}
             </span>
           ))}
         </div>
@@ -374,7 +409,7 @@ export function Fighter({
             <span className="tags">
               {c.conditions.map((k) => (
                 <span key={k} className="tag" title={countsDown(k) ? 'Counts down at the end of their turn' : undefined}>
-                  {k}
+                  {conditionWords(k)}
                   <button
                     title="Remove"
                     aria-label={`Remove ${k}`}
@@ -396,6 +431,81 @@ export function Fighter({
         </div>
       )}
     </li>
+  )
+}
+
+/**
+ * "Hit several": one number for everyone ticked (an area spell, a trap), as damage, half damage or
+ * healing. Foes brought to 0 go Down, as with one at a time. One Undo puts them all back.
+ */
+export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'damage' | 'half' | 'heal') {
+  let before: { cs: Combatant[]; activeId?: string; round: number } | undefined
+  const names: string[] = []
+  await edit((l) => {
+    before = { cs: structuredClone(l.combat.combatants), activeId: l.combat.activeId, round: l.combat.round }
+    for (const id of ids) {
+      const x = l.combat.combatants.find((y) => y.id === id)
+      if (!x) continue
+      names.push(x.name)
+      const was = x.hp
+      if (how === 'heal') heal(x, n)
+      else hurt(x, how === 'half' ? Math.floor(n / 2) : n)
+      if (x.side === 'foe' && x.hp === 0 && was !== 0 && !x.defeated) removeFighter(l, x.id, 'down')
+    }
+  })
+  if (!before || !names.length) return
+  const back = before
+  const amount = how === 'half' ? Math.floor(n / 2) : n
+  toast(`${how === 'heal' ? 'Healed' : 'Hit'} ${names.length} for ${amount}${how === 'half' ? ' (half)' : ''}.`, () =>
+    edit((l) => {
+      for (const old of back.cs) {
+        const x = l.combat.combatants.find((y) => y.id === old.id)
+        if (!x) continue
+        x.hp = old.hp
+        x.tempHp = old.tempHp
+        x.defeated = old.defeated
+      }
+      l.combat.activeId = back.activeId
+      l.combat.round = back.round
+    }),
+  )
+}
+
+/** The bar for "Hit several": how many are ticked, the number, and what to do with it. */
+export function HitSeveralBar({ count, onHit, onDone }: { count: number; onHit: (n: number, how: 'damage' | 'half' | 'heal') => void; onDone: () => void }) {
+  const [amount, setAmount] = useState('')
+  const n = parseInt(amount, 10)
+  const ok = count > 0 && Number.isFinite(n) && n > 0
+  const go = (how: 'damage' | 'half' | 'heal') => {
+    if (!ok) return
+    onHit(n, how)
+    setAmount('')
+  }
+  return (
+    <div className="hit-several row wrap" role="group" aria-label="Hit several">
+      <span className="small">{count ? `${count} ticked` : 'Tick who’s hit'}</span>
+      <input
+        className="hp-input"
+        inputMode="numeric"
+        value={amount}
+        placeholder="8"
+        aria-label="Damage or healing for everyone ticked"
+        onChange={(e) => setAmount(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && go('damage')}
+      />
+      <button className="small" disabled={!ok} onClick={() => go('damage')}>
+        Damage
+      </button>
+      <button className="small" disabled={!ok} onClick={() => go('half')} title="Half damage, rounded down (a save made, say)">
+        ½
+      </button>
+      <button className="small" disabled={!ok} onClick={() => go('heal')}>
+        Heal
+      </button>
+      <button className="ghost small" onClick={onDone}>
+        Done
+      </button>
+    </div>
   )
 }
 

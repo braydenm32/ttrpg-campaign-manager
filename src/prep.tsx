@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { copyFight, wasFought } from './sessions'
 import { Link, useNavigate } from 'react-router-dom'
 import { DraftText } from './components'
 import { PagePicker } from './PagePicker'
@@ -32,6 +34,9 @@ export const runEncounter = (sessionId: string, enc: Encounter) =>
     .modify((s) => {
       s.lectern = { ...blankLectern(), ...s.lectern }
       addCombatants(s.lectern, encounterCombatants(enc))
+      // Fought now: it doesn't wait for the next session.
+      const mine = s.prep?.encounters.find((x) => x.id === enc.id)
+      if (mine) mine.fought = true
     })
 
 /**
@@ -224,7 +229,7 @@ const shorten = (text: string, n = 40) => (text.length > n ? `${text.slice(0, n)
 
 /** Who's in a fight, in one line: “Dannic Rook 22 hp · 2 × Ash-drowned 11 hp · Gerda Hollin (ally)”. */
 export const foeLine = (enc: Encounter) =>
-  enc.foes.map((f) => `${f.count > 1 ? `${f.count} × ` : ''}${f.name}${f.hp ? ` ${f.hp} hp` : ''}${f.side !== 'foe' ? ` (${f.side === 'pc' ? 'PC' : 'ally'})` : ''}`).join(' · ')
+  enc.foes.map((f) => `${f.count > 1 ? `${f.count} × ` : ''}${f.name}${f.hpDice ? ` ${f.hpDice} hp` : f.hp ? ` ${f.hp} hp` : ''}${f.side !== 'foe' ? ` (${f.side === 'pc' ? 'PC' : 'ally'})` : ''}`).join(' · ')
 
 function Encounters({ session, prep, entities, worldId }: { session: Session; prep: SessionPrep; entities: Entity[]; worldId: string }) {
   const [name, setName] = useState('')
@@ -323,6 +328,49 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
           <Ico as={Plus} /> Add
         </button>
       </form>
+      <CopyFight session={session} onCopy={(enc) => edit((p) => void p.encounters.push(enc))} />
+    </div>
+  )
+}
+
+/** "Copy a fight from an earlier session": any fight planned in this campaign before, as a fresh copy. */
+function CopyFight({ session, onCopy }: { session: Session; onCopy: (enc: Encounter) => void }) {
+  const earlier = useLiveQuery(
+    async () =>
+      (await db.sessions.where({ campaignId: session.campaignId }).toArray())
+        .filter((s) => s.id !== session.id && s.prep?.encounters.some((e) => e.foes.length))
+        .sort((a, b) => b.number - a.number),
+    [session.campaignId, session.id],
+  )
+  if (!earlier?.length) return null
+  return (
+    <div className="row copy-fight">
+      <select
+        value=""
+        aria-label="Copy a fight from an earlier session"
+        onChange={(e) => {
+          const [sid, eid] = e.target.value.split('|')
+          const from = earlier.find((s) => s.id === sid)
+          const enc = from?.prep?.encounters.find((x) => x.id === eid)
+          if (!from || !enc) return
+          onCopy(copyFight(enc, from.number))
+          toast(`“${enc.name}” copied from #${from.number}.`)
+        }}
+      >
+        <option value="">Copy a fight from an earlier session…</option>
+        {earlier.map((s) => (
+          <optgroup key={s.id} label={`#${s.number} ${s.title}`}>
+            {s.prep!.encounters
+              .filter((e) => e.foes.length)
+              .map((e) => (
+                <option key={e.id} value={`${s.id}|${e.id}`}>
+                  {e.name} ({foeCount(e)}){wasFought(s, e) ? '' : ' · not fought'}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+      <Help topic="fightsWait" />
     </div>
   )
 }
@@ -369,7 +417,19 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
                     <DraftText className="num-cell" inputMode="numeric" value={String(f.count)} onCommit={(v) => foe(f.id, (x) => void (x.count = Math.max(1, Math.min(30, numberFrom(v) ?? 1))))} />
                   </td>
                   <td>
-                    <DraftText className="num-cell" inputMode="numeric" value={f.hp?.toString() ?? ''} onCommit={(v) => foe(f.id, (x) => void (x.hp = numberFrom(v)))} />
+                    <DraftText
+                      className="num-cell"
+                      value={f.hpDice ?? f.hp?.toString() ?? ''}
+                      title="A number, or dice like 2d8+4 (rolled for each one when the fight starts)"
+                      aria-label={`HP of ${f.name}`}
+                      onCommit={(v) =>
+                        foe(f.id, (x) => {
+                          const dice = /\d*d\d/i.test(v) ? v.replace(/\s+/g, '') : undefined
+                          x.hpDice = dice
+                          x.hp = dice ? undefined : numberFrom(v)
+                        })
+                      }
+                    />
                   </td>
                   <td>
                     <DraftText className="num-cell" value={f.ac ?? ''} onCommit={(v) => foe(f.id, (x) => void (x.ac = v || undefined))} />
@@ -417,7 +477,7 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
           e.preventDefault()
           if (!parsed) return
           const f = parsed
-          onChange((x) => void x.foes.push({ id: newId(), name: f.name, count: Math.min(30, f.count), hp: f.hp && !/d/i.test(f.hp) ? numberFrom(f.hp) : undefined, ac: f.ac, side: f.side }))
+          onChange((x) => void x.foes.push({ id: newId(), name: f.name, count: Math.min(30, f.count), hp: f.hp && !/d/i.test(f.hp) ? numberFrom(f.hp) : undefined, hpDice: f.hp && /d/i.test(f.hp) ? f.hp : undefined, ac: f.ac, side: f.side }))
           setLine('')
         }}
       >

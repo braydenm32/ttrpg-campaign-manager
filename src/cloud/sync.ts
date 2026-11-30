@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { isDetailList, mergeFields } from './mergeFields'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type SyncMeta, type World } from '../db'
@@ -313,7 +314,8 @@ function mergePart(base: unknown, mine: unknown, theirs: unknown): { value: unkn
 /**
  * Merges a row changed both here and on another device since they last agreed (base): each part
  * (field) takes this device's value if it changed here, and the other device's otherwise. Where
- * both changed the same part, a session's prep and a board's cards are merged entry by entry;
+ * both changed the same part, a session's prep and a board's cards are merged entry by entry, and a
+ * page's details detail by detail (src/cloud/mergeFields.ts);
  * anything else keeps this device's value. Returns the merged row, whether both sides changed the
  * same part in a way that couldn't be merged, and which parts those were.
  */
@@ -325,7 +327,12 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
     let value = mine[k]
     // Both sides always move "updatedAt", so that alone isn't a clash.
     if (k !== 'updatedAt' && !same(theirs[k], base[k]) && !same(theirs[k], mine[k])) {
-      if (table && BY_PIECE[table]?.includes(k)) {
+      if (table === 'entities' && k === 'fields' && isDetailList(base[k]) && isDetailList(mine[k]) && isDetailList(theirs[k])) {
+        // A page's details, one by one (a character's HP from the tracker and the player's phone).
+        const m = mergeFields(base[k], mine[k], theirs[k])
+        value = m.value
+        if (m.clash) clashed.push(k)
+      } else if (table && BY_PIECE[table]?.includes(k)) {
         const m = mergePart(base[k], mine[k], theirs[k])
         value = m.value
         if (m.clash) clashed.push(k)

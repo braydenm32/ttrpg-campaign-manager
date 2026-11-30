@@ -56,6 +56,8 @@ export interface SceneSnapshot {
   presentIds: string[]
   planSceneId?: string
   done: string[]
+  /** The planned fights already fought (starting a scene can fight one). */
+  fought?: string[]
   entityIds: string[]
   combatantIds: string[]
   activeId?: string
@@ -72,6 +74,7 @@ export function sceneSnapshot(session: Session): SceneSnapshot {
     presentIds: [...(l?.presentIds ?? [])],
     planSceneId: l?.planSceneId,
     done: (session.prep?.scenes ?? []).filter((x) => x.done).map((x) => x.id),
+    fought: (session.prep?.encounters ?? []).filter((x) => x.fought).map((x) => x.id),
     entityIds: [...session.entityIds],
     combatantIds: (l?.combat.combatants ?? []).map((c) => c.id),
     activeId: l?.combat.activeId,
@@ -92,6 +95,7 @@ export const restoreScene = (sessionId: string, snap: SceneSnapshot) =>
     .modify((s) => {
       s.lectern = { ...blankLectern(), ...s.lectern, sceneId: snap.sceneId, sceneText: snap.sceneText, presentIds: [...snap.presentIds], planSceneId: snap.planSceneId }
       for (const x of s.prep?.scenes ?? []) x.done = snap.done.includes(x.id)
+      if (snap.fought) for (const x of s.prep?.encounters ?? []) x.fought = snap.fought.includes(x.id) || undefined
       s.entityIds = s.entityIds.filter((id) => snap.entityIds.includes(id))
       const combat = s.lectern.combat
       const kept = combat.combatants.filter((c) => snap.combatantIds.includes(c.id))
@@ -143,7 +147,11 @@ export async function startScene(world: World, session: Session, scene: PrepScen
       l.planSceneId = scene.id
       const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
       if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
-      if (enc) addCombatants(l, encounterCombatants(enc))
+      if (enc) {
+        addCombatants(l, encounterCombatants(enc))
+        const fight = s.prep?.encounters.find((x) => x.id === enc.id)
+        if (fight) fight.fought = true
+      }
       const mine = s.prep?.scenes.find((x) => x.id === scene.id)
       if (mine) mine.done = true
       stampStart(s, worldBefore?.calendar?.today)
