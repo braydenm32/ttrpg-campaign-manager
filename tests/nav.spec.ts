@@ -119,13 +119,16 @@ test('each address lights the right area and tab, player view and wiki', () => {
     [`${W}?tab=party`, 'room/party'],
     [`${W}/loot`, 'room/party'],
     [`${W}/reputation`, 'room/party'],
-    [`${W}?tab=leads`, 'room/leads'],
-    [`${W}/threads`, 'room/leads'],
-    [`${W}/clocks`, 'room/leads'],
-    [`${W}/p/drowned`, 'room/leads'],
-    [`${W}?tab=notes`, 'room/notes'],
-    [`${W}/questions`, 'room/notes'],
-    [`${W}/scratchpad`, 'room/notes'],
+    [`${W}?tab=journal`, 'room/journal'],
+    // The Journal took the place of Leads and Notes: their old addresses light it.
+    [`${W}?tab=leads`, 'room/journal'],
+    [`${W}/threads`, 'room/journal'],
+    [`${W}/clocks`, 'room/journal'],
+    [`${W}/p/drowned`, 'room/journal'],
+    [`${W}?tab=notes`, 'room/journal'],
+    [`${W}/questions`, 'room/journal'],
+    [`${W}/scratchpad`, 'room/journal'],
+    [`${W}/handouts`, 'room/journal'],
     [`${W}/safety`, 'rules/rules'],
     [`${W}/maps/m`, 'world/maps'],
     [`${W}/p/ford`, 'world/places'],
@@ -135,7 +138,6 @@ test('each address lights the right area and tab, player view and wiki', () => {
     [`${W}/c/1`, 'world/timeline'],
     [`${W}/everything`, 'world/everything'],
     [`${W}/more`, 'world/more'],
-    [`${W}/handouts`, 'world/more'],
     [`${W}/web`, 'world/more'],
     [`${W}/date`, 'world/more'],
     // GM tools have no place in a player's menus.
@@ -168,7 +170,7 @@ test('nothing in a player’s menus or search leads to a GM tool', () => {
   }
   // Wiki readers have no table: no Table rules, Common Room or notes.
   const wiki = navPlaces({ worldId: 'w', viewer: 'wiki' }).map((p) => p.title)
-  for (const title of ['Table rules', 'Now', 'Notes', 'Scratchpad']) expect(wiki).not.toContain(title)
+  for (const title of ['Table rules', 'Now', 'Journal', 'Notes', 'Scratchpad']) expect(wiki).not.toContain(title)
 })
 
 test('search finds every area, tab and More item by name, and the old place names', () => {

@@ -3,6 +3,7 @@ import {
   CalendarBlank,
   Backpack,
   BookOpenText,
+  BookBookmark,
   Books,
   CastleTurret,
   Compass,
@@ -341,17 +342,17 @@ export const AREAS: NavArea[] = [
       { id: 'me', label: 'Me', searchTitle: 'My character', icon: UserCircle, to: (f) => `${w(f)}?tab=me`, paths: ['?tab=me'], who: players, keywords: 'my character sheet' },
       { id: 'party', label: 'Party', icon: UsersThree, to: (f) => `${w(f)}?tab=party`, paths: ['?tab=party', 'loot', 'reputation'], who: players, keywords: 'the party loot treasure coin inventory items reputation fame infamy' },
       {
-        id: 'leads',
-        label: 'Leads',
-        icon: Spiral,
-        to: (f) => `${w(f)}?tab=leads`,
-        paths: ['?tab=leads', 'threads', 'clocks'],
+        id: 'journal',
+        label: 'Journal',
+        icon: BookBookmark,
+        to: (f) => `${w(f)}?tab=journal`,
+        // Its parts had their own tabs and pages before; those addresses still open them, and light the Journal.
+        paths: ['?tab=journal', '?tab=leads', '?tab=notes', 'threads', 'clocks', 'questions', 'scratchpad', 'handouts'],
         types: ['thread', 'quest'],
         who: players,
         count: (f) => f.leads || undefined,
-        keywords: 'loose threads leads quests rumours clocks',
+        keywords: 'leads loose threads quests rumours clocks notes scratchpad group notes my notes handouts questions for the gm ask your gm downtime',
       },
-      { id: 'notes', label: 'Notes', icon: Notepad, to: (f) => `${w(f)}?tab=notes`, paths: ['?tab=notes', 'questions', 'scratchpad'], who: players, keywords: 'scratchpad questions for the gm group notes my notes downtime' },
     ],
   },
   { id: 'world', label: 'The World', short: 'World', icon: GlobeHemisphereWest, who: readers, tabs: worldTabs, keywords: 'atlas codex' },
@@ -518,10 +519,11 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
   {
     id: 'table',
     label: 'At the table',
-    blurb: 'For game night. Loot, clocks, Group notes and questions are on the Common Room tabs.',
+    blurb: 'For game night. Loot is on Party; leads, notes, handouts and questions are in the Journal.',
     items: [
       { id: 'rules', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), who: players, when: (f) => !!f.safety, blurb: 'Safety tools: lines, veils and the X-card your table agreed on.', keywords: 'safety tools lines veils x-card' },
-      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), who: readers, when: (f) => !!f.handouts, blurb: 'What your GM has shown you.', keywords: 'shown' },
+      // Players find handouts in the Journal; a wiki reader has no Journal.
+      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), who: ['wiki'], when: (f) => !!f.handouts, blurb: 'What your GM has shown you.', keywords: 'shown' },
       {
         id: 'screen',
         label: 'Table screen',
@@ -617,7 +619,7 @@ export function areaHome(area: NavArea, f: NavFacts) {
   return area.to?.(f) ?? tabsOf(area, f)[0]?.to(f)
 }
 
-/** The phone's bottom bar: five things in thumb reach. A player's Me holds both Me and Notes. */
+/** The phone's bottom bar: five things in thumb reach. */
 export interface BarItem {
   id: string
   label: string
@@ -630,9 +632,9 @@ export const PHONE_BAR: Record<'gm' | 'player', BarItem[]> = {
   gm: AREAS.filter((a) => a.who.includes('gm')).map((a) => ({ id: a.id, label: a.short ?? a.label, icon: a.icon, area: a.id })),
   player: [
     { id: 'now', label: 'Now', icon: Armchair, area: 'room', tabs: ['now'] },
-    { id: 'me', label: 'Me', icon: UserCircle, area: 'room', tabs: ['me', 'notes'] },
+    { id: 'me', label: 'Me', icon: UserCircle, area: 'room', tabs: ['me'] },
     { id: 'party', label: 'Party', icon: UsersThree, area: 'room', tabs: ['party'] },
-    { id: 'leads', label: 'Leads', icon: Spiral, area: 'room', tabs: ['leads'] },
+    { id: 'journal', label: 'Journal', icon: BookBookmark, area: 'room', tabs: ['journal'] },
     { id: 'world', label: 'World', icon: GlobeHemisphereWest, area: 'world' },
   ],
 }

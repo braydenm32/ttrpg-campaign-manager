@@ -53,7 +53,7 @@ import {
   UsersThree,
 } from '@phosphor-icons/react'
 import { pagePath, screenPath, worldPath } from '../paths'
-import { useKeepScroll } from '../jump'
+import { JumpRow, useKeepScroll } from '../jump'
 import { PlayerDowntime } from '../players/Downtime'
 import { SignedOutCard } from '../players/SignedOut'
 import { Highlights, StorySoFar } from '../highlights'
@@ -68,8 +68,7 @@ import { PartyReputationCard, useCharacterFame } from '../reputation'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
- * Party, Leads, Notes) are in the world's frame (src/nav.ts); on a phone they're the bottom bar,
- * with Notes inside Me.
+ * Party, Journal) are in the world's frame (src/nav.ts); on a phone they're the bottom bar.
  *
  * Now answers what every player asks first, in this order: when do we play next, what happened last
  * time, what are we doing. It changes with the stage (src/players/roomStage.ts): while the GM runs
@@ -77,8 +76,10 @@ import { PartyReputationCard, useCharacterFame } from '../reputation'
  * night, the recap does.
  */
 
-const TABS = ['now', 'me', 'party', 'leads', 'notes'] as const
+const TABS = ['now', 'me', 'party', 'journal'] as const
 type Tab = (typeof TABS)[number]
+/** The tabs the Journal took the place of: their addresses open it, at their part. */
+const OLD_TABS: Record<string, { tab: Tab; at: string }> = { leads: { tab: 'journal', at: 'leads' }, notes: { tab: 'journal', at: 'notes' } }
 
 export default function CommonRoom({ world }: { world: World }) {
   const worldId = world.id
@@ -92,9 +93,19 @@ export default function CommonRoom({ world }: { world: World }) {
   const allCampaigns = useCampaigns(worldId)
   const { owners } = useCharacterOwners(world)
   const me = useMe(world)
-  const [params] = useSearchParams()
-  // Old addresses: the overview and the scene are both Now.
-  const tab: Tab = TABS.find((t) => t === params.get('tab')) ?? 'now'
+  const [params, setParams] = useSearchParams()
+  // Old addresses: the overview and the scene are both Now; Leads and Notes are parts of the Journal.
+  const asked = params.get('tab') ?? ''
+  const tab: Tab = TABS.find((t) => t === asked) ?? OLD_TABS[asked]?.tab ?? 'now'
+  // An old Leads or Notes address becomes the Journal's, at that part (Leads is at the top anyway).
+  const old = OLD_TABS[asked]
+  useEffect(() => {
+    if (!old) return
+    const next = new URLSearchParams(params)
+    next.set('tab', old.tab)
+    if (old.at !== 'leads' && !next.get('at')) next.set('at', old.at)
+    setParams(next, { replace: true })
+  }, [old, params, setParams])
 
   // Your characters: the ones you play, or (previewing as a player) theirs.
   const mine = memberOf
@@ -138,8 +149,7 @@ export default function CommonRoom({ world }: { world: World }) {
       {tab === 'now' && <NowTab ctx={ctx} />}
       {tab === 'me' && <MeTab ctx={ctx} />}
       {tab === 'party' && <PartyTab ctx={ctx} />}
-      {tab === 'leads' && <LeadsTab ctx={ctx} />}
-      {tab === 'notes' && <NotesTab ctx={ctx} />}
+      {tab === 'journal' && <JournalTab ctx={ctx} />}
     </div>
   )
 }
@@ -168,7 +178,7 @@ interface RoomContext {
   previewNames: string[]
 }
 
-const roomLink = (worldId: string, tab: Tab) => (tab === 'now' ? worldPath(worldId) : `${worldPath(worldId)}?tab=${tab}`)
+const roomLink = (worldId: string, tab: Tab, at?: string) => (tab === 'now' ? worldPath(worldId) : `${worldPath(worldId)}?tab=${tab}${at ? `&at=${at}` : ''}`)
 
 /** "in 2 hours", "tomorrow", "in 3 days" (counted in days on the calendar, so Saturday evening is "in 3 days" all Wednesday). */
 function until(t: number) {
@@ -274,7 +284,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
           <DoingCard ctx={ctx} />
           {stage === 'after' && <AfterLoot ctx={ctx} />}
           {stage === 'after' && memberOf && (
-            <Card title="Group notes" icon={Notepad} to={roomLink(worldId, 'notes')} more="All notes">
+            <Card title="Group notes" icon={Notepad} to={roomLink(worldId, 'journal', 'notes')} more="All notes">
               <PartyNotesPeek ctx={ctx} />
             </Card>
           )}
@@ -403,7 +413,7 @@ function DoingCard({ ctx }: { ctx: RoomContext }) {
   const { entities, worldId } = ctx
   const leads = openLeads(entities)
   return (
-    <Card title="What we’re doing" icon={Spiral} to={leads.length ? roomLink(worldId, 'leads') : undefined} more={leads.length > 3 ? `All ${leads.length} leads` : 'Leads'} className="room-doing">
+    <Card title="What we’re doing" icon={Spiral} to={leads.length ? roomLink(worldId, 'journal') : undefined} more={leads.length > 3 ? `All ${leads.length} leads` : 'Leads'} className="room-doing">
       {leads.length ? (
         <ul className="lead-list">
           {leads.slice(0, 3).map((e) => (
@@ -619,7 +629,7 @@ function TellYourGm({ ctx }: { ctx: RoomContext }) {
           <Ico as={Question} /> Ask a question
         </Link>
         {ctx.mine.length > 0 && (
-          <Link className="button" to={`${roomLink(ctx.worldId, 'notes')}#downtime`}>
+          <Link className="button" to={roomLink(ctx.worldId, 'journal', 'downtime')}>
             <Ico as={Hourglass} /> Downtime
           </Link>
         )}
@@ -894,19 +904,13 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
       )}
       {memberOf && (
         <section className="card room-card">
-          <h2 className="room-card-title">My notes</h2>
-          <MyNote world={world} entityId="" placeholder="Anything you want to remember. Only you can see this." />
-        </section>
-      )}
-      {memberOf && (
-        <section className="card room-card">
           <p className="muted small">Your character died, retired or left? Write up the next one for your GM.</p>
           <MyNewCharacters world={world} />
         </section>
       )}
       <MyTableName world={world} />
       <p className="room-foot-note muted small">
-        Group notes, questions for your GM and downtime are under <Link to={roomLink(worldId, 'notes')}>Notes</Link>.
+        My notes, Group notes, questions for your GM and downtime are in the <Link to={roomLink(worldId, 'journal', 'notes')}>Journal</Link>.
       </p>
     </>
   )
@@ -1008,68 +1012,105 @@ function ItemLinks({ items, worldId }: { items: Entity[]; worldId: string }) {
   )
 }
 
-// ——— Leads ———
+// ——— Journal ———
 
-function LeadsTab({ ctx }: { ctx: RoomContext }) {
-  return (
-    <>
-      <TabHead title="Leads" help="leads" />
-      <p className="muted small room-lead-in">What the party knows about and is working on.</p>
-      <LeadsView worldId={ctx.worldId} entities={ctx.entities} />
-    </>
-  )
-}
-
-// ——— Notes ———
-
-function NotesTab({ ctx }: { ctx: RoomContext }) {
+/**
+ * The Journal: what a player keeps and asks, in one tab. Quests and leads first, then the notes
+ * (My notes and Group notes), the handouts the GM has shown, and Ask your GM (questions and
+ * downtime). It took the place of the Leads and Notes tabs; their addresses open it at their part.
+ */
+function JournalTab({ ctx }: { ctx: RoomContext }) {
   const { world, worldId, memberOf, entities, mine } = ctx
   // Downtime is for the characters who were at the last session (when the GM noted who was there).
   const wasThere = ctx.last?.present ? mine.filter((c) => ctx.last!.present!.includes(c.id)) : mine
   const questions = world.shared?.questions ?? []
+  const handouts = useVisibleHandouts(world, entities)
+  const parts = [
+    { id: 'leads', label: 'Quests and leads' },
+    { id: 'notes', label: 'Notes' },
+    ...(handouts.length ? [{ id: 'handouts', label: 'Handouts' }] : []),
+    { id: 'ask', label: 'Ask your GM' },
+  ]
   return (
     <>
-      <TabHead title="Notes" help="scratchpad" />
+      <TabHead title="Journal" help="journal" />
+      <JumpRow targets={parts} label="Parts of the Journal" className="journal-jumps" />
       <SignedOutCard world={world} />
-      <section className="card room-card">
-        {memberOf || world.cloud?.enabled ? (
-          <PlayerNotesBox world={world} entityId="" entities={entities} big start="group" />
-        ) : (
-          <p className="muted">Group notes are for players who have joined this world: every player can read and add to them.</p>
-        )}
-      </section>
-      <section className="card room-card" id="questions">
-        <h2 className="room-card-title">
-          <Ico as={Question} /> Questions for your GM <Help topic="questions" />
+      <section className="journal-part" id="leads" aria-labelledby="journal-leads">
+        <h2 className="journal-title" id="journal-leads">
+          <Ico as={Spiral} /> Quests and leads <Help topic="leads" />
         </h2>
-        {memberOf ? (
-          <>
-            <AskForm memberOf={memberOf} entityId="" placeholder="Ask your GM anything. Only your GM (and any co-GM) reads it…" />
-            <QuestionList questions={questions} memberOf={memberOf} pageName={(q) => pageLink(worldId, q.entityId, entities.find((e) => e.id === q.entityId)?.name)} />
-          </>
-        ) : (
-          <p className="muted small">Players ask their GM questions here. Only the GM (and any co-GM) reads them.</p>
-        )}
+        <p className="muted small room-lead-in">What the party knows about and is working on.</p>
+        <LeadsView worldId={worldId} entities={entities} />
       </section>
-      <div id="downtime">
-        {memberOf && mine.length > 0 && wasThere.length === 0 ? (
-          <section className="card room-card">
-            <h2 className="room-card-title">
-              <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
-            </h2>
-            <p className="muted small">Your GM noted that {mine.map((c) => c.name.split(' ')[0]).join(' and ')} wasn’t at the last session, so there’s no downtime to send this time.</p>
-          </section>
-        ) : memberOf && mine.length > 0 ? (
-          <PlayerDowntime world={world} mine={wasThere} />
-        ) : (
-          <section className="card room-card">
-            <h2 className="room-card-title">
-              <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
-            </h2>
-            <p className="muted small">{memberOf ? 'Once you have a character, tell your GM here what they do between sessions.' : 'Players tell their GM here what their character does between sessions.'}</p>
-          </section>
-        )}
-      </div>
+      <section className="journal-part" id="notes" aria-labelledby="journal-notes">
+        <h2 className="journal-title" id="journal-notes">
+          <Ico as={Notepad} /> Notes <Help topic="scratchpad" />
+        </h2>
+        <div className="card room-card">
+          {memberOf || world.cloud?.enabled ? (
+            <PlayerNotesBox world={world} entityId="" entities={entities} big start="group" />
+          ) : (
+            <p className="muted">My notes and Group notes are for players who have joined this world: Group notes every player can read and add to.</p>
+          )}
+        </div>
+      </section>
+      {handouts.length > 0 && (
+        <section className="journal-part" id="handouts" aria-labelledby="journal-handouts">
+          <h2 className="journal-title" id="journal-handouts">
+            <Ico as={Newspaper} /> Handouts <Help topic="handouts" />
+          </h2>
+          <div className="card room-card">
+            <ul className="journal-handouts">
+              {handouts.slice(0, 4).map((h) => (
+                <li key={h.id}>
+                  <Link to={`${worldPath(worldId)}/handouts`}>{h.title || 'A handout'}</Link>
+                </li>
+              ))}
+            </ul>
+            <Link className="small" to={`${worldPath(worldId)}/handouts`}>
+              {handouts.length > 4 ? `All ${handouts.length} handouts` : 'Open the handouts'}
+            </Link>
+          </div>
+        </section>
+      )}
+      <section className="journal-part" id="ask" aria-labelledby="journal-ask">
+        <h2 className="journal-title" id="journal-ask">
+          <Ico as={Question} /> Ask your GM
+        </h2>
+        <section className="card room-card" id="questions">
+          <h3 className="room-card-title">
+            Questions for your GM <Help topic="questions" />
+          </h3>
+          {memberOf ? (
+            <>
+              <AskForm memberOf={memberOf} entityId="" placeholder="Ask your GM anything. Only your GM (and any co-GM) reads it…" />
+              <QuestionList questions={questions} memberOf={memberOf} pageName={(q) => pageLink(worldId, q.entityId, entities.find((e) => e.id === q.entityId)?.name)} />
+            </>
+          ) : (
+            <p className="muted small">Players ask their GM questions here. Only the GM (and any co-GM) reads them.</p>
+          )}
+        </section>
+        <div id="downtime">
+          {memberOf && mine.length > 0 && wasThere.length === 0 ? (
+            <section className="card room-card">
+              <h3 className="room-card-title">
+                <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
+              </h3>
+              <p className="muted small">Your GM noted that {mine.map((c) => c.name.split(' ')[0]).join(' and ')} wasn’t at the last session, so there’s no downtime to send this time.</p>
+            </section>
+          ) : memberOf && mine.length > 0 ? (
+            <PlayerDowntime world={world} mine={wasThere} />
+          ) : (
+            <section className="card room-card">
+              <h3 className="room-card-title">
+                <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
+              </h3>
+              <p className="muted small">{memberOf ? 'Once you have a character, tell your GM here what they do between sessions.' : 'Players tell their GM here what their character does between sessions.'}</p>
+            </section>
+          )}
+        </div>
+      </section>
     </>
   )
 }

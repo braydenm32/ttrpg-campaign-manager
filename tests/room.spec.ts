@@ -1,11 +1,11 @@
 import { expect, here, open, test, type Page } from './fixtures'
-import { patchRecord, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 
 /**
  * The players' Common Room (src/pages/CommonRoom.tsx), on a laptop and a phone, in the player view:
  * Now answers when the party plays next, what happened last time and what it's doing, in that
  * order and on the first screen, and changes with the stage (before, during and after a game
- * night); "Leads" is one list wherever it shows; Table rules is a tap away; previewing as one
+ * night); "Leads" is one list wherever it shows; the Journal holds leads, notes, handouts and Ask your GM; Table rules is a tap away; previewing as one
  * character shows them on Me; the purse shows once, on Party.
  *
  * Each test puts back what it changed (straight in the database), since tests in one worker share
@@ -123,9 +123,9 @@ test('while the GM runs a session live, the scene, dice and a word to the GM com
   }
 })
 
-test('“Leads” is one list: Now, the Leads tab and the leads page agree, and Back steps back', async ({ page, world }) => {
+test('“Leads” is one list: Now, the Journal and the leads page agree, and Back steps back', async ({ page, world }) => {
   const w = `/w/${world.slug}`
-  await open(page, `${w}?tab=leads`)
+  await open(page, `${w}?tab=journal`)
   const names = async () => page.locator('.leads-view > .lead-list .lead-name').allTextContents()
   // The list fills in once the world has loaded, so wait for it rather than reading it at once.
   await expect.poll(async () => (await names()).length).toBeGreaterThan(3)
@@ -136,9 +136,41 @@ test('“Leads” is one list: Now, the Leads tab and the leads page agree, and 
   await open(page, w)
   await expect(doing(page).locator('.lead-name')).toHaveText(tab.slice(0, 3))
   await doing(page).getByRole('link', { name: `All ${tab.length} leads` }).click()
-  await expect.poll(() => here(page)).toBe(`${w}?tab=leads`)
+  await expect.poll(() => here(page)).toBe(`${w}?tab=journal`)
   await page.goBack()
   await expect.poll(() => here(page)).toBe(w)
+})
+
+test('the Journal holds Quests and leads, Notes, Handouts and Ask your GM, with a row to jump between them', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const was = await getRecord(page, 'worlds', world.id)
+  await patchRecord(page, 'worlds', world.id, { handouts: [{ id: 'jn-1', kind: 'text', title: 'ZZA letter from the harbourmaster', text: 'Come alone.', at: Date.now() }] })
+  try {
+    await open(page, `${w}?tab=journal`)
+    await expect(page.getByRole('heading', { level: 1, name: /Journal/ })).toBeVisible()
+    for (const part of ['Quests and leads', 'Notes', 'Handouts', 'Ask your GM']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
+    await expect(page.locator('#leads .lead-name').first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'ZZA letter from the harbourmaster' })).toHaveAttribute('href', `${w}/handouts`)
+    await expect(page.locator('#ask').getByRole('heading', { name: /Questions for your GM/ })).toBeVisible()
+    await expect(page.locator('#ask').getByRole('heading', { name: /Downtime/ })).toBeVisible()
+    if (process.env.SHOTS_DIR) {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/journal-${device}.png` })
+    }
+    // The row at the top jumps to a part, and the address keeps it.
+    await page.getByRole('navigation', { name: 'Parts of the Journal' }).getByRole('button', { name: 'Ask your GM' }).click()
+    await expect.poll(() => here(page)).toBe(`${w}?tab=journal&at=ask`)
+    await expect(page.locator('#ask')).toBeInViewport()
+    // On a phone it's on the bar, in place of Leads (Notes isn't under Me any more).
+    if (device === 'phone') {
+      const bar = page.getByRole('navigation', { name: 'Areas' })
+      await expect(bar.getByRole('link')).toHaveText(['Now', 'Me', 'Party', 'Journal', 'World'])
+      await expect(bar.getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page')
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was as Row]])
+  }
 })
 
 test('Table rules: from the foot of Now and from the frame', async ({ page, world, device }) => {

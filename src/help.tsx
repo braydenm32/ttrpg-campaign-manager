@@ -326,6 +326,8 @@ export const HELP = {
     '“My notes” are private to you. “Group notes” are shared with the whole party, and your GM can read them. “My notes” save when you click away. “Group notes” show as they will read: type a line in the box and press “Add a line”, or use “Edit the whole notebook” to rewrite them. If someone else changed the group notes while you were typing, nothing is lost: you choose to keep both, yours or theirs.',
   scratchpad:
     'For anything that isn’t about one page: plans, names, clues. Keep your own notes (My notes) or write in the party’s shared Group notes.',
+  journal:
+    'Everything you keep and ask, in one place: the quests and leads the party is following, your notes (My notes, just for you, and the Group notes the whole party writes in), the handouts your GM has shown you, and Ask your GM (questions, and what your character does between sessions). The buttons at the top jump to each part.',
   gmPlayerNotes:
     'What your players have written together in Group notes. Only they can edit it, and their private notes stay private.',
   coGM:
