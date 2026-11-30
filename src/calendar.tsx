@@ -7,7 +7,9 @@ import { CalendarBlank, CloudSun, Confetti, DiceFive } from '@phosphor-icons/rea
 import { pagePath, worldPath } from './paths'
 import { DraftText } from './components'
 import { toast } from './undo'
-import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons, weatherFor } from './weather'
+import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
+import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
+import { useVisibleEntities } from './hooks'
 
 /**
  * In-world calendars: month and day names, the era after the year, and moons. Dates are stored as
@@ -334,6 +336,8 @@ async function removeMonth(world: World, c: WorldCalendar, i: number) {
         holidays: c.holidays?.filter((h) => h.month !== i).map((h) => ({ ...h, month: h.month > i ? h.month - 1 : h.month })),
         today: c.today && (c.today.month === i ? { ...c.today, month: Math.min(i, last), day: 1 } : up(c.today)),
       },
+      // The reveal days, clocks' next slices and the GM's own weather move with every other date.
+      gmScreen: shiftGmDates(world.gmScreen, (d) => (d.month === i ? undefined : up(d))),
       updatedAt: Date.now(),
     })
   })
@@ -527,6 +531,10 @@ export function CalendarEditor({ world }: { world: World }) {
                 ))}
               </select>
             </label>
+            <label className="inline-check small">
+              <input type="checkbox" checked={weatherFollows({ calendar: { ...c, today: c.today ?? { year: 1, month: 0, day: 1 } }, weather: world.weather })} onChange={(e) => change({ dailyWeather: e.target.checked })} /> New weather each
+              morning <Help topic="dailyWeather" />
+            </label>
             {(c.seasons ?? []).map((s, i) => (
               <div key={i} className="row field-row wrap">
                 <DraftText value={s.name} onCommit={(name) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Season name" />
@@ -665,16 +673,9 @@ export function WorldToday({ world, isGM, folded }: { world: World; isGM: boolea
       </details>
     )
   const days = toDays(c, c.today)
-  const move = async (n: number) => {
-    const was = c.today!
-    const now = addDays(c, was, n)
-    await db.worlds.update(world.id, { calendar: { ...c, today: now }, updatedAt: Date.now() })
-    toast(`The world’s date is now ${formatDate(c, now)}.`, () => db.worlds.where('id').equals(world.id).modify((w) => void (w.calendar && (w.calendar.today = was))))
-  }
+  const move = (n: number) => moveWorldDate(world.id, n)
   const week = c.weekdays.length || 10
   const season = seasonOn(c, c.today)
-  const weather = world.weather
-  const stale = weather?.on && toDays(c, weather.on) !== days
   return (
     <div className="world-today">
       <span>
@@ -685,25 +686,7 @@ export function WorldToday({ world, isGM, folded }: { world: World; isGM: boolea
           {seasonIcon(season)} {season.name}
         </span>
       )}
-      {weather?.text && (
-        <span className={`small weather${stale ? ' muted' : ''}`} title={stale ? `Rolled for ${formatDate(c, weather.on, false)}` : 'Today’s weather'}>
-          <Ico as={CloudSun} /> {stale && 'Last: '}
-          {weather.text}
-        </span>
-      )}
-      {isGM && (
-        <button
-          className="ghost small"
-          onClick={async () => {
-            const was = world.weather
-            await db.worlds.update(world.id, { weather: weatherFor(c, c.today, world.climate), updatedAt: Date.now() })
-            toast('New weather rolled.', () => db.worlds.update(world.id, { weather: was }))
-          }}
-          title="Roll today’s weather from the season and climate. Players see it."
-        >
-          <Ico as={CloudSun} /> {weather ? 'Reroll weather' : 'Roll weather'}
-        </button>
-      )}
+      <TodaysWeather world={world} isGM={isGM} />
       {holidaysOn(c, c.today).map((h) => (
         <span key={h} className="holiday small">
           <Ico as={Confetti} /> {h}
@@ -730,7 +713,96 @@ export function WorldToday({ world, isGM, folded }: { world: World; isGM: boolea
           </button>
         </span>
       )}
+      <AheadLine world={world} />
     </div>
+  )
+}
+
+/**
+ * Today's weather, and for the GM: roll it again, write their own ("A red mist"), or go back to the
+ * day's own. When the weather follows the date, a new day brings its own; otherwise last rolled reads
+ * as "Last: …" once the date moves.
+ */
+export function TodaysWeather({ world, isGM }: { world: World; isGM: boolean }) {
+  const [writing, setWriting] = useState(false)
+  const [text, setText] = useState('')
+  const c = cleanCalendar(world.calendar)
+  if (!c?.today) return null
+  const weather = world.weather
+  const stale = !!weather?.on && toDays(c, weather.on) !== toDays(c, c.today)
+  const own = !!world.gmScreen?.weatherDays?.[dayKey(c.today)]
+  const follows = weatherFollows(world)
+  const set = async (to: { text?: string } | null, said: string) => {
+    const undo = await setTodaysWeather(world.id, to)
+    toast(said, undo)
+  }
+  return (
+    <>
+      {weather?.text && (
+        <span className={`small weather${stale ? ' muted' : ''}`} title={stale ? `Rolled for ${formatDate(c, weather.on, false)}` : weather.own ? 'Today’s weather, in your own words' : 'Today’s weather'}>
+          <Ico as={CloudSun} /> {stale && 'Last: '}
+          {weather.text}
+        </span>
+      )}
+      {isGM && !writing && (
+        <span className="row wrap weather-tools">
+          <button className="ghost small" onClick={() => set({}, 'New weather rolled.')} title="Roll today’s weather from the season and climate. Players see it.">
+            <Ico as={CloudSun} /> {weather?.text && !stale ? 'Reroll weather' : 'Roll weather'}
+          </button>
+          <button className="ghost small" onClick={() => (setText(weather?.own ? weather.text : ''), setWriting(true))} title="Type today’s weather yourself. Players see it, word for word.">
+            Write my own
+          </button>
+          {own && follows && (
+            <button className="ghost small" onClick={() => set(null, 'Back to the day’s own weather.')} title="Forget your reroll or words for today">
+              Day’s own weather
+            </button>
+          )}
+        </span>
+      )}
+      {isGM && writing && (
+        <form
+          className="row wrap weather-own"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!text.trim()) return
+            void set({ text }, 'Today’s weather is in your words.')
+            setWriting(false)
+          }}
+        >
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="A red mist hangs over the river" aria-label="Today’s weather, in your words" autoFocus />
+          <button className="small primary" disabled={!text.trim()}>
+            Save
+          </button>
+          <button type="button" className="ghost small" onClick={() => setWriting(false)}>
+            Cancel
+          </button>
+          <span className="muted small">Players see this, word for word.</span>
+        </form>
+      )}
+    </>
+  )
+}
+
+/**
+ * "Ahead in the world": holidays and dated events in the next ten days. The GM sees GM-only events
+ * marked as theirs; a player's list is made from the pages they can see (useVisibleEntities), never
+ * from the GM's with rows hidden.
+ */
+export function AheadLine({ world, within = 10 }: { world: World; within?: number }) {
+  const entities = useVisibleEntities(world.id)
+  const ahead = aheadInWorld(world.calendar, entities, within).filter((a) => a.inDays > 0)
+  if (!ahead.length) return null
+  return (
+    <span className="small ahead-line">
+      <span className="muted">Ahead in the world <Help topic="aheadInWorld" />:</span>{' '}
+      {ahead.slice(0, 4).map((a, i) => (
+        <span key={`${a.name}-${i}`} className={a.gm ? 'gm-only' : ''}>
+          {i > 0 && ' · '}
+          {a.id ? <Link to={pagePath(world.id, a.id)}>{a.name}</Link> : a.name}
+          {a.gm && <span className="muted"> (GM only)</span>} {inDaysText(a.inDays)}
+        </span>
+      ))}
+    </span>
   )
 }
 
@@ -829,5 +901,46 @@ export function MonthGrid({
         })}
       </div>
     </div>
+  )
+}
+
+/**
+ * Players' Common Room › Now: today in the world, in one strip. The date, the season, the weather,
+ * the moons, and what's ahead (holidays, and dated events on pages they can see). Everything here is
+ * already theirs: it rides on the world record and the pages they get.
+ */
+export function TodayInWorld({ world }: { world: World }) {
+  const c = cleanCalendar(world.calendar)
+  if (!c?.today) return null
+  const days = toDays(c, c.today)
+  const season = seasonOn(c, c.today)
+  const weather = world.weather?.text && world.weather.on && toDays(c, world.weather.on) === days ? world.weather.text : ''
+  return (
+    <section className="card today-in-world" aria-label="Today in the world">
+      <span className="today-date">
+        <Ico as={CalendarBlank} /> <strong>{formatDate(c, c.today)}</strong> <Help topic="todayInWorld" />
+      </span>
+      {season && (
+        <span className="small">
+          {seasonIcon(season)} {season.name}
+        </span>
+      )}
+      {weather && (
+        <span className="small weather">
+          <Ico as={CloudSun} /> {weather}
+        </span>
+      )}
+      {holidaysOn(c, c.today).map((h) => (
+        <span key={h} className="holiday small">
+          <Ico as={Confetti} /> {h}
+        </span>
+      ))}
+      {c.moons.map((m) => (
+        <span key={m.name} className="muted small">
+          {moonPhase(m, days)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+        </span>
+      ))}
+      <AheadLine world={world} />
+    </section>
   )
 }

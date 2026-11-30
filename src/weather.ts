@@ -1,5 +1,4 @@
 import type { CalDate, Climate, Season, SeasonFeel, Weather, WorldCalendar } from './db'
-import { rollDie } from './dice'
 import { toDays } from './calendar'
 
 /**
@@ -61,16 +60,39 @@ const BASE: Record<Climate, Record<SeasonFeel, number>> = {
 /** How wet a climate is, as a weight on rain. */
 const WET: Record<Climate, number> = { cold: 1, temperate: 1.2, warm: 0.8, desert: 0.15, tropical: 2 }
 
-function pick<T>(options: [T, number][]): T {
+/** A number from 0 up to 1. Math.random, or a seeded one so a day always gets the same weather. */
+export type Rnd = () => number
+
+/**
+ * Random numbers that come out the same for the same words: the world's id and a date always give
+ * the same day's weather, on every one of the GM's devices (so two devices never clash over it, and
+ * going back a day brings that day's weather back).
+ */
+export function seeded(words: string): Rnd {
+  let h = 1779033703 ^ words.length
+  for (let i = 0; i < words.length; i++) {
+    h = Math.imul(h ^ words.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function pick<T>(options: [T, number][], rnd: Rnd): T {
   const total = options.reduce((n, [, w]) => n + w, 0)
-  let r = Math.random() * total
+  let r = rnd() * total
   for (const [o, w] of options) if ((r -= w) < 0) return o
   return options[0][0]
 }
 
 /** Rolls a day's weather for a season (winter if unknown) and climate (temperate if unset). */
-export function rollWeather(feel: SeasonFeel = 'winter', climate: Climate = 'temperate'): Weather {
-  const shift = rollDie(6)
+export function rollWeather(feel: SeasonFeel = 'winter', climate: Climate = 'temperate', rnd: Rnd = Math.random): Weather {
+  const shift = Math.floor(rnd() * 6) + 1
   const t = Math.max(0, Math.min(TEMPS.length - 1, BASE[climate][feel] + (shift === 1 ? -1 : shift === 6 ? 1 : 0)))
   const wet = WET[climate] * (feel === 'summer' ? 0.7 : feel === 'winter' && climate === 'tropical' ? 0.5 : 1)
   const snowy = t <= 1
@@ -84,13 +106,13 @@ export function rollWeather(feel: SeasonFeel = 'winter', climate: Climate = 'tem
     [snowy ? 'heavy snow' : 'heavy rain', 1 * wet],
     [snowy ? 'blizzard' : t >= 5 ? 'thunderstorm' : 'storm', 0.4 * wet + (feel === 'summer' && t >= 6 ? 0.4 : 0)],
     ['sandstorm', climate === 'desert' ? 0.6 : 0],
-  ])
+  ], rnd)
   const wind = pick<string>([
     ['still air', 3],
     ['a light breeze', 4],
     ['strong wind', 2],
     ['a gale', 0.5],
-  ])
+  ], rnd)
   const notes: string[] = []
   let slow = false
   if (sky === 'blizzard' || sky === 'sandstorm' || sky === 'heavy snow' || wind === 'a gale') {
@@ -106,8 +128,8 @@ export function rollWeather(feel: SeasonFeel = 'winter', climate: Climate = 'tem
   return { text, slow: slow || undefined }
 }
 
-/** The day's weather for a world on a date: its season's feel and the world's climate. */
-export function weatherFor(c: WorldCalendar | undefined, d: CalDate | undefined, climate: Climate | undefined): Weather {
+/** A day's weather for a world on a date, from its season's feel and the world's climate (a fresh roll unless `rnd` is seeded). */
+export function weatherFor(c: WorldCalendar | undefined, d: CalDate | undefined, climate: Climate | undefined, rnd?: Rnd): Weather {
   const season = c && d ? seasonOn(c, d) : undefined
-  return { ...rollWeather(season?.feel ?? 'spring', climate), on: d }
+  return { ...rollWeather(season?.feel ?? 'spring', climate, rnd), on: d }
 }

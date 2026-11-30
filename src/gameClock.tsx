@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Alarm, Clock, Eye, EyeSlash, Pause, Play } from '@phosphor-icons/react'
+import { Alarm, CalendarBlank, Clock, Confetti, Eye, EyeSlash, Path, Pause, Play } from '@phosphor-icons/react'
 import { db, type GameClock, type GameTime, type World } from './db'
-import { addDays, cleanCalendar, formatDate } from './calendar'
+import { addDays, AheadLine, cleanCalendar, formatDate, holidaysOn, moonPhase, TodaysWeather, toDays } from './calendar'
+import { seasonIcon, seasonOn } from './weather'
 import { Help } from './help'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { useNow } from './atTheTable'
 import { screenPath, worldPath } from './paths'
 import { toast } from './undo'
+import { dateSnapshot, finishStep, moveWorldDate, stepWorld, type DateStep } from './worldDate'
 import './gameClock.css'
 
 /**
@@ -104,31 +106,58 @@ function fromNow(c: GameClock, now: number): GameClock {
   return { ...c, secs: secsAt(c, now), at: now }
 }
 
-/** Past midnight (or back before it): the world's date moves on (or back) and the clock counts from the new midnight. */
-function settle(w: World, c: GameClock): GameClock {
+/**
+ * Past midnight (or back before it): the world's date moves on (or back), through the one date step
+ * (src/worldDate.ts: the weather, clocks that fill by themselves, pages due), and the clock counts
+ * from the new midnight.
+ */
+function settle(w: World, c: GameClock): { clock: GameClock; step?: DateStep; was?: ReturnType<typeof dateSnapshot> } {
   const days = Math.floor(c.secs / DAY)
-  if (!days) return c
+  if (!days) return { clock: c }
   const cal = cleanCalendar(w.calendar)
-  if (cal?.today) w.calendar = { ...cal, today: addDays(cal, cal.today, days) }
+  let step: DateStep | undefined
+  let was: ReturnType<typeof dateSnapshot> | undefined
+  if (cal?.today) {
+    was = dateSnapshot(w)
+    step = stepWorld(w, addDays(cal, cal.today, days))
+  }
   const less = days * DAY
-  return tidy({ ...c, secs: c.secs - less, until: c.until === undefined ? undefined : c.until - less, alarm: c.alarm && { ...c.alarm, secs: c.alarm.secs - less } })
+  return { clock: tidy({ ...c, secs: c.secs - less, until: c.until === undefined ? undefined : c.until - less, alarm: c.alarm && { ...c.alarm, secs: c.alarm.secs - less } }), step, was }
 }
 
 /** What players get: the clock without the GM's alarm. */
 const forPlayers = (c: GameClock): GameTime => tidy({ secs: c.secs, at: c.at, rate: c.rate, running: c.running, until: c.until, look: c.look, place: c.place })
 
-/** Change the clock. `fn` gets it as it stands right now; players' copy follows while it's shown. */
-export function editClock(worldId: string, fn: (c: GameClock) => GameClock) {
-  return db.worlds
+/**
+ * Change the clock. `fn` gets it as it stands right now; players' copy follows while it's shown. When
+ * the change takes the clock past midnight, the date step's note says so; `undo` (a jump the GM
+ * pressed, like Next morning) puts the date and the clock back with one Undo.
+ */
+export async function editClock(worldId: string, fn: (c: GameClock) => GameClock, opts: { undo?: boolean } = {}) {
+  let moved: ReturnType<typeof settle> | undefined
+  let clockWas: GameClock | undefined
+  const n = await db.worlds
     .where('id')
     .equals(worldId)
     .modify((w) => {
       const now = Date.now()
-      const c = settle(w, tidy(fn(fromNow(readClock(w.gmScreen?.gameClock) ?? fresh(), now))))
+      const before = fromNow(readClock(w.gmScreen?.gameClock) ?? fresh(), now)
+      clockWas = before
+      moved = settle(w, tidy(fn(before)))
+      const c = moved.clock
       w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, gameClock: c }
       w.gameTime = c.shown ? forPlayers(c) : null
       w.updatedAt = now
     })
+  if (moved?.step) {
+    const was = clockWas
+    await finishStep(worldId, moved.step, moved.was, {
+      undo: !!opts.undo,
+      lead: opts.undo ? undefined : 'Midnight in the world:',
+      also: was ? () => editClock(worldId, (x) => ({ ...was, at: Date.now(), shown: x.shown, look: x.look, place: x.place })) : undefined,
+    })
+  }
+  return n
 }
 
 /** The next time the clock shows hh:mm (in game seconds, the same count as the clock). */
@@ -368,15 +397,65 @@ const JUMPS = [
   { label: '+8 hours', secs: 8 * 3600 },
 ]
 
+/** Moves the clock on (or back) by so many game seconds, taking the date with it past midnight (with Undo then). */
+export const jumpClock = (worldId: string, secs: number) =>
+  editClock(worldId, (x) => ({ ...x, secs: x.secs + secs, until: x.until !== undefined && x.secs + secs >= x.until ? undefined : x.until }), { undo: true })
+
+/** To 08:00 tomorrow (or this morning, before 8): the night's rest. */
+export const nextMorning = (worldId: string) => editClock(worldId, (x) => ({ ...x, secs: nextAt(x.secs, 8, 0), until: undefined }), { undo: true })
+
 function Jumps({ worldId, few }: { worldId: string; few?: boolean }) {
   return (
     <span className="row wrap">
-      {(few ? JUMPS.slice(0, 3) : JUMPS).map((j) => (
-        <button key={j.label} className="small" onClick={() => editClock(worldId, (x) => ({ ...x, secs: x.secs + j.secs, until: x.until !== undefined && x.secs + j.secs >= x.until ? undefined : x.until }))}>
+      {(few ? JUMPS.slice(1, 3) : JUMPS).map((j) => (
+        <button key={j.label} className="small" onClick={() => jumpClock(worldId, j.secs)}>
           {j.label}
         </button>
       ))}
+      <button className="small" onClick={() => nextMorning(worldId)} title="To 8 in the morning: a night’s rest">
+        Next morning
+      </button>
     </span>
+  )
+}
+
+/** "Skip ahead…": so many days and hours at once, with the date, the weather and the clocks that follow it. */
+export function SkipAhead({ worldId }: { worldId: string }) {
+  const [open, setOpen] = useState(false)
+  const [days, setDays] = useState('')
+  const [hours, setHours] = useState('')
+  if (!open)
+    return (
+      <button className="small" onClick={() => setOpen(true)} title="Move time on by days and hours at once">
+        Skip ahead…
+      </button>
+    )
+  const secs = (Math.max(0, Number(days) || 0) * 24 + Math.max(0, Number(hours) || 0)) * 3600
+  return (
+    <form
+      className="row wrap skip-ahead"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (secs <= 0) return
+        void jumpClock(worldId, Math.round(secs))
+        setOpen(false)
+        setDays('')
+        setHours('')
+      }}
+    >
+      <label className="small">
+        Skip <input type="number" min="0" className="game-num" value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days to skip" autoFocus /> days
+      </label>
+      <label className="small">
+        <input type="number" min="0" className="game-num" value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Hours to skip" /> hours
+      </label>
+      <button className="small primary" disabled={secs <= 0}>
+        Skip
+      </button>
+      <button type="button" className="ghost small" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </form>
   )
 }
 
@@ -439,7 +518,10 @@ export function GameClockCard({ world }: { world: World }) {
             <RunButton worldId={id} c={c} />
             <SpeedPicker key={c.rate} worldId={id} c={c} />
           </div>
-          <Jumps worldId={id} />
+          <span className="row wrap">
+            <Jumps worldId={id} />
+            <SkipAhead worldId={id} />
+          </span>
           <form
             className="row wrap"
             onSubmit={(e) => {
@@ -544,28 +626,72 @@ export function GameClockCard({ world }: { world: World }) {
   )
 }
 
-/** At the Lectern: the clock with the controls used mid-scene. */
-export function GameClockPanel({ world }: { world: World }) {
+/**
+ * At the Lectern: Date and time, one panel for time during play. The date, season, moons and weather
+ * (with Reroll and Write my own), what's ahead in the world, the in-game time with Run, its speed and
+ * Show players, the jumps (+10 min, +1 hour, Next morning, +1 day, Skip ahead), and the journey as its
+ * Travel fold. Every move of the date goes through the one date step, with one Undo. The rest of the
+ * clock (setting a time, "reach 21:00 in…", the alarm, how it looks) is on the Date and time page.
+ */
+export function DateTimePanel({ world, travel, travelOpen }: { world: World; /** The journey, for the Travel fold. */ travel: ReactNode; /** Open the Travel fold (arriving at the old Journey panel's address). */ travelOpen?: boolean }) {
   const c = readClock(world.gmScreen?.gameClock) ?? fresh()
   const secs = useTicking(c)
+  const cal = cleanCalendar(world.calendar)
   const date = dateAt(world, secs)
+  const season = cal?.today ? seasonOn(cal, cal.today) : undefined
+  const days = cal?.today ? toDays(cal, cal.today) : 0
+  // Open while a journey is on (or arriving at its old address), until the GM folds it.
+  const [folded, setFolded] = useState<boolean>()
+  const open = folded === undefined ? !!travelOpen : !folded
   return (
     <LecternPanel
-      id="gametime"
-      sectionId="lectern-gametime"
-      name="In-game time"
-      keywords="clock time hour day night speed alarm"
-      title={<><Ico as={Clock} /> <Link to={`${worldPath(world.id)}/date`}>In-game time</Link> <Help topic="gameClock" /></>}
+      id="datetime"
+      name="Date and time"
+      keywords="date day week month calendar weather season moon clock in-game time hour night speed alarm next morning skip ahead journey travel road trip pace rations"
+      title={<><Ico as={CalendarBlank} /> <Link to={`${worldPath(world.id)}/date`}>Date and time</Link> <Help topic="dateTimePanel" /></>}
     >
+      {cal?.today ? (
+        <div className="world-today dt-today">
+          <strong>{date || formatDate(cal, cal.today)}</strong>
+          {season && (
+            <span className="small">
+              {seasonIcon(season)} {season.name}
+            </span>
+          )}
+          {holidaysOn(cal, cal.today).map((h) => (
+            <span key={h} className="holiday small">
+              <Ico as={Confetti} /> {h}
+            </span>
+          ))}
+          {cal.moons.map((m) => (
+            <span key={m.name} className="muted small">
+              {moonPhase(m, days)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+            </span>
+          ))}
+          <TodaysWeather world={world} isGM />
+          <AheadLine world={world} />
+        </div>
+      ) : (
+        <p className="muted small">
+          No calendar yet. <Link to={`${worldPath(world.id)}/settings?at=calendar`}>Set up the calendar</Link> to keep the date, seasons and weather.
+        </p>
+      )}
       <div className="game-clock-strip">
         <span className="game-clock-mini">
           <strong className="game-digital">{hhmm(secs)}</strong>
-          {date && <span className="muted small">{date}</span>}
         </span>
         <RunButton worldId={world.id} c={c} />
         <SpeedPicker key={c.rate} worldId={world.id} c={c} />
-        <Jumps worldId={world.id} few />
         <ShowToggle worldId={world.id} c={c} />
+      </div>
+      <div className="row wrap dt-jumps">
+        <Jumps worldId={world.id} few />
+        {cal?.today && (
+          <button className="small" onClick={() => moveWorldDate(world.id, 1)} title="The date on a day; the time of day stays">
+            +1 day
+          </button>
+        )}
+        <SkipAhead worldId={world.id} />
       </div>
       <Heading worldId={world.id} c={c} />
       {c.alarm && (
@@ -574,6 +700,15 @@ export function GameClockPanel({ world }: { world: World }) {
           {c.alarm.label && `: ${c.alarm.label}`}
         </p>
       )}
+      <details id="lectern-journey" className="dt-travel" open={open} onToggle={(e) => {
+          const now = (e.target as HTMLDetailsElement).open
+          if (now !== open) setFolded(!now)
+        }}>
+        <summary>
+          <Ico as={Path} /> Travel <Help topic="journey" />
+        </summary>
+        {open && travel}
+      </details>
     </LecternPanel>
   )
 }

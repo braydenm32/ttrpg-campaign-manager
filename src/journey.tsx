@@ -1,15 +1,12 @@
 import { useState } from 'react'
-import { Path } from '@phosphor-icons/react'
 import { db, type Entity, type Journey, type LecternState, type World } from './db'
 import { rollDie } from './dice'
-import { Help } from './help'
-import { Ico } from './icons'
-import { LecternPanel } from './lecternPanel'
 import { Markdown } from './Markdown'
-import { addDays, formatDate } from './calendar'
+import { formatDate } from './calendar'
 import { rollOnTable } from './tables'
 import { daysText, distanceText, OVERLAND, PACES, paceIn } from './mapMeasure'
 import { weatherFor } from './weather'
+import { moveWorldDate } from './worldDate'
 
 /**
  * Journeys at the Lectern: how far, how fast, then one click per day on the road. Each day moves
@@ -48,24 +45,14 @@ export function loadRoute(worldId: string): SavedRoute | undefined {
 
 const round = (n: number) => Math.round(n * 10) / 10
 
-export function JourneyPanel({ world, lectern, edit, entities, partySize }: { world: World; lectern: LecternState; edit: Edit; entities: Entity[]; partySize: number }) {
+/**
+ * The journey, as the Travel fold of the Lectern's Date and time panel: plan one (or take the route
+ * measured on a map), then day by day on the road.
+ */
+export function JourneyBody({ world, lectern, edit, entities, partySize }: { world: World; lectern: LecternState; edit: Edit; entities: Entity[]; partySize: number }) {
   const j = lectern.journey
   const tables = entities.filter((e) => e.type === 'table')
-  return (
-    <LecternPanel
-      id="journey"
-      name="Journey"
-      keywords="travel road trip days weather pace rations encounter overland"
-      title={
-        <>
-          <Ico as={Path} /> Journey <Help topic="journey" />
-        </>
-      }
-      extra={j ? <span className="muted small">Day {j.days.length}</span> : undefined}
-    >
-      {j ? <OnTheRoad world={world} j={j} edit={edit} tables={tables} entities={entities} partySize={partySize} /> : <PlanJourney world={world} edit={edit} tables={tables} />}
-    </LecternPanel>
-  )
+  return j ? <OnTheRoad world={world} j={j} edit={edit} tables={tables} entities={entities} partySize={partySize} /> : <PlanJourney world={world} edit={edit} tables={tables} />
 }
 
 function PlanJourney({ world, edit, tables }: { world: World; edit: Edit; tables: Entity[] }) {
@@ -158,11 +145,16 @@ function OnTheRoad({ world, j, edit, tables, entities, partySize }: { world: Wor
   const perDay = paceIn(j.pace, j.unit)
   const table = tables.find((t) => t.id === j.encounterTableId)
 
-  /** One day passes: on the road (moving) or in camp. */
+  /** One day passes: on the road (moving) or in camp. The date moves through the one date step (its weather always comes). */
   const nextDay = async (moving: boolean) => {
-    const today = c?.today ? addDays(c, c.today, 1) : undefined
-    const weather = weatherFor(c, today ?? c?.today, world.climate)
-    await db.worlds.update(world.id, { ...(c && today ? { calendar: { ...c, today } } : {}), weather, updatedAt: Date.now() })
+    const moved = c?.today ? await moveWorldDate(world.id, 1, { quiet: true, weather: true }) : undefined
+    const today = moved?.step.to
+    let weather = moved?.step.weather
+    if (!weather) {
+      // A world without a date: just the weather, as before.
+      weather = weatherFor(c, undefined, world.climate)
+      await db.worlds.update(world.id, { weather, updatedAt: Date.now() })
+    }
     const went = moving ? Math.min(left, perDay * (weather.slow ? 0.5 : 1)) : 0
     const encounter = table && j.encounterChance && rollDie(j.encounterChance) === 1 ? rollOnTable(table, tables) : undefined
     edit((l) => {
@@ -177,7 +169,8 @@ function OnTheRoad({ world, j, edit, tables, entities, partySize }: { world: Wor
   const undo = async () => {
     const last = j.days[j.days.length - 1]
     if (!last) return
-    if (c?.today) await db.worlds.update(world.id, { calendar: { ...c, today: addDays(c, c.today, -1) }, updatedAt: Date.now() })
+    // Back a day through the date step: that day's own weather comes back with it.
+    if (c?.today) await moveWorldDate(world.id, -1, { quiet: true, weather: true })
     edit((l) => {
       const now = l.journey
       if (!now) return

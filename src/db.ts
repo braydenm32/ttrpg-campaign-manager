@@ -320,6 +320,16 @@ export interface GmScreen {
   /** What's waiting behind the curtain (World.screen.curtain), to go up when it opens. */
   held?: HeldShow
   /**
+   * The GM's own weather for a day (rerolled, or written in their own words), by date ("3011-8-14",
+   * src/worldDate.ts dayKey). Every other day's weather is worked out from the world and the date.
+   * Kept here, never sent: only today's weather goes to players, in World.weather.
+   */
+  weatherDays?: Record<string, Weather>
+  /** Progress clocks that fill by themselves, by clock id. Kept here so players never learn when a slice is due. */
+  clockFills?: Record<string, ClockFill>
+  /** GM-only pages that reveal themselves when the world's date reaches a day, by page id (Reveal on a date). */
+  revealOn?: Record<string, CalDate>
+  /**
    * One-shot mode (src/oneShot.ts): the world can be reset to a starting point after a game, to run
    * it again for the next table. Kept here because public.player_view never sends gmScreen.
    */
@@ -461,6 +471,12 @@ export interface WorldCalendar {
   today?: CalDate
   /** Seasons, each from the day it starts until the next one starts (wrapping round the year). */
   seasons?: Season[]
+  /**
+   * "New weather each morning": whenever the date moves (the date buttons, the clock passing
+   * midnight, a day on the road), the new day's weather comes with it (src/worldDate.ts). Unset: on
+   * once the world has seasons or has had weather rolled. Players get it (only a yes or no).
+   */
+  dailyWeather?: boolean
 }
 
 /** A season of the world's year. feel decides the weather it brings. */
@@ -479,6 +495,17 @@ export interface Weather {
   on?: CalDate
   /** Bad enough to halve travel (blizzard, sandstorm, gale). */
   slow?: boolean
+  /** Written by the GM in their own words ("A red mist"), not rolled. */
+  own?: boolean
+}
+
+/** A progress clock that fills a slice by itself every so many days of the world's date (gmScreen.clockFills). */
+export interface ClockFill {
+  /** The page the clock is on. */
+  pageId: string
+  every: number
+  /** The world date its next slice fills on. */
+  next: CalDate
 }
 
 /** Something the GM puts on every player's screen. */
