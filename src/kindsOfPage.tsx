@@ -113,7 +113,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
                 <label className="row" title="A column on the party card, at the Lectern and on the campaign page">
                   <input type="checkbox" checked={!!x.party} onChange={() => change(i, { party: !x.party || undefined })} /> Party card
                 </label>
-                <label className="row" title="A small chip on the fighter's line in the initiative order">
+                <label className="row" title="A small chip on the combatant's line in the initiative order">
                   <input type="checkbox" checked={!!x.turn} onChange={() => change(i, { turn: !x.turn || undefined })} /> Initiative line
                 </label>
                 {kind === 'pc' && (
@@ -212,7 +212,7 @@ export function ConditionsEditor({ world }: { world: World }) {
       <h3>
         Conditions <Help topic="conditionsList" />
       </h3>
-      <p className="muted small">{own ? 'Your own list, offered on every fighter.' : `The ready-made list for ${GAME_NAMES[gameOf(system)] ?? 'any game'}, offered on every fighter.`}</p>
+      <p className="muted small">{own ? 'Your own list, offered on every combatant.' : `The ready-made list for ${GAME_NAMES[gameOf(system)] ?? 'any game'}, offered on every combatant.`}</p>
       <div className="tags">
         {list.map((k) => (
           <span key={k} className="tag">

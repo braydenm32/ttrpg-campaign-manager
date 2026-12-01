@@ -461,9 +461,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   setTool(tool === 'fighters' ? 'select' : 'fighters')
                   setPicked(fightOrder.find((c) => !c.defeated && c.spot?.mapId !== map.id)?.id)
                 }}
-                title="Put this session’s fighters on the map, with a ring for whose turn it is"
+                title="Put this session’s combatants on the map, with a ring for whose turn it is"
               >
-                <Ico as={Sword} /> Fighters
+                <Ico as={Sword} /> Combatants
               </button>
             )}
             {canShape && (
@@ -648,8 +648,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'fighters' && fight && (
         <div className="map-toolbar measure-bar fighters-bar">
-          <strong>Fighters</strong> <Help topic="mapFighters" />
-          <span className="fighter-list row wrap" role="group" aria-label="Fighters">
+          <strong>Combatants</strong> <Help topic="mapFighters" />
+          <span className="fighter-list row wrap" role="group" aria-label="Combatants">
             {fightOrder.map((c) => {
               const here = c.spot?.mapId === map.id
               return (
@@ -672,7 +672,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             })}
           </span>
           <span className="muted small">
-            {picked ? `Click the map where ${fightOrder.find((c) => c.id === picked)?.name ?? 'they'} ${fighters.some((f) => f.id === picked) ? 'moves to' : 'stands'}. Drag a token to move it.` : 'Pick a fighter, then click the map.'}
+            {picked ? `Click the map where ${fightOrder.find((c) => c.id === picked)?.name ?? 'they'} ${fighters.some((f) => f.id === picked) ? 'moves to' : 'stands'}. Drag a token to move it.` : 'Pick a combatant, then click the map.'}
           </span>
           {picked && fighters.some((f) => f.id === picked) && (
             <button type="button" className="small" onClick={() => void putFighter(picked, undefined)}>
@@ -690,7 +690,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               {fight.activeId && <span className="small">Round {fight.round}</span>}
             </>
           )}
-          {!fighters.length && map.visibility !== 'players' && <span className="muted small">This map is GM only: players see the fighters once you reveal it.</span>}
+          {!fighters.length && map.visibility !== 'players' && <span className="muted small">This map is GM only: players see the combatants once you reveal it.</span>}
         </div>
       )}
       {tool === 'grid-mark' && (

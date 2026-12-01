@@ -359,7 +359,7 @@ test('fighters on the map: placed tap after tap, dragged, a ring for whose turn 
     await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 
     // Fighters starts on the first in the turn order; each click puts one down and picks the next.
-    await page.locator('.map-tools').getByRole('button', { name: 'Fighters' }).click()
+    await page.locator('.map-tools').getByRole('button', { name: 'Combatants' }).click()
     const bar = page.locator('.fighters-bar')
     await expect(bar.getByRole('button', { pressed: true })).toContainText(pc.name)
     await clickPicture(page, m, [100, 100])

@@ -961,7 +961,7 @@ function Initiative({
           <HitSeveralBar count={ticked.size} onHit={(n, how) => void hitSeveral(edit, [...ticked], n, how, (id) => thresholdsFor(list.find((c) => c.id === id))).then(() => setTicked(new Set()))} onDone={() => setTicked(null)} />
         ) : (
           <div className="row">
-            <button className="ghost small" onClick={() => setTicked(new Set())} title="Tick several fighters and hit them all with one number (an area spell, a trap)">
+            <button className="ghost small" onClick={() => setTicked(new Set())} title="Tick several combatants and hit them all with one number (an area spell, a trap)">
               Hit several
             </button>
             <Help topic="damageHelper" />
@@ -1023,7 +1023,7 @@ function Initiative({
           setLine('')
         }}
       >
-        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add fighters, e.g. 4 goblins hp 7 ac 15" aria-label="Add fighters: a name, and how many, hp, ac and init if you like" />
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add combatants, e.g. 4 goblins hp 7 ac 15" aria-label="Add combatants: a name, and how many, hp, ac and init if you like" />
         <button disabled={!parsed}>Add</button>
         <Help topic="smartAdd" />
       </form>
