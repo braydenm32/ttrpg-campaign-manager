@@ -91,7 +91,7 @@ export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => v
         Squares (a battle map) <Help topic="mapSquares" />
       </label>
       {!g ? (
-        <small className="muted">Tick it for a battle map: the ruler counts 5 ft squares, and spell shapes and fighters snap to them.</small>
+        <small className="muted">Tick it for a battle map: the ruler counts 5 ft squares, and spell shapes and combatants snap to them.</small>
       ) : (
         <>
           <span className="row wrap">
