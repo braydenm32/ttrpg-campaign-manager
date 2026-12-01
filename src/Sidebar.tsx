@@ -142,7 +142,7 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
         })}
       </nav>
       <p className="areas-help small muted">
-        How the menus work <Help topic="areas" />
+        How the menus work <Help topic="areas" keep />
       </p>
       <ShellFoot world={world} />
     </aside>
@@ -370,7 +370,7 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
       ) : (
         <div className="mode-switch">
           <span>
-            Viewing as <Help topic="viewingAs" />
+            Viewing as <Help topic="viewingAs" keep />
           </span>
           <div className="segmented gm-switch" title={HELP.viewingAs}>
             <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>

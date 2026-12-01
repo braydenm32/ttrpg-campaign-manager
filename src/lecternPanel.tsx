@@ -30,9 +30,9 @@ function loadFolded(): Set<string> {
   } catch {
     // Nothing saved, or storage is off: start with the usual.
   }
-  // A phone starts with the scene, the fight and the tools; who's here and the clocks are a tap away.
+  // A phone starts with only the scene open (and the initiative order, in a fight): every other panel is one tap away.
   const phone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 800px)').matches
-  return new Set(phone ? [...FOLDED_AT_FIRST, 'present', 'clocks'] : FOLDED_AT_FIRST)
+  return new Set(phone ? LECTERN_PANELS.filter((id) => id !== 'scene' && id !== 'initiative') : FOLDED_AT_FIRST)
 }
 
 /** Holds which Lectern panels are folded, and the search, for the panels inside it. */
@@ -115,12 +115,13 @@ export const PANEL_NAMES: Record<string, string> = {
 export type LayoutId = 'talk' | 'fight' | 'travel' | 'all'
 
 /**
- * The Lectern's ready-made layouts: which panels show for the moment at the table (about eight
- * each); the rest wait under "More panels" at the foot. Show players is in every one, so the
- * curtain is always in reach. "All" is every panel, the way the Lectern used to be.
+ * The Lectern's ready-made layouts: which panels show for the moment at the table; the rest wait
+ * under "More panels" at the foot. Talk is kept to four, so a scene of talking stays calm. Show
+ * players is in every one, so the curtain is always in reach. "All" is every panel, the way the
+ * Lectern used to be.
  */
 export const LAYOUTS: { id: LayoutId; label: string; panels?: string[] }[] = [
-  { id: 'talk', label: 'Talk', panels: ['scene', 'present', 'prep', 'notes', 'party', 'callroll', 'show', 'dice', 'gmscreen', 'tables'] },
+  { id: 'talk', label: 'Talk', panels: ['scene', 'party', 'callroll', 'show'] },
   { id: 'fight', label: 'Fight', panels: ['initiative', 'party', 'scene', 'show', 'dice', 'timers', 'notes', 'sound'] },
   { id: 'travel', label: 'Travel', panels: ['datetime', 'scene', 'party', 'clocks', 'show', 'dice', 'tables', 'notes'] },
   { id: 'all', label: 'All' },

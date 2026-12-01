@@ -251,7 +251,7 @@ export function QuickSearch({ worldId, world, onClose }: { worldId: string; worl
               e.preventDefault()
             }}
           />
-          <Help topic="search" />
+          <Help topic="search" keep />
         </div>
         {!typed && hits.length > 0 && <h3 className="search-recent-head small muted">Recently opened</h3>}
         {(typed || hits.length > 0) && (

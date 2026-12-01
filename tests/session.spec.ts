@@ -172,7 +172,9 @@ test('changing the scene at the Lectern replaces the read-aloud text and who’s
     await text.fill('The old room, read aloud.')
     await expect(present).toContainText('Ilse Marrow')
 
-    const elsewhere = world.dump.entities.find((e) => e.type === 'location' && e.name !== 'Lantern Hill' && !e.template)!
+    // A place this session has no scene planned at, so nothing planned comes with it (the database's order varies from run to run).
+    const plannedAt = new Set(((before!.prep as { scenes?: { placeId?: string }[] } | undefined)?.scenes ?? []).map((x) => x.placeId))
+    const elsewhere = world.dump.entities.find((e) => e.type === 'location' && e.name !== 'Lantern Hill' && !e.template && !plannedAt.has(String(e.id)))!
     await scene.getByLabel('Where is the party?').selectOption(elsewhere.id)
     await expect(text).toHaveValue('')
     await expect(present).not.toContainText('Ilse Marrow')
@@ -504,6 +506,9 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     if (await unfold.count()) await unfold.click()
     await expect(panel.getByRole('status').first()).toHaveText('Nothing on screen')
     await expect(panel.getByRole('link', { name: 'Open the table screen (for a TV)' })).toBeVisible()
+    // What to show waits behind one button, so the panel is the curtain and what's up.
+    await expect(panel.getByRole('tablist', { name: 'What to show' })).toHaveCount(0)
+    await panel.getByRole('button', { name: /^Show something/ }).click()
     const tabs = panel.getByRole('tablist', { name: 'What to show' })
     await expect(tabs.getByRole('tab', { name: 'Pictures' })).toHaveAttribute('aria-selected', 'true')
     // A few pictures to start with, the rest a tap away.

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Help, HelpTipsToggle } from '../help'
+import { Help, HelpTipsToggle, readHelpTips } from '../help'
 import '../more.css'
 import { ThemePicker } from '../theme'
 import { RecentlyDeleted } from '../History'
@@ -14,11 +14,10 @@ import { saveFailed, toast } from '../undo'
 import { db, GAME_SYSTEMS, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { saveFileAsAsset, useBlobUrl, useTemplates, useWorld } from '../hooks'
 import CloudSettings from './CloudSettings'
-import { CalendarEditor } from '../calendar'
 import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
-import { Ruler } from '@phosphor-icons/react'
+import { DownloadSimple, GearSix, GlobeHemisphereWest, Monitor, Notebook, Ruler, UsersThree } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { EXAMPLE_VERSION, resetExampleWorld } from '../example/load'
 import { DraftText, Empty, Skeleton } from '../components'
@@ -26,16 +25,26 @@ import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
 import { OneShotSettings } from '../oneShotPanel'
+import { oneShotOf } from '../oneShot'
 import { DeleteWorldButton } from '../worldDelete'
 import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
 
-const TABS = [
-  ['world', 'World'],
-  ['players', 'Players and sharing'],
-  ['device', 'This device'],
-  ['data', 'Data and backups'],
+/**
+ * World settings opens on six cards; each opens one short screen of its own (?tab=…), a step in
+ * Back. Old addresses keep working: ?at=templates (and the other parts) opens the screen that has
+ * that part, and ?at=calendar goes to Date and time, where the calendar is set up now.
+ */
+const SCREENS = [
+  { id: 'world', label: 'The world', icon: GlobeHemisphereWest, blurb: 'Name, description, cover picture and colour, game system.' },
+  { id: 'sheets', label: 'Sheets and pages', icon: Notebook, blurb: 'What a sheet holds, conditions in a fight, your own page types and templates.' },
+  { id: 'players', label: 'Players and sharing', icon: UsersThree, blurb: 'Cloud sync, invites, the wiki link and who plays whom.' },
+  { id: 'device', label: 'This device', icon: Monitor, blurb: 'Dark or light look, help tips, Discord, AI keys and voice.' },
+  { id: 'data', label: 'Data and backups', icon: DownloadSimple, blurb: 'Download the whole world, import pages and sheets, Recently deleted.' },
+  { id: 'advanced', label: 'Advanced', icon: GearSix, blurb: 'One-shot reset, hide AI tools, your own map pieces.' },
 ] as const
-type Tab = (typeof TABS)[number][0]
+type Tab = (typeof SCREENS)[number]['id']
+/** Which screen holds each part an old ?at= address points at (anything else is on The world). */
+const AT_SCREEN: Record<string, Tab> = { kinds: 'sheets', sheets: 'sheets', conditions: 'sheets', templates: 'sheets', oneshot: 'advanced', packs: 'advanced', ai: 'advanced' }
 
 /** How long ago, in plain words. */
 const ago = (t: number) => {
@@ -46,11 +55,12 @@ const ago = (t: number) => {
 export default function WorldSettings() {
   const { worldId, world } = useWorld()
   const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const { isGM } = useViewMode()
-  const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'world'
   // ?at=templates (or import, deleted, backup) from the More page: scroll to that part.
   const at = params.get('at')
+  // No screen asked for: the cards.
+  const tab: Tab | undefined = SCREENS.find((x) => x.id === params.get('tab'))?.id ?? (at ? (AT_SCREEN[at] ?? 'world') : undefined)
   // Drawn again after a backup downloads, so "Last backup from this device" says today at once.
   const [, backedUp] = useState(0)
   const ready = !!world
@@ -84,27 +94,50 @@ export default function WorldSettings() {
   if (!isGM) return <Empty>World settings are a GM tool. Switch back to the GM view to use them.</Empty>
   const update = (patch: Partial<World>) => db.worlds.update(worldId, { ...patch, updatedAt: Date.now() })
 
+  // The calendar is set up on Date and time now; old links to it go there.
+  if (at === 'calendar') return <Navigate to={`${worldPath(worldId)}/date?calendar=edit`} replace />
+  const screen = SCREENS.find((x) => x.id === tab)
+
+  if (!screen)
+    return (
+      <div className="page more-screen settings-home">
+        <header className="page-header">
+          <div>
+            <h1>
+              World settings <Help topic="settings" />
+            </h1>
+            <p className="lead">Pick what you want to change. Each one opens a short screen of its own.</p>
+          </div>
+        </header>
+        <ul className="more-list settings-cards">
+          {SCREENS.map((x) => (
+            <li key={x.id}>
+              <Link className="more-item" data-id={x.id} to={`${worldPath(worldId)}/settings?tab=${x.id}`}>
+                <Ico as={x.icon} size="1.3em" />
+                <span className="more-text">
+                  <b>{x.label}</b>
+                  <small className="muted">{x.blurb}</small>
+                  <small className="settings-now">{nowLine(x.id, world)}</small>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+
   return (
     <div className="page more-screen">
       <header className="page-header">
-        <h1>
-          World settings <Help topic="settings" />
-        </h1>
+        <div>
+          <p className="settings-crumb small">
+            <Link to={`${worldPath(worldId)}/settings`}>‹ World settings</Link>
+          </p>
+          <h1>
+            {screen.label} <Help topic={screen.id === 'sheets' ? 'kindsOfPage' : 'settings'} />
+          </h1>
+        </div>
       </header>
-      <div className="segmented tabs settings-tabs" role="tablist">
-        {TABS.map(([t, label]) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'on' : ''}
-            // Each tab is a step in history, so Back goes to the tab before.
-            onClick={() => tab !== t && setParams(t === 'world' ? {} : { tab: t })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       {tab === 'world' && (
         <>
           <div className="form">
@@ -131,33 +164,33 @@ export default function WorldSettings() {
           </div>
 
           <WorldLook world={world} update={update} />
+          <p className="muted small settings-calendar-note">
+            The calendar (months, weekdays, seasons and moons) is set up on <Link to={`${worldPath(worldId)}/date?calendar=edit`}>Date and time</Link>.
+          </p>
+        </>
+      )}
 
-          <div id="settings-calendar">
-            <CalendarEditor world={world} />
+      {tab === 'sheets' && (
+        <section id="settings-kinds" className="kinds-of-page">
+          <p className="muted small">What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.</p>
+          <CustomTypes world={world} update={update} />
+          <div id="settings-sheets">
+            <SheetSetupEditor world={world} />
           </div>
+          <div id="settings-conditions">
+            <ConditionsEditor world={world} />
+          </div>
+          <div id="settings-templates">
+            <Templates world={world} />
+          </div>
+        </section>
+      )}
 
-          <section id="settings-kinds" className="kinds-of-page">
-            <h2>
-              Kinds of page <Help topic="kindsOfPage" />
-            </h2>
-            <p className="muted small">What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.</p>
-            <CustomTypes world={world} update={update} />
-            <div id="settings-sheets">
-              <SheetSetupEditor world={world} />
-            </div>
-            <div id="settings-conditions">
-              <ConditionsEditor world={world} />
-            </div>
-            <div id="settings-templates">
-              <Templates world={world} />
-            </div>
-          </section>
-
-          <WorldPacks world={world} />
-
+      {tab === 'advanced' && (
+        <>
           <OneShotSettings world={world} />
-
           <HideAiSettings world={world} update={update} />
+          <WorldPacks world={world} />
         </>
       )}
 
@@ -245,6 +278,28 @@ export default function WorldSettings() {
       )}
     </div>
   )
+}
+
+/** One line under each card: how that part stands now. */
+function nowLine(id: Tab, world: World): string {
+  switch (id) {
+    case 'world':
+      return `${world.name} · ${world.system}`
+    case 'sheets': {
+      const n = world.customTypes?.length ?? 0
+      return n ? `${n} page type${n === 1 ? '' : 's'} of your own` : 'The usual kinds of page'
+    }
+    case 'players':
+      return world.cloud?.enabled ? 'Cloud sync on' : 'Cloud sync off'
+    case 'device':
+      return readHelpTips() ? 'Help tips on' : 'Help tips off'
+    case 'data': {
+      const last = backupStore.read(world.id, 'last')
+      return last ? `Last backup ${ago(last)}` : 'No backup from this device yet'
+    }
+    case 'advanced':
+      return [oneShotOf(world) ? 'Run as a one-shot' : '', world.hideAi ? 'AI tools hidden' : ''].filter(Boolean).join(' · ') || 'Nothing switched on'
+  }
 }
 
 function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
@@ -365,6 +420,9 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
   // The cover is for everyone: players get the picture while it's the cover (the server adds it),
   // and stop getting it if you pick another, unless it's marked for players in Files.
   const choose = (id: string | undefined) => update({ coverId: id })
+  // The pictures to pick from stay folded: the cover in use and one button to change it.
+  const [picking, setPicking] = useState(false)
+  const current = pictures.find((a) => a.id === world.coverId)
   return (
     <section className="world-look">
       <h2>
@@ -385,31 +443,39 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
         ))}
       </div>
       <p className="muted small">Cover picture (players see it too):</p>
-      <div className="show-thumbs cover-thumbs">
-        <button type="button" className={`show-thumb no-cover ${world.coverId ? '' : 'on'}`} onClick={() => choose(undefined)}>
-          None
+      <div className="row wrap cover-now">
+        {current ? <CoverThumb asset={current} on onPick={() => setPicking(!picking)} /> : <span className="show-thumb no-cover on">None</span>}
+        <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          {picking ? 'Done' : 'Change picture…'}
         </button>
-        {pictures.map((a) => (
-          <CoverThumb key={a.id} asset={a} on={world.coverId === a.id} onPick={() => choose(a.id)} />
-        ))}
-        <label className="button">
-          Upload…
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              if (!f) return
-              try {
-                choose(await saveFileAsAsset(world.id, f, f.name, ['cover']))
-              } catch (err) {
-                saveFailed(`“${f.name}”`, err)
-              }
-            }}
-          />
-        </label>
       </div>
+      {picking && (
+        <div className="show-thumbs cover-thumbs">
+          <button type="button" className={`show-thumb no-cover ${world.coverId ? '' : 'on'}`} onClick={() => choose(undefined)}>
+            None
+          </button>
+          {pictures.map((a) => (
+            <CoverThumb key={a.id} asset={a} on={world.coverId === a.id} onPick={() => choose(a.id)} />
+          ))}
+          <label className="button">
+            Upload…
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                if (!f) return
+                try {
+                  choose(await saveFileAsAsset(world.id, f, f.name, ['cover']))
+                } catch (err) {
+                  saveFailed(`“${f.name}”`, err)
+                }
+              }}
+            />
+          </label>
+        </div>
+      )}
     </section>
   )
 }

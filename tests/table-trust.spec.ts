@@ -271,6 +271,7 @@ test('the picture of a GM-only page goes out as “A picture”, or what the GM 
     const panel = page.locator('#lectern-show')
     const unfold = panel.getByRole('button', { name: /^Open Show players/ })
     if (await unfold.count()) await unfold.click()
+    await panel.getByRole('button', { name: /^Show something/ }).click()
     const find = panel.getByRole('searchbox', { name: 'Find a picture' })
     await find.fill(secret.name)
     await panel.locator('.show-pics .show-thumb', { hasText: secret.name }).filter({ hasNotText: oldFile }).first().click()

@@ -94,7 +94,7 @@ test('a fight switches the Lectern to Fight, and back when it ends', async ({ pa
     await expect(shown(page, 'present')).toHaveCount(0)
     await shown(page, 'initiative').getByRole('button', { name: 'End fight' }).click()
     await expect(chips.getByRole('button', { name: 'Talk' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(shown(page, 'present')).toBeVisible()
+    await expect(shown(page, 'callroll')).toBeVisible()
 
     // Switched off at the foot, a fight leaves the layout alone.
     await page.getByRole('region', { name: 'More panels' }).getByRole('checkbox', { name: /Switch to Fight/ }).click()

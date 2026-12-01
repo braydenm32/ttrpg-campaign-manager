@@ -183,9 +183,16 @@ a.world-date { display: inline-flex; align-items: center; gap: .3em; min-height:
 a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
 /* When more tabs wait off to the right, the strip fades at its edge. */
 .area-tabs[data-more] { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
-.topbar .search-button { flex: 0 1 16em; min-width: 10em; margin: 0; width: auto; background: var(--chrome-search, var(--bg)); border-color: transparent; color: var(--chrome-muted, var(--muted)); justify-content: flex-start; }
+.topbar .search-button { flex: 0 1 16em; min-width: max-content; margin: 0; width: auto; background: var(--chrome-search, var(--bg)); border-color: transparent; color: var(--chrome-muted, var(--muted)); justify-content: flex-start; }
 .topbar .search-button:hover { border-color: var(--chrome-line, var(--border)); }
 .topbar .search-button kbd { margin-left: auto; }
+/* The Tips switch in the top bar: the "?" tips on or off, on this device. Phones keep it in World settings › This device. */
+.topbar .tips-switch { display: inline-flex; align-items: center; gap: .45em; color: var(--chrome-muted, var(--muted)); font-size: .85rem; padding: .3em .5em; min-height: 0; }
+.tips-knob { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--chrome-line, var(--border)); transition: background .15s; }
+.tips-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--chrome-ink, var(--text)); transition: left .15s; }
+.tips-switch[aria-checked='true'] .tips-knob { background: var(--chrome-accent, var(--accent)); }
+.tips-switch[aria-checked='true'] .tips-knob::after { left: 13px; background: var(--accent-ink); }
+@media (max-width: 800px) { .topbar .tips-switch { display: none; } }
 /* A tablet held upright (801-1000 px) has the sidebar but not the room for the search words and the date. */
 @media (min-width: 801px) and (max-width: 1000px) {
   .topbar .search-button .search-label, .topbar .search-button kbd, .world-date { display: none; }
@@ -545,7 +552,20 @@ button.social.facebook .social-icon { background: #1877f2; }
   .lectern-layouts .segmented button { flex: 1; justify-content: center; }
   .more-panels label { min-height: 44px; align-items: center; }
 }
-.lectern-search { flex: 1 1 260px; max-width: 520px; }
+.lectern-search { flex: 1 1 12em; width: 12em; max-width: 20em; margin: 0; }
+/* The Lectern's one bar on a laptop: layouts, quick note, find box and the ⋯ for folding. */
+@media (min-width: 801px) {
+  .lectern-top { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-bottom: .2em; }
+  .lectern-top > .lectern-layouts, .lectern-top > .quick-note, .lectern-top > .lectern-tools { margin: 0; }
+  .lectern-top > .quick-note { flex: 1 1 18em; }
+  .lectern-top > .lectern-found { flex: 1 1 100%; }
+}
+.lectern-tools { flex-wrap: nowrap; }
+.lectern-fold-menu { position: relative; }
+.lectern-fold-menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; min-width: 2.4em; cursor: pointer; font-size: 1.1em; }
+.lectern-fold-menu > summary::-webkit-details-marker { display: none; }
+.lectern-fold-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; min-width: 9em; padding: .3em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.lectern-fold-list button { justify-content: flex-start; }
 .lectern-found { margin-bottom: 1em; }
 .lectern-found h2 { margin: 0 0 .4em; }
 .lectern-found-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8em; }
@@ -1779,6 +1799,8 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .now-showing-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1em; }
 .now-showing-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-showing > button { flex: none; min-height: 44px; padding: 0 1.2em; }
+.show-something { width: 100%; justify-content: flex-start; gap: .5em; flex-wrap: wrap; text-align: left; }
+.show-picking { margin-top: .2em; }
 .show-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--border); margin: .2em 0 .8em; }
 .show-tabs button { background: none; border: none; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); min-height: 44px; padding: 0 .6em; }
 .show-tabs button:hover { color: var(--text); }
@@ -1830,9 +1852,11 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .wrap-up-foot { display: none; }
 .record-chip .rec-dot { margin-right: .1em; }
 @media (max-width: 800px) {
-  .lectern { display: flex; flex-direction: column; gap: 1em; }
-  .lectern-top { order: 2; }
-  .lectern-top.searching { order: 0; }
+  .lectern { display: flex; flex-direction: column; align-items: stretch; gap: 1em; }
+  .lectern-top { display: contents; }
+  .lectern-top > * { order: 2; }
+  .lectern-top > .lectern-layouts { order: 0; margin: 0; }
+  .lectern-top.searching > :not(.quick-note) { order: 0; }
   .lectern-top .quick-note { margin-bottom: .5em; }
   .wrap-up-top { display: none; }
   .wrap-up-foot { display: flex; align-items: center; gap: .8em; margin: 1em 0 .5em; }
@@ -1948,9 +1972,13 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; }
 .page-actions > :is(.button, button):not(.primary) { background: transparent; }
 .page-actions .menu-wrap .menu { right: 0; left: auto; }
-.page-more { display: contents; }
-.page-more > :is(.button, button) { background: transparent; }
-.page-more-toggle { display: none; }
+.page-actions { position: relative; }
+/* A page's rarer buttons sit in a small menu under "More". */
+.page-more { display: none; }
+.page-more.open { display: flex; flex-direction: column; align-items: stretch; position: absolute; right: 0; top: calc(100% + 4px); z-index: 750; min-width: 13em; padding: .3em; gap: .1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, .3); }
+.page-more > :is(.button, button), .page-more > .menu-wrap > button { background: transparent; border-color: transparent; justify-content: flex-start; width: 100%; }
+.page-more > .menu-wrap { width: 100%; }
+.page-more-toggle { display: inline-flex; }
 .page-jumps { margin-top: -.6em; }
 :is(#page-top, #page-details, #page-gm-notes, #page-mentioned) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 .pc-glance { margin: 0 0 1em; max-width: 34em; }
@@ -1999,7 +2027,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .page-actions > .primary { flex: 1 1 40%; }
   .page-more-toggle { display: inline-flex; flex: 0 0 auto !important; }
   .page-more { display: none; }
-  .page-more.open { display: flex; flex-wrap: wrap; gap: .4em; flex: 1 1 100%; }
+  .page-more.open { position: static; flex-direction: row; flex-wrap: wrap; gap: .4em; flex: 1 1 100%; box-shadow: none; }
   .page-more.open > * { flex: 1 1 auto; justify-content: center; min-height: 44px; }
   .page-more.open > .menu-wrap > button { width: 100%; justify-content: center; min-height: 44px; }
   .vis-control { min-height: 44px; }

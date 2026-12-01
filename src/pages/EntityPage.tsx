@@ -152,6 +152,24 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   ]
   const [allMentions, setAllMentions] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  // The More menu closes on Escape, or a click away from it (not while one of its own dialogs is up).
+  const moreMenu = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!moreOpen) return
+    const away = (ev: PointerEvent) => {
+      const t = ev.target as Element | null
+      if (!t || moreMenu.current?.contains(t) || t.closest('.page-more-toggle, dialog, [role="dialog"], .modal, .toast')) return
+      if (document.querySelector('dialog[open], [role="dialog"]')) return
+      setMoreOpen(false)
+    }
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('dialog[open], [role="dialog"]') && setMoreOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [moreOpen])
   const MENTIONS = 10
   const mentions = allMentions ? backlinks : backlinks.slice(0, MENTIONS)
   // Back from a page you opened from here lands where you were.
@@ -229,17 +247,17 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             </button>
           )}
           {!isGM && world && !e.template && <SuggestEditButton world={world} entity={e} />}
-          {onMap && (
-            <Link className="button" to={onMap}>
-              <Ico as={MapPin} /> On the map
-            </Link>
-          )}
-          {/* On a phone the rarer ones fold behind "More". */}
-          <button type="button" className="page-more-toggle" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+          {isGM && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
+          {/* The rarer ones wait behind "More": on the map, pin, print, new, duplicate, delete. */}
+          <button type="button" className="page-more-toggle" aria-expanded={moreOpen} aria-haspopup="true" onClick={() => setMoreOpen(!moreOpen)}>
             <Ico as={DotsThreeOutline} /> More
           </button>
-          <span className={`page-more ${moreOpen ? 'open' : ''}`}>
-            {isGM && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
+          <span className={`page-more ${moreOpen ? 'open' : ''}`} ref={moreMenu}>
+            {onMap && (
+              <Link className="button" to={onMap}>
+                <Ico as={MapPin} /> On the map
+              </Link>
+            )}
             {/* To some players only: anyone for a revealed page, or just those it's revealed to by name. */}
             {isGM && !e.template && (e.visibility === 'players' || !!e.revealedTo?.length) && (
               <ShowToSome worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} only={e.visibility === 'players' ? undefined : e.revealedTo} preset={e.visibility === 'players' ? undefined : e.revealedTo} />
