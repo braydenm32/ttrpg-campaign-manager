@@ -19,7 +19,8 @@ import { showDate, upcoming } from '../players/Schedule'
 import { ClockFace, clockReach } from '../clocks'
 import { approveClaimLater } from '../players/inboxActions'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
-import type { CharacterRequest } from '../cloud/players'
+import type { CharacterRequest, PageSuggestion } from '../cloud/players'
+import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useInbox } from '../Sidebar'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, isOpenThread, prepCounts, tickingClocks } from '../counts'
@@ -37,6 +38,7 @@ import {
   LockSimple,
   MaskHappy,
   NotePencil,
+  FilePlus,
   Play,
   Plus,
   UserCirclePlus,
@@ -327,6 +329,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
   const audio = useRecordingsOnlyHere(world)
   const sync = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const [reading, setReading] = useState<CharacterRequest>()
+  const [suggested, setSuggested] = useState<PageSuggestion>()
   const [wantedOpen, setWantedOpen] = useState(false)
   const [, bump] = useState(0)
   const skipRecap = (id: string) => {
@@ -404,6 +407,22 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
       ),
       action: (
         <button className="small" onClick={() => setReading(r)}>
+          Read it
+        </button>
+      ),
+    })),
+    ...inbox.suggestions.map((x) => ({
+      key: x.id,
+      at: x.createdAt,
+      chip: x.suggestion.base ? 'Suggested edit' : 'Suggested page',
+      icon: x.suggestion.base ? NotePencil : FilePlus,
+      text: (
+        <>
+          <b>{inbox.nameOf(x.userId)}</b> {x.suggestion.base ? `suggested an edit to ${entities.find((e) => e.id === x.entityId)?.name ?? x.suggestion.base.name}` : `suggested a new page: ${x.suggestion.name}`}
+        </>
+      ),
+      action: (
+        <button className="small" onClick={() => setSuggested(x)}>
           Read it
         </button>
       ),
@@ -624,6 +643,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
       )}
       {wantedOpen && <WantedPages worldId={world.id} entities={entities} sessions={sessions} />}
       {reading && <ReviewCharacter world={world} request={reading} player={inbox.nameOf(reading.userId)} onClose={() => setReading(undefined)} onDone={inbox.reload} />}
+      {suggested && <ReviewSuggestion world={world} suggestion={suggested} player={inbox.nameOf(suggested.userId)} onClose={() => setSuggested(undefined)} onDone={inbox.reload} />}
     </section>
   )
 }

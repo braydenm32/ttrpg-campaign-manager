@@ -28,6 +28,7 @@ import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../print'
+import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
 import { CalDateInput, formatDate, toDays } from '../calendar'
@@ -227,6 +228,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
               <Ico as={PencilSimple} /> Edit
             </button>
           )}
+          {!isGM && world && !e.template && <SuggestEditButton world={world} entity={e} />}
           {onMap && (
             <Link className="button" to={onMap}>
               <Ico as={MapPin} /> On the map
@@ -252,6 +254,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           </span>
         </div>
       </div>
+      {!isGM && world && <MySuggestions world={world} entityId={e.id} entities={entities} />}
       {long && (
         <JumpRow targets={jumps} label="Parts of this page" className="page-jumps" help="pageJumps" />
       )}

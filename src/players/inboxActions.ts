@@ -1,5 +1,5 @@
 import { cloudErrorMessage } from '../cloud/client'
-import { answerCharacterRequest, approveClaim, deleteQuestion, releaseCharacter, type CharacterRequest } from '../cloud/players'
+import { answerCharacterRequest, answerSuggestion, approveClaim, deleteQuestion, releaseCharacter, type CharacterRequest, type PageSuggestion } from '../cloud/players'
 import { afterUndo, toast } from '../undo'
 import { db } from '../db'
 import { deleteDowntime } from './Downtime'
@@ -47,3 +47,18 @@ export const declineClaimLater = async (worldId: string, c: PendingClaim, reload
 
 export const turnDownCharacterLater = (worldId: string, r: CharacterRequest, note: string, reload: () => Promise<unknown>) =>
   answerLater(r.id, `${r.sheet.name} turned down.`, () => answerCharacterRequest(worldId, r.id, false, note), reload)
+
+/** A suggestion being answered stays off the lists while its Undo note is up. */
+export const holdSuggestion = (id: string, on: boolean) => holdBack(id, on)
+
+/** Sends the GM's answer to a suggestion once its Undo note has gone (the page itself changed at once). */
+export async function answerSuggestionLater(worldId: string, s: PageSuggestion, accept: boolean, note: string, entityId: string, reload: () => Promise<unknown> | void) {
+  try {
+    await answerSuggestion(worldId, s.id, accept, note, entityId)
+    await reload()
+  } catch (e) {
+    toast(`That didn’t go through: ${cloudErrorMessage(e, { reader: 'gm' })}`)
+  } finally {
+    holdBack(s.id, false)
+  }
+}

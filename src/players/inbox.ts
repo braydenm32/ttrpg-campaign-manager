@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuthSession } from '../cloud/auth'
-import { listCharacterRequests, listPlayers, type CharacterRequest, type Claim, type Member } from '../cloud/players'
+import { listCharacterRequests, listPlayers, listSuggestions, type CharacterRequest, type Claim, type Member, type PageSuggestion } from '../cloud/players'
 import type { PlayerQuestion, World } from '../db'
 import { needsAnswer } from '../counts'
 import { useDowntime, type DowntimeAction } from './Downtime'
@@ -8,7 +8,7 @@ import { useGmQuestions } from './Questions'
 
 /**
  * What's waiting on the GM from the players: questions and downtime to answer, character claims
- * to approve and new characters to read. The world's frame loads it once (useFrame) and every
+ * to approve, new characters to read and suggested edits (or new pages) to take or turn down. The world's frame loads it once (useFrame) and every
  * screen reads that copy (the Desk and Inbox badges, the Desk's "Needs you", the Inbox itself and
  * the claim banners), so the number is the same everywhere and answering in one place clears it
  * in all of them. Pass no world to skip loading (the frame does, in the player view).
@@ -33,6 +33,8 @@ export interface GmInbox {
   claims: PendingClaim[]
   /** New characters players wrote up and sent. */
   requests: CharacterRequest[]
+  /** Edits and new pages players suggested. */
+  suggestions: PageSuggestion[]
   /** Everyone who has joined (for "nobody invited yet"). */
   members: Member[]
   /** Characters someone plays or has asked for, by page id. */
@@ -74,6 +76,7 @@ export const EMPTY_INBOX: GmInbox = {
   answeredDowntime: [],
   claims: [],
   requests: [],
+  suggestions: [],
   members: [],
   claimed: new Set(),
   nameOf: () => 'A player',
@@ -95,7 +98,7 @@ export function useGmInbox(world: World | null | undefined): GmInbox {
   const q = useGmQuestions(own)
   const d = useDowntime(cloudId ? own : undefined)
   const [tried, setTried] = useState<string>()
-  const [players, setPlayers] = useState<{ members: Member[]; claims: Claim[]; requests: CharacterRequest[] }>()
+  const [players, setPlayers] = useState<{ members: Member[]; claims: Claim[]; requests: CharacterRequest[]; suggestions: PageSuggestion[] }>()
   useSyncExternalStore(
     (l) => {
       heldListeners.add(l)
@@ -107,12 +110,13 @@ export function useGmInbox(world: World | null | undefined): GmInbox {
   const loadPlayers = useCallback(async () => {
     if (!cloudId) return
     try {
-      const [{ members, claims }, requests] = await Promise.all([
+      const [{ members, claims }, requests, suggestions] = await Promise.all([
         listPlayers(cloudId),
-        // Before the server knew about new characters there are none to list.
+        // Before the server knew about new characters (or suggestions) there are none to list.
         listCharacterRequests(cloudId).catch(() => [] as CharacterRequest[]),
+        listSuggestions(cloudId).catch(() => [] as PageSuggestion[]),
       ])
-      setPlayers({ members, claims, requests })
+      setPlayers({ members, claims, requests, suggestions })
     } catch {
       // Offline: keep what we had.
     }
@@ -146,6 +150,7 @@ export function useGmInbox(world: World | null | undefined): GmInbox {
   const downtime = shown(byAge(d.list))
   const claims = (p?.claims ?? []).filter((c) => !c.approved && !held.has(`claim:${c.entityId}`)).map((c) => ({ entityId: c.entityId, userId: c.userId, who: nameOf(c.userId), createdAt: c.createdAt }))
   const requests = shown(byAge(p?.requests ?? []))
+  const suggestions = shown(byAge(p?.suggestions ?? []))
   const waiting = questions.filter(needsAnswer)
   const waitingDowntime = downtime.filter(needsAnswer)
   return {
@@ -155,6 +160,7 @@ export function useGmInbox(world: World | null | undefined): GmInbox {
     answeredDowntime: downtime.filter((x) => !needsAnswer(x)).reverse(),
     claims,
     requests,
+    suggestions,
     members,
     claimed: new Set((p?.claims ?? []).map((c) => c.entityId)),
     nameOf,
@@ -162,7 +168,7 @@ export function useGmInbox(world: World | null | undefined): GmInbox {
     loaded: !!p,
     settled: !!cloudId && tried === cloudId,
     error: q.error || d.error,
-    total: waiting.length + waitingDowntime.length + claims.length + requests.length,
+    total: waiting.length + waitingDowntime.length + claims.length + requests.length + suggestions.length,
     reload,
   }
 }

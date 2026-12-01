@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { NotePencil, FilePlus } from '@phosphor-icons/react'
+import { cloudErrorMessage } from '../cloud/client'
+import { listMySuggestions, suggestPage, withdrawSuggestion, type PageSuggestion, type SuggestedPage } from '../cloud/players'
+import { localIdOf } from '../cloud/table'
+import { schedule } from '../cloud/sync'
+import { Modal } from '../components'
+import { blankEntity, db, deleteEntity, ENTITY_LABELS, saveEntity, type Entity, type EntityType, type World } from '../db'
+import { Help } from '../help'
+import { Ico } from '../icons'
+import { pagePath } from '../paths'
+import { diffLines, linesOf, mergeSuggestion, type DiffOp } from '../suggestions'
+import { afterUndo, toast } from '../undo'
+import { answerSuggestionLater, holdSuggestion } from './inboxActions'
+
+/**
+ * Players suggesting changes to the world: an edit to a page they can see, or a page that isn't
+ * there yet. Nothing changes until the GM takes it in the Inbox; the GM's app then makes the change
+ * (only the lines the player changed, see src/suggestions.ts) or turns it down with a note.
+ */
+
+// ——— Players ———
+
+/** For a player, by a page's Edit-shaped spot: write what the page should say, and send it. */
+export function SuggestEditButton({ world, entity }: { world: World; entity: Entity }) {
+  const [open, setOpen] = useState(false)
+  if (!world.shared?.memberOf || entity.type === 'table') return null
+  return (
+    <>
+      <button className="suggest-edit" onClick={() => setOpen(true)}>
+        <Ico as={NotePencil} /> Suggest an edit
+      </button>
+      {open && <SuggestForm world={world} entity={entity} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/** For a player in the Journal: suggest a page that isn't in the world yet. */
+export function SuggestNewPageButton({ world }: { world: World }) {
+  const [open, setOpen] = useState(false)
+  if (!world.shared?.memberOf) return null
+  return (
+    <>
+      <button className="small" onClick={() => setOpen(true)}>
+        <Ico as={FilePlus} /> Suggest a new page
+      </button>
+      {open && <SuggestForm world={world} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/** The form: a page's name, line and text as the player sees them, to change and send. */
+function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity; onClose: () => void }) {
+  const base = entity ? { name: entity.name, summary: entity.summary ?? '', body: entity.body ?? '' } : undefined
+  const [page, setPage] = useState({ name: base?.name ?? '', summary: base?.summary ?? '', body: base?.body ?? '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (patch: Partial<typeof page>) => setPage((p) => ({ ...p, ...patch }))
+  const changed = !base || page.name !== base.name || page.summary !== base.summary || page.body !== base.body
+  const cloudId = world.shared!.memberOf!
+  return (
+    <Modal title={entity ? `Suggest an edit to ${entity.name}` : 'Suggest a new page'} onClose={onClose}>
+      <form
+        className="form suggest-form"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          setError('')
+          try {
+            const s: SuggestedPage = { ...page, name: page.name.trim(), ...(base ? { base } : {}) }
+            await suggestPage(cloudId, entity?.id ?? '', s)
+            tellMine()
+            toast(entity ? 'Sent to your GM. The page changes if they take it.' : 'Sent to your GM. The page appears if they take it.')
+            onClose()
+          } catch (err) {
+            setError(cloudErrorMessage(err))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <p className="muted small">
+          {entity
+            ? 'Fix something, or add what your character knows. Only your GM sees this, and nothing changes until they take it.'
+            : 'A place, a person or anything else your character has come across that the world doesn’t have a page for yet. Only your GM sees this until they take it.'}{' '}
+          <Help topic="suggestEdit" />
+        </p>
+        <label>
+          Name
+          <input value={page.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} required={!entity} autoFocus={!entity} />
+        </label>
+        <label>
+          In one line
+          <input value={page.summary} onChange={(e) => set({ summary: e.target.value })} maxLength={300} />
+        </label>
+        <label>
+          {entity ? 'The page' : 'About it'}
+          <textarea rows={10} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} autoFocus={!!entity} />
+        </label>
+        {error && <p className="error small">{error}</p>}
+        <div className="row">
+          <button className="primary" disabled={busy || !changed || (!entity && !page.name.trim())}>
+            {busy ? 'Sending…' : 'Send to my GM'}
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// Every list of a player's suggestions on screen reloads when one is sent or taken back.
+const mineListeners = new Set<() => void>()
+const tellMine = () => mineListeners.forEach((l) => l())
+
+/** A player's own suggestions: all of them (the Journal), or just a page's (under the page). */
+export function MySuggestions({ world, entityId, entities }: { world: World; entityId?: string; entities: Entity[] }) {
+  const cloudId = world.shared?.memberOf
+  const me = world.shared?.me
+  const [list, setList] = useState<PageSuggestion[]>([])
+  const load = useCallback(async () => {
+    if (!cloudId || !me) return
+    try {
+      setList(await listMySuggestions(cloudId, me))
+    } catch {
+      // Offline, or the server doesn't know suggestions yet: nothing to show for now.
+    }
+  }, [cloudId, me])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
+    mineListeners.add(load)
+    return () => void mineListeners.delete(load)
+    // An answer arrives with the world's next refresh.
+  }, [load, world.shared?.fetchedAt])
+  if (!cloudId) return null
+  const gmId = entityId?.replace(/@m[0-9a-f]{8}$/, '')
+  const shown = gmId === undefined ? list : list.filter((s) => s.entityId === gmId && s.suggestion.base)
+  if (!shown.length) return null
+  const nameOf = (s: PageSuggestion) => {
+    const local = s.entityId ? entities.find((e) => e.id === localIdOf(cloudId, s.entityId)) : undefined
+    const name = local?.name ?? (s.suggestion.base?.name || s.suggestion.name)
+    return local && gmId === undefined ? <Link to={pagePath(world.id, local.id)}>{name}</Link> : <b>{name}</b>
+  }
+  return (
+    <ul className="my-suggestions">
+      {shown.map((s) => {
+        const edit = !!s.suggestion.base
+        return (
+          <li key={s.id} className={`small suggestion-status ${s.status}`}>
+            <Ico as={edit ? NotePencil : FilePlus} />{' '}
+            {s.status === 'pending' ? (
+              <>Your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{edit ? ' is' : ','} waiting for your GM.</>
+            ) : s.status === 'accepted' ? (
+              <>Your GM took your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
+            ) : (
+              <>Your GM turned down your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
+            )}{' '}
+            <button
+              className="link small"
+              onClick={async () => {
+                const gone = await withdrawSuggestion(s.id).then(
+                  () => true,
+                  () => false,
+                )
+                tellMine()
+                if (!gone) toast('Couldn’t reach your GM’s world. Check your connection.')
+                // A waiting one can be sent again with Undo; an answered one is only being cleared away.
+                else if (s.status === 'pending')
+                  toast('Suggestion taken back.', () =>
+                    suggestPage(cloudId, s.entityId ? localIdOf(cloudId, s.entityId) : '', s.suggestion).then(tellMine, () => toast('Couldn’t send it again. Check your connection.')),
+                  )
+              }}
+            >
+              {s.status === 'pending' ? 'Take it back' : 'Clear'}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// ——— The GM ———
+
+/** Lines that changed, with a little of what's around them, as red and green lines. */
+export function LineChanges({ before, after }: { before: string; after: string }) {
+  const ops = diffLines(linesOf(before), linesOf(after))
+  const near = new Set<number>()
+  ops.forEach((op, i) => {
+    if (op.kind !== 'same') for (let j = i - 2; j <= i + 2; j++) near.add(j)
+  })
+  const rows: (DiffOp | 'gap')[] = []
+  ops.forEach((op, i) => {
+    if (op.kind !== 'same' || near.has(i)) rows.push(op)
+    else if (rows[rows.length - 1] !== 'gap') rows.push('gap')
+  })
+  if (!ops.some((o) => o.kind !== 'same')) return <p className="muted small">No change.</p>
+  return (
+    <div className="line-changes" role="group" aria-label="Changes">
+      {rows.map((r, i) =>
+        r === 'gap' ? (
+          <div key={i} className="line gap" aria-hidden="true">
+            ⋯
+          </div>
+        ) : (
+          <div key={i} className={`line ${r.kind}`}>
+            <span className="sign" aria-label={r.kind === 'del' ? 'Taken out' : r.kind === 'add' ? 'Put in' : undefined}>
+              {r.kind === 'del' ? '−' : r.kind === 'add' ? '+' : ' '}
+            </span>
+            {r.text || ' '}
+          </div>
+        ),
+      )}
+    </div>
+  )
+}
+
+const NEW_PAGE_TYPES = ['location', 'npc', 'faction', 'item', 'event', 'quest', 'shop', 'deity', 'lore'] as const satisfies readonly EntityType[]
+
+/** A player's suggestion, to read and then take (the app changes or makes the page) or turn down with a note. */
+export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }: { world: World; suggestion: PageSuggestion; player: string; onClose: () => void; onDone: () => Promise<unknown> | void }) {
+  const s = suggestion.suggestion
+  const base = s.base
+  const [page, setPage] = useState<Entity | null>()
+  useEffect(() => {
+    if (!base) return
+    let live = true
+    db.entities.get(suggestion.entityId).then((e) => live && setPage(e ?? null))
+    return () => {
+      live = false
+    }
+  }, [base, suggestion.entityId])
+  const [note, setNote] = useState('')
+  const [type, setType] = useState<EntityType>('lore')
+  const [forPlayers, setForPlayers] = useState(true)
+  const merged = base && page ? mergeSuggestion(page.body ?? '', base.body, s.body) : undefined
+  const nameChanged = !!base && s.name.trim() !== base.name.trim() && !!s.name.trim()
+  const summaryChanged = !!base && s.summary !== base.summary
+  const take = async () => {
+    if (base) {
+      if (!page || !merged) return
+      const before = page
+      const next: Entity = { ...page, body: merged.text, updatedAt: Date.now() }
+      if (nameChanged) next.name = s.name.trim()
+      if (summaryChanged) next.summary = s.summary
+      await saveEntity(next)
+      schedule(200)
+      holdSuggestion(suggestion.id, true)
+      onClose()
+      afterUndo(
+        `${next.name} changed as ${player} suggested.`,
+        () => answerSuggestionLater(world.id, suggestion, true, note, '', onDone),
+        async () => {
+          await saveEntity({ ...before, updatedAt: Date.now() })
+          schedule(200)
+          holdSuggestion(suggestion.id, false)
+        },
+      )
+    } else {
+      const made: Entity = { ...blankEntity(world.id, type, s.name.trim()), summary: s.summary, body: s.body, visibility: forPlayers ? 'players' : 'gm' }
+      await db.entities.add(made)
+      schedule(200)
+      holdSuggestion(suggestion.id, true)
+      onClose()
+      afterUndo(
+        `${made.name} made from ${player}’s suggestion.`,
+        () => answerSuggestionLater(world.id, suggestion, true, note, made.id, onDone),
+        async () => {
+          await deleteEntity(made.id)
+          schedule(200)
+          holdSuggestion(suggestion.id, false)
+        },
+      )
+    }
+  }
+  const turnDown = () => {
+    holdSuggestion(suggestion.id, true)
+    onClose()
+    afterUndo(
+      `${player}’s suggestion turned down.`,
+      () => answerSuggestionLater(world.id, suggestion, false, note, '', onDone),
+      () => holdSuggestion(suggestion.id, false),
+    )
+  }
+  return (
+    <Modal title={base ? `${player}’s edit to ${page?.name ?? base.name}` : `${player}’s new page`} onClose={onClose}>
+      <div className="review-suggestion">
+        {base ? (
+          page === null ? (
+            <p className="notice small">That page isn’t in your world any more, so there’s nothing to change. You can still turn it down with a note.</p>
+          ) : page ? (
+            <>
+              <p className="muted small">
+                What {player} changed in their copy of <Link to={pagePath(world.id, page.id)}>{page.name}</Link>. Taking it changes only these lines on your page: your secret passages and GM notes stay as they are. <Help topic="suggestionsGm" />
+              </p>
+              {nameChanged && (
+                <p className="small">
+                  <b>Name:</b> <del>{base.name}</del> → <ins>{s.name.trim()}</ins>
+                </p>
+              )}
+              {summaryChanged && (
+                <p className="small">
+                  <b>In one line:</b> {base.summary ? <del>{base.summary}</del> : <i className="muted">nothing</i>} → {s.summary ? <ins>{s.summary}</ins> : <i className="muted">nothing</i>}
+                </p>
+              )}
+              <LineChanges before={base.body} after={s.body} />
+              {merged && merged.missed.length > 0 && (
+                <div className="notice small suggestion-missed">
+                  <p>
+                    {merged.applied ? `${merged.missed.length === 1 ? 'One change' : `${merged.missed.length} changes`} can’t be made for you` : 'This can’t be made for you'}: those lines on your page have changed since {player} saw them, or sit in a secret passage. Taking it makes {merged.applied ? 'the rest' : 'only the name and line, if they changed'}; copy these in by hand if you want them:
+                  </p>
+                  {merged.missed.map((h, i) => (
+                    <blockquote key={i} className="pre-wrap">
+                      {h.lines.length ? h.lines.join('\n') : <i>Take out: {h.removed.join(' / ')}</i>}
+                    </blockquote>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : null
+        ) : (
+          <>
+            <h3>{s.name}</h3>
+            {s.summary && <p className="lead">{s.summary}</p>}
+            {s.body && <p className="pre-wrap">{s.body}</p>}
+            <div className="row wrap">
+              <label className="form">
+                Kind of page
+                <select value={type} onChange={(e) => setType(e.target.value as EntityType)}>
+                  {NEW_PAGE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {ENTITY_LABELS[t].one}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={forPlayers} onChange={(e) => setForPlayers(e.target.checked)} /> Players can see it
+              </label>
+            </div>
+          </>
+        )}
+        <label className="form">
+          A note for {player} (optional)
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Thanks! Or: your character wouldn’t know that yet." />
+        </label>
+        <div className="row wrap">
+          <button className="primary" disabled={!!base && !page} onClick={take}>
+            ✓ {base ? 'Take it and change the page' : 'Take it and make the page'}
+          </button>
+          <button onClick={turnDown}>Turn down</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
