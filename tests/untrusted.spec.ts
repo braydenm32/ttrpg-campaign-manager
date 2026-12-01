@@ -227,7 +227,7 @@ test('a world whose calendar is the wrong shape still opens, shows what it can o
     await page.goto(`/w/${odd}`)
     await expect(page.locator('header.topbar .world-date')).toHaveText('2 Rain 3')
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
-    await page.goto(`/w/${odd}/settings`)
+    await page.goto(`/w/${odd}/date?calendar=edit`)
     await expect(page.getByRole('heading', { name: /Calendar/ })).toBeVisible()
     await expect(page.getByText('Something went wrong')).toHaveCount(0)
   } finally {
