@@ -305,7 +305,11 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
   await expect(page.locator('.date-today .world-today')).toBeVisible()
   await expect(page.getByRole('button', { name: '+1 day' })).toBeVisible()
   await expect(page.locator('.game-clock').getByRole('heading', { name: /In-game time/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Set up the calendar' })).toBeVisible()
+  // The calendar itself is set up here: Edit calendar opens it, Done folds it away.
+  await page.getByRole('button', { name: 'Edit calendar' }).click()
+  await expect(page.locator('#settings-calendar')).toBeVisible()
+  await page.locator('.page-header').getByRole('button', { name: 'Done' }).click()
+  await expect(page.locator('#settings-calendar')).toHaveCount(0)
   // "This month" follows the date: moved on a month, the grid shows the new month (Undo puts both back).
   const beforeWorld = await getRecord(page, 'worlds', world.id)
   try {
@@ -341,7 +345,7 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
     await expect(page.locator('.game-clock')).toHaveCount(0)
     // The GM isn't showing the in-game time, so players get no clock at all.
     await expect(page.locator('.game-time-bar')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Set up the calendar' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Edit calendar' })).toHaveCount(0)
     // Sessions the GM hasn't shown to players aren't on the month either.
     const chips = (await page.locator('.date-month .month-item.session').allInnerTexts()).map((t) => Number(t.replace(/\D/g, '')))
     for (const n of hiddenSessions) expect(chips).not.toContain(n)

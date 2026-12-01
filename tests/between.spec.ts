@@ -57,6 +57,8 @@ test('Duplicate opens a GM-only copy with (copy) in its name, and Cancel leaves 
   const w = `/w/${world.slug}`
   await open(page, `${w}/p/${world.pageSlug(e.name)}`)
   const count = await countPages(page)
+  // Duplicate is one of the rarer buttons, under the page's More.
+  await page.locator('.page-more-toggle').click()
   await page.getByRole('button', { name: 'Duplicate' }).click()
   await expect(page.locator('.title-input')).toHaveValue(`${e.name} (copy)`)
   await page.getByRole('button', { name: 'Cancel' }).first().click()

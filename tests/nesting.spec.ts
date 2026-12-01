@@ -79,7 +79,8 @@ test('a faction under a faction: set, shown in the trail and the list, no loop, 
 
     // Deleting the parent moves it to the top of the list (nothing vanishes); Undo puts it back under.
     await open(page, `${w}/p/${world.pageSlugs.get(parent.id)}`)
-    await page.locator('.page-strip, .page').getByRole('button', { name: 'Delete' }).first().click()
+    await page.locator('.page-more-toggle').click()
+    await page.locator('.page-more').getByRole('button', { name: 'Delete' }).click()
     await expect(page.getByRole('dialog')).toContainText('1 page under it will move up a level.')
     await page.getByRole('dialog').getByRole('button', { name: 'Delete it' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', childId))?.parentId).toBeUndefined()
@@ -154,7 +155,8 @@ test('restoring a deleted page leaves alone a page that it now sits under, so no
   try {
     // Deleting B moves C up under A.
     await open(page, `${w}/p/${b.id}`)
-    await page.locator('.page-strip, .page').getByRole('button', { name: 'Delete' }).first().click()
+    await page.locator('.page-more-toggle').click()
+    await page.locator('.page-more').getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete it' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', c.id))?.parentId).toBe(a.id)
     // Since then the GM took C to the top and put A under it.

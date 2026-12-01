@@ -78,3 +78,10 @@
 .one-shot-reset label.row input { margin-top: .25em; flex: none; }
 .one-shot-pages { list-style: none; padding: 0; margin: 0; }
 .one-shot-desk .row p { margin: 0; flex: 1 1 16em; }
+/* World settings: the cards, the line under each saying how it stands, and the way back from a screen. */
+.settings-now { color: var(--accent-text, var(--accent)); margin-top: .2em; }
+.settings-crumb { margin: 0 0 .2em; }
+.settings-calendar-note { margin-top: 1.2em; }
+@media (max-width: 800px) {
+  .settings-crumb a { display: inline-flex; align-items: center; min-height: 44px; }
+}

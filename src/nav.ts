@@ -466,7 +466,7 @@ export const MORE_GROUPS: MoreGroup[] = [
     label: 'Keeping the world',
     blurb: 'Settings, backups and Recently deleted.',
     items: [
-      { id: 'settings', label: 'World settings', icon: SlidersHorizontal, to: (f) => w(f, 'settings'), paths: ['settings'], who: own, blurb: 'The world, players and sharing, this device, data.', keywords: 'options sync calendar theme look' },
+      { id: 'settings', label: 'World settings', icon: SlidersHorizontal, to: (f) => w(f, 'settings'), paths: ['settings'], who: own, blurb: 'The world, sheets and pages, players and sharing, this device, backups.', keywords: 'options sync theme look sheets advanced' },
       {
         id: 'players',
         label: 'Players and sharing',
@@ -474,6 +474,8 @@ export const MORE_GROUPS: MoreGroup[] = [
         to: (f) => w(f, 'settings?tab=players'),
         paths: ['settings?tab=players'],
         who: own,
+        // One way into settings on the More page (World settings); search still finds this by name.
+        searchOnly: true,
         blurb: 'Cloud sync, invites, the wiki link and who plays whom.',
         keywords: 'invite players sync share wiki link co-gm claims',
       },
@@ -484,6 +486,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         to: (f) => w(f, 'settings?tab=data'),
         paths: ['settings?tab=data'],
         who: own,
+        searchOnly: true,
         blurb: 'Download the whole world as one file, import pages and character sheets, and Recently deleted.',
         keywords: 'backup download export markdown obsidian json copy save import recently deleted',
       },
@@ -758,11 +761,11 @@ export const TOOLS: NavTool[] = [
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale' },
-  { id: 'hideai', label: 'Hide AI tools', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
-  { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'settings?at=calendar'), who: own, where: 'World settings', keywords: 'calendar date dates months weeks seasons weather climate' },
-  { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings (Kinds of page)', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
-  { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, where: 'World settings (Kinds of page)', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
-  { id: 'kinds', label: 'Kinds of page', icon: Ruler, to: (f) => w(f, 'settings?at=kinds'), who: own, where: 'World settings', keywords: 'kinds of page page types custom types sheets templates conditions' },
+  { id: 'hideai', label: 'Hide AI tools', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Advanced', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
+  { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
+  { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings › Sheets and pages', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
+  { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, where: 'World settings › Sheets and pages', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
+  { id: 'kinds', label: 'Kinds of page', icon: Ruler, to: (f) => w(f, 'settings?at=kinds'), who: own, where: 'World settings › Sheets and pages', keywords: 'kinds of page page types custom types sheets templates conditions' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
   { id: 'turns', label: 'Turn order', icon: Armchair, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'turn order initiative whose turn combat fight' },

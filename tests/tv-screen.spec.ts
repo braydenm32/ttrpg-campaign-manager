@@ -29,6 +29,8 @@ async function showPanel(page: Page) {
   const unfold = panel.getByRole('button', { name: /^Open Show players/ })
   if (await unfold.count()) await unfold.click()
   await expect(panel.locator('.tv-controls')).toBeVisible()
+  const pick = panel.getByRole('button', { name: /^Show something/ })
+  if (await pick.count()) await pick.click()
   return panel
 }
 

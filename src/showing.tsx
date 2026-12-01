@@ -1058,6 +1058,8 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
   const entities = useVisibleEntities(world.id)
   const pictures = useShowablePictures(world.id, entities, sceneIds)
   const [tab, setTab] = useState<ShowTab>('image')
+  // The pictures, pages, text and spreads stay folded behind one button, so the panel is the curtain and what's up.
+  const [picking, setPicking] = useState(false)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
   const revealed = entities.filter((e) => e.visibility === 'players')
@@ -1105,93 +1107,107 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
     >
       {tv}
       {live && <NowShowing world={world} />}
-      <div className="show-tabs" role="tablist" aria-label="What to show">
-        {SHOW_TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={k === 'boards' ? 'Spreads: several things at once, laid out ahead of time' : undefined} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'image' && (
-        <PicturePicker
-          pictures={pictures}
-          isOn={(id) => world.showing?.kind === 'image' && world.showing.assetId === id}
-          onPick={(p) => void showPicture(p)}
-          uploadTitle="Upload a picture and show it"
-          onUpload={async (f) => {
-            let id: string
-            try {
-              id = await saveFileAsAsset(world.id, f, f.name, ['handout'])
-            } catch (err) {
-              return saveFailed(`“${f.name}”`, err)
-            }
-            // Called by its file's name, unless that's after a page players can't see: then asked first.
-            const title = await askTitle(await pictureTitleOf(world.id, id))
-            if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: id })
-          }}
-        />
-      )}
-      {tab === 'page' && (
-        <select
-          value=""
-          aria-label="Pick a page to show"
-          onChange={(e) => {
-            const p = entities.find((x) => x.id === e.target.value)
-            if (!p) return
-            void showPage(p)
-          }}
-        >
-          <option value="">Pick a page…</option>
-          {revealed.length > 0 && (
-            <optgroup label="Revealed">
-              {revealed.map((p: Entity) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {hidden.length > 0 && (
-            <optgroup label="Not revealed yet (reveal and show)">
-              {hidden.map((p: Entity) => (
-                <option key={p.id} value={p.id}>
-                  🔒 {p.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-      )}
-      {tab === 'text' && (
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!text.trim()) return
-            void showWithUndo(world.id, { kind: 'text', title: title.trim() || 'From your GM', text })
-          }}
-        >
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, e.g. A letter sealed in red wax" />
-          <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." />
-          <div className="row wrap">
-            <button className="primary" disabled={!text.trim()}>
-              Show
+      {!picking ? (
+        <button type="button" className="show-something" aria-expanded={false} onClick={() => setPicking(true)}>
+          <Ico as={Television} /> Show something… <span className="muted small">a picture, page, text or spread</span>
+        </button>
+      ) : (
+        <>
+          <div className="row spread show-picking">
+            <span className="muted small">What to show</span>
+            <button type="button" className="ghost small" aria-expanded onClick={() => setPicking(false)}>
+              Done
             </button>
-            {sceneText?.trim() && (
-              <button type="button" onClick={() => setText(stripSecrets(sceneText))}>
-                Use the scene text
-              </button>
-            )}
           </div>
-        </form>
-      )}
-      {tab === 'boards' && (
-        <div className="show-boards-tab">
-          <p className="muted small">
-            Lay out a few pictures, pages and notes ahead of time, then put the whole spread up with one tap. <Help topic="showSeveral" />
-          </p>
-          <ShowBoards world={world} sceneIds={sceneIds} newBoard />
+        <div className="show-tabs" role="tablist" aria-label="What to show">
+          {SHOW_TABS.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={k === 'boards' ? 'Spreads: several things at once, laid out ahead of time' : undefined} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
         </div>
+        {tab === 'image' && (
+          <PicturePicker
+            pictures={pictures}
+            isOn={(id) => world.showing?.kind === 'image' && world.showing.assetId === id}
+            onPick={(p) => void showPicture(p)}
+            uploadTitle="Upload a picture and show it"
+            onUpload={async (f) => {
+              let id: string
+              try {
+                id = await saveFileAsAsset(world.id, f, f.name, ['handout'])
+              } catch (err) {
+                return saveFailed(`“${f.name}”`, err)
+              }
+              // Called by its file's name, unless that's after a page players can't see: then asked first.
+              const title = await askTitle(await pictureTitleOf(world.id, id))
+              if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: id })
+            }}
+          />
+        )}
+        {tab === 'page' && (
+          <select
+            value=""
+            aria-label="Pick a page to show"
+            onChange={(e) => {
+              const p = entities.find((x) => x.id === e.target.value)
+              if (!p) return
+              void showPage(p)
+            }}
+          >
+            <option value="">Pick a page…</option>
+            {revealed.length > 0 && (
+              <optgroup label="Revealed">
+                {revealed.map((p: Entity) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {hidden.length > 0 && (
+              <optgroup label="Not revealed yet (reveal and show)">
+                {hidden.map((p: Entity) => (
+                  <option key={p.id} value={p.id}>
+                    🔒 {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        )}
+        {tab === 'text' && (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!text.trim()) return
+              void showWithUndo(world.id, { kind: 'text', title: title.trim() || 'From your GM', text })
+            }}
+          >
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, e.g. A letter sealed in red wax" />
+            <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." />
+            <div className="row wrap">
+              <button className="primary" disabled={!text.trim()}>
+                Show
+              </button>
+              {sceneText?.trim() && (
+                <button type="button" onClick={() => setText(stripSecrets(sceneText))}>
+                  Use the scene text
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+        {tab === 'boards' && (
+          <div className="show-boards-tab">
+            <p className="muted small">
+              Lay out a few pictures, pages and notes ahead of time, then put the whole spread up with one tap. <Help topic="showSeveral" />
+            </p>
+            <ShowBoards world={world} sceneIds={sceneIds} newBoard />
+          </div>
+        )}
+        </>
       )}
       {dialog}
       {titleDialog}

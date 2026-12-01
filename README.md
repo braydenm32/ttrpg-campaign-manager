@@ -35,7 +35,7 @@ Runs in the browser, installs as an offline web app, and packages as a desktop a
 - **Threads.** A board of every hook, mystery, promise and grudge: dangling, in play, tied off or dropped. Threads link to the NPCs and places they involve, remember which session raised and resolved them, and warn you when one hasn't moved in three sessions. They also show up in the Lectern (the ones touching the current scene first), on session pages and on the overview. Reveal a thread and players see it under "Leads".
 - **Generators.** Taverns (menu, patrons, rumours), shops (blacksmith, general store, alchemist, magic shop) and NPCs, saved into your world in one click.
 - **Files.** A library for handouts, portraits, maps, audio and PDFs (More › Files).
-- **Help tips.** A small ? next to each feature explains it. Hover or tap to read; turn them off (and back on) in World settings.
+- **Help tips.** A small ? next to each feature explains it. Hover or tap to read; turn them off (and back on) with the Tips switch in the top bar, or in World settings › This device.
 - **Player view.** Switch "Viewing as" to Player to see exactly what players would see.
 - **Map builder.** Draw maps in the app: paint land, forest, mountains and water, add roads, rivers, rooms, symbols, labels and a square or hex grid.
 - **Cloud sync (optional).** Sign in and turn on sync for a world to keep it backed up and in step across your devices, with changes appearing within seconds.

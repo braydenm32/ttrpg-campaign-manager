@@ -20,9 +20,9 @@ async function shot(page: Page, name: string) {
 }
 
 /** The GM tools, by their names on the More page. */
-const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Players and sharing', 'Data and backups']
-/** Moved off the More page into World settings (search still finds them: search.spec.ts). */
-const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print']
+const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'World settings']
+/** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
+const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
 test.describe('the More page', () => {
   test('the GM’s lists their tools in three groups, with counts, and no Print, templates, import or bin (search finds those)', async ({ page, world, device }) => {
@@ -52,32 +52,49 @@ test.describe('the More page', () => {
   })
 })
 
-test('World settings: each tab is a step in Back, and More’s items open their own part', async ({ page, world, device }) => {
+test('World settings: six cards, each a short screen and a step in Back, and old addresses open their own part', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
   await open(page, `${w}/settings`)
+  await shot(page, `settings-cards-${device}`)
+  const card = (name: string) => page.locator('.settings-cards .more-item', { has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
+  for (const name of ['The world', 'Sheets and pages', 'Players and sharing', 'This device', 'Data and backups', 'Advanced']) await expect(card(name)).toHaveCount(1)
+  await card('The world').click()
+  await expect.poll(() => here(page)).toBe(`${w}/settings?tab=world`)
+  await expect(page.getByRole('heading', { level: 1, name: /The world/ })).toBeVisible()
+  // The cover pictures wait behind one button.
+  await expect(page.locator('.cover-thumbs')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Change picture…' }).click()
+  await expect(page.locator('.cover-thumbs')).toBeVisible()
   await shot(page, `settings-world-${device}`)
-  const tab = (name: string) => page.getByRole('tab', { name })
-  await tab('Players and sharing').click()
+  await page.goBack()
+  await expect.poll(() => here(page)).toBe(`${w}/settings`)
+  await card('Players and sharing').click()
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=players`)
   // Before signing in, it says how invites work.
   await expect(page.locator('.how-sharing')).toContainText('Invite your players')
   await shot(page, `settings-players-${device}`)
-  await tab('This device').click()
+  await page.getByRole('link', { name: '‹ World settings' }).click()
+  await card('This device').click()
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=device`)
   await shot(page, `settings-device-${device}`)
-  await tab('Data and backups').click()
+  await page.goBack()
+  await card('Data and backups').click()
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=data`)
   await expect(page.locator('#settings-backup')).toContainText(/No backup downloaded from this device yet|Last backup from this device/)
   await shot(page, `settings-data-${device}`)
   await page.goBack()
-  await expect.poll(() => here(page)).toBe(`${w}/settings?tab=device`)
-  await expect(tab('This device')).toHaveAttribute('aria-selected', 'true')
-  await page.goBack()
-  await page.goBack()
   await expect.poll(() => here(page)).toBe(`${w}/settings`)
-  await expect(tab('World')).toHaveAttribute('aria-selected', 'true')
 
-  // Recently deleted (found by search now, not on the More page) opens the Data tab at the bin.
+  // Old addresses: a part opens the screen that has it, and the calendar is on Date and time now.
+  await open(page, `${w}/settings?at=templates`)
+  await expect(page.getByRole('heading', { level: 1, name: /Sheets and pages/ })).toBeVisible()
+  await open(page, `${w}/settings?at=oneshot`)
+  await expect(page.getByRole('heading', { level: 1, name: /Advanced/ })).toBeVisible()
+  await open(page, `${w}/settings?at=calendar`)
+  await expect.poll(() => here(page)).toBe(`${w}/date?calendar=edit`)
+  await expect(page.locator('#settings-calendar')).toBeVisible()
+
+  // Recently deleted (found by search now, not on the More page) opens Data and backups at the bin.
   await open(page, `${w}/settings?tab=data&at=deleted`)
   await expect(page.getByRole('heading', { name: /Recently deleted/ })).toBeInViewport()
 })
@@ -103,7 +120,7 @@ test.describe('Undo on the More area’s quick removes', () => {
   })
 
   test('a holiday, and a page type, come back', async ({ page, world }) => {
-    const before = await (async () => (await open(page, `/w/${world.slug}/settings`), getRecord(page, 'worlds', world.id)))()
+    const before = await (async () => (await open(page, `/w/${world.slug}/date?calendar=edit`), getRecord(page, 'worlds', world.id)))()
     try {
       const holidays = (before!.calendar as { holidays: { name: string }[] }).holidays
       const first = holidays[0].name
@@ -115,6 +132,7 @@ test.describe('Undo on the More area’s quick removes', () => {
       await expect(page.locator('summary', { hasText: 'Holidays' })).toContainText(`(${holidays.length})`)
       expect(((await getRecord(page, 'worlds', world.id))!.calendar as { holidays: { name: string }[] }).holidays[0].name).toBe(first)
 
+      await open(page, `/w/${world.slug}/settings?tab=sheets`)
       await page.getByPlaceholder('Name, e.g. Ship').fill('Airship')
       await page.getByRole('button', { name: '+ New type' }).click()
       const remove = page.getByRole('button', { name: 'Remove the type Airships' })

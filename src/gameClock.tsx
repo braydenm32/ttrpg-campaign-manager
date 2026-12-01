@@ -673,7 +673,7 @@ export function DateTimePanel({ world, travel, travelOpen }: { world: World; /**
         </div>
       ) : (
         <p className="muted small">
-          No calendar yet. <Link to={`${worldPath(world.id)}/settings?at=calendar`}>Set up the calendar</Link> to keep the date, seasons and weather.
+          No calendar yet. <Link to={`${worldPath(world.id)}/date?calendar=edit`}>Set up the calendar</Link> to keep the date, seasons and weather.
         </p>
       )}
       <div className="game-clock-strip">

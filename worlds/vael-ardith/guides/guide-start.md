@@ -43,7 +43,7 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **History in ages.** **Story › Timeline** splits history into ages, from the myths before the count, through [[The Battle of Cinders]], to the campaign's own events, which start on 14 Ashfall.
 
-**The calendar and two moons.** World settings holds this world's own calendar: twelve months, six-day weeks, and two moons. The pale one sets the rent. The red one, [[The Ember]], rose the night of Cinders, and when it's full the dead dream.
+**The calendar and two moons.** Story › Date and time holds this world's own calendar (Edit calendar): twelve months, six-day weeks, and two moons. The pale one sets the rent. The red one, [[The Ember]], rose the night of Cinders, and when it's full the dead dream.
 
 **Party loot.** **Session › Party loot** shows who carries what. Set "Carried by" on any item, like [[The Cut Oil Tin]], once the party finds it.
 

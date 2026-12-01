@@ -196,28 +196,24 @@ export default function Lectern() {
             { id: 'lectern-notes', label: 'Notes', open: unfold('notes') },
           ]}
         />
-        <LayoutChips current={layout.id} choose={layout.choose} />
         <div className="lectern">
           {/* Inside the columns' grid so a phone can put the scene before these. */}
+          {/* One bar: the layouts, the quick note, the find box and a ⋯ for folding (on a phone the note and the find box come after the scene). */}
           <div className={`lectern-top ${query.trim() ? 'searching' : ''}`}>
+            <LayoutChips current={layout.id} choose={layout.choose} />
             <QuickNote session={session} />
-            <div className="lectern-tools row wrap">
+            <div className="lectern-tools row">
               <input
                 type="search"
                 className="lectern-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-                placeholder="Find a panel or a page… (initiative, loot, Mirela)"
+                placeholder="Find a panel or page…"
                 aria-label="Find a panel or a page"
+                title="Find a panel or a page: initiative, loot, a name…"
               />
-              <Help topic="lecternSearch" />
-              <button className="ghost small" onClick={() => folding.foldAll(LECTERN_PANELS)}>
-                Fold all
-              </button>
-              <button className="ghost small" onClick={folding.openAll}>
-                Open all
-              </button>
+              <FoldMenu foldAll={() => folding.foldAll(LECTERN_PANELS)} openAll={folding.openAll} />
             </div>
             {query.trim() && <FoundPages query={query} entities={entities} worldId={worldId} lectern={lectern} edit={edit} />}
           </div>
@@ -284,6 +280,30 @@ export default function Lectern() {
 
 /** The panels "More panels" offers, in the order they stand on the Lectern. */
 const HIDDEN_ORDER = ['scene', 'present', 'prep', 'notes', 'threads', 'initiative', 'party', 'callroll', 'datetime', 'clocks', 'timers', 'show', 'loot', 'dice', 'sound', 'commonroom', 'recording', 'gmscreen', 'tables']
+
+/** The ⋯ at the end of the Lectern's bar: fold every panel, or open every one. */
+function FoldMenu({ foldAll, openAll }: { foldAll: () => void; openAll: () => void }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const pick = (act: () => void) => () => {
+    act()
+    if (menu.current) menu.current.open = false
+  }
+  return (
+    <details ref={menu} className="lectern-fold-menu">
+      <summary className="button ghost small" aria-label="Fold or open all panels" title="Fold or open all panels">
+        ⋯
+      </summary>
+      <div className="lectern-fold-list" role="group" aria-label="Fold or open all panels">
+        <button className="ghost small" onClick={pick(foldAll)}>
+          Fold all
+        </button>
+        <button className="ghost small" onClick={pick(openAll)}>
+          Open all
+        </button>
+      </div>
+    </details>
+  )
+}
 
 /** Talk, Fight, Travel, All: the Lectern's layouts, as a row of chips. The one in use is kept on this device. */
 function LayoutChips({ current, choose }: { current: LayoutId; choose: (id: LayoutId) => void }) {
@@ -665,8 +685,8 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
             {place.gmNotes && <div className="secret">🔒 {place.gmNotes}</div>}
           </details>
           {here.length > 0 && (
-            <div className="small">
-              <span className="muted">Found here: </span>
+            <details className="small found-here">
+              <summary>Found here ({here.length})</summary>
               <span className="tags">
                 {here.map((e) => (
                   <button key={e.id} className="tag" title="Add to In this scene" onClick={() => edit((l) => void l.presentIds.push(e.id))}>
@@ -674,7 +694,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
                   </button>
                 ))}
               </span>
-            </div>
+            </details>
           )}
         </>
       )}

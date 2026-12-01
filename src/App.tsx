@@ -4,6 +4,7 @@ import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WorldDate, WorldTile } from './Sidebar'
 import { ToastHost } from './undo'
 import { useTuckingTopBar } from './phoneFrame'
+import { TipsSwitch } from './help'
 import type { AreaId } from './nav'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
@@ -393,6 +394,9 @@ function WorldShell() {
         </Part>
         <Part>
           <WorldLoadingNote worldId={worldId} />
+        </Part>
+        <Part>
+          <TipsSwitch />
         </Part>
         <Part>
           <SearchButton worldId={worldId} world={world} />
