@@ -203,7 +203,9 @@ function StartBox({ session, world, here, onClose, onStart }: { session: Session
             <Ico as={Play} weight="fill" /> Start playing
           </button>
         </div>
-        <p className="small muted">Your ticks are remembered on this device. Both can be switched on or off at the Lectern while you play.</p>
+        {(canGoLive || canRecord) && (
+          <p className="small muted">Your ticks are remembered on this device. {canGoLive && canRecord ? 'Both' : 'It'} can be switched on or off at the Lectern while you play.</p>
+        )}
       </div>
     </Modal>
   )

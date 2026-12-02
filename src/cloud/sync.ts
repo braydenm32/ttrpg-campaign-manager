@@ -1246,7 +1246,9 @@ export async function enableCloud(worldId: string) {
     if (error) throw error
   }
   // A brand-new (or emptied) cloud copy gets everything, not just what changed since the last sync.
-  const { count } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
+  // (A failed count is not an empty copy: forgetting what was synced would send this device's old rows over newer ones.)
+  const { count, error: countError } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
+  if (countError) throw countError
   if (!count) await db.syncMeta.where({ worldId }).delete()
   await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id } })
   confirmed.add(worldId)
@@ -1263,7 +1265,9 @@ export async function enableCloud(worldId: string) {
  */
 export async function wouldOverwriteCloud(worldId: string) {
   const { count, error } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
-  if (error || !count) return false
+  // Can't tell (offline, say): stop rather than skip the warning.
+  if (error) throw error
+  if (!count) return false
   return (await db.syncMeta.where({ worldId }).count()) === 0
 }
 

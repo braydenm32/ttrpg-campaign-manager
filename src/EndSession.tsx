@@ -292,9 +292,11 @@ function wrapSteps({ world, session, campaign, entities, live }: WrapProps & { l
   // A session made new also opens on the current scene; one that's already written keeps its own.
   const carry = inWords([...left, session.lectern?.sceneId && 'the current scene and who’s there'])
   const carryOn = inWords(left)
-
   return { steps, carry, carryOn }
 }
+
+/** "1 unplayed scene carries over", "2 unfound clues and 1 unplayed scene carry over". */
+const carries = (words: string) => (/^1 /.test(words) && !/ and |, /.test(words) ? 'carries' : 'carry')
 
 /** “3 of 7 done” and what's next, as a slim line beside the title; the checklist itself is at the end. */
 export function WrapProgress(props: WrapProps) {
@@ -381,7 +383,7 @@ export function WrapUpChecklist(props: WrapProps & { played: boolean }) {
           <>
             <p className="small muted">
               {next ? `Then #${next.number} ${next.title} becomes the next session.` : `Then session #${session.number + 1} is made, ready to prepare.`}{' '}
-              {next ? carryOn && `${carryOn[0].toUpperCase()}${carryOn.slice(1)} carry over to the end of its plan.` : carry && `${carry[0].toUpperCase()}${carry.slice(1)} carry over.`}
+              {next ? carryOn && `${carryOn[0].toUpperCase()}${carryOn.slice(1)} ${carries(carryOn)} over to the end of its plan.` : carry && `${carry[0].toUpperCase()}${carry.slice(1)} ${carries(carry)} over.`}
             </p>
             <button type="button" className="primary big" disabled={busy || !!blocked} title={blocked} onClick={() => finish()}>
               <Ico as={CheckCircle} /> Mark as played

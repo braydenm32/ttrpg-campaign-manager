@@ -67,8 +67,10 @@ export function hurt(x: Combatant, n: number) {
   x.hp = Math.max(0, now)
 }
 export function heal(x: Combatant, n: number) {
-  const now = (x.hp ?? x.maxHp ?? 0) + n
-  x.hp = Math.max(0, x.maxHp ? Math.min(now, x.maxHp) : now)
+  const was = x.hp ?? x.maxHp ?? 0
+  const now = was + n
+  // Healing never lowers HP, even above the maximum (temporary boosts, a sheet's own number): PLAY-9.
+  x.hp = Math.max(0, was, x.maxHp ? Math.min(now, x.maxHp) : now)
 }
 
 export function HpControl({

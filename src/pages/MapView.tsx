@@ -102,8 +102,9 @@ export default function MapView() {
   const { isGM } = useViewMode()
   // The GM's link to a map opens in a player's copy too, and a player's link for the GM.
   const map = useFromAddress('maps', mapId)
-  // previewing as a player shows their copy of a map with secrets on it
-  const url = useAssetUrl(map ? (isGM ? map.imageId : playersImageId(map)) : undefined)
+  // previewing as a player shows their copy of a map with secrets on it, already fogged when there is a
+  // fogged copy (so the uncovered map never flashes up before the fog is laid over it)
+  const url = useAssetUrl(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
 
   if (map === undefined) return null
   if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <Empty>Map not found.</Empty>

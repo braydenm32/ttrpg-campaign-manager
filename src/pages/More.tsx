@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { useBin } from '../bin'
 import { db } from '../db'
-import { Help } from '../help'
+import { Help, HelpTipsToggle } from '../help'
 import { formatBytes, useTemplates, useWorld } from '../hooks'
 import { Ico } from '../icons'
 import { moreFor, type NavTab } from '../nav'
@@ -47,6 +47,10 @@ export default function More() {
           </ul>
         </section>
       ))}
+      {/* Phones have no Tips switch in the top bar: this is where a player who hid the tips gets them back. */}
+      <div className="phone-only more-tips">
+        <HelpTipsToggle />
+      </div>
       <ShellFoot world={world} className="phone-only more-foot" />
     </div>
   )

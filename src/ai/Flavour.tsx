@@ -36,7 +36,7 @@ function GeneratorFlavourWithAi({ world, entities, preview, parentId, onUse }: {
 Write:
 1. One short paragraph a GM could read aloud: what you see, hear and smell.
 2. "Rumours" with 2 or 3 bullets: things overheard here, each one tied to a person, place or faction already in the world where it fits.
-3. "Secret" with one line only the GM knows.
+3. "Secret" with one line only the GM knows. Put it last, on its own line starting exactly "**Secret:**".
 
 Keep it under 200 words. Use Markdown with those two bold labels. Write the name of any existing page exactly as listed inside double square brackets like [[Name]].
 
@@ -58,6 +58,9 @@ ${nearby(world, entities, parentId)}`,
       {flavour ? (
         <div className="card">
           <Markdown text={flavour} entities={entities} worldId={world.id} showSecrets />
+          {!hasSecret(flavour) && (
+            <p className="small flavour-warn">No “Secret” line found here, so nothing in this flavour will be kept GM-only. Check it before players can see the page.</p>
+          )}
           <div className="row">
             <button
               className="primary"
@@ -94,9 +97,20 @@ ${nearby(world, entities, parentId)}`,
  * the passage early (see gmBlock).
  */
 export const keepSecretsSecret = (text: string) => {
-  const at = text.search(/^[ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]*|#{1,6}[ \t]*)?[*_]{0,2}Secrets?\b[ \t]*(?:[*_]{1,2}|:|\(|$)/im)
+  const at = secretAt(text)
   return at < 0 ? text : `${text.slice(0, at)}${gmBlock(text.slice(at).trim())}`
 }
+
+/**
+ * Where the "Secret" label starts, or -1. Allows the ways it comes back: a quote, a bullet or number
+ * (outside or inside the bold), up to three * or _, "GM" or "The" before it, and ":", ".", "!", "(" or a
+ * dash after it ("**Secret.**", "> ***GM secret:***", "**3. Secret:**").
+ */
+const secretAt = (text: string) =>
+  text.search(/^[ \t]*(?:>[ \t]*)?(?:[-*+][ \t]+|\d+[.)][ \t]*|#{1,6}[ \t]*)?[*_]{0,3}(?:\d+[.)][ \t]*)?(?:(?:the|gm(?:'s|’s|-only)?)[ \t]+)?Secrets?(?![a-z0-9])[ \t]*(?:[*_]{1,3}|[:.!(\u2013\u2014-]|$)/im)
+
+/** Whether flavour has a secret this app can find (and keep GM-only); the preview says when it hasn't. */
+export const hasSecret = (text: string) => secretAt(text) >= 0
 
 /** On an NPC's page: a few lines they might say, for the GM to read out in character. */
 function NpcLinesWithAi({ world, entity, entities }: { world: World; entity: Entity; entities: Entity[] }) {

@@ -55,7 +55,7 @@ function percentile(rolled: number, skill: number): { outcome: string; crit?: Ro
 }
 
 export function roll(input: string): Roll {
-  const expr = input.toLowerCase().replace(/\s+/g, '')
+  const expr = plainMinus(input).toLowerCase().replace(/\s+/g, '')
   if (!expr) throw new Error('Type something to roll, like 2d6+3')
   const parts = expr.match(/[+-]?[^+-]+/g)
   if (!parts || parts.join('') !== expr) throw new Error(`Couldn't read "${input}"`)
@@ -176,9 +176,12 @@ export function typedRoll(total: number, what = ''): Roll {
   return { expr: name || 'Real dice', total, detail: 'typed in from real dice', typed: true }
 }
 
+/** A typed minus sign ("−1", from a phone or a pasted sheet) or a dash read as the plain "-" (PLAY-8). */
+export const plainMinus = (text: string) => text.replace(/[\u2212\u2012\u2013\u2014\ufe63\uff0d]/g, '-')
+
 /** Turns "+2", "2", "-1" or "Dex +3" into a number, or 0 if there isn't one. */
 export function modifierFrom(text: string | undefined) {
-  const m = text?.match(/[+-]?\s*\d+/)
+  const m = text === undefined ? undefined : plainMinus(text).match(/[+-]?\s*\d+/)
   return m ? Number(m[0].replace(/\s/g, '')) : 0
 }
 
@@ -255,7 +258,7 @@ export function diceExample(system = '') {
  */
 export function statRoll(key: string, value: string, system = ''): string | undefined {
   const k = key.trim().toLowerCase()
-  const v = value.trim()
+  const v = plainMinus(value).trim()
   if (!k || !v || v.length > 24) return
   // Numbers you keep track of, not roll with.
   if (/^(hp|hit points|health|max|ac|armou?r|level|lvl|xp|exp|gold|gp|speed|age|height|weight|passive|stress|hope|fear|evasion|thresholds?|sanity|luck points|mp|magic points|init(iative)?\s*order|proficiency|prof)\b/.test(k)) {
