@@ -80,7 +80,7 @@ export function nextSessions(campaigns: Campaign[], sessions: Session[], playing
   return campaignsOnDesk(campaigns, sessions, live)
     .flatMap((c) => {
       const own = sessions.filter((s) => s.campaignId === c.id).sort((a, b) => a.number - b.number)
-      const next = own.find((s) => underWay(s, live, today)) ?? inHand(own, today) ?? own.at(-1)
+      const next = latestUnderWay(own.filter((s) => underWay(s, live, today)), live) ?? inHand(own, today) ?? own.at(-1)
       return next ? [{ campaign: c, session: next, underWay: underWay(next, live, today) }] : []
     })
     // Then by date; on a tie (no dates, say) an Active campaign before one still in Planning.
@@ -90,6 +90,14 @@ export function nextSessions(campaigns: Campaign[], sessions: Session[], playing
         (a.session.date || '9999').localeCompare(b.session.date || '9999') ||
         Number(b.campaign.status === 'active') - Number(a.campaign.status === 'active'),
     )
+}
+
+/**
+ * Of several sessions under way (an older one never marked played), the one being played tonight:
+ * the one live to players or recording, else the one started last.
+ */
+export function latestUnderWay<S extends Pick<Session, 'id' | 'startedAt' | 'number'>>(list: S[], playing: Set<string> = new Set()) {
+  return [...list].sort((a, b) => Number(playing.has(b.id)) - Number(playing.has(a.id)) || (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.number - a.number)[0]
 }
 
 /** The session most recently played (or the newest one, if none has been played yet). */

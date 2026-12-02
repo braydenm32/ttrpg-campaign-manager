@@ -12,7 +12,7 @@ import type { World } from './lib/world'
  *    pins players may see), in the GM's room only, and a player's app lays it over the picture
  *    without the GM pressing Show again; a "map" said in the room every player can post in is ignored;
  *  - the players' screen shows the turn order as players' phones do (a fighter made from a GM-only
- *    page is "Enemy 1", or "Ally 1" on the party's side) and the timers the GM hasn't hidden, and nothing once they're over;
+ *    page is "Enemy 1", or "Ally 1" on the party's side, unless a player has claimed that character) and the timers the GM hasn't hidden, and nothing once they're over;
  *  - "Print" on a map offers the GM copy or the player copy, and the player copy is the fogged one.
  * The live rooms are pretend (lib/realtime.ts): nothing leaves the machine. Each test puts back what it changed.
  */
@@ -454,7 +454,7 @@ test('the players’ screen shows the turn order as players know it, and the tim
     { id: 't-hidden', label: 'Assassin arrives', endsAt: Date.now() + 9 * 60_000, hidden: true },
   ]
   try {
-    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, lectern: { ...lectern, combat: fight, timers } })
+    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...lectern, combat: fight, timers } })
     await open(page, `/screen/${world.slug}`)
     const panel = page.locator('.screen-table')
     await expect(panel.getByRole('heading', { name: /Turn order/ })).toContainText('Round 2')
@@ -466,6 +466,16 @@ test('the players’ screen shows the turn order as players know it, and the tim
     // Nothing of what players don't know is on the page at all: the hidden foe's name, its hit points, the hidden timer, who is down.
     const html = await page.locator('.players-screen').innerHTML()
     for (const hiddenThing of [secret.name, helper.name, 'Assassin arrives', 'Fallen sellsword', '20/30']) expect(html).not.toContain(hiddenThing)
+
+    // Once a player has claimed that character, the table knows it: it goes by its name (its page still GM only).
+    await page.evaluate(({ w, id }) => localStorage.setItem(`codex.claimed.${w}`, JSON.stringify([id])), { w: world.id, id: helper.id })
+    try {
+      await page.reload()
+      await expect(order).toHaveText([named(pc.name), /Enemy 1/, named(helper.name), named(known.name)])
+      expect(await page.locator('.players-screen').innerHTML()).not.toContain(secret.name)
+    } finally {
+      await page.evaluate((w) => localStorage.removeItem(`codex.claimed.${w}`), world.id)
+    }
 
     // While the GM runs another session live (with no fight in it), the screen follows that one, as players' phones do.
     const other = sessions.find((x) => x.id !== session.id)!

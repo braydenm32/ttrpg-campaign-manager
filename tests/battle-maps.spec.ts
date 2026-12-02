@@ -349,7 +349,7 @@ test('fighters on the map: placed tap after tap, dragged, a ring for whose turn 
         { id: 'c-gob', name: 'Goblin', init: 9, side: 'foe', conditions: [] },
       ],
     }
-    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, lectern: { ...lectern, combat: fight } })
+    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...lectern, combat: fight } })
     await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: session.id })
     const png = Buffer.from(await picture(page, 1050, 700), 'base64')
     await uploadMap(page, world, { name: `${NAME}.png`, mimeType: 'image/png', buffer: png })

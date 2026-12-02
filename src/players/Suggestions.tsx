@@ -10,7 +10,7 @@ import { blankEntity, db, deleteEntity, ENTITY_LABELS, saveEntity, type Entity, 
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { pagePath } from '../paths'
-import { diffLines, linesOf, mergeSuggestion, type DiffOp } from '../suggestions'
+import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } from '../suggestions'
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion } from './inboxActions'
 
@@ -223,8 +223,9 @@ const NEW_PAGE_TYPES = ['location', 'npc', 'faction', 'item', 'event', 'quest', 
 
 /** A player's suggestion, to read and then take (the app changes or makes the page) or turn down with a note. */
 export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }: { world: World; suggestion: PageSuggestion; player: string; onClose: () => void; onDone: () => Promise<unknown> | void }) {
-  const s = suggestion.suggestion
-  const base = s.base
+  const sent = suggestion.suggestion
+  const base = sent.base
+  const s = { ...sent, body: withoutNewPictures(sent.body, base?.body), summary: withoutNewPictures(sent.summary, base?.summary) }
   const [page, setPage] = useState<Entity | null>()
   useEffect(() => {
     if (!base) return

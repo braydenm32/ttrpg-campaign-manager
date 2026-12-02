@@ -7,11 +7,11 @@ import { DraftText } from './components'
 import { Help } from './help'
 import { PagePicker } from './PagePicker'
 import { TypeIcon } from './icons'
-import { addCombatants, encounterCombatants } from './encounters'
+import { addCombatants, encounterCombatants, encounterLoaded } from './encounters'
 import { play } from './sound/player'
 import { schedule } from './cloud/sync'
 import { askToReveal, type Review } from './reveal'
-import { A_PICTURE, pictureTitleOf, pictureTitles, showToPlayers } from './showing'
+import { A_PICTURE, curtainDown, holdReveals, pictureTitleOf, pictureTitles, showToPlayers, unholdShown } from './showing'
 import { dismissToast, toast } from './undo'
 import { layoutsOf, putUpLayout } from './tvScreen'
 
@@ -125,13 +125,18 @@ export async function startScene(world: World, session: Session, scene: PrepScen
   const reveal = (await db.entities.bulkGet(scene.revealIds ?? [])).filter((e): e is Entity => !!e && e.visibility !== 'players')
   const shownPage = scene.show?.kind === 'page' ? await db.entities.get(scene.show.entityId) : undefined
   const toReveal = [...reveal, ...(shownPage && shownPage.visibility !== 'players' && !reveal.some((r) => r.id === shownPage.id) ? [shownPage] : [])]
+  // With the curtain down, the reveals wait for it like everything else shown.
+  const behindCurtain = await curtainDown(world.id)
   const ok = await askToReveal(ask, toReveal, {
     title: toReveal.length === 1 ? `Starting this scene reveals “${toReveal[0].name}” to players` : `Starting this scene reveals ${toReveal.length} pages to players`,
-    note: 'Every player can read them from now on. Undo straight after hides them again.',
+    note: behindCurtain
+      ? 'The curtain is down, so they’re revealed when it opens. Every player can read them from then on.'
+      : 'Every player can read them from now on. Undo straight after hides them again.',
     confirm: 'Start the scene',
   })
   if (!ok) return false
   const worldBefore = await db.worlds.get(world.id)
+  let fightAlready = false
   await db.sessions
     .where('id')
     .equals(session.id)
@@ -147,7 +152,10 @@ export async function startScene(world: World, session: Session, scene: PrepScen
       l.planSceneId = scene.id
       const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
       if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
-      if (enc) {
+      // Its fight once only: not again if it's already in the turn order (a look ahead from
+      // Prepare's "Fight it", or the scene started a second time), the same rule as "Fight it".
+      fightAlready = !!enc && encounterLoaded(l, enc)
+      if (enc && !fightAlready) {
         addCombatants(l, encounterCombatants(enc))
         const fight = s.prep?.encounters.find((x) => x.id === enc.id)
         if (fight) fight.fought = true
@@ -157,11 +165,14 @@ export async function startScene(world: World, session: Session, scene: PrepScen
       stampStart(s, worldBefore?.calendar?.today)
     })
   const backToPlanning = await campaignUnderWay(session.campaignId)
-  // Through saveEntity, so the page's History keeps the version before the reveal.
-  for (const e of toReveal) {
-    const now = await db.entities.get(e.id)
-    if (now) await saveEntity({ ...now, visibility: 'players', updatedAt: Date.now() })
-  }
+  // Through saveEntity, so the page's History keeps the version before the reveal. Behind the
+  // curtain they wait in what opening it reveals (openCurtain saves them the same way).
+  const unhold = behindCurtain ? await holdReveals(world.id, toReveal.map((e) => e.id)) : undefined
+  if (!behindCurtain)
+    for (const e of toReveal) {
+      const now = await db.entities.get(e.id)
+      if (now) await saveEntity({ ...now, visibility: 'players', updatedAt: Date.now() })
+    }
   const sounds = (await db.sounds.bulkGet(scene.soundIds ?? [])).filter((x) => !!x)
   for (const s of sounds) await play(s).catch(() => undefined)
   let shown = false
@@ -171,11 +182,13 @@ export async function startScene(world: World, session: Session, scene: PrepScen
     // What the GM called it, else what players may know it as: its page's name (now that the scene's reveals are done), or "A picture" when that page, or the page its file is named after, is still hidden.
     if (a) shown = await showToPlayers(world.id, { kind: 'image', title: scene.show.title?.trim() || (await pictureTitleOf(world.id, a.id)).title, assetId: a.id })
   }
-  const shownId = shown ? (await db.worlds.get(world.id))?.showing?.id : undefined
+  const after = shown ? await db.worlds.get(world.id) : undefined
+  const shownId = (behindCurtain ? after?.gmScreen?.held?.showing?.id : after?.showing?.id) ?? undefined
+  const heldBefore = worldBefore?.gmScreen?.held
   // Its table screen layout, if it still exists.
   const layout = scene.layoutId ? layoutsOf(worldBefore).find((l) => l.id === scene.layoutId) : undefined
   if (layout) await putUpLayout(world.id, layout)
-  return async () => {
+  const undo = async () => {
     await backToPlanning?.()
     // The layout that was up before, unless the GM has changed it since (the curtain stays as it is now).
     if (layout)
@@ -187,6 +200,12 @@ export async function startScene(world: World, session: Session, scene: PrepScen
           const was = worldBefore?.screen
           w.screen = { ...w.screen, on: was?.on, partyHp: was?.partyHp, spots: was?.spots, layoutId: was?.layoutId }
         })
+    // Still behind the curtain: take the reveals and the shown handout back out of what's waiting.
+    if (behindCurtain && (await curtainDown(world.id))) {
+      await unhold?.()
+      if (shownId) await unholdShown(world.id, shownId, heldBefore)
+      return
+    }
     for (const e of toReveal) {
       const now = await db.entities.get(e.id)
       if (now?.visibility === 'players') await db.entities.update(e.id, { visibility: e.visibility, updatedAt: Date.now() })
@@ -206,6 +225,7 @@ export async function startScene(world: World, session: Session, scene: PrepScen
         })
     if (toReveal.length || shownId || layout) schedule(200)
   }
+  return Object.assign(undo, { fightAlready })
 }
 
 /** The planned scene being played now, and the one "Next scene" goes to: the first unplayed one after it. */
@@ -235,7 +255,9 @@ export async function goToScene(world: World, session: Session, scene: PrepScene
   const undoShown = await startScene(world, session, scene, ask)
   if (!undoShown) return
   const n = (session.prep?.scenes ?? []).findIndex((x) => x.id === scene.id) + 1
-  sceneToast = toast(`Scene ${n}: ${scene.text.length > 48 ? `${scene.text.slice(0, 48).trimEnd()}…` : scene.text}`, async () => {
+  const waits = (scene.show || scene.revealIds?.length) && (await curtainDown(world.id)) ? ' What it shows and reveals waits behind the curtain.' : ''
+  const fight = undoShown.fightAlready ? ' Its fight is already in the turn order, so it wasn’t added again.' : ''
+  sceneToast = toast(`Scene ${n}: ${scene.text.length > 48 ? `${scene.text.slice(0, 48).trimEnd()}…` : scene.text}${fight}${waits}`, async () => {
     await restoreScene(session.id, before)
     await undoShown()
   })

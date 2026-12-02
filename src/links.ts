@@ -17,6 +17,13 @@ export function nameIndex(entities: Entity[]) {
   return byName
 }
 
+/**
+ * A line of plain text (a summary, a detail) as players read it on paper or the TV: each [[link]]
+ * becomes its words, so "[[Mother Hesha|an old woman]]" reads "an old woman" and the name behind
+ * a label never shows. The server does the same for players' own copies (public.player_links).
+ */
+export const linkWordsOnly = (text: string) => text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, name: string, label?: string) => (label ?? name).trim())
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**

@@ -1066,7 +1066,7 @@ export function tableStateFor(
    * conditions: the world's list for its game (src/sheetSetup.ts conditionsFor), the only ones players are told.
    * maps: the maps fighters stand on, to tell which spots players may know (a map they can see, outside the fog).
    */
-  opts: { curtain?: boolean; conditions?: string[]; maps?: Map<string, WorldMap> } = {},
+  opts: { curtain?: boolean; conditions?: string[]; maps?: Map<string, WorldMap>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string> } = {},
 ): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
@@ -1106,10 +1106,13 @@ export function tableStateFor(
             round: l.combat.round,
             turnId: l.combat.activeId,
             order: order.map((c) => {
-              const pc = c.side === 'pc' ? visible(c.entityId) : undefined
+              // A player character a player has claimed goes by its name: its player knows it, and so
+              // does the table (the page itself stays GM only until the GM reveals it).
+              const claimed = c.side === 'pc' && !!c.entityId && !!opts.claimed?.has(c.entityId) ? pages.get(c.entityId) : undefined
+              const pc = c.side === 'pc' ? (visible(c.entityId) ?? claimed) : undefined
               // Its name came from a page players haven't been shown ("The Masked Duke"): that stays secret,
               // on any side (a hidden page fighting beside the party goes out as "Ally 2").
-              const secret = !!c.entityId && !visible(c.entityId)
+              const secret = !!c.entityId && !visible(c.entityId) && !claimed
               const unnamed = secret || (share.hideNames && c.side !== 'pc')
               const as = c.side === 'foe' ? 'foe' : unnamed && c.side === 'pc' ? 'ally' : c.side
               counts[as]++
