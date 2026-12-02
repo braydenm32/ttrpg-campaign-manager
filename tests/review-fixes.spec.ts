@@ -619,6 +619,7 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
     combatants: [
       { id: 'm-gob', name: 'ZZGoblin', init: 12, hp: 7, maxHp: 7, side: 'foe', conditions: [], spot: { mapId: cinderford.id, at: [100, 100] } },
       { id: 'm-ogre', name: 'ZZOgre', init: 8, side: 'foe', conditions: [] },
+      { id: 'm-buff', name: 'ZZBuffed', init: 6, hp: 10, maxHp: 7, side: 'foe', conditions: [] },
     ],
   }
   await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
@@ -643,6 +644,14 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
     // One whose hit points are kept on paper: nothing to change here, and it says so.
     await bar.getByRole('button', { name: /ZZOgre/ }).click()
     await expect(bar).toContainText('ZZOgre’s hit points aren’t kept here.')
+    // Healing one already over their most never takes hit points away.
+    await bar.getByRole('button', { name: /ZZBuffed/ }).click()
+    const buffed = bar.getByRole('group', { name: 'Hit points of ZZBuffed' })
+    await buffed.getByRole('textbox', { name: 'Damage or healing for ZZBuffed' }).fill('1')
+    await buffed.getByRole('button', { name: 'Heal' }).click()
+    await expect(buffed).toContainText('HP 10 / 7')
+    const buffedHp = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as { combat: { combatants: { id: string; hp?: number }[] } }).combat.combatants.find((c) => c.id === 'm-buff')?.hp
+    expect(await buffedHp()).toBe(10)
   } finally {
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
     await putBack(page, 'sessions', [[s1.id, was]])

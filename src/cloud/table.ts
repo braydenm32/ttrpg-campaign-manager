@@ -316,7 +316,16 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
       const d = e.data as { worldId?: unknown; key?: unknown; shapes?: unknown; pings?: unknown } | null
       if (d?.worldId !== worldId) return
       const key = text(d.key)
-      const shapes = Array.isArray(d.shapes) ? d.shapes.flatMap((x) => readShape(worldId, x as Record<string, unknown>, true) ?? []) : []
+      // A player's shape keeps its own colour and name here (not the GM's gold).
+      const shapes = Array.isArray(d.shapes)
+        ? d.shapes.flatMap((x: Record<string, unknown>) => {
+            const s = readShape(worldId, x, true)
+            if (!s) return []
+            const from = x.from as Record<string, unknown> | undefined
+            const uid = text(from?.uid, 64)
+            return [{ ...s, gm: x.gm === true || undefined, who: text(x.who, 40) || s.who, ...(uid ? { from: { uid, said: text(from?.said, 40) } } : {}) }]
+          })
+        : []
       const pings = Array.isArray(d.pings) ? d.pings.flatMap((x) => readPing(worldId, x as Record<string, unknown>, true) ?? []).map((p, i) => ({ ...p, gm: (d.pings as MapPing[])[i]?.gm, who: text((d.pings as MapPing[])[i]?.who, 40) || p.who })) : []
       setHeard((h) => ({ shapes: { ...h.shapes, [key]: shapes }, pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20) }))
     }

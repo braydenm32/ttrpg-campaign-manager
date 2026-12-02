@@ -1,4 +1,5 @@
 import type { Entity, RollCall } from './db'
+import { plainMinus } from './dice'
 
 /**
  * Calling for a roll: the GM asks some or all of the party to roll ("everyone roll Perception,
@@ -77,7 +78,8 @@ export function bonusFor(e: Entity | undefined, label: string) {
     fields.find((x) => x.key.trim().toLowerCase() === want) ??
     fields.find((x) => x.key.trim().toLowerCase().startsWith(want) || want.startsWith(x.key.trim().toLowerCase()))
   if (!f) return 0
-  const m = f.value.match(/\(\s*([+-]\s*\d+)\s*\)/) ?? f.value.match(/[+-]\s*\d+/) ?? f.value.match(/^\s*(\d{1,2})\s*$/)
+  const value = plainMinus(f.value)
+  const m = value.match(/\(\s*([+-]\s*\d+)\s*\)/) ?? value.match(/[+-]\s*\d+/) ?? value.match(/^\s*(\d{1,2})\s*$/)
   if (!m) return 0
   const n = Number((m[1] ?? m[0]).replace(/\s/g, ''))
   // A bare number of 10 or more is a score (Wisdom 14), not a bonus.

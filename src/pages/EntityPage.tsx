@@ -1,5 +1,5 @@
 import { PagePicker } from '../PagePicker'
-import { isPartOf, isPlace, placeAbove, sameKind, withBelow, afterKindChange } from '../nesting'
+import { above, isPartOf, isPlace, placeAbove, sameKind, withBelow, afterKindChange } from '../nesting'
 import { ParentFields, UnderIt } from '../nestingUi'
 import { ImagePicker } from '../ImagePicker'
 import { PinOnMapButton } from '../pinOnMap'
@@ -123,9 +123,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
     []
 
   const byId = new Map(entities.map((x) => [x.id, x]))
-  const ancestors: Entity[] = []
-  for (let p = e.parentId && byId.get(e.parentId); p && ancestors.length < 12; p = p.parentId ? byId.get(p.parentId) : undefined)
-    ancestors.unshift(p)
+  // Top first; stops at a loop two devices made between them (each page once).
+  const ancestors: Entity[] = above(e, byId).reverse()
   // A page for the whole world (named like it) is where everything sits; the breadcrumb skips it.
   if (ancestors.length > 1 && world && ancestors[0].name.trim().toLowerCase() === world.name.trim().toLowerCase()) ancestors.shift()
   const inside = entities.filter((x) => x.parentId === e.id)

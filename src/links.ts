@@ -64,7 +64,8 @@ export function secretNamesInPlain(text: string, pages: Entity[]) {
  * "to", and the first name "firstFrom" (when given) becomes "firstTo".
  */
 export function renameInText(text: string, from: string, to: string, firstFrom?: string, firstTo?: string, links = true) {
-  let out = links ? text.replace(new RegExp(`\\[\\[\\s*${escapeRe(from)}\\s*(\\||\\]\\])`, 'gi'), `[[${to}$1`) : text
+  // A function, not a replacement string, so a "$" in the new name is just a "$" (WORLD-4).
+  let out = links ? text.replace(new RegExp(`\\[\\[\\s*${escapeRe(from)}\\s*(\\||\\]\\])`, 'gi'), (_m, end: string) => `[[${to}${end}`) : text
   if (firstFrom !== undefined)
     out = out.replace(/^([ \t]*:::[ \t]*for(?![a-z0-9])[ \t:]*)(.*)$/gim, (_m, head: string, rest: string) => {
       // The names run up to a ":::" (a one-line passage's text, or a closing marker) or the end of the line.
@@ -131,7 +132,7 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
   }
   // A renamed random table: "{Old name}" rolls in other tables follow it.
   const rolls = new RegExp(`\\{\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}`, 'gi')
-  const fixRolls = (entries: string[] | undefined) => (after.type === 'table' && entries ? entries.map((x) => x.replace(rolls, `{${to}}`)) : entries)
+  const fixRolls = (entries: string[] | undefined) => (after.type === 'table' && entries ? entries.map((x) => x.replace(rolls, () => `{${to}}`)) : entries)
   await db.transaction('rw', [db.entities, db.sessions, db.pins, db.history], async () => {
     for (const e of await db.entities.where({ worldId }).toArray()) {
       const open = !e.template && (e.visibility !== 'gm' || !!e.revealedTo?.length)

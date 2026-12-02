@@ -35,6 +35,8 @@ export interface ZipLimits {
   total: number
   /** The most times smaller than itself a file over a megabyte may be packed. */
   ratio: number
+  /** A tighter ratio for some files, by name (pictures and recordings hardly shrink, so a big one that does is a trick). */
+  ratioFor?: (name: string) => number | undefined
   /** The most files in one ZIP. */
   count: number
 }
@@ -45,11 +47,20 @@ const MB = 1024 * 1024
  * A backup that won't open is the worst kind of failure, so its ratio only refuses what deflate can't really do
  * (about 1,000 times); the size limits are what stop a ZIP made to fill the device.
  */
-export const BACKUP_ZIP: ZipLimits = { file: 512 * MB, total: 4096 * MB, ratio: 1000, count: 200_000 }
+export const BACKUP_ZIP: ZipLimits = {
+  file: 512 * MB,
+  total: 4096 * MB,
+  ratio: 1000,
+  count: 200_000,
+  // The app stores pictures, recordings and map pieces as they are; only world.json needs the big allowance.
+  ratioFor: (name) => (name.startsWith('files/') || name.startsWith('packs/') ? 20 : undefined),
+}
 /** Obsidian, Kanka and World Anvil exports: notes, JSON and pictures. */
 export const IMPORT_ZIP: ZipLimits = { file: 100 * MB, total: 1024 * MB, ratio: 200, count: 100_000 }
 /** Map packs: pictures (already compressed, so they hardly shrink in a ZIP) and the pack's index. */
 export const PACK_ZIP: ZipLimits = { file: 256 * MB, total: 4096 * MB, ratio: 100, count: 200_000 }
+
+const ratioOf = (limits: ZipLimits, name: string) => limits.ratioFor?.(name) ?? limits.ratio
 
 /** Small files are never too tightly packed: a page of spaces is fine. */
 const RATIO_FLOOR = MB
@@ -166,7 +177,7 @@ export function openZip(data: Uint8Array<ArrayBuffer>, limits: ZipLimits): Zip {
   const read = (e: ZipEntry): Uint8Array<ArrayBuffer> => {
     if (e.flags & 1) throw new ZipError(`${e.name} is encrypted`)
     if (e.compression === 8 && e.originalSize > limits.file) throw new ZipError(`${e.name} unpacks to ${e.originalSize} bytes`)
-    if (e.compression === 8 && e.originalSize > RATIO_FLOOR && e.originalSize > e.size * limits.ratio)
+    if (e.compression === 8 && e.originalSize > RATIO_FLOOR && e.originalSize > e.size * ratioOf(limits, e.name))
       throw new ZipError(`${e.name} is packed ${Math.round(e.originalSize / Math.max(1, e.size))} times smaller than it unpacks to`)
     if ((unpacked += e.originalSize) > limits.total) throw new ZipError(`more than ${limits.total} bytes unpacked`)
     if (e.offset + 30 > e.end || b4(data, e.offset) !== 0x04034b50) throw new ZipError(`${e.name}: damaged`)
@@ -222,7 +233,7 @@ export async function unzipBlobs(file: Blob, keep: (name: string) => boolean, ty
     if (failed || !keep(f.name)) return
     if (++count > limits.count) return void (failed = new ZipError(`more than ${limits.count} files`))
     // What it says it unpacks to, when it says (checked again below, as it really unpacks).
-    if (f.compression !== 0 && f.originalSize !== undefined && f.size !== undefined && (f.originalSize > limits.file || (f.originalSize > RATIO_FLOOR && f.originalSize > f.size * limits.ratio)))
+    if (f.compression !== 0 && f.originalSize !== undefined && f.size !== undefined && (f.originalSize > limits.file || (f.originalSize > RATIO_FLOOR && f.originalSize > f.size * ratioOf(limits, f.name))))
       return void (failed = new ZipError(`${f.name} unpacks to ${f.originalSize} bytes`))
     let chunks: Uint8Array<ArrayBuffer>[] = []
     let got = 0
@@ -232,7 +243,7 @@ export async function unzipBlobs(file: Blob, keep: (name: string) => boolean, ty
       got += chunk.length
       total += chunk.length
       // f.size (the packed size) is unknown when the ZIP only says it after the bytes.
-      const grew = f.compression !== 0 && (got > limits.file || (got > RATIO_FLOOR && f.size !== undefined && got > f.size * limits.ratio))
+      const grew = f.compression !== 0 && (got > limits.file || (got > RATIO_FLOOR && f.size !== undefined && got > f.size * ratioOf(limits, f.name)))
       if (grew || total > limits.total) {
         chunks = []
         return void (failed = new ZipError(`${f.name} unpacks to too much`))

@@ -147,7 +147,7 @@ export default function Lectern() {
         </div>
         <div className="strip-facts">
           <span className="statline">
-            {scenes.length > 0 && <span>{current ? `Scene ${at + 1} of ${scenes.length}` : `${scenes.length} scenes planned`}</span>}
+            {scenes.length > 0 && <span>{current ? `Scene ${at + 1} of ${scenes.length}` : `${scenes.length} scene${scenes.length === 1 ? '' : 's'} planned`}</span>}
             {lectern.sceneId && <span>{entities.find((e) => e.id === lectern.sceneId)?.name}</span>}
             {lectern.combat.round > 0 && <span>Fight · round {lectern.combat.round}</span>}
           </span>

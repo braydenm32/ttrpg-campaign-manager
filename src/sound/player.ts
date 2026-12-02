@@ -34,11 +34,19 @@ export function usePlaying() {
   )
 }
 
+/** Syrinscape buttons whose "play" is on its way, so a quick second tap doesn't send it twice. */
+const sending = new Set<string>()
+
 export async function play(sound: Sound) {
-  if (playing.has(sound.id)) return
+  if (playing.has(sound.id) || sending.has(sound.id)) return
   if (sound.source === 'syrinscape') {
     if (!sound.syrinscape) return
-    await syrinscape.send(sound.syrinscape, 'play')
+    sending.add(sound.id)
+    try {
+      await syrinscape.send(sound.syrinscape, 'play')
+    } finally {
+      sending.delete(sound.id)
+    }
     // Elements are one-off sounds; only moods keep "playing".
     if (sound.syrinscape.kind === 'mood') {
       // Starting a mood replaces any other mood in Syrinscape.
@@ -50,18 +58,29 @@ export async function play(sound: Sound) {
     }
     return
   }
-  const asset = sound.assetId ? await db.assets.get(sound.assetId) : undefined
-  if (!asset) throw new Error('The file for this sound is missing. It may still be syncing from another device.')
+  // Marked as playing before the file is read, so a quick second tap stops it instead of starting a
+  // second copy that nothing could stop.
+  const mine: Playing = { sound }
+  playing.set(sound.id, mine)
+  changed()
+  const asset = sound.assetId ? await db.assets.get(sound.assetId).catch(() => undefined) : undefined
+  if (playing.get(sound.id) !== mine) return
+  if (!asset) {
+    stopLocal(sound.id)
+    throw new Error('The file for this sound is missing. It may still be syncing from another device.')
+  }
   const url = URL.createObjectURL(asset.blob)
   const audio = new Audio(url)
   audio.loop = sound.loop
   audio.volume = Math.max(0, Math.min(1, sound.volume))
   audio.onended = () => stopLocal(sound.id)
-  playing.set(sound.id, { audio, url, sound })
-  changed()
+  mine.audio = audio
+  mine.url = url
   try {
     await audio.play()
   } catch (err) {
+    // Stopped again before it started: nothing went wrong.
+    if (playing.get(sound.id) !== mine) return
     stopLocal(sound.id)
     throw err
   }

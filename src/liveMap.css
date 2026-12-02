@@ -63,6 +63,11 @@
 .grid-lines path { fill: none; stroke: rgba(20, 16, 10, .55); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .squares-setting .squares-nudge button { min-width: 2.2em; }
 .squares-setting .hp-input { width: 5.5em; flex: none; }
+/* On a phone, fingertip-sized: the nudge buttons and the two tick boxes. */
+@media (pointer: coarse), (max-width: 600px) {
+  .squares-setting .squares-nudge button { min-width: 44px; min-height: 44px; }
+  .squares-setting label.inline-check { min-height: 44px; }
+}
 
 /* Spell shapes (src/mapShapes.tsx) and their list in the Shapes bar. */
 .shapes-bar .shape-list { gap: .3rem; }

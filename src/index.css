@@ -499,6 +499,9 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .stamp-grid button { flex-direction: column; padding: .3em; font-size: .68rem; white-space: normal; text-align: center; line-height: 1.1; }
 .map-settings { margin-top: 1.5em; border-top: 1px solid var(--border); padding-top: .5em; }
+/* A tick box with its words beside it, wherever it is (not stretched across the card like other inputs). */
+label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; }
+label.check input { width: auto; flex: none; }
 .form label.check { flex-direction: row; align-items: center; gap: .5em; color: var(--text); }
 .form label.check input { width: auto; }
 input[type=range] { padding: 0; }
@@ -1460,6 +1463,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .suggest-item input { margin-top: .3em; flex: none; width: auto; }
 .suggest-item .markdown, .suggest-item .markdown p { display: inline; margin: 0; }
 .flavour { margin-top: 1em; }
+.flavour-warn { color: var(--accent); margin: .4em 0; }
 .npc-lines { margin-top: 1em; display: flex; flex-direction: column; gap: .5em; }
 .npc-lines h3 { margin: 0; }
 .npc-lines-open { align-self: flex-start; margin-top: .5em; }
