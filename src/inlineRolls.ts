@@ -1,3 +1,4 @@
+import { latestUnderWay } from './threads'
 import { db, type Entity } from './db'
 import { roll } from './dice'
 import type { AppElement } from './Markdown'
@@ -64,7 +65,7 @@ const toNotesButtons = new WeakMap<HTMLButtonElement, { session: string; line: s
 /** The session being played in this world right now, if any (for "add to notes"). */
 async function openSession(worldId: string) {
   const sessions = await db.sessions.where({ worldId }).toArray()
-  return sessions.find((s) => !s.playedAt && sessionStage(s) === 'playing')
+  return latestUnderWay(sessions.filter((s) => !s.playedAt && sessionStage(s) === 'playing'))
 }
 
 /**

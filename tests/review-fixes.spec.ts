@@ -406,3 +406,245 @@ test('trying saved versions of a map one after another keeps every one of them',
     await putBack(page, 'maps', [[map.id, before]])
   }
 })
+
+test('starting a scene with the curtain down keeps its reveal and its picture behind the curtain until it opens, and Undo takes them back', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  const secret = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && !e.template && !(e as { revealedTo?: string[] }).revealedTo?.length)!
+  await open(page, w)
+  const before = await getRecord(page, 'sessions', s1.id)
+  const pageBefore = await getRecord(page, 'entities', secret.id)
+  const worldBefore = await patchRecord(page, 'worlds', world.id, { screen: { curtain: true }, showing: null, spread: null })
+  type Prep = { scenes: Record<string, unknown>[] }
+  const prep = before!.prep as Prep
+  await patchRecord(page, 'sessions', s1.id, {
+    startedAt: undefined,
+    prep: { ...prep, scenes: prep.scenes.map((x, i) => (i === 0 ? { ...x, done: false, encounterId: undefined, layoutId: undefined, revealIds: [secret.id], show: { kind: 'page', entityId: secret.id } } : x)) },
+  })
+  const held = async () => (await worldOf(page, world.id)).gmScreen?.held
+  const showingPage = async () => ((await getRecord(page, 'worlds', world.id)) as { showing?: { entityId?: string } | null }).showing?.entityId ?? null
+  const start = async () => {
+    await scene.getByRole('button', { name: 'First scene' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('revealed when it opens')
+    await dialog.getByRole('button', { name: 'Start the scene' }).click()
+    await expect(toast(page)).toContainText('waits behind the curtain')
+    await expect.poll(async () => (await held())?.reveal ?? []).toContain(secret.id)
+    expect((await held())?.showing?.title).toBe(secret.name)
+    // Nothing reaches players yet: the page is still GM only, and nothing new is on their screens.
+    expect((await getRecord(page, 'entities', secret.id))?.visibility).toBe('gm')
+    expect(await showingPage()).toBeNull()
+  }
+  const scene = page.locator('#lectern-scene')
+  try {
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    await start()
+    // Undo while it waits: out of what's waiting, so opening the curtain reveals nothing.
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await held())?.reveal ?? []).not.toContain(secret.id)
+    expect((await held())?.showing ?? null).toBeNull()
+
+    // Started again, then the curtain opens: now it's revealed and up.
+    await start()
+    await page.locator('.showing-banner').getByRole('button', { name: 'Open the curtain' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('players')
+    expect(await showingPage()).toBe(secret.id)
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, before]])
+    await putBack(page, 'entities', [[secret.id, pageBefore]])
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
+})
+
+test('the TV never shows a hidden page’s name from a shown page’s summary, nor a shown map picture once secrets go on it', async ({ page, world }) => {
+  const shown = world.playerPages.find((e) => e.type === 'npc')!
+  const secret = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && !e.template)!
+  const cinderford = world.map('Cinderford')
+  await open(page, `/w/${world.slug}`)
+  const pageWas = await patchRecord(page, 'entities', shown.id, { summary: `Ferryman; takes his orders from [[${secret.name}|an old woman across the river]].` })
+  const worldWas = await patchRecord(page, 'worlds', world.id, { screen: {}, spread: null, showing: { id: 'review-show', at: Date.now(), kind: 'page', title: shown.name, entityId: shown.id } })
+  const mapWas = await getRecord(page, 'maps', cinderford.id)
+  const show = page.locator('.screen-show')
+  try {
+    await open(page, `/screen/${world.slug}`)
+    await expect(show).toContainText('takes his orders from an old woman across the river.')
+    await expect(show).not.toContainText(secret.name)
+
+    // The map's own picture is up; then the GM puts something secret on it, with no players' copy made yet.
+    await patchRecord(page, 'worlds', world.id, { showing: { id: 'review-map', at: Date.now(), kind: 'image', title: 'Cinderford', assetId: cinderford.imageId } })
+    await expect(show.locator('img')).toBeVisible()
+    // (Written straight to the database, so the page is opened again to read it; the builder's own save shows at once.)
+    await patchRecord(page, 'maps', cinderford.id, { fog: { on: true } })
+    await open(page, `/screen/${world.slug}`)
+    await expect(show).toContainText('Cinderford')
+    await expect(show.locator('img')).toHaveCount(0)
+    await expect(show).toContainText('isn’t on the table screen')
+  } finally {
+    await putBack(page, 'maps', [[cinderford.id, mapWas]])
+    await putBack(page, 'worlds', [[world.id, worldWas]])
+    await putBack(page, 'entities', [[shown.id, pageWas]])
+  }
+})
+
+test('a roll shown from a GM-only table goes up as “A roll”, never under the table’s name', async ({ page, world }) => {
+  const table = world.page('Sleeper Dreams')
+  expect(table.visibility).toBe('gm')
+  await open(page, `/w/${world.slug}`)
+  const before = (await getRecord(page, 'entities', table.id))!
+  const worldWas = await patchRecord(page, 'worlds', world.id, { screen: {}, showing: null, spread: null })
+  try {
+    await patchRecord(page, 'entities', table.id, { tableDie: undefined, tableOnce: undefined, entries: ['A quiet night.'] })
+    await open(page, `/w/${world.slug}/p/${table.id}`)
+    const roller = page.locator('.table-roller')
+    await roller.getByRole('button', { name: 'Roll on Sleeper Dreams' }).click()
+    await roller.locator('.table-result').first().getByRole('button', { name: /Show players/ }).click()
+    await expect.poll(async () => ((await getRecord(page, 'worlds', world.id)) as W).showing?.title).toBe('A roll')
+    const w = (await getRecord(page, 'worlds', world.id)) as { handouts?: { title: string }[] }
+    expect(w.handouts?.some((h) => h.title.includes('Sleeper'))).toBeFalsy()
+  } finally {
+    await putBack(page, 'entities', [[table.id, before]])
+    await putBack(page, 'worlds', [[world.id, worldWas]])
+  }
+})
+
+test('starting a scene whose fight is already in the turn order doesn’t add it again', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  await open(page, w)
+  const before = (await getRecord(page, 'sessions', s1.id))!
+  type Prep = { scenes: Record<string, unknown>[]; encounters: unknown[] }
+  type Lect = { combat: { combatants: { name: string }[] } }
+  const prep = before.prep as Prep
+  await patchRecord(page, 'sessions', s1.id, {
+    startedAt: undefined,
+    prep: {
+      ...prep,
+      encounters: [...prep.encounters, { id: 'twice-fight', name: 'Twice fight', notes: '', foes: [{ id: 'f1', name: 'ZZGoblin', count: 2, side: 'foe' }] }],
+      scenes: prep.scenes.map((x, i) => (i === 0 ? { ...x, done: false, encounterId: 'twice-fight', revealIds: [], show: undefined, layoutId: undefined } : x)),
+    },
+    // A look ahead with "Fight it" while preparing put it in already.
+    lectern: { ...(before.lectern as object), combat: { round: 0, combatants: [{ id: 'g1', name: 'ZZGoblin', side: 'foe', conditions: [] }, { id: 'g2', name: 'ZZGoblin 2', side: 'foe', conditions: [] }] } },
+  })
+  try {
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    await page.locator('#lectern-scene').getByRole('button', { name: 'First scene' }).click()
+    await expect(toast(page)).toContainText('already in the turn order')
+    const goblins = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as Lect).combat.combatants.filter((c) => c.name.startsWith('ZZGoblin')).length
+    expect(await goblins()).toBe(2)
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, before]])
+  }
+})
+
+test('with last week’s session never marked played, the playing bar follows tonight’s', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  const s2 = world.session(2)
+  await open(page, w)
+  const one = await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now() - 7 * 86400000, playedAt: undefined })
+  const two = await patchRecord(page, 'sessions', s2.id, { startedAt: Date.now(), playedAt: undefined })
+  try {
+    await open(page, `${w}/p/${world.pageSlug('Dannic Rook')}`)
+    const bar = page.getByRole('region', { name: 'Playing bar' })
+    await expect(bar.getByRole('link', { name: 'Back to Play' })).toHaveAttribute('href', new RegExp(`/s/${s2.id}/lectern`))
+  } finally {
+    await putBack(page, 'sessions', [
+      [s1.id, one],
+      [s2.id, two],
+    ])
+  }
+})
+
+test('a day on the road says what it revealed, and “Undo last day” hides it again', async ({ page, world }) => {
+  type CalDate = { year: number; month: number; day: number }
+  const w = `/w/${world.slug}`
+  const s2 = world.session(2)
+  await open(page, w)
+  const before = (await getRecord(page, 'worlds', world.id)) as Row & { calendar: { today: CalDate }; gmScreen?: Record<string, unknown> }
+  const today = before.calendar.today
+  const t = today.year * 360 + today.month * 30 + today.day
+  const tomorrow = { year: Math.floor(t / 360), month: Math.floor((t % 360) / 30), day: (t % 30) + 1 }
+  const secret = world.dump.entities.find((e) => e.visibility === 'gm' && !e.template && e.type !== 'event')!
+  const pageWas = await getRecord(page, 'entities', secret.id)
+  const session = (await getRecord(page, 'sessions', s2.id))!
+  await patchRecord(page, 'worlds', world.id, { gmScreen: { pages: [], rolls: [], ...before.gmScreen, revealOn: { [secret.id]: tomorrow } } })
+  await patchRecord(page, 'sessions', s2.id, { lectern: { ...(session.lectern as object), journey: { to: 'ZZFar town', distance: 100, unit: 'miles', pace: 'foot', travelled: 0, days: [] } } })
+  try {
+    await open(page, `${w}/s/${s2.id}/lectern#lectern-journey`)
+    await page.getByRole('button', { name: 'Next day on the road' }).click()
+    await expect(toast(page)).toContainText(`Players can now see ${secret.name}`)
+    await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('players')
+    await page.getByRole('button', { name: 'Undo last day' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('gm')
+    expect(((await getRecord(page, 'worlds', world.id)) as typeof before).calendar.today).toEqual(today)
+  } finally {
+    await putBack(page, 'sessions', [[s2.id, session]])
+    await putBack(page, 'entities', [[secret.id, pageWas]])
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a fight carried on to a session not started yet stays off the TV, and its Prepare says it’s waiting', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const sessions = await Promise.all(world.dump.sessions.map(async (s) => [s.id, await getRecord(page, 'sessions', s.id)] as [string, Row | undefined]))
+  const s2 = world.session(2)
+  const fight = { round: 3, activeId: 'w-1', combatants: [{ id: 'w-1', name: 'ZZBandit', init: 12, side: 'foe', conditions: [] }] }
+  try {
+    // Nothing else under way; #2 has the fight that went on from #1, and hasn't started.
+    for (const [id, row] of sessions) if (row?.startedAt && !row.playedAt) await patchRecord(page, 'sessions', id, { startedAt: undefined })
+    const before = (await getRecord(page, 'sessions', s2.id))!
+    await patchRecord(page, 'sessions', s2.id, { startedAt: undefined, playedAt: undefined, lectern: { ...(before.lectern as object), combat: fight } })
+    await open(page, `/screen/${world.slug}`)
+    await expect(page.locator('.players-screen')).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(page.locator('.screen-table')).toHaveCount(0)
+    await expect(page.locator('.players-screen')).not.toContainText('ZZBandit')
+
+    await open(page, `${w}/s/${s2.id}?tab=prep`)
+    await expect(page.getByText('A fight is already waiting at the Lectern (round 3): 1 still in it.')).toBeVisible()
+  } finally {
+    await putBack(page, 'sessions', sessions)
+  }
+})
+
+test('damage and healing from the map’s Combatants bar, with Undo', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const cinderford = world.map('Cinderford')
+  await open(page, `/w/${world.slug}`)
+  const was = (await getRecord(page, 'sessions', s1.id))!
+  const fight = {
+    round: 1,
+    activeId: 'm-gob',
+    combatants: [
+      { id: 'm-gob', name: 'ZZGoblin', init: 12, hp: 7, maxHp: 7, side: 'foe', conditions: [], spot: { mapId: cinderford.id, at: [100, 100] } },
+      { id: 'm-ogre', name: 'ZZOgre', init: 8, side: 'foe', conditions: [] },
+    ],
+  }
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
+  await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: s1.id })
+  const hpOf = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as { combat: { combatants: { id: string; hp?: number }[] } }).combat.combatants.find((c) => c.id === 'm-gob')?.hp
+  try {
+    await open(page, `/w/${world.slug}/maps/${cinderford.id}`)
+    await page.locator('.map-tools').getByRole('button', { name: 'Combatants' }).click()
+    const bar = page.locator('.fighters-bar')
+    await bar.getByRole('button', { name: /ZZGoblin/ }).click()
+    const box = bar.getByRole('group', { name: 'Hit points of ZZGoblin' })
+    await expect(box).toContainText('HP 7 / 7')
+    await box.getByRole('textbox', { name: 'Damage or healing for ZZGoblin' }).fill('5')
+    await box.getByRole('button', { name: 'Damage' }).click()
+    await expect.poll(hpOf).toBe(2)
+    await expect(box).toContainText('HP 2 / 7')
+    await box.getByRole('textbox', { name: 'Damage or healing for ZZGoblin' }).fill('1')
+    await box.getByRole('button', { name: 'Heal' }).click()
+    await expect.poll(hpOf).toBe(3)
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(hpOf).toBe(2)
+    // One whose hit points are kept on paper: nothing to change here, and it says so.
+    await bar.getByRole('button', { name: /ZZOgre/ }).click()
+    await expect(bar).toContainText('ZZOgre’s hit points aren’t kept here.')
+  } finally {
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})

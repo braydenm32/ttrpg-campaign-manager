@@ -21,6 +21,7 @@ import { saveShowBoard, showBoardsOf } from './showBoards'
 import { visibleHandouts } from './counts'
 import './spread.css'
 import { editClock } from './gameClock'
+import { linkWordsOnly } from './links'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -202,6 +203,26 @@ export async function showToSome(worldId: string, what: Omit<Showing, 'id' | 'at
   }
   const before = await db.worlds.get(worldId)
   const shown: Showing = { ...s, to: [...new Set(to)], id: newId(), at: Date.now() }
+  // The curtain is down: it waits with everything else, and goes to their phones when it opens.
+  if (before?.screen?.curtain) {
+    await hold(worldId, (h) => ({ ...h, showingFor: shown, handouts: [shown, ...h.handouts] }))
+    return async () => {
+      await hold(worldId, (h) => ({
+        ...h,
+        showingFor: h.showingFor?.id === shown.id ? (before.gmScreen?.held?.showingFor ?? null) : h.showingFor,
+        handouts: h.handouts.filter((x) => x.id !== shown.id),
+      }))
+      // If the curtain opened meanwhile, it comes off their phones too.
+      await db.worlds
+        .where('id')
+        .equals(worldId)
+        .modify((w) => {
+          w.handouts = (w.handouts ?? []).filter((h) => h.id !== shown.id)
+          if (w.showingFor?.id === shown.id) w.showingFor = before.showingFor ?? null
+        })
+      schedule(200)
+    }
+  }
   await db.worlds
     .where('id')
     .equals(worldId)
@@ -373,11 +394,37 @@ export async function openCurtain(worldId: string) {
         w.showing = held.showing ?? null
         w.spread = held.spread ?? null
       }
+      if (held.showingFor) w.showingFor = held.showingFor
       if (held.handouts.length) w.handouts = [...held.handouts, ...(w.handouts ?? []).filter((h) => !held.handouts.some((x) => x.id === h.id || sameHandout(x, h)))].slice(0, 100)
       if (w.gmScreen) w.gmScreen = { ...w.gmScreen, held: undefined }
     })
   schedule(200)
-  if (held?.handouts.length) offerGroupPost(await db.worlds.get(worldId), `New handout${held.handouts.length > 1 ? 's' : ''}: ${titlesInWords(held.handouts.map((h) => h.title))}. In the Common Room.`)
+  // Ones shown to some players only never go to the group chat.
+  const forAll = held?.handouts.filter((h) => !h.to?.length) ?? []
+  if (forAll.length) offerGroupPost(await db.worlds.get(worldId), `New handout${forAll.length > 1 ? 's' : ''}: ${titlesInWords(forAll.map((h) => h.title))}. In the Common Room.`)
+}
+
+/** Undo for something shown behind the curtain: out of what's waiting, and what waited before back up (unless something else went up since). */
+export async function unholdShown(worldId: string, shownId: string, before: HeldShow | undefined) {
+  await hold(worldId, (h) => {
+    const up = h.showing?.id === shownId
+    return {
+      ...h,
+      showing: up ? (before?.showing ?? null) : h.showing,
+      spread: up ? (before?.spread ?? null) : h.spread,
+      handouts: before?.handouts.some((x) => x.id === shownId) ? h.handouts : h.handouts.filter((x) => x.id !== shownId),
+    }
+  })
+}
+
+/** Pages to reveal when the curtain opens (a scene started behind it). Returns an Undo that takes back only the ones it added. */
+export async function holdReveals(worldId: string, ids: string[]) {
+  const was = (await db.worlds.get(worldId))?.gmScreen?.held?.reveal ?? []
+  const added = ids.filter((id) => !was.includes(id))
+  if (added.length) await hold(worldId, (h) => ({ ...h, reveal: [...new Set([...h.reveal, ...added])] }))
+  return async () => {
+    if (added.length) await hold(worldId, (h) => ({ ...h, reveal: h.reveal.filter((id) => !added.includes(id)) }))
+  }
 }
 
 /** In words for the GM: what's waiting behind the curtain, or '' for nothing. */
@@ -385,7 +432,8 @@ export function heldInWords(world: World) {
   const h = world.gmScreen?.held
   if (!h) return ''
   if (h.spread) return spreadTitle(h.spread, h.spread.items.length)
-  return h.showing ? h.showing.title.trim() || 'Untitled' : ''
+  if (h.showing) return h.showing.title.trim() || 'Untitled'
+  return h.showingFor ? `${h.showingFor.title.trim() || 'Untitled'} (for some players)` : ''
 }
 
 export async function stopShowing(worldId: string) {
@@ -640,17 +688,23 @@ export function ShowingView({
   const entities = useVisibleEntities(worldId)
   const strip = shared ? stripForTable : stripSecrets
   const live = isLiveMap(showing)
-  const image = useAssetUrl(showing.kind === 'image' && !live ? showing.assetId : undefined)
+  // On the table screen, a map's picture is always the players' copy, even if the GM put
+  // something secret on the map after showing it (the builder then redraws that very picture).
+  const maps = useLiveQuery(async () => (shared && showing.kind === 'image' && !live ? db.maps.where({ worldId }).toArray() : []), [shared, showing.kind, live, worldId])
+  const instead = maps && showing.assetId ? unshowableIn(maps) : undefined
+  const withheld = !!shared && (!maps || (!!instead?.has(showing.assetId!) && !instead.get(showing.assetId!)))
+  const assetId = instead?.has(showing.assetId!) ? instead.get(showing.assetId!) : showing.assetId
+  const image = useAssetUrl(showing.kind === 'image' && !live && !withheld ? assetId : undefined)
   // preview: the GM's arranging board, showing a page not revealed yet as players will see it once it is.
   const page = showing.kind === 'page' ? entities.find((e) => e.id === showing.entityId && (preview || e.visibility === 'players') && !(shared && e.secretForYou)) : undefined
   const pageImage = useAssetUrl(page?.imageId)
   // A picture that never arrives says so, rather than "Loading" forever.
   const [slow, setSlow] = useState<string>()
   useEffect(() => {
-    if (showing.kind !== 'image' || live || image) return
+    if (showing.kind !== 'image' || live || image || withheld) return
     const t = setTimeout(() => setSlow(showing.id), 8000)
     return () => clearTimeout(t)
-  }, [showing.kind, live, showing.id, image])
+  }, [showing.kind, live, showing.id, image, withheld])
   return (
     <div className={`showing-view ${big ? 'big' : ''}`}>
       {showing.kind === 'image' &&
@@ -659,6 +713,8 @@ export function ShowingView({
           <LiveMap showing={showing} worldId={worldId} big={fixed} />
         ) : image ? (
           <img src={image} alt={showing.title} />
+        ) : withheld && maps ? (
+          <p className="muted">This map has secrets on it now, so it isn’t on the table screen. Show it again from the map.</p>
         ) : (
           <p className="muted">{slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
         ))}
@@ -669,7 +725,7 @@ export function ShowingView({
         (page ? (
           <>
             {pageImage && <img src={pageImage} alt={page.name} />}
-            {page.summary && <p className="lead">{page.summary}</p>}
+            {page.summary && <p className="lead">{linkWordsOnly(page.summary)}</p>}
             <Markdown text={shared ? stripForTable(page.body) : page.body} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
           </>
         ) : (
@@ -917,11 +973,13 @@ export function ShowToSome({ worldId, what, only, preset }: { worldId: string; w
       if (t === null) return
       title = t
     }
+    const waits = await curtainDown(worldId)
     const undo = await showToSome(worldId, { ...what, title }, chosen.map((p) => p.userId))
     if (!undo) return
     setOpen(false)
     const names = chosen.map((p) => p.name)
-    toast(`“${title.trim() || 'Untitled'}” is on ${titlesInWords(names).replace(/[“”]/g, '')}’s phone${names.length > 1 ? 's' : ''}, and nobody else’s.`, undo)
+    const who = `${titlesInWords(names).replace(/[“”]/g, '')}’s phone${names.length > 1 ? 's' : ''}`
+    toast(waits ? `“${title.trim() || 'Untitled'}” waits behind the curtain. It goes to ${who} when you open it.` : `“${title.trim() || 'Untitled'}” is on ${who}, and nobody else’s.`, undo)
   }
   return (
     <span className="show-to">

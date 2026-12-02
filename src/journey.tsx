@@ -212,6 +212,32 @@ export function arrivalWords(world: Pick<World, 'calendar'>, days: number) {
   return `, arriving about ${formatDate(c, addDays(c, c.today, Math.max(1, Math.ceil(days - 0.15))))}`
 }
 
+/**
+ * Each day's own Undo from the date step (it hides pages that day revealed and empties the clocks it
+ * filled), by session and day, for "Undo last day". Kept while the app is open; after a reload the
+ * date just goes back a day.
+ */
+const dayUndos = new Map<string, () => Promise<unknown>>()
+
+/** "Players can now see Marla. The ritual filled up.": what a day on the road did besides the date, or ''. */
+async function dayNews(reveals: string[], fills: { pageId: string; clockId: string }[]) {
+  const shown = (await db.entities.bulkGet(reveals)).filter((e) => !!e).map((e) => e.name)
+  const filled: string[] = []
+  for (const f of fills) {
+    const page = await db.entities.get(f.pageId)
+    const clock = page?.clocks?.find((k) => k.id === f.clockId)
+    if (clock && clock.filled >= clock.segments) filled.push(clock.name || page!.name)
+  }
+  const moved = fills.length - filled.length
+  return [
+    shown.length ? `Players can now see ${shown.join(', ')}.` : '',
+    filled.length ? `Filled up: ${filled.join(', ')}.` : '',
+    moved > 0 ? `${moved === 1 ? 'A clock' : `${moved} clocks`} moved on.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize }: { world: World; session: Session; share: boolean; j: Journey; edit: Edit; tables: Entity[]; entities: Entity[]; partySize: number }) {
   const c = world.calendar
   const arrived = j.travelled >= j.distance - 1e-6
@@ -238,6 +264,10 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
       if (now.rations !== undefined) now.rations = Math.max(0, now.rations - Math.max(1, partySize))
       now.days = [...now.days, { n: now.days.length + 1, date: c && today ? formatDate(c, today, false) : undefined, went, weather: weather.text, encounter }]
     })
+    if (moved?.undo) dayUndos.set(`${session.id}:${j.days.length + 1}`, moved.undo)
+    // A page whose day came, or a clock that moved on, is said, as every other change of date says it.
+    const news = moved ? await dayNews(moved.step.reveals, moved.step.fills) : ''
+    if (news) toast(`On the road: ${news}`, undo, 'Undo the day')
     // The last day: the party is there, and its marker moves on the map.
     if (moving && j.toId && j.travelled + went >= j.distance - 1e-6) {
       const before = structuredClone((await db.sessions.get(session.id))?.lectern)
@@ -246,12 +276,18 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
     }
   }
 
-  const undo = async () => {
-    const last = j.days[j.days.length - 1]
+  // Reads the journey as saved now: the note's Undo can come after the screen last drew it.
+  async function undo() {
+    const last = (await db.sessions.get(session.id))?.lectern?.journey?.days.at(-1)
     if (!last) return
-    // Back a day through the date step: that day's own weather comes back with it.
-    if (c?.today) await moveWorldDate(world.id, -1, { quiet: true, weather: true })
-    edit((l) => {
+    // That day's own Undo: the date and its weather back, and pages it revealed and clocks it filled
+    // as they were. Without it (the app was opened again since), back a day through the date step.
+    const key = `${session.id}:${last.n}`
+    const back = dayUndos.get(key)
+    dayUndos.delete(key)
+    if (back) await back()
+    else if (c?.today) await moveWorldDate(world.id, -1, { quiet: true, weather: true })
+    await edit((l) => {
       const now = l.journey
       if (!now) return
       now.travelled = Math.max(0, now.travelled - last.went)

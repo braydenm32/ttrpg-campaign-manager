@@ -236,6 +236,8 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
   const [open, setOpen] = useState<string>()
   const navigate = useNavigate()
   const edit = (fn: (p: SessionPrep) => void) => editPrep(session.id, fn)
+  // A fight carried on from the last session (marked played with it still going), or one set up ahead.
+  const waiting = session.lectern?.combat?.activeId ? (session.lectern.combat.combatants ?? []).filter((c) => !c.defeated).length : 0
   const change = (id: string, fn: (e: Encounter) => void) =>
     edit((p) => {
       const x = p.encounters.find((e) => e.id === id)
@@ -243,7 +245,12 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
     })
   return (
     <div className="encounters">
-      {prep.encounters.length === 0 && <p className="muted small">No fights planned. Add one to have it ready at the Lectern.</p>}
+      {waiting > 0 && (
+        <p className="notice small">
+          A fight is already waiting at the Lectern{session.lectern?.combat.round ? ` (round ${session.lectern.combat.round})` : ''}: {waiting} still in it.{session.startedAt ? '' : ' It goes on the table screen once this session starts.'}
+        </p>
+      )}
+      {prep.encounters.length === 0 && !waiting && <p className="muted small">No fights planned. Add one to have it ready at the Lectern.</p>}
       {prep.encounters.map((enc) => {
         const editing = open === enc.id
         return (

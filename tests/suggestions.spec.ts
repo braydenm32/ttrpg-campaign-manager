@@ -4,7 +4,7 @@ import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { getRecord } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { PORT } from './lib/server'
-import { mergeSuggestion } from '../src/suggestions'
+import { mergeSuggestion, withoutNewPictures } from '../src/suggestions'
 
 /**
  * Players suggest an edit, or a new page (the server's side, page_suggestions and its functions in
@@ -47,6 +47,16 @@ test('a suggested edit changes only the lines the player changed, never a secret
   expect(mergeSuggestion('Secret below.\n:::gm\nThe end.\n:::\nThe end.', 'Secret below.\nThe end.', 'Secret below.').text).toBe('Secret below.\n:::gm\nThe end.\n:::')
   // Nothing seen (a page with only secrets): new words go at the end.
   expect(mergeSuggestion(':::gm\nHidden.\n:::', '', 'Out in the open.').text).toBe(':::gm\nHidden.\n:::\nOut in the open.')
+})
+
+test('a suggestion never brings in a picture the page didn’t already have (a GM-only picture would go to everyone)', () => {
+  const had = 'e0000000-0000-4000-8000-000000000001'
+  const secret = 'e0000000-0000-4000-8000-0000000000ff'
+  const base = `The inn.\n![sign](asset:${had})`
+  const sent = `The inn.\n![sign](asset:${had})\n![map](asset:${secret})\nSee [the plan](asset:${secret.toUpperCase()}) and asset:${secret}.`
+  expect(withoutNewPictures(sent, base)).toBe(`The inn.\n![sign](asset:${had})\n\nSee the plan and .`)
+  // A new page had nothing: every picture is left out.
+  expect(withoutNewPictures(`![x](asset:${had})Hi`)).toBe('Hi')
 })
 
 test('a joined player suggests an edit from a page, and a new page from the Journal', async ({ page, world }) => {

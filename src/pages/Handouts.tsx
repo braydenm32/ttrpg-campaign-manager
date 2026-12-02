@@ -143,8 +143,9 @@ export default function Handouts() {
                           // One shown to some players only goes to them again, and nobody else.
                           if (!h.to?.length) return showWithUndo(worldId, h)
                           const { id: _id, at: _at, to, ...what } = h
+                          const waits = await curtainDown(worldId)
                           const undo = await showToSome(worldId, what, to)
-                          if (undo) toast(`“${h.title.trim() || 'Untitled'}” is on their phones again.`, undo)
+                          if (undo) toast(waits ? `“${h.title.trim() || 'Untitled'}” waits behind the curtain, and goes to their phones again when you open it.` : `“${h.title.trim() || 'Untitled'}” is on their phones again.`, undo)
                         }}
                       >
                         <Ico as={Television} /> Show again

@@ -6,6 +6,7 @@ import { db, type Entity, type World } from './db'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
 import './liveMap.css'
+import { claimedCharacters } from './cloud/players'
 
 /**
  * What the table screen (the TV, or a player's own table screen) knows of the game: the session
@@ -36,8 +37,8 @@ export interface ScreenInfo {
 
 /**
  * The session this device's table screen follows: the one the GM is running live, as players'
- * phones get it, when there is one; else one not marked played with a fight or timers up, the one
- * started last; else the last one started and not played (for the title alone).
+ * phones get it, when there is one; else one started and not marked played with a fight or timers
+ * up, the one started last; else the last one started and not played (for the title alone).
  */
 export function useOwnTable(world: World) {
   const liveId = useLiveSession(world.id)
@@ -46,7 +47,9 @@ export function useOwnTable(world: World) {
     const open = (await db.sessions.where({ worldId: world.id }).toArray())
       .filter((s) => !s.playedAt && !!s.lectern)
       .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.number - a.number)
-    const busy = open.filter((s) => (!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden))
+    // Only a session that has started: a fight carried on to the next session (marked played with
+    // the fight still going) waits for that night, and the TV goes back to its title card meanwhile.
+    const busy = open.filter((s) => !!s.startedAt && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
     const live = liveId ? await db.sessions.get(liveId) : undefined
     const session = live && live.worldId === world.id && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!s.startedAt))
     if (!session) return null
@@ -55,7 +58,7 @@ export function useOwnTable(world: World) {
     if (session.lectern!.journey?.toId) ids.push(session.lectern!.journey.toId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
-    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session) })
+    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session), claimed: claimedCharacters(world.id) })
     if (!state) return null
     return { ...state, campaign: state.session.campaignId && campaign ? campaign.name : undefined }
   }, [world.id, !!world.shared, liveId, (world.gmScreen?.conditions ?? []).join('|'), world.system])

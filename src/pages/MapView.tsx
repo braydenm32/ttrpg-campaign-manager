@@ -1,3 +1,7 @@
+import { MapHitBox } from '../fighters'
+import { gameOf, thresholdsOf } from '../sheetSetup'
+import { pageHp, writePageHp } from '../oneHp'
+import { useGameSystem } from '../gameSystem'
 import { binPin, deletedNote } from '../bin'
 import { DeleteMapButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -238,6 +242,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     ? fightOrder.flatMap((c) => (c.spot?.mapId === map.id ? [{ id: c.id, name: c.name, side: c.side, at: c.spot.at, active: fight.activeId === c.id, down: c.defeated }] : []))
     : (table?.combat?.order ?? []).flatMap((t) => (t.spot?.mapId === gmMapId ? [{ id: t.id, name: t.name, side: t.side, at: t.spot.at, active: table?.combat?.turnId === t.id }] : []))
   const editFight = fight && fightSession ? editLectern(fightSession.id) : undefined
+  const pickedFighter = picked ? fight?.combatants.find((c) => c.id === picked) : undefined
+  const system = useGameSystem(world, fightSession?.campaignId)
   const putFighter = (id: string, pos: [number, number] | undefined) =>
     editFight?.((l) => {
       const c = l.combat.combatants.find((x) => x.id === id)
@@ -678,6 +684,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             <button type="button" className="small" onClick={() => void putFighter(picked, undefined)}>
               Take off the map
             </button>
+          )}
+          {pickedFighter && editFight && !pickedFighter.defeated && (
+            <MapHitBox
+              c={pickedFighter}
+              edit={editFight}
+              thresholds={gameOf(system) === 'daggerheart' && pickedFighter.entityId ? thresholdsOf(byId.get(pickedFighter.entityId)) : undefined}
+              toPage={(x) => {
+                // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
+                const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
+                if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
+              }}
+            />
           )}
           {editFight && (
             <>

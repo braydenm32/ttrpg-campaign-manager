@@ -38,6 +38,8 @@ test('one HP number, temporary hit points, half and double damage, and Hit sever
           { id: 'oh-pc', name: 'Borrin Halt', init: 15, hp: 13, maxHp: 13, side: 'pc', conditions: [], entityId: borrin.id },
           { id: 'oh-a', name: 'ZZSpider A', init: 12, hp: 10, maxHp: 10, side: 'foe', conditions: [] },
           { id: 'oh-b', name: 'ZZSpider B', init: 11, hp: 10, maxHp: 10, side: 'foe', conditions: [] },
+          // Its hit points are kept on paper.
+          { id: 'oh-c', name: 'ZZOgre', init: 10, side: 'foe', conditions: [] },
         ],
       },
     },
@@ -86,14 +88,19 @@ test('one HP number, temporary hit points, half and double damage, and Hit sever
     await page.waitForTimeout(400)
     expect(await hpDetail(page, borrin.id)).toBe('2 / 13')
 
-    // Hit several: both spiders at once; foes at 0 go Down; one Undo puts both back.
+    // Hit several: both spiders at once; foes at 0 go Down; one Undo puts both back. The ogre,
+    // whose hit points aren't kept here, is left alone (never knocked out).
     await panel.getByRole('button', { name: 'Hit several' }).click()
     await panel.getByRole('checkbox', { name: 'Hit ZZSpider A too' }).check()
     await panel.getByRole('checkbox', { name: 'Hit ZZSpider B too' }).check()
+    await panel.getByRole('checkbox', { name: 'Hit ZZOgre too' }).check()
     await panel.getByRole('group', { name: 'Hit several' }).getByRole('textbox').fill('10')
     await panel.getByRole('group', { name: 'Hit several' }).getByRole('button', { name: 'Damage', exact: true }).click()
     await expect(toast(page)).toContainText('Hit 2 for 10')
+    await expect(toast(page)).toContainText('ZZOgre has no hit points here')
     await expect.poll(async () => [fighter(await sessionOf(page, s1.id), 'oh-a').defeated, fighter(await sessionOf(page, s1.id), 'oh-b').defeated]).toEqual([true, true])
+    expect(fighter(await sessionOf(page, s1.id), 'oh-c').hp).toBeUndefined()
+    expect(fighter(await sessionOf(page, s1.id), 'oh-c').defeated ?? false).toBe(false)
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => fighter(await sessionOf(page, s1.id), 'oh-a')).toMatchObject({ hp: 10 })
     expect(fighter(await sessionOf(page, s1.id), 'oh-b').defeated ?? false).toBe(false)

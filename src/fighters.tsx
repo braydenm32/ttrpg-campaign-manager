@@ -471,11 +471,19 @@ export function Fighter({
 export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'damage' | 'half' | 'heal', thresholdsOf?: (id: string) => { major: number; severe: number } | undefined) {
   let before: { cs: Combatant[]; activeId?: string; round: number } | undefined
   const names: string[] = []
+  const untracked: string[] = []
   await edit((l) => {
     before = { cs: structuredClone(l.combat.combatants), activeId: l.combat.activeId, round: l.combat.round }
+    names.length = 0
+    untracked.length = 0
     for (const id of ids) {
       const x = l.combat.combatants.find((y) => y.id === id)
       if (!x) continue
+      // No hit points kept here (the GM keeps them on paper): left alone, never counted as down.
+      if (x.hp == null && x.maxHp == null) {
+        untracked.push(x.name)
+        continue
+      }
       names.push(x.name)
       const was = x.hp
       if (how === 'heal') heal(x, n)
@@ -487,10 +495,11 @@ export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'da
       if (x.side === 'foe' && x.hp === 0 && was !== 0 && !x.defeated) removeFighter(l, x.id, 'down')
     }
   })
-  if (!before || !names.length) return
+  const skipped = untracked.length ? ` ${untracked.join(', ')} ${untracked.length > 1 ? 'have' : 'has'} no hit points here, so ${untracked.length > 1 ? 'they were' : 'it was'} left as ${untracked.length > 1 ? 'they are' : 'it is'}.` : ''
+  if (!before || !names.length) return untracked.length ? void toast(skipped.trim()) : undefined
   const back = before
   const amount = how === 'half' ? Math.floor(n / 2) : n
-  toast(`${how === 'heal' ? 'Healed' : 'Hit'} ${names.length} for ${amount}${how === 'half' ? ' (half)' : ''}.`, () =>
+  toast(`${how === 'heal' ? 'Healed' : 'Hit'} ${names.length} for ${amount}${how === 'half' ? ' (half)' : ''}.${skipped}`, () =>
     edit((l) => {
       for (const old of back.cs) {
         const x = l.combat.combatants.find((y) => y.id === old.id)
@@ -574,5 +583,55 @@ export function DownList({ down, change, edit }: { down: Combatant[]; change: Ch
         ))}
       </ul>
     </details>
+  )
+}
+
+/**
+ * Damage and healing for one fighter, right on the battle map's Combatants bar (no trip back to the
+ * Lectern): the same as one tick in "Hit several", with its note and Undo. A player character's
+ * page gets the new number too, as at the Lectern (unless the GM keeps the tracker as a scratch copy).
+ */
+export function MapHitBox({ c, edit, toPage, thresholds }: { c: Combatant; edit: EditL; toPage?: (c: Combatant) => void; thresholds?: { major: number; severe: number } }) {
+  const [n, setN] = useState('')
+  const amount = Math.floor(Number(n))
+  const tracked = c.hp != null || c.maxHp != null
+  const hit = async (how: 'damage' | 'heal') => {
+    if (!(amount > 0)) return
+    // Each change (the hit, and its Undo) goes to the page as well.
+    const withPage: EditL = async (fn) => {
+      let after: Combatant | undefined
+      await edit((l) => {
+        fn(l)
+        after = structuredClone(l.combat.combatants.find((x) => x.id === c.id))
+      })
+      if (after) toPage?.(after)
+    }
+    await hitSeveral(withPage, [c.id], amount, how, () => thresholds)
+    setN('')
+  }
+  if (!tracked) return <span className="muted small">{c.name}’s hit points aren’t kept here.</span>
+  return (
+    <span className="row map-hit" role="group" aria-label={`Hit points of ${c.name}`}>
+      <span className="small">
+        HP {c.hp ?? c.maxHp}
+        {c.maxHp != null ? ` / ${c.maxHp}` : ''}
+        {c.tempHp ? ` (+${c.tempHp})` : ''}
+      </span>
+      <input
+        className="hp-input"
+        inputMode="numeric"
+        value={n}
+        onChange={(e) => setN(e.target.value.replace(/[^\d]/g, ''))}
+        onKeyDown={(e) => e.key === 'Enter' && void hit('damage')}
+        aria-label={`Damage or healing for ${c.name}`}
+        placeholder="0"
+      />
+      <button type="button" className="small" disabled={!(amount > 0)} onClick={() => void hit('damage')}>
+        Damage
+      </button>
+      <button type="button" className="small" disabled={!(amount > 0)} onClick={() => void hit('heal')}>
+        Heal
+      </button>
+    </span>
   )
 }

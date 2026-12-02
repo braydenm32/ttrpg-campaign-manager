@@ -177,3 +177,16 @@ export function mergeSuggestion(gm: string, base: string, proposed: string): Mer
   }
   return { text: out.join('\n'), applied, missed }
 }
+
+/**
+ * A suggestion's text without pictures its player's copy didn't already have: a picture named in a
+ * page's text goes to every player who can read it, so a player who somehow knew a GM-only
+ * picture's id could otherwise get it sent to everyone by suggesting it. Pictures already on the
+ * page stay; any other one is left out (its words, for a link, stay).
+ */
+export function withoutNewPictures(text: string, had = '') {
+  const known = new Set([...had.matchAll(/asset:([0-9a-fA-F-]{36})/g)].map((m) => m[1].toLowerCase()))
+  return text
+    .replace(/(!?)\[([^\]]*)\]\(asset:([0-9a-fA-F-]{36})\)/g, (raw, bang: string, words: string, id: string) => (known.has(id.toLowerCase()) ? raw : bang ? '' : words))
+    .replace(/asset:([0-9a-fA-F-]{36})/g, (raw, id: string) => (known.has(id.toLowerCase()) ? raw : ''))
+}

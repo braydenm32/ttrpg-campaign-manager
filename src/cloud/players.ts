@@ -91,8 +91,33 @@ export interface Claim {
   createdAt: string
 }
 
+const CLAIMED = (worldId: string) => `codex.claimed.${worldId}`
+
+/**
+ * The characters players have claimed (and the GM approved) in a world, as this device last heard:
+ * the table screen names them even while their pages are GM only, since their players know them.
+ */
+export function claimedCharacters(worldId: string): Set<string> {
+  try {
+    const ids = JSON.parse(localStorage.getItem(CLAIMED(worldId)) ?? '[]') as unknown
+    return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
 /** Who has joined, and who plays which character (for the GM). */
 export async function listPlayers(worldId: string): Promise<{ members: Member[]; claims: Claim[] }> {
+  const got = await fetchPlayers(worldId)
+  try {
+    localStorage.setItem(CLAIMED(worldId), JSON.stringify(got.claims.filter((c) => c.approved).map((c) => c.entityId)))
+  } catch {
+    // Storage full or blocked: the table screen keeps "Ally 1".
+  }
+  return got
+}
+
+async function fetchPlayers(worldId: string): Promise<{ members: Member[]; claims: Claim[] }> {
   const [m, c] = await Promise.all([
     supabase.from('world_members').select('user_id, display_name, role, created_at').eq('world_id', worldId).order('created_at'),
     supabase.from('character_claims').select('*').eq('world_id', worldId),

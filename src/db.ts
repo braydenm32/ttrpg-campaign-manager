@@ -300,6 +300,8 @@ export interface ScreenLayout {
 export interface HeldShow {
   showing?: Showing | null
   spread?: Spread | null
+  /** One shown to some players only ("Show to…"): it goes to their phones then. */
+  showingFor?: Showing | null
   /** Handouts to add to the world's list then (newest first). */
   handouts: Showing[]
   /** GM-only pages to reveal then (shown with "Reveal and show", or on a spread). */

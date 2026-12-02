@@ -7,6 +7,7 @@ import { Help } from './help'
 import { asPlayerSees, useAssetUrl, useVisibleEntities, useWorld } from './hooks'
 import { Markdown } from './Markdown'
 import { listedEntries } from './tables'
+import { linkWordsOnly } from './links'
 import { StatusBadge } from './status'
 import { ForcePlayerView, useViewMode } from './viewMode'
 import { Ico, PageIcon } from './icons'
@@ -126,12 +127,12 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
       </div>
       <h1>{e.name}</h1>
       <StatusBadge entity={e} />
-      {e.summary && <p className="lead">{e.summary}</p>}
+      {e.summary && <p className="lead">{isGM ? e.summary : linkWordsOnly(e.summary)}</p>}
       {image && <img className="print-image" src={image} alt={e.name} />}
       <Markdown text={e.body} entities={entities} worldId={world.id} showSecrets={isGM} stillLinks />
       {e.type === 'table' && (
         <ol className="table-entries">
-          {listedEntries(e, isGM).map((x, i) => (
+          {listedEntries(e, isGM, entities).map((x, i) => (
             <li key={i}>{x}</li>
           ))}
         </ol>
@@ -141,7 +142,7 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
           {e.fields.map((f, i) => (
             <div key={i}>
               <dt>{f.key}</dt>
-              <dd>{f.value}</dd>
+              <dd>{isGM ? f.value : linkWordsOnly(f.value)}</dd>
             </div>
           ))}
         </dl>

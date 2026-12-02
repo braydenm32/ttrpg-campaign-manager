@@ -1,3 +1,4 @@
+import { latestUnderWay } from './threads'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { blankEntity, db, type Entity } from './db'
@@ -175,7 +176,7 @@ export function TableRoller({
 /** The session being played in a world right now, if any (for "Add to What happened"). */
 export async function playingSession(worldId: string) {
   const sessions = await db.sessions.where({ worldId }).toArray()
-  return sessions.find((s) => !s.playedAt && sessionStage(s) === 'playing')
+  return latestUnderWay(sessions.filter((s) => !s.playedAt && sessionStage(s) === 'playing'))
 }
 
 /** Adds a line, with the time, to a session's "What happened". */
@@ -245,7 +246,10 @@ export function ResultCard({
     const safe = stripSecrets(text).trim()
     if (!safe) return toast('Everything in that result is secret, so there’s nothing to show.')
     const pages = await db.entities.where({ worldId }).toArray()
-    const named = secretNamesInPlain(safe, pages)
+    // A table players can't see doesn't lend its name to the handout ("Sleeper Dreams" would tell them it's there).
+    const table = from ? pages.find((e) => e.id === from) : undefined
+    const heading = table && table.visibility !== 'players' ? 'A roll' : title
+    const named = secretNamesInPlain(`${heading}\n${safe}`, pages)
     if (named.length) {
       const answer = await ask({
         title: 'Show this to players?',
@@ -256,7 +260,7 @@ export function ResultCard({
       })
       if (answer !== 'ok') return
     }
-    await showWithUndo(worldId, { kind: 'text', title, text: safe })
+    await showWithUndo(worldId, { kind: 'text', title: heading, text: safe })
     mark('show')
   }
   const save = async () => {
