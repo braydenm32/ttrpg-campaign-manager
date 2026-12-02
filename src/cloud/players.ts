@@ -289,16 +289,45 @@ export async function savePlayerNotes(cloudId: string, localEntityId: string, no
     })
 }
 
-/** A player updates the character they play: summary, details and their own write-up. Never touches the GM's text or secrets. */
-export async function editMyCharacter(cloudId: string, localEntityId: string, sheet: { summary: string; fields: { key: string; value: string }[]; playerBody: string }) {
-  const { error } = await supabase.rpc('edit_my_character', {
+export type Sheet = { summary: string; fields: { key: string; value: string }[]; playerBody: string }
+const PART_NAMES: Record<string, string> = { summary: 'one-line summary', fields: 'details', playerBody: 'write-up' }
+
+/** Your GM changed the character while the form was open: nothing was saved, and `now` is what it says now. */
+export class CharacterClash extends Error {
+  parts: string[]
+  now: Sheet
+  constructor(parts: string[], now: Sheet) {
+    super(`Your GM changed your character’s ${parts.map((p) => PART_NAMES[p] ?? p).join(' and ')} a moment ago, so nothing was saved yet. Press Save again to keep your version of what you changed, or Cancel to see theirs.`)
+    this.parts = parts
+    this.now = now
+  }
+}
+
+/** The details as the server compares them: no GM-only ones, no empty lines, key and value only. */
+export const sheetFields = (fields: { key: string; value: string; gm?: boolean }[]) => fields.filter((f) => !f.gm && (f.key.trim() || f.value.trim())).map((f) => ({ key: f.key, value: f.value }))
+
+/**
+ * A player updates the character they play: summary, details and their own write-up. Never touches the
+ * GM's text or secrets. With `seen` (the sheet as the form opened), only the parts the player changed
+ * are written, and not over a change the GM made meanwhile (PLAYER-3): CharacterClash says which.
+ */
+export async function editMyCharacter(cloudId: string, localEntityId: string, sheet: Sheet, seen?: Sheet) {
+  const args = {
     wid: cloudId,
     eid: cloudEntityId(localEntityId),
     summary: sheet.summary,
-    fields: sheet.fields.filter((f) => f.key.trim() || f.value.trim()),
+    fields: sheetFields(sheet.fields),
     player_body: sheet.playerBody,
-  })
+  }
+  let { data, error } = seen ? await supabase.rpc('edit_my_character', { ...args, seen: { ...seen, fields: sheetFields(seen.fields) } }) : await supabase.rpc('edit_my_character', args)
+  // A server without the careful version yet (PGRST202: no such function) gets the whole sheet.
+  if (seen && error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('edit_my_character', args))
   if (error) throw error
+  const result = (data ?? {}) as { ok?: boolean; changed?: string[]; now?: Sheet }
+  if (result.ok === false && result.now) {
+    await loadMemberWorld(cloudId).catch(() => undefined)
+    throw new CharacterClash(result.changed ?? [], result.now)
+  }
   await loadMemberWorld(cloudId)
   tellOtherPlayers(cloudId)
 }
@@ -386,8 +415,12 @@ export interface NoteClash {
  * note, `expected` is when the note was last saved as this player saw it: if someone else has saved
  * since, nothing is written and their version comes back. Pass null to save anyway.
  */
-export async function savePlayerNote(cloudId: string, localEntityId: string, shared: boolean, body: string, expected: string | null = null): Promise<NoteClash | null> {
-  const { data, error } = await supabase.rpc('save_player_note', { wid: cloudId, eid: localEntityId ? cloudEntityId(localEntityId) : '', shared, body, expected })
+export async function savePlayerNote(cloudId: string, localEntityId: string, shared: boolean, body: string, expected: string | null = null, basedOn: string | null = null): Promise<NoteClash | null> {
+  const args = { wid: cloudId, eid: localEntityId ? cloudEntityId(localEntityId) : '', shared, body, expected }
+  // With the text the draft started from, a save from this player's other device is caught too (PLAYER-2).
+  // A server without that yet (PGRST202: no such function) gets the call it knows.
+  let { data, error } = await supabase.rpc('save_player_note', { ...args, based_on: basedOn })
+  if (error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('save_player_note', args))
   if (error) throw error
   const clash = data as NoteClash | null
   await db.worlds

@@ -24,6 +24,11 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   on Wren's sheet), applies `20261130000000_player_gaps.sql` twice and checks: only those three
   things change in what players receive, and `set_my_detail` changes one detail, only for the player
   who plays that character, and never over a newer change.
+- `review_server.sql` loads every migration before `20261203000000_review_server_fixes.sql`, applies it
+  twice and checks each fix from the 2 December 2026 review (squares on builder battle maps, the
+  spread, `:::for` names, note and character clashes, GM-looking lines, dates on offer, long
+  suggestions, portrait count, look-alike and "GM" names, reputation ids), and that nothing else
+  players receive changed.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

@@ -4,7 +4,7 @@ import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { approveClaim, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes, setMyPortrait } from '../cloud/players'
+import { approveClaim, CharacterClash, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes, setMyPortrait, sheetFields, type Sheet } from '../cloud/players'
 import { Modal } from '../components'
 import { db, type Entity, type World } from '../db'
 import { useCharacterOwners } from './owners'
@@ -118,7 +118,10 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [importing, setImporting] = useState(false)
+  // The sheet as the form opened, so only what the player changes is saved, never over the GM's change (PLAYER-3).
+  const [seen, setSeen] = useState<Sheet | undefined>()
   const start = () => {
+    setSeen({ summary: entity.summary, fields: entity.fields, playerBody: entity.playerBody ?? '' })
     setSummary(entity.summary)
     setFields(entity.fields.length ? entity.fields : [{ key: '', value: '' }])
     setPlayerBody(entity.playerBody ?? '')
@@ -139,10 +142,19 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               setBusy(true)
               setError('')
               try {
-                await editMyCharacter(cloudId, entity.id, { summary, fields, playerBody })
+                await editMyCharacter(cloudId, entity.id, { summary, fields, playerBody }, seen)
                 setOpen(false)
               } catch (err) {
-                setError(cloudErrorMessage(err))
+                // Saving again keeps the player's version of what they changed, now they know.
+                if (err instanceof CharacterClash) {
+                  // What the player left alone shows the GM's version now, so saving again can't put the old one back.
+                  const same = (a: Sheet['fields'], b: Sheet['fields']) => JSON.stringify(sheetFields(a)) === JSON.stringify(sheetFields(b))
+                  if (seen && summary === seen.summary) setSummary(err.now.summary)
+                  if (seen && playerBody === seen.playerBody) setPlayerBody(err.now.playerBody)
+                  if (seen && same(fields, seen.fields)) setFields(err.now.fields.length ? err.now.fields : [{ key: '', value: '' }])
+                  setSeen(err.now)
+                  setError(err.message)
+                } else setError(cloudErrorMessage(err))
               } finally {
                 setBusy(false)
               }
