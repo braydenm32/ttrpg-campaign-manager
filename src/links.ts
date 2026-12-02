@@ -95,6 +95,13 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
   const from = before.name.trim()
   const to = after.name.trim()
   if (!from || from.toLowerCase() === to.toLowerCase()) return ''
+  // Another page still called that (two "Gate Guard"s): "[[Gate Guard]]" may well mean that one, so
+  // no link is rewritten; the GM is told, and links that meant this page can be fixed by hand.
+  const twin = await db.entities
+    .where({ worldId })
+    .filter((e) => !e.template && e.id !== after.id && namesOf(e).includes(from.toLowerCase()))
+    .first()
+  if (twin) return `Links to “${from}” were left as they are: “${twin.name}” is ${twin.name.trim().toLowerCase() === from.toLowerCase() ? 'also called that' : 'also known by that name'}, so they may mean that page. Change any that meant this one to [[${to}]].`
   const hidden = after.visibility === 'gm'
   const pc = after.type === 'pc'
   const first = (n: string) => n.split(/\s+/)[0]

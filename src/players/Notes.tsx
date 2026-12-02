@@ -63,6 +63,7 @@ function MemberNotes({ world, memberOf, entityId, entities, big, start }: { worl
           placeholder={big ? 'Anything you want to remember…' : 'What you know, suspect or want to ask about this…'}
           onSave={(body) => savePlayerNote(memberOf, entityId, false, body)}
           nameOf={() => ''}
+          keepAs={`${memberOf}:${entityId}:mine`}
         />
       ) : (
         <GroupNotes
@@ -122,7 +123,7 @@ function GroupNotes({
   if (editAll)
     return (
       <>
-        <NoteEditor saved={saved} savedAt={savedAt} nameOf={nameOf} hint={hint} placeholder={placeholder} onSave={(body, expected) => savePlayerNote(memberOf, entityId, true, body, expected)} />
+        <NoteEditor saved={saved} savedAt={savedAt} nameOf={nameOf} hint={hint} placeholder={placeholder} onSave={(body, expected) => savePlayerNote(memberOf, entityId, true, body, expected)} keepAs={`${memberOf}:${entityId}:group`} />
         <button type="button" className="small" onClick={() => setEditAll(false)}>
           Done editing
         </button>
@@ -180,6 +181,7 @@ export function MyNote({ world, entityId, placeholder }: { world: World; entityI
       placeholder={placeholder}
       onSave={(body) => savePlayerNote(memberOf, entityId, false, body)}
       nameOf={() => ''}
+      keepAs={`${memberOf}:${entityId}:mine`}
     />
   )
 }
@@ -198,6 +200,26 @@ export async function addToPartyNotes(world: World, who: string, line: string, e
   if (clash) await savePlayerNote(memberOf, entityId, true, add(clash.body), clash.updatedAt)
 }
 
+const KEPT = (key: string) => `codex.noteDraft.${key}`
+function readKept(key: string | undefined): { body: string; base: string | null } | null {
+  if (!key) return null
+  try {
+    const v = JSON.parse(localStorage.getItem(KEPT(key)) ?? 'null') as { body?: unknown; base?: unknown } | null
+    return v && typeof v.body === 'string' ? { body: v.body, base: typeof v.base === 'string' ? v.base : null } : null
+  } catch {
+    return null
+  }
+}
+function keepDraft(key: string | undefined, v: { body: string; base: string | null } | null) {
+  if (!key) return
+  try {
+    if (v) localStorage.setItem(KEPT(key), JSON.stringify(v))
+    else localStorage.removeItem(KEPT(key))
+  } catch {
+    // Storage full or blocked: the box still has it while the screen is open.
+  }
+}
+
 /**
  * A notes box that keeps what you're typing even if a refresh brings in a newer copy, and shows the
  * newest saved text whenever you aren't mid-edit. For group notes, if someone else saved while you
@@ -211,8 +233,11 @@ function NoteEditor({
   onSave,
   nameOf,
   rows = 6,
+  keepAs,
 }: {
   rows?: number
+  /** Where an unsent draft waits on this device (no signal at the table), so leaving the screen never loses it. */
+  keepAs?: string
   saved: string
   savedAt?: string
   hint: ReactNode
@@ -220,17 +245,23 @@ function NoteEditor({
   onSave: (body: string, expected: string | null) => Promise<NoteClash | null>
   nameOf: (userId: string) => string
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
+  // A draft that couldn't be sent last time comes back, and is sent once the connection is.
+  const [kept] = useState(() => readKept(keepAs))
+  const [draft, setDraft] = useState<string | null>(kept && kept.body !== saved ? kept.body : null)
   // When the note you started from was saved, so a newer save by someone else is caught.
-  const [base, setBase] = useState<string | null>(null)
+  const [base, setBase] = useState<string | null>(kept && kept.body !== saved ? kept.base : null)
   const [clash, setClash] = useState<NoteClash | null>(null)
-  const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>('')
+  const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>(kept && kept.body !== saved ? 'error' : '')
+  useEffect(() => {
+    if (kept && kept.body === saved) keepDraft(keepAs, null)
+  }, [kept, saved, keepAs])
   const text = draft ?? saved
   // The text last sent to be saved, so leaving while it's on its way doesn't send it twice.
   const sent = useRef<string | null>(null)
   const save = async (body = draft, expected: string | null = base ?? savedAt ?? null) => {
     if (body === null || (body === saved && !clash)) {
       setDraft(null)
+      keepDraft(keepAs, null)
       return
     }
     setState('saving')
@@ -246,6 +277,7 @@ function NoteEditor({
       setBase(null)
       setClash(null)
       setState('saved')
+      keepDraft(keepAs, null)
     } catch {
       sent.current = null
       setState('error')
@@ -261,11 +293,15 @@ function NoteEditor({
     const unsaved = () => pending.current.waiting && pending.current.draft !== sent.current
     const onHide = () => document.hidden && unsaved() && void pending.current.save()
     const warn = (e: BeforeUnloadEvent) => unsaved() && e.preventDefault()
+    // Back online: what waited on this device goes.
+    const onOnline = () => unsaved() && void pending.current.save()
     document.addEventListener('visibilitychange', onHide)
     window.addEventListener('beforeunload', warn)
+    window.addEventListener('online', onOnline)
     return () => {
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('online', onOnline)
       if (unsaved()) void pending.current.save()
     }
   }, [])
@@ -275,8 +311,10 @@ function NoteEditor({
         rows={rows}
         value={text}
         onChange={(e) => {
-          if (draft === null) setBase(savedAt ?? null)
+          const from = draft === null ? (savedAt ?? null) : base
+          if (draft === null) setBase(from)
           setDraft(e.target.value)
+          keepDraft(keepAs, { body: e.target.value, base: from })
           setState('')
         }}
         onBlur={() => !clash && save()}
@@ -297,6 +335,7 @@ function NoteEditor({
             <button onClick={() => save(draft, clash.updatedAt)}>Use mine</button>
             <button
               onClick={() => {
+                keepDraft(keepAs, null)
                 setDraft(null)
                 setBase(null)
                 setClash(null)
@@ -308,7 +347,7 @@ function NoteEditor({
         </div>
       )}
       <span className="note-meta">
-        {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved. ' : state === 'error' ? 'Couldn’t save. Check your connection and click away to try again. ' : ''}
+        {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved. ' : state === 'error' ? (keepAs ? 'Not saved yet: it’s kept on this device and goes once you’re connected again. ' : 'Couldn’t save. Check your connection and click away to try again. ') : ''}
         {state !== 'saving' && hint}
         {state === '' && !clash && ' Saves when you click away.'}
       </span>

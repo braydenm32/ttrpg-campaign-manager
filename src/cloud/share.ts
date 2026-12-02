@@ -214,6 +214,8 @@ export async function storePlayerCopy(
       ...(p.world ?? { name: 'Shared world', description: '', system: '', createdAt: now }),
       showing: showing ? { ...showing, assetId: opt(showing.assetId), entityId: opt(showing.entityId), ...(showing.mapId ? { mapId: id(showing.mapId) } : {}) } : null,
       handouts: p.world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
+      // The cover picture is stored under the copy's id like every other file (PLAYER-6).
+      ...(p.world?.coverId ? { coverId: opt(p.world.coverId) } : {}),
       id: worldId,
       updatedAt: now,
       cloud: undefined,
@@ -222,7 +224,7 @@ export async function storePlayerCopy(
     await db.assets.bulkPut(changedAssets)
     await db.campaigns.bulkPut(p.campaigns.map((c) => ({ ...c, id: id(c.id), worldId })))
     await db.entities.bulkPut(
-      p.entities.map((e) => ({ ...e, id: id(e.id), worldId, parentId: opt(e.parentId), imageId: opt(e.imageId), raisedIn: opt(e.raisedIn), campaignId: opt(e.campaignId), tiedOffIn: opt(e.tiedOffIn), heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), relations: e.relations?.map((r) => ({ ...r, to: id(r.to) })), gmNotes: '' })),
+      p.entities.map((e) => ({ ...e, id: id(e.id), worldId, parentId: opt(e.parentId), imageId: opt(e.imageId), raisedIn: opt(e.raisedIn), campaignId: opt(e.campaignId), tiedOffIn: opt(e.tiedOffIn), heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), relations: e.relations?.map((r) => ({ ...r, to: id(r.to) })), rewards: e.rewards?.map((r) => ({ ...r, itemId: opt(r.itemId) })), gmNotes: '' })),
     )
     await db.maps.bulkPut(p.maps.map((m) => ({ ...m, id: id(m.id), worldId, imageId: id(m.imageId), locationId: opt(m.locationId), drawing: undefined })))
     await db.pins.bulkPut(

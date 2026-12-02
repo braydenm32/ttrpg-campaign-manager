@@ -12,7 +12,7 @@ import { Ico } from '../icons'
 import { pagePath } from '../paths'
 import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } from '../suggestions'
 import { afterUndo, toast } from '../undo'
-import { answerSuggestionLater, holdSuggestion } from './inboxActions'
+import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
 
 /**
  * Players suggesting changes to the world: an edit to a page they can see, or a page that isn't
@@ -84,7 +84,7 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
           {entity
             ? 'Fix something, or add what your character knows. Only your GM sees this, and nothing changes until they take it.'
             : 'A place, a person or anything else your character has come across that the world doesn’t have a page for yet. Only your GM sees this until they take it.'}{' '}
-          <Help topic="suggestEdit" />
+          <Help topic="suggestEdit" keep />
         </p>
         <label>
           Name
@@ -241,7 +241,15 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
   const merged = base && page ? mergeSuggestion(page.body ?? '', base.body, s.body) : undefined
   const nameChanged = !!base && s.name.trim() !== base.name.trim() && !!s.name.trim()
   const summaryChanged = !!base && s.summary !== base.summary
+  // Taken here already, but the answer never reached the server: only the answer goes now.
+  const already = takenHere(suggestion.id)
   const take = async () => {
+    if (already !== undefined) {
+      holdSuggestion(suggestion.id, true)
+      onClose()
+      await answerSuggestionLater(world.id, suggestion, true, note, base ? '' : already, onDone)
+      return
+    }
     if (base) {
       if (!page || !merged) return
       const before = page
@@ -344,6 +352,11 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
               </label>
             </div>
           </>
+        )}
+        {already !== undefined && (
+          <p className="notice small" role="status">
+            You took this already and your page has the change, but your answer didn’t reach {player}. Take it again to send the answer (nothing changes twice).
+          </p>
         )}
         <label className="form">
           A note for {player} (optional)

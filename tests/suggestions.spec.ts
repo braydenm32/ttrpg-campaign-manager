@@ -161,8 +161,13 @@ test.describe('the GM (a pretend cloud)', () => {
       { id: 's3', world_id: wid, user_id: sam, entity_id: 'inn', status: 'pending', gm_note: '', created_at: '2026-10-22T19:00:00Z', updated_at: '2026-10-22T19:00:00Z', suggestion: { name: 'The Gull', summary: 'A pirate den', body: seen, base: { name: 'The Gull', summary: 'A harbour inn', body: seen } } },
     ]
     const answers: Record<string, unknown>[] = []
+    let failNext = false
     await page.route('**/rest/v1/page_suggestions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
     await page.route('**/rest/v1/rpc/answer_suggestion', async (route: Route) => {
+      if (failNext) {
+        failNext = false
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Server hiccup' }) })
+      }
       const a = route.request().postDataJSON()
       answers.push(a)
       rows.splice(rows.findIndex((r) => r.id === a.sid), 1)
@@ -189,10 +194,17 @@ test.describe('the GM (a pretend cloud)', () => {
     await expect.poll(async () => ((await getRecord(page, 'entities', 'inn')) as { body: string }).body).toBe(body)
     await expect(items).toHaveCount(3)
     expect(answers).toEqual([])
-    // Again, for real this time: the answer goes once the note does.
+    // Again, but the answer doesn't get through: the page has the change, and the suggestion comes back.
+    failNext = true
     await items.first().getByRole('button', { name: 'Read it' }).click()
     await dialog.getByRole('button', { name: 'Take it and change the page' }).click()
     await toast(page).getByRole('button', { name: 'Close' }).click()
+    await expect(toast(page)).toContainText('press Take again to send the answer')
+    await expect(items).toHaveCount(3)
+    // Taking it again only sends the answer: the line isn't changed a second time.
+    await items.first().getByRole('button', { name: 'Read it' }).click()
+    await expect(dialog).toContainText('You took this already')
+    await dialog.getByRole('button', { name: 'Take it and change the page' }).click()
     await expect.poll(() => answers.length).toBe(1)
     expect(answers[0]).toMatchObject({ sid: 's1', accept: true })
     await expect.poll(async () => ((await getRecord(page, 'entities', 'inn')) as { body: string }).body).toBe(body.replace('three rooms', 'four rooms'))

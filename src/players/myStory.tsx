@@ -5,6 +5,7 @@ import type { Entity, Session } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { worldPath } from '../paths'
+import { isPlayed } from '../sessions'
 
 /** Whether a highlight's "who" ("Wren", "Wren and Ash", "Wren Halloway") names this character. */
 function names(who: string | undefined, c: Pick<Entity, 'name'>) {
@@ -24,7 +25,9 @@ function names(who: string | undefined, c: Pick<Entity, 'name'>) {
  * lines that name them, and what people say of them (fame). Folded, so Me stays short.
  */
 export function MyStory({ c, sessions, worldId, fame }: { c: Entity; sessions: Session[]; worldId: string; fame?: ReactNode }) {
-  const played = sessions.filter((s) => s.playedAt && (!s.present?.length || s.present.includes(c.id)))
+  // Players' copies don't say when a session was marked played: a recap, a date gone by, or a moment
+  // noted from it says so there (the same rule the server uses for the date, P0-6).
+  const played = sessions.filter((s) => (isPlayed(s) || !!s.highlights?.length) && (!s.present?.length || s.present.includes(c.id)))
   const awards = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'award' && names(h.who, c)).map((h) => ({ s, h })))
   const quotes = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'quote' && names(h.who, c)).map((h) => ({ s, h })))
   if (!played.length && !fame) return null

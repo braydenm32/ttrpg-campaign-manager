@@ -890,7 +890,10 @@ function childrenOut(parent: PMNode, parentId: number, sources: Sources | null, 
     }
     const together = !!s && here(i) && here(i + 1) && s.next === kids[i + 1].attrs.sid && s.next !== k.attrs.sid
     const was = tail + (s?.after ?? '')
-    const keep = together && ((same[i] && same[i + 1]) || was.split(LINE_END).length > 2 || (k.type === s.node.type && kids[i + 1].type === src[i + 1]!.node.type && !other[i + 1]))
+    // A quote written afresh has no closing ">" line: with only a line end after it, the next
+    // paragraph would read as part of the quote (WORLD-2), so it gets a blank line.
+    const lazy = !same[i] && k.type === N.blockquote && was.split(LINE_END).length <= 2
+    const keep = together && !lazy && ((same[i] && same[i + 1]) || was.split(LINE_END).length > 2 || (k.type === s.node.type && kids[i + 1].type === src[i + 1]!.node.type && !other[i + 1]))
     out.push(keep ? was : '\n\n')
   }
   return out

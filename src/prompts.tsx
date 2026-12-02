@@ -87,7 +87,7 @@ export function PagePrompts({
       <button type="button" className="small" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Ico as={Lightbulb} /> {open ? 'Close prompts' : 'Prompts'}
       </button>
-      <Help topic="pagePrompts" />
+      <Help topic="pagePrompts" keep />
       {open && (
         <ol className="page-prompts-list">
           {questions.map((q, i) => (

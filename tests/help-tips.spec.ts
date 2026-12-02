@@ -1,0 +1,67 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, open, setView, test, type Page } from './fixtures'
+import { expectations, ROUTES } from './routes'
+
+/**
+ * Help tips ("?"), on a laptop. A "?" shows only beside a title (src/help.tsx, TITLE), so a tip put
+ * beside a button never shows. This opens every screen, as the GM and as a player, and the page
+ * editor, and fails when a tip can't show on any of them, unless it's listed in QUIET below (one
+ * kept off on purpose, or one that needs a state these screens don't reach, with the reason). Also:
+ * every tip in HELP is used somewhere.
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
+
+/** Tips that may stay hidden on the screens opened here, each with the reason. */
+const QUIET: Record<string, string> = {}
+
+const SRC = 'src'
+const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : /\.tsx?$/.test(f) ? [join(dir, f)] : []))
+
+test('every help tip is used somewhere in the app', () => {
+  const code = files(SRC)
+    .filter((f) => !f.endsWith('help.tsx'))
+    .map((f) => readFileSync(f, 'utf8'))
+    .join('\n')
+  // The keys of HELP, read from its source (one "  key:" per line between "export const HELP" and the next "}").
+  const help = readFileSync(join(SRC, 'help.tsx'), 'utf8')
+  const block = help.slice(help.indexOf('export const HELP'), help.indexOf('\n}\n', help.indexOf('export const HELP')))
+  const keys = [...block.matchAll(/^ {2}([a-zA-Z0-9]+):/gm)].map((m) => m[1])
+  expect(keys.length).toBeGreaterThan(100)
+  // Used as a topic ("<Help topic=…"), or as a button's hover text (HELP.key).
+  const unused = keys.filter((k) => !new RegExp(`['"\`]${k}['"\`]|HELP\\.${k}\\b`).test(code))
+  expect(unused).toEqual([])
+})
+
+async function tips(page: Page) {
+  // Tips find their place a moment after the screen draws.
+  await page.waitForTimeout(150)
+  return page.locator('span.help[data-topic]').evaluateAll((els) => els.map((e) => [e.getAttribute('data-topic')!, !(e as HTMLElement).hidden] as const))
+}
+
+test('every help tip shows beside a title on at least one screen', async ({ page, world }) => {
+  test.setTimeout(600_000)
+  const shown = new Set<string>()
+  const hidden = new Map<string, string>()
+  const look = async (url: string) => {
+    await open(page, url)
+    for (const [topic, on] of await tips(page)) {
+      if (on) shown.add(topic)
+      else if (!hidden.has(topic)) hidden.set(topic, url)
+    }
+  }
+  for (const view of ['gm', 'player'] as const) {
+    await setView(page, world, view)
+    for (const route of ROUTES)
+      for (const sample of route.samples) {
+        if (expectations(route, sample)[view] !== 'ok') continue
+        await look(world.resolve(sample.url))
+      }
+  }
+  // The page editor, and a map with its tools.
+  await setView(page, world, 'gm')
+  await look(`/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}?edit=1`)
+  const never = [...hidden].filter(([t]) => !shown.has(t) && !(t in QUIET)).map(([t, url]) => `${t} (${url})`)
+  expect(never, 'These tips sit beside a button or box, not a title, so they never show. Move each beside its heading (or into a <summary>, <legend> or label), or list it in QUIET with the reason.').toEqual([])
+})

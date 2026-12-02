@@ -386,7 +386,7 @@ export function WrapUpChecklist(props: WrapProps & { played: boolean }) {
             <button type="button" className="primary big" disabled={busy || !!blocked} title={blocked} onClick={() => finish()}>
               <Ico as={CheckCircle} /> Mark as played
             </button>
-            <Help topic="markPlayed" />
+            <Help topic="markPlayed" keep />
           </>
         )}
       </div>

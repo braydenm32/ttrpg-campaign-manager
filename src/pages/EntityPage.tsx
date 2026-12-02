@@ -725,7 +725,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               </button>
             </div>
           )}
-          {!d.template && <Help topic="visibility" />}
+          {!d.template && <Help topic="visibility" keep />}
         </div>
         <header className="page-header">
           <div className="title-block">
@@ -741,7 +741,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             />
             <div className="row small aliases">
               <span className="muted">
-                Also called <Help topic="aliases" />
+                Also called <Help topic="aliases" keep />
               </span>
               <TagInput tags={d.aliases ?? []} onChange={(t) => set('aliases', t.length ? t : undefined)} placeholder="Add a nickname…" />
             </div>
@@ -1177,7 +1177,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         </div>
         {/* Save stays in reach at the foot of the screen, however long the page. */}
         <div className="editor-bar">
-          <Help topic="pageDrafts" />
+          <Help topic="pageDrafts" keep />
           <button type="button" onClick={cancel}>
             Cancel
           </button>

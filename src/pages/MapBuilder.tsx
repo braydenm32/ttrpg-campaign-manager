@@ -1566,7 +1566,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             <Ico as={sheet ? CaretDown : CaretUp} />
           </button>
           <div className="small muted">
-            Map builder <Help topic="mapBuilder" />
+            Map builder <Help topic="mapBuilder" keep />
           </div>
           {selected ? (
             <ShapeProps
@@ -2192,7 +2192,7 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
           Your packs
         </button>
       </div>
-      <Help topic="packPicker" />
+      <Help topic="packPicker" keep />
       </div>
       <input type="search" className="piece-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={from === 'packs' ? 'Find a piece in your packs' : battle ? 'Find a piece: tree, door, altar…' : city ? 'Find a piece: houses, castle, ship…' : 'Find a piece: mountain, ship, town…'} aria-label="Find a piece" />
       {from === 'packs' ? (

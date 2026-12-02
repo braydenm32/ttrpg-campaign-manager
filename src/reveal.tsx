@@ -269,7 +269,7 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
           <Ico as={who.kind === 'players' ? Eye : who.kind === 'some' ? EyeClosed : Lock} /> {who.label}
           <span className="vis-change">{who.kind === 'players' ? 'Hide' : 'Reveal…'}</span>
         </button>
-        <Help topic="pageVisibility" />
+        <Help topic="pageVisibility" keep />
       </span>
       {dialog}
     </>

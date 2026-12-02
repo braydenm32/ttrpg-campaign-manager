@@ -113,7 +113,7 @@ function OpenInChatWithAi({ text, onOpened, disabled, help = true }: { text: () 
       >
         <Ico as={ClipboardText} /> Copy
       </button>
-      {help && <Help topic="openInChat" />}
+      {help && <Help topic="openInChat" keep />}
     </>
   )
 }

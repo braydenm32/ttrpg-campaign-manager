@@ -396,7 +396,7 @@ function PortraitPicker({ entity, cloudId }: { entity: Entity; cloudId: string }
         <Ico as={UserSquare} /> {entity.imageId ? 'A new picture' : 'Add a picture'}
         <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${entity.name}`} onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
       </label>
-      <Help topic="myPortrait" />
+      <Help topic="myPortrait" keep />
       {state === 'sending' && <span className="muted small"> Sending…</span>}
       {state === 'done' && <span className="small"> ✓ Your GM and the table see it now.</span>}
       {error && <p className="error small">{error}</p>}

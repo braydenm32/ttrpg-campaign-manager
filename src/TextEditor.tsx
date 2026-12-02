@@ -97,7 +97,7 @@ export function TextEditor({
             </button>
           )}
         </div>
-        <Help topic="formattedEditor" />
+        <Help topic="formattedEditor" keep />
       </div>
       {asPlayers && preview ? (
         <div className="text-editor-preview">

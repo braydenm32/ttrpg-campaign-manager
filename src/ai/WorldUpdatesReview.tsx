@@ -6,7 +6,7 @@ import { db, ENTITY_LABELS, newId, type Entity, type Session, type World, type W
 import { Ico } from '../icons'
 import { BookBookmark } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
-import { applyUpdates, describe, isParty, LEDGER_NAME, namesIn, pageFinder, UPDATE_TYPES } from './worldUpdates'
+import { applyUpdates, describe, isParty, LEDGER_NAME, namesIn, pageFinder, exactFinder, UPDATE_TYPES } from './worldUpdates'
 
 const GROUPS: { title: string; kinds: WorldUpdate['kind'][] }[] = [
   { title: 'New pages', kinds: ['new'] },
@@ -29,7 +29,10 @@ function WorldUpdatesReviewWithAi({ world, session, entities }: { world: World; 
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<number>()
   const find = useMemo(() => pageFinder(entities), [entities])
-  const newNames = new Set(items.filter((u) => u.kind === 'new' && u.on && !u.useSameAs).map((u) => (u.kind === 'new' ? u.name.toLowerCase() : '')))
+  const exact = useMemo(() => exactFinder(entities), [entities])
+  /** Whether a new page goes onto an existing one: the GM's pick, else yes when the name is already a page's. */
+  const joins = (u: WorldUpdate) => u.kind === 'new' && (u.useSameAs ?? !!exact(u.name))
+  const newNames = new Set(items.filter((u) => u.kind === 'new' && u.on && !joins(u)).map((u) => (u.kind === 'new' ? u.name.toLowerCase() : '')))
   const known = (name: string) => !!find(name) || newNames.has(name.trim().toLowerCase())
 
   if (!draft.updates) return null
@@ -99,7 +102,7 @@ function WorldUpdatesReviewWithAi({ world, session, entities }: { world: World; 
                 <ul className="update-list">
                   {xs.map((u) => {
                     const missing = namesIn(u).filter((n) => n && !known(n))
-                    const same = u.kind === 'new' ? find(u.sameAs) : undefined
+                    const same = u.kind === 'new' ? (find(u.sameAs) ?? exact(u.name)) : undefined
                     return (
                       <li key={u.id} className={u.on ? '' : 'off'}>
                         <label className="row">
@@ -109,12 +112,12 @@ function WorldUpdatesReviewWithAi({ world, session, entities }: { world: World; 
                         <div className="update-extras row wrap small">
                           {same && u.kind === 'new' && (
                             <span className="row">
-                              Might be <Link to={pagePath(world.id, same.id)}>{same.name}</Link>:
+                              {exact(u.name)?.id === same.id ? 'Already a page:' : 'Might be'} <Link to={pagePath(world.id, same.id)}>{same.name}</Link>:
                               <label className="row">
-                                <input type="radio" checked={!!u.useSameAs} onChange={() => change(u.id, { useSameAs: true })} /> same page
+                                <input type="radio" checked={joins(u)} onChange={() => change(u.id, { useSameAs: true })} /> same page
                               </label>
                               <label className="row">
-                                <input type="radio" checked={!u.useSameAs} onChange={() => change(u.id, { useSameAs: false })} /> someone new
+                                <input type="radio" checked={!joins(u)} onChange={() => change(u.id, { useSameAs: false })} /> someone new
                               </label>
                             </span>
                           )}

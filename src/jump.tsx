@@ -51,7 +51,7 @@ export function JumpRow({ targets, label, className = '', help }: { targets: Jum
           {t.label}
         </button>
       ))}
-      {help && <Help topic={help} />}
+      {help && <Help topic={help} keep />}
     </nav>
   )
 }
