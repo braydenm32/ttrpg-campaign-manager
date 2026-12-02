@@ -377,7 +377,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
             }}
           />
         </label>
-        <Help topic="pictures" />
+        <Help topic="pictures" keep />
         {secrets && (
           <>
             <button type="button" className="pm-tool wide" title="Hide a passage from every player" {...keep} onClick={() => run(insertSecret('gm', () => {}))}>

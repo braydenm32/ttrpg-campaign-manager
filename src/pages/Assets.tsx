@@ -73,7 +73,7 @@ export default function Assets() {
           <label className="inline-check">
             <input type="checkbox" checked={unused} onChange={(e) => setUnused(e.target.checked)} /> Not used anywhere{uses ? ` (${unusedCount})` : ''}
           </label>
-          <Help topic="unusedFiles" />
+          <Help topic="unusedFiles" keep />
         </div>
       )}
       {assets.length === 0 ? (

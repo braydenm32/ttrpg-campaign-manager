@@ -63,7 +63,7 @@ export function NameGenerator({ world, entities, compact }: { world: World; enti
         <button onClick={() => roll()}>
           <Ico as={DiceFive} /> More
         </button>
-        <Help topic="names" />
+        <Help topic="names" keep />
       </div>
       {style === 'mine' && mineFrom(kind).length < 3 && <p className="muted small">Your world needs at least three names of this kind to learn from, so these are Common names for now.</p>}
       <ul className="name-list">
@@ -176,7 +176,7 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
         <button onClick={() => reroll()}>
           <Ico as={DiceFive} /> Reroll
         </button>
-        <Help topic="treasure" />
+        <Help topic="treasure" keep />
       </div>
       {!compact && <p className="muted small">{TREASURE_SIZES[size].hint}.</p>}
       <ul className="treasure-list small">

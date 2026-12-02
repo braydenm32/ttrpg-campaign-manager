@@ -997,7 +997,7 @@ export function ShowToSome({ worldId, what, only, preset }: { worldId: string; w
           <button type="button" className="primary small" disabled={!chosen.length} onClick={() => void go()}>
             {chosen.length ? `Show to ${chosen.map((p) => p.name).join(', ')}` : 'Pick who sees it'}
           </button>
-          <Help topic="showToSome" />
+          <Help topic="showToSome" keep />
         </span>
       )}
       {dialog}

@@ -274,7 +274,7 @@ export function SecretTextarea({
             }}
           />
         </label>
-        <Help topic="pictures" />
+        <Help topic="pictures" keep />
       </div>
     </div>
   )

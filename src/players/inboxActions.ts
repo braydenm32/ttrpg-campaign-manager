@@ -51,13 +51,41 @@ export const turnDownCharacterLater = (worldId: string, r: CharacterRequest, not
 /** A suggestion being answered stays off the lists while its Undo note is up. */
 export const holdSuggestion = (id: string, on: boolean) => holdBack(id, on)
 
+const TAKEN = 'codex.suggestionsTaken'
+function takenList(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(TAKEN) ?? '{}') as unknown
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+function setTaken(id: string, entityId: string | null) {
+  try {
+    const all = takenList()
+    if (entityId === null) delete all[id]
+    else all[id] = entityId
+    localStorage.setItem(TAKEN, JSON.stringify(all))
+  } catch {
+    // Storage blocked: Take may apply the change a second time (it says what it will change first).
+  }
+}
+
+/**
+ * A suggestion this device already took (the page changed) whose answer never reached the server:
+ * the page it changed or made, or undefined. Taking it again only sends the answer, never the change twice.
+ */
+export const takenHere = (id: string): string | undefined => takenList()[id]
+
 /** Sends the GM's answer to a suggestion once its Undo note has gone (the page itself changed at once). */
 export async function answerSuggestionLater(worldId: string, s: PageSuggestion, accept: boolean, note: string, entityId: string, reload: () => Promise<unknown> | void) {
   try {
     await answerSuggestion(worldId, s.id, accept, note, entityId)
+    setTaken(s.id, null)
     await reload()
   } catch (e) {
-    toast(`That didn’t go through: ${cloudErrorMessage(e, { reader: 'gm' })}`)
+    if (accept) setTaken(s.id, entityId || s.entityId)
+    toast(`That didn’t go through: ${cloudErrorMessage(e, { reader: 'gm' })}${accept ? ' Your page has the change; press Take again to send the answer.' : ''}`)
   } finally {
     holdBack(s.id, false)
   }

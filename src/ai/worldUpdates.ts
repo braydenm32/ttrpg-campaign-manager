@@ -94,7 +94,7 @@ function toUpdates(raw: unknown[]): WorldUpdate[] {
         const type = (NEW_TYPES as readonly string[]).includes(low(r.type)) ? (low(r.type) as EntityType) : 'npc'
         // When Claude thinks a "new" name is really a known page misheard, adding to that page is the safer default.
         if (str(r.name))
-          out.push({ ...base, kind: 'new', type, name: str(r.name), summary: str(r.summary), details: str(r.details), in: str(r.in) || undefined, sameAs: str(r.sameAs) || undefined, useSameAs: !!str(r.sameAs) })
+          out.push({ ...base, kind: 'new', type, name: str(r.name), summary: str(r.summary), details: str(r.details), in: str(r.in) || undefined, sameAs: str(r.sameAs) || undefined, useSameAs: str(r.sameAs) ? true : undefined })
         break
       }
       case 'note':
@@ -163,6 +163,15 @@ export function pageFinder(entities: Entity[]) {
     const n = (name ?? '').trim().toLowerCase()
     if (!n) return undefined
     return index.get(n) ?? index.get(n.replace(/^the\s+/, '')) ?? index.get(`the ${n}`) ?? firsts.get(n) ?? undefined
+  }
+}
+
+/** A page by its exact name or a nickname (no first-name guessing): a "new" page by that name is already there (AI-2). */
+export function exactFinder(entities: Entity[]) {
+  const index = nameIndex(entities.filter((e) => !e.template))
+  return (name: string | undefined) => {
+    const n = (name ?? '').trim().toLowerCase()
+    return n ? index.get(n) : undefined
   }
 }
 
@@ -261,6 +270,7 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
   const label = `Session ${session.number}`
   const find = () => pageFinder([...working.values()])
   let lookup = find()
+  const exact = () => exactFinder([...working.values()])
   const log = (e: Entity, text: string, players?: boolean) => logs.set(e.id, [...(logs.get(e.id) ?? []), { text: `**${label}:** ${text}`, players }])
   const record = (text: string, e?: Entity, isNew?: boolean) => ledger.push({ id: newId(), at: now + order++, text, entityId: e?.id, made: isNew || undefined })
   const create = (type: EntityType, name: string) => {
@@ -289,7 +299,10 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
   // New pages first, so later suggestions can refer to them by name.
   for (const u of on) {
     if (u.kind !== 'new') continue
-    const same = u.useSameAs ? lookup(u.sameAs) : undefined
+    // A "new" page whose name is already a page's (or came earlier in this batch) adds to that page
+    // instead of making a second one, unless the GM said it's someone new.
+    const byName = exact()(u.name)
+    const same = (u.useSameAs ?? !!byName) ? (lookup(u.sameAs) ?? byName) : undefined
     if (same) {
       seen.add(same.id)
       log(same, u.details || u.summary)

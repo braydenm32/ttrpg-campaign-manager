@@ -7,7 +7,7 @@ import { setLiveSession } from './cloud/table'
 import { listPlayers, removePlayer, UNNAMED, type Claim, type Member } from './cloud/players'
 import { notesFromPlay } from './sessions'
 import { BACKUP_ZIP, openZip, ZipError } from './zipSafe'
-import { cleanMap, cleanWorld } from './incoming'
+import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 
 /**
  * One-shot mode: a world the GM runs again and again for different tables. Switching it on saves a
@@ -115,7 +115,7 @@ export async function startingPointFromBackup(worldId: string, file: File) {
     })
   const rows: Rows = {
     campaigns: b.campaigns ?? [],
-    entities: b.entities ?? [],
+    entities: (b.entities ?? []).map(cleanEntity),
     maps: (b.maps ?? []).map(cleanMap),
     pins: b.pins ?? [],
     sessions: b.sessions ?? [],

@@ -182,14 +182,14 @@ export default function CampaignPage() {
                 <option key={s}>{s}</option>
               ))}
             </select>
-            <Help topic="gameSystem" />
+            <Help topic="gameSystem" keep />
             <select aria-label="Status" value={campaign.status} onChange={(e) => setCampaignStatus(campaign, e.target.value as Campaign['status'])}>
               <option value="planning">Planning</option>
               <option value="active">Active</option>
               <option value="paused">Paused</option>
               <option value="finished">Finished</option>
             </select>
-            <Help topic="campaignStatus" />
+            <Help topic="campaignStatus" keep />
             <VisibilityToggle
               value={campaign.visibility ?? 'players'}
               onChange={async (v) => {
@@ -198,7 +198,7 @@ export default function CampaignPage() {
                 toast(v === 'players' ? `Players can see “${campaign.name}” and the sessions you’ve revealed.` : `“${campaign.name}” is GM only now.`, () => update({ visibility: was }))
               }}
             />
-            <Help topic="hiddenCampaign" />
+            <Help topic="hiddenCampaign" keep />
             <SavedMark />
           </div>
           <small className="muted">{STATUS_WORDS[campaign.status] ?? ''}</small>

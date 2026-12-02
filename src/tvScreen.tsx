@@ -348,7 +348,7 @@ export function TvControls({ world }: { world: World }) {
         <button type="button" onClick={arrange} aria-pressed={arranging} title="Drag and resize the pieces of the table screen on its copy">
           <Ico as={CornersOut} /> {arranging ? 'Done arranging' : 'Arrange'}
         </button>
-        <Help topic="tvScreen" />
+        <Help topic="tvScreen" keep />
       </div>
       {screen.curtain && (
         <p className="small tv-curtain-note" role="status">

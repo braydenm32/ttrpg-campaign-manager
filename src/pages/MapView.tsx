@@ -428,7 +428,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={NavigationArrow} /> <span className="where-text">{isGM ? 'The party' : 'We’re'} at {here.place!.name}</span>
             </button>
           )}
-          <Help topic="pinNames" />
+          <Help topic="pinNames" keep />
           {numbered && keyEntries.length > 0 && (
             <button type="button" className={`key-toggle ${showKey ? 'on' : ''}`} aria-pressed={showKey} onClick={() => setShowKey(!showKey)} title="The numbered key: what each number on the map is">
               <Ico as={ListNumbers} /> Key
@@ -489,7 +489,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {isGM && !world?.shared && (
             <>
               <ShowMapButton map={map} world={world} />
-              <Help topic="liveMap" />
+              <Help topic="liveMap" keep />
             </>
           )}
           {isGM ? (
@@ -713,7 +713,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.'}</span> <Help topic="mapSquares" />
+          <span className="small">{gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.'}</span> <Help topic="mapSquares" keep />
           <button
             className="small"
             onClick={() => {
@@ -727,7 +727,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" />
+          <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" keep />
         </div>
       )}
       {isGM && printing && (
@@ -1315,7 +1315,7 @@ function FogBar({
               </button>
             )}
           </div>
-          {rooms && <Help topic="fogRoom" />}
+          {rooms && <Help topic="fogRoom" keep />}
           {tool === 'fog-circle' && (
             <>
               <label className="row small">

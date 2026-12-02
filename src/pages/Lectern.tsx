@@ -316,7 +316,7 @@ function LayoutChips({ current, choose }: { current: LayoutId; choose: (id: Layo
           </button>
         ))}
       </div>
-      <Help topic="lecternLayouts" />
+      <Help topic="lecternLayouts" keep />
     </div>
   )
 }
@@ -427,7 +427,7 @@ function QuickNote({ session }: { session: Session }) {
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Quick note… (Enter adds it to What happened, with the time)" aria-label="Quick note" />
       <SavedMark />
       <button disabled={!text.trim()}>Add</button>
-      <Help topic="quickNote" />
+      <Help topic="quickNote" keep />
     </form>
   )
 }
@@ -635,7 +635,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
             <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
           </button>
           <span className="small muted">{shorten(next.text, 70)}</span>
-          <Help topic="nextScene" />
+          <Help topic="nextScene" keep />
         </div>
       )}
       {strong && strong !== lectern.sceneText.trim() &&
@@ -984,7 +984,7 @@ function Initiative({
             <button className="ghost small" onClick={() => setTicked(new Set())} title="Tick several combatants and hit them all with one number (an area spell, a trap)">
               Hit several
             </button>
-            <Help topic="damageHelper" />
+            <Help topic="damageHelper" keep />
           </div>
         ))}
       <ol className="initiative" ref={listRef}>
@@ -1045,7 +1045,7 @@ function Initiative({
       >
         <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add combatants, e.g. 4 goblins hp 7 ac 15" aria-label="Add combatants: a name, and how many, hp, ac and init if you like" />
         <button disabled={!parsed}>Add</button>
-        <Help topic="smartAdd" />
+        <Help topic="smartAdd" keep />
       </form>
       {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
       {pcs.length > 0 && (

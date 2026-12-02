@@ -37,7 +37,7 @@ export function StageChip({ stage, help = false }: { stage: SessionStage; help?:
       <span className={`chip stage-chip ${tone}`} data-stage={stage}>
         <Ico as={ICONS[stage]} weight={stage === 'playing' ? 'fill' : 'regular'} /> {label}
       </span>
-      {help && <Help topic="stages" />}
+      {help && <Help topic="stages" keep />}
     </span>
   )
 }

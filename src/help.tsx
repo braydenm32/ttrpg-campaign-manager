@@ -474,8 +474,6 @@ export const HELP = {
     'Players can read this text, and it links to a GM-only page, so that page’s name goes to them with it. A label like [[Lord Vexis|the stranger]] only changes the words on screen: the name still travels with the text. Move the link into a GM-only passage, or reveal the page. This is only a warning; nothing is blocked.',
   backupRecordings:
     'Recordings can be very large. Leave this unticked for a small backup that has everything except the audio; transcripts, bookmarks and the rest of each session are kept. Tick it to keep the audio too. Recordings are never sent to the cloud, so a backup is the only other copy.',
-  lecternSearch:
-    'Type to find a panel (“initiative”, “dice”, “music”) or a page by name. Only the matching panels show, opened, and matching pages appear above them with their GM notes and buttons to add them to the scene. Click a panel’s title to fold it away; this device remembers which you folded. “Fold all” leaves just the titles.',
   wantedPages:
     'Names you’ve written as [[links]] in pages or sessions that no page answers to yet, most mentioned first. Pick one and choose a type to make its page (it starts as GM only). You can also click a grey dashed link anywhere to make its page.',
   partyGlance:
@@ -623,11 +621,19 @@ export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
 }
 
 /**
- * Where a "?" shows: beside a title (a heading, a panel's or a section's name, a folding summary).
- * A "?" anywhere else, beside a button or a box, stays out of the way: the title above it already
- * explains that part of the screen. `keep` shows one anyway (the sidebar's "How the menus work").
+ * Where a "?" shows: beside a title (a heading, a panel's or a section's name, a folding summary, a
+ * box's label, a bar's bold name), or at the end of a line of explanation. A "?" anywhere else,
+ * beside a button, stays out of the way: the title above it already explains that part of the
+ * screen. `keep` shows one anyway (the sidebar's "How the menus work"). tests/help-tips.spec.ts
+ * opens every screen and fails when a tip can't show anywhere (unless it's listed there as quiet).
  */
-const TITLE = 'h1, h2, h3, h4, h5, h6, legend, summary, .help-keep'
+const TITLE = 'h1, h2, h3, h4, h5, h6, legend, summary, label, .label, .text-field > span, p, small, strong, [role=heading], .help-keep'
+/** A bar or row named by a bold word or two before the "?" ("Combatants ?"). */
+const NAMED_BY = 'strong, b, [role=heading]'
+const besideTitle = (el: HTMLElement) => {
+  for (let x = el.previousElementSibling; x; x = x.previousElementSibling) if (x.matches(NAMED_BY)) return true
+  return false
+}
 
 export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; keep?: boolean }) {
   const on = useHelpTips()
@@ -685,15 +691,16 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
     }
   }, [pinned])
   useLayoutEffect(() => {
-    if (ref.current) setByTitle(Boolean(keep || ref.current.closest(TITLE)))
+    if (ref.current) setByTitle(Boolean(keep || ref.current.closest(TITLE) || besideTitle(ref.current)))
   }, [keep, on])
   if (!on) return null
-  if (byTitle === false) return <span ref={ref} className="help" hidden />
+  if (byTitle === false) return <span ref={ref} className="help" data-topic={topic} hidden />
   const body = text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || HELP[topic]) : '')
   return (
     <span
       ref={ref}
       className="help"
+      data-topic={topic}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
     >

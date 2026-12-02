@@ -51,9 +51,11 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 
 function tokenIcon(f: MapFighter, px: number, picked: boolean) {
   const size = Math.max(22, Math.round(px))
+  // Only the three sides: anything else (from a backup or another device) goes as a foe, never into the HTML (SEC-1).
+  const side = f.side === 'pc' || f.side === 'ally' ? f.side : 'foe'
   return L.divIcon({
     className: '',
-    html: `<div class="map-fighter side-${f.side}${f.active ? ' active' : ''}${f.down ? ' down' : ''}${picked ? ' picked' : ''}" style="--c:${SIDE_COLOUR[f.side]};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><span>${escape(initials(f.name))}</span></div>`,
+    html: `<div class="map-fighter side-${side}${f.active ? ' active' : ''}${f.down ? ' down' : ''}${picked ? ' picked' : ''}" style="--c:${SIDE_COLOUR[side]};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><span>${escape(initials(f.name))}</span></div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   })

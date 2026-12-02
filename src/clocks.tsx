@@ -150,7 +150,7 @@ function FillsByItself({ clock, owner }: { clock: Clock; owner: Entity }) {
         ))}
       </select>
       {f && isTicking(clock) && <span className="muted">next {formatDate(c, f.next, false)}</span>}
-      <Help topic="clockFills" />
+      <Help topic="clockFills" keep />
     </label>
   )
 }

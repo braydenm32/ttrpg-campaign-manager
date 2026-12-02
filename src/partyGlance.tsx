@@ -134,7 +134,7 @@ export function PartyGlance({
         <button className="link" onClick={() => setChoosing(!choosing)} aria-expanded={choosing}>
           {choosing ? 'Done' : 'Choose columns'}
         </button>
-        <Help topic="partyGlance" />
+        <Help topic="partyGlance" keep />
         {footer}
       </div>
       {choosing && (

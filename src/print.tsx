@@ -96,7 +96,7 @@ function PrintBody({ world }: { world: World }) {
             </button>
           </div>
         )}
-        <Help topic="print" />
+        <Help topic="print" keep />
         <button className="primary print-go" onClick={() => window.print()}>
           <Ico as={Printer} /> Print or save as PDF
         </button>

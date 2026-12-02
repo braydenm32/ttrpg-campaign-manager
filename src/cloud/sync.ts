@@ -8,7 +8,7 @@ import { binRemovedElsewhere } from '../bin'
 import { onToastChange, undoShowing } from '../undo'
 import { supabase, cloudErrorMessage } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
-import { cleanMap, cleanWorld } from '../incoming'
+import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 
 /**
  * Cloud sync for worlds the GM has opted in.
@@ -439,7 +439,7 @@ function cleanRow(table: SyncedTable, data: Record<string, unknown>) {
     const { cloud: _c, shared: _s, ...rest } = data
     return cleanWorld(rest)
   }
-  return table === 'maps' ? cleanMap(data) : data
+  return table === 'maps' ? cleanMap(data) : table === 'entities' ? cleanEntity(data) : data
 }
 
 /**

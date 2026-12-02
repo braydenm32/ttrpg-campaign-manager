@@ -36,3 +36,26 @@ export function cleanMap<T extends object>(map: T): T {
   const drawing = (map as Partial<WorldMap>).drawing
   return drawing === undefined ? map : { ...map, drawing: cleanDrawing(drawing) }
 }
+
+const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' || typeof x === 'number').map(text) : undefined)
+
+/**
+ * A page from outside this device, made safe to open (SEC-2): its name, summary, text and notes are
+ * text; its tags, nicknames and details are lists of the right things. One odd page (a name that's a
+ * number, tags that are a word) used to stop its whole world from opening.
+ */
+export function cleanEntity<T extends object>(entity: T): T {
+  const e = entity as unknown as Loose
+  const out: Loose = { ...e, name: text(e.name), summary: text(e.summary), body: text(e.body), gmNotes: text(e.gmNotes), tags: texts(e.tags) ?? [] }
+  if (e.playerBody !== undefined && typeof e.playerBody !== 'string') out.playerBody = text(e.playerBody)
+  for (const k of ['aliases', 'gmTags', 'revealedTo', 'entries'] as const) {
+    if (e[k] === undefined) continue
+    const list = texts(e[k])
+    if (list) out[k] = list
+    else delete out[k]
+  }
+  out.fields = Array.isArray(e.fields) ? e.fields.filter(isLoose).map((f) => ({ ...f, key: text(f.key), value: text(f.value) })) : []
+  for (const k of ['relations', 'clocks', 'objectives', 'rewards'] as const) if (e[k] !== undefined && !Array.isArray(e[k])) delete out[k]
+  for (const k of ['relations', 'clocks', 'objectives', 'rewards'] as const) if (Array.isArray(out[k])) out[k] = (out[k] as unknown[]).filter(isLoose)
+  return out as unknown as T
+}

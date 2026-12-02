@@ -593,7 +593,7 @@ export default function ReputationPage() {
             <button type="button" className="link small" aria-expanded={editLevels} onClick={() => setEditLevels(!editLevels)}>
               <Ico as={SlidersHorizontal} /> Edit levels
             </button>{' '}
-            <Help topic="reputationLevels" />
+            <Help topic="reputationLevels" keep />
             {editLevels && <LevelsEditor worldId={worldId} levels={levels} custom={!!party?.levels?.length} />}
           </div>
         )}

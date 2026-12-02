@@ -12,7 +12,7 @@ export function RecentlyOpenedRow({ world, entities }: { world: World; entities:
   return (
     <nav className="recently-opened small" aria-label="Recently opened">
       <span className="muted">
-        Recently opened <Help topic="recentPages" />
+        Recently opened <Help topic="recentPages" keep />
       </span>
       {recent.map((e) => (
         <Link key={e.id} to={pagePath(world.id, e.id)}>

@@ -60,8 +60,11 @@ test('“My story” on Me lists the sessions a character was at and the awards 
   await open(page, `/w/${world.slug}`)
   const session = (await getRecord(page, 'sessions', s1.id))!
   try {
+    // As a player's copy has it: no "marked played" (the server never sends it), just a recap.
     await patchRecord(page, 'sessions', s1.id, {
-      playedAt: Date.now() - 86_400_000,
+      playedAt: undefined,
+      startedAt: undefined,
+      recap: 'They held the door at the Gutters.',
       visibility: 'players',
       present: [borrin.id],
       highlights: [

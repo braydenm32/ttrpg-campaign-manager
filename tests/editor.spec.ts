@@ -228,6 +228,22 @@ test.describe('the text itself (no browser)', () => {
     expect(edits).toBeGreaterThan(1000)
   })
 
+  test('typing in a quote that ends with an empty ">" line never pulls the next paragraph into it', () => {
+    const text = '> "We sail at dawn."\n>\nThe captain turns away.'
+    const { doc, sources } = parseMarkdown(text)
+    let at = -1
+    doc.descendants((node, pos) => {
+      if (at < 0 && node.isTextblock && node.textContent.includes('dawn')) at = pos + node.nodeSize - 1
+    })
+    const out = serializeMarkdown(new Transform(doc).insert(at, schema.text(' Tonight.')).doc, sources)
+    // Read back: still a quote and a paragraph after it, the narration outside the quote.
+    const back = parseMarkdown(out.text).doc
+    expect(back.childCount).toBe(2)
+    expect(back.child(0).type.name).toBe('blockquote')
+    expect(back.child(0).textContent).toBe('"We sail at dawn." Tonight.')
+    expect(back.child(1).textContent).toBe('The captain turns away.')
+  })
+
   test('bold and italics that touch a letter, or hold other formatting, are saved so that they read back', () => {
     const { strong, em, strike } = schema.marks
     const t = (text: string, ...marks: (typeof strong)[]) => schema.text(text, marks.map((m) => m.create()))

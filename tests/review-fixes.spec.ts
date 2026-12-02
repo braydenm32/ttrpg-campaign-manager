@@ -1,5 +1,5 @@
 import type { Browser } from '@playwright/test'
-import { expect, here, open, test, type Page } from './fixtures'
+import { expect, go, here, open, test, type Page } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
@@ -471,7 +471,7 @@ test('the TV never shows a hidden page’s name from a shown page’s summary, n
     await expect(show).not.toContainText(secret.name)
 
     // The map's own picture is up; then the GM puts something secret on it, with no players' copy made yet.
-    await patchRecord(page, 'worlds', world.id, { showing: { id: 'review-map', at: Date.now(), kind: 'image', title: 'Cinderford', assetId: cinderford.imageId } })
+    await patchRecord(page, 'worlds', world.id, { showing: { id: 'review-map', at: Date.now(), kind: 'image', title: 'Cinderford', assetId: (cinderford as unknown as { imageId: string }).imageId } })
     await expect(show.locator('img')).toBeVisible()
     // (Written straight to the database, so the page is opened again to read it; the builder's own save shows at once.)
     await patchRecord(page, 'maps', cinderford.id, { fog: { on: true } })
@@ -646,5 +646,180 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
   } finally {
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
     await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+test('a player’s note that couldn’t be sent is kept on the phone, and goes once the connection is back', async ({ page, world }) => {
+  await offline(page)
+  let up = false
+  const sent: { body: string }[] = []
+  await page.route('**/rest/v1/rpc/save_player_note', async (route) => {
+    if (!up) return route.abort()
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ status: 200, contentType: 'application/json', body: 'null' })
+  })
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  try {
+    await open(page, `/w/${copy.id}/scratchpad`)
+    const box = page.getByPlaceholder('Anything you want to remember…')
+    await box.fill('The innkeeper lied about the key.')
+    // Off to another screen with no connection, and back: the words are still there, and it says why.
+    await go(page, `/w/${copy.id}?tab=party`)
+    await go(page, `/w/${copy.id}/scratchpad`)
+    await expect(box).toHaveValue('The innkeeper lied about the key.')
+    await expect(page.locator('.note-meta').first()).toContainText('kept on this device')
+    // The connection comes back: it goes.
+    up = true
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect.poll(() => sent.map((x) => x.body)).toContain('The innkeeper lied about the key.')
+    await expect(page.locator('.note-meta').first()).toContainText('Saved')
+  } finally {
+    await copy.remove()
+  }
+})
+
+test('renaming one of two pages with the same name leaves [[links]] to that name alone, and says so', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const base = (await getRecord(page, 'entities', world.page('Sabe Hallows').id))!
+  const now = Date.now()
+  const row = (id: string, name: string, body = '') => ({ ...base, id, name, body, gmNotes: '', summary: '', aliases: undefined, fields: [], relations: [], createdAt: now, updatedAt: now })
+  const east = row('e0000000-0000-4000-8000-0000000ea575', 'ZZGate Guard')
+  const west = row('e0000000-0000-4000-8000-0000000e5700', 'ZZGate Guard')
+  const linker = row('e0000000-0000-4000-8000-0000000111ce', 'ZZGuard Linker', 'Ask the [[ZZGate Guard]] about the toll.')
+  await putBack(page, 'entities', [east, west, linker].map((r) => [r.id, r as Row] as [string, Row]))
+  const said: string[] = []
+  page.on('dialog', (d) => {
+    said.push(d.message())
+    void d.dismiss()
+  })
+  try {
+    await open(page, `${w}/p/${east.id}?edit=1`)
+    await page.getByLabel(/^Name of this/).fill('ZZCaptain Hale')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', east.id))?.name).toBe('ZZCaptain Hale')
+    expect((await getRecord(page, 'entities', linker.id))?.body).toBe('Ask the [[ZZGate Guard]] about the toll.')
+    await expect.poll(() => said.join(' ')).toContain('were left as they are')
+  } finally {
+    await putBack(page, 'entities', [east, west, linker].map((r) => [r.id, null] as [string, null]))
+  }
+})
+
+test('a fighter’s side from a backup or another device never becomes part of the map’s page', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const cinderford = world.map('Cinderford')
+  await open(page, `/w/${world.slug}`)
+  const was = (await getRecord(page, 'sessions', s1.id))!
+  const fight = { round: 1, activeId: 'x-1', combatants: [{ id: 'x-1', name: 'ZZOdd', init: 12, side: 'foe"><b class="zz-injected">x</b><i x="', conditions: [], spot: { mapId: cinderford.id, at: [100, 100] } }] }
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
+  await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: s1.id })
+  try {
+    await open(page, `/w/${world.slug}/maps/${cinderford.id}`)
+    await expect(page.locator('.map-fighter')).toHaveCount(1)
+    await expect(page.locator('.map-fighter')).toHaveClass(/side-foe/)
+    await expect(page.locator('.zz-injected')).toHaveCount(0)
+  } finally {
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+test('a backup with an odd page (a number for a name, a word for its tags) still opens', async ({ page }) => {
+  const W = crypto.randomUUID()
+  const [odd, fine] = [crypto.randomUUID(), crypto.randomUUID()]
+  const now = Date.now()
+  const pageOf = (id: string, extra: Record<string, unknown>) => ({ id, worldId: W, type: 'npc', name: 'Fine page', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now, ...extra })
+  const backup = {
+    format: 'campaign-codex-world',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    world: { id: W, name: 'ZZOdd backup', description: '', system: 'System agnostic', createdAt: now, updatedAt: now },
+    campaigns: [],
+    entities: [pageOf(odd, { name: 1234, tags: 'smugglers', body: 42, fields: { a: 1 } }), pageOf(fine, {})],
+    maps: [],
+    pins: [],
+    sessions: [],
+    assets: [],
+  }
+  const worlds = async () => (await page.evaluate(() => new Promise<string[]>((resolve) => {
+    const req = indexedDB.open('ttrpg-campaign-manager')
+    req.onsuccess = () => {
+      const all = req.result.transaction('worlds').objectStore('worlds').getAll()
+      all.onsuccess = () => resolve((all.result as { id: string; name: string }[]).filter((w) => w.name === 'ZZOdd backup').map((w) => w.id))
+    }
+  })))
+  await open(page, '/')
+  let made: string[] = []
+  try {
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'odd.codex.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+    await expect.poll(async () => (made = await worlds()).length).toBe(1)
+    await open(page, `/w/${made[0]}`)
+    await expect(page.locator('.topbar')).toBeVisible()
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+    await open(page, `/w/${made[0]}/npcs`)
+    await expect(page.getByText('1234').first()).toBeVisible()
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+  } finally {
+    const ents = await page.evaluate((w) => new Promise<string[]>((resolve) => {
+      const req = indexedDB.open('ttrpg-campaign-manager')
+      req.onsuccess = () => {
+        const all = req.result.transaction('entities').objectStore('entities').getAll()
+        all.onsuccess = () => resolve((all.result as { id: string; worldId: string }[]).filter((e) => w.includes(e.worldId)).map((e) => e.id))
+      }
+    }), made)
+    await putBack(page, 'entities', ents.map((id) => [id, null] as [string, null]))
+    await putBack(page, 'worlds', made.map((id) => [id, null] as [string, null]))
+  }
+})
+
+test('a pasted recap’s “new” page whose name is already a page adds to that page, and a name twice makes one page', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  const sabe = world.page('Sabe Hallows')
+  await open(page, `${w}/s/${s1.id}?tab=notes`)
+  const before = await getRecord(page, 'sessions', s1.id)
+  const sabeWas = await getRecord(page, 'entities', sabe.id)
+  const named = (names: string[]) =>
+    page.evaluate(
+      ({ wid, names }) =>
+        new Promise<{ id: string; name: string }[]>((resolve) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const all = req.result.transaction('entities').objectStore('entities').getAll()
+            all.onsuccess = () => resolve((all.result as { id: string; name: string; worldId: string; template?: boolean }[]).filter((e) => e.worldId === wid && !e.template && names.includes(e.name.trim().toLowerCase())))
+          }
+        }),
+      { wid: world.id, names: names.map((n) => n.toLowerCase()) },
+    )
+  let made: string[] = []
+  try {
+    await page.getByRole('button', { name: 'Paste a reply' }).click()
+    await page.getByPlaceholder('Paste the reply here').fill(
+      [
+        '## GM summary',
+        '- They met Sabe again.',
+        '',
+        '## Player recap',
+        'You met Sabe again.',
+        '',
+        '## World updates',
+        '```json',
+        '[{"kind":"new","type":"npc","name":"Sabe Hallows","summary":"ZZAI2 met again at the ford"},{"kind":"new","type":"npc","name":"ZZBrand New","summary":"a"},{"kind":"new","type":"npc","name":"zzbrand new","summary":"b"}]',
+        '```',
+      ].join('\n'),
+    )
+    await page.getByRole('button', { name: 'Check the draft' }).click()
+    const review = page.locator('.world-updates')
+    await expect(review).toContainText('Already a page:')
+    await review.getByRole('button', { name: /^Add \d+ change/ }).click()
+    await expect(review).toContainText(/change(s)? made to the world/)
+    const found = await named(['Sabe Hallows', 'ZZBrand New'])
+    made = found.filter((e) => e.id !== sabe.id).map((e) => e.id)
+    expect(found.filter((e) => e.name.toLowerCase() === 'sabe hallows')).toHaveLength(1)
+    expect(made).toHaveLength(1)
+  } finally {
+    await putBack(page, 'entities', [...made.map((id) => [id, null] as [string, null]), [sabe.id, sabeWas as Row]])
+    if (before) await putBack(page, 'sessions', [[s1.id, before]])
   }
 })
