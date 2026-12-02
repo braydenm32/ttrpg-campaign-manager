@@ -1058,8 +1058,9 @@ function ItemLinks({ items, worldId }: { items: Entity[]; worldId: string }) {
  */
 function JournalTab({ ctx }: { ctx: RoomContext }) {
   const { world, worldId, memberOf, entities, mine } = ctx
-  // Downtime is for the characters who were at the last session (when the GM noted who was there).
-  const wasThere = ctx.last?.present ? mine.filter((c) => ctx.last!.present!.includes(c.id)) : mine
+  // Downtime is for the characters who were at the last session, when the GM noted who was there.
+  // A player's copy has an empty list when the GM didn't (the server always sends one): then everyone can.
+  const wasThere = ctx.last?.present?.length ? mine.filter((c) => ctx.last!.present!.includes(c.id)) : mine
   const questions = world.shared?.questions ?? []
   const handouts = useVisibleHandouts(world, entities)
   const parts = [

@@ -7,7 +7,7 @@ import { Ico } from './icons'
 import { splitSecrets } from './Markdown'
 import { secretNames } from './SecretNamesWarning'
 import { useWorldPlayers } from './players/Secrets'
-import { revealAndShow, stopShowing } from './showing'
+import { curtainDown, revealAndShow, revealShowNote, stopShowing } from './showing'
 import { toast } from './undo'
 
 /**
@@ -221,10 +221,13 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
       toast(`“${e.name}” is GM only again.`, () => db.entities.update(e.id, { revealedTo: before.revealedTo, updatedAt: Date.now() }))
       return
     }
-    if (answer === 'show') await revealAndShow(worldId, before)
-    else await saveEntity({ ...before, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
-    toast(answer === 'show' ? `“${e.name}” revealed and on players’ screens.` : `“${e.name}” revealed to players.`, async () => {
-      if (answer === 'show') await stopShowing(worldId)
+    // "Reveal and show" hands back its own Undo: behind the curtain the reveal only waits there, so
+    // Undo has to take it out of the waiting list too, or opening the curtain would reveal it after all.
+    const held = answer === 'show' && (await curtainDown(worldId))
+    const undoShow = answer === 'show' ? await revealAndShow(worldId, before) : undefined
+    if (answer !== 'show') await saveEntity({ ...before, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
+    toast(answer === 'show' ? revealShowNote(e.name, held) : `“${e.name}” revealed to players.`, async () => {
+      if (undoShow) return undoShow()
       await db.entities.update(e.id, { visibility: before.visibility, updatedAt: Date.now() })
     })
   }

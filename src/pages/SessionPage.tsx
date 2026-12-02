@@ -17,8 +17,8 @@ import { Markdown } from '../Markdown'
 import { SecretTextarea } from '../SecretTextarea'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { formatTime, recordingSupported, systemAudioSupported, type RecordSource } from '../recorder'
-import { RecordingSaveWarning } from '../RecordingBar'
-import { addBookmark, beginRecording, discardRecording, endRecording, recoverRecording, unsavedRecordings, useLiveRecording } from '../recordingStore'
+import { RecordingSaveWarning, RecordingTroubleNote } from '../RecordingBar'
+import { addBookmark, beginRecording, discardRecording, endRecording, recordedFor, recoverRecording, unsavedRecordings, useLiveRecording } from '../recordingStore'
 import { canSeeSession, newThread } from '../threads'
 import { useViewMode } from '../viewMode'
 import { PrepSheet } from '../prep'
@@ -564,7 +564,7 @@ export function Recorder({ session }: { session: Session }) {
 
   useEffect(() => {
     if (!active) return
-    const t = setInterval(() => setElapsed((Date.now() - active.rec.startedAt) / 1000), 500)
+    const t = setInterval(() => setElapsed(recordedFor(active, Date.now())), 500)
     return () => clearInterval(t)
   }, [active])
 
@@ -628,6 +628,7 @@ export function Recorder({ session }: { session: Session }) {
             </button>
           </div>
           <RecordingSaveWarning live={active} />
+          <RecordingTroubleNote live={active} onError={setError} />
           <form
             className="row"
             onSubmit={(e) => {

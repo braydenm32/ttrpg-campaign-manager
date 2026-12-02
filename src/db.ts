@@ -1538,7 +1538,8 @@ export interface SyncMeta {
   hash: string
   deleted?: boolean
   /**
-   * Upload failed (e.g. file too large); not retried until the row changes. DOWNLOAD_FAILED (with
+   * Upload failed: tried again on the next few syncs (a file too large waits until it changes), and
+   * named in every sync's note until it's up (src/cloud/sync.ts uploadTries). DOWNLOAD_FAILED (with
    * deleted, as there's no copy here) for a file that couldn't be downloaded: tried again each time the app opens.
    */
   failed?: string

@@ -222,6 +222,10 @@ export async function showToSome(worldId: string, what: Omit<Showing, 'id' | 'at
   }
 }
 
+/** The note after "Reveal and show". Behind the curtain both wait until it opens. */
+export const revealShowNote = (name: string, held: boolean) =>
+  held ? `“${name}” waits behind the curtain: it’s revealed and shown when the curtain opens.` : `“${name}” is revealed and on the players’ screens.`
+
 /**
  * Reveals a page to everyone and puts it on their screens, for an NPC who just walked in. Returns
  * a function that takes it back (for Undo): the page hidden again if it was, and the handouts and
@@ -230,16 +234,9 @@ export async function showToSome(worldId: string, what: Omit<Showing, 'id' | 'at
 export async function revealAndShow(worldId: string, page: Entity) {
   const before = await db.worlds.get(worldId)
   const wasHidden = page.visibility !== 'players'
-  // Behind the curtain, the reveal waits with the show.
-  if (await curtainDown(worldId)) {
-    const was = before?.gmScreen?.held
-    if (wasHidden) await hold(worldId, (h) => ({ ...h, reveal: [...new Set([...h.reveal, page.id])] }))
-    await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
-    return async () => setHeld(worldId, was)
-  }
-  if (wasHidden) await db.entities.update(page.id, { visibility: 'players', updatedAt: Date.now() })
-  await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
-  return async () => {
+  const isPage = (x?: Showing | null) => x?.kind === 'page' && x.entityId === page.id
+  /** Undo once it's out: the page hidden again if it was, and the handouts and what's on screen as they were. */
+  const takeBack = async () => {
     if (wasHidden) await db.entities.update(page.id, { visibility: page.visibility, updatedAt: Date.now() })
     await db.worlds
       .where('id')
@@ -255,6 +252,30 @@ export async function revealAndShow(worldId: string, page: Entity) {
       })
     schedule(200)
   }
+  // Behind the curtain, the reveal waits with the show.
+  if (await curtainDown(worldId)) {
+    const was = before?.gmScreen?.held
+    if (wasHidden) await hold(worldId, (h) => ({ ...h, reveal: [...new Set([...h.reveal, page.id])] }))
+    await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
+    // Undo takes the page back out of what's waiting (the reveal too, or opening the curtain would
+    // still reveal it), leaving anything shown since. If the curtain opened meanwhile, it comes off players' screens.
+    return async () => {
+      if (!(await curtainDown(worldId))) return takeBack()
+      await hold(worldId, (h) => {
+        const stillUp = isPage(h.showing)
+        return {
+          ...h,
+          reveal: was?.reveal.includes(page.id) ? h.reveal : h.reveal.filter((id) => id !== page.id),
+          showing: stillUp ? (was?.showing ?? null) : h.showing,
+          spread: stillUp ? (was?.spread ?? null) : h.spread,
+          handouts: was?.handouts.some(isPage) ? h.handouts : h.handouts.filter((x) => !isPage(x)),
+        }
+      })
+    }
+  }
+  if (wasHidden) await db.entities.update(page.id, { visibility: 'players', updatedAt: Date.now() })
+  await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
+  return takeBack
 }
 
 /**
@@ -1076,8 +1097,9 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
     if (p.visibility === 'players') return void showWithUndo(world.id, { kind: 'page', title: p.name, entityId: p.id })
     const ok = await askToReveal(ask, [p], { title: `Reveal “${p.name}” to players and show it?`, note: 'Every player can read it from now on, and it goes on their screens.', confirm: 'Reveal and show' })
     if (!ok) return
+    const held = await curtainDown(world.id)
     const undo = await revealAndShow(world.id, p)
-    toast(`“${p.name}” is revealed and on the players’ screens.`, undo, 'Hide it again')
+    toast(revealShowNote(p.name, held), undo, 'Hide it again')
   }
   const live = !!(world.showing || world.spread || world.gameTime)
   return (

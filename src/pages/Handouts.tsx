@@ -4,7 +4,7 @@ import type { Showing } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
-import { removeHandout, revealAndShow, ShowBoards, ShowingView, showToSome, showWithUndo } from '../showing'
+import { curtainDown, removeHandout, revealAndShow, revealShowNote, ShowBoards, ShowingView, showToSome, showWithUndo } from '../showing'
 import { useViewMode } from '../viewMode'
 import { useState } from 'react'
 import { Ico } from '../icons'
@@ -89,8 +89,9 @@ export default function Handouts() {
                           className="primary"
                           onClick={async () => {
                             setReviewing(undefined)
+                            const held = await curtainDown(worldId)
                             const undo = await revealAndShow(worldId, e)
-                            toast(`“${e.name}” is revealed and on the players’ screens.`, undo, 'Hide it again')
+                            toast(revealShowNote(e.name, held), undo, 'Hide it again')
                           }}
                         >
                           <Ico as={Television} /> Reveal and show
