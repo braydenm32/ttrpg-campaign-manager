@@ -2,7 +2,7 @@ import L from 'leaflet'
 import { useEffect, useState } from 'react'
 import { Circle, Marker, Polygon, Tooltip } from 'react-leaflet'
 import type { MapPing, MapShape, ShapeKind } from './cloud/table'
-import type { MapGrid, WorldMap } from './db'
+import type { WorldMap } from './db'
 import { scaleOf } from './mapMeasure'
 import { squareCorner, squareMiddle } from './mapGrid'
 
@@ -20,13 +20,8 @@ export const SHAPE_KINDS: { kind: ShapeKind; label: string; feet: number; icon: 
   { kind: 'square', label: 'Square', feet: 10, icon: '▢' },
 ]
 
-/** A map's squares: set on an uploaded map, or a battle map drawn here (whose squares start at its corner). */
-export function gridOf(map: WorldMap): MapGrid | undefined {
-  if (map.grid && map.grid.size > 0) return map.grid
-  const d = map.drawing
-  if (d?.scene === 'battle' && d.gridSize > 0) return { size: d.gridSize, x: 0, y: 0, lines: true }
-  return undefined
-}
+export { gridOf } from './mapSquares'
+import { gridOf } from './mapSquares'
 
 /** How many map pixels a number of feet is, on a map measured in feet or metres (else undefined: no shapes). */
 export function feetToPixels(map: WorldMap, feet: number) {

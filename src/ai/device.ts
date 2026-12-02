@@ -1,4 +1,4 @@
-import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from 'mediabunny'
+import { ALL_FORMATS, AudioBufferSink, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, OggOutputFormat, Output, WebMOutputFormat, type AudioCodec, type InputAudioTrack } from 'mediabunny'
 import type { TranscriptLine } from '../db'
 import { cleanLines } from './transcript'
 import type { WorkerRequest, WorkerResponse } from './whisper.worker'
@@ -31,7 +31,7 @@ export async function* audioWindows(blob: Blob, from: number): AsyncGenerator<Wi
   const track = await input.getPrimaryAudioTrack()
   if (!track) throw new Error('This recording has no audio track.')
   if (!(await track.canDecode())) {
-    yield* decodeWholeFile(blob, from)
+    yield* decodeInSlices(input, track, blob, from)
     return
   }
   const sink = new AudioBufferSink(track)
@@ -61,11 +61,61 @@ export async function* audioWindows(blob: Blob, from: number): AsyncGenerator<Wi
   if (filled > RATE) yield { start, samples: buf.slice(0, filled) }
 }
 
-/** Fallback for browsers without the streaming decoder: decode everything at once at 16 kHz. */
-async function* decodeWholeFile(blob: Blob, from: number): AsyncGenerator<Window> {
+/** Without the streaming decoder, the recording is cut into pieces this long and each decoded on its own. */
+const SLICE_S = 600
+/** Longer than this, decoding the whole recording at once could run a phone or tablet out of memory. */
+const WHOLE_MAX_S = 30 * 60
+
+/**
+ * Fallback for browsers without the streaming decoder (Safari before 26, say): the recording is cut
+ * into 10-minute pieces without re-encoding them, and each piece is decoded on its own, so a long
+ * session never has to sit in memory all at once (AI-3). If this browser can't cut it either, a
+ * short recording is decoded whole; a long one is refused with what to do instead.
+ */
+async function* decodeInSlices(input: Input, track: InputAudioTrack, blob: Blob, from: number): AsyncGenerator<Window> {
+  const duration = await input.computeDuration()
+  let first = true
+  for (let at = from; at < duration; at += SLICE_S) {
+    let piece: ArrayBuffer | undefined
+    try {
+      piece = await slice(input, track.codec, at, Math.min(duration, at + SLICE_S))
+    } catch (e) {
+      if (!first) throw e
+    }
+    if (!piece) {
+      if (duration - from > WHOLE_MAX_S)
+        throw new Error(
+          'This browser can’t read a recording this long a piece at a time, and reading it all at once needs more memory than most phones and tablets have. Transcribe it in Chrome or Edge on a computer, or with cloud transcription (AssemblyAI, in Settings).',
+        )
+      yield* decodeWholeFile(blob, from)
+      return
+    }
+    first = false
+    const mono = await decodeAt16k(piece)
+    for (let s = 0; s < mono.length; s += WINDOW_S * RATE) yield { start: at + s / RATE, samples: mono.slice(s, s + WINDOW_S * RATE) }
+  }
+}
+
+/** One stretch of the recording as a small file of its own, its audio copied as it is (never re-encoded). */
+async function slice(input: Input, codec: AudioCodec | null, start: number, end: number) {
+  const formats = [new Mp4OutputFormat(), new WebMOutputFormat(), new OggOutputFormat()]
+  const format = formats.find((f) => codec && f.getSupportedAudioCodecs().includes(codec))
+  if (!format) return undefined
+  const output = new Output({ format, target: new BufferTarget() })
+  const conversion = await Conversion.init({ input, output, video: { discard: true }, trim: { start, end }, showWarnings: false })
+  if (!conversion.isValid) return undefined
+  await conversion.execute()
+  return output.target.buffer ?? undefined
+}
+
+async function decodeAt16k(data: ArrayBuffer) {
   const ctx = new OfflineAudioContext(1, RATE, RATE)
-  const audio = await ctx.decodeAudioData(await blob.arrayBuffer())
-  const mono = downmix(audio)
+  return downmix(await ctx.decodeAudioData(data))
+}
+
+/** Decodes the whole recording at once at 16 kHz: only for short recordings this browser can't cut. */
+async function* decodeWholeFile(blob: Blob, from: number): AsyncGenerator<Window> {
+  const mono = await decodeAt16k(await blob.arrayBuffer())
   for (let s = Math.floor(from * RATE); s < mono.length; s += WINDOW_S * RATE) {
     yield { start: s / RATE, samples: mono.slice(s, s + WINDOW_S * RATE) }
   }

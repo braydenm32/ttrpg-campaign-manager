@@ -1,0 +1,33 @@
+# Runs the database and file-function tests in supabase/tests on a throwaway Postgres (see
+# supabase/tests/README.md), whenever something under supabase/ changes. latest.sql checks what
+# players receive from every migration as it is live, so a change that leaks a GM secret fails here.
+name: Server tests
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/server-tests.yml']
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/server-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the server tests (Postgres 16 comes with the runner)
+        run: PGBIN=/usr/lib/postgresql/16/bin sh supabase/tests/run.sh

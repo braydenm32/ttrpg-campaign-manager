@@ -823,3 +823,86 @@ test('a pasted recap’s “new” page whose name is already a page adds to tha
     if (before) await putBack(page, 'sessions', [[s1.id, before]])
   }
 })
+
+test('Back after Next gives a fighter back the rounds counted off their conditions, and Undo on Defeated or ✕ gives them their turn back', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const was = (await getRecord(page, 'sessions', s1.id))!
+  const f = (id: string, name: string, init: number, conditions: string[] = []) => ({ id, name, init, side: 'foe', conditions })
+  const fight = { round: 1, activeId: 'zA', combatants: [f('zA', 'ZZAlpha', 20, ['Burning 2']), f('zB', 'ZZBravo', 15), f('zC', 'ZZCharlie', 10)] }
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
+  type Fight = { round: number; activeId?: string; combatants: { id: string; conditions: string[]; defeated?: boolean }[] }
+  const now = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as { combat: Fight }).combat
+  try {
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    const panel = page.locator('#lectern-initiative')
+    await panel.getByRole('button', { name: 'Next turn ▶' }).click()
+    await expect.poll(async () => (await now()).combatants[0].conditions).toEqual(['Burning 1'])
+    await panel.getByRole('button', { name: /Back/ }).first().click()
+    await expect.poll(async () => { const c = await now(); return [c.activeId, c.combatants[0].conditions] }).toEqual(['zA', ['Burning 2']])
+
+    // Defeated on the fighter whose turn it is, then Undo: the turn is theirs again.
+    const alpha = panel.locator('.combatant', { hasText: 'ZZAlpha' })
+    await alpha.getByRole('button', { name: /ZZAlpha/ }).first().click()
+    await alpha.getByRole('button', { name: 'Defeated' }).click()
+    await expect.poll(async () => (await now()).activeId).toBe('zB')
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => { const c = await now(); return [c.activeId, c.round, !!c.combatants[0].defeated] }).toEqual(['zA', 1, false])
+
+    // ✕ on the last fighter on their turn moves the round on; Undo moves it back.
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...(was.lectern as object), combat: { ...fight, activeId: 'zC' } } })
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    const charlie = panel.locator('.combatant', { hasText: 'ZZCharlie' })
+    await charlie.getByRole('button', { name: /ZZCharlie/ }).first().click()
+    await charlie.getByRole('button', { name: 'Remove ZZCharlie' }).click()
+    await expect.poll(async () => { const c = await now(); return [c.activeId, c.round] }).toEqual(['zA', 2])
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => { const c = await now(); return [c.activeId, c.round, c.combatants.length] }).toEqual(['zC', 1, 3])
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+test('an empty turn order offers the session’s planned fights, so the Fight layout has them', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const was = (await getRecord(page, 'sessions', s1.id))!
+  const planned = (was.prep as { encounters: { name: string; foes: unknown[] }[] }).encounters.filter((e) => e.foes.length)
+  expect(planned.length).toBeGreaterThan(0)
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, lectern: { ...(was.lectern as object), combat: { round: 0, combatants: [] } } })
+  try {
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    const panel = page.locator('#lectern-initiative')
+    const offer = panel.locator('.planned-fights')
+    await expect(offer).toContainText(planned[0].name)
+    await offer.getByRole('button', { name: new RegExp(planned[0].name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
+    await expect(panel.locator('.combatant').first()).toBeVisible()
+    await expect(offer).toHaveCount(0)
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+test('a map drawn with a scale bar measures trips by it, with no scale set (the example’s own map)', async ({ page, world }) => {
+  const map = world.map('Vael Ardith')
+  const w = `/w/${world.slug}`
+  type P = { mapId: string; label?: string; entityId?: string; position?: [number, number] }
+  const pages = new Map(world.dump.entities.map((e) => [e.id, e]))
+  const pins = (world.dump.pins as unknown as P[]).filter((p) => p.mapId === map.id && p.position && p.entityId && pages.get(p.entityId)?.visibility === 'players')
+  const names = pins.map((p) => p.label || pages.get(p.entityId!)!.name).filter((n, i, all) => all.indexOf(n) === i && all.lastIndexOf(n) === i)
+  expect(names.length).toBeGreaterThan(1)
+  await open(page, w)
+  expect((await getRecord(page, 'maps', map.id))?.scale).toBeUndefined()
+  await open(page, `${w}/maps/${map.id}`)
+  await page.getByRole('button', { name: 'Trip', exact: true }).click()
+  const bar = page.locator('.trip-bar')
+  const clear = bar.getByRole('button', { name: 'Clear' })
+  if (await clear.isEnabled()) await clear.click()
+  await page.locator(`.leaflet-marker-icon[title$="${names[0]}"]`).first().click({ force: true })
+  await page.locator(`.leaflet-marker-icon[title$="${names[1]}"]`).first().click({ force: true })
+  await expect(bar.locator('.measure-total')).toContainText('leagues')
+  await expect(bar).toContainText(/About .*(day|week)/)
+  await expect(bar).not.toContainText('scale first')
+})

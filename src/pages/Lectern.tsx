@@ -15,7 +15,7 @@ import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { ENTITY_LABELS, LIFE_STATUS, blankEntity, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
 import { modifierFrom, roll, rollDie } from '../dice'
-import { addCombatants, fieldOf, fighterLineWords, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
+import { addCombatants, fieldOf, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { GeneratorsPanel } from '../lecternGenerators'
@@ -23,7 +23,7 @@ import { ThreadCard } from '../ThreadCard'
 import { newThread, threadLinks, useWorldSessions } from '../threads'
 import { isOpenThread } from '../counts'
 import { useViewMode } from '../viewMode'
-import { LecternPrep } from '../prep'
+import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
@@ -225,7 +225,7 @@ export default function Lectern() {
             <LecternThreads lectern={lectern} entities={entities} worldId={worldId} sessionId={session.id} />
           </div>
           <div className="lectern-col">
-            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} world={world} campaignId={session.campaignId} />
+            <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} world={world} campaignId={session.campaignId} session={session} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
             <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
             {world && (
@@ -864,7 +864,8 @@ function Initiative({
   live,
   world,
   campaignId,
-}: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean; world?: World | null; campaignId: string }) {
+  session,
+}: PanelProps & { entities: Entity[]; tonight: Entity[]; /** Players follow live, so they can be asked to roll. */ live: boolean; world?: World | null; campaignId: string; session?: Session }) {
   // The game's conditions (or the GM's own list), and what the sheet puts on each fighter's line.
   const system = useGameSystem(world, campaignId)
   const conditions = conditionsFor(world, system)
@@ -976,6 +977,21 @@ function Initiative({
         </p>
       )}
       {list.length === 0 && <p className="muted small">Add the party and the opposition, type or roll initiative, then start.</p>}
+      {/* The fights planned on Prepare, right here when the list is empty: the Fight layout leaves "Clues and fights" out (UX-1). */}
+      {list.length === 0 && session && (session.prep?.encounters ?? []).some((enc) => enc.foes.length) && (
+        <div className="row wrap small planned-fights">
+          <span className="muted">
+            <Ico as={Sword} /> Planned:
+          </span>
+          {(session.prep?.encounters ?? [])
+            .filter((enc) => enc.foes.length)
+            .map((enc) => (
+              <button key={enc.id} className="encounter-button" title={enc.notes || 'Add to initiative'} onClick={() => void runEncounter(session.id, enc)}>
+                {enc.name} ({foeCount(enc)})
+              </button>
+            ))}
+        </div>
+      )}
       {up.length > 1 &&
         (ticked ? (
           <HitSeveralBar count={ticked.size} onHit={(n, how) => void hitSeveral(edit, [...ticked], n, how, (id) => thresholdsFor(list.find((c) => c.id === id))).then(() => setTicked(new Set()))} onDone={() => setTicked(null)} />
