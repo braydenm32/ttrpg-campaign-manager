@@ -368,25 +368,53 @@ const PART_NAMES: Record<string, string> = {
   highlights: 'highlights',
   gmScreen: 'GM screen',
   calendar: 'calendar',
+  drawing: 'drawing',
+  fog: 'fog',
+  description: 'description',
+  schedule: 'dates',
+  note: 'note',
+  history: 'history',
 }
 /** Clashes this sync kept the other version of, per world, for the sync note. */
 const keptTheirs = new Map<string, string[]>()
+/** Pages both devices changed in the same place this sync: the other version is in each page's History. */
+const keptInHistory = new Map<string, string[]>()
+
+/** What a row is called in the sync note and in Recently deleted. */
+function clashName(table: SyncedTable, theirs: Record<string, unknown>) {
+  const named = (fallback: string) => String(theirs.name || theirs.label || theirs.title || fallback)
+  switch (table) {
+    case 'sessions':
+      return `#${theirs.number ?? ''} ${theirs.title ?? ''}`.trim()
+    case 'worlds':
+      return `${theirs.name ?? 'The world'}’s settings`
+    case 'maps':
+      return `The map “${named('Untitled')}”`
+    case 'pins':
+      return `A pin (${named('no name')})`
+    case 'campaigns':
+      return `The campaign “${named('Untitled')}”`
+    case 'boards':
+      return named('A corkboard')
+    case 'sounds':
+      return `The sound “${named('Untitled')}”`
+    case 'reputation':
+      return `Reputation with ${named('someone')}`
+    default:
+      return named(table)
+  }
+}
 
 /**
- * Both devices changed the same part of a session, board or the world's settings: this device's
- * version is kept (and sent), and the other device's version of those parts goes in Recently
- * deleted, as "changed on another device", so the GM can look at it and bring it back.
+ * Both devices changed the same part of something (a map's drawing, a pin's note, a campaign's
+ * plan, a session): this device's version is kept (and sent), and the other device's version of
+ * those parts goes in Recently deleted, as "changed on another device", so the GM can look at it
+ * and bring it back. A page keeps the other version in its History instead (see applyRemote).
  */
 async function keepTheirs(worldId: string, table: SyncedTable, theirs: Record<string, unknown>, clashed: string[]) {
   const parts = clashed.filter((k) => !PASSING.has(k))
-  if (!parts.length || (table !== 'sessions' && table !== 'boards' && table !== 'worlds')) return
-  const name =
-    table === 'sessions'
-      ? `#${theirs.number ?? ''} ${theirs.title ?? ''}`.trim()
-      : table === 'worlds'
-        ? `${theirs.name ?? 'The world'}’s settings`
-        : String(theirs.name ?? 'A corkboard')
-  const label = `${name} (${parts.map((k) => PART_NAMES[k] ?? k).join(', ')})`
+  if (!parts.length || table === 'entities' || table === 'assets') return
+  const label = `${clashName(table, theirs)} (${parts.map((k) => PART_NAMES[k] ?? k).join(', ')})`
   await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table, rows: [theirs] }], fields: parts })
   keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), label])
 }
@@ -462,8 +490,10 @@ async function applyRemote(
       const { merged, clash, clashed } = mergeRows(meta.base, toData(table, local), data, table)
       // Where both changed the same part this device's edit wins; keep the other version to go back to
       // (a page's in its History, anything else in Recently deleted).
-      if (clash && table === 'entities') await keepVersion({ ...(data as unknown as Entity) }, 'conflict')
-      else if (clash) await keepTheirs(worldId, table, data, clashed)
+      if (clash && table === 'entities') {
+        await keepVersion({ ...(data as unknown as Entity) }, 'conflict')
+        if (clashed.some((k) => !PASSING.has(k))) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), `“${String(data.name ?? 'A page')}”`])
+      } else if (clash) await keepTheirs(worldId, table, data, clashed)
       if (table === 'worlds') await db.worlds.put({ ...(merged as unknown as World), cloud: (local as unknown as World).cloud, shared: (local as unknown as World).shared })
       else await tableOf(table).put(merged)
       await db.syncMeta.put({ key, worldId, hash: remoteHash, base: data })
@@ -1085,6 +1115,12 @@ async function syncAll() {
         if (clashes?.length)
           notes.push(
             `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in More → Recently deleted, marked “changed on another device”, if you want it back.`,
+          )
+        const pages = keptInHistory.get(id)
+        keptInHistory.delete(id)
+        if (pages?.length)
+          notes.push(
+            `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`,
           )
         if (missing) notes.push(`“${name}”: ${missing === 1 ? 'one file' : `${missing} files`} couldn’t be downloaded to this device; ${missing === 1 ? 'it’s' : 'they’re'} tried again next time the app opens.`)
       } catch (err) {

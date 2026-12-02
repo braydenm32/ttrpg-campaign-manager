@@ -324,6 +324,24 @@ export default function MapBuilder() {
   return <Builder key={map.id} map={map as WorldMap & { drawing: Drawing }} />
 }
 
+/** Maps whose picture is older than their drawing on this device (see Builder's save), by id. */
+const BEHIND = 'mapBuilder.pictureBehind.'
+const isBehind = (mapId: string) => {
+  try {
+    return localStorage.getItem(BEHIND + mapId) === '1'
+  } catch {
+    return false
+  }
+}
+function markBehind(mapId: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(BEHIND + mapId, '1')
+    else localStorage.removeItem(BEHIND + mapId)
+  } catch {
+    /* private mode: it's still redrawn while the builder stays open */
+  }
+}
+
 function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const { worldId } = useWorld()
   const W = map.width
@@ -572,15 +590,22 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   // A change still waiting to be saved is saved on the way out too (pressing Done straight away).
   const lastSaved = useRef(map.drawing)
   const unsaved = useRef<Drawing>(undefined)
+  /** Drawings this tab saved, so their echo from the database isn't taken for a change made elsewhere. */
+  const ours = useRef<string[]>([])
+  /** The map's picture is older than its drawing: a pack piece couldn't be had when it was saved (offline). */
+  const [behind, setBehind] = useState(() => isBehind(map.id))
   const save = useCallback(
     async (d: Drawing) => {
       await loadMapFonts()
       // A pack piece whose picture can't be had (offline) would be a dashed box on the map's picture:
       // the drawing is saved, and the picture waits until it can be drawn properly.
       if ((await ensurePackArt(d)).length) {
+        ours.current = [...ours.current.slice(-30), fingerprint(d)]
         await db.maps.update(map.id, { drawing: d })
         lastSaved.current = d
         await syncPiecePins(d)
+        markBehind(map.id, true)
+        setBehind(true)
         return
       }
       const art = lastArt.current?.drawing === d && !lastArt.current.players ? lastArt.current.canvas : renderClassic(d, W, H)
@@ -613,11 +638,14 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           await db.assets.delete(playerImageId)
           playerImageId = undefined
         }
+        ours.current = [...ours.current.slice(-30), fingerprint(d)]
         await db.maps.update(map.id, { drawing: d, playerImageId })
         await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
       })
       lastSaved.current = d
       await syncPiecePins(d)
+      markBehind(map.id, false)
+      setBehind(false)
     },
     [map.id, map.imageId, map.name, worldId, W, H, syncPiecePins],
   )
@@ -627,11 +655,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const inFlight = useRef(0)
   const [saveError, setSaveError] = useState('')
   const queueSave = useCallback(
-    (d: Drawing) => {
+    (d: Drawing, force = false) => {
       inFlight.current++
       const run = saving.current.then(async () => {
         try {
-          if (d !== lastSaved.current) await save(d)
+          if (d !== lastSaved.current || force) await save(d)
           setSaveError('')
         } catch (e) {
           console.warn('Map save failed', e)
@@ -663,6 +691,42 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     }, 800)
     return () => clearTimeout(t)
   }, [drawing, queueSave])
+  // The picture was left behind (a pack piece couldn't be had): it's drawn again when the builder
+  // opens and when the device comes back online, once the pieces can be fetched.
+  useEffect(() => {
+    if (!behind) return
+    const redraw = () => {
+      if (navigator.onLine) void queueSave(latest.current, true)
+    }
+    redraw()
+    window.addEventListener('online', redraw)
+    return () => window.removeEventListener('online', redraw)
+  }, [behind, queueSave])
+
+  // The map changed elsewhere while it was open here (another device's sync, a co-GM, another tab).
+  // With nothing of this tab's waiting to be saved, the builder takes the new drawing in; otherwise
+  // this tab's drawing is saved as usual and the other one is kept as a named version first.
+  const seen = useRef(map.drawing)
+  useEffect(() => {
+    const incoming = map.drawing
+    if (incoming === seen.current) return
+    seen.current = incoming
+    const print = fingerprint(incoming)
+    if (ours.current.includes(print) || print === fingerprint(lastSaved.current)) return
+    if (!unsaved.current && !inFlight.current && latest.current === lastSaved.current) {
+      const next = toClassic(incoming)
+      lastSaved.current = next
+      setPast((p) => [...p.slice(-80), latest.current])
+      setFuture([])
+      setDrawing(next)
+      toast('This map was changed on another device. The builder now shows that version (Undo goes back).')
+    } else {
+      void keepMapVersion(map, incoming, 'Changed on another device').then(() =>
+        toast('This map was changed on another device while you drew here. Your drawing is kept; the other one is under Versions as “Changed on another device”.'),
+      )
+    }
+  }, [map, map.drawing])
+
   const retrySave = () => {
     unsaved.current = undefined
     void queueSave(latest.current)
@@ -1360,7 +1424,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             </button>
           </span>
         ) : (
-          <span className="muted small">{saved ? 'Saved' : 'Saving…'}</span>
+          <span className="muted small" title={saved && behind ? 'Some map pieces couldn’t be downloaded (offline?), so the map’s picture still shows the drawing from before. It’s redrawn when they can be.' : undefined}>
+            {saved ? (behind ? 'Saved (the picture updates once its pieces download)' : 'Saved') : 'Saving…'}
+          </span>
         )}
         <div className={`row builder-actions ${menu ? 'menu-open' : ''}`}>
           <button onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)" aria-label="Undo">
@@ -1404,8 +1470,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           drawing={drawing}
           onClose={() => setVersions(false)}
           onRestore={async (v) => {
-            // The drawing as it is now is kept first, so a restore can itself be undone (Undo, or Versions again).
-            await keepMapVersion(map, drawing, undefined)
+            // The drawing as it is now is kept first, so a restore can itself be undone (Undo, or Versions
+            // again). Nothing older is dropped for it, so trying versions one by one loses none.
+            await keepMapVersion(map, drawing, undefined, true)
             await restorePiecePins(v)
             commit(structuredClone(v.drawing))
             toast(`Restored the version from ${new Date(v.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${v.name ? ` (“${v.name}”)` : ''}.`)

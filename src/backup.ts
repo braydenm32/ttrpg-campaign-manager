@@ -269,6 +269,9 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // Clocks that fill by themselves and pages that reveal on a world day point at pages too.
         clockFills: b.world.gmScreen.clockFills && Object.fromEntries(Object.entries(b.world.gmScreen.clockFills).map(([k, f]) => [k, { ...f, pageId: id(f.pageId) }])),
         revealOn: b.world.gmScreen.revealOn && Object.fromEntries(Object.entries(b.world.gmScreen.revealOn).map(([k, d]) => [id(k), d])),
+        // Used lines are by table (a page), and notes imported from Obsidian by page.
+        usedLines: b.world.gmScreen.usedLines && Object.fromEntries(Object.entries(b.world.gmScreen.usedLines).map(([k, lines]) => [id(k), lines])),
+        fromNotes: b.world.gmScreen.fromNotes && Object.fromEntries(Object.entries(b.world.gmScreen.fromNotes).map(([k, n]) => [id(k), n])),
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))
@@ -318,6 +321,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         happened: pics(s.happened),
         recap: pics(s.recap),
         entityIds: s.entityIds.map(id),
+        // Who was there (Wrap up, the spotlight, "Played by", players' My story).
+        present: s.present?.map(id),
         playStart: s.playStart && { ...s.playStart, notes: pics(s.playStart.notes), entityIds: s.playStart.entityIds.map(id) },
         recordings: s.recordings.map((r) => ({ ...r, assetId: id(r.assetId) })),
         ledger: s.ledger?.map((l) => ({ ...l, entityId: opt(l.entityId) })),
@@ -326,7 +331,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
           ...s.lectern,
           sceneId: opt(s.lectern.sceneId),
           presentIds: s.lectern.presentIds.map(id),
-          combat: { ...s.lectern.combat, combatants: s.lectern.combat.combatants.map((c) => ({ ...c, entityId: opt(c.entityId) })) },
+          combat: { ...s.lectern.combat, combatants: s.lectern.combat.combatants.map((c) => ({ ...c, entityId: opt(c.entityId), spot: c.spot && { ...c.spot, mapId: id(c.spot.mapId) } })) },
           // The roll called for (which characters, and who has answered) and the journey's encounter table.
           rollCall: s.lectern.rollCall && {
             ...s.lectern.rollCall,

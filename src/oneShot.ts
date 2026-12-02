@@ -341,11 +341,19 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
     for (const s of sp.entities) if (!current.has(s.id) && !keep.has(s.id) && s.id !== logId) await db.entities.put(s)
     if (log) await db.entities.put(log)
 
+    // The files a kept page uses (its picture, pictures in its text) stay too, and join the starting point.
+    const keptFiles = new Set(
+      now.entities
+        .filter((e) => keep.has(e.id))
+        .flatMap((e) => [e.imageId, ...[e.body, e.playerBody, e.gmNotes].flatMap((t) => [...(t ?? '').matchAll(/asset:([0-9a-fA-F-]{36})/g)].map((m) => m[1]))])
+        .filter((id): id is string => !!id),
+    )
+
     // Everything else: what's replaced goes to the bin as one item.
     const binned: BinItem['rows'] = []
     for (const part of PARTS) {
       if (part === 'entities') continue
-      const ids = new Set(differing(part, now[part], sp[part]))
+      const ids = new Set(differing(part, now[part], sp[part]).filter((id) => part !== 'assets' || !keptFiles.has(id)))
       if (!ids.size) continue
       const before = (now[part] as { id: string }[]).filter((r) => ids.has(r.id))
       if (before.length) binned.push({ table: part, rows: before })
@@ -362,7 +370,9 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
     const kept = new Map(now.entities.filter((e) => keep.has(e.id) || e.id === logId).map((e) => [e.id, e]))
     if (log) kept.set(log.id, log)
     const entities = [...sp.entities.filter((e) => !keep.has(e.id) && e.id !== logId), ...kept.values()]
-    await db.startingPoints.put({ ...sp, entities })
+    const files = now.assets.filter((a) => keptFiles.has(a.id))
+    const assets = [...sp.assets.filter((a) => !keptFiles.has(a.id)), ...files]
+    await db.startingPoints.put({ ...sp, entities, assets })
   })
 
   if (cloud) {
