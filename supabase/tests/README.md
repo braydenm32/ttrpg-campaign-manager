@@ -24,6 +24,11 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   on Wren's sheet), applies `20261130000000_player_gaps.sql` twice and checks: only those three
   things change in what players receive, and `set_my_detail` changes one detail, only for the player
   who plays that character, and never over a newer change.
+- `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
+  the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
+  forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
+  migration to the end of its list. GitHub runs all of this on every pull request that changes
+  something under `supabase/` (`.github/workflows/server-tests.yml`).
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
 

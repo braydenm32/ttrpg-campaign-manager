@@ -84,7 +84,7 @@ export function TripBar({
       <Help topic="trip" />
       {!overland ? (
         <span className="muted small">
-          {scale ? 'This map is measured in feet or metres, too small for days on the road.' : 'Set this map’s scale first (Map settings › Scale, or the Ruler), so the trip knows how far it is.'}
+          {scale ? 'This map is measured in feet or metres, too small for days on the road.' : 'Set this map’s scale first (Map settings › Scale, the Ruler, or a scale bar in the map builder), so the trip knows how far it is.'}
         </span>
       ) : stops.length < 2 ? (
         <span className="muted small">{stops.length ? `From ${stops[0].name ?? 'here'}: tap each stop along the way, ending on where they’re going.` : 'Tap where the party sets out, then each stop along the way.'}</span>

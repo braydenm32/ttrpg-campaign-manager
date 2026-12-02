@@ -36,6 +36,9 @@ export const editLectern =
  * hasn't started, starts it. Passing the turn on also counts down the conditions of whoever just
  * finished (“Burning 2” becomes “Burning 1”), and says which ones ran out.
  */
+/** The conditions the last "Next turn" counted down, so "Back" can give them back (PLAY-5). */
+let lastTick: { fighterId: string; conditions: string[]; after?: string; round: number } | undefined
+
 export async function stepTurn(edit: Edit, dir: 1 | -1) {
   const ended: string[] = []
   await edit((l) => {
@@ -49,6 +52,8 @@ export async function stepTurn(edit: Edit, dir: 1 | -1) {
       if (l.rollCall?.initiative) l.rollCall = undefined
       return
     }
+    const had = [...order[i].conditions]
+    const roundWas = l.combat.round
     if (dir === 1) for (const k of tickConditions(order[i])) ended.push(`${k} on ${order[i].name}`)
     let j = i + dir
     if (j >= order.length) {
@@ -59,7 +64,11 @@ export async function stepTurn(edit: Edit, dir: 1 | -1) {
       j = order.length - 1
       l.combat.round--
     }
+    // Back straight after Next: whoever gets the turn back gets back what Next counted down.
+    const back = dir === -1 && lastTick && lastTick.fighterId === order[j].id && lastTick.after === l.combat.activeId && lastTick.round === roundWas
+    if (back) order[j].conditions = lastTick!.conditions
     l.combat.activeId = order[j].id
+    lastTick = dir === 1 && had.join('|') !== order[i].conditions.join('|') ? { fighterId: order[i].id, conditions: had, after: order[j].id, round: l.combat.round } : undefined
   })
   if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
 }

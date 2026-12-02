@@ -2,7 +2,7 @@ import L from 'leaflet'
 import { useState } from 'react'
 import { Marker, Tooltip, useMapEvents } from 'react-leaflet'
 import type { WorldMap } from './db'
-import { gridOf } from './mapShapes'
+import { gridOf } from './mapSquares'
 import { squareMiddle } from './mapGrid'
 
 /**
@@ -24,11 +24,7 @@ export interface MapFighter {
   down?: boolean
 }
 
-/** How wide a token is, in map pixels: a square on a map with squares, else a small share of the map. */
-export function tokenSize(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing'>) {
-  const g = gridOf(map as WorldMap)
-  return g ? g.size : Math.max(map.width, map.height) / 40
-}
+export { tokenSize } from './mapSquares'
 
 /** Where a fighter dropped at `at` stands: in the middle of that square, on a map with squares. */
 export function fighterSpot(map: WorldMap, at: [number, number]): [number, number] {

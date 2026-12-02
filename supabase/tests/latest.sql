@@ -1,0 +1,156 @@
+-- Tests what players receive from the database as it is live today: every migration, in order, on a
+-- fresh database, then the made-up world (seed.sql) and the Vael Ardith example. It doesn't compare
+-- before and after one change (security_audit.sql and player_gaps.sql do that for theirs); it checks
+-- the rules that must always hold, so a new migration that breaks one fails here (PERF-2, 2 Dec 2026).
+-- run.sh runs it, and GitHub runs run.sh on every pull request that touches supabase/. By hand:
+--   psql -U postgres -d atlas3 -v example=/tmp/example-world.sql -f supabase/tests/latest.sql
+-- A new migration goes at the end of the list below. It stops with an error if any check fails.
+\set ON_ERROR_STOP on
+\set QUIET on
+set client_min_messages = warning;
+
+\ir ../migrations/20261022000000_cloud_sync_and_sharing.sql
+\ir ../migrations/20261022010000_share_sessions_allowlist.sql
+\ir ../migrations/20261022020000_player_invites.sql
+\ir ../migrations/20261022030000_player_secrets_and_notes.sql
+\ir ../migrations/20261022040000_for_passage_names.sql
+\ir ../migrations/20261022050000_cogm_schedule_loot.sql
+\ir ../migrations/20261022060000_boards_sounds_status_questions.sql
+\ir ../migrations/20261023000000_fog_showing_relations_clocks.sql
+\ir ../migrations/20261025000000_audit_fixes.sql
+\ir ../migrations/20261025010000_features.sql
+\ir ../migrations/20261026000000_round_two.sql
+\ir ../migrations/20261026100000_delete_my_account.sql
+\ir ../migrations/20261028000000_cover_without_reveal.sql
+\ir ../migrations/20261028010000_map_secrets.sql
+\ir ../migrations/20261029000000_gm_replies_and_new_characters.sql
+\ir ../migrations/20261029010000_review_fixes.sql
+\ir ../migrations/20261029020000_ai_keys.sql
+\ir ../migrations/20261030000000_new_features.sql
+\ir ../migrations/20261102000000_review_round5.sql
+\ir ../migrations/20261103000001_between_sessions.sql
+\ir ../migrations/20261103000003_reputation.sql
+\ir ../migrations/20261105000000_map_packs.sql
+\ir ../migrations/20261106000000_rename_players.sql
+\ir ../migrations/20261107000000_security_audit.sql
+\ir ../migrations/20261120000000_one_shot_reset.sql
+\ir ../migrations/20261130000000_player_gaps.sql
+\ir ../migrations/20261201000000_players_round5.sql
+\ir ../migrations/20261202000000_page_suggestions.sql
+
+\ir lib.sql
+\ir seed.sql
+\if :{?example}
+\i :example
+insert into public.character_claims (world_id, entity_id, user_id, approved)
+select world_id, id, case data->>'name' when 'Varra Nine-Knuckles' then t.who('vera') else t.who('quinn') end, true
+from public.records
+where world_id = '20000000-0000-4000-8000-000000000002' and table_name = 'entities' and data->>'name' in ('Varra Nine-Knuckles', 'Quorl Many-Words');
+\else
+insert into public.records (world_id, table_name, id, data) values ('20000000-0000-4000-8000-000000000002', 'worlds', '20000000-0000-4000-8000-000000000002',
+  '{"id": "20000000-0000-4000-8000-000000000002", "name": "Vael Ardith"}');
+\endif
+
+\o /dev/null
+\set phase latest
+\ir snapshot.sql
+
+create function t.is(name text, actual text, expected text) returns void language sql as $$
+  select t.check(name, actual is not distinct from expected,
+    'got ' || coalesce(to_jsonb(actual)::text, 'null') || ', wanted ' || coalesce(to_jsonb(expected)::text, 'null'))
+$$;
+create function t.has(view jsonb, words text) returns boolean language sql immutable as $$
+  select exists (select 1 from t.strings(view) s where strpos(lower(s), lower(words)) > 0)
+$$;
+/* Every key anywhere in a view that holds something (not "", [], {} or null). */
+create function t.keys(view jsonb) returns setof text language sql immutable as $$
+  with recursive walk(v) as (select view union all
+    select c from walk, lateral (select value from jsonb_each(case when jsonb_typeof(walk.v) = 'object' then walk.v end)
+      union all select value from jsonb_array_elements(case when jsonb_typeof(walk.v) = 'array' then walk.v end)) x(c))
+  select e.key from walk, lateral jsonb_each(case when jsonb_typeof(walk.v) = 'object' then walk.v end) e
+  where e.value not in ('""', '[]', '{}', 'null')
+$$;
+create table t.views (label text primary key, world text not null, duke_hidden boolean not null);
+insert into t.views values
+  ('W1 anon', 'W1', true), ('W1 p1', 'W1', false), ('W1 p2', 'W1', true), ('W1 p3', 'W1', true), ('W1 cogm', 'W1', true),
+  ('W1 shared_world', 'W1', true), ('W1 member_world p1', 'W1', false), ('W1 member_world p2', 'W1', true),
+  ('VA anon', 'VA', true), ('VA pv1', 'VA', true), ('VA pv2', 'VA', true), ('VA shared_world', 'VA', true), ('VA member_world pv1', 'VA', true);
+
+select t.check('every view was made (' || label || ')', t.v('latest', label) is not null and t.v('latest', label)->'world' is not null) from t.views;
+select t.check('a stranger gets nothing', t.v('latest', 'W1 member_world stranger') is null);
+
+-- GM-only fields and passages
+select t.check('no GM-only field goes out with anything in it (' || label || ')',
+  not exists (select 1 from t.keys(t.v('latest', label)) k where k in ('gmNotes', 'gmTags', 'gmScreen', 'recordings', 'lectern', 'prep', 'transcript', 'gmBody')),
+  coalesce((select string_agg(distinct k, ', ') from t.keys(t.v('latest', label)) k where k in ('gmNotes', 'gmTags', 'gmScreen', 'recordings', 'lectern', 'prep', 'transcript', 'gmBody')), ''))
+from t.views;
+select t.check('no :::gm passage goes out (' || label || ')', not exists (select 1 from t.strings(t.v('latest', label)) s where s ~* '(^|\n)[ \t]*:::[ \t]*gm'))
+from t.views;
+select t.check('no GM-only words from the made-up world go out (' || label || ')',
+  not t.has(t.v('latest', label), 'GM notes about the inn') and not t.has(t.v('latest', label), 'Kill him in act 3') and not t.has(t.v('latest', label), 'World secrets')
+  and not t.has(t.v('latest', label), 'secret handout line') and not t.has(t.v('latest', label), 'secret pin note') and not t.has(t.v('latest', label), 'secret scene')
+  and not t.has(t.v('latest', label), 'secret reason') and not t.has(t.v('latest', label), 'SECRET1') and not t.has(t.v('latest', label), 'secret line')
+  and not t.has(t.v('latest', label), 'the lich is the duke') and not t.has(t.v('latest', label), 'secret-hub') and not t.has(t.v('latest', label), 'GM secret'))
+from t.views where world = 'W1';
+
+-- Pages players don't get: no names, no links
+select t.check('no labelled link to a page the viewer doesn''t get (' || label || ')',
+  not exists (select 1 from t.bad_links(t.v('latest', label))),
+  coalesce((select string_agg(x, ', ') from t.bad_links(t.v('latest', label)) x), ''))
+from t.views;
+select t.check('"Duke Orlov" reaches nobody he''s hidden from (' || label || ')', not t.has(t.v('latest', label), 'Duke Orlov'))
+from t.views where world = 'W1' and duke_hidden;
+select t.check('a GM-only nickname reaches nobody (' || label || ')', not t.has(t.v('latest', label), 'Masked Lich')) from t.views where world = 'W1';
+select t.check('a template''s name reaches nobody (' || label || ')', not t.has(t.v('latest', label), 'Template NPC')) from t.views where world = 'W1';
+select t.check('"Sister Vey" only where the GM wrote her name in visible text (' || label || ')',
+  not exists (select 1 from t.strings(t.v('latest', label)) s where strpos(replace(s, '[[Sister Vey]]', ''), 'Sister Vey') > 0))
+from t.views where world = 'W1';
+select t.check('a hidden age goes nowhere (' || label || ')',
+  not t.has(t.v('latest', label), 'Hidden Reign') and not t.has(t.v('latest', label), 'secretly been the lich') and not t.has(t.v('latest', label), 'Age of Ambushes'))
+from t.views where world = 'W1';
+select t.check('no GM-only page goes out (' || label || ')',
+  not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'entities') e where e->>'id' in ('ent-ev2', 'ent-vey') or e->>'visibility' = 'gm' and e->>'id' <> 'ent-duke'))
+from t.views where world = 'W1';
+select t.check('the Duke only to the player he was revealed to (' || label || ')',
+  (t.ent(t.v('latest', label), 'ent-duke') is not null) = not duke_hidden)
+from t.views where world = 'W1' and label not like '%cogm%';
+
+-- Files
+select t.check('no GM file name or tag reaches anyone (' || label || ')',
+  not t.has(t.v('latest', label), 'duke-orlov-is-the-lich') and not t.has(t.v('latest', label), 'masked-lich-portrait')
+  and not t.has(t.v('latest', label), 'letter-from-the-duke') and not t.has(t.v('latest', label), 'realm-cover'))
+from t.views where world = 'W1';
+select t.check('a session recording never goes out (' || label || ')',
+  not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'assets') a where a->>'id' = 'a1000000-0000-4000-8000-00000000000a'))
+from t.views where world = 'W1';
+
+-- Passages for one player
+select t.is(':::for: a passage for the viewer''s character arrives', t.ent(t.v('latest', 'W1 p1'), 'ent-wren')->>'body',
+  E':::foryou\nWren knows [[Duke Orlov|the duke]] is a lich.\n:::\nA ranger from the north.');
+select t.is(':::for: and not for anyone else', t.ent(t.v('latest', 'W1 p2'), 'ent-wren')->>'body', 'A ranger from the north.');
+select t.is(':::for: not until the GM approves the character', t.ent(t.v('latest', 'W1 p3'), 'ent-wren')->>'body', 'A ranger from the north.');
+select t.is(':::for: signed out, nothing', t.ent(t.v('latest', 'W1 anon'), 'ent-wren')->>'body', 'A ranger from the north.');
+select t.check('no forged :::foryou from a player''s write-up reaches anyone else (' || label || ')',
+  not t.has(t.v('latest', label), 'Forged secret') and not t.has(t.v('latest', label), 'also forged') and not t.has(t.v('latest', label), 'old-style forged'))
+from t.views where world = 'W1' and label not in ('W1 p1', 'W1 member_world p1');
+
+-- The example world: no GM notes, no GM-only pages
+select t.check('the example world sends no GM-only page (' || label || ')',
+  not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'entities') e where e->>'visibility' = 'gm'
+    and not exists (select 1 from public.records r where r.world_id = '20000000-0000-4000-8000-000000000002' and r.table_name = 'entities' and r.id = e->>'id' and r.data ? 'revealedTo')))
+from t.views where world = 'VA';
+\o
+
+\pset footer off
+\echo
+\echo 'Checks on the database as it is live (none failed is good):'
+select seq as "#", name as "check", detail from t.results where not ok order by seq;
+select count(*) filter (where ok) as "passed", count(*) filter (where not ok) as "failed" from t.results;
+do $$
+declare
+  bad integer := (select count(*) from t.results where not ok);
+begin
+  if bad > 0 then
+    raise exception '% of % checks failed', bad, (select count(*) from t.results);
+  end if;
+end $$;

@@ -515,7 +515,7 @@ export const HELP = {
   mapSquares:
     'For a battle map you uploaded: tick Squares and the ruler counts 5 ft squares, and spell shapes and combatants snap to them. Type how many squares the picture is across, or press “Mark one square” and click two opposite corners of one square on the map. Then nudge them into line with − + and the arrows. “Show the lines” draws them over the picture, for your players and the TV too; leave it off when the picture has its own grid. A Dungeondraft (.dd2vtt) file comes in with its squares already set.',
   mapScale:
-    'How far the map is from its left edge to its right, so the ruler can measure distances and travel time. You can also set it with the ruler: measure a road or river you know the length of and name it.',
+    'How far the map is from its left edge to its right, so the ruler can measure distances and travel time. You can also set it with the ruler: measure a road or river you know the length of and name it. A map drawn here with a scale bar on it already measures by that bar.',
   seasons:
     'Name your world’s seasons and when each starts; “Use the usual four” places spring, summer, autumn and winter like Earth’s. The season shows with the date, and with the climate it decides the weather you roll. Players see the season and the weather.',
   journey:

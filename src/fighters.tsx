@@ -210,8 +210,17 @@ function ConditionPicker({ c, options, onAdd }: { c: Combatant; options: string[
 type Change = (id: string, fn: (c: Combatant) => void) => unknown
 type EditL = (fn: (l: LecternState) => void) => unknown
 
+/** The turn and round before a fighter left the order, so Undo can give the turn back. */
+export interface TurnBefore {
+  activeId?: string
+  round: number
+  /** Whose turn it was just after. */
+  after?: string
+}
+
 /** Takes a fighter out of the order (removed, or just marked down), passing the turn on if it was theirs. */
-export function removeFighter(l: LecternState, id: string, mode: 'remove' | 'down') {
+export function removeFighter(l: LecternState, id: string, mode: 'remove' | 'down'): TurnBefore {
+  const before: TurnBefore = { activeId: l.combat.activeId, round: l.combat.round }
   const live = l.combat.combatants.filter((x) => !x.defeated).sort((a, b) => (b.init ?? -Infinity) - (a.init ?? -Infinity))
   if (l.combat.activeId === id) {
     const i = live.findIndex((x) => x.id === id)
@@ -224,6 +233,18 @@ export function removeFighter(l: LecternState, id: string, mode: 'remove' | 'dow
     const c = l.combat.combatants.find((x) => x.id === id)
     if (c) c.defeated = true
   }
+  before.after = l.combat.activeId
+  return before
+}
+
+/**
+ * Undo for a fighter taken out on their own turn: the turn (and the round, if it had moved on) goes
+ * back to them, unless the fight has moved on since (PLAY-5).
+ */
+export function giveTurnBack(l: LecternState, id: string, before: TurnBefore | undefined) {
+  if (!before || before.activeId !== id || l.combat.activeId !== before.after) return
+  l.combat.activeId = id
+  l.combat.round = before.round
 }
 
 export function Fighter({
@@ -403,16 +424,19 @@ export function Fighter({
               className="small"
               title="Out of the fight: moves to the Down list below, and the turn passes on"
               onClick={() =>
-                removeWithUndo(
+{
+                let before: TurnBefore | undefined
+                void removeWithUndo(
                   `${c.name} is down.`,
-                  () => edit((l) => removeFighter(l, c.id, 'down')),
+                  () => edit((l) => void (before = removeFighter(l, c.id, 'down'))),
                   () =>
                     edit((l) => {
                       const x = l.combat.combatants.find((y) => y.id === c.id)
                       if (x) x.defeated = false
+                      giveTurnBack(l, c.id, before)
                     }),
                 )
-              }
+              }}
             >
               <Ico as={Skull} /> Defeated
             </button>
@@ -421,12 +445,18 @@ export function Fighter({
               title="Remove"
               aria-label={`Remove ${c.name}`}
               onClick={() =>
-                removeWithUndo(
+{
+                let before: TurnBefore | undefined
+                void removeWithUndo(
                   `${c.name} is out of the fight.`,
-                  () => edit((l) => removeFighter(l, c.id, 'remove')),
-                  () => edit((l) => void (l.combat.combatants.some((x) => x.id === c.id) || l.combat.combatants.push(c))),
+                  () => edit((l) => void (before = removeFighter(l, c.id, 'remove'))),
+                  () =>
+                    edit((l) => {
+                      if (!l.combat.combatants.some((x) => x.id === c.id)) l.combat.combatants.push(c)
+                      giveTurnBack(l, c.id, before)
+                    }),
                 )
-              }
+              }}
             >
               ✕
             </button>

@@ -4,7 +4,7 @@
  * their ids; on import they're added as borrowed unless this device has them already.
  */
 import { db, type MapPack, type PackFile, type PackPiece, type PackVersion, type WorldMap } from '../db'
-import { fileKey, packPiecesIn, parsePackAsset, versionsOf } from './art'
+import { fileKey, packPiecesIn, parsePackAsset, versionsOf } from './keys'
 import { fetchPackFile } from './store'
 import { BUILTIN_PACK } from './builtin'
 

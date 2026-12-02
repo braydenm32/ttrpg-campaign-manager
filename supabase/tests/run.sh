@@ -30,4 +30,8 @@ db -U postgres -d atlas -v example="$tmp/example-world.sql" -f "$here/security_a
 db -U supabase_admin -d postgres -c 'create database atlas2 owner postgres'
 db -U supabase_admin -d atlas2 -f "$here/stubs.sql"
 db -U postgres -d atlas2 -v example="$tmp/example-world.sql" -f "$here/player_gaps.sql"
+# The database as it is live: every migration, and the rules that must always hold.
+db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
+db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
+db -U postgres -d atlas3 -v example="$tmp/example-world.sql" -f "$here/latest.sql"
 node --disable-warning=ExperimentalWarning "$here/shared-asset.test.mjs"

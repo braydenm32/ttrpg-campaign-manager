@@ -70,12 +70,19 @@ begin
   select string_to_array(name, '/') into _parts;
   return _parts[1:array_length(_parts, 1) - 1];
 end $$;
+create function storage.filename(name text) returns text language plpgsql as $$
+declare
+  _parts text[];
+begin
+  select string_to_array(name, '/') into _parts;
+  return _parts[array_length(_parts, 1)];
+end $$;
 -- The migrations add policies here, as they can on Supabase.
 alter table storage.buckets owner to postgres;
 alter table storage.objects owner to postgres;
 grant usage on schema storage to postgres, anon, authenticated, service_role;
 grant all on storage.buckets, storage.objects to anon, authenticated, service_role;
-grant execute on function storage.foldername(text) to postgres, anon, authenticated, service_role;
+grant execute on function storage.foldername(text), storage.filename(text) to postgres, anon, authenticated, service_role;
 
 -- ---------- realtime ----------
 create schema realtime;

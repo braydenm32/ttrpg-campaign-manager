@@ -19,6 +19,24 @@ export function scaleOf(map: WorldMap): MapScale | undefined {
   if (map.scale && map.scale.pixels > 0 && map.scale.distance > 0) return map.scale
   const d = map.drawing
   if (d?.scene === 'battle' && d.gridSize > 0) return { pixels: d.gridSize, distance: 5, unit: 'ft' }
+  return scaleBarOf(map)
+}
+
+/**
+ * What the map builder's scale bar says, by its design (the `variant`): its last number and unit.
+ * Keep in step with SCALES in src/mapArt/lib/furniture.js. The bar is 0.86 of the piece's size long.
+ */
+const SCALE_BARS: [number, string][] = [
+  [30, 'leagues'], [15, 'miles'], [100, 'leagues'], [60, 'miles'], [30, 'miles'], [150, 'leagues'], [20, 'leagues'], [300, 'miles'],
+]
+
+/** A map drawn here with a scale bar on it measures by that bar, so trips work without setting a scale (UX-3). */
+function scaleBarOf(map: WorldMap): MapScale | undefined {
+  for (const s of map.drawing?.shapes ?? []) {
+    if (s.kind !== 'asset' || s.asset !== 'scale-bar' || !(s.size > 0)) continue
+    const [distance, unit] = SCALE_BARS[(((s.variant ?? 0) % 8) + 8) % 8]
+    return { pixels: s.size * 0.86, distance, unit }
+  }
   return undefined
 }
 

@@ -13,23 +13,16 @@ import { fetchPackFile, fetchPieceMeta } from './store'
 import { designsOf, lookOf, pictureFor, type PackLook } from './looks'
 
 export { designsOf, lookOf, pictureFor, type PackLook }
+// Names and keys of pack pieces live in a small file of their own, so backups and sync don't load the art.
+export { PACK_PREFIX, isPackAsset, packAssetName, parsePackAsset, fileKey, versionsOf, kitsIn, packPiecesIn } from './keys'
+import { fileKey, PACK_PREFIX, packAssetName, packPiecesIn, parsePackAsset, versionsOf } from './keys'
 
-export const PACK_PREFIX = 'pack:'
-export const isPackAsset = (name: string) => name.startsWith(PACK_PREFIX)
-export const packAssetName = (pieceId: string, rev: number) => `${PACK_PREFIX}${pieceId}@${rev}`
-export function parsePackAsset(name: string): { pieceId: string; rev: number } | undefined {
-  const m = /^pack:([^@]+)@(\d+)$/.exec(name)
-  return m ? { pieceId: m[1], rev: Number(m[2]) } : undefined
-}
-export const fileKey = (pieceId: string, rev: number, version: number, kind: 'full' | 'thumb') => `${pieceId}@${rev}/${version}/${kind}`
 
 /** Decoded pictures, by file key. */
 const pictures = new Map<string, ImageBitmap | HTMLCanvasElement>()
 /** Tinted copies, by file key + look. */
 const tinted = new Map<string, HTMLCanvasElement>()
 
-/** The versions a rev of a piece has. */
-export const versionsOf = (piece: PackPiece, rev = piece.rev): PackVersion[] => (rev === piece.rev ? piece.versions : (piece.older?.[rev] ?? piece.versions))
 
 /** A pack piece's starting size on a map, in map pixels across. */
 export function packPieceSize(piece: Pick<PackPiece, 'scene' | 'cols' | 'rows' | 'view'>, gridSize: number, W: number, H: number) {
@@ -188,31 +181,6 @@ export const hasPicture = (pieceId: string, rev: number, version: number, kind: 
 export function forgetPictures(pieceId: string) {
   for (const k of [...pictures.keys()]) if (k.startsWith(`${pieceId}@`)) pictures.delete(k)
   for (const k of [...tinted.keys()]) if (k.startsWith(`${pieceId}@`)) tinted.delete(k)
-}
-
-/** The walls, fences and floor textures from packs a drawing uses, by asset name. */
-export function kitsIn(d: Drawing | undefined): Set<string> {
-  const used = new Set<string>()
-  for (const v of Object.values(d?.tiles ?? {})) used.add(v.split('|')[0])
-  if (d?.groundBase && isPackAsset(d.groundBase)) used.add(d.groundBase)
-  for (const g of d?.ground ?? []) if (isPackAsset(g.ground)) used.add(g.ground)
-  return used
-}
-
-/**
- * The pack pieces a drawing uses: for each, the designs and conditions placed. Walls, fences and
- * floor textures are in it too (with no designs listed: they use all of theirs).
- */
-export function packPiecesIn(d: Drawing | undefined): Map<string, { variant: number; state?: string }[]> {
-  const used = new Map<string, { variant: number; state?: string }[]>()
-  for (const name of kitsIn(d)) used.set(name, [])
-  for (const s of d?.shapes ?? []) {
-    if (s.kind !== 'asset' || !isPackAsset(s.asset)) continue
-    const list = used.get(s.asset) ?? []
-    if (!list.some((u) => u.variant === s.variant && u.state === s.state)) list.push({ variant: s.variant, state: s.state })
-    used.set(s.asset, list)
-  }
-  return used
 }
 
 /**
