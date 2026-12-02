@@ -246,9 +246,9 @@ test('saved map versions: name one, and restore it', async ({ page, world }) => 
     await expect(dialog.locator('.map-version-list li')).toHaveCount(1)
     await dialog.getByRole('button', { name: 'Restore' }).click()
     await expect(toast(page)).toContainText('Restored')
-    // Restoring kept the drawing as it was, too.
+    // The drawing as it was is that same version, so restoring doesn't keep a second copy of it.
     await page.getByRole('button', { name: /Versions/ }).click()
-    await expect(dialog.locator('.map-version-list li')).toHaveCount(2)
+    await expect(dialog.locator('.map-version-list li')).toHaveCount(1)
   } finally {
     const kept = await rowsOf<{ id: string; mapId: string }>(page, 'mapVersions', (v) => v.mapId === map.id)
     await putBack(
