@@ -134,7 +134,7 @@ test('a new page that was never saved, typed in and deleted, leaves nothing behi
   }
 })
 
-test('a backup of a restored backup keeps every link: prep scenes, GM screen, rewards, journey, roll call and pictures', async ({ page }) => {
+test('a backup of a restored backup keeps every link: prep scenes, GM screen, rewards, journey, roll call, who was there, fighters on the map and pictures', async ({ page }) => {
   const W = crypto.randomUUID()
   const [place, npc, pc, sword, table, quest, camp, sess, sound, asset, map, pin] = Array.from({ length: 12 }, () => crypto.randomUUID())
   const now = Date.now()
@@ -144,7 +144,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     format: 'campaign-codex-world',
     version: 1,
     exportedAt: new Date().toISOString(),
-    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } } } },
+    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } }, usedLines: { [table]: ['wolves'] }, fromNotes: { [npc]: { file: 'Innkeeper.md', note: 'n', page: 'p' } } } },
     campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now }],
     entities: [
       ent(place, 'The Inn'),
@@ -170,6 +170,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
         recap: '',
         visibility: 'gm',
         entityIds: [],
+        present: [pc],
         recordings: [],
         createdAt: now,
         prep: {
@@ -182,7 +183,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
         lectern: {
           sceneText: '',
           presentIds: [],
-          combat: { round: 0, combatants: [] },
+          combat: { round: 1, combatants: [{ id: 'f1', name: 'Hero', init: 10, side: 'pc', conditions: [], entityId: pc, spot: { mapId: map, at: [0, 0] } }] },
           rolls: [],
           journey: { to: 'x', toId: place, distance: 1, unit: 'mi', pace: 'normal', travelled: 0, encounterTableId: table, days: [] },
           rollCall: { id: 'rc', label: 'Perception', dice: 'd20', to: [pc], at: now, answers: [{ id: 'a1', entityId: pc, who: 'Hero', expr: 'd20', total: 12, detail: '12' }] },
@@ -213,8 +214,11 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
       )
     const ents = (await read('entities')) as { id: string; name: string; rewards?: { itemId?: string }[] }[]
     const id = (name: string) => ents.find((e) => e.name === name)!.id
-    const [w] = (await read('worlds')) as { gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown> } }[]
+    const [w] = (await read('worlds')) as { gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown> } }[]
     expect(w.gmScreen.pages).toEqual([id('The Innkeeper')])
+    // A table's used lines and a page's Obsidian note follow their pages.
+    expect(w.gmScreen.usedLines).toEqual({ [id('Road encounters')]: ['wolves'] })
+    expect(Object.keys(w.gmScreen.fromNotes)).toEqual([id('The Innkeeper')])
     // A clock that fills by itself and a page that reveals on a world day keep pointing at their page.
     expect(w.gmScreen.clockFills['clock-1'].pageId).toBe(id('The Innkeeper'))
     expect(Object.keys(w.gmScreen.revealOn)).toEqual([id('The Innkeeper')])
@@ -223,8 +227,9 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     // Files in a zip backup are unpacked just after the world opens.
     await expect.poll(async () => ((await read('assets')) as { id: string }[]).length).toBe(1)
     const [s] = (await read('sessions')) as {
+      present: string[]
       prep: { scenes: { placeId: string; pinId: string; presentIds: string[]; soundIds: string[]; revealIds: string[]; show: { entityId: string } }[]; trip: { mapId: string; toId: string; stops: { entityId?: string }[] } }
-      lectern: { journey: { encounterTableId: string; toId: string }; rollCall: { to: string[]; answers: { entityId: string }[] } }
+      lectern: { journey: { encounterTableId: string; toId: string }; rollCall: { to: string[]; answers: { entityId: string }[] }; combat: { combatants: { entityId: string; spot: { mapId: string } }[] } }
     }[]
     const sc = s.prep.scenes[0]
     expect(sc.placeId).toBe(id('The Inn'))
@@ -239,6 +244,10 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     expect(s.prep.trip.stops[1].entityId).toBe(id('The Inn'))
     const [m] = (await read('maps')) as { id: string }[]
     expect(s.prep.trip.mapId).toBe(m.id)
+    // Who was there, and where a fighter stands on the battle map.
+    expect(s.present).toEqual([id('Hero')])
+    expect(s.lectern.combat.combatants[0].entityId).toBe(id('Hero'))
+    expect(s.lectern.combat.combatants[0].spot.mapId).toBe(m.id)
     expect(s.lectern.rollCall.to).toEqual([id('Hero')])
     expect(s.lectern.rollCall.answers[0].entityId).toBe(id('Hero'))
     const [p] = (await read('pins')) as { id: string; note: string }[]

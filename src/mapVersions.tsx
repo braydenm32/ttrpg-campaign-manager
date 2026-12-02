@@ -18,11 +18,21 @@ export const UNNAMED_KEPT = 10
 /** A new version is kept only when the newest one is at least this old, so one evening's drawing isn't ten copies. */
 const QUIET_FOR = 10 * 60_000
 
-/** Keeps `drawing` as a version of the map, with its linked pieces' pins, and drops the oldest unnamed ones past the limit. */
-export async function keepMapVersion(map: Pick<WorldMap, 'id' | 'worldId'>, drawing: Drawing, name?: string) {
+/**
+ * Keeps `drawing` as a version of the map, with its linked pieces' pins, and drops the oldest unnamed
+ * ones past the limit. Before a restore (`restoring`) nothing is dropped, and a drawing that's already
+ * a version isn't kept twice, so looking through versions one by one never loses the oldest ones.
+ */
+export async function keepMapVersion(map: Pick<WorldMap, 'id' | 'worldId'>, drawing: Drawing, name?: string, restoring = false) {
+  if (restoring) {
+    const same = JSON.stringify(drawing)
+    const kept = await db.mapVersions.where({ mapId: map.id }).toArray()
+    if (kept.some((x) => JSON.stringify(x.drawing) === same)) return undefined
+  }
   const piecePins = await db.pins.where({ mapId: map.id }).filter((p) => !!p.pieceId).toArray()
   const v: MapVersion = { id: newId(), mapId: map.id, worldId: map.worldId, at: Date.now(), drawing: structuredClone(drawing), piecePins, ...(name?.trim() ? { name: name.trim() } : {}) }
   await db.mapVersions.add(v)
+  if (restoring) return v
   const unnamed = (await db.mapVersions.where({ mapId: map.id }).sortBy('at')).filter((x) => !x.name)
   if (unnamed.length > UNNAMED_KEPT) await db.mapVersions.bulkDelete(unnamed.slice(0, unnamed.length - UNNAMED_KEPT).map((x) => x.id))
   return v

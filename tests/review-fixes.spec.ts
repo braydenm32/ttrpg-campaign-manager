@@ -281,3 +281,128 @@ function playedSession(world: World, copyId: string) {
   const session: Row = { ...s, id: `${s.id}@mtestcop`, worldId: copyId, campaignId: campaign.id, visibility: 'players', recap: 'The party crossed the river at dusk.' }
   return { campaign, session }
 }
+
+/** Makes a world in a fresh profile signed in to a pretend cloud, and gives back its row and address. */
+async function cloudWorld(page: Page, state: CloudState) {
+  await page.goto('/')
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/\/w\/[^/]+/)
+  const worldRow = await page.evaluate(
+    () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onsuccess = () => {
+          const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+          get.onsuccess = () => resolve(get.result[0])
+        }
+      }),
+  )
+  state.worldId = worldRow.id as string
+  return { worldRow, w: here(page).split('?')[0] }
+}
+
+/** Every row of one table in the page's database. */
+function allRows(page: Page, table: string) {
+  return page.evaluate(
+    (table) =>
+      new Promise<Record<string, unknown>[]>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const all = req.result.transaction(table).objectStore(table).getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve(all.result as Record<string, unknown>[])
+          }
+        }
+      }),
+    table,
+  )
+}
+
+test('the same thing changed on two devices keeps this one’s version, and the other in Recently deleted with a note (a pretend cloud)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    const state = emptyCloud()
+    await fakeCloud(context, state)
+    // Once the campaign is in the cloud, another device's version of it comes back on every pull.
+    let theirs: Record<string, unknown> | undefined
+    await context.route(/\/rest\/v1\/records/, async (route) => {
+      if (route.request().method() !== 'GET' || !theirs) return route.fallback()
+      const row = { table_name: 'campaigns', id: theirs.id, data: theirs, deleted: false, updated_at: new Date(Date.now() + 60_000).toISOString() }
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/1' }, body: JSON.stringify([row]) })
+    })
+    const page = await context.newPage()
+    const { worldRow, w } = await cloudWorld(page, state)
+    const campaign = { id: crypto.randomUUID(), worldId: state.worldId, name: 'The Long Road', description: 'The plan, as it was', system: '', status: 'active', createdAt: Date.now() }
+    await putRows(page, 'campaigns', [campaign])
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    await open(page, `${w}/settings?tab=players`)
+    await expect(page.getByText(/Last synced/)).toBeVisible()
+
+    // This device and another one both change the plan.
+    await putRows(page, 'campaigns', [{ ...campaign, description: 'The plan, as written on this laptop', updatedAt: Date.now() }])
+    theirs = { ...campaign, description: 'The plan, as written on the phone', updatedAt: Date.now() + 1000 }
+    await page.getByRole('button', { name: 'Sync now' }).click()
+
+    // This device's version stays; the phone's is kept in Recently deleted, and the note says so.
+    await expect(page.locator('.notice', { hasText: 'changed here and on another device' })).toContainText('The campaign “The Long Road” (description)')
+    await expect(page.locator('.sync-badge')).toHaveText('⚠️ Synced, with a note')
+    const [mine] = await allRows(page, 'campaigns')
+    expect(mine.description).toBe('The plan, as written on this laptop')
+    const bin = (await allRows(page, 'bin')).filter((b) => b.kind === 'conflict')
+    expect(bin).toHaveLength(1)
+    expect((bin[0].rows as { table: string; rows: { description: string }[] }[])[0]).toMatchObject({ table: 'campaigns', rows: [{ description: 'The plan, as written on the phone' }] })
+  } finally {
+    await context.close()
+  }
+})
+
+test('a world whose sync another account turned on says it isn’t syncing, never “Synced” (a pretend cloud)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    const state = emptyCloud()
+    await fakeCloud(context, state)
+    const page = await context.newPage()
+    const { worldRow, w } = await cloudWorld(page, state)
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true, by: '00000000-0000-4000-8000-0000000000bb' } }])
+    await open(page, w)
+    const badge = page.locator('.sync-badge')
+    await expect(badge).toHaveText('⚠️ Not syncing: another account')
+    await badge.click()
+    await expect.poll(() => here(page)).toBe(`${w}/settings?tab=players`)
+    await expect(page.getByText(/turned on here by a different account/)).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('trying saved versions of a map one after another keeps every one of them', async ({ page, world }) => {
+  const map = world.map('Cinderford')
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const drawing = (await getRecord(page, 'maps', map.id))!.drawing as Record<string, unknown>
+  // Ten versions kept while drawing, a day apart, each a little different.
+  const versions = Array.from({ length: 10 }, (_, i) => ({ id: `test-v${i}`, mapId: map.id, worldId: world.id, at: Date.now() - (10 - i) * 86_400_000, drawing: { ...drawing, seed: 1000 + i }, piecePins: [] }))
+  await putRows(page, 'mapVersions', versions)
+  const ids = async () => (await allRows(page, 'mapVersions')).filter((v) => v.mapId === map.id).map((v) => v.id as string)
+  const before = await getRecord(page, 'maps', map.id)
+  try {
+    await open(page, `${w}/maps/${map.id}/draw`)
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole('button', { name: /Versions/ }).first().click()
+      await page.locator('.map-version-list li').nth(4 + i).getByRole('button', { name: 'Restore' }).click()
+      await expect(page.locator('.undo-toast')).toContainText('Restored the version')
+    }
+    // The oldest ones, never restored, are all still there.
+    const kept = await ids()
+    for (const v of versions) expect(kept).toContain(v.id)
+  } finally {
+    await putBack(page, 'mapVersions', (await ids()).map((id) => [id, null] as [string, null]))
+    await putBack(page, 'maps', [[map.id, before]])
+  }
+})

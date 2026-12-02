@@ -22,6 +22,7 @@ import { pagePath, resolvePage, worldPath } from './paths'
 import { cleanCalendar, formatDate } from './calendar'
 import { syncNow, syncStore, type SyncState } from './cloud/sync'
 import { leaveWorld } from './cloud/players'
+import { useAuthSession } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
 
 /**
@@ -300,8 +301,20 @@ export function WorldDate({ world }: { world: World }) {
 /** Sync stopped (an error), or finished with a note worth reading (files that didn't upload, say). */
 export const syncProblem = (s: SyncState) => s.status === 'error' || (s.status === 'idle' && !!s.message)
 
-function SyncBadge() {
+function SyncBadge({ world }: { world: World }) {
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
+  const { user } = useAuthSession()
+  // Turned on here by another account: this world doesn't sync while this one is signed in, so it never says "Synced".
+  if (user && world.cloud?.by && world.cloud.by !== user.id)
+    return (
+      <Link
+        className="button sync-badge ghost"
+        to={`${worldPath(world.id)}/settings?tab=players`}
+        title="Sync for this world was turned on by a different account from the one signed in now, so your changes here stay on this device. Open Players and sharing to see what to do."
+      >
+        ⚠️ Not syncing: another account
+      </Link>
+    )
   // Waiting its turn behind another tab of this browser: said, so it never looks as if nothing is happening.
   const label = s.waiting
     ? '☁️ Waiting for another tab…'
@@ -337,7 +350,7 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
           <Ico as={SlidersHorizontal} /> World settings
         </Link>
       )}
-      {world.cloud?.enabled && <SyncBadge />}
+      {world.cloud?.enabled && <SyncBadge world={world} />}
       {memberOf ? (
         <div className="mode-switch">
           {mine.map((id) => (

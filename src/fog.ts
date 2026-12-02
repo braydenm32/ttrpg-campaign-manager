@@ -241,28 +241,43 @@ async function renderFogNow(mapId: string) {
     const blob = await toBlob(canvas, 'image/jpeg', 0.85)
     // Each copy is newer than the last, even on a clock that was put back.
     const now = Math.max(Date.now(), (had?.updatedAt ?? 0) + 1)
-    const latest = await db.maps.get(mapId)
-    if (!latest?.fog) return
-    let imageId = latest.fog.imageId
-    if (imageId && (await db.assets.get(imageId))) {
-      await db.assets.update(imageId, { blob, size: blob.size, mime: 'image/jpeg', updatedAt: now })
-    } else {
-      imageId = newId()
-      await db.assets.add({
-        id: imageId,
-        worldId: map.worldId,
-        name: `${map.name} (players’ view).jpg`,
-        mime: 'image/jpeg',
-        size: blob.size,
-        blob,
-        tags: ['map', 'fog'],
-        // Only reaches players through the map; never listed for them on its own.
-        visibility: 'gm',
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
-    await db.maps.update(mapId, { fog: { ...latest.fog, imageId, renderedFrom: key } })
+    // Only the picture and the two fields this owns are written, on the map as it is now: a fog change
+    // made while the picture was being painted (a Cover, an Undo) stays, and its own render follows.
+    let imageId: string | undefined
+    await db.transaction('rw', db.assets, db.maps, async () => {
+      const latest = await db.maps.get(mapId)
+      if (!latest?.fog?.on) return
+      let id = latest.fog.imageId
+      if (id && (await db.assets.get(id))) {
+        await db.assets.update(id, { blob, size: blob.size, mime: 'image/jpeg', updatedAt: now })
+      } else {
+        id = newId()
+        await db.assets.add({
+          id,
+          worldId: map.worldId,
+          name: `${map.name} (players’ view).jpg`,
+          mime: 'image/jpeg',
+          size: blob.size,
+          blob,
+          tags: ['map', 'fog'],
+          // Only reaches players through the map; never listed for them on its own.
+          visibility: 'gm',
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+      const made = id
+      await db.maps
+        .where('id')
+        .equals(mapId)
+        .modify((m) => {
+          if (!m.fog) return
+          m.fog.imageId = made
+          m.fog.renderedFrom = key
+        })
+      imageId = made
+    })
+    if (!imageId) return
     const rendered: FogRendered = { mapId, imageId, version: now, prev: imageId === had?.id ? (had.updatedAt ?? 0) : 0, canvas, scale, shapes: map.fog.shapes, base: key.slice(0, key.lastIndexOf(':')) }
     for (const fn of [...renderedListeners]) {
       try {

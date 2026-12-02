@@ -11,6 +11,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
  * runs" page and leaves what it replaced in Recently deleted. Puts back what it changed.
  */
 
+const NEW_PICTURE = 'e0000000-0000-4000-8000-00000000c0de'
 const NEW_PAGE = 'test-one-shot-new-page'
 
 /** `SHOTS_DIR=<folder>` saves screenshots of the one-shot screens. */
@@ -67,7 +68,25 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
 
     // The game: a death, a fix to a place, a page made in play, a handout up, session 1 played.
     await patchRecord(page, 'entities', npc.id, { status: 'dead', body: `${npcBefore!.body}\n\nDied at the table.` })
-    await patchRecord(page, 'entities', fixed.id, { summary: 'A typo fixed during play' })
+    // The fix comes with a picture added in play: it stays with the page (it used to be deleted).
+    await page.evaluate(
+      ({ id, worldId }) =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const blob = new Blob(['a sketch made at the table'], { type: 'image/png' })
+            const tx = req.result.transaction('assets', 'readwrite')
+            tx.objectStore('assets').put({ id, worldId, name: 'Sketch from play', mime: 'image/png', size: blob.size, blob, tags: [], visibility: 'gm', createdAt: Date.now() })
+            tx.oncomplete = () => {
+              req.result.close()
+              resolve()
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+      { id: NEW_PICTURE, worldId: world.id },
+    )
+    await patchRecord(page, 'entities', fixed.id, { summary: 'A typo fixed during play', imageId: NEW_PICTURE })
     const made: Row = { ...npcBefore!, id: NEW_PAGE, name: 'Improvised Innkeeper', body: 'Made up on the spot.', visibility: 'players' }
     await putBack(page, 'entities', [[NEW_PAGE, made]])
     await patchRecord(page, 'worlds', world.id, { showing: { id: 'x', kind: 'text', title: 'A note', text: 'Shown to players', at: Date.now() } })
@@ -101,8 +120,11 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
     expect(sessionAfter.playedAt ?? null).toBe(sessionBefore!.playedAt ?? null)
     // The ticked fix stays, and is part of the starting point now.
     expect((await getRecord(page, 'entities', fixed.id))!.summary).toBe('A typo fixed during play')
-    const sp = (await getRecord(page, 'startingPoints', world.id))! as unknown as { entities: Row[] }
+    const sp = (await getRecord(page, 'startingPoints', world.id))! as unknown as { entities: Row[]; assets: Row[] }
     expect(sp.entities.find((e) => e.id === fixed.id)!.summary).toBe('A typo fixed during play')
+    // Its picture too, on the device and in the starting point.
+    expect(await getRecord(page, 'assets', NEW_PICTURE)).toBeTruthy()
+    expect(sp.assets.some((a) => a.id === NEW_PICTURE)).toBe(true)
 
     // The record of the run, GM only.
     const oneShot = (worldAfter.gmScreen as { oneShot?: { on: boolean; runs: number; logId: string } }).oneShot!
@@ -128,6 +150,7 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
     ])
     await putBack(page, 'sessions', [[session.id, sessionBefore]])
     await putBack(page, 'startingPoints', [[world.id, null]])
+    await putBack(page, 'assets', [[NEW_PICTURE, null]])
     await deleteWhere(page, 'bin', { kind: 'reset', worldId: world.id })
     await deleteWhere(page, 'history', { entityId: NEW_PAGE })
   }
