@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { db, newId, type Bookmark, type RecordingChunk, type Session } from './db'
 import { saveFileAsAsset } from './hooks'
-import { startRecording, type ActiveRecording, type RecordSource } from './recorder'
+import { startRecording, type ActiveRecording, type RecordingTrouble, type RecordSource } from './recorder'
 
 /**
  * The recording in progress, kept outside any one screen so it carries on while the GM moves
@@ -19,6 +19,9 @@ export interface LiveRecording {
   bytes: number
   /** Pieces that couldn't be saved as it went (the device is nearly full, say): a crash now would lose them. */
   unsaved: number
+  /** The sound stopped or went quiet (src/recorder.ts), shown loudly until it's back or the GM saves. */
+  trouble?: RecordingTrouble
+  source: RecordSource
 }
 
 let live: LiveRecording | undefined
@@ -35,6 +38,9 @@ export const recordingStore = {
 
 export const useLiveRecording = () => useSyncExternalStore(recordingStore.subscribe, recordingStore.get)
 
+/** How long it has recorded, in seconds: the clock stops where the sound did. */
+export const recordedFor = (live: LiveRecording, now: number) => ((live.trouble?.kind === 'stopped' ? live.trouble.at : now) - live.rec.startedAt) / 1000
+
 const fileName = (n: number, startedAt: number, mime: string) =>
   `Session ${n} – ${new Date(startedAt).toLocaleString()}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`
 
@@ -44,22 +50,32 @@ export async function beginRecording(session: Session, source: RecordSource) {
   if (live) throw new Error(`Session #${live.sessionNumber} is already being recorded. Stop that one first.`)
   const recordingId = newId()
   let seq = 0
-  const rec = await startRecording(source, (piece, bytes) => {
-    const current = live
-    if (!current || current.recordingId !== recordingId) return
-    current.bytes = bytes
-    emit()
-    db.recordingChunks
-      .add({ recordingId, sessionId: session.id, worldId: session.worldId, startedAt: current.rec.startedAt, seq: seq++, mime: current.rec.mime, blob: piece, bookmarks: current.bookmarks })
-      .catch(() => {
-        // Storage full or blocked: the recording still lives in memory until Stop, but the GM is told
-        // it no longer survives a crash.
-        if (live?.recordingId !== recordingId) return
-        live = { ...live, unsaved: live.unsaved + 1 }
-        emit()
-      })
-  })
-  live = { recordingId, sessionId: session.id, worldId: session.worldId, sessionNumber: session.number, rec, bookmarks: [], bytes: 0, unsaved: 0 }
+  const rec = await startRecording(
+    source,
+    (piece, bytes) => {
+      const current = live
+      if (!current || current.recordingId !== recordingId) return
+      current.bytes = bytes
+      emit()
+      db.recordingChunks
+        .add({ recordingId, sessionId: session.id, worldId: session.worldId, startedAt: current.rec.startedAt, seq: seq++, mime: current.rec.mime, blob: piece, bookmarks: current.bookmarks })
+        .catch(() => {
+          // Storage full or blocked: the recording still lives in memory until Stop, but the GM is told
+          // it no longer survives a crash.
+          if (live?.recordingId !== recordingId) return
+          live = { ...live, unsaved: live.unsaved + 1 }
+          emit()
+        })
+    },
+    (trouble) => {
+      if (live?.recordingId !== recordingId) return
+      // Once nothing is recorded, that stays said (the sound coming back can't restart the recorder).
+      if (live.trouble?.kind === 'stopped' || (trouble === undefined && live.trouble?.kind !== 'muted')) return
+      live = { ...live, trouble }
+      emit()
+    },
+  )
+  live = { recordingId, sessionId: session.id, worldId: session.worldId, sessionNumber: session.number, rec, bookmarks: [], bytes: 0, unsaved: 0, source }
   window.addEventListener('beforeunload', warnOnLeave)
   emit()
 }
@@ -104,6 +120,15 @@ export async function endRecording() {
   } finally {
     saving.delete(cur.recordingId)
   }
+}
+
+/** After the sound stopped: saves what was recorded and starts a new recording of the same session (once the GM has fixed the microphone). */
+export async function saveAndRecordAgain() {
+  const cur = live
+  if (!cur) return
+  await endRecording()
+  const session = await db.sessions.get(cur.sessionId)
+  if (session) await beginRecording(session, cur.source)
 }
 
 async function attach(sessionId: string, worldId: string, n: number, startedAt: number, blob: Blob, bookmarks: Bookmark[]) {

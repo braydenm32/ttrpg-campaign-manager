@@ -1,0 +1,283 @@
+import type { Browser } from '@playwright/test'
+import { expect, here, open, test, type Page } from './fixtures'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { makePlayerCopy, offline } from './lib/playerCopy'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { PORT } from './lib/server'
+import type { World } from './lib/world'
+
+/**
+ * Fixes from the review of 2 December 2026, each checked the way it went wrong (laptop only):
+ *  - a file whose upload fails once is tried again on the next sync, rather than taken as sent
+ *    (a pretend cloud);
+ *  - with the curtain down, Undo on "Reveal and show" takes the reveal back too, so opening the
+ *    curtain leaves the page GM only; and Undo after the curtain opened hides it again;
+ *  - a microphone that stops while recording is said at once, and Stop & save still saves what
+ *    was recorded;
+ *  - a joined player can send downtime when the GM didn't note who was at the last session.
+ * Each test puts back what it changed.
+ */
+
+const toast = (page: Page) => page.locator('.undo-toast')
+type Held = { reveal: string[]; showing?: { title: string } | null; handouts: { kind: string; entityId?: string }[] }
+type W = { showing?: { title: string } | null; handouts?: { kind: string; entityId?: string }[]; screen?: { curtain?: boolean }; gmScreen?: { held?: Held } }
+const worldOf = async (page: Page, id: string) => (await getRecord(page, 'worlds', id)) as unknown as W
+
+/** A fresh browser profile at a laptop's size, refusing anything but the test server. */
+async function freshContext(browser: Browser) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  return context
+}
+
+const emptyCloud = (): CloudState => ({ worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] })
+
+test('a file whose upload fails is tried again on the next sync, and its note goes once it’s up (a pretend cloud)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    const state = emptyCloud()
+    await fakeCloud(context, state)
+    // The first upload fails, as when the connection drops half way; the ones after go through.
+    const uploads: string[] = []
+    await context.route(/\/storage\/v1\/object\/assets\//, async (route) => {
+      const method = route.request().method()
+      if (method !== 'POST' && method !== 'PUT') return route.fallback()
+      uploads.push(route.request().url())
+      if (uploads.length > 1) return route.fallback()
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ statusCode: '500', error: 'Internal Server Error', message: 'The connection was reset' }) })
+    })
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const worldRow = await page.evaluate(
+      () =>
+        new Promise<Record<string, unknown>>((resolve) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+            get.onsuccess = () => resolve(get.result[0])
+          }
+        }),
+    )
+    state.worldId = worldRow.id as string
+    // A picture made on this device, then sync switched on.
+    await page.evaluate(
+      (worldId) =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const idb = req.result
+            const blob = new Blob(['a sketch of the harbour'], { type: 'image/png' })
+            const tx = idb.transaction('assets', 'readwrite')
+            tx.objectStore('assets').put({ id: crypto.randomUUID(), worldId, name: 'Harbour sketch', mime: 'image/png', size: blob.size, blob, tags: [], visibility: 'gm', createdAt: Date.now() })
+            tx.oncomplete = () => {
+              idb.close()
+              resolve()
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+      state.worldId,
+    )
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    const w = here(page).split('?')[0]
+    await open(page, `${w}/settings?tab=players`)
+
+    // The first sync can't upload it, and says so by name.
+    const note = page.locator('.notice', { hasText: 'couldn’t upload' })
+    await expect(note).toContainText('Harbour sketch')
+    await expect(page.locator('.sync-badge')).toHaveText('⚠️ Synced, with a note')
+    expect(uploads.length).toBeGreaterThanOrEqual(1)
+
+    // The next one tries it again (it used to count as sent and never go up), and the note goes.
+    await page.getByRole('button', { name: 'Sync now' }).click()
+    await expect.poll(() => uploads.length).toBeGreaterThanOrEqual(2)
+    await expect(page.locator('.sync-badge')).toHaveText('☁️ Synced')
+    await expect(note).toHaveCount(0)
+
+    // Once it's up, later syncs leave it be.
+    const sent = uploads.length
+    await page.getByRole('button', { name: 'Sync now' }).click()
+    await expect(page.getByText(/Last synced/)).toBeVisible()
+    await page.waitForTimeout(1500)
+    expect(uploads).toHaveLength(sent)
+  } finally {
+    await context.close()
+  }
+})
+
+test('with the curtain down, Undo on “Reveal and show” takes the reveal back too, and after the curtain opened it hides the page again', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const secret = world.dump.entities.find((e) => e.type === 'npc' && e.visibility === 'gm' && !e.template && !(e as { revealedTo?: string[] }).revealedTo?.length)!
+  const address = `${w}/p/${world.pageSlugs.get(secret.id)}`
+  await open(page, w)
+  const was = await patchRecord(page, 'worlds', world.id, { screen: { curtain: true }, showing: null, spread: null })
+  const before = await getRecord(page, 'entities', secret.id)
+  const curtainDown = async () => (await worldOf(page, world.id)).screen?.curtain ?? false
+  const pageShown = (x: W) => !!x.handouts?.some((h) => h.kind === 'page' && h.entityId === secret.id) || x.showing?.title === secret.name
+  const revealAndShow = async () => {
+    await page.locator('.page-strip .vis-control').click()
+    await page.getByRole('dialog').getByRole('button', { name: /Reveal and show on their screens/ }).click()
+    await expect(toast(page)).toContainText('waits behind the curtain')
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.reveal ?? []).toContain(secret.id)
+    expect((await getRecord(page, 'entities', secret.id))?.visibility).toBe('gm')
+  }
+  try {
+    await open(page, address)
+    const banner = page.locator('.showing-banner')
+    await expect(banner).toContainText('The curtain is down')
+    const control = page.locator('.page-strip .vis-control')
+    await expect(control).toContainText('GM only')
+
+    // Undo while it waits: out of the waiting list, so opening the curtain reveals nothing.
+    await revealAndShow()
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.reveal ?? []).not.toContain(secret.id)
+    const held = (await worldOf(page, world.id)).gmScreen?.held
+    expect(held?.showing ?? null).toBeNull()
+    expect(held?.handouts.some((h) => h.kind === 'page' && h.entityId === secret.id)).toBeFalsy()
+    await banner.getByRole('button', { name: 'Open the curtain' }).click()
+    await expect.poll(curtainDown).toBe(false)
+    expect((await getRecord(page, 'entities', secret.id))?.visibility).toBe('gm')
+    expect(pageShown(await worldOf(page, world.id))).toBe(false)
+    await expect(control).toContainText('GM only')
+
+    // Undo once the curtain has opened: the page is hidden again and comes off players' screens.
+    await putBack(page, 'worlds', [[world.id, { ...(await getRecord(page, 'worlds', world.id))!, screen: { curtain: true } }]])
+    await open(page, address)
+    await expect(banner).toContainText('The curtain is down')
+    await revealAndShow()
+    await banner.getByRole('button', { name: 'Open the curtain' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('players')
+    expect((await worldOf(page, world.id)).showing?.title).toBe(secret.name)
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('gm')
+    expect(pageShown(await worldOf(page, world.id))).toBe(false)
+    await expect(control).toContainText('GM only')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+    await putBack(page, 'entities', [[secret.id, before]])
+  }
+})
+
+test('a microphone that stops while recording is said at once, and Stop & save still saves what was recorded', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  // A pretend microphone (a quiet tone) the test can unplug.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      const tone = ctx.createOscillator()
+      const out = ctx.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      ;(window as unknown as { mic: MediaStream }).mic = out.stream
+      return out.stream
+    }
+  })
+  await open(page, w)
+  const session = (await getRecord(page, 'sessions', s1.id))!
+  const had = (session.recordings as { assetId: string }[]).map((r) => r.assetId)
+  try {
+    await open(page, `${w}/s/${s1.id}?tab=notes`)
+    const panel = page.locator('#recording')
+    await panel.getByRole('button', { name: /Start recording/ }).click()
+    const stop = panel.getByRole('button', { name: /Stop & save/ })
+    await expect(stop).toBeVisible()
+    await expect(panel.locator('.recording-trouble')).toHaveCount(0)
+    await page.waitForTimeout(1500)
+
+    // Unplugged: the browser ends the microphone's track, and the app says so straight away.
+    await page.evaluate(() => {
+      const track = (window as unknown as { mic: MediaStream }).mic.getAudioTracks()[0]
+      track.stop()
+      track.dispatchEvent(new Event('ended'))
+    })
+    const trouble = panel.locator('.recording-trouble')
+    await expect(trouble).toContainText('The microphone stopped at')
+    await expect(trouble).toContainText('nothing since then is recorded')
+    await expect(trouble.getByRole('button', { name: 'Save and record again' })).toBeVisible()
+
+    // Stop & save doesn't hang: what was recorded is on the session.
+    await stop.click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', s1.id))?.recordings as unknown[]).length, { timeout: 15_000 }).toBe(had.length + 1)
+    await expect(panel.getByRole('button', { name: /Start recording/ })).toBeVisible()
+    await expect(trouble).toHaveCount(0)
+  } finally {
+    const after = ((await getRecord(page, 'sessions', s1.id))?.recordings ?? []) as { assetId: string }[]
+    await putBack(page, 'assets', after.filter((r) => !had.includes(r.assetId)).map((r) => [r.assetId, null] as [string, null]))
+    await putBack(page, 'sessions', [[s1.id, session]])
+    await removeRecordingPieces(page, s1.id)
+  }
+})
+
+/** Pieces of a recording saved as it went (src/recordingStore.ts), in case one was left behind. */
+function removeRecordingPieces(page: Page, sessionId: string) {
+  return page.evaluate(
+    (sessionId) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const tx = idb.transaction('recordingChunks', 'readwrite')
+          const cursor = tx.objectStore('recordingChunks').openCursor()
+          cursor.onsuccess = () => {
+            const c = cursor.result
+            if (!c) return
+            if ((c.value as { sessionId: string }).sessionId === sessionId) c.delete()
+            c.continue()
+          }
+          tx.oncomplete = () => {
+            idb.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    sessionId,
+  )
+}
+
+test('a joined player can send downtime when the GM didn’t note who was at the last session (a pretend cloud)', async ({ browser, world }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    await fakeCloud(context, emptyCloud())
+    const page = await context.newPage()
+    await offline(page)
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: /New world/ })).toBeVisible()
+    const copy = await makePlayerCopy(page, world, 'member')
+    // The last session, as the server sends it: who was there is always a list, empty when the GM didn't say.
+    const { campaign, session } = playedSession(world, copy.id)
+    await putRows(page, 'campaigns', [campaign])
+    await putRows(page, 'sessions', [{ ...session, present: [] }])
+    await open(page, `/w/${copy.id}?tab=journal`)
+    const card = page.locator('#downtime')
+    await expect(card.getByRole('button', { name: 'Send to my GM' })).toBeVisible()
+    await expect(card).not.toContainText('wasn’t at the last session')
+
+    // When the GM did note who was there, a character who wasn't has no downtime to send.
+    await putRows(page, 'sessions', [{ ...session, present: ['someone-else'] }])
+    await open(page, `/w/${copy.id}?tab=journal`)
+    await expect(card).toContainText('wasn’t at the last session')
+    await expect(card.getByRole('button', { name: 'Send to my GM' })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+/** The example's first campaign and session as a joined player's copy has them, with a recap. */
+function playedSession(world: World, copyId: string) {
+  const c = world.dump.campaigns[0] as unknown as Row
+  const s = world.session(1) as unknown as Row
+  const campaign: Row = { ...c, id: `${c.id}@mtestcop`, worldId: copyId, visibility: 'players' }
+  const session: Row = { ...s, id: `${s.id}@mtestcop`, worldId: copyId, campaignId: campaign.id, visibility: 'players', recap: 'The party crossed the river at dusk.' }
+  return { campaign, session }
+}

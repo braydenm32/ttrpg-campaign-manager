@@ -12,6 +12,19 @@ export interface ActiveRecording {
   mime: string
 }
 
+/**
+ * Something wrong with the sound while recording, said the moment the browser says so:
+ *  - stopped: nothing is being recorded any more (the microphone was unplugged, a headset went flat,
+ *    the browser took the microphone back);
+ *  - mic: the microphone stopped, but the shared audio is still recorded;
+ *  - sharing: sharing stopped, so only the microphone is recorded;
+ *  - muted: the microphone went quiet for now (another app took it, a locked phone); it may come back.
+ */
+export interface RecordingTrouble {
+  kind: 'stopped' | 'mic' | 'sharing' | 'muted'
+  at: number
+}
+
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
 
 export function recordingSupported() {
@@ -22,8 +35,15 @@ export function systemAudioSupported() {
   return !!navigator.mediaDevices?.getDisplayMedia
 }
 
-/** Starts recording. onPiece gets each few seconds of audio as it's made, so it can be saved straight away. */
-export async function startRecording(source: RecordSource, onPiece?: (piece: Blob, totalBytes: number) => void): Promise<ActiveRecording> {
+/**
+ * Starts recording. onPiece gets each few seconds of audio as it's made, so it can be saved straight
+ * away; onTrouble hears when the sound stops or goes quiet (undefined once it's back).
+ */
+export async function startRecording(
+  source: RecordSource,
+  onPiece?: (piece: Blob, totalBytes: number) => void,
+  onTrouble?: (trouble: RecordingTrouble | undefined) => void,
+): Promise<ActiveRecording> {
   const streams: MediaStream[] = []
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
   streams.push(mic)
@@ -62,20 +82,35 @@ export async function startRecording(source: RecordSource, onPiece?: (piece: Blo
       onPiece?.(e.data, bytes)
     }
   }
+  // The recorder can stop by itself (when the microphone it records ends): this settles either way,
+  // after its last piece has arrived.
+  const ended = new Promise<void>((resolve) => rec.addEventListener('stop', () => resolve(), { once: true }))
+  let stopping = false
+  const trouble = (kind: RecordingTrouble['kind'] | undefined) => {
+    if (!stopping) onTrouble?.(kind && { kind, at: Date.now() })
+  }
+  rec.addEventListener('stop', () => trouble('stopped'))
+  rec.addEventListener('error', () => trouble('stopped'))
+  for (const t of mic.getAudioTracks()) {
+    t.addEventListener('ended', () => trouble(ctx ? 'mic' : 'stopped'))
+    t.addEventListener('mute', () => trouble('muted'))
+    t.addEventListener('unmute', () => trouble(undefined))
+  }
+  if (ctx) for (const t of streams[1].getAudioTracks()) t.addEventListener('ended', () => trouble('sharing'))
   rec.start(5000)
 
   return {
     startedAt: Date.now(),
     mime: rec.mimeType || mimeType || 'audio/webm',
-    stop: () =>
-      new Promise<Blob>((resolve) => {
-        rec.onstop = () => {
-          streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
-          ctx?.close()
-          resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-        }
-        rec.stop()
-      }),
+    stop: async () => {
+      stopping = true
+      if (rec.state !== 'inactive') rec.stop()
+      // Never wait for ever: a recorder that stopped by itself has said so already.
+      await Promise.race([ended, new Promise((r) => setTimeout(r, 4000))])
+      streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
+      ctx?.close().catch(() => {})
+      return new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
+    },
   }
 }
 

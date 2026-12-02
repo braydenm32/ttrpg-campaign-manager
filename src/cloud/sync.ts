@@ -153,6 +153,17 @@ const PULL_VERSION = 2
  */
 const downloadTries = new Map<string, number>()
 export const DOWNLOAD_FAILED = 'download'
+/**
+ * Files that failed to upload, and how often this run. One that failed (a dropped connection, a
+ * server hiccup) is tried again on the next few syncs, then left until the app next opens; one
+ * that's too big waits until it changes. Until it's up it's named in every sync's note, so nothing
+ * looks saved that isn't (and "Sign out and remove everything" warns about it).
+ */
+const uploadTries = new Map<string, number>()
+const UPLOAD_TRIES = 5
+const TOO_BIG = 'too big: the free plan allows 50 MB per file'
+/** An upload that failed (not a download): its newer copy is still to go up. */
+const uploadFailed = (meta: SyncMeta | undefined) => !!meta?.failed && meta.failed !== DOWNLOAD_FAILED
 
 /** Things deleted on another device that a pull removed here, so they can go in the bin. */
 type Removed = Parameters<typeof binRemovedElsewhere>[1]
@@ -441,8 +452,9 @@ async function applyRemote(
   }
   // Already seen (pulls overlap a little): nothing to do.
   if (meta && (remoteHash ? meta.hash === remoteHash : meta.deleted)) return true
-  // Edited here since the last sync.
-  const dirty = local ? !meta || meta.deleted || meta.hash !== localHash : !!meta && !meta.deleted
+  // Edited here since the last sync (a file whose upload failed too: its newer copy is still to go up,
+  // so the cloud's older one mustn't come back over it).
+  const dirty = local ? !meta || meta.deleted || meta.hash !== localHash || uploadFailed(meta) : !!meta && !meta.deleted
   if (dirty) {
     // Changed on both devices: keep both sets of changes where they touch different parts. Files
     // aren't merged (this device's copy wins, as before). The merged row is pushed next.
@@ -651,16 +663,17 @@ async function planPush(worldId: string) {
     // A file that arrived from the cloud between the two reads above (see fetchLater) has its note by now.
     const meta = metas.get(key) ?? (r.table === 'assets' ? await db.syncMeta.get(key) : undefined)
     metas.delete(key)
-    if (meta && !meta.deleted && meta.hash === hash) continue
+    if (meta && !meta.deleted && !uploadFailed(meta) && meta.hash === hash) continue
     if (holding && r.table === 'entities' && !onScreen?.has(r.id) && newlyRevealed(meta && !meta.deleted ? meta.base : undefined, r.data)) {
       syncWhenUndoGone()
       continue
     }
-    if (meta?.failed && meta.hash === hash) {
-      failed.push(`${labelOf(r.table, r.data, r.id)} (${meta.failed})`)
+    if (r.table === 'assets' && recordings.has(r.id) && (!meta || meta.deleted || meta.failed)) continue
+    // A file that couldn't upload and hasn't changed since: tried again (see uploadTries), or named in the note.
+    if (uploadFailed(meta) && meta!.hash === hash && (meta!.failed === TOO_BIG || (uploadTries.get(key) ?? 0) >= UPLOAD_TRIES)) {
+      failed.push(`${labelOf(r.table, r.data, r.id)} (${meta!.failed})`)
       continue
     }
-    if (r.table === 'assets' && recordings.has(r.id) && (!meta || meta.deleted || meta.failed)) continue
     const send: Send = {
       upsert: { world_id: worldId, table_name: r.table, id: r.id, data: r.data, deleted: false },
       meta: { key, worldId, hash, base: r.data },
@@ -706,7 +719,7 @@ function pushed(upserts: Upsert[]) {
 
 /** A file upload error in plain words. */
 const uploadProblem = (message: string) =>
-  /maximum allowed size|too large|payload|413/i.test(message) ? 'too big: the free plan allows 50 MB per file' : cloudErrorMessage(new Error(message), { reader: 'gm', doing: 'refreshing' })
+  /maximum allowed size|too large|payload|413/i.test(message) ? TOO_BIG : cloudErrorMessage(new Error(message), { reader: 'gm', doing: 'refreshing' })
 
 /**
  * Uploads files, each followed straight away by its row, and remembers each one as soon as it's in
@@ -723,9 +736,11 @@ async function sendFiles(worldId: string, files: FileSend[]) {
     if (error) {
       const why = uploadProblem(error.message)
       failures.push(`${f.label} (${why})`)
+      uploadTries.set(f.meta.key, (uploadTries.get(f.meta.key) ?? 0) + 1)
       await db.syncMeta.put({ key: f.meta.key, worldId, hash: f.meta.hash, failed: why })
       continue
     }
+    uploadTries.delete(f.meta.key)
     const { error: rowError } = await supabase.from('records').upsert(f.upsert, { onConflict: 'table_name,id' })
     if (rowError) throw new Error(`“${f.label}” couldn’t be saved to the cloud: ${cloudErrorMessage(rowError, { reader: 'gm', doing: 'refreshing' })}`)
     await db.syncMeta.put(f.meta)

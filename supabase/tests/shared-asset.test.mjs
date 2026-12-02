@@ -13,6 +13,8 @@ const F = {
   pdf: 'a0000000-0000-4000-8000-000000000004',
   webm: 'a0000000-0000-4000-8000-000000000005',
   hidden: 'a0000000-0000-4000-8000-000000000006',
+  // A player's own portrait (set_my_portrait): portrait-<their user id>-<uuid>.
+  portrait: 'portrait-b0000000-0000-4000-8000-000000000001-a0000000-0000-4000-8000-000000000007',
 }
 const TOKEN = 'share-token-w1-aaaaaaaaaaaaaaaa'
 const BEARER = 'Bearer player-jwt'
@@ -26,6 +28,7 @@ const view = {
     { id: F.svg, mime: 'image/svg+xml' },
     { id: F.pdf, mime: 'application/pdf' },
     { id: F.webm, mime: 'audio/webm;codecs=opus' },
+    { id: F.portrait, mime: 'image/jpeg' },
     { id: `../${OTHER}/${F.hidden}`, mime: 'image/png' },
   ],
 }
@@ -71,6 +74,20 @@ test('paths are built only from two plain ids', () => {
   assert.equal(filePath(undefined, F.png), null)
   // What ASSET-1 was about: the address parser would have collapsed the old path into another world's folder.
   assert.equal(new URL(`https://x/object/assets/${W}/../${OTHER}/${F.hidden}`).pathname, `/object/assets/${OTHER}/${F.hidden}`)
+})
+
+test('a player\'s portrait is served like any other file, and look-alikes are not', async () => {
+  assert.equal(filePath(W, F.portrait), `${W}/${F.portrait}`)
+  for (const id of [`portrait-${F.png}`, `portrait-${F.png}-${F.png}/..`, `portrait-../${F.png}-${F.png}`, `portraits-${F.png}-${F.png}`, `${F.portrait}.png`])
+    assert.equal(filePath(W, id), null, id)
+  const one = pretend()
+  const res = await handle(post({ world: W, id: F.portrait }, `?id=${F.portrait}`, { Authorization: BEARER }), one.deps)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('Content-Type'), 'image/jpeg')
+  assert.deepEqual(one.calls.download, [`assets:${W}/${F.portrait}`])
+  const many = pretend()
+  const { urls } = await (await handle(post({ token: TOKEN, ids: [F.png, F.portrait] }), many.deps)).json()
+  assert.deepEqual(Object.keys(urls).sort(), [F.png, F.portrait].sort())
 })
 
 test('file types: pictures, sound, video and PDFs as themselves, anything else as a download', () => {

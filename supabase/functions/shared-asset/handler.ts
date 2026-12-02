@@ -12,7 +12,8 @@
 //    November 2026. It puts the share link in the address (and so in logs): drop it once those copies
 //    have updated (TOK-1).
 // Each file must be in the player-safe list those functions return, so GM-only images and session
-// recordings can never be fetched this way. Ids are only ever plain UUIDs and the storage path is built
+// recordings can never be fetched this way. Ids are only ever plain UUIDs, or a player's own portrait
+// (portrait-<their user id>-<uuid>, 20261201000000_players_round5.sql), and the storage path is built
 // from nothing else, so no id can reach into another world's folder (ASSET-1). Files are served as what
 // they are only for pictures, sound, video and PDFs; anything else is a plain download, and browsers are
 // told not to guess (FILE-7).
@@ -33,12 +34,15 @@ export const cors = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (x: unknown): x is string => typeof x === 'string' && UUID.test(x)
+const PORTRAIT = /^portrait-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** A file's id: a plain UUID, or a player's portrait named from two (letters, digits and dashes only). */
+export const isFileId = (x: unknown): x is string => typeof x === 'string' && (UUID.test(x) || PORTRAIT.test(x))
 // Share links are 24 random bytes in base64url (src/cloud/share.ts); anything far off isn't one.
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/
 
 /** Where a world's file is in storage, built only from two checked ids (never a dot segment, plain or encoded). */
 export function filePath(worldId: unknown, id: unknown): string | null {
-  if (!isUuid(worldId) || !isUuid(id)) return null
+  if (!isUuid(worldId) || !isFileId(id)) return null
   const path = `${worldId}/${id}`
   if (path.includes('..') || /%2e|%2f|%5c/i.test(path)) return null
   return path
@@ -70,11 +74,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const token = body.token ?? url.searchParams.get('token') ?? undefined
   const worldId = body.world ?? url.searchParams.get('world') ?? undefined
   const id = body.id ?? url.searchParams.get('id') ?? undefined
-  const ids = Array.isArray(body.ids) ? body.ids.filter(isUuid).slice(0, 1000) : undefined
+  const ids = Array.isArray(body.ids) ? body.ids.filter(isFileId).slice(0, 1000) : undefined
   if ((token === undefined && worldId === undefined) || (id === undefined && !ids)) return say(400, 'Missing token or id')
   if (token !== undefined && (typeof token !== 'string' || !TOKEN.test(token))) return say(404, 'Not found')
   if (token === undefined && !isUuid(worldId)) return say(404, 'Not found')
-  if (!ids && !isUuid(id)) return say(404, 'Not found')
+  if (!ids && !isFileId(id)) return say(404, 'Not found')
 
   const admin = deps.createClient(deps.env('SUPABASE_URL')!, deps.env('SUPABASE_SERVICE_ROLE_KEY')!)
   let view
@@ -93,7 +97,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (view?.error || !world || !isUuid(world.worldId)) return say(404, 'Not found')
   // The player-safe files, by id (each file's own row id, from player_view).
   const files = new Map<string, { id: string; mime?: unknown }>()
-  for (const a of Array.isArray(world.assets) ? world.assets : []) if (isUuid(a?.id)) files.set(a.id, a)
+  for (const a of Array.isArray(world.assets) ? world.assets : []) if (isFileId(a?.id)) files.set(a.id, a)
 
   if (ids) {
     const wanted = ids.filter((x) => files.has(x) && filePath(world.worldId, x))

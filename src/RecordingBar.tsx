@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { formatTime } from './recorder'
-import { addBookmark, endRecording, useLiveRecording, type LiveRecording } from './recordingStore'
+import { addBookmark, endRecording, recordedFor, saveAndRecordAgain, useLiveRecording, type LiveRecording } from './recordingStore'
 import { Ico } from './icons'
 import { BookmarkSimple } from '@phosphor-icons/react'
 import { worldPath } from './paths'
@@ -32,7 +32,7 @@ export function RecordingBar() {
   if (!live || pathname === sessionPath) return null
   return (
     <div className="recording-bar" role="status">
-      <span className="rec-dot" /> Recording <Link to={sessionPath!}>session #{live.sessionNumber}</Link> · {formatTime((now - live.rec.startedAt) / 1000)}
+      <span className="rec-dot" /> Recording <Link to={sessionPath!}>session #{live.sessionNumber}</Link> · {formatTime(recordedFor(live, now))}
       {marking === undefined ? (
         <button className="small" onClick={() => setMarking('')}>
           <Ico as={BookmarkSimple} /> Bookmark
@@ -57,7 +57,34 @@ export function RecordingBar() {
         ■ Stop & save
       </button>
       <RecordingSaveWarning live={live} />
+      <RecordingTroubleNote live={live} onError={setError} />
     </div>
+  )
+}
+
+/**
+ * Said loudly the moment the sound stops or goes quiet, so a dead headset never goes unnoticed
+ * for the rest of the session. What was recorded up to then is kept.
+ */
+export function RecordingTroubleNote({ live, onError }: { live: LiveRecording; onError: (message: string) => void }) {
+  const t = live.trouble
+  if (!t) return null
+  const at = formatTime((t.at - live.rec.startedAt) / 1000)
+  const text = {
+    stopped: `The microphone stopped at ${at}, so nothing since then is recorded. Check it’s plugged in and charged, then save what was recorded and start again.`,
+    mic: `The microphone stopped at ${at}: only the shared audio is being recorded now.`,
+    sharing: `Sharing stopped at ${at}: only the microphone is being recorded now.`,
+    muted: `The microphone went quiet at ${at} (another app may be using it, or the screen locked). Recording carries on when it’s back.`,
+  }[t.kind]
+  return (
+    <span className="recording-trouble error small" role="alert">
+      ⚠️ {text}
+      {t.kind !== 'muted' && (
+        <button className="small primary" onClick={() => saveAndRecordAgain().catch((e) => onError((e as Error).message || 'The recording could not start again.'))}>
+          Save and record again
+        </button>
+      )}
+    </span>
   )
 }
 
