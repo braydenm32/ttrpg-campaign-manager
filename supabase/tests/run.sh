@@ -30,6 +30,10 @@ db -U postgres -d atlas -v example="$tmp/example-world.sql" -f "$here/security_a
 db -U supabase_admin -d postgres -c 'create database atlas2 owner postgres'
 db -U supabase_admin -d atlas2 -f "$here/stubs.sql"
 db -U postgres -d atlas2 -v example="$tmp/example-world.sql" -f "$here/player_gaps.sql"
+# The 2 December 2026 review's server fixes, on a fresh database with every migration before them.
+db -U supabase_admin -d postgres -c 'create database atlas4 owner postgres'
+db -U supabase_admin -d atlas4 -f "$here/stubs.sql"
+db -U postgres -d atlas4 -f "$here/review_server.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

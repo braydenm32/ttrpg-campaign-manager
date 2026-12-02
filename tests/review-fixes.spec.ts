@@ -906,3 +906,60 @@ test('a map drawn with a scale bar measures trips by it, with no scale set (the 
   await expect(bar).toContainText(/About .*(day|week)/)
   await expect(bar).not.toContainText('scale first')
 })
+
+test('a note saved meanwhile on the player’s other device comes back as a clash, not overwritten (a pretend server)', async ({ page, world }) => {
+  await offline(page)
+  const sent: { body: string; based_on?: string | null }[] = []
+  await page.route('**/rest/v1/rpc/save_player_note', async (route) => {
+    sent.push(route.request().postDataJSON())
+    const clash = sent.length === 1 ? { body: 'From my laptop: the key is under the mat.', updatedBy: 'u-sam', updatedAt: new Date().toISOString() } : null
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(clash) })
+  })
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  try {
+    await open(page, `/w/${copy.id}/scratchpad`)
+    const box = page.getByPlaceholder('Anything you want to remember…')
+    await box.fill('Buy rope.')
+    await box.blur()
+    await expect(page.getByRole('alert')).toContainText('You changed these notes on another device')
+    expect(sent[0]).toMatchObject({ body: 'Buy rope.', based_on: '' })
+    await page.getByRole('button', { name: 'Keep both' }).click()
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent[1]).toMatchObject({ body: 'From my laptop: the key is under the mat.\n\nBuy rope.', based_on: 'From my laptop: the key is under the mat.' })
+  } finally {
+    await copy.remove()
+  }
+})
+
+test('Edit my character sends what the form started from, and a GM’s change meanwhile is said, not undone (a pretend server)', async ({ page, world }) => {
+  await offline(page)
+  const sent: { summary: string; fields: { key: string; value: string }[]; seen?: { summary: string; fields: unknown[] } }[] = []
+  await page.route('**/rest/v1/rpc/member_world', (route) => route.abort())
+  await page.route('**/rest/v1/rpc/edit_my_character', async (route) => {
+    sent.push(route.request().postDataJSON())
+    const answer = sent.length === 1 ? { ok: false, changed: ['fields'], now: { summary: 'ZZ the GM’s new summary', fields: [{ key: 'HP', value: '4/20' }], playerBody: '' } } : { ok: true }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) })
+  })
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  const mine = world.dump.entities.find((e) => e.visibility === 'players' && e.type === 'pc' && !(e as unknown as { template?: boolean }).template)!
+  try {
+    await open(page, `/w/${copy.id}/p/${mine.id}@mtestcop`)
+    await page.getByRole('button', { name: 'Edit my character' }).click()
+    const dialog = page.getByRole('dialog')
+    const firstValue = dialog.locator('.field-row input').nth(1)
+    await firstValue.fill('ZZ changed by the player')
+    await dialog.getByRole('button', { name: /^Save/ }).click()
+    await expect(dialog).toContainText('Your GM changed your character’s details a moment ago')
+    expect(sent[0].seen?.summary).toBe(mine.summary)
+    // The summary the player left alone now shows the GM's; saving again sends the GM's sheet as what it started from.
+    await expect(dialog.getByPlaceholder('e.g. Half-elf bard with a stolen lute')).toHaveValue('ZZ the GM’s new summary')
+    await dialog.getByRole('button', { name: /^Save/ }).click()
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent[1].seen).toMatchObject({ summary: 'ZZ the GM’s new summary', fields: [{ key: 'HP', value: '4/20' }] })
+    expect(sent[1].summary).toBe('ZZ the GM’s new summary')
+  } finally {
+    await copy.remove()
+  }
+})

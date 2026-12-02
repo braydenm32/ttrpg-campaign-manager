@@ -61,7 +61,7 @@ function MemberNotes({ world, memberOf, entityId, entities, big, start }: { worl
           saved={find(false)?.body ?? ''}
           hint="Only you can see these."
           placeholder={big ? 'Anything you want to remember…' : 'What you know, suspect or want to ask about this…'}
-          onSave={(body) => savePlayerNote(memberOf, entityId, false, body)}
+          onSave={(body, expected, basedOn) => savePlayerNote(memberOf, entityId, false, body, expected, basedOn)}
           nameOf={() => ''}
           keepAs={`${memberOf}:${entityId}:mine`}
         />
@@ -123,7 +123,7 @@ function GroupNotes({
   if (editAll)
     return (
       <>
-        <NoteEditor saved={saved} savedAt={savedAt} nameOf={nameOf} hint={hint} placeholder={placeholder} onSave={(body, expected) => savePlayerNote(memberOf, entityId, true, body, expected)} keepAs={`${memberOf}:${entityId}:group`} />
+        <NoteEditor saved={saved} savedAt={savedAt} nameOf={nameOf} hint={hint} placeholder={placeholder} onSave={(body, expected, basedOn) => savePlayerNote(memberOf, entityId, true, body, expected, basedOn)} keepAs={`${memberOf}:${entityId}:group`} />
         <button type="button" className="small" onClick={() => setEditAll(false)}>
           Done editing
         </button>
@@ -179,7 +179,7 @@ export function MyNote({ world, entityId, placeholder }: { world: World; entityI
       saved={saved}
       hint="Only you can see this."
       placeholder={placeholder}
-      onSave={(body) => savePlayerNote(memberOf, entityId, false, body)}
+      onSave={(body, expected, basedOn) => savePlayerNote(memberOf, entityId, false, body, expected, basedOn)}
       nameOf={() => ''}
       keepAs={`${memberOf}:${entityId}:mine`}
     />
@@ -201,16 +201,17 @@ export async function addToPartyNotes(world: World, who: string, line: string, e
 }
 
 const KEPT = (key: string) => `codex.noteDraft.${key}`
-function readKept(key: string | undefined): { body: string; base: string | null } | null {
+type Kept = { body: string; base: string | null; from?: string }
+function readKept(key: string | undefined): Kept | null {
   if (!key) return null
   try {
-    const v = JSON.parse(localStorage.getItem(KEPT(key)) ?? 'null') as { body?: unknown; base?: unknown } | null
-    return v && typeof v.body === 'string' ? { body: v.body, base: typeof v.base === 'string' ? v.base : null } : null
+    const v = JSON.parse(localStorage.getItem(KEPT(key)) ?? 'null') as { body?: unknown; base?: unknown; from?: unknown } | null
+    return v && typeof v.body === 'string' ? { body: v.body, base: typeof v.base === 'string' ? v.base : null, from: typeof v.from === 'string' ? v.from : undefined } : null
   } catch {
     return null
   }
 }
-function keepDraft(key: string | undefined, v: { body: string; base: string | null } | null) {
+function keepDraft(key: string | undefined, v: Kept | null) {
   if (!key) return
   try {
     if (v) localStorage.setItem(KEPT(key), JSON.stringify(v))
@@ -242,7 +243,8 @@ function NoteEditor({
   savedAt?: string
   hint: ReactNode
   placeholder: string
-  onSave: (body: string, expected: string | null) => Promise<NoteClash | null>
+  /** basedOn: the saved text the draft started from, so a newer save (from this player's other device too) is caught. */
+  onSave: (body: string, expected: string | null, basedOn: string | null) => Promise<NoteClash | null>
   nameOf: (userId: string) => string
 }) {
   // A draft that couldn't be sent last time comes back, and is sent once the connection is.
@@ -250,6 +252,8 @@ function NoteEditor({
   const [draft, setDraft] = useState<string | null>(kept && kept.body !== saved ? kept.body : null)
   // When the note you started from was saved, so a newer save by someone else is caught.
   const [base, setBase] = useState<string | null>(kept && kept.body !== saved ? kept.base : null)
+  // The saved text the draft started from (PLAYER-2: the same player's other device counts as a clash too).
+  const [from, setFrom] = useState<string | null>(kept && kept.body !== saved ? (kept.from ?? null) : null)
   const [clash, setClash] = useState<NoteClash | null>(null)
   const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>(kept && kept.body !== saved ? 'error' : '')
   useEffect(() => {
@@ -258,7 +262,7 @@ function NoteEditor({
   const text = draft ?? saved
   // The text last sent to be saved, so leaving while it's on its way doesn't send it twice.
   const sent = useRef<string | null>(null)
-  const save = async (body = draft, expected: string | null = base ?? savedAt ?? null) => {
+  const save = async (body = draft, expected: string | null = base ?? savedAt ?? null, basedOn: string | null = from ?? saved) => {
     if (body === null || (body === saved && !clash)) {
       setDraft(null)
       keepDraft(keepAs, null)
@@ -267,7 +271,7 @@ function NoteEditor({
     setState('saving')
     sent.current = body
     try {
-      const theirs = await onSave(body, expected)
+      const theirs = await onSave(body, expected, basedOn)
       if (theirs) {
         setClash(theirs)
         setState('')
@@ -275,6 +279,7 @@ function NoteEditor({
       }
       setDraft(null)
       setBase(null)
+      setFrom(null)
       setClash(null)
       setState('saved')
       keepDraft(keepAs, null)
@@ -311,10 +316,14 @@ function NoteEditor({
         rows={rows}
         value={text}
         onChange={(e) => {
-          const from = draft === null ? (savedAt ?? null) : base
-          if (draft === null) setBase(from)
+          const at = draft === null ? (savedAt ?? null) : base
+          const was = draft === null ? saved : (from ?? saved)
+          if (draft === null) {
+            setBase(at)
+            setFrom(was)
+          }
           setDraft(e.target.value)
-          keepDraft(keepAs, { body: e.target.value, base: from })
+          keepDraft(keepAs, { body: e.target.value, base: at, from: was })
           setState('')
         }}
         onBlur={() => !clash && save()}
@@ -324,24 +333,28 @@ function NoteEditor({
       {clash && draft !== null && (
         <div className="note-clash" role="alert">
           <p>
-            <strong>{nameOf(clash.updatedBy)} changed these notes while you were typing.</strong> Nothing has been overwritten yet. Their version:
+            <strong>
+              {['', 'You'].includes(nameOf(clash.updatedBy)) ? 'You changed these notes on another device while you were typing here.' : `${nameOf(clash.updatedBy)} changed these notes while you were typing.`}
+            </strong>{' '}
+            Nothing has been overwritten yet. The other version:
           </p>
           <pre className="note-clash-theirs">{clash.body}</pre>
           <div className="row wrap">
             {/* Saved over the version shown here (a later one would be caught again). */}
-            <button className="primary" onClick={() => save(`${clash.body.trimEnd()}\n\n${draft.trim()}`, clash.updatedAt)}>
+            <button className="primary" onClick={() => save(`${clash.body.trimEnd()}\n\n${draft.trim()}`, clash.updatedAt, clash.body)}>
               Keep both
             </button>
-            <button onClick={() => save(draft, clash.updatedAt)}>Use mine</button>
+            <button onClick={() => save(draft, clash.updatedAt, clash.body)}>Use what I typed here</button>
             <button
               onClick={() => {
                 keepDraft(keepAs, null)
                 setDraft(null)
                 setBase(null)
+                setFrom(null)
                 setClash(null)
               }}
             >
-              Use theirs
+              Use the other version
             </button>
           </div>
         </div>
