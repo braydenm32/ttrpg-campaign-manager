@@ -4,6 +4,7 @@ import { appLink, supabase, SUPABASE_URL } from './client'
 import { JOINED, joinRoom, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
+import { loadMemberWorld } from './players'
 
 /**
  * Player share links. The GM turns on a link for a synced world; anyone with the link gets a
@@ -318,7 +319,6 @@ async function digest(text: string) {
 export async function refreshPlayerCopy(info: SharedInfo) {
   if (info.token) return loadSharedWorld(info.token)
   if (info.memberOf) {
-    const { loadMemberWorld } = await import('./players')
     return loadMemberWorld(info.memberOf)
   }
 }

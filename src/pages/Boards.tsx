@@ -9,7 +9,7 @@ import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { PushPin } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
-import { CopyBoardButton } from './BoardView'
+import { CopyBoardButton } from './CopyBoardButton'
 import { byName } from '../text'
 
 /**

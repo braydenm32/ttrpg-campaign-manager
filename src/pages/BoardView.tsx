@@ -4,15 +4,15 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
-import { db, newId, type Board, type BoardCard, type Entity } from '../db'
-import { copyBoardIntoPage } from '../boardText'
+import { db, newId, type Board, type BoardCard } from '../db'
+import { CopyBoardButton } from './CopyBoardButton'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { StatusBadge } from '../status'
 import { useViewMode } from '../viewMode'
 import { Ico, TypeIcon } from '../icons'
-import { FileText, PushPin, Spiral } from '@phosphor-icons/react'
+import { PushPin, Spiral } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
 
@@ -22,25 +22,6 @@ const CARD_W = 190
 /** Where the string is tied on a card: the pin at its top. */
 const pinOf = (c: { x: number; y: number }) => ({ x: c.x + CARD_W / 2, y: c.y + 8 })
 const NOTE_COLORS = ['#f6e27a', '#f4a6a6', '#a6d4f4', '#b6e3a8']
-
-/** "Copy into a page": makes the page, opens it, and offers Undo. */
-export function CopyBoardButton({ board, entities, className }: { board: Board; entities: Entity[]; className?: string }) {
-  const navigate = useNavigate()
-  return (
-    <button
-      className={className}
-      onClick={async () => {
-        // Read the pages now, not from the screen's list: a click before that list has loaded would name every page "deleted".
-        const pages = entities.length ? entities : await db.entities.where({ worldId: board.worldId }).filter((e) => !e.template).toArray()
-        const page = await copyBoardIntoPage(board, new Map(pages.map((e) => [e.id, e])))
-        navigate(pagePath(board.worldId, page.id))
-        toast(`“${board.name}” copied into a GM-only page. The board is still there until you delete it.`, () => db.entities.delete(page.id))
-      }}
-    >
-      <Ico as={FileText} /> Copy into a page
-    </button>
-  )
-}
 
 /**
  * A corkboard: pin pages and note cards anywhere, drag them about, and tie string between them.

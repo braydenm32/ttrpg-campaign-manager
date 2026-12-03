@@ -88,6 +88,16 @@ function securityHeaders(): Plugin {
 // Addresses like wardedatlas.com/w/eldoria/locations need files loaded from the site's root, so the base is "/".
 // The old GitHub Pages copy lives in a folder, so its build passes --base ./ (see .github/workflows/web.yml).
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      // A part meant to load only when needed ("lazy", or import()) that another file also imports
+      // the normal way ends up in the first load anyway. That fails the build, so it can't go unseen.
+      onwarn(warning, warn) {
+        if (warning.code === 'INEFFECTIVE_DYNAMIC_IMPORT') throw new Error(`Loaded at start after all: ${warning.message}`)
+        warn(warning)
+      },
+    },
+  },
   base: '/',
   plugins: [
     react(),

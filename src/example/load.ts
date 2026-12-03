@@ -2,6 +2,7 @@ import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDa
 import type { ExampleContent, ExMap, ExPage } from './types'
 import worldFile from '../../worlds/vael-ardith/world.md?raw'
 import { loadInBackground } from '../worldLoading'
+import { myRole } from '../cloud/players'
 
 /**
  * The "version" in worlds/vael-ardith/world.md. Raising it offers a fresh copy to anyone holding an
@@ -74,7 +75,7 @@ export async function resetExampleWorld(worldId: string): Promise<string> {
   const old = await db.worlds.get(worldId)
   const fresh = await loadExampleWorld()
   if (old?.cloud?.enabled) {
-    const [{ myRole }, { deleteCloudCopy }] = await Promise.all([import('../cloud/players'), import('../cloud/sync')])
+    const { deleteCloudCopy } = await import('../cloud/sync')
     try {
       if ((await myRole(worldId)) === 'owner') await deleteCloudCopy(worldId)
     } catch {
