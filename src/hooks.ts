@@ -1,5 +1,6 @@
+import { liveQuery, type Subscription } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useParams } from 'react-router-dom'
 import { db, type Asset, type Campaign, type Entity, type Session, type WorldMap } from './db'
 import { copyTail, idHere, resolveWorld, usePathsVersion } from './paths'
@@ -70,12 +71,62 @@ interface FromAddress {
   entities: Entity
 }
 
+interface SharedQuery {
+  value: unknown
+  listeners: Set<() => void>
+  sub?: Subscription
+  stop?: ReturnType<typeof setTimeout>
+}
+const sharedQueries = new Map<string, SharedQuery>()
+
+/**
+ * Like useLiveQuery, but every part of the screen asking the same question (`key`) shares one live
+ * query. The page list is wanted by the sidebar, the playing bar, search and the screen itself: with
+ * one query, a saved page makes the app read the world's pages once, not once for each of them. The
+ * query stops a moment after the last part using it goes (so a screen change doesn't start it again).
+ */
+function useSharedLiveQuery<T>(key: string, query: () => Promise<T>): T | undefined {
+  let entry = sharedQueries.get(key)
+  if (!entry) {
+    entry = { value: undefined, listeners: new Set() }
+    sharedQueries.set(key, entry)
+  }
+  const e = entry
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      clearTimeout(e.stop)
+      e.listeners.add(listener)
+      e.sub ??= liveQuery(query).subscribe({
+        next: (v) => {
+          e.value = v
+          e.listeners.forEach((l) => l())
+        },
+        error: () => {},
+      })
+      return () => {
+        e.listeners.delete(listener)
+        if (e.listeners.size) return
+        e.stop = setTimeout(() => {
+          if (e.listeners.size) return
+          e.sub?.unsubscribe()
+          if (sharedQueries.get(key) === e) sharedQueries.delete(key)
+        }, 2000)
+      }
+    },
+    // The key says everything the query depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [e],
+  )
+  return useSyncExternalStore(subscribe, () => e.value as T | undefined)
+}
+
 /** All entities in the world the current viewer is allowed to see (templates aren't real pages, so they're left out). */
 export function useVisibleEntities(worldId: string) {
   const { isGM, previewAs } = useViewMode()
   const as = previewAs?.userId
   return (
-    useLiveQuery(
+    useSharedLiveQuery(
+      `pages/${worldId}/${isGM ? 'gm' : 'player'}/${as ?? ''}`,
       async () => {
         const list = await db.entities
           .where({ worldId })
@@ -90,7 +141,6 @@ export function useVisibleEntities(worldId: string) {
           heldBy: e.heldBy && (e.heldBy === 'party' || seen.has(e.heldBy)) ? e.heldBy : undefined,
         }))
       },
-      [worldId, isGM, as],
     ) ?? READING
   )
 }
