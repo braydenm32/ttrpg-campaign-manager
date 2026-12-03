@@ -4,7 +4,7 @@ import { isOpenThread } from '../counts'
 import { transcriptText } from './transcript'
 import { UNTRUSTED_NOTE, untrusted } from './worldText'
 import { readUpdates, UPDATES_HEADING, updatesInstructions } from './worldUpdates'
-import { claudeCost, CUT_OFF, friendly, MODEL } from './claude'
+import { addUsage, costRange, CUT_OFF, friendly, MODEL, noUsage } from './claude'
 import { presentLine } from '../attendance'
 import { notesFromPlay, planNotes } from '../sessions'
 import { HIGHLIGHTS_HEADING, highlightsInstructions, parseHighlights } from '../highlights'
@@ -116,7 +116,8 @@ export async function recapWithClaude(prompt: string, apiKey: string, onText: (s
     const stream = client.beta.messages.stream(
       {
         model: RECAP_MODEL,
-        max_tokens: 32000,
+        // Thinking counts toward this as well as the write-up, so a long session needs plenty of room.
+        max_tokens: 64000,
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         messages: [{ role: 'user', content: prompt }],
@@ -131,7 +132,7 @@ export async function recapWithClaude(prompt: string, apiKey: string, onText: (s
     if (message.stop_reason === 'refusal') throw new Error('Claude declined to write this recap. You can still use "Open in Claude" or "Open in ChatGPT" instead.')
     const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
     const cutOff = message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded'
-    return { text, inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, warning: cutOff ? CUT_OFF : undefined }
+    return { text, usage: addUsage(noUsage(), RECAP_MODEL, message), cutOff, warning: cutOff ? CUT_OFF : undefined }
   } catch (err) {
     throw friendly(err, Anthropic)
   }
@@ -140,8 +141,7 @@ export async function recapWithClaude(prompt: string, apiKey: string, onText: (s
 /** Recaps (with their world updates) are a big job, so they use the most capable model. */
 export const RECAP_MODEL = MODEL
 
-/** Rough cost in US dollars of a recap. */
-export const recapCost = (input: number, output: number) => claudeCost(RECAP_MODEL, input, output)
+/** Rough price range in US dollars of a recap, before it's written (see costRange). */
+export const recapCost = (input: number, output: number) => costRange(RECAP_MODEL, input, output)
 
-/** About four characters per token for English text. */
-export const estimateTokens = (text: string) => Math.ceil(text.length / 4)
+export { estimateTokens } from './claude'

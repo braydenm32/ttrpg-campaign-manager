@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { withoutAi } from './hidden'
 import { Help } from '../help'
 import { Link, useLocation } from 'react-router-dom'
-import { db, type Entity, type Session, type World } from '../db'
+import { db, type Entity, type RecapDraft, type Session, type World } from '../db'
 import { Markdown } from '../Markdown'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useSessionSystem } from '../gameSystem'
@@ -13,7 +13,7 @@ import { Eye, Lock, PenNib, Sparkle } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { WorldUpdatesReview } from './WorldUpdatesReview'
 import { HighlightsDraft } from '../highlights'
-import { dollars, modelName } from './claude'
+import { costNote, dollarRange } from './claude'
 import { ModelTag } from './ClaudeJob'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
@@ -46,10 +46,12 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
   // Either notes box will do: what happened, or (for a session from before there were two) the one box.
   const hasMaterial = transcribed > 0 || session.notes.trim().length > 0 || !!session.happened?.trim()
   const prompt = () => buildRecapPrompt(world, session, entities, game)
-  const estimate = hasMaterial ? recapCost(estimateTokens(prompt()), 6000) : 0
+  const estimate = hasMaterial ? recapCost(estimateTokens(prompt()), 6000) : undefined
+  // Another tab or device writing this recap right now (it says so on the session while it writes).
+  const elsewhere = session.recapWriting && session.recapWriting.tab !== THIS_TAB && Date.now() - session.recapWriting.since < STALE ? session.recapWriting : undefined
 
-  const saveDraft = (text: string, source: 'claude-api' | 'pasted') =>
-    db.sessions.update(session.id, { recapDraft: { ...parseRecap(text), source, createdAt: Date.now() } })
+  const saveDraft = (text: string, source: 'claude-api' | 'pasted', extra?: Partial<RecapDraft>) =>
+    db.sessions.update(session.id, { recapDraft: { ...parseRecap(text), source, createdAt: Date.now(), ...extra } })
 
   const onOpened = (o: Opened) => {
     setError('')
@@ -63,13 +65,31 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
     const key = settings.anthropicKey.trim()
     const text = prompt()
     const title = `The write-up of session ${session.number}`
+    const sessionId = session.id
     startJob(
       { id: jobId, worldId: world.id, title, path: pathname, href: `${pathname}${search}`, model: RECAP_MODEL },
       async ({ signal, onText }) => {
-        const res = await recapWithClaude(text, key, onText, signal)
-        // Saved as soon as it's done, wherever the GM is by then.
-        await saveDraft(res.text, 'claude-api')
-        return { note: `That recap cost about ${dollars(recapCost(res.inputTokens, res.outputTokens))} with ${modelName(RECAP_MODEL)}.`, warning: res.warning }
+        // Other tabs and devices see that this one is writing, so the same recap isn't paid for twice.
+        const since = Date.now()
+        await db.sessions.update(sessionId, { recapWriting: { since, tab: THIS_TAB } })
+        try {
+          const res = await recapWithClaude(text, key, onText, signal)
+          const note = costNote(RECAP_MODEL, res.usage, 'That recap')
+          // Saved as soon as it's done, wherever the GM is by then, unless the GM has started
+          // editing a draft that arrived meanwhile (from another tab or device).
+          const now = await db.sessions.get(sessionId)
+          if (now?.recapDraft?.editedAt && now.recapDraft.createdAt > since)
+            return { note: `${note} You were already editing a draft that arrived from another tab or device, so this one wasn’t put over it.` }
+          await saveDraft(res.text, 'claude-api', res.cutOff ? { cutOff: true } : {})
+          return { note, warning: res.warning }
+        } finally {
+          await db.sessions
+            .where('id')
+            .equals(sessionId)
+            .modify((s) => {
+              if (s.recapWriting?.tab === THIS_TAB) delete s.recapWriting
+            })
+        }
       },
     )
   }
@@ -108,7 +128,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
             disabled={!hasMaterial || !settings.anthropicKey.trim()}
             title={settings.anthropicKey.trim() ? 'Uses your Anthropic API key' : 'Add an Anthropic API key in World settings first'}
           >
-            <Ico as={Sparkle} /> Write it now{estimate ? ` (about ${dollars(estimate)})` : ''}
+            <Ico as={Sparkle} /> {elsewhere ? 'Write it anyway' : 'Write it now'}{estimate ? ` (about ${dollarRange(estimate)})` : ''}
           </button>
           {hasMaterial && settings.anthropicKey.trim() && <ModelTag model={RECAP_MODEL} />}
           {mode === 'idle' && (
@@ -117,6 +137,11 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
             </button>
           )}
         </div>
+      )}
+      {elsewhere && !writing && (
+        <p className="flavour-warn small" role="status">
+          Claude is already writing this recap in another tab or on another device (started {Math.max(1, Math.round((Date.now() - elsewhere.since) / 60000))} min ago). Its draft will show here when it’s done; writing it here too would be paid for twice.
+        </p>
       )}
       {!settings.anthropicKey.trim() && !writing && (
         <p className="muted small">
@@ -173,7 +198,7 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
         .where('id')
         .equals(sessionId)
         .modify((s) => {
-          if (s.recapDraft) Object.assign(s.recapDraft, { gm, players })
+          if (s.recapDraft) Object.assign(s.recapDraft, { gm, players, editedAt: Date.now() })
         })
     }
     const timer = setInterval(keep, 1000)
@@ -219,6 +244,16 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
           <input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} /> Preview
         </label>
       </div>
+      {draft.cutOff && !draft.cutOffSeen && (
+        <div className="flavour-warn recap-cut-off" role="alert">
+          <p>
+            <strong>This draft is unfinished.</strong> Claude ran out of room before the end, so the last part is missing (often the player recap or the world updates). Read it through before you use it, or write the missing part yourself.
+          </p>
+          <button className="small" onClick={() => db.sessions.where('id').equals(session.id).modify((s) => { if (s.recapDraft) s.recapDraft.cutOffSeen = true })}>
+            Got it
+          </button>
+        </div>
+      )}
       {note && <p className="muted small">{note}</p>}
       <p className="muted small">Check it over and fix anything Claude misheard. Nothing is saved to the session until you choose below.</p>
 
@@ -262,6 +297,11 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
     </section>
   )
 }
+
+/** This tab, for the "Claude is writing" mark on a session (see write). */
+const THIS_TAB = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
+/** A mark older than this is from a tab that closed mid-recap, so it no longer counts. */
+const STALE = 20 * 60_000
 
 /** Hidden while the world's AI tools are (World settings › Hide AI tools). */
 export const RecapPanel = withoutAi(RecapPanelWithAi)

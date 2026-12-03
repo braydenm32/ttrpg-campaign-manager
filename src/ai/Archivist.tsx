@@ -14,7 +14,7 @@ import { worldPath } from '../paths'
 import { useViewMode } from '../viewMode'
 import { Empty, Skeleton } from '../components'
 import { toast } from '../undo'
-import { askClaude, dollars, estimateTokens, claudeCost, MODEL, modelName, QUICK_MODEL, usageCost, type ClaudeMessage } from './claude'
+import { anyModelName, askClaude, costRange, dollarRange, dollars, estimateTokens, MODEL, modelName, QUICK_MODEL, usageCost, type ClaudeMessage } from './claude'
 import { ClaudeJob, ModelTag } from './ClaudeJob'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { getKept, setKept, useKept } from './kept'
@@ -147,7 +147,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
         const cost = usageCost(ASK_MODEL, res.usage)
         const now = getKept<Conversation>(talkKey) ?? NEW_CONVERSATION
         const spent = now.spent + cost
-        const note = `${res.warning ? `${res.warning} ` : ''}About ${dollars(cost)}${now.turns.length ? `, ${dollars(spent)} so far` : ''}, with ${modelName(ASK_MODEL)}.`
+        const note = `${res.warning ? `${res.warning} ` : ''}About ${dollars(cost)}${now.turns.length ? `, ${dollars(spent)} so far` : ''}, with ${res.usage.servedBy ? `${anyModelName(res.usage.servedBy)} (standing in for ${modelName(ASK_MODEL)})` : modelName(ASK_MODEL)}.`
         setKept<Conversation>(talkKey, { turns: [...now.turns, { q, a: res.text, note }], history: res.messages, spent })
         if (getKept(`${talkKey}:draft`) === q) setKept(`${talkKey}:draft`, '')
         return {}
@@ -164,7 +164,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
     setCopied({ q: question.trim(), opened })
   }
 
-  const firstCost = claudeCost(ASK_MODEL, estimateTokens(askSystem(world, entities, sessions, undefined, game)) * 1.4, 800)
+  const firstCost = costRange(ASK_MODEL, estimateTokens(askSystem(world, entities, sessions, undefined, game)) * 1.4, 800)
 
   return (
     <section className="ask-world">
@@ -233,7 +233,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
         />
         <div className="row wrap">
           <button className="primary" disabled={!question.trim() || !!writing || !key} title={key ? 'Uses your Anthropic API key' : 'Add an Anthropic API key in World settings first'}>
-            <Ico as={PaperPlaneRight} /> Ask{!turns.length && question.trim() ? ` (about ${dollars(firstCost)})` : ''}
+            <Ico as={PaperPlaneRight} /> Ask{!turns.length && question.trim() ? ` (about ${dollarRange(firstCost)})` : ''}
           </button>
           {key && !turns.length && question.trim() && <ModelTag model={ASK_MODEL} />}
           <OpenInChat text={whole} onOpened={onOpened} disabled={!question.trim() || !!writing} />
