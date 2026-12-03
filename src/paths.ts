@@ -15,12 +15,16 @@ import { db, type Entity, type EntityType, type World } from './db'
  */
 export const hashRouting = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || window.location.hostname === 'braydenm32.github.io')
 
-/** "The Rusty Tankard!" → "the-rusty-tankard". */
+/** Letters that don't come apart into a plain letter and an accent, written the usual way instead. */
+const LATIN: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't' }
+
+/** "The Rusty Tankard!" → "the-rusty-tankard", "Æthelred" → "aethelred". */
 export function slugify(name: string) {
   const s = name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    .replace(/[æøœßđðþłıħŧ]/g, (c) => LATIN[c])
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -61,6 +65,7 @@ const customSlug = new Map<string, string>() // `${worldId}/${customTypeId}` →
 const customBySlug = new Map<string, string>() // `${worldId}/${slug}` → custom type id
 const pageSlug = new Map<string, string>() // entity id → slug
 const pageBySlug = new Map<string, string>() // `${worldId}/${slug}` → entity id
+const pageByShort = new Map<string, string>() // `${worldId}/${first letters of the id}` → entity id
 
 let version = 0
 const listeners = new Set<() => void>()
@@ -82,6 +87,26 @@ function assign<T extends { id: string; createdAt: number }>(items: T[], name: (
     const base = slugify(name(x))
     let slug = base
     for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`
+    used.add(slug)
+    put(x, slug)
+  }
+}
+
+/** A few letters of a page's id, the same in the GM's world and every player's copy of it. */
+const shortId = (id: string) => id.replace(/[^0-9a-z]/gi, '').toLowerCase().slice(0, 6)
+
+/**
+ * A page's address name. The oldest page with a name gets the name itself; any other page with the
+ * same name (and every page whose name has no Latin letters, "untitled") ends with a few letters of
+ * its own id: "gate-guard-3f9a1c". Unlike a count ("-2", "-3"), that never moves to another page when
+ * one is deleted or added, and it's the same for the GM and for players, who don't see GM-only pages.
+ */
+function assignPages(items: Entity[], put: (x: Entity, slug: string) => void) {
+  const used = new Set<string>()
+  for (const x of [...items].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
+    const base = slugify(x.name)
+    let slug = base === 'untitled' || used.has(base) ? `${base}-${shortId(x.id)}` : base
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${shortId(x.id)}-${n}`
     used.add(slug)
     put(x, slug)
   }
@@ -139,8 +164,14 @@ export async function startPaths() {
 export function setPages(worldId: string, pages: Entity[]) {
   const aliases = readAliases(pageAliasesKey(worldId))
   for (const [slug, id] of Object.entries(aliases)) if (!pageBySlug.has(`${worldId}/${slug}`)) pageBySlug.set(`${worldId}/${slug}`, id)
-  let fresh = false
+  // Addresses from before pages ended in a bit of their id ("gate-guard-2") still open the page they
+  // would have meant, unless that address is a page's own now.
   assign(pages, (e) => e.name, (e, slug) => {
+    if (!pageBySlug.has(`${worldId}/${slug}`)) pageBySlug.set(`${worldId}/${slug}`, e.id)
+  })
+  for (const e of pages) pageByShort.set(`${worldId}/${shortId(e.id)}`, e.id)
+  let fresh = false
+  assignPages(pages, (e, slug) => {
     if (pageSlug.get(e.id) !== slug) fresh = true
     pageSlug.set(e.id, slug)
     pageBySlug.set(`${worldId}/${slug}`, e.id)
@@ -160,7 +191,17 @@ export const resolveWorld = (param: string) => {
   if (worldSlug.has(param)) return param
   return id ?? param
 }
-export const resolvePage = (worldId: string, param: string) => pageBySlug.get(`${worldId}/${param}`) ?? param
+/**
+ * The page an address names. One ending in a bit of a page's id finds that page even when this copy
+ * of the world calls it something else (a player's device, where an older GM-only page with the same
+ * name doesn't exist, gives it the plain name).
+ */
+export function resolvePage(worldId: string, param: string) {
+  const id = pageBySlug.get(`${worldId}/${param}`)
+  if (id) return id
+  const tail = param.match(/-([0-9a-z]{6})$/)?.[1]
+  return (tail && pageByShort.get(`${worldId}/${tail}`)) || param
+}
 export const resolveCustom = (worldId: string, param: string) => customBySlug.get(`${worldId}/${param}`) ?? param
 
 /**

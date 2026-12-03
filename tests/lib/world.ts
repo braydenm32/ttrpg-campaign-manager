@@ -148,10 +148,12 @@ export async function addOldBoard(page: Page, worldId: string, pageId: string) {
 
 /** The app's own address names (src/paths.ts slugify), so tests can build the same short addresses. */
 export function slugify(name: string) {
+  const latin: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't' }
   const s = name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    .replace(/[æøœßđðþłıħŧ]/g, (c) => latin[c])
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -160,7 +162,22 @@ export function slugify(name: string) {
   return s || 'untitled'
 }
 
-/** Slugs the way src/paths.ts hands them out: oldest first, repeats get -2, -3… */
+/** Page slugs the way src/paths.ts hands them out: oldest first plain, repeats and "untitled" end in a bit of the id. */
+function assignPages<T extends { id: string; createdAt: number; name: string }>(items: T[]) {
+  const short = (id: string) => id.replace(/[^0-9a-z]/gi, '').toLowerCase().slice(0, 6)
+  const used = new Set<string>()
+  const out = new Map<string, string>()
+  for (const x of [...items].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
+    const base = slugify(x.name)
+    let slug = base === 'untitled' || used.has(base) ? `${base}-${short(x.id)}` : base
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${short(x.id)}-${n}`
+    used.add(slug)
+    out.set(x.id, slug)
+  }
+  return out
+}
+
+/** World slugs the way src/paths.ts hands them out: oldest first, repeats get -2, -3… */
 function assign<T extends { id: string; createdAt: number }>(items: T[], name: (x: T) => string) {
   const used = new Set<string>()
   const out = new Map<string, string>()
@@ -183,7 +200,7 @@ export class World {
     const w = dump.worlds.find((x) => x.example) ?? dump.worlds[0]
     this.id = w.id
     this.slug = assign(dump.worlds, (x) => x.name).get(w.id)!
-    this.pageSlugs = assign(dump.entities, (e) => e.name)
+    this.pageSlugs = assignPages(dump.entities as { id: string; createdAt: number; name: string }[])
   }
   get world() {
     return this.dump.worlds.find((w) => w.id === this.id)!
