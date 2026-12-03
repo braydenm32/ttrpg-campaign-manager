@@ -6,6 +6,7 @@ import { copyTail, idHere, resolveWorld, usePathsVersion } from './paths'
 import { useViewMode } from './viewMode'
 import { revealDue } from './revealDue'
 import { outOfRoom } from './undo'
+import { byName } from './text'
 
 /** Object URL for a stored asset, revoked automatically. */
 export function useAssetUrl(assetId: string | undefined) {
@@ -79,7 +80,7 @@ export function useVisibleEntities(worldId: string) {
         const list = await db.entities
           .where({ worldId })
           .filter((e) => !e.template && (isGM || e.visibility === 'players' || (!!as && !!e.revealedTo?.includes(as)) || revealDue(e)))
-          .sortBy('name')
+          .toArray().then(byName)
         if (isGM) return list
         // Like the server’s copy: a page it sits in or under, or a carrier, that the player can’t see isn’t named (for every kind of page).
         const seen = new Set(list.map((e) => e.id))
@@ -143,7 +144,7 @@ export function treeRoots(entities: Entity[]): Set<string> {
 
 /** The world's page templates (GM only). */
 export function useTemplates(worldId: string) {
-  return useLiveQuery(() => db.entities.where({ worldId }).filter((e) => !!e.template).sortBy('name'), [worldId]) ?? []
+  return useLiveQuery(() => db.entities.where({ worldId }).filter((e) => !!e.template).toArray().then(byName), [worldId]) ?? []
 }
 
 /** Files bigger than this can't go to the cloud (the free plan's limit per file), so they stay on this device only. The Files page checks first. */

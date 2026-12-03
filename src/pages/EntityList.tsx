@@ -14,6 +14,7 @@ import { TableRoller } from '../tableRoller'
 import { pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
 import { pagePath, resolveCustom, sectionType, typePath, usePathsVersion, worldPath } from '../paths'
+import { fold } from '../text'
 
 /**
  * Kinds that share one tab, with the switch between them. The heading is the tab's name; the kind sits above it in small type.
@@ -55,10 +56,10 @@ export default function EntityList() {
   // With no custom type named, the custom section is "Other pages": custom pages with no type of their own.
   const ofType = pagesIn(all, world, t !== 'custom' ? t : kind ? `custom:${kind}` : 'other')
   const tags = [...new Set(ofType.flatMap((e) => e.tags))].sort()
-  const q = query.trim().toLowerCase()
+  const q = fold(query.trim())
   const filtered = ofType.filter(
     (e) =>
-      (!q || e.name.toLowerCase().includes(q) || e.summary.toLowerCase().includes(q)) &&
+      (!q || fold(e.name).includes(q) || fold(e.summary).includes(q)) &&
       (!tag || e.tags.includes(tag)),
   )
 

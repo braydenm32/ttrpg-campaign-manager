@@ -10,7 +10,7 @@ import { useDialog } from './components'
 import { useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
-import { plainLinks } from './text'
+import { fold, plainLinks } from './text'
 import { useWorldSessions } from './threads'
 import { useViewMode } from './viewMode'
 import { hrefFor, pagePath, worldPath } from './paths'
@@ -45,18 +45,18 @@ export interface Hit {
 }
 
 /** The query's words: "mercy glass" finds pages with both words, in any order. */
-const searchWords = (q: string) => [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]
+const searchWords = (q: string) => [...new Set(fold(q).split(/\s+/).filter(Boolean))]
 
 /** Whether every word is somewhere in the texts (each word may be in a different one). */
 const allIn = (words: string[], texts: string[]) => {
-  const low = texts.map((t) => t.toLowerCase())
+  const low = texts.map((t) => fold(t))
   return words.every((w) => low.some((t) => t.includes(w)))
 }
 
 /** The words around the first match, for showing under a result. */
 function around(text: string, q: string) {
   const flat = text.replace(/^[ \t]*:::.*$/gim, (line) => line.replace(/^[ \t]*:::[ \t]*(gm|for[^:]*)?:{0,3}/i, '').replace(/:::[ \t]*$/, '')).replace(/[#>*_`~|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const i = flat.toLowerCase().indexOf(q)
+  const i = fold(flat).indexOf(q)
   if (i < 0) return ''
   const start = Math.max(0, i - 50)
   return `${start ? '…' : ''}${flat.slice(start, i + q.length + 70)}${i + q.length + 70 < flat.length ? '…' : ''}`
@@ -66,7 +66,7 @@ export function searchWorld(
   query: string,
   { worldId, world, entities, sessions, maps, isGM }: { worldId: string; world?: World | null; entities: Entity[]; sessions: Session[]; maps: WorldMap[]; isGM: boolean },
 ): Hit[] {
-  const q = query.trim().toLowerCase().replace(/\s+/g, ' ')
+  const q = fold(query.trim()).replace(/\s+/g, ' ')
   if (!q) return []
   const words = searchWords(q)
   const text = (t: string | undefined) => plainLinks(isGM ? (t ?? '') : stripSecrets(t ?? ''))
@@ -79,15 +79,15 @@ export function searchWorld(
     const extra = plainLinks([isGM ? e.gmNotes : '', text(e.playerBody), ...(isGM ? (e.entries ?? []) : listedEntries(e, false))].join('\n'))
     let score = 0
     let snippet = ''
-    if (names.some((n) => n.toLowerCase() === q)) score = 100
-    else if (names.some((n) => n.toLowerCase().startsWith(q))) score = 80
-    else if (names.some((n) => n.toLowerCase().includes(q))) score = 60
-    if (!score && (e.summary.toLowerCase().includes(q) || tags.some((t) => t.toLowerCase().includes(q)))) score = 40
-    if (!score && fields.some((f) => f.toLowerCase().includes(q))) {
+    if (names.some((n) => fold(n) === q)) score = 100
+    else if (names.some((n) => fold(n).startsWith(q))) score = 80
+    else if (names.some((n) => fold(n).includes(q))) score = 60
+    if (!score && (fold(e.summary).includes(q) || tags.some((t) => fold(t).includes(q)))) score = 40
+    if (!score && fields.some((f) => fold(f).includes(q))) {
       score = 30
-      snippet = fields.find((f) => f.toLowerCase().includes(q))!
+      snippet = fields.find((f) => fold(f).includes(q))!
     }
-    if (!score && (body.toLowerCase().includes(q) || extra.toLowerCase().includes(q))) {
+    if (!score && (fold(body).includes(q) || fold(extra).includes(q))) {
       score = 20
       snippet = around(body, q) || around(extra, q)
     }
@@ -97,8 +97,8 @@ export function searchWorld(
       else if (allIn(words, [...names, e.summary, ...tags])) score = 38
       else {
         score = 18
-        const inText = words.find((w) => ![...names, e.summary, ...tags].some((t) => t.toLowerCase().includes(w)))
-        snippet = inText ? fields.find((f) => f.toLowerCase().includes(inText)) || around(body, inText) || around(extra, inText) : ''
+        const inText = words.find((w) => ![...names, e.summary, ...tags].some((t) => fold(t).includes(w)))
+        snippet = inText ? fields.find((f) => fold(f).includes(inText)) || around(body, inText) || around(extra, inText) : ''
       }
     }
     if (score)
@@ -109,9 +109,9 @@ export function searchWorld(
     const recap = text(s.recap)
     // Both of the GM's notes boxes, Plan and What happened.
     const notes = isGM ? text([s.notes, s.happened].filter(Boolean).join('\n')) : ''
-    const inTitle = title.toLowerCase().includes(q) || (words.length > 1 && allIn(words, [title]))
-    const w = recap.toLowerCase().includes(q) || notes.toLowerCase().includes(q) ? q : words.find((x) => !title.toLowerCase().includes(x)) ?? q
-    if (inTitle || recap.toLowerCase().includes(q) || notes.toLowerCase().includes(q) || allIn(words, [title, recap, notes]))
+    const inTitle = fold(title).includes(q) || (words.length > 1 && allIn(words, [title]))
+    const w = fold(recap).includes(q) || fold(notes).includes(q) ? q : words.find((x) => !fold(title).includes(x)) ?? q
+    if (inTitle || fold(recap).includes(q) || fold(notes).includes(q) || allIn(words, [title, recap, notes]))
       hits.push({ key: s.id, to: `${worldPath(worldId)}/s/${s.id}`, icon: '📖', node: <Ico as={BookOpen} />, title, kind: 'Session', snippet: inTitle ? s.date : around(recap, w) || around(notes, w), score: inTitle ? 50 : 15 })
   }
   for (const m of maps)
@@ -148,7 +148,7 @@ function commandHits(
   create: (type: Entity['type'], customType?: string) => void,
   playerView?: () => void,
 ): Hit[] {
-  const q = query.trim().toLowerCase()
+  const q = fold(query.trim())
   if (!q) return []
   const hits: Hit[] = []
   const own = isGM && !world?.shared
@@ -161,7 +161,7 @@ function commandHits(
     ]
     for (const [type, custom, one] of types) {
       // Its name, and the other words a GM might type for it ("new tavern", "location", "person").
-      const words = [one.toLowerCase(), ...(custom ? [] : (NEW_WORDS[type] ?? []))]
+      const words = [fold(one), ...(custom ? [] : (NEW_WORDS[type] ?? []))]
       if (want && !words.some((w) => w.includes(want))) continue
       // Without "new", the start of its name is enough; another word for it needs three letters ("in" isn't asking for an inn).
       if (!wantsNew && !words.some((w, i) => w.startsWith(q) && (i === 0 || q.length > 2))) continue
@@ -175,8 +175,8 @@ function commandHits(
   // Words match from their start ("end" finds Wrap up's "end of session", not "calendar"). A place found
   // by its own words ranks above pages that only mention them; only a page named that comes first.
   for (const p of places) {
-    const title = p.title.toLowerCase()
-    const names = [title, ...(p.names ?? []).map((n) => n.toLowerCase())]
+    const title = fold(p.title)
+    const names = [title, ...(p.names ?? []).map((n) => fold(n))]
     const all = `${names.join(' ')} ${p.words}`
     let score = 0
     if (names.includes(q)) score = 95
@@ -286,7 +286,7 @@ export function SearchButton({ worldId, world }: { worldId: string; world?: Worl
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && fold(e.key) === 'k') {
         e.preventDefault()
         setOpen(true)
       }

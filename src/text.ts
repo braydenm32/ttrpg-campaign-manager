@@ -32,3 +32,20 @@ export function showDay(iso: string) {
 
 /** "active" as "Active" (for words that come straight from the data). */
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+/**
+ * Lower case without accents, one letter for one ("Élodie" → "elodie"), so "elodie" typed on an
+ * English keyboard finds her. It keeps the length, so a place found in it is the same place in the
+ * original text.
+ */
+export const fold = (s: string) =>
+  s.toLowerCase().replace(/[^\u0000-\u007f]/g, (ch) => {
+    const plain = ch.normalize('NFD').replace(/\p{M}/gu, '')
+    return plain.length === ch.length ? plain : ch
+  })
+
+/** Names in alphabetical order the way people expect: accents and capitals don't matter, and 2 comes before 10. */
+export const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/** Sorts a list by name (see nameOrder), in place, and gives it back. */
+export const byName = <T extends { name: string }>(list: T[]) => list.sort((a, b) => nameOrder.compare(a.name, b.name))
