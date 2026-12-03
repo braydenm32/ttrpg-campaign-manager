@@ -665,7 +665,7 @@ export function DateTimePanel({ world, travel, travelOpen }: { world: World; /**
           ))}
           {cal.moons.map((m) => (
             <span key={m.name} className="muted small">
-              {moonPhase(m, days)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+              {moonPhase(m, days, cal)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
             </span>
           ))}
           <TodaysWeather world={world} isGM />

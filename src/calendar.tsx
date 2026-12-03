@@ -130,8 +130,23 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
 /** A month's days in an ordinary year. Only a leap-year-only festival can have none. */
 const baseDays = (m: WorldCalendar['months'][number]) => (m.leapDays ? Math.max(0, m.days) : Math.max(1, m.days))
 
+/**
+ * "Real-world months" follows the real calendar: leap years by the Gregorian rules (1900 wasn't one,
+ * 2000 was), the real day of the week and the real moon, unless the GM has set their own.
+ */
+const isEarth = (c: WorldCalendar) => c.preset === 'earth'
+/** Monday is first in the real-world day names, and 1 January of year 0 was a Saturday. */
+const EARTH_WEEKDAY = 5
+/** A real full moon (21 January 2000, 04:40 UTC) in days since year 0, and the real month. */
+const EARTH_FULL = 730505.19
+const EARTH_MONTH = 29.530589
+
+/** How far the day names are moved on (the GM's "Today is a…", or the real one). */
+export const weekdayShift = (c: WorldCalendar) => c.weekdayOffset ?? (isEarth(c) ? EARTH_WEEKDAY : 0)
+
 /** Whether a year is a leap year (every leapEvery years, counting from year 0). */
 export function isLeap(c: WorldCalendar, year: number) {
+  if (isEarth(c) && Math.round(c.leapEvery ?? 0) === 4) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
   const every = Math.round(c.leapEvery ?? 0)
   return every > 0 && ((year % every) + every) % every === 0
 }
@@ -151,7 +166,11 @@ const leapExtra = (c: WorldCalendar) => (Math.round(c.leapEvery ?? 0) > 0 ? c.mo
 export function toDays(c: WorldCalendar, d: CalDate) {
   const extra = leapExtra(c)
   // Leap years before this one: 0, every, 2 × every… (and the same counting back before year 0).
-  const leaps = extra ? Math.ceil(d.year / Math.round(c.leapEvery!)) : 0
+  const leaps = !extra
+    ? 0
+    : isEarth(c) && Math.round(c.leapEvery!) === 4
+      ? Math.ceil(d.year / 4) - Math.ceil(d.year / 100) + Math.ceil(d.year / 400)
+      : Math.ceil(d.year / Math.round(c.leapEvery!))
   let n = d.year * yearLength(c) + leaps * extra
   for (let i = 0; i < Math.min(d.month, c.months.length); i++) n += monthDays(c, i, d.year)
   return n + d.day - 1
@@ -185,16 +204,17 @@ export const addDays = (c: WorldCalendar, d: CalDate, n: number) => fromDays(c, 
 
 export function weekday(c: WorldCalendar, d: CalDate) {
   if (!c.weekdays.length) return ''
-  const n = toDays(c, d) + (c.weekdayOffset ?? 0)
+  const n = toDays(c, d) + weekdayShift(c)
   return c.weekdays[((n % c.weekdays.length) + c.weekdays.length) % c.weekdays.length]
 }
 
 const PHASES = ['🌑 New', '🌒 Waxing crescent', '🌓 First quarter', '🌔 Waxing gibbous', '🌕 Full', '🌖 Waning gibbous', '🌗 Last quarter', '🌘 Waning crescent']
 
-/** A moon's phase on a day: full on day `offset`, new half a cycle later. */
-export function moonPhase(moon: WorldCalendar['moons'][number], days: number) {
-  const cycle = Math.max(1, moon.cycle)
-  const t = ((((days - moon.offset) / cycle) % 1) + 1) % 1
+/** A moon's phase on a day: full on day `offset`, new half a cycle later. The real Moon on a real-world calendar. */
+export function moonPhase(moon: WorldCalendar['moons'][number], days: number, c?: WorldCalendar) {
+  const real = !!c && isEarth(c) && moon.offset === 0 && Math.abs(moon.cycle - 29.53) < 0.01
+  const cycle = real ? EARTH_MONTH : Math.max(1, moon.cycle)
+  const t = ((((days - (real ? EARTH_FULL : moon.offset)) / cycle) % 1) + 1) % 1
   // t = 0 is full; shift so index 4 is full.
   return PHASES[Math.round(((t + 0.5) % 1) * 8) % 8]
 }
@@ -694,7 +714,7 @@ export function WorldToday({ world, isGM, folded }: { world: World; isGM: boolea
       ))}
       {c.moons.map((m) => (
         <span key={m.name} className="muted small">
-          {moonPhase(m, days)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+          {moonPhase(m, days, c)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
         </span>
       ))}
       {isGM && (
@@ -829,7 +849,7 @@ export function MonthGrid({
   const days = Math.max(1, monthDays(c, at.month, at.year))
   const cols = c.weekdays.length || 10
   const first = toDays(c, { year: at.year, month: at.month, day: 1 })
-  const lead = c.weekdays.length ? (((first + (c.weekdayOffset ?? 0)) % cols) + cols) % cols : 0
+  const lead = c.weekdays.length ? (((first + weekdayShift(c)) % cols) + cols) % cols : 0
   const step = (dir: 1 | -1) => {
     let m = at.month
     let y = at.year
@@ -937,7 +957,7 @@ export function TodayInWorld({ world }: { world: World }) {
       ))}
       {c.moons.map((m) => (
         <span key={m.name} className="muted small">
-          {moonPhase(m, days)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+          {moonPhase(m, days, c)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
         </span>
       ))}
       <AheadLine world={world} />
