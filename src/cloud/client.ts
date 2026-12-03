@@ -1,4 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
+import { isDeviceFull } from './deviceFull'
+
+export { isDeviceFull }
 
 /**
  * Connection to the Warded Atlas cloud (Supabase). These two values are public by design:
@@ -111,12 +114,6 @@ export function passwordProblem(password: string) {
  * itself (sync, a player's copy, a list reloading): only that "will catch up". 'opening' is a
  * first fetch or a sign-in, with no copy on the device to fall back on.
  */
-/** The browser refused to save because the device (or this site's share of it) is full. */
-export const isDeviceFull = (e: unknown) =>
-  (e as { name?: string })?.name === 'QuotaExceededError' ||
-  (e as { inner?: { name?: string } })?.inner?.name === 'QuotaExceededError' ||
-  /QuotaExceeded|quota (has been )?exceeded|not enough (disk )?space/i.test((e as Error)?.message ?? '')
-
 export function cloudErrorMessage(
   e: unknown,
   { reader = 'player', doing = 'sending' }: { reader?: 'gm' | 'player' | 'anyone'; doing?: 'sending' | 'refreshing' | 'opening' } = {},
