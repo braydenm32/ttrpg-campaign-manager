@@ -6,7 +6,7 @@ import { db, keepVersion, newId, type Asset, type Entity, type SyncMeta, type Wo
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
 import { onToastChange, undoShowing } from '../undo'
-import { supabase, cloudErrorMessage } from './client'
+import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 
@@ -153,6 +153,8 @@ const PULL_VERSION = 2
  */
 const downloadTries = new Map<string, number>()
 export const DOWNLOAD_FAILED = 'download'
+/** Files from other devices this one had no room to keep, by world, this sync (for its note). */
+const noRoom = new Map<string, number>()
 /**
  * Files that failed to upload, and how often this run. One that failed (a dropped connection, a
  * server hiccup) is tried again on the next few syncs, then left until the app next opens; one
@@ -523,7 +525,15 @@ async function applyRemote(
       gotSomewhere()
       const { data: file, error } = await supabase.storage.from('assets').download(storagePath(worldId, id))
       if (error || !file) return false
-      await db.assets.put({ ...(data as unknown as Asset), blob: file })
+      try {
+        await db.assets.put({ ...(data as unknown as Asset), blob: file })
+      } catch (err) {
+        // No room on this device for the file: like a failed download, it's tried again later, and the
+        // rest of the sync (this device's own edits included) carries on.
+        if (!isDeviceFull(err)) throw err
+        noRoom.set(worldId, (noRoom.get(worldId) ?? 0) + 1)
+        return false
+      }
     }
   } else if (table === 'worlds') {
     // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
@@ -1123,6 +1133,12 @@ async function syncAll() {
             `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`,
           )
         if (missing) notes.push(`“${name}”: ${missing === 1 ? 'one file' : `${missing} files`} couldn’t be downloaded to this device; ${missing === 1 ? 'it’s' : 'they’re'} tried again next time the app opens.`)
+        const full = noRoom.get(id)
+        noRoom.delete(id)
+        if (full)
+          notes.push(
+            `“${name}”: this device is out of storage space, so ${full === 1 ? 'a file' : `${full} files`} from another device couldn’t be kept here. Your own changes still went up. Free some space and ${full === 1 ? 'it' : 'they'}’ll come down by themselves.`,
+          )
       } catch (err) {
         if (err instanceof Stopped) continue
         confirmed.delete(id)
