@@ -27,7 +27,7 @@ import { PlayerNotesBox } from '../players/Notes'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { lastSeenIn, StatusBadge } from '../status'
-import { PrintButton } from '../print'
+import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
@@ -549,7 +549,9 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   if (self) merged.parentId = self.to
   const under = moved.filter((m) => m.id !== merged.id)
   await saveEntity(merged)
-  for (const m of under) await db.entities.update(m.id, { parentId: m.to, updatedAt: Date.now() })
+  await db.transaction('rw', db.entities, async () => {
+    for (const m of under) await db.entities.update(m.id, { parentId: m.to, updatedAt: Date.now() })
+  })
   clearDraft(opened.id)
   dropHeldPage(opened.id)
   // Renamed: links to the old name (and :::for passages, for a player character) follow it.
@@ -568,7 +570,9 @@ function sayMoved(merged: Entity, under: { id: string; from?: string }[], world:
   const kind = /^[A-Z]{2}/.test(one) ? one : one.toLowerCase()
   const now = `is now ${/^([aeiou]|NPC)/i.test(kind) ? 'an' : 'a'} ${kind} page, so the ${under.length === 1 ? 'page' : `${under.length} pages`} under it moved up a level.`
   toast(unsave ? `Saved your changes to “${merged.name}”. It ${now}` : `“${merged.name}” ${now}`, async () => {
-    for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })
+    await db.transaction('rw', db.entities, async () => {
+      for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })
+    })
     await unsave?.()
   })
 }

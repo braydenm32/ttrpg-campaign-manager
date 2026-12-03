@@ -590,7 +590,9 @@ export async function showSpread(worldId: string, board: ShowBoard, reveal: Enti
   schedule(200)
   offerGroupPost(await db.worlds.get(worldId), `New handouts: ${titlesInWords(items.map((i) => i.what.title))}. They’re in the Common Room.`)
   const undo = async () => {
-    for (const p of revealed) await db.entities.update(p.id, { visibility: p.visibility, updatedAt: Date.now() })
+    await db.transaction('rw', db.entities, async () => {
+      for (const p of revealed) await db.entities.update(p.id, { visibility: p.visibility, updatedAt: Date.now() })
+    })
     await db.worlds
       .where('id')
       .equals(worldId)

@@ -1,0 +1,12 @@
+# Keeps the GitHub Actions the workflows use up to date. Each one is pinned to an exact commit (with
+# its version in a comment), so a changed or hijacked tag can't slip new code into a build; Dependabot
+# opens a pull request when a new version comes out.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

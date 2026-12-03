@@ -20,7 +20,8 @@ Reply with only a JSON object, no other text, in this shape:
     prompt: `The sheet:\n\n${text.trim()}`,
     model: QUICK_MODEL,
     effort: 'low',
-    maxTokens: 4000,
+    // Room for Claude's thinking as well as the sheet itself.
+    maxTokens: 16000,
     expectOut: 1500,
   }
 }

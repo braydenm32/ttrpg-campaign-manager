@@ -9,7 +9,8 @@ import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { PushPin } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
-import { CopyBoardButton } from './BoardView'
+import { CopyBoardButton } from './CopyBoardButton'
+import { byName } from '../text'
 
 /**
  * The world's old corkboards. Corkboards are retired: no new ones are made, and More only lists
@@ -19,7 +20,7 @@ export default function Boards() {
   const { worldId } = useWorld()
   const { isGM } = useViewMode()
   const entities = useVisibleEntities(worldId)
-  const stored = useLiveQuery(() => db.boards.where({ worldId }).sortBy('name'), [worldId])
+  const stored = useLiveQuery(() => db.boards.where({ worldId }).toArray().then(byName), [worldId])
   const boards = stored ?? []
   if (!isGM) return <Empty>Corkboards are a GM tool. Switch back to the GM view to use them.</Empty>
   if (!stored) return <Skeleton />

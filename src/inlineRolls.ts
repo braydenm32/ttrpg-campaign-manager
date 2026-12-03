@@ -13,7 +13,9 @@ import { listedEntries, rollOnTable } from './tables'
  * into that session's notes with the time.
  */
 
-const ROLL = /`roll:\s*([0-9dDkhl%+\-\s]+?)\s*`|(?<![\w`])roll:([0-9dDkhl%+-]+)/g
+// Everything the dice roller reads: pools (6d10>=6), exploding dice (3d6!), skill rolls (d100<=45),
+// Fate dice (4dF) and a minus sign typed or pasted as − or –.
+const ROLL = /`roll:\s*([0-9a-zA-Z%+\-\u2212\u2013!<>=\s]+?)\s*`|(?<![\w`])roll:([0-9dDkKhHlLfF%+\-\u2212\u2013!<>=]+)/g
 const TABLE = /\{\{([^{}\n]{1,80})\}\}/g
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -97,8 +99,10 @@ export function clickInlineRoll(target: HTMLElement, { tables, showSecrets, isGM
   let line = ''
   if (button.dataset.roll) {
     const r = roll(button.dataset.roll)
-    if (out) out.innerHTML = `<b>${r.total}</b> <span class="muted small">${esc(r.detail.replace(/~~(\d+)~~/g, '($1)'))}</span>`
-    line = `Rolled ${r.expr}: ${r.total}`
+    // A pool or a skill roll says what it means ("3 successes", "Hard success"), not only a total.
+    const said = r.outcome ? ` <b>${esc(r.outcome)}</b>` : ''
+    if (out) out.innerHTML = `<b>${r.total}</b>${said} <span class="muted small">${esc(r.detail.replace(/~~(\d+)~~/g, '($1)'))}</span>`
+    line = `Rolled ${r.expr}: ${r.total}${r.outcome ? ` (${r.outcome})` : ''}`
   } else if (button.dataset.table) {
     // Players roll only on the lines they can read.
     const visible = tables.map((t) => (showSecrets ? t : { ...t, entries: listedEntries(t, false, tables) }))

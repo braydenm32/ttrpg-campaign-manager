@@ -5,6 +5,7 @@ import { Help } from './help'
 import { noRoomFor } from './hooks'
 import { pagePath, setPages, worldPath } from './paths'
 import { outOfRoom, toast } from './undo'
+import { loadExampleWorld } from './example/load'
 
 /**
  * The first ten minutes: the way into Vael Ardith's hand-written guides (its "Start Here" page is
@@ -45,7 +46,7 @@ export async function openExampleGuide(navigate: NavigateFunction, onStep?: (wor
   const existing = (await db.worlds.toArray()).find((w) => w.example && !w.shared)
   let worldId = existing?.id
   if (!worldId) {
-    loading ??= import('./example/load').then((m) => m.loadExampleWorld(onStep)).finally(() => (loading = undefined))
+    loading ??= loadExampleWorld(onStep).finally(() => (loading = undefined))
     worldId = await loading
   }
   // The world's page names first, so the address reads /p/start-here rather than a long id.

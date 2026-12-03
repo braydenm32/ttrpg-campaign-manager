@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Entity } from './db'
 import { TypeIcon } from './icons'
+import { fold } from './text'
 
 /**
  * Find a page by typing, instead of scrolling a list of every page. Without `value` it is an "add" box:
@@ -34,8 +35,8 @@ export function PagePicker({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const picked = value ? entities.find((e) => e.id === value) : undefined
-  const needle = q.trim().toLowerCase()
-  const names = (e: Entity) => [e.name, ...(e.aliases ?? [])].map((n) => n.toLowerCase())
+  const needle = fold(q.trim())
+  const names = (e: Entity) => [e.name, ...(e.aliases ?? [])].map(fold)
   const starts = (e: Entity) => Number(names(e).some((n) => n.startsWith(needle)))
   const found = needle
     ? entities.filter((e) => names(e).some((n) => n.includes(needle))).sort((a, b) => starts(b) - starts(a))

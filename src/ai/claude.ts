@@ -12,7 +12,7 @@ import type { BetaContentBlock, BetaMessageParam, BetaTextBlockParam, BetaTool, 
  */
 export const MODELS = {
   'claude-opus-5-5': { name: 'Claude Opus 5.5', input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 },
-  'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', input: 2, output: 10, cachedRead: 0.2, cacheWrite: 2.5 },
+  'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 },
 } as const
 export type ClaudeModel = keyof typeof MODELS
 
@@ -24,25 +24,100 @@ export const QUICK_MODEL: ClaudeModel = 'claude-sonnet-5-5'
 /** "Claude Sonnet 5.5". */
 export const modelName = (model: ClaudeModel) => MODELS[model].name
 
+type Prices = { name: string; input: number; output: number; cachedRead: number; cacheWrite: number }
+
+/**
+ * Models that can answer instead when the asked one declines (fallbacks: 'default'). They bill at
+ * their own prices, in US dollars per million tokens as above.
+ */
+const FALLBACK_PRICES: Record<string, Prices> = {
+  'claude-opus-5': { name: 'Claude Opus 5', input: 5, output: 25, cachedRead: 0.5, cacheWrite: 6.25 },
+  'claude-opus-4-8': { name: 'Claude Opus 4.8', input: 5, output: 25, cachedRead: 0.5, cacheWrite: 6.25 },
+  'claude-sonnet-5': { name: 'Claude Sonnet 5', input: 2, output: 10, cachedRead: 0.2, cacheWrite: 2.5 },
+}
+
+/** The prices of the model that actually answered; the asked one's when it isn't known here. */
+const pricesOf = (model: string | null | undefined, asked: ClaudeModel): Prices =>
+  (model && ((MODELS as Record<string, Prices>)[model] ?? FALLBACK_PRICES[model])) || MODELS[asked]
+
+/** "Claude Opus 4.8", or the id itself for a model the app doesn't know. */
+export const anyModelName = (model: string) => (MODELS as Record<string, Prices>)[model]?.name ?? FALLBACK_PRICES[model]?.name ?? model
+
 /** Rough cost in US dollars of a job on that model. */
 export const claudeCost = (model: ClaudeModel, input: number, output: number, cachedRead = 0, cacheWrite = 0) => {
   const p = MODELS[model]
   return (input * p.input + output * p.output + cachedRead * p.cachedRead + cacheWrite * p.cacheWrite) / 1e6
 }
 
-/** About four characters per token for English text. */
-export const estimateTokens = (text: string) => Math.ceil(text.length / 4)
+/**
+ * About three characters per token. Both models cut English into smaller pieces than older Claudes
+ * did (about four characters each), so this errs on the high side.
+ */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 3)
+
+/**
+ * Claude thinks before it answers, and thinking is billed like the answer. How much varies a lot, so
+ * the price shown before a job is a range: the answer alone, up to the answer plus about twice as much
+ * again in thinking.
+ */
+export const THINKING = 2
+
+/** The price range of a job before it runs: low (the answer only) and high (with thinking). */
+export const costRange = (model: ClaudeModel, input: number, expectOut: number) => ({
+  low: claudeCost(model, input, expectOut),
+  high: claudeCost(model, input, expectOut * (1 + THINKING)),
+})
 
 /** "about US$0.12", never "US$0.00". */
 export const dollars = (usd: number) => `US$${Math.max(0.01, usd).toFixed(2)}`
+
+/** "US$0.10 to US$0.30", or one figure when both ends round the same. */
+export const dollarRange = ({ low, high }: { low: number; high: number }) =>
+  dollars(low) === dollars(high) ? dollars(high) : `${dollars(low)} to ${dollars(high)}`
 
 export interface ClaudeUsage {
   input: number
   output: number
   cachedRead: number
   cacheWrite: number
+  /** What it cost, each part priced at the rate of the model that did it (a stand-in included). */
+  usd?: number
+  /** Set when another model answered instead of the one asked (Claude Opus 4.8, say). */
+  servedBy?: string
 }
-export const usageCost = (model: ClaudeModel, u: ClaudeUsage) => claudeCost(model, u.input, u.output, u.cachedRead, u.cacheWrite)
+export const usageCost = (model: ClaudeModel, u: ClaudeUsage) => u.usd ?? claudeCost(model, u.input, u.output, u.cachedRead, u.cacheWrite)
+
+type UsageLike = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; model?: string | null }
+
+/** A new, empty tally. */
+export const noUsage = (): ClaudeUsage => ({ input: 0, output: 0, cachedRead: 0, cacheWrite: 0 })
+
+/**
+ * Adds one reply's use to `u`. When a model declined and another took over, the reply's `iterations`
+ * list every attempt with its own model (the declined one still bills for what it wrote, and isn't in
+ * the reply's own figures); otherwise the reply's own figures count, at its model's price.
+ */
+export function addUsage(u: ClaudeUsage, asked: ClaudeModel, message: { model: string; usage: UsageLike & { iterations?: unknown } }) {
+  const listed = Array.isArray(message.usage.iterations)
+    ? (message.usage.iterations as UsageLike[]).filter((it) => typeof it?.input_tokens === 'number' && typeof it.output_tokens === 'number')
+    : []
+  for (const it of listed.length ? listed : [message.usage]) {
+    const p = pricesOf(it.model ?? message.model, asked)
+    const read = it.cache_read_input_tokens ?? 0
+    const write = it.cache_creation_input_tokens ?? 0
+    u.input += it.input_tokens
+    u.output += it.output_tokens
+    u.cachedRead += read
+    u.cacheWrite += write
+    u.usd = (u.usd ?? 0) + (it.input_tokens * p.input + it.output_tokens * p.output + read * p.cachedRead + write * p.cacheWrite) / 1e6
+  }
+  if (message.model && message.model !== asked) u.servedBy = message.model
+  return u
+}
+
+/** "That cost about US$0.04 with Claude Sonnet 5.5." It names the model that stood in, if one did. */
+export const costNote = (asked: ClaudeModel, u: ClaudeUsage, what = 'That') =>
+  `${what} cost about ${dollars(usageCost(asked, u))} with ${u.servedBy ? `${anyModelName(u.servedBy)} (standing in for ${modelName(asked)})` : modelName(asked)}.`
 
 export type { BetaMessageParam as ClaudeMessage, BetaContentBlock as ClaudeBlock }
 
@@ -85,7 +160,7 @@ export async function askClaude(opts: AskOptions) {
   const system: BetaTextBlockParam[] = [{ type: 'text', text: opts.system, cache_control: { type: 'ephemeral' } }]
   const tools = opts.tools?.map(({ name, description, input_schema }) => ({ name, description, input_schema }))
   const messages = [...opts.messages]
-  const usage: ClaudeUsage = { input: 0, output: 0, cachedRead: 0, cacheWrite: 0 }
+  const usage = noUsage()
   let text = ''
   /** Said alongside the answer when it isn't the whole of it. */
   let warning: string | undefined
@@ -98,7 +173,7 @@ export async function askClaude(opts: AskOptions) {
       const stream = client.beta.messages.stream(
         {
           model: opts.model ?? MODEL,
-          max_tokens: opts.maxTokens ?? 16000,
+          max_tokens: opts.maxTokens ?? 32000,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
           system,
@@ -116,10 +191,7 @@ export async function askClaude(opts: AskOptions) {
         opts.onText?.(soFar)
       })
       const message = await stream.finalMessage()
-      usage.input += message.usage.input_tokens
-      usage.output += message.usage.output_tokens
-      usage.cachedRead += message.usage.cache_read_input_tokens ?? 0
-      usage.cacheWrite += message.usage.cache_creation_input_tokens ?? 0
+      addUsage(usage, opts.model ?? MODEL, message)
       if (message.stop_reason === 'refusal') throw new Error('Claude declined to answer that one.')
       if (message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded') warning = CUT_OFF
       messages.push({ role: 'assistant', content: message.content })

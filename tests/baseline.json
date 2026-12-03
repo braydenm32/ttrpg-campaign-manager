@@ -92,9 +92,7 @@
     "smallTargets": 6
   },
   "phone gm /w/:worldId/p/:entityId (random table)": {
-    "problems": [
-      "sideways scroll"
-    ],
+    "problems": [],
     "smallTargets": 3
   },
   "phone gm /w/:worldId/p/:entityId (shop)": {
@@ -154,9 +152,7 @@
     "smallTargets": 2
   },
   "phone player /w/:worldId/p/:entityId (random table)": {
-    "problems": [
-      "sideways scroll"
-    ],
+    "problems": [],
     "smallTargets": 1
   },
   "phone player /w/:worldId/timeline": {

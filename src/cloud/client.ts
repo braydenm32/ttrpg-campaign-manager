@@ -1,4 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
+import { isDeviceFull } from './deviceFull'
+
+export { isDeviceFull }
 
 /**
  * Connection to the Warded Atlas cloud (Supabase). These two values are public by design:
@@ -120,6 +123,8 @@ export function cloudErrorMessage(
     return (e as { reasons?: string[] }).reasons?.includes('pwned')
       ? 'That password has turned up in a known data leak, so it isn’t safe to use. Please pick another.'
       : `That password is too easy to guess. ${PASSWORD_RULE}`
+  if (isDeviceFull(e))
+    return 'This device is out of storage space, so it couldn’t save that. Free some space (delete files or apps you don’t need, or clear other sites’ data in the browser settings), then try again.'
   if (typeof navigator !== 'undefined' && !navigator.onLine)
     return doing === 'refreshing'
       ? 'You’re offline. Your copy on this device still works, and it will catch up when you’re back online.'

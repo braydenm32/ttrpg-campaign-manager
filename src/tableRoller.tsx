@@ -147,7 +147,7 @@ export function TableRoller({
             ))}
           </select>
         )}
-        <button className="primary" onClick={() => void go()}>
+        <button className="primary roll-table-go" onClick={() => void go()}>
           <Ico as={DiceFive} /> Roll{fixed ? ` on ${table.name}` : ''}
         </button>
         {!fixed && !onRolled && (

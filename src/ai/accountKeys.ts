@@ -34,6 +34,8 @@ let userId: string | null = null
 /** The keys as the account last had them, so only real changes are saved. */
 let inAccount = ''
 let timer: ReturnType<typeof setTimeout> | undefined
+/** An upload on its way, so turning saving off can wait for it rather than have it land after. */
+let inFlight: Promise<boolean> | undefined
 
 /** Each key, the note of whose it is, and its column in `ai_keys`. */
 const SLOTS = [
@@ -46,20 +48,43 @@ const keysNow = () => {
   return JSON.stringify([s.anthropicKey.trim(), s.assemblyKey.trim()])
 }
 
-/** Puts this device's keys in the person's row. False (with the reason shown) if that failed. */
-async function upload(id: string) {
-  const s = getAiSettings()
-  const keys = keysNow()
-  setState({ status: 'saving' })
-  const { error } = await supabase.from('ai_keys').upsert({ user_id: id, anthropic_key: s.anthropicKey.trim(), assembly_key: s.assemblyKey.trim() })
-  if (userId !== id) return false
-  if (error) {
-    setState({ status: 'error', error: cloudErrorMessage(error, { reader: 'gm', doing: 'refreshing' }) })
-    return false
+/**
+ * Puts this device's keys in the person's row. False (with the reason shown) if that failed.
+ * `create` makes the row (turning saving on). Otherwise only an existing row is changed: if another
+ * device turned saving off meanwhile, there is no row, and this device stops saving too instead of
+ * quietly putting the keys back.
+ */
+function upload(id: string, create = false) {
+  const run = async () => {
+    const s = getAiSettings()
+    const keys = keysNow()
+    setState({ status: 'saving' })
+    const row = { anthropic_key: s.anthropicKey.trim(), assembly_key: s.assemblyKey.trim() }
+    const { data, error } = create
+      ? await supabase.from('ai_keys').upsert({ user_id: id, ...row }).select('user_id')
+      : await supabase.from('ai_keys').update(row).eq('user_id', id).select('user_id')
+    if (userId !== id) return false
+    if (error) {
+      setState({ status: 'error', error: cloudErrorMessage(error, { reader: 'gm', doing: 'refreshing' }) })
+      return false
+    }
+    if (!create && !data?.length) {
+      // Turned off on another device: this device keeps its copy, as this person's, and stops saving.
+      inAccount = ''
+      setAiSettings({ keysInAccount: false, anthropicBy: id, assemblyBy: id })
+      setState({ status: 'off' })
+      return false
+    }
+    inAccount = keys
+    setState({ status: 'saved' })
+    return true
   }
-  inAccount = keys
-  setState({ status: 'saved' })
-  return true
+  const p = (inFlight ?? Promise.resolve(true)).catch(() => false).then(run)
+  inFlight = p
+  void p.finally(() => {
+    if (inFlight === p) inFlight = undefined
+  })
+  return p
 }
 
 async function save() {
@@ -162,11 +187,14 @@ export async function saveKeysToAccount(on: boolean) {
     const id = userId
     setAiSettings({ anthropicBy: id, assemblyBy: id })
     // In step only once the account has them: if that fails (offline, say), the tick stays off and says why.
-    if (await upload(id)) setAiSettings({ keysInAccount: true })
+    if (await upload(id, true)) setAiSettings({ keysInAccount: true })
     return
   }
   clearTimeout(timer)
   setState({ status: 'saving' })
+  // A key change already on its way goes first, so it can't land after the delete and put the keys back.
+  await inFlight?.catch(() => undefined)
+  if (!userId) return
   const { error } = await supabase.from('ai_keys').delete().eq('user_id', userId)
   if (error) return setState({ status: 'error', error: cloudErrorMessage(error, { reader: 'gm' }) })
   inAccount = ''

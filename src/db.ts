@@ -968,6 +968,11 @@ export interface RecapDraft {
    */
   updatesProblem?: string
   createdAt: number
+  /** When the GM last edited it here, so a draft from another tab or device doesn't replace their edits. */
+  editedAt?: number
+  /** Claude ran out of room before the end, so the draft is unfinished; cutOffSeen once the GM has read that. */
+  cutOff?: boolean
+  cutOffSeen?: boolean
 }
 
 /**
@@ -1096,6 +1101,8 @@ export interface Session {
   highlights?: SessionHighlight[]
   /** The last AI recap draft, kept until the GM uses or discards it. Always GM-only. */
   recapDraft?: RecapDraft
+  /** Set while a tab is having Claude write the recap, so others don't pay for it twice. Always GM-only. */
+  recapWriting?: { since: number; tab: string }
   /** Changes made to the world from this session (“What changed” in its Wrap up). Always GM-only. */
   ledger?: LedgerEntry[]
   /** The Lectern: live state while running this session at the table. Always GM-only. */

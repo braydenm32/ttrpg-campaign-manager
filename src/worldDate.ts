@@ -206,7 +206,10 @@ async function takeBack(worldId: string, was: WorldBefore, pages: PagesBefore) {
       g.revealOn = was.revealOn
       w.updatedAt = Date.now()
     })
-  for (const p of pages) await db.entities.update(p.id, { ...(p.clocks ? { clocks: p.clocks } : {}), ...(p.visibility ? { visibility: p.visibility } : {}), updatedAt: Date.now() })
+  // One write for all the pages: screens re-read the world once, and it's all or nothing.
+  await db.transaction('rw', db.entities, async () => {
+    for (const p of pages) await db.entities.update(p.id, { ...(p.clocks ? { clocks: p.clocks } : {}), ...(p.visibility ? { visibility: p.visibility } : {}), updatedAt: Date.now() })
+  })
 }
 
 /** Holidays and dated events (from the pages given) on the days a step passed through, today's included. */

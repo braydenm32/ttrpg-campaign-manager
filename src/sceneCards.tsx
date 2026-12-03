@@ -14,6 +14,7 @@ import { askToReveal, type Review } from './reveal'
 import { A_PICTURE, curtainDown, holdReveals, pictureTitleOf, pictureTitles, showToPlayers, unholdShown } from './showing'
 import { dismissToast, toast } from './undo'
 import { layoutsOf, putUpLayout } from './tvScreen'
+import { byName } from './text'
 
 /**
  * Scene cards: a prep scene can carry what it needs (the place, read-aloud text, who's there, the
@@ -302,7 +303,7 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
   // Pins, by map, for "On the map": the pin's popup then offers to start this scene.
   const mapPins =
     useLiveQuery(async () => {
-      const maps = await db.maps.where({ worldId: session.worldId }).sortBy('name')
+      const maps = await db.maps.where({ worldId: session.worldId }).toArray().then(byName)
       const pins = await db.pins.where({ worldId: session.worldId }).toArray()
       return maps.map((m) => ({ map: m, pins: pins.filter((p) => p.mapId === m.id).sort((a, b) => (a.number ?? 0) - (b.number ?? 0) || a.label.localeCompare(b.label)) })).filter((g) => g.pins.length)
     }, [session.worldId]) ?? []

@@ -17,15 +17,7 @@ import { pagePath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 
-/** Opens the print page for a page or a session. In the player view it opens the player copy, so a GM previewing as a player never prints secrets by surprise. */
-export function PrintButton({ to }: { to: string }) {
-  const { isGM } = useViewMode()
-  return (
-    <Link className="button" to={isGM ? to : `${to}?copy=players`} title="Print this, or save it as a PDF">
-      <Ico as={Printer} /> Print
-    </Link>
-  )
-}
+export { PrintButton } from './printButton'
 
 /**
  * A clean, printable copy of one page or session, without the sidebar and buttons. The browser's

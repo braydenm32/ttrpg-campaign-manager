@@ -5,7 +5,7 @@ import { PenNib, Sparkle } from '@phosphor-icons/react'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { worldPath } from '../paths'
-import { askClaude, dollars, estimateTokens, claudeCost, MODEL, modelName, usageCost, type ClaudeModel, type LocalTool } from './claude'
+import { askClaude, costNote, costRange, dollarRange, estimateTokens, MODEL, modelName, type ClaudeModel, type LocalTool } from './claude'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
@@ -93,7 +93,7 @@ function ClaudeJobWithAi({
     // Tools read more pages as they go: allow for a few more rounds of reading.
     const input = estimateTokens(r.system + r.prompt) * (r.tools?.length ? 1.6 : 1) + (r.attachments ?? []).reduce((n, a) => n + a.tokens, 0)
     const model = r.model ?? MODEL
-    return { usd: claudeCost(model, input, r.expectOut ?? 1500), model }
+    return { usd: costRange(model, input, r.expectOut ?? 1500), model }
     // Building the request can mean writing out the whole world, so only redo it when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceKey, disabled])
@@ -131,7 +131,7 @@ function ClaudeJobWithAi({
         onText,
         onStep,
       })
-      return { text: res.text, note: `That cost about ${dollars(usageCost(model, res.usage))} with ${modelName(model)}.`, warning: res.warning }
+      return { text: res.text, note: costNote(model, res.usage), warning: res.warning }
     })
   }
 
@@ -166,7 +166,7 @@ function ClaudeJobWithAi({
           <OpenInChat text={whole} onOpened={onOpened} disabled={disabled} />
           <button className="primary" onClick={run} disabled={disabled || !key} title={key ? 'Uses your Anthropic API key' : 'Add an Anthropic API key in World settings → This device first'}>
             <Ico as={Sparkle} /> {label}
-            {price ? ` (about ${dollars(price.usd)})` : ''}
+            {price ? ` (about ${dollarRange(price.usd)})` : ''}
           </button>
           {price && key && <ModelTag model={price.model} />}
           {paste === 'closed' && (

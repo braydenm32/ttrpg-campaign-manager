@@ -13,6 +13,7 @@ import { pagePath } from '../paths'
 import { applySheet, gearLine, gearOf } from './apply'
 import { sheetFromReply, sheetRequest } from './claude'
 import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, type Sheet } from './parse'
+import { byName } from '../text'
 
 /**
  * "Import character sheet": a file (Foundry VTT, D&D Beyond, Pathbuilder, Hero Lab, Fantasy Grounds,
@@ -249,7 +250,7 @@ function SheetPreview({
         db.entities
           .where({ worldId, type: 'pc' })
           .filter((e) => !e.template)
-          .sortBy('name'),
+          .toArray().then(byName),
       [worldId],
     ) ?? []
   const same = characters.find((c) => c.name.trim().toLowerCase() === sheet.name.trim().toLowerCase())

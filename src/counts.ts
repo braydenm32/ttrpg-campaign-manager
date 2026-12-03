@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
 import { useViewMode } from './viewMode'
 import { tidyPurse } from './purse'
+import { byName } from './text'
 
 /**
  * One calculation for each thing the app counts, so two screens can never disagree about it. A
@@ -112,7 +113,7 @@ export const canSeeMap = (m: WorldMap, isGM: boolean) => isGM || (m.visibility =
 /** The world's maps the viewer can see, by name. */
 export function useVisibleMaps(worldId: string) {
   const { isGM } = useViewMode()
-  return useLiveQuery(() => db.maps.where({ worldId }).filter((m) => canSeeMap(m, isGM)).sortBy('name'), [worldId, isGM]) ?? []
+  return useLiveQuery(() => db.maps.where({ worldId }).filter((m) => canSeeMap(m, isGM)).toArray().then(byName), [worldId, isGM]) ?? []
 }
 
 /**

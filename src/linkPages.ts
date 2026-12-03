@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type EntityType } from './db'
+import { byName, fold } from './text'
 
 /**
  * What the text boxes and the formatted editor share when suggesting things to the GM: pages to
@@ -22,17 +23,19 @@ export function useLinkPages(worldId: string): LinkPage[] {
   return (
     useLiveQuery(
       async () =>
-        (await db.entities.where({ worldId }).filter((e) => !e.template).sortBy('name')).map((e) => ({ id: e.id, name: e.name, type: e.type, aliases: e.aliases ?? [], gm: e.visibility === 'gm' })),
+        (await db.entities.where({ worldId }).filter((e) => !e.template).toArray().then(byName)).map((e) => ({ id: e.id, name: e.name, type: e.type, aliases: e.aliases ?? [], gm: e.visibility === 'gm' })),
       [worldId],
     ) ?? []
   )
 }
 
 /** The pages a typed "@Bro" or "[[Bro" could mean, best first, each with the name to link it by. */
-export function findLinkPages(pages: LinkPage[], query: string) {
+export function findLinkPages(pages: LinkPage[], typed: string) {
+  // Accents don't matter: "elodie" finds Élodie.
+  const query = fold(typed)
   return pages
     .map((p) => {
-      const names = [p.name, ...p.aliases].map((n) => n.toLowerCase())
+      const names = [p.name, ...p.aliases].map(fold)
       const score = names.some((n) => n.startsWith(query)) ? 0 : names.some((n) => n.split(/[\s'’-]+/).some((w) => w.startsWith(query))) ? 1 : names.some((n) => n.includes(query)) ? 2 : -1
       return { p, score }
     })
@@ -41,7 +44,7 @@ export function findLinkPages(pages: LinkPage[], query: string) {
     .slice(0, 8)
     .map(({ p }) => {
       // Found by a nickname of a GM-only page: link by that nickname, so the real name stays out of the text.
-      const alias = p.name.toLowerCase().includes(query) ? undefined : p.aliases.find((a) => a.toLowerCase().includes(query))
+      const alias = fold(p.name).includes(query) ? undefined : p.aliases.find((a) => fold(a).includes(query))
       return { ...p, alias, link: p.gm && alias ? alias : p.name }
     })
 }
