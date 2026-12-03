@@ -137,10 +137,36 @@ export default defineConfig({
       // The legal pages are their own pages, not routes inside the app, so the offline cache must not swap them for the app.
       // The on-device transcription engine is big and needs the internet for its model anyway, so it isn't kept for offline.
       workbox: {
-        // rules/*.json: the rules that come with the app (Look it up), so they work offline too.
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}', 'rules/*.json'],
-        // Pictures only for link previews and the install sheet aren't needed offline.
-        globIgnores: ['**/whisper.worker-*.js', 'social.png', 'screenshot-*.png'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        // Pictures only for link previews and the install sheet aren't needed offline. Big parts most
+        // people never open (the example world, the rules for Look it up, Claude and recording tools, the
+        // PDF maker, the map builder and its art) aren't fetched up front, on a player's mobile data
+        // too: each is kept for offline the first time it's used (runtimeCaching below).
+        globIgnores: [
+          '**/whisper.worker-*.js',
+          'social.png',
+          'screenshot-*.png',
+          'assets/content-*.js',
+          'assets/sdk-*.js',
+          'assets/device-*.js',
+          'assets/es-*.js',
+          'assets/MapBuilder-*.js',
+          'assets/art-*.js',
+        ],
+        runtimeCaching: [
+          {
+            // Their names change with every version, so a kept copy is always the right one.
+            urlPattern: /\/assets\/(?:content|sdk|device|es|MapBuilder|art)-[\w-]+\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'later-parts', expiration: { maxEntries: 30, purgeOnQuotaError: true } },
+          },
+          {
+            // The rules that come with the app: the kept copy at once, and a fresh one fetched for next time.
+            urlPattern: /\/rules\/[\w-]+\.json$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'rules', expiration: { maxEntries: 20, purgeOnQuotaError: true } },
+          },
+        ],
         navigateFallbackDenylist: [/\.html$/],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
