@@ -817,6 +817,8 @@ export interface Entity {
   /** Items: who carries it (a character's page id, or 'party' for the shared stash), and how many. */
   heldBy?: string
   quantity?: number
+  /** Shops: players who joined the world can buy what it sells themselves (buy_item on the server takes the price from the party's purse). */
+  shopOpen?: boolean
   /** How this page relates to others: family, allies, enemies, who serves whom. */
   relations?: Relation[]
   /** Progress clocks, like a villain's plan filling up a slice at a time. */

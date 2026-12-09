@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Target } from '@phosphor-icons/react'
-import type { Entity, Session, World } from './db'
+import type { Entity, Hook, Session, World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { SecretNamesWarning } from './SecretNamesWarning'
 import { toast } from './undo'
 import { hooksOf, newHook, putBackHook, saveHooks, sessionsSince, type PlacedHook } from './wants'
+import { setMyHooks } from './cloud/players'
+import { useCharacterOwners } from './players/owners'
 
 /**
  * “Wants and hooks” on a player character's page (sums in src/wants.ts). The GM writes what the
@@ -18,25 +20,7 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
   const [text, setText] = useState('')
   const [known, setKnown] = useState(false)
   if (entity.template) return null
-  if (!isGM) {
-    // Players read the ones they know (a GM-only one never reaches their copy).
-    if (!list.length) return null
-    return (
-      <div className="side-box wants-box">
-        <h3>
-          <Ico as={Target} /> Wants and hooks <Help topic="wantsPlayer" />
-        </h3>
-        <ul className="wants-list">
-          {list.map((h) => (
-            <li key={h.id} className={h.done ? 'done' : ''}>
-              {h.done && <span className="muted small">Done: </span>}
-              {h.text}
-            </li>
-          ))}
-        </ul>
-      </div>
-    )
-  }
+  if (!isGM) return <PlayerWants entity={entity} world={world} />
   const change = (next: PlacedHook[]) => saveHooks(entity, next)
   const edit = (id: string, patch: Partial<PlacedHook>) => change(list.map((h) => (h.id === id ? { ...h, ...patch } : h)))
   const add = async () => {
@@ -99,6 +83,86 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
           Add
         </button>
       </form>
+    </div>
+  )
+}
+
+/**
+ * A player's view: the wants and hooks they know. The player of this character can also tick one off,
+ * take one away or add their own (set_my_hooks on the server; the GM's private ones are never touched).
+ */
+function PlayerWants({ entity, world }: { entity: Entity; world: World }) {
+  const { owners, memberOf } = useCharacterOwners(world)
+  const owner = owners.get(entity.id)
+  const mine = !!memberOf && !!owner?.mine && !owner.pending
+  const list = entity.hooks ?? []
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!list.length && !mine) return null
+  const change = async (next: Hook[]) => {
+    if (!memberOf) return false
+    setBusy(true)
+    setError('')
+    try {
+      await setMyHooks(memberOf, entity, next)
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="side-box wants-box">
+      <h3>
+        <Ico as={Target} /> Wants and hooks <Help topic={mine ? 'wantsMine' : 'wantsPlayer'} />
+      </h3>
+      {!list.length && <p className="muted small">What is {entity.name.split(/\s+/)[0]} after, afraid of or tied to? Write it here and your GM can build sessions around it.</p>}
+      <ul className="wants-list">
+        {list.map((h) => (
+          <li key={h.id} className={h.done ? 'done' : ''}>
+            {mine ? (
+              <label className="inline-check" title="It came to a head in play">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={!!h.done}
+                  onChange={(e) => void change(list.map((x) => (x.id === h.id ? { ...x, done: e.target.checked || undefined } : x)))}
+                  aria-label={`Done: ${h.text}`}
+                />
+              </label>
+            ) : (
+              h.done && <span className="muted small">Done: </span>
+            )}
+            <span className="wants-text">{h.text}</span>
+            {mine && (
+              <button className="ghost small" disabled={busy} aria-label={`Remove “${h.text}”`} title="Remove" onClick={() => void change(list.filter((x) => x.id !== h.id))}>
+                ×
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {mine && (
+        <form
+          className="row wrap wants-add"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const line = text.trim()
+            if (!line) return
+            const { known: _k, ...h } = newHook(line, true)
+            if (await change([...list, h])) setText('')
+          }}
+        >
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Pay back the smuggler who saved me" aria-label="A new want or hook" maxLength={300} />
+          <button className="small" disabled={busy || !text.trim()}>
+            Add
+          </button>
+        </form>
+      )}
+      {error && <p className="error small">{error}</p>}
     </div>
   )
 }

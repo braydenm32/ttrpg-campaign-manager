@@ -38,6 +38,10 @@ db -U postgres -d atlas4 -f "$here/review_server.sql"
 db -U supabase_admin -d postgres -c 'create database atlas5 owner postgres'
 db -U supabase_admin -d atlas5 -f "$here/stubs.sql"
 db -U postgres -d atlas5 -f "$here/link_details.sql"
+# The shop's Buy button, portraits on new characters and players' own wants (10 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas6 owner postgres'
+db -U supabase_admin -d atlas6 -f "$here/stubs.sql"
+db -U postgres -d atlas6 -f "$here/players_shop.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

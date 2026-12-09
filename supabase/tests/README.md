@@ -34,6 +34,14 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   revealed to one player, to a page that is gone), applies it twice and checks: such a detail reaches
   only a viewer who gets the page it links to, nothing else players receive changed, and a player's
   own edits to their character keep the links and the details they never got.
+- `players_shop.sql` loads every migration before `20261210000000_players_shop.sql`, adds a shop the
+  GM opened, a party purse and wants and hooks on a character, applies it twice and checks: players
+  receive only the changed wants and hooks (links and secret passages as in page text) and pages'
+  created time as their updated time, and nothing else; `buy_item` (the price as the player saw it,
+  the purse, a stack of several, a GM-only item, a shop that isn't open, the co-GM and strangers);
+  a portrait on a new character (only the player's own picture, then one of the world's files on a
+  yes); and `set_my_hooks` (only the player's own character, a clash with the GM, the GM's words and
+  secret lines kept).
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

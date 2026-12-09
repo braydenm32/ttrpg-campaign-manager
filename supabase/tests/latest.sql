@@ -39,6 +39,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261202000000_page_suggestions.sql
 \ir ../migrations/20261203000000_review_server_fixes.sql
 \ir ../migrations/20261209000000_link_details.sql
+\ir ../migrations/20261210000000_players_shop.sql
 
 \ir lib.sql
 \ir seed.sql
