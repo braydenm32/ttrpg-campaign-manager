@@ -1,5 +1,6 @@
 import { lineLook } from '../mapLineKinds'
-import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type Entity, type Pin, type Session, type World, type WorldMap } from '../db'
+import { readWhen } from '../mapTime'
+import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type Entity, type Pin, type Session, type World, type WorldCalendar, type WorldMap } from '../db'
 import type { ExampleContent, ExMap, ExPage } from './types'
 import worldFile from '../../worlds/vael-ardith/world.md?raw'
 import { loadInBackground } from '../worldLoading'
@@ -294,7 +295,7 @@ async function drawPlan(worldId: string, content: ExampleContent, drawArt: DrawA
   const drawOneMap = async (m: Plan['maps'][number]) => {
     const def = content.maps?.find((d) => d.key === m.key)
     if (!def || !classic || (await db.maps.get(m.id))) return
-    const made = drawMap(def, m.id, worldId, plan.now, ref, mapIds, (key) => content.pages.find((p) => p.key === key), classic.renderClassic, classic.pieceOutline)
+    const made = drawMap(def, m.id, worldId, plan.now, ref, mapIds, (key) => content.pages.find((p) => p.key === key), classic.renderClassic, classic.pieceOutline, content.world.calendar)
     const blob = await classic.classicBlob(made.canvas)
     if (await gone()) return false
     const asset: Asset = { ...made.asset, name: `${def.name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, mime: blob.type, size: blob.size, blob }
@@ -333,6 +334,7 @@ function drawMap(
   page: (key: string) => ExPage | undefined,
   renderClassic: typeof import('../mapArt/classic').renderClassic,
   pieceOutline: typeof import('../mapArt/classic').pieceOutline,
+  calendar: WorldCalendar | undefined,
 ): { map: WorldMap; asset: Asset; canvas: HTMLCanvasElement; pins: Pin[] } {
   const drawing = def.drawing()
   const canvas = renderClassic(drawing, def.width, def.height)
@@ -348,9 +350,30 @@ function drawMap(
     const shown = def.players && target.players ? ('players' as const) : ('gm' as const)
     const childMapId = p.map ? mapIds.get(p.map) : undefined
     if (p.map && !childMapId) throw new Error(`Example map "${def.name}": no map with key "${p.map}"`)
-    const base = { id: newId(), worldId, mapId, label: p.label ?? target.name, entityId: ref(p.page), childMapId, note: p.note ?? '', visibility: shown, ...(p.layer ? { category: p.layer } : {}) }
     // map pixels from the top left, to a pin's [y up, x]
     const flip = (points: [number, number][]) => points.map(([x, y]) => [H - y, x] as [number, number])
+    // maps through time: when it is on the map, and its later shapes
+    const when = (text: string | undefined) => {
+      const w = readWhen(text, calendar)
+      if (text !== undefined && !w) throw new Error(`Example map "${def.name}": "${text}" isn't a date`)
+      return w
+    }
+    const [since, until] = [when(p.from), when(p.until)]
+    const stages = p.then?.map((x) => ({ at: when(x.from)!, points: flip(x.points) }))
+    const base = {
+      id: newId(),
+      worldId,
+      mapId,
+      label: p.label ?? target.name,
+      entityId: ref(p.page),
+      childMapId,
+      note: p.note ?? '',
+      visibility: shown,
+      ...(p.layer ? { category: p.layer } : {}),
+      ...(since ? { since } : {}),
+      ...(until ? { until } : {}),
+      ...(stages?.length ? { stages } : {}),
+    }
     if (p.line) {
       pins.push({ ...base, kind: 'line', line: p.line.kind, color: lineLook(p.line.kind).colour, points: flip(p.line.points) })
       continue

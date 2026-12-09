@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
+import { nowDay, pinAt } from '../mapTime'
 import { JOINED, joinRoom } from './live'
 
 /**
@@ -68,7 +69,15 @@ export interface LiveMapState {
 export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
-  const pins = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+  // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
+  const calendar = (await db.worlds.get(map.worldId))?.calendar
+  const now = nowDay(calendar)
+  const pins = (await db.pins.where({ mapId: map.id }).toArray())
+    .filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+    .flatMap((p) => {
+      const q = pinAt(p, calendar, now)
+      return q && (q === p || pinRevealed(fog, q)) ? [q] : []
+    })
   const pages = new Map((await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])).flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
   return pins.map((p) => ({
     id: p.id,

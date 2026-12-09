@@ -11,7 +11,8 @@ import { useViewMode } from './viewMode'
 import { linkWordsOnly, nameIndex } from './links'
 import { pagePath, worldPath } from './paths'
 import { openNewPage } from './pendingPages'
-import { bandAt, buildLine, dateForNew, dayWords, deepest, orderForNew, ticks, tOf, uOf, whenOf, type Band, type Era, type LineEvent } from './timelineScale'
+import { atParam, hasTime } from './mapTime'
+import { bandAt, buildLine, dateForNew, dayWords, deepest, orderForNew, ticks, tOf, uOf, whenOf, yearsIn, type Band, type Era, type LineEvent } from './timelineScale'
 import './timelineLine.css'
 
 /**
@@ -564,10 +565,15 @@ function EventCard({ world, x, byId, entities, canEdit, onClose }: { world: Worl
       const pins = (await db.pins.where({ entityId: id }).toArray()).filter((p) => canSee(p.visibility))
       const maps = await db.maps.bulkGet(pins.map((p) => p.mapId))
       const i = pins.findIndex((p, n) => maps[n] && canSeeMap(maps[n]!, isGM) && (isGM || pinRevealed(maps[n]!.fog, p)))
-      if (i >= 0) return `${worldPath(world.id)}/maps/${maps[i]!.id}?pin=${pins[i].id}`
+      if (i < 0) continue
+      // A map that changes with time opens on the event's own date: the borders as they stood then.
+      const timed = (await db.pins.where({ mapId: maps[i]!.id }).toArray()).some((p) => canSee(p.visibility) && hasTime(p))
+      const year = yearsIn(e.eventDate, world.calendar).from
+      const at = !timed ? undefined : world.calendar && e.eventWhen ? e.eventWhen : year !== undefined ? { year } : undefined
+      return `${worldPath(world.id)}/maps/${maps[i]!.id}?pin=${pins[i].id}${at ? `&at=${atParam(at)}` : ''}`
     }
     return undefined
-  }, [e.id, e.parentId, isGM, world.id])
+  }, [e.id, e.parentId, e.eventWhen, e.eventDate, isGM, world.id, world.calendar])
   const when = whenOf(world, e)
   return (
     <div className="card tl-card">

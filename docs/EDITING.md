@@ -489,7 +489,7 @@ The example world's pictures aren't image files: they're drawn by code when the 
 
 Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon). The Shattered Coast's maps are in `src/sampleMap.ts`.
 
-Most of each file is drawing code: ask Claude for changes to the land, buildings or labels. Each file has one block that starts like `export const CINDERFORD: ExMap = {`, holding the map's name, who can see it and its pins. Two small edits there are safe (search the file for `pins:` to find it):
+Most of each file is drawing code: ask Claude for changes to the land, buildings or labels. Each file has one block that starts like `export const CINDERFORD: ExMap = {`, holding the map's name, who can see it and its pins. Three small edits there are safe (search the file for `pins:` to find it):
 
 - **Which page a pin opens.** `pins:` is a list, one pin per line:
 
@@ -498,6 +498,13 @@ Most of each file is drawing code: ask Claude for changes to the land, buildings
   ```
 
   `page` is a page key, in single quotes. Change it to another key and keep the rest of the line as it is. `at` is the position in pixels from the top left, if you want to nudge a pin.
+- **When a pin is on the map** (maps through time, the bar under a map): a pin can say when it appears and when it is gone, with `from:` and `until:` after its other settings. Write the date as a year, a month and year, or a full date, in single quotes, with the world's own month names:
+
+  ```ts
+  { page: 'the-rent', at: [1000, 425], from: '14 Ashfall 3002' },
+  ```
+
+  Leave both out and it is always there. `npm run check` tells you if a date can't be read. (A realm or road can also change shape at a date, with `then:`; that one needs the outline's points, so ask Claude.)
 - **Whether players can see the map**: the line `players: true,` in the same block, as on pages. Without it the map is GM only (the Lip of the Rent and the Glass Barrow are, so players don't see the battle and the dungeon ahead of time).
 
 Run `npm run check` afterwards: it checks every pin's key too.

@@ -18,6 +18,7 @@ import { Skeleton } from './components'
 import { pagePath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
+import { dayText, hasTime, nowDay, pinAt, readAt, startOf } from './mapTime'
 
 export { PrintButton } from './printButton'
 
@@ -259,6 +260,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 function PrintMap({ world, id }: { world: World; id: string }) {
   const { isGM } = useViewMode()
+  const [params] = useSearchParams()
   const map = useLiveQuery(async () => (await db.maps.get(id)) ?? null, [id])
   const pins = useLiveQuery(() => db.pins.where({ mapId: id }).toArray(), [id])
   const entities = useVisibleEntities(world.id)
@@ -274,13 +276,23 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   if (!map || map.worldId !== world.id) return <Missing world={world}>Map not found. It may have been deleted.</Missing>
   // A map players can't see: its picture as players would get it, and none of its pins.
   const pictureOnly = !isGM && map.visibility !== 'players'
-  const seen = isGM ? pins : pictureOnly ? [] : pins.filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+  // The map as it stood on the date in the address (the time bar's), else as it is today.
+  const at = readAt(params.get('at'))
+  const t = at ? startOf(world.calendar, at) : nowDay(world.calendar)
+  const mayShow = isGM ? pins : pictureOnly ? [] : pins.filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+  const seen = mayShow.flatMap((p) => {
+    const q = pinAt(p, world.calendar, t)
+    return q && (isGM || q === p || pinRevealed(fog, q)) ? [q] : []
+  })
   const key = map.numbers ? mapKey(seen, entities, map.height, isGM) : []
   // Its name is as secret as its pins (Show players asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
   return (
     <article className="print-map">
-      <div className="muted">Map · {world.name}</div>
+      <div className="muted">
+        Map · {world.name}
+        {at && pins.some(hasTime) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
+      </div>
       <h1>{title}</h1>
       <div className="print-map-picture">
         {image ? <img src={image} alt={title} /> : <p className="muted small">Preparing the picture…</p>}

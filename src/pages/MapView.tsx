@@ -20,7 +20,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { blankEntity, db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, PICKER_TYPES, type Entity, type EntityType, type FogShape, type LineKind, type Pin, type World, type WorldMap } from '../db'
+import { blankEntity, db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, PICKER_TYPES, type Entity, type EntityType, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
 import { useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { StatusBadge, statusIcon } from '../status'
@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
@@ -49,6 +49,8 @@ import { isRealm, LINE_KINDS, lineLook, PIN_COLOURS, REALM_LAYER, smooth } from 
 import { LayersBar, LayersPanel } from '../mapLayers'
 import { hiddenLayers, layerOf, layersOf, NO_LAYER } from '../mapLayerList'
 import { useWords } from '../building'
+import { atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, movePatch, nowDay, pinAt, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay } from '../mapTime'
+import { PinTimes, TimeBar } from '../mapTimeBar'
 
 type Tool = 'select' | 'pin' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
 const COLORS = PIN_COLOURS
@@ -189,8 +191,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const namesOn = showNames
   const areaNamesOn = showNames && zoomedIn
   const here = useWhereWeAre(world, entities, table?.scene?.entityId)
-  // The pin for where the party is: the place itself, or the nearest place it's inside.
-  const herePin = here.around.map((id) => allPins.find((p) => p.entityId === id)).find(Boolean)
   const drawnRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
   // a map brought in from a .dd2vtt file has its walls and doors instead
   const hasRooms = drawnRooms || (!map.drawing && !!map.fog?.walls?.length)
@@ -227,20 +227,69 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     )
   const layerNames = useMemo(() => layers.filter((l) => l.name !== NO_LAYER).map((l) => l.name), [layers])
   const [showLayers, setShowLayers] = useState(false)
-  const pins = hidden.size ? allPins.filter((p) => !hidden.has(layerOf(p)) || p.id === selectedId) : allPins
-  const selected = pins.find((p) => p.id === selectedId)
+  // Through time: the date the map shows (nothing: today). It lives in the address like the layers do,
+  // so Back and a shared link keep it; kept as a date, not a day count, so it reads the same once the
+  // world's calendar has loaded.
+  const calendar = world?.calendar
+  const [at, setAt] = useState<PinWhen | undefined>(() => readAt(params.get('at')))
+  const t = at ? startOf(calendar, at) : nowDay(calendar)
+  const pickDay = (day: number | undefined) => setAt(day === undefined ? undefined : whenOfDay(calendar, day))
+  const atText = at ? atParam(at) : ''
+  useEffect(() => {
+    const id = setTimeout(
+      () =>
+        setParams(
+          (prev) => {
+            if ((prev.get('at') ?? '') === atText) return prev
+            const q = new URLSearchParams(prev)
+            if (atText) q.set('at', atText)
+            else q.delete('at')
+            return q
+          },
+          { replace: true },
+        ),
+      250,
+    )
+    return () => clearTimeout(id)
+  }, [atText, setParams])
+  const timed = useMemo(() => allPins.some(hasTime), [allPins])
+  const [timeBar, setTimeBar] = useState<boolean>()
+  const showTime = timeBar ?? (timed || !!at)
+  // What is on the map on that day, each thing where it stood then. A player never gets a spot under the fog.
+  const onMap = useMemo(
+    () =>
+      allPins.flatMap((p) => {
+        const q = pinAt(p, calendar, t)
+        return q && (isGM || q === p || pinRevealed(fog, q)) ? [q] : []
+      }),
+    [allPins, calendar, t, isGM, fog],
+  )
+  // The pin for where the party is: the place itself, or the nearest place it's inside.
+  const herePin = here.around.map((id) => onMap.find((p) => p.entityId === id)).find(Boolean)
+  // The pin picked stays in view while it is open, on a hidden layer or off the map at this date (drawn faint).
+  const selectedRaw = allPins.find((p) => p.id === selectedId)
+  const selected = selectedRaw ? shapeAt(selectedRaw, calendar, t) : undefined
+  const away = !!selectedRaw && !existsAt(selectedRaw, calendar, t)
+  const pins = useMemo(() => {
+    const seen = hidden.size ? onMap.filter((p) => !hidden.has(layerOf(p)) || p.id === selectedId) : onMap
+    return selected && !seen.some((p) => p.id === selected.id) ? [...seen, selected] : seen
+  }, [onMap, hidden, selectedId, selected])
+  const timeRangeNow = useMemo(() => timeRange(allPins, calendar, at ? [startOf(calendar, at)] : [], isGM ? undefined : nowDay(calendar)), [allPins, calendar, at, isGM])
+  const timeChanges = useMemo(() => (showTime ? changeList(allPins, calendar, (p) => p.label || (p.entityId ? entities.find((e) => e.id === p.entityId)?.name : undefined) || 'A pin').filter((x) => !timeRangeNow || x.t <= timeRangeNow.hi) : []), [showTime, allPins, calendar, entities, timeRangeNow])
+  const timeEvents = useMemo(() => (showTime ? eventsOnBar(entities, calendar, timeRangeNow) : []), [showTime, entities, calendar, timeRangeNow])
   // GM: a pin opens on its page peek first; the editor is a tap further ("Edit pin"), except for a pin just made.
   const [editingPin, setEditingPin] = useState<string>()
   // The kind of line drawn last is the kind the next one starts as.
   const [lineKind, setLineKind] = useState<LineKind>('road')
   // Reshaping a line or region: its bends show as dots to drag; `before` is what "Put it back" restores.
-  const [reshape, setReshape] = useState<{ id: string; before: [number, number][] }>()
-  const reshaping = reshape && selected?.id === reshape.id && editingPin === reshape.id ? reshape : undefined
+  const [reshape, setReshape] = useState<{ id: string; before: [number, number][]; stage: number }>()
+  // (sliding the time bar onto another of its shapes ends the reshaping: "Put it back" belongs to the shape it began on)
+  const reshaping = reshape && selected?.id === reshape.id && editingPin === reshape.id && stageAt(selected, calendar, t) === reshape.stage ? reshape : undefined
   // "Pin on a map…" from a page: the next click on the map places a pin for that page.
   const placing = isGM ? entities.find((e) => e.id === params.get('place')) : undefined
   const [showKey, setShowKey] = useState(false)
   const numbered = !!map.numbers
-  const keyEntries = useMemo(() => (numbered ? mapKey(allPins, entities, map.height, isGM) : []), [numbered, allPins, entities, map.height, isGM])
+  const keyEntries = useMemo(() => (numbered ? mapKey(onMap, entities, map.height, isGM) : []), [numbered, onMap, entities, map.height, isGM])
   // Numbers on: pins added since (here or as linked pieces in the builder) get the next numbers.
   useEffect(() => {
     if (isGM && numbered && allPins.some((p) => !p.number && p.kind !== 'line')) void numberPins(map.id, map.height)
@@ -440,6 +489,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     setTool('trip')
   }
 
+  const timeToggle = (
+    <button type="button" className={`time-toggle ${showTime ? 'on' : ''}`} aria-pressed={showTime} onClick={() => setTimeBar(!showTime)} title="The map through time: a bar under the map picks a date, and the map shows what was there then">
+      <Ico as={ClockCounterClockwise} /> Time
+    </button>
+  )
   return (
     <div className="map-page">
       <div className={`map-toolbar ${toolsOpen ? 'tools-open' : ''}`}>
@@ -467,11 +521,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Stack} /> Layers
             </button>
           )}
+          {ownWorld && timeToggle}
           <button type="button" className="tools-toggle" aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>
             <Ico as={Toolbox} /> Tools
           </button>
         </div>
         <div className="row map-tools">
+          {/* (on a phone the top row has no room for it, so it sits with the tools) */}
+          {ownWorld && <span className="time-toggle-phone">{timeToggle}</span>}
           <div className="segmented">
             <button
               className={tool === 'measure' ? 'on' : ''}
@@ -530,7 +587,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Printer} /> Print
             </button>
           ) : (
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players`} title="Print this map, or save it as a PDF">
+            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
               <Ico as={Printer} /> Print
             </Link>
           )}
@@ -797,15 +854,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <div className="print-choice">
             <p className="small">
               Which copy? <Help topic="printMap" />
+              {at && <span className="muted"> Either prints the map as it stood on {dayText(calendar, t)}.</span>}
             </p>
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}`}>
+            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
               <Ico as={Lock} />
               <span>
                 GM copy
                 <small className="muted">Your own picture{map.numbers ? ', with every numbered pin and the whole key' : ''}. Not for handing out.</small>
               </span>
             </Link>
-            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players`}>
+            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
               <Ico as={Eye} />
               <span>
                 Player copy
@@ -908,7 +966,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <ZoomWatcher bounds={bounds} onChange={setZoomedIn} />
           <KeepView mapId={map.id} bounds={bounds} />
           <FocusPin pin={selected} />
-          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers} />
+          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers} bar={showTime} bounds={bounds} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -958,13 +1016,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               )
             if (p.kind === 'line' && p.points)
               return (
-                <PinLine key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm'} handlers={handlers}>
+                <PinLine key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
                   <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} label={label} on={areaNamesOn || isHere} center here={isHere} />
                 </PinLine>
               )
             if (isRealm(p) && p.points)
               return (
-                <PinRealm key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm'} handlers={handlers}>
+                <PinRealm key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
                   {showNames && !isHere ? (
                     <Tooltip key="realm" permanent direction="center" className="realm-name" interactive={false}>
                       <RealmName pin={p} label={p.label || entity?.name || 'Realm'} />
@@ -997,7 +1055,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Marker
                 key={p.id}
                 position={p.position}
-                icon={pinIcon(p, entity, p.id === selectedId, isHere, numbered ? p.number : undefined)}
+                icon={pinIcon(p, entity, p.id === selectedId, isHere, numbered ? p.number : undefined, away && p.id === selectedId)}
                 title={label}
                 alt={label}
                 draggable={isGM && tool === 'select'}
@@ -1005,7 +1063,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   ...handlers,
                   dragend: (ev) => {
                     const ll = (ev.target as L.Marker).getLatLng()
-                    db.pins.update(p.id, { position: [ll.lat, ll.lng] })
+                    // (with the time bar on a date, it moves in the stage showing then: its other spots stay)
+                    db.pins.update(p.id, movePatch(p, calendar, t, { position: [ll.lat, ll.lng] }))
                   },
                 }}
               >
@@ -1015,7 +1074,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           })}
           {draft.length > 0 && <Polyline positions={tool === 'line' && !lineLook(lineKind).straight ? smooth(draft) : draft} pathOptions={{ color: '#fff', dashArray: '4 4' }} interactive={false} />}
           {(tool === 'line' || tool === 'region') && draft.map((pt, i) => <Marker key={i} position={pt} icon={measureDot} interactive={false} />)}
-          {reshaping && selected && <Reshape pin={selected} onChange={(points) => void db.pins.update(selected.id, { points })} />}
+          {reshaping && selected && <Reshape pin={selected} onChange={(points) => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points }))} />}
           {tool === 'trip' && trip.length > 0 && (
             <>
               <Polyline positions={trip.map((t) => t.at)} pathOptions={{ color: '#ffd36b', weight: 4, className: 'trip-line' }} interactive={false} />
@@ -1066,25 +1125,38 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               isGM && editingPin === selected.id ? (
                 <PinEditor
                   key={selected.id}
-                  pin={selected}
+                  pin={selectedRaw ?? selected}
                   entities={entities}
                   maps={allMaps.filter((m) => m.id !== map.id)}
                   layers={layerNames}
+                  times={
+                    <PinTimes
+                      pin={selectedRaw ?? selected}
+                      calendar={calendar}
+                      t={t}
+                      isNow={!at}
+                      onShow={(day) => {
+                        pickDay(day)
+                        setTimeBar(true)
+                      }}
+                    />
+                  }
                   onClose={() => select()}
                   onDone={() => {
                     setEditingPin(undefined)
                     setReshape(undefined)
                   }}
                   reshaping={!!reshaping}
-                  onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points } : undefined)}
-                  onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, { points: reshaping.before }) : undefined}
+                  onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points, stage: stageAt(selected, calendar, t) } : undefined)}
+                  onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: reshaping.before })) : undefined}
                   onKind={setLineKind}
                 />
               ) : (
                 <PinDetails
                   pin={selected}
                   map={map}
-                  pins={allPins}
+                  pins={onMap}
+                  dates={[spanText(calendar, selected), away ? `Not on the map on ${dayText(calendar, t)}` : ''].filter(Boolean).join('. ')}
                   entity={selected.entityId ? byId.get(selected.entityId) : undefined}
                   entities={entities}
                   maps={allMaps.filter((m) => m.id !== map.id)}
@@ -1110,6 +1182,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         )}
         {sceneDialog}
       </div>
+      {showTime && <TimeBar worldId={worldId} calendar={calendar} range={timeRangeNow} t={t} isNow={!at} changes={timeChanges} events={timeEvents} onPick={pickDay} canEdit={!!ownWorld} />}
     </div>
   )
 }
@@ -1430,13 +1503,13 @@ function FogBar({
   )
 }
 
-function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number) {
+function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number, away = false) {
   const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? ENTITY_LABELS[entity.type].icon : p.childMapId ? '🗺️' : '📍'
   // The colour goes into HTML, so only a plain colour code is used (a synced or imported pin could hold anything).
   const c = /^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : COLORS[0]
   return L.divIcon({
     className: '',
-    html: `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}" style="--c:${c}"><span>${glyph}</span></div>`,
+    html: `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}${away ? ' away' : ''}" style="--c:${c}"><span>${glyph}</span></div>`,
     iconSize: [30, 30],
     iconAnchor: [15, 36],
   })
@@ -1511,11 +1584,25 @@ function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void })
 }
 
 /** The side panel changes the map's size; Leaflet needs telling or clicks land in the wrong place. */
-function ResizeWatcher({ panelOpen }: { panelOpen: boolean }) {
+function ResizeWatcher({ panelOpen, bar, bounds }: { panelOpen: boolean; bar: boolean; bounds: L.LatLngBounds }) {
   const map = useMap()
   useEffect(() => {
     map.invalidateSize()
   }, [panelOpen, map])
+  // The time bar takes a strip off the foot of the map. A map still showing whole (as it opened) is
+  // fitted again into the room left, so its foot isn't cut off; one that was moved or zoomed stays put.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
+    const whole = Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01 && map.getCenter().distanceTo(bounds.getCenter()) < 2
+    map.invalidateSize({ pan: false })
+    if (whole) map.fitBounds(bounds, { animate: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bar, map])
   return null
 }
 
@@ -1550,9 +1637,12 @@ function PinDetails({
   scenes = [],
   sessionName,
   fog,
+  dates,
 }: {
   pin: Pin
   map: WorldMap
+  /** When it is on the map, in words ("Since 2981 AW"). */
+  dates?: string
   /** The pins the reader can see on this map (a line says which two it runs between). */
   pins: Pin[]
   entity?: Entity
@@ -1591,6 +1681,7 @@ function PinDetails({
         {pin.category && <span className="tag">{pin.category}</span>}
       </div>
       {run && <p className="muted pin-run">{run}.</p>}
+      {dates && <p className="muted pin-run pin-dates">{dates}.</p>}
       {entity?.status && <StatusBadge entity={entity} />}
       {entity?.summary && <p className="lead">{entity.summary}</p>}
       {pin.note && <Markdown text={pin.note} entities={entities} worldId={worldId} showSecrets={isGM} />}
@@ -1693,6 +1784,7 @@ function PinEditor({
   entities,
   maps,
   layers,
+  times,
   onClose,
   onDone,
   reshaping,
@@ -1705,6 +1797,8 @@ function PinEditor({
   maps: WorldMap[]
   /** The map's layers, to pick from. */
   layers: string[]
+  /** "Through time": when it is on the map, and its moves. */
+  times: ReactNode
   onClose: () => void
   onDone: () => void
   /** Its bends are showing as dots to drag. */
@@ -1792,6 +1886,7 @@ function PinEditor({
           see={[
             pin.kind === 'line' ? 'The line and its name, the whole way it runs' : `The ${word} and its name, where it sits on the map`,
             ...(pin.category ? [`The name of its layer, “${pin.category}”`] : []),
+            ...(hasTime(pin) ? ['Its dates: when it appears and is gone, and where it stands at every other date, later ones too'] : []),
             ...(pin.note.trim() ? ['Its note (not any GM-only passage in it)'] : []),
             ...(entity ? [entity.visibility === 'players' ? `A link to “${entity.name}”` : `Not the page “${entity.name}”: that’s still GM only`] : []),
           ]}
@@ -1852,6 +1947,7 @@ function PinEditor({
         </datalist>
         {pin.visibility === 'players' && pin.category && <small className="muted">{words.building ? 'Readers' : 'Players'} see this layer’s name.</small>}
       </label>
+      {!pin.pieceId && times}
       <label>
         Opens map
         <select value={pin.childMapId ?? ''} onChange={(e) => update({ childMapId: e.target.value || undefined })}>
@@ -1945,7 +2041,7 @@ const fogNote = (pin: Pin) =>
     ? []
     : pin.kind === 'line'
       ? ['If the map has fog, the line shows only once one of its bends is uncovered (then all of it shows, the stretch still under the fog too)']
-      : ['If the map has fog, the pin shows only once its spot is uncovered']
+      : ['If the map has fog, the pin shows only once its spot is uncovered', ...(pin.stages?.length ? ['On a map with fog, it is the spot it starts at that has to be uncovered; its later spots come with it'] : [])]
 
 /** The map's own visibility control, with what players get: the picture (fogged, or without GM-only pieces) and the revealed pins. */
 function MapVisibility({ map }: { map: WorldMap }) {

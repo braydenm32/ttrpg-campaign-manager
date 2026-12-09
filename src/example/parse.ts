@@ -60,7 +60,7 @@ export interface MapRefs {
   key: string
   name: string
   location?: string
-  pins: { page: string; map?: string }[]
+  pins: { page: string; map?: string; from?: string; until?: string; then?: { from: string }[] }[]
 }
 
 /**
@@ -720,6 +720,9 @@ function checkReferences(
     for (const [i, pin] of m.pins.entries()) {
       page(file, pin.page, `pin ${i + 1}`)
       if (pin.map && !mapKeys.has(pin.map)) err(file, `pin ${i + 1}: no map with the key "${pin.map}".`)
+      // its dates (maps through time) are read with the world's month names
+      for (const [what, date] of [['from', pin.from], ['until', pin.until], ...(pin.then ?? []).map((x) => ['then', x.from] as const)] as const)
+        if (date !== undefined && world && !isWhen(date, world.calendar)) err(file, `pin ${i + 1} (${pin.page}): "${what}: ${date}" should be a date like "2981", "Frostcall 2981" or "14 Frostcall 2981".`)
     }
   }
 
@@ -735,6 +738,12 @@ function checkReferences(
   }
   for (const p of pages) [p.body, p.gmNotes, p.summary, ...(p.entries ?? [])].forEach((t) => linkCheck(p.file, t))
   for (const s of sessions) [s.notes, s.happened, s.recap, s.prep?.strongStart, ...(s.prep?.scenes ?? []).flatMap((sc) => [sc.text, sc.readAloud]), ...(s.prep?.clues ?? []), s.lectern?.sceneText].forEach((t) => linkCheck(s.file, t))
+}
+
+/** Whether a map pin's date reads as one: "2981", "Frostcall 2981" or "14 Frostcall 2981" (as readWhen in src/mapTime.ts reads it). */
+function isWhen(text: string, calendar: WorldCalendar) {
+  const m = /^(?:(?:(\d{1,3})\s+)?(\S.*?)\s+)?(-?\d{1,7})$/.exec(text.trim())
+  return !!m && (m[2] === undefined || calendar.months.some((x) => x.name.trim().toLowerCase() === m[2].toLowerCase()))
 }
 
 /** How many letters must change to turn one word into the other, ignoring capitals. */
