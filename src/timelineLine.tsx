@@ -327,8 +327,11 @@ export function TimelineLine({
   /** Writes an event's new dates, with a way back. */
   const redateTo = async (e: Entity, patch: Redated) => {
     const before: Redated = { eventWhen: e.eventWhen, eventEnd: e.eventEnd, eventDate: e.eventDate, eventOrder: e.eventOrder }
-    const same = (a: Redated, b: Redated) => JSON.stringify([a.eventWhen, a.eventEnd, a.eventDate]) === JSON.stringify([b.eventWhen, b.eventEnd, b.eventDate])
+    const same = (a: Redated, b: Redated) => JSON.stringify([a.eventWhen ?? null, a.eventEnd ?? null, a.eventDate ?? null]) === JSON.stringify([b.eventWhen ?? null, b.eventEnd ?? null, b.eventDate ?? null])
     if (same(before, patch)) return
+    // The drag was worked out from the event as it was drawn: if it has changed since (an Undo still landing, another device), leave it be.
+    const fresh = await db.entities.get(e.id)
+    if (!fresh || !same(before, fresh)) return
     await db.entities.update(e.id, { ...patch, updatedAt: Date.now() })
     toast(`“${e.name}” is now ${whenOf(world, { ...e, ...patch }) || 'undated'}.`, () => db.entities.update(e.id, { ...before, updatedAt: Date.now() }))
   }

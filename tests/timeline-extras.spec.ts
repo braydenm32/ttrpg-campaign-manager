@@ -141,8 +141,9 @@ test('“Move dates”: a bar is dragged to other years and one end on its own, 
   const war = world.page(WAR)
   await open(page, `${w}/timeline`)
   const before = await record(page, 'entities', war.id)
+  // every event as it was, in case a drag lands on a neighbour
+  const events = await Promise.all(world.dump.entities.filter((e) => e.type === 'event').map((e) => record(page, 'entities', e.id)))
   try {
-    const line = page.locator('.tl-box')
     const bar = page.locator('.tl-ev.tl-span', { hasText: WAR })
     await expect(bar).toBeVisible()
     // Zoom in on the war until its bar is long enough to have a grip at each end.
@@ -199,6 +200,10 @@ test('“Move dates”: a bar is dragged to other years and one end on its own, 
     await expect.poll(async () => (await record(page, 'entities', war.id)).eventWhen).toEqual(before.eventWhen)
     expect((await record(page, 'entities', war.id)).eventEnd).toEqual(before.eventEnd)
 
+    // (the bar is back where it was, and has settled in its row, before the next drag starts)
+    await expect.poll(async () => Math.round((await mid()).left)).toBe(Math.round(m.left))
+    await page.waitForTimeout(400)
+
     // One end on its own: the war ends earlier, and starts when it did.
     m = await mid()
     const grip = (await bar.locator('.tl-grip.end').boundingBox())!
@@ -220,7 +225,7 @@ test('“Move dates”: a bar is dragged to other years and one end on its own, 
     await bar.click()
     await expect(page.locator('.tl-card')).toContainText('3 Longnight 2981 AW to 20 Frostcall 3002 AW')
   } finally {
-    await putBack(page, 'entities', [[war.id, before]])
+    await putBack(page, 'entities', events.filter(Boolean).map((e) => [e.id, e]))
   }
 })
 
