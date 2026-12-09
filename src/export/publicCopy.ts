@@ -1,0 +1,266 @@
+import type { Campaign, Detail, Entity, Pin, Session, World, WorldMap } from '../db'
+import { roll } from '../dice'
+import { pinRevealed } from '../fog'
+import { nowDay, pinAt } from '../mapTime'
+import { revealDue } from '../revealDue'
+import { splitSecrets } from '../secretText'
+
+/**
+ * The public copy of a world, for the one-file export (src/export/oneFile.ts): what a stranger
+ * with the wiki link would be sent, worked out on this device. It follows public.player_view in
+ * supabase/migrations with no viewer (nobody signed in), rule for rule, and then goes one step
+ * further: every page, map, pin and session is built again from a list of the fields the export
+ * shows, so a field added to the app later is left out of a public file until someone adds it here
+ * on purpose. Nothing in this file touches the screen or the database: it takes the world's rows
+ * and hands back new ones.
+ *
+ * Whoever changes what players may see (a new GM-only field, a new "players know" tick) changes
+ * player_view, and this, and tests/one-file.spec.ts, which fills every private field with a marker
+ * and fails if one comes out the other side.
+ */
+
+/** The rows of one world, as the database holds them. */
+export interface WorldRows {
+  world: World
+  campaigns: Campaign[]
+  entities: Entity[]
+  maps: WorldMap[]
+  pins: Pin[]
+  sessions: Session[]
+}
+
+/** What a public copy left behind, for the note under the button. */
+export interface LeftOut {
+  pages: number
+  maps: number
+  pins: number
+  sessions: number
+}
+
+/** Text with every secret passage gone (":::gm", ":::for" and ":::foryou" alike): a stranger is nobody's character. */
+export const openText = (text: string | undefined) =>
+  splitSecrets(text ?? '')
+    .filter((seg) => seg.kind === 'text')
+    .map((seg) => seg.body)
+    .join('\n')
+
+/**
+ * "[[Mother Hesha|an old woman]]" reads "an old woman" when Mother Hesha isn't a page the reader
+ * gets, so the name behind a label never goes out (public.player_links). `names` are the names of
+ * the pages in the copy, lower case.
+ */
+export const openLinks = (text: string, names: Set<string>) =>
+  text.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, (whole, name: string, label: string) => (names.has(name.trim().toLowerCase()) ? whole : label))
+
+/** A "{Name}" in a table's line that is neither dice nor a table in the copy reads "something" (public.player_table_refs). */
+function openTableRefs(line: string, tables: Set<string>) {
+  return line.replace(/\{([^{}]+)\}/g, (whole, inner: string) => {
+    if (tables.has(inner.trim().toLowerCase())) return whole
+    try {
+      roll(inner)
+      return whole
+    } catch {
+      return 'something'
+    }
+  })
+}
+
+/** Whether a session counts as played (so its real-world date may be told): marked played, has a recap, or its date has passed. */
+const played = (s: Pick<Session, 'playedAt' | 'recap' | 'date'>, today: string) =>
+  !!s.playedAt || !!(s.recap ?? '').trim() || (/^\d{4}-\d{2}-\d{2}/.test(s.date ?? '') && s.date < today)
+
+/**
+ * The public copy. `now` is the moment it is made (pages set to reveal themselves by then count as
+ * revealed, as the server counts them). A fogged map goes in only when its fogged picture exists
+ * (`fog.imageId`), so make those first (renderPlayerFog).
+ */
+export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows; left: LeftOut } {
+  const { world } = rows
+  const real = rows.entities.filter((e) => !e.template)
+  const shown = real.filter((e) => e.visibility === 'players' || revealDue(e, now))
+  const ids = new Set(shown.map((e) => e.id))
+  const names = new Set(shown.map((e) => e.name.trim().toLowerCase()))
+  const tables = new Set(shown.filter((e) => e.type === 'table').map((e) => e.name.trim().toLowerCase()))
+  /** Any text the GM wrote that readers get: secret passages out, names behind labels out. */
+  const text = (t: string | undefined) => openLinks(openText(t), names)
+  const seen = (id: string | undefined | null): id is string => !!id && ids.has(id)
+
+  const details = (fields: Detail[] | undefined): Detail[] =>
+    (Array.isArray(fields) ? fields : [])
+      .filter((f) => !f.gm && (!f.to || ids.has(f.to)))
+      .map((f) => ({ key: String(f.key ?? ''), value: openLinks(String(f.value ?? ''), names), ...(f.to ? { to: f.to } : {}), ...(f.when ? { when: f.when } : {}) }))
+
+  const entities: Entity[] = shown.map((e) => ({
+    id: e.id,
+    worldId: e.worldId,
+    type: e.type,
+    ...(e.customType ? { customType: e.customType } : {}),
+    name: e.name,
+    summary: openLinks(e.summary ?? '', names),
+    body: text(e.body),
+    gmNotes: '',
+    visibility: 'players',
+    tags: Array.isArray(e.tags) ? [...e.tags] : [],
+    ...(seen(e.parentId) ? { parentId: e.parentId } : {}),
+    fields: details(e.fields),
+    ...(e.imageId ? { imageId: e.imageId } : {}),
+    ...(e.eventDate ? { eventDate: e.eventDate } : {}),
+    ...(e.eventEra ? { eventEra: e.eventEra } : {}),
+    ...(e.eventAge ? { eventAge: e.eventAge } : {}),
+    ...(e.eventOrder !== undefined ? { eventOrder: e.eventOrder } : {}),
+    ...(e.eventWhen ? { eventWhen: e.eventWhen } : {}),
+    ...(e.eventEnd ? { eventEnd: e.eventEnd } : {}),
+    ...(e.questStatus ? { questStatus: e.questStatus } : {}),
+    ...(e.type === 'quest'
+      ? {
+          objectives: (e.objectives ?? []).filter((o) => o.known).map((o) => ({ id: o.id, text: text(o.text), done: !!o.done, known: true })),
+          rewards: (e.rewards ?? [])
+            .filter((r) => r.known)
+            .map((r) => ({ id: r.id, text: text(r.text), known: true, ...(r.coins ? { coins: r.coins } : {}), ...(seen(r.itemId) ? { itemId: r.itemId } : {}), ...(r.given ? { given: true } : {}) })),
+        }
+      : {}),
+    ...(e.threadStatus ? { threadStatus: e.threadStatus } : {}),
+    ...(e.type === 'table'
+      ? {
+          // No "#" notes, no secret passages, no names of tables the reader doesn't get, no line left empty by them.
+          entries: (e.entries ?? [])
+            .filter((line) => !line.trim().startsWith('#'))
+            .map((line) => openTableRefs(text(line), tables))
+            .filter((line) => line.trim()),
+          ...(e.tableDie ? { tableDie: e.tableDie } : {}),
+        }
+      : {}),
+    ...(e.heldBy === 'party' || seen(e.heldBy) ? { heldBy: e.heldBy } : {}),
+    ...(e.quantity !== undefined ? { quantity: e.quantity } : {}),
+    relations: (e.relations ?? []).filter((r) => r.known && ids.has(r.to)).map((r) => ({ id: r.id, to: r.to, kind: r.kind, known: true, ...(r.note ? { note: text(r.note) } : {}) })),
+    clocks: (e.clocks ?? []).filter((c) => c.known).map((c) => ({ id: c.id, name: c.name, segments: c.segments, filled: c.filled, known: true })),
+    ...(e.playerBody ? { playerBody: text(e.playerBody) } : {}),
+    ...(e.statusKnown && e.status ? { status: e.status, statusKnown: true } : {}),
+    createdAt: e.createdAt,
+    updatedAt: e.updatedAt,
+  }))
+
+  // A fogged map only once its fogged picture exists; the picture is the fogged one, else a drawn
+  // map's copy without its secrets, else the map. The drawing, the fog and the GM's picture stay.
+  const shownMaps = rows.maps.filter((m) => m.visibility === 'players' && (!m.fog?.on || !!m.fog.imageId))
+  const fogOf = new Map(shownMaps.map((m) => [m.id, m.fog?.on ? m.fog : undefined]))
+  const maps: WorldMap[] = shownMaps.map((m) => ({
+    id: m.id,
+    worldId: m.worldId,
+    name: m.name,
+    imageId: (m.fog?.on ? m.fog.imageId : m.playerImageId || m.imageId) ?? '',
+    width: m.width,
+    height: m.height,
+    visibility: 'players',
+    ...(seen(m.locationId) ? { locationId: m.locationId } : {}),
+    ...(m.scale ? { scale: m.scale } : {}),
+    ...(m.numbers ? { numbers: true } : {}),
+    createdAt: m.createdAt,
+  }))
+
+  // Pins as the map stands today: one that isn't on the map yet (or any more) is left out, and so
+  // are its other dates and its later spots, which a reader of a file has no time bar to see.
+  const today = nowDay(world.calendar)
+  const pins: Pin[] = rows.pins.flatMap((p) => {
+    if (p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
+    const fog = fogOf.get(p.mapId)
+    if (!pinRevealed(fog, p)) return []
+    const at = pinAt(p, world.calendar, today)
+    if (!at || !pinRevealed(fog, at)) return []
+    return [
+      {
+        id: p.id,
+        worldId: p.worldId,
+        mapId: p.mapId,
+        label: p.label ?? '',
+        kind: p.kind,
+        ...(at.position ? { position: at.position } : {}),
+        ...(at.points ? { points: at.points } : {}),
+        ...(p.line ? { line: p.line } : {}),
+        color: p.color,
+        visibility: 'players' as const,
+        ...(seen(p.entityId) ? { entityId: p.entityId } : {}),
+        ...(p.childMapId && fogOf.has(p.childMapId) ? { childMapId: p.childMapId } : {}),
+        note: text(p.note),
+        ...(p.category ? { category: p.category } : {}),
+        ...(p.number ? { number: p.number } : {}),
+      },
+    ]
+  })
+
+  const campaigns: Campaign[] = rows.campaigns
+    .filter((c) => (c.visibility ?? 'players') === 'players')
+    .map((c) => ({
+      id: c.id,
+      worldId: c.worldId,
+      name: c.name,
+      description: text(c.description),
+      system: c.system,
+      status: c.status,
+      ...(c.storySoFar ? { storySoFar: text(c.storySoFar) } : {}),
+      createdAt: c.createdAt,
+    }))
+  const campaignIds = new Set(campaigns.map((c) => c.id))
+  const day = new Date(now).toISOString().slice(0, 10)
+  const pcs = new Set(shown.filter((e) => e.type === 'pc').map((e) => e.id))
+  const sessions: Session[] = rows.sessions
+    .filter((s) => s.visibility === 'players' && campaignIds.has(s.campaignId))
+    .map((s) => ({
+      id: s.id,
+      worldId: s.worldId,
+      campaignId: s.campaignId,
+      number: s.number,
+      title: s.title,
+      // When the group meets next is nobody else's business: the date only once it's been played.
+      date: played(s, day) ? s.date : '',
+      notes: '',
+      recap: text(s.recap),
+      visibility: 'players',
+      entityIds: (s.entityIds ?? []).filter((id) => ids.has(id)),
+      recordings: [],
+      highlights: (s.highlights ?? []).map((h) => ({ id: h.id, kind: h.kind, text: text(h.text), ...(h.who ? { who: text(h.who) } : {}) })),
+      ...(s.worldDate ? { worldDate: s.worldDate } : {}),
+      ...(Array.isArray(s.present) ? { present: s.present.filter((id) => pcs.has(id)) } : {}),
+      createdAt: s.createdAt,
+    }))
+
+  // The world: its name, what it's about, its look and its calendar. Only the kinds of page and the
+  // ages of history that hold something the reader gets (a kind's or an age's name can be a secret).
+  const usedKinds = new Set(shown.filter((e) => e.type === 'custom').map((e) => e.customType))
+  const usedAges = new Set(shown.filter((e) => e.type === 'event' && e.eventEra !== 'campaign').map((e) => e.eventAge))
+  const openWorld: World = {
+    id: world.id,
+    name: world.name,
+    description: openLinks(world.description ?? '', names),
+    system: world.system,
+    createdAt: world.createdAt,
+    updatedAt: world.updatedAt,
+    ...(world.customTypes ? { customTypes: world.customTypes.filter((c) => usedKinds.has(c.id)) } : {}),
+    ...(world.coverId ? { coverId: world.coverId } : {}),
+    ...(world.color ? { color: world.color } : {}),
+    ...(world.calendar ? { calendar: world.calendar } : {}),
+    ...(world.ages ? { ages: world.ages.filter((a) => usedAges.has(a.id)) } : {}),
+    ...(world.hideGame ? { hideGame: true } : {}),
+  }
+
+  return {
+    rows: { world: openWorld, campaigns, entities, maps, pins, sessions },
+    left: {
+      pages: real.length - entities.length,
+      maps: rows.maps.length - maps.length,
+      pins: rows.pins.filter((p) => fogOf.has(p.mapId)).length - pins.length,
+      sessions: rows.sessions.length - sessions.length,
+    },
+  }
+}
+
+/** Every id in the world that a public copy must not carry: private pages, maps, pins and sessions, and every picture of a map but the one players get. */
+export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
+  const kept = new Set<string>([...open.entities, ...open.maps, ...open.pins, ...open.sessions, ...open.campaigns].map((x) => x.id))
+  const out = new Set<string>()
+  for (const x of [...all.entities, ...all.maps, ...all.pins, ...all.sessions, ...all.campaigns]) if (!kept.has(x.id)) out.add(x.id)
+  const pictures = new Set(open.maps.map((m) => m.imageId))
+  for (const m of all.maps) for (const id of [m.imageId, m.playerImageId, m.fog?.imageId]) if (id && !pictures.has(id)) out.add(id)
+  out.delete('')
+  return out
+}
