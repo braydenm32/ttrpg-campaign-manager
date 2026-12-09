@@ -1071,6 +1071,12 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .month-num { font-size: .75em; color: var(--muted); }
 .month-item { font-size: .75em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .month-item.session { color: var(--accent); }
+/* An event that lasted: a bar across every day it ran, joined up from cell to cell. */
+.month-item.lasting { flex: none; margin: 0 -.35em; padding: 1px .35em; background: color-mix(in srgb, var(--ward) 26%, var(--panel)); border-block: 1px solid color-mix(in srgb, var(--ward) 60%, transparent); color: var(--text); text-decoration: none; }
+.month-item.lasting.gm { background: color-mix(in srgb, var(--secret-ink) 24%, var(--panel)); border-block-color: color-mix(in srgb, var(--secret-ink) 60%, transparent); }
+.month-item.lasting.from { margin-left: 0; border-left: 1px solid color-mix(in srgb, var(--ward) 60%, transparent); border-radius: 4px 0 0 4px; }
+.month-item.lasting.to { margin-right: 0; border-right: 1px solid color-mix(in srgb, var(--ward) 60%, transparent); border-radius: 0 4px 4px 0; }
+.month-item.lasting.from.to { border-radius: 4px; }
 
 /* Relationships */
 .relation-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }

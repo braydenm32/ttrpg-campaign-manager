@@ -889,6 +889,14 @@ export function MonthGrid({
   }
   const on = (d: CalDate | undefined, day: number) => !!d && d.year === at.year && d.month === at.month && d.day === day
   const isToday = (day: number) => on(c.today, day)
+  // Events that lasted a while and touch this month, longest-running first, so each keeps its row from day to day as far as it can.
+  const lasting = events
+    .flatMap((e) => {
+      if (!e.eventWhen || !e.eventEnd) return []
+      const [from, to] = [toDays(c, e.eventWhen), toDays(c, e.eventEnd)]
+      return to > from && to >= first && from <= first + days - 1 ? [{ e, from, to }] : []
+    })
+    .sort((a, b) => a.from - b.from || b.to - a.to)
   return (
     <div className="month-grid-wrap">
       <div className="row spread">
@@ -915,8 +923,11 @@ export function MonthGrid({
         ))}
         {Array.from({ length: days }, (_, i) => {
           const day = i + 1
-          const evs = events.filter((e) => on(e.eventWhen, day))
+          const t = first + i
+          const runs = lasting.filter((x) => t >= x.from && t <= x.to)
+          const evs = events.filter((e) => on(e.eventWhen, day) && !runs.some((x) => x.e.id === e.id))
           const ses = sessions.filter((s) => on(s.worldDate, day))
+          const column = (lead + i) % Math.min(cols, 10)
           const named = holidaysOn(c, { year: at.year, month: at.month, day })
           return (
             <div key={day} className={`month-day ${isToday(day) ? 'today' : ''} ${month.festival ? 'festival' : ''}`}>
@@ -926,6 +937,21 @@ export function MonthGrid({
                   <Ico as={Confetti} /> {h}
                 </span>
               ))}
+              {runs.map(({ e, from, to }) => {
+                // Its name is written where it starts, and again at the start of each row and of the month; in between it is only the bar.
+                const named = t === from || day === 1 || column === 0
+                return (
+                  <Link
+                    key={e.id}
+                    className={`month-item lasting ${t === from ? 'from' : ''} ${t === to ? 'to' : ''} ${e.visibility === 'gm' ? 'gm' : ''}`}
+                    to={`${pagePath(world.id, e.id)}`}
+                    title={`${e.name}: ${formatSpan(c, e.eventWhen, e.eventEnd)}`}
+                    aria-label={named ? undefined : `${e.name}, still going on`}
+                  >
+                    {named ? e.name : '\u00a0'}
+                  </Link>
+                )
+              })}
               {ses.map((s) => (
                 <Link key={s.id} className="month-item session" to={`${worldPath(world.id)}/s/${s.id}`}>
                   <Ico as={DiceFive} /> #{s.number}

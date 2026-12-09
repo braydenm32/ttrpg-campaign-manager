@@ -153,7 +153,7 @@ export default function Timeline() {
         <JumpRow targets={shownEras.map((era) => ({ id: `era-${era.key}`, label: era.era === 'campaign' ? 'The campaign' : era.title }))} label="Parts of the timeline" className="timeline-jumps" />
       )}
       {view === 'line' && world ? (
-        <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} />
+        <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} sessions={building ? undefined : sessions} focus={params.get('event') ?? undefined} />
       ) : view === 'month' && world?.calendar ? (
         <MonthGrid world={world} events={events} sessions={sessions} month={month} onMonth={(m) => setParam('month', `${m.year}-${m.month + 1}`)} />
       ) : shownEras.map((era) => (

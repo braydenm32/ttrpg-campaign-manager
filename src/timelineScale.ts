@@ -35,7 +35,12 @@ const RANGE_WORD = /^\s*(?:[a-z]{1,4}\.?\s+)?(?:to|until|till|through|thru|–|�
  * with a month ("14 Ashfall 3002", "the 3rd day of Needfest") is a day, not a year.
  */
 export function yearsIn(text: string | undefined, c?: WorldCalendar): { from?: number; to?: number } {
-  if (!text) return {}
+  return yearsWritten(text, c).years
+}
+
+/** The years in a written date, and where its first two numbers stand in the text (to write other years in their place). */
+function yearsWritten(text: string | undefined, c?: WorldCalendar): { years: { from?: number; to?: number }; at: { start: number; end: number }[] } {
+  if (!text) return { years: {}, at: [] }
   const months = (c?.months ?? []).map((m) => m.name.trim().toLowerCase()).filter(Boolean)
   const found: { n: number; start: number; end: number }[] = []
   for (const m of text.matchAll(/\d[\d,]*/g)) {
@@ -54,11 +59,27 @@ export function yearsIn(text: string | undefined, c?: WorldCalendar): { from?: n
     const minus = /(^|[\s(])[-−]$/.test(before) && !/\d\s*[-−]$/.test(before)
     found.push({ n: minus ? -n : n, start: minus ? start - 1 : start, end })
   }
-  if (!found.length) return {}
+  if (!found.length) return { years: {}, at: [] }
   const [a, b] = found
-  if (b && RANGE_WORD.test(text.slice(a.end, b.start))) return a.n <= b.n ? { from: a.n, to: b.n } : { from: a.n }
-  if (/\b(before|until|up to|ends?|ended)\b[^\d]*$/i.test(text.slice(0, a.start))) return { to: a.n }
-  return { from: a.n }
+  if (b && RANGE_WORD.test(text.slice(a.end, b.start))) return a.n <= b.n ? { years: { from: a.n, to: b.n }, at: [a, b] } : { years: { from: a.n }, at: [a] }
+  if (/\b(before|until|up to|ends?|ended)\b[^\d]*$/i.test(text.slice(0, a.start))) return { years: { to: a.n }, at: [a] }
+  return { years: { from: a.n }, at: [a] }
+}
+
+/**
+ * A written date with other years in it, its words kept: "About 31 AW" moved to 45 is "About 45 AW",
+ * "1224 to 1255 AW" moved to start in 1230 is "1230 to 1261 AW". Words with no year in them
+ * ("Year of Three Ships") get the year in front.
+ */
+export function withYears(text: string | undefined, c: WorldCalendar | undefined, from: number, to?: number) {
+  const era = c?.era ? ` ${c.era}` : ''
+  const was = text?.trim() ?? ''
+  const { years, at } = yearsWritten(was, c)
+  if (!at.length) return `${from}${to !== undefined && to > from ? ` to ${to}` : ''}${era}${was ? `, ${was}` : ''}`
+  const [a, b] = at
+  if (b) return `${was.slice(0, a.start)}${from}${was.slice(a.end, b.start)}${to !== undefined && to > from ? to : from + Math.max(1, (years.to ?? 0) - (years.from ?? 0))}${was.slice(b.end)}`
+  const one = `${was.slice(0, a.start)}${from}${was.slice(a.end)}`
+  return to !== undefined && to > from ? `${from} to ${to}${era}` : one
 }
 
 /** One part of the timeline as the list has it: an age, the rest of history, or the campaign. */
@@ -118,8 +139,14 @@ export function eventDays(e: Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate'
   return { t: yearStart(c, year), t2: years.from !== undefined && years.to !== undefined && years.to > years.from ? yearStart(c, years.to + 1) - 1 : undefined }
 }
 
-/** Lays the parts of the timeline out along one line. */
-export function buildLine(eras: Era[], c: WorldCalendar | undefined): Line {
+/**
+ * Lays the parts of the timeline out along one line. Each part's share of the line goes by what's in
+ * it; `toScale` shares it by the time each covers instead, so a thousand quiet years are as long as
+ * they were (a part with no dates, and a very short one, keep a sliver so they can still be found).
+ * `reach` is days the campaign's part should run on to (its sessions, which are marked on the line
+ * and may be later than its last event); they never pull it back before its first event.
+ */
+export function buildLine(eras: Era[], c: WorldCalendar | undefined, toScale = false, reach: number[] = []): Line {
   const year = yearDays(c)
   const today = c?.today ? toDays(c, c.today) : undefined
   const drafts = eras.map((era, i) => {
@@ -128,8 +155,11 @@ export function buildLine(eras: Era[], c: WorldCalendar | undefined): Line {
     const span = era.age ? yearsIn(era.age.span, c) : {}
     const a0 = span.from !== undefined ? yearStart(c, span.from) : undefined
     const a1 = span.to !== undefined ? yearStart(c, span.to) : undefined
-    const low = Math.min(a0 ?? Infinity, ...dated.map((x) => x.t!))
-    let high = Math.max(a1 ?? -Infinity, ...dated.map((x) => x.t2 ?? x.t!))
+    const first = Math.min(a0 ?? Infinity, ...dated.map((x) => x.t!))
+    const on = era.era === 'campaign' ? reach.filter((t) => Number.isFinite(t) && t >= first - year) : []
+    // with no event dated yet, the sessions are all there is to go by
+    const low = Number.isFinite(first) ? first : Math.min(Infinity, ...on)
+    let high = Math.max(a1 ?? -Infinity, ...dated.map((x) => x.t2 ?? x.t!), ...on.filter((t) => t >= low))
     const last = i === eras.length - 1
     // "2981 AW to now" with nothing in it yet still runs up to today.
     if (last && Number.isFinite(low) && !Number.isFinite(high) && today !== undefined && today > low) high = today
@@ -157,7 +187,9 @@ export function buildLine(eras: Era[], c: WorldCalendar | undefined): Line {
   }
 
   // Each band's share of the line: a little for being there, more for what's in it.
-  const weights = drafts.map((d) => 1 + Math.sqrt(d.items.length))
+  const spans = drafts.map((d) => (d.t0 !== undefined && d.t1 !== undefined ? d.t1 - d.t0 : 0))
+  const whole = spans.reduce((n, x) => n + x, 0)
+  const weights = toScale && whole > 0 ? spans.map((x) => Math.max(x, whole * 0.03)) : drafts.map((d) => 1 + Math.sqrt(d.items.length))
   const total = weights.reduce((n, w) => n + w, 0) || 1
   let at = 0
   const bands: Band[] = drafts.map((d, i) => {
@@ -169,8 +201,14 @@ export function buildLine(eras: Era[], c: WorldCalendar | undefined): Line {
     return band
   })
   const events = bands.flatMap((b) => b.items)
-  const home = today === undefined ? undefined : [...bands].reverse().find((b) => b.t0 !== undefined && today >= b.t0 && today <= b.t1!)
-  return { bands, events, today: home && today !== undefined ? { u: uOf(home, today), t: today } : undefined }
+  const now = today === undefined ? undefined : dayOn(bands, today)
+  return { bands, events, today: now && today !== undefined ? { u: now.u, t: today } : undefined }
+}
+
+/** Where a day falls on the line: in the newest part that covers it, or nowhere when none does. */
+export function dayOn(bands: Band[], t: number): { u: number; band: Band } | undefined {
+  const home = [...bands].reverse().find((b) => b.t0 !== undefined && t >= b.t0 && t <= b.t1!)
+  return home ? { u: uOf(home, t), band: home } : undefined
 }
 
 /** Where a day falls in a band that has dates. */
@@ -291,10 +329,10 @@ export function dateForNew(b: Band, c: WorldCalendar | undefined, u: number, pxP
 }
 
 /** An order number that puts a new event at a spot on the line among the band's other events in the list. */
-export function orderForNew(b: Band, u: number) {
+export function orderForNew(b: Band, u: number, skip?: string) {
   const order = (x: LineEvent) => x.e.eventOrder ?? x.e.createdAt
-  const before = b.items.filter((x) => x.u <= u)
-  const after = b.items.filter((x) => x.u > u)
+  const before = b.items.filter((x) => x.u <= u && x.e.id !== skip)
+  const after = b.items.filter((x) => x.u > u && x.e.id !== skip)
   const prev = before.length ? order(before[before.length - 1]) : undefined
   const next = after.length ? order(after[0]) : undefined
   if (prev !== undefined && next !== undefined && next > prev) return (prev + next) / 2
@@ -305,3 +343,53 @@ export function orderForNew(b: Band, u: number) {
 
 /** An event's dates in words: its calendar dates when it has them, else what the GM wrote. */
 export const whenOf = (world: World | null | undefined, e: Entity) => formatSpan(world?.calendar, e.eventWhen, e.eventEnd) || e.eventDate || ''
+
+/** The part of an event that is being dragged: all of it, or one end of a bar. */
+export type Grip = 'all' | 'start' | 'end'
+/** The fields a drag on the line may change. */
+export type Redated = Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate' | 'eventOrder'>
+
+/**
+ * What dragging an event to a day on the line writes on it, or nothing when it can't be moved there
+ * (a part of the timeline with no dates has no days to drag to).
+ *
+ * Close in, on a world with a calendar, it lands on that day. Further out it moves by whole years: an
+ * event dated on the calendar keeps its month and day, and one with only a written date ("About 31
+ * AW") keeps its words. A bar moves whole, or by one end, which never crosses the other. The order
+ * number is set so the List puts it where the Line shows it.
+ */
+export function redate(x: LineEvent, b: Band, c: WorldCalendar | undefined, t: number, pxPerDay: number, grip: Grip): Redated | undefined {
+  if (b.t0 === undefined || b.t1 === undefined) return undefined
+  const e = x.e
+  const day = Math.round(Math.min(Math.max(t, b.t0), b.t1))
+  const fine = !!c && pxPerDay >= 1.5
+  const year = yearDays(c)
+  if (c && e.eventWhen) {
+    const start = toDays(c, e.eventWhen)
+    const end = e.eventEnd && toDays(c, e.eventEnd) > start ? toDays(c, e.eventEnd) : undefined
+    // by days close in; by whole years further out, the month and day kept
+    const shifted = (d: CalDate, was: number) => (fine ? fromDays(c, day) : { ...d, year: d.year + Math.round((day - was) / year) })
+    if (grip === 'end' && end !== undefined) {
+      const to = shifted(e.eventEnd!, end)
+      return toDays(c, to) > start ? { eventWhen: e.eventWhen, eventEnd: to, eventDate: e.eventDate, eventOrder: start } : undefined
+    }
+    const from = shifted(e.eventWhen, start)
+    const t0 = toDays(c, from)
+    if (grip === 'start' && end !== undefined) return t0 < end ? { eventWhen: from, eventEnd: e.eventEnd, eventDate: e.eventDate, eventOrder: t0 } : undefined
+    return { eventWhen: from, eventEnd: end !== undefined ? fromDays(c, end + (t0 - start)) : undefined, eventDate: e.eventDate, eventOrder: t0 }
+  }
+  const written = yearsIn(e.eventDate, c)
+  if (fine && c && grip === 'all' && written.to === undefined) {
+    // a day of its own now: years written on it before would only contradict it
+    const eventWhen = fromDays(c, day)
+    return { eventWhen, eventEnd: undefined, eventDate: written.from !== undefined ? undefined : e.eventDate, eventOrder: toDays(c, eventWhen) }
+  }
+  const y = yearOf(c, day)
+  const order = orderForNew(b, uOf(b, day), e.id)
+  if (written.from !== undefined && written.to !== undefined) {
+    if (grip === 'start') return y < written.to ? { eventDate: withYears(e.eventDate, c, y, written.to), eventOrder: order } : undefined
+    if (grip === 'end') return y > written.from ? { eventDate: withYears(e.eventDate, c, written.from, y), eventOrder: order } : undefined
+    return { eventDate: withYears(e.eventDate, c, y, y + (written.to - written.from)), eventOrder: order }
+  }
+  return { eventDate: withYears(e.eventDate, c, y), eventOrder: order }
+}
