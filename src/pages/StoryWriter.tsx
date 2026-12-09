@@ -275,7 +275,6 @@ function ChapterList({
             <button type="button" className="ghost chapter-add" onClick={() => onAdd(true)} title="Start a part of the book: the chapters after it are in it">
               <Ico as={Books} /> Part
             </button>
-            <Help topic="storyParts" />
           </span>
           {aside.length > 0 && (
             <>
@@ -432,7 +431,11 @@ function ChapterEditor({
   return (
     <>
       <div className="chapter-head">
-        {part && <p className="part-kicker muted small">{partLabel(place?.part ?? 1)}</p>}
+        {part && (
+          <h2 className="part-kicker">
+            {partLabel(place?.part ?? 1)} <Help topic="storyParts" />
+          </h2>
+        )}
         <input
           className="chapter-title"
           aria-label={part ? 'Name of the part' : 'Chapter title'}

@@ -77,7 +77,7 @@
 .part-name { font-family: var(--font-book); font-size: 1.05rem; color: var(--heading); }
 .part-row ~ li:not(.part-row) .chapter-link { padding-left: .9em; }
 .chapter-adds { gap: .2em; align-items: center; }
-.part-kicker { margin: 0; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); display: flex; gap: .4em; align-items: center; }
 .part-note { margin: 0; }
 .part-note + .text-editor .pm-text { min-height: 8em; }
 .story-part { text-align: center; }
