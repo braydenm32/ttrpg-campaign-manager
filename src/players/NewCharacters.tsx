@@ -7,6 +7,8 @@ import {
   listMyApprovalNotes,
   listMyCharacterRequests,
   requestCharacter,
+  requestPortrait,
+  uploadPortrait,
   withdrawCharacterRequest,
   type CharacterRequest,
   type CharacterSheet,
@@ -21,7 +23,7 @@ import { Help } from '../help'
 import { useVisibleEntities } from '../hooks'
 import { useCampaigns } from '../threads'
 import { Ico } from '../icons'
-import { MaskHappy, Plus, UserCirclePlus } from '@phosphor-icons/react'
+import { MaskHappy, Plus, UserCirclePlus, UserSquare } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { TextArea } from '../stretch'
 
@@ -69,11 +71,40 @@ export function ClaimNameClash({ worldId, entityId, player, inline }: { worldId:
   return <NameClashNotice clashes={clashes} player={player} inline={inline} />
 }
 
+/** A link the page can show a picture by, for as long as the picture is in use. */
+function useObjectUrl(blob: Blob | undefined) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!blob) return setUrl(undefined)
+    const u = URL.createObjectURL(blob)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [blob])
+  return url
+}
+
+/** For the GM: the picture that came with a player's new character, fetched from the world's files. */
+function RequestPicture({ worldId, file, name }: { worldId: string; file: string; name: string }) {
+  const [blob, setBlob] = useState<Blob>()
+  useEffect(() => {
+    let live = true
+    requestPortrait(worldId, file).then((b) => live && setBlob(b))
+    return () => {
+      live = false
+    }
+  }, [worldId, file])
+  const url = useObjectUrl(blob)
+  return url ? <img src={url} alt={`Picture of ${name}`} className="portrait-preview" /> : null
+}
+
 /** For a player: the form to write up a new character. */
 export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string; onClose: () => void; onSent: () => void }) {
   const [sheet, setSheet] = useState<CharacterSheet>({ name: '', summary: '', fields: STARTER_FIELDS.map((key) => ({ key, value: '' })), playerBody: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [picture, setPicture] = useState<File>()
+  const preview = useObjectUrl(picture)
   const set = (patch: Partial<CharacterSheet>) => setSheet((s) => ({ ...s, ...patch }))
   const setField = (i: number, patch: Partial<CharacterSheet['fields'][number]>) => set({ fields: sheet.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) })
   return (
@@ -85,7 +116,9 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
           setBusy(true)
           setError('')
           try {
-            await requestCharacter(cloudId, { ...sheet, fields: sheet.fields.filter((f) => f.key.trim() || f.value.trim()) })
+            // The picture goes up first, under a name only this player can use; the request then names it.
+            const portrait = picture ? await uploadPortrait(cloudId, picture) : undefined
+            await requestCharacter(cloudId, { ...sheet, fields: sheet.fields.filter((f) => f.key.trim() || f.value.trim()), ...(portrait ? { portrait } : {}) })
             onSent()
             onClose()
           } catch (err) {
@@ -119,6 +152,19 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
         <button type="button" className="ghost small" onClick={() => set({ fields: [...sheet.fields, { key: '', value: '' }] })} disabled={sheet.fields.length >= 30}>
           <Ico as={Plus} /> Add a detail
         </button>
+        <div className="portrait-pick new-character-picture">
+          {preview && <img src={preview} alt={`Picture of ${sheet.name || 'your character'}`} className="portrait-preview" />}
+          <label className="button small">
+            <Ico as={UserSquare} /> {picture ? 'Another picture' : 'Add a picture'}
+            <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Picture of your new character" onChange={(e) => (setPicture(e.target.files?.[0] ?? picture), (e.target.value = ''))} />
+          </label>
+          {picture && (
+            <button type="button" className="ghost small" onClick={() => setPicture(undefined)}>
+              No picture
+            </button>
+          )}
+          <Help topic="newCharacterPicture" />
+        </div>
         <label>
           About them
           <TextArea rows={6} value={sheet.playerBody} onChange={(e) => set({ playerBody: e.target.value })} maxLength={20000} placeholder="Where they come from, what they want, who they’ve left behind…" />
@@ -299,7 +345,8 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
     setError('')
     try {
       if (approve) {
-        const page = { ...blankEntity(world.id, 'pc', name.trim() || s.name.trim()), summary: s.summary, fields: s.fields, playerBody: s.playerBody, visibility: 'players' as const, campaignId: campaignId || undefined }
+        // A picture sent with it becomes one of the world's files on the yes (the server does that), and the page's picture.
+        const page = { ...blankEntity(world.id, 'pc', name.trim() || s.name.trim()), summary: s.summary, fields: s.fields, playerBody: s.playerBody, visibility: 'players' as const, campaignId: campaignId || undefined, imageId: s.portrait || undefined }
         // The player gets the page first (an approved claim), then the page itself syncs to them.
         await answerCharacterRequest(world.id, request.id, true, note, page.id)
         await db.entities.add(page)
@@ -331,6 +378,7 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
   return (
     <Modal title={`${player}’s new character`} onClose={onClose}>
       <div className="review-character">
+        {s.portrait && <RequestPicture worldId={world.id} file={s.portrait} name={s.name} />}
         <h3>{s.name}</h3>
         {s.summary && <p className="lead">{s.summary}</p>}
         {s.fields.length > 0 && (

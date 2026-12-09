@@ -29,7 +29,7 @@ import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
 import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
-import { askQuestion, claimedCharacters } from './cloud/players'
+import { askQuestion, buyItem, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
@@ -139,17 +139,26 @@ const SIGNAL_TEXT: Record<SignalKind, string> = {
   break: 'needs a break.',
   inspiration: 'wants to use inspiration.',
   want: 'would like something from a shop.',
+  bought: 'bought something from a shop.',
 }
-const SIGNAL_ICON = { act: HandWaving, break: Coffee, inspiration: Sparkle, want: ShoppingBag }
+const SIGNAL_ICON = { act: HandWaving, break: Coffee, inspiration: Sparkle, want: ShoppingBag, bought: ShoppingBag }
 
 /** "Sam would like Longsword (15 gp), from Anvil & Ember": the item and its shop as the GM has them, never as the player wrote them. */
-function WantedItem({ id, who }: { id: string; who: string }) {
+function WantedItem({ id, who, bought }: { id: string; who: string; bought?: boolean }) {
   const found = useLiveQuery(async () => {
     const item = await db.entities.get(id)
     return { item, shop: item?.heldBy ? await db.entities.get(item.heldBy) : undefined }
   }, [id])
-  if (!found?.item) return <><b>{who}</b> {SIGNAL_TEXT.want}</>
+  if (!found?.item) return <><b>{who}</b> {SIGNAL_TEXT[bought ? 'bought' : 'want']}</>
   const price = priceOf(found.item)
+  // What a player bought is in the party's stash by now (or about to be): it is the price they paid that matters.
+  if (bought)
+    return (
+      <>
+        <b>{who}</b> bought <Link to={pagePath(found.item.worldId, found.item.id)}>{found.item.name}</Link>
+        {price ? ` (${price})` : ''} for the party.
+      </>
+    )
   return (
     <>
       <b>{who}</b> would like <Link to={pagePath(found.item.worldId, found.item.id)}>{found.item.name}</Link>
@@ -168,7 +177,7 @@ export function TableSignals({ world }: { world: World }) {
       {signals.map((s) => (
         <div key={s.id} className={`table-signal signal-${s.kind}`}>
           <span>
-            <Ico as={SIGNAL_ICON[s.kind]} /> {s.kind === 'want' && s.entityId ? <WantedItem id={s.entityId} who={s.who} /> : <><b>{s.who}</b> {SIGNAL_TEXT[s.kind]}</>}
+            <Ico as={SIGNAL_ICON[s.kind]} /> {(s.kind === 'want' || s.kind === 'bought') && s.entityId ? <WantedItem id={s.entityId} who={s.who} bought={s.kind === 'bought'} /> : <><b>{s.who}</b> {SIGNAL_TEXT[s.kind]}</>}
           </span>
           {s.kind === 'inspiration' && s.entityId && (
             <button
@@ -424,6 +433,51 @@ export function WantThis({ world, item, shop }: { world: World; item: Entity; sh
         <Ico as={ShoppingBag} /> I’d like this
       </button>
       {state === 'failed' && <span className="error small"> Couldn’t reach your GM. Try again, or tell them.</span>}
+    </>
+  )
+}
+
+/**
+ * Buy, in a shop the GM opened for buying: asks once ("Buy for 2 gp?"), then the server takes the
+ * price from the party's purse and puts the item in the party's stash, and the GM gets a word of it.
+ */
+export function BuyThis({ world, item }: { world: World; item: Entity }) {
+  const { who } = useMe(world)
+  const cloudId = world.shared?.memberOf
+  const [state, setState] = useState<'' | 'asking' | 'buying'>('')
+  const [error, setError] = useState('')
+  const price = priceOf(item, false)
+  if (!cloudId || !price) return null
+  const go = async () => {
+    setState('buying')
+    setError('')
+    try {
+      const got = await buyItem(cloudId, item.id, price)
+      void sendSignal(cloudId, 'bought', who, got.id)
+      toast(`You bought “${got.name}” for ${got.amount} ${got.coin}. It’s in the party’s stash; the purse has ${got.left} ${got.coin} left.`)
+      setState('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.')
+      setState('')
+    }
+  }
+  return (
+    <>
+      {state === 'asking' ? (
+        <span className="row wrap buy-ask">
+          <button className="small primary" onClick={() => void go()}>
+            Buy for {price}
+          </button>
+          <button className="small" onClick={() => setState('')}>
+            Not now
+          </button>
+        </span>
+      ) : (
+        <button className="small" disabled={state === 'buying'} onClick={() => setState('asking')} aria-label={`Buy ${item.name}`} title="From the party’s purse, into the party’s stash">
+          <Ico as={ShoppingBag} /> {state === 'buying' ? 'Buying…' : 'Buy'}
+        </button>
+      )}
+      {error && <div className="error small">{error}</div>}
     </>
   )
 }

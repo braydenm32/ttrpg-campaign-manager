@@ -4,7 +4,7 @@ import { DraftText } from './components'
 import { db, newId, saveEntity, type Entity, type World } from './db'
 import { PRICE_LABELS, SHOP_KIND_NAMES, stockTables, STOCK_LABELS, TOWN_LABELS, type ShopPick } from './generators'
 import { Help } from './help'
-import { WantThis } from './atTheTable'
+import { BuyThis, WantThis } from './atTheTable'
 import { Ico } from './icons'
 import { pagePath } from './paths'
 import { changeCoin, coinKey, tidyPurse } from './purse'
@@ -78,14 +78,21 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
   const items = entities.filter((x) => x.type === 'item' && x.heldBy === holder.id && !x.template).sort((a, b) => a.name.localeCompare(b.name))
   if (!items.length) return null
   const purse = tidyPurse(world?.partyCoin).filter((c) => c.amount)
-  // A player who joined the world can ask for what a shop sells.
+  // A player who joined the world can ask for what a shop sells, or buy it when the GM opened the shop for that.
   const wants = !isGM && holder.type === 'shop' && !!world?.shared?.memberOf
+  const open = holder.type === 'shop' && !!holder.shopOpen
   return (
     <section className="stock" id="page-stock">
       <h2>
-        <Ico as={Storefront} /> {holder.type === 'shop' ? 'Stock' : 'Kept here'} <Help topic={wants ? 'wantThis' : 'stock'} />
+        <Ico as={Storefront} /> {holder.type === 'shop' ? 'Stock' : 'Kept here'} <Help topic={wants ? (open ? 'buyHere' : 'wantThis') : 'stock'} />
       </h2>
-      {isGM && purse.length > 0 && <p className="muted small">The party’s purse: {purse.map((c) => `${c.amount} ${c.name}`).join(', ')}</p>}
+      {isGM && holder.type === 'shop' && (
+        <label className="check small">
+          <input type="checkbox" checked={open} onChange={(ev) => saveEntity({ ...holder, shopOpen: ev.target.checked || undefined, updatedAt: Date.now() })} /> Players can buy here
+          <Help topic="shopOpen" />
+        </label>
+      )}
+      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purse.map((c) => `${c.amount} ${c.name}`).join(', ')}</p>}
       <div className="table-scroll">
         <table className="stock-table">
           <thead>
@@ -93,7 +100,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
               <th>Item</th>
               <th>How many</th>
               <th>Price</th>
-              {isGM ? <th aria-label="Sell" /> : wants && <th aria-label="Ask for it" />}
+              {isGM ? <th aria-label="Sell" /> : wants && <th aria-label={open ? 'Buy it' : 'Ask for it'} />}
             </tr>
           </thead>
           <tbody>
@@ -108,7 +115,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
-                    <WantThis world={world} item={i} shop={holder} />
+                    {open && priceOf(i, false) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
                   </td>
                 )}
                 {isGM && (

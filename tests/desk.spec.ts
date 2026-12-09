@@ -225,7 +225,7 @@ test.describe('with players (a pretend cloud)', () => {
     state.player_questions.push({ id: 'q1', world_id: wid, entity_id: '', user_id: sam, body: 'Can my character read the old temple script?', answer: null, answered_at: null, created_at: '2026-10-20T19:00:00Z' })
     state.downtime_actions.push({ id: 'd1', world_id: wid, user_id: alex, character: 'Varra', body: 'Varra spends the week at the forge, mending her shield.', answer: null, answered_at: null, created_at: '2026-10-21T19:00:00Z' })
     state.character_claims.push({ world_id: wid, entity_id: pc.id, user_id: alex, player_notes: '', approved: false, claimed_at: '2026-10-22T19:00:00Z' })
-    state.character_requests.push({ id: 'r1', world_id: wid, user_id: sam, sheet: { name: 'Ilka Fen', summary: 'A river guide who owes the wrong people', fields: [], playerBody: '' }, status: 'pending', gm_note: '', created_at: '2026-10-23T19:00:00Z' })
+    state.character_requests.push({ id: 'r1', world_id: wid, user_id: sam, sheet: { name: 'Ilka Fen', summary: 'A river guide who owes the wrong people', fields: [], playerBody: '', portrait: `portrait-${sam}-11111111-1111-4111-8111-111111111111` }, status: 'pending', gm_note: '', created_at: '2026-10-23T19:00:00Z' })
 
     const w = here(page)
     await open(page, w)
@@ -281,6 +281,25 @@ test.describe('with players (a pretend cloud)', () => {
     await expect(needs(page).locator('[data-inbox-item]')).toHaveCount(1)
     await expect(badge).toHaveText('1')
     await expect(tabCount).toHaveText('1')
+
+    // The new character came with a picture: the GM sees it, and on a yes it is the new page's picture.
+    await needs(page).getByRole('button', { name: 'Read it' }).click()
+    const review = page.locator('.review-character')
+    await expect(review.getByRole('img', { name: 'Picture of Ilka Fen' })).toHaveCount(1)
+    await review.getByRole('button', { name: '✓ Approve and make the page' }).click()
+    const imageOf = (name: string) =>
+      page.evaluate(
+        (name) =>
+          new Promise<unknown>((resolve) => {
+            const req = indexedDB.open('ttrpg-campaign-manager')
+            req.onsuccess = () => {
+              const get = req.result.transaction('entities').objectStore('entities').getAll()
+              get.onsuccess = () => resolve((get.result as { name: string; imageId?: string }[]).find((e) => e.name === name)?.imageId)
+            }
+          }),
+        name,
+      )
+    await expect.poll(() => imageOf('Ilka Fen')).toBe(`portrait-${sam}-11111111-1111-4111-8111-111111111111`)
   })
 
   test('without players the Inbox explains what arrives there', async ({ browser, device }) => {
