@@ -264,6 +264,8 @@ test('a pin is given dates and a move; dragging it then changes that date alone'
     await page.getByRole('button', { name: 'Pin', exact: true }).click()
     const box = (await page.locator('.leaflet-map').boundingBox())!
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.12)
+    // “What is here?” comes first (tests/place-prompt.spec.ts); this pin stays plain
+    await page.getByRole('dialog', { name: 'What is here?' }).getByRole('button', { name: 'Just a pin' }).click()
     const editor = page.locator('.pin-editor')
     await expect(editor.getByRole('heading', { name: 'Edit pin' })).toBeVisible()
     await expect.poll(async () => (await pinsOf(page, map.id)).filter((p) => !before.has(p.id)).length).toBe(1)

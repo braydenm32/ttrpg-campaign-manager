@@ -1,0 +1,17 @@
+/* "What is here?": the box that opens when a pin is put down. */
+.place-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: .25em; max-height: min(44vh, 22em); overflow-y: auto; overscroll-behavior: contain; }
+.place-picks li { display: flex; gap: .35em; align-items: stretch; min-width: 0; }
+.place-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: .5em; text-align: left; padding: .5em .7em; }
+.place-pick .place-name { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.place-pick small { flex: 1 4 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-draw { flex: 0 0 auto; white-space: nowrap; }
+.place-new { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.place-new small { flex: 1 0 100%; }
+.place-new button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.place-foot { align-items: center; margin-top: .25em; }
+
+@media (max-width: 700px) {
+  .place-pick, .place-draw, .place-new button, .place-foot button, .place-foot .inline-check { min-height: 44px; }
+  .place-pick { flex-wrap: wrap; row-gap: 0; align-items: center; }
+  .place-pick small { flex-basis: 100%; }
+}

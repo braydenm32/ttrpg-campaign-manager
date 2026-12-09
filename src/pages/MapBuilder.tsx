@@ -1,13 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty } from '../components'
 import { VisibilityControl } from '../reveal'
 import { toast } from '../undo'
 import { ExportMap } from '../ExportMap'
 import { keepBeforeChange, keepMapVersion, MapVersions, restorePiecePins } from '../mapVersions'
-import { blankEntity, db, ENTITY_LABELS, newId, type Entity, type PackPiece, type Pin, type WorldMap } from '../db'
+import { db, ENTITY_LABELS, newId, type Entity, type PackPiece, type Pin, type WorldMap } from '../db'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { renderPlayerFog } from '../fog'
 import {
@@ -53,6 +53,8 @@ import { canTurn, classicBlob, classicHitSvg, drawPiece, floorTest, FONTS, landT
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
 import { worldPath } from '../paths'
+import { PlacePrompt, type PlaceChoice } from '../placePrompt'
+import { askOnPlace, pinLink } from '../placeLink'
 import { Ico } from '../icons'
 import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 
@@ -253,6 +255,8 @@ const WALL_PIECES = ['ct-gatehouse', 'ct-wall-tower']
 
 /** Scattered natural things and towns stay on land; ships, serpents and waves stay at sea. */
 const ASHORE = ['mountains', 'hills', 'vegetation', 'settlements', 'landmarks', 'symbols']
+/** Pieces that stand for a place on a world map: putting one down asks what the place is. */
+const PLACES = ['settlements', 'landmarks', 'symbols']
 
 /** A room, or a brush stroke of ground or land: drawn by dragging, picked by Select like a piece. */
 type Stroke = RoomStroke | GroundStroke | LandStroke
@@ -549,6 +553,12 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   // outlines follow the pieces; a removed piece takes its pin with it, and Undo brings both back.
   const piecePins = useLiveQuery(() => db.pins.where({ mapId: map.id }).filter((p) => !!p.pieceId).toArray(), [map.id]) ?? []
   const removedPins = useRef(new Map<string, Pin>())
+  // "What is here?": asked when one town or landmark is put on a world map, or from a piece's own panel.
+  const navigate = useNavigate()
+  const [askingPiece, setAskingPiece] = useState<string>()
+  const allEntities = useVisibleEntities(worldId)
+  const allMaps = useLiveQuery(() => db.maps.where({ worldId }).toArray(), [worldId]) ?? []
+  const stored = useLiveQuery(() => db.pins.where({ mapId: map.id }).toArray(), [map.id]) ?? []
   const outlineOf = useCallback(
     (s: Extract<Shape, { kind: 'asset' }>): [number, number][] =>
       pieceOutline({ id: s.id, asset: s.asset, at: s.at, size: s.size, seed: s.seed, variant: s.variant, flip: !!s.flip, turn: s.turn }).map(([x, y]) => [
@@ -585,6 +595,25 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     },
     [map.id, outlineOf, W, H],
   )
+  /** A piece becomes something to click: a pin in its outline, linked to the page (and the map) chosen. */
+  const linkPiece = async (piece: Extract<Shape, { kind: 'asset' }>, choice: PlaceChoice) => {
+    const id = newId()
+    await db.pins.add({
+      id,
+      worldId,
+      mapId: map.id,
+      label: '',
+      kind: 'region',
+      points: outlineOf(piece),
+      color: '#e0b354',
+      visibility: 'gm',
+      note: '',
+      pieceId: piece.id,
+      ...pinLink(choice),
+    })
+    return id
+  }
+  const askedPiece = askingPiece ? drawing.shapes.find((x): x is Extract<Shape, { kind: 'asset' }> => x.id === askingPiece && x.kind === 'asset') : undefined
 
   // Autosave: the drawing is kept on the map, and the rendered picture replaces the map image.
   // A change still waiting to be saved is saved on the way out too (pressing Done straight away).
@@ -1324,6 +1353,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     if (!g) return
     if (g.kind === 'scatter') {
       if (g.placed.length) commit({ ...g.before, shapes: [...g.before.shapes, ...g.placed] }, g.before)
+      // one town or landmark clicked onto a world map: ask what place it is
+      const one = g.placed.length === 1 && !g.moved ? g.placed[0] : undefined
+      if (one?.kind === 'asset' && !top && !gmOnly(one) && PLACES.includes(Atlas.assets[one.asset]?.category ?? '') && askOnPlace()) setAskingPiece(one.id)
       return
     }
     if (g.kind === 'tiles') {
@@ -1559,6 +1591,26 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               ))}
           </svg>
         </div>
+        {askedPiece && (
+          <PlacePrompt
+            worldId={worldId}
+            map={map}
+            entities={allEntities}
+            maps={allMaps}
+            pins={stored}
+            kind={Atlas.assets[askedPiece.asset]?.label ?? 'piece'}
+            plain="Leave it unlinked"
+            onClose={() => setAskingPiece(undefined)}
+            onDone={async (choice) => {
+              setAskingPiece(undefined)
+              const pinId = await linkPiece(askedPiece, choice)
+              const name = choice.entity?.name ?? choice.map?.name ?? 'It'
+              // a map made just now is drawn straight away (this one is saved on the way out)
+              if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`)
+              else toast(`“${name}” is linked: click it on the map to open it (GM only for now).`, () => db.pins.delete(pinId))
+            }}
+          />
+        )}
         <aside className={`map-panel builder-panel ${sheet ? 'sheet-open' : ''}`}>
           <button className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
             <span>{selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
@@ -1574,21 +1626,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               drawing={drawing}
               pin={piecePins.find((p) => p.pieceId === selected.id)}
               onLink={(entity) => {
-                if (selected.kind !== 'asset') return
-                void db.pins.add({
-                  id: newId(),
-                  worldId,
-                  mapId: map.id,
-                  label: entity.name,
-                  kind: 'region',
-                  points: outlineOf(selected),
-                  color: '#e0b354',
-                  visibility: 'gm',
-                  entityId: entity.id,
-                  note: '',
-                  pieceId: selected.id,
-                })
+                if (selected.kind === 'asset') void linkPiece(selected, { entity })
               }}
+              onAsk={() => setAskingPiece(selected.id)}
               onChange={(patch) => updateShape(selected.id, patch)}
               onReveal={battle ? () => revealDoor(selected.id) : undefined}
               onDelete={() => removeShape(selected.id)}
@@ -2322,12 +2362,14 @@ function PieceThumb({ asset, look, biome, variant = 0, seed = 7, px = 48 }: { as
   return <canvas ref={ref} style={{ width: px, height: px, borderRadius: 4 }} aria-hidden />
 }
 
-function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
+function ShapeProps({ shape, drawing, pin, onLink, onAsk, onChange, onReveal, onDelete, onClose }: {
   shape: Shape
   drawing: Drawing
   /** The pin a linked piece works as, if it's linked to a page. */
   pin?: Pin
   onLink: (entity: Entity) => void
+  /** Open “What is here?” for this piece. */
+  onAsk: () => void
   onChange: (p: Partial<Shape>) => void
   /** A secret door the players have found becomes a plain door. */
   onReveal?: () => void
@@ -2470,7 +2512,7 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
             </label>
           )}
           {secret}
-          <PieceLink shape={shape} pin={pin} onLink={onLink} />
+          <PieceLink shape={shape} pin={pin} onLink={onLink} onAsk={onAsk} />
         </>
       )}
       {shape.kind === 'label' && (
@@ -2585,11 +2627,10 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
  * Link a piece to a page and it works like a pin on the map: click the cottage, read about the
  * cottage. The link is a real pin, so who can see it follows the same rules as any other pin.
  */
-function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asset' }>; pin?: Pin; onLink: (entity: Entity) => void }) {
+function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind: 'asset' }>; pin?: Pin; onLink: (entity: Entity) => void; onAsk: () => void }) {
   const { worldId } = useWorld()
   const entities = useVisibleEntities(worldId)
   const linked = pin?.entityId ? entities.find((e) => e.id === pin.entityId) : undefined
-  const label = Atlas.assets[shape.asset]?.label ?? 'Piece'
   return (
     <section className="piece-link">
       <h3>
@@ -2668,17 +2709,8 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            onClick={async () => {
-              const name = prompt(`Name the new page for this ${label.toLowerCase()}`, label)?.trim()
-              if (!name) return
-              const entity = blankEntity(worldId, 'location', name)
-              await db.entities.add(entity)
-              onLink(entity)
-            }}
-          >
-            + New place page for it
+          <button type="button" onClick={onAsk}>
+            Find or make its place…
           </button>
         </>
       )}

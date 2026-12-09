@@ -29,11 +29,14 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
 import { isPlace } from '../nesting'
+import { PlacePrompt } from '../placePrompt'
+import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
+import { NewDrawnMap } from '../newDrawnMap'
 import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
 import { FightersLayer, fighterSpot, initials, tokenSize, type MapFighter } from '../mapFighters'
 import { editLectern, stepTurn } from '../playing'
@@ -279,6 +282,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const timeEvents = useMemo(() => (showTime ? eventsOnBar(entities, calendar, timeRangeNow) : []), [showTime, entities, calendar, timeRangeNow])
   // GM: a pin opens on its page peek first; the editor is a tap further ("Edit pin"), except for a pin just made.
   const [editingPin, setEditingPin] = useState<string>()
+  /** The pin “What is here?” is asking about: one just put down, or one whose editor asked for it. */
+  const [asking, setAsking] = useState<string>()
   // The kind of line drawn last is the kind the next one starts as.
   const [lineKind, setLineKind] = useState<LineKind>('road')
   // Reshaping a line or region: its bends show as dots to drag; `before` is what "Put it back" restores.
@@ -440,6 +445,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     await db.pins.add({ id, worldId, mapId: map.id, label: placing?.name ?? 'New pin', kind: 'point', position: pos, color: COLORS[0], visibility: 'gm', note: '', ...(placing ? { entityId: placing.id } : {}) })
     setTool('select')
     if (placing) toast(`“${placing.name}” is on the map (GM only for now).`, () => db.pins.delete(id))
+    // "What is here?" comes first (unless it was told not to ask); the editor follows it
+    else if (askOnPlace()) setAsking(id)
     else setEditingPin(id)
     select(id)
   }
@@ -1150,6 +1157,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points, stage: stageAt(selected, calendar, t) } : undefined)}
                   onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: reshaping.before })) : undefined}
                   onKind={setLineKind}
+                  map={map}
+                  onAsk={() => setAsking(selected.id)}
                 />
               ) : (
                 <PinDetails
@@ -1181,6 +1190,29 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </aside>
         )}
         {sceneDialog}
+        {isGM && asking && allPins.some((p) => p.id === asking) && (
+          <PlacePrompt
+            worldId={worldId}
+            map={map}
+            entities={entities}
+            maps={allMaps}
+            pins={allPins.filter((p) => p.id !== asking)}
+            startText={/^New /.test(allPins.find((p) => p.id === asking)?.label ?? '') ? '' : allPins.find((p) => p.id === asking)?.label}
+            plain={allPins.find((p) => p.id === asking)?.kind === 'point' ? 'Just a pin' : 'Leave it unlinked'}
+            onClose={() => {
+              setEditingPin(asking)
+              setAsking(undefined)
+            }}
+            onDone={async (choice) => {
+              const id = asking
+              setAsking(undefined)
+              await db.pins.update(id, pinLink(choice, allPins.find((p) => p.id === id)?.label))
+              // a map made just now is drawn straight away; the pin opens it from here on
+              if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`)
+              else setEditingPin(id)
+            }}
+          />
+        )}
       </div>
       {showTime && <TimeBar worldId={worldId} calendar={calendar} range={timeRangeNow} t={t} isNow={!at} changes={timeChanges} events={timeEvents} onPick={pickDay} canEdit={!!ownWorld} />}
     </div>
@@ -1791,8 +1823,14 @@ function PinEditor({
   onReshape,
   onPutBack,
   onKind,
+  map,
+  onAsk,
 }: {
   pin: Pin
+  /** The map the pin is on. */
+  map: WorldMap
+  /** Open “What is here?” for this pin. */
+  onAsk: () => void
   entities: Entity[]
   maps: WorldMap[]
   /** The map's layers, to pick from. */
@@ -1814,6 +1852,10 @@ function PinEditor({
   const update = (patch: Partial<Pin>) => db.pins.update(pin.id, patch)
   const entity = entities.find((e) => e.id === pin.entityId)
   const [newType, setNewType] = useState<EntityType>('location')
+  const navigate = useNavigate()
+  const [drawing, setDrawing] = useState(false)
+  // the map it opens: one picked here, or the map that shows the linked place
+  const opens = maps.find((m) => m.id === pin.childMapId) ?? (entity ? maps.find((m) => m.locationId === entity.id) : undefined)
   const word = thingWord(pin)
   const look = lineLook(pin.line)
   // Picking another kind of line changes what still is as the old kind set it: its starting name, colour and layer.
@@ -1910,8 +1952,13 @@ function PinEditor({
         </select>
       </label>
       {!pin.entityId && (
-        <div className="row">
-          <select value={newType} onChange={(e) => setNewType(e.target.value as EntityType)}>
+        <div className="row wrap">
+          {!pin.pieceId && (
+            <button type="button" onClick={onAsk}>
+              <Ico as={MagnifyingGlass} /> Find or make its place…
+            </button>
+          )}
+          <select value={newType} aria-label="Kind of new page" onChange={(e) => setNewType(e.target.value as EntityType)}>
             {PICKER_TYPES.map((t) => (
               <option key={t} value={t}>
                 {kindLabel(t, worldId).one}
@@ -1959,6 +2006,25 @@ function PinEditor({
           ))}
         </select>
       </label>
+      {!opens && !pin.pieceId && (
+        <button type="button" className="draw-its-map" onClick={() => setDrawing(true)}>
+          <Ico as={PencilSimple} /> Draw its map
+        </button>
+      )}
+      {drawing && (
+        <NewDrawnMap
+          worldId={worldId}
+          startName={entity?.name ?? (/^New /.test(pin.label) ? '' : pin.label)}
+          startAs={mapKindUnder(map)}
+          locationId={entity && isPlace(entity) ? entity.id : undefined}
+          lede={`A map of what this ${word} stands for. It opens from the ${word} on “${map.name}”${entity && isPlace(entity) ? ' and from the place’s page' : ''}.`}
+          onClose={() => setDrawing(false)}
+          onCreated={async (id) => {
+            await update({ childMapId: id })
+            navigate(`${worldPath(worldId)}/maps/${id}/draw`)
+          }}
+        />
+      )}
       <label>
         Note
         <SecretTextarea worldId={pin.worldId} rows={4} value={pin.note} onChange={(v) => update({ note: v })} placeholder="Shown when the pin is clicked. Links like [[Page name]] work." />
