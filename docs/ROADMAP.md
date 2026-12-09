@@ -5,6 +5,7 @@ The order of these items is a starting point and will change as we see what matt
 ## Recently built
 
 - **Formatted page editor** (November 2026): a page's Description and GM notes are written as they will look, with a toolbar (headings, bold, italic, lists, quotes, links, tables, a line) and GM-only passages as marked boxes. Pages are still saved as the same Markdown text, and a Markdown switch keeps the plain box. Still on the plain box: the session recap and notes, and map pin notes.
+- **Smarter details and a table of pages** (December 2026): a sheet for any kind of page (World settings › Sheets and pages) can say a detail is a link to a page, a date, one of a short list or a tick box, and put details under headings. Every list of pages can be shown as a table with those details as columns, to sort, group and download as a spreadsheet. A link to a page a player can't see never reaches that player.
 - Random tables, page history and recently deleted pages, page templates and custom page types, party loot and coin purse, co-GMs, and session scheduling.
 - Preview as one player, session prep sheets (strong start, scenes, secrets and clues), fights that load into the Lectern, character status (alive, dead, missing, captured) with "last seen", printing and PDFs, a soundboard (your own files and Syrinscape), corkboards (retired in November 2026: old boards can be copied into a page), and private questions from players to the GM.
 - Fog of war on maps, "show to players" with a players' screen for a TV, custom calendars (Harptos, Golarion, Eberron, Greyhawk, Exandria or your own) with today's date in the world, a relationship web and family trees, progress clocks, players editing their own character, link previews on hover, Discord posts, safety tools (lines, veils, anonymous X-card), and importing from Obsidian, Kanka and World Anvil (plus Markdown export). Hand-written notes (photos or typed) become pages and sessions with Claude.
@@ -56,10 +57,9 @@ Checked in the November review and still unbuilt. None of them should jump the q
 - **Hexcrawl mode** on maps. Large.
 - **Picking several things at once, and saved groups of pieces,** in the map builder. Medium.
 - **Layers on uploaded maps.** Medium.
-- **Typed details** (a number, a date, a link to a page) instead of free text. Medium.
 - **A campaign keepsake** when a campaign ends. Medium, only matters at the end.
 - **Shareable session cards** (a picture of the session for the group chat). Medium.
-- **A table view of pages** with sortable columns, ticking several pages to reveal, tag, move or delete together, and a tag manager.
+- **Ticking several pages** in the table of pages to reveal, tag, move or delete together, and a tag manager.
 - **Wants and hooks** on player characters, read by the prep helper and Spotlight.
 - **Players suggest pages** (what they learned), approved by the GM in the Inbox.
 - **Copying pages between worlds** (and a shareable "pack").

@@ -1,10 +1,13 @@
-import { Eye, Lock } from '@phosphor-icons/react'
-import type { Entity, SheetField } from './db'
+import { useMemo, useState } from 'react'
+import { CalendarBlank, Eye, Lock } from '@phosphor-icons/react'
+import { CalDateInput, formatDate } from './calendar'
+import type { Detail, Entity, SheetField, WorldCalendar } from './db'
+import { isTicked, linkedPage, TICKED, withValue } from './details'
 import { Ico } from './icons'
-import { isField, sheetGroups, ticksOf, ticksText, trackOf, trackText } from './sheetSetup'
+import { nameIndex } from './links'
+import { PagePicker } from './PagePicker'
+import { isField, sheetDetails, sheetGroups, sheetKindOf, ticksOf, ticksText, trackOf, trackText } from './sheetSetup'
 import './sheetSetup.css'
-
-type Detail = Entity['fields'][number]
 
 /** Which of a page's details each sheet field uses (the first one it finds by name), by detail index. */
 export function sheetMatches(details: Detail[], sheet: SheetField[]) {
@@ -17,65 +20,109 @@ export function sheetMatches(details: Detail[], sheet: SheetField[]) {
 }
 
 /**
- * The page's sheet in the editor: each detail of its kind's sheet, in its group, ready to fill in.
- * Typing into one the page doesn't have yet adds it (locked, if the sheet says GM only); emptying
- * it takes it off again, so a page only keeps the details it has.
+ * A page's details as it shows them: with a sheet that has headings, the sheet's details in the
+ * sheet's order under their headings, and any other detail the page has before the first heading;
+ * otherwise just as the page keeps them.
  */
-export function SheetSlots({ details, sheet, onChange }: { details: Detail[]; sheet: SheetField[]; onChange: (next: Detail[]) => void }) {
-  if (!sheet.length) return null
+export function detailsUnderHeadings(details: Detail[], sheet: SheetField[]): { name: string; details: Detail[] }[] {
+  const groups = sheetGroups(sheet)
+  if (!groups.some((g) => g.name)) return [{ name: '', details }]
+  const matches = sheetMatches(details, sheet)
+  const of = (x: SheetField) => [...matches.entries()].filter(([, y]) => y === x).map(([i]) => details[i])
+  const out = groups.map((g) => ({ name: g.name, details: g.fields.flatMap(of) }))
+  const other = details.filter((_, i) => !matches.has(i))
+  if (out[0]?.name === '') out[0].details.push(...other)
+  else out.unshift({ name: '', details: other })
+  return out.filter((g) => g.details.length)
+}
+
+/**
+ * The page's sheet in the editor: each detail of its kind's sheet, under its heading, ready to fill
+ * in. Typing into one the page doesn't have yet adds it (locked, if the sheet says GM only); emptying
+ * it takes it off again, so a page only keeps the details it has. `pages` are the pages a link can
+ * point at, and `calendar` the world's, for dates.
+ */
+export function SheetSlots({
+  details,
+  sheet,
+  onChange,
+  pages = [],
+  calendar,
+  building = false,
+}: {
+  details: Detail[]
+  sheet: SheetField[]
+  onChange: (next: Detail[]) => void
+  pages?: Entity[]
+  calendar?: WorldCalendar
+  building?: boolean
+}) {
+  if (!sheetDetails(sheet).length) return null
   const matches = sheetMatches(details, sheet)
   const indexOf = (x: SheetField) => [...matches.entries()].find(([, y]) => y === x)?.[0]
-  const write = (x: SheetField, value: string) => {
+  const write = (x: SheetField, value: string, more?: Pick<Detail, 'to' | 'when'>) => {
     const i = indexOf(x)
     if (i === undefined) {
-      if (value.trim()) onChange([...details, { key: x.name, value, ...(x.gm ? { gm: true } : {}) }])
+      if (value.trim()) onChange([...details, withValue({ key: x.name, value: '', ...(x.gm ? { gm: true } : {}) }, value, more)])
       return
     }
     if (!value.trim()) onChange(details.filter((_, j) => j !== i))
-    else onChange(details.map((d, j) => (j === i ? { ...d, value } : d)))
+    else onChange(details.map((d, j) => (j === i ? withValue(d, value, more) : d)))
   }
   const lock = (i: number) => onChange(details.map((d, j) => (j === i ? { ...d, gm: !d.gm || undefined } : d)))
   return (
     <div className="sheet-slots" role="group" aria-label="Sheet">
-      {sheetGroups(sheet).map((g) => (
-        <div key={g.name || '-'} className="sheet-slots">
-          {g.name && <div className="label sheet-group-name">{g.name}</div>}
-          {g.fields.map((x) => {
-            const i = indexOf(x)
-            const d = i === undefined ? undefined : details[i]
-            const value = d?.value ?? ''
-            return (
-              <div key={x.name} className={`sheet-slot ${d ? '' : 'missing'} ${(d?.gm ?? x.gm) ? 'gm-field' : ''}`}>
-                <span className="sheet-slot-name">{d && d.key !== x.name ? `${x.name} (${d.key})` : x.name}</span>
-                <SlotInput x={x} value={value} onChange={(v) => write(x, v)} />
-                {d ? (
-                  <button
-                    type="button"
-                    className={`ghost field-lock ${d.gm ? 'on' : ''}`}
-                    title={d.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.'}
-                    aria-label={d.gm ? `${x.name}: GM only` : `${x.name}: players know`}
-                    aria-pressed={!!d.gm}
-                    onClick={() => lock(i!)}
-                  >
-                    <Ico as={d.gm ? Lock : Eye} />
-                  </button>
-                ) : (
-                  <span className="muted small" title={x.gm ? 'Starts GM only' : 'Not on this page yet'}>
-                    {x.gm ? <Ico as={Lock} /> : ''}
-                  </span>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      ))}
+      {sheetGroups(sheet).map((g, n) =>
+        g.fields.length === 0 ? null : (
+          <div key={`${n}-${g.name}`} className="sheet-slots">
+            {g.name && <div className="label sheet-group-name">{g.name}</div>}
+            {g.fields.map((x) => {
+              const i = indexOf(x)
+              const d = i === undefined ? undefined : details[i]
+              return (
+                <div key={x.name} className={`sheet-slot ${d ? '' : 'missing'} ${(d?.gm ?? x.gm) ? 'gm-field' : ''}`}>
+                  <span className="sheet-slot-name">{d && d.key !== x.name ? `${x.name} (${d.key})` : x.name}</span>
+                  <SlotInput x={x} detail={d} onChange={(v, more) => write(x, v, more)} pages={pages} calendar={calendar} />
+                  {d ? (
+                    <button
+                      type="button"
+                      className={`ghost field-lock ${d.gm ? 'on' : ''}`}
+                      title={
+                        building
+                          ? d.gm
+                            ? 'Private: only you see this detail. Click to make it public with the page.'
+                            : 'Public with the page. Click to keep this detail private.'
+                          : d.gm
+                            ? 'GM only: players never see this. Click so players know it once the page is revealed.'
+                            : 'Players know this once the page is revealed. Click to make it GM only.'
+                      }
+                      aria-label={d.gm ? `${x.name}: ${building ? 'Private' : 'GM only'}` : `${x.name}: ${building ? 'public' : 'players know'}`}
+                      aria-pressed={!!d.gm}
+                      onClick={() => lock(i!)}
+                    >
+                      <Ico as={d.gm ? Lock : Eye} />
+                    </button>
+                  ) : (
+                    <span className="muted small" title={x.gm ? (building ? 'Starts private' : 'Starts GM only') : 'Not on this page yet'}>
+                      {x.gm ? <Ico as={Lock} /> : ''}
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ),
+      )}
     </div>
   )
 }
 
 const noEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && e.preventDefault()
 
-function SlotInput({ x, value, onChange }: { x: SheetField; value: string; onChange: (v: string) => void }) {
+type SlotProps = { x: SheetField; detail?: Detail; onChange: (v: string, more?: Pick<Detail, 'to' | 'when'>) => void; pages: Entity[]; calendar?: WorldCalendar }
+
+function SlotInput({ x, detail, onChange, pages, calendar }: SlotProps) {
+  const value = detail?.value ?? ''
   if (x.kind === 'track') {
     const t = trackOf(value)
     return (
@@ -90,8 +137,65 @@ function SlotInput({ x, value, onChange }: { x: SheetField; value: string; onCha
     const t = ticksOf(value, x.boxes)
     return <TickBoxes n={t.n} max={t.max || x.boxes || 3} label={x.name} onSet={(n) => onChange(n || value ? ticksText(n, t.max || x.boxes || 3) : '')} />
   }
+  if (x.kind === 'link') return <LinkSlot x={x} detail={detail} onChange={onChange} pages={pages} />
+  if (x.kind === 'date') return <DateSlot x={x} detail={detail} onChange={onChange} calendar={calendar} />
+  if (x.kind === 'pick') {
+    const options = x.options ?? []
+    const other = value.trim() && !options.some((o) => o.toLowerCase() === value.trim().toLowerCase())
+    return (
+      <select value={other ? value : (options.find((o) => o.toLowerCase() === value.trim().toLowerCase()) ?? '')} aria-label={x.name} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not said</option>
+        {options.map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+        {other && <option value={value}>{value} (not on the list)</option>}
+      </select>
+    )
+  }
+  if (x.kind === 'check')
+    return (
+      <span className="check-slot">
+        <input type="checkbox" checked={isTicked(value)} aria-label={x.name} onChange={(e) => onChange(e.target.checked ? TICKED : '')} />
+        <span className="muted small">{isTicked(value) ? 'Yes' : value.trim() ? value : 'No'}</span>
+      </span>
+    )
   if (x.kind === 'long') return <textarea rows={2} value={value} aria-label={x.name} onChange={(e) => onChange(e.target.value)} />
   return <input inputMode={x.kind === 'number' ? 'numeric' : undefined} value={value} aria-label={x.name} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
+}
+
+/** A link to a page: find it by typing. The sheet's kind of page comes first in the list; typing finds any page. */
+function LinkSlot({ x, detail, onChange, pages }: Omit<SlotProps, 'calendar'>) {
+  const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages])
+  const byName = useMemo(() => nameIndex(pages), [pages])
+  const offered = useMemo(() => (x.of ? [...pages.filter((p) => sheetKindOf(p) === x.of), ...pages.filter((p) => sheetKindOf(p) !== x.of)] : pages), [pages, x.of])
+  const page = detail ? linkedPage(detail, byId, byName) : undefined
+  const written = detail && !page ? detail.value.trim() : ''
+  return (
+    <span className="link-slot">
+      <PagePicker entities={offered} value={page?.id ?? ''} onPick={(id) => onChange(byId.get(id)?.name ?? '', { to: id || undefined })} placeholder="Find a page…" label={x.name} />
+      {written && <span className="muted small">Written as “{written}”, which isn’t a page here. Pick a page to link it.</span>}
+      {page && page.visibility === 'gm' && !detail?.gm && <span className="muted small">{page.name} is hidden, so this detail stays hidden too until that page is shown.</span>}
+    </span>
+  )
+}
+
+/** A date: written however you like, or picked on the world's calendar (which is what sorts it exactly). */
+function DateSlot({ x, detail, onChange, calendar }: Omit<SlotProps, 'pages'>) {
+  const [picking, setPicking] = useState(false)
+  const value = detail?.value ?? ''
+  return (
+    <span className="date-slot">
+      <span className="row">
+        <input value={value} aria-label={x.name} placeholder={calendar?.era ? `e.g. 1742 ${calendar.era}` : 'e.g. 1742, or 12 Highsun 1742'} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
+        {calendar && (
+          <button type="button" className={`ghost ${picking || detail?.when ? 'on' : ''}`} aria-label={`${x.name}: pick on the calendar`} aria-expanded={picking} title="Pick the day on your calendar" onClick={() => setPicking((p) => !p)}>
+            <Ico as={CalendarBlank} />
+          </button>
+        )}
+      </span>
+      {calendar && picking && <CalDateInput calendar={calendar} value={detail?.when} onChange={(when) => onChange(when ? formatDate(calendar, when, false) : '', { when })} />}
+    </span>
+  )
 }
 
 /**

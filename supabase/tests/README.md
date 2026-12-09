@@ -29,6 +29,11 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   spread, `:::for` names, note and character clashes, GM-looking lines, dates on offer, long
   suggestions, portrait count, look-alike and "GM" names, reputation ids), and that nothing else
   players receive changed.
+- `link_details.sql` loads every migration before `20261209000000_link_details.sql`, puts details
+  that link to pages on two pages of the made-up world (to a page everyone gets, to a GM-only page
+  revealed to one player, to a page that is gone), applies it twice and checks: such a detail reaches
+  only a viewer who gets the page it links to, nothing else players receive changed, and a player's
+  own edits to their character keep the links and the details they never got.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

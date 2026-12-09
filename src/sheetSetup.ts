@@ -2,10 +2,11 @@ import { db, type Entity, type SheetField, type World } from './db'
 import { CONDITIONS, detailKey, detailOf } from './encounters'
 
 /**
- * The sheet setup: for each kind of page (player characters, NPCs, the world's own types), which
- * details its sheet has, what kind each one is (a number, now and most, tick boxes, a word or two, a
- * paragraph), in which group, and where it shows: a column on the party card, a chip on the
- * initiative line, a tile on the player's phone.
+ * The sheet setup: for each kind of page (characters, people, places, factions, the world's own
+ * types…), which details its sheet has, what kind each one is (a number, now and most, tick boxes, a
+ * word or two, a paragraph, a link to a page, a date, one of a short list, yes or no), under which
+ * heading, and where it shows: a column on the party card, a chip on the initiative line, a tile on
+ * the player's phone. The same list gives a kind's table its columns (src/pageTable.tsx).
  *
  * Details on pages stay plain name and value, so imports, backups and players' own edits work as
  * before; the setup is matched to them by name (and the other names it goes by). Until the GM
@@ -145,7 +146,18 @@ export function starterSheet(system: string | undefined, kind: string): SheetFie
   return structuredClone(set ?? [])
 }
 
-const KINDS: SheetField['kind'][] = ['number', 'track', 'ticks', 'text', 'long']
+const KINDS: SheetField['kind'][] = ['number', 'track', 'ticks', 'text', 'long', 'link', 'date', 'pick', 'check', 'heading']
+
+/** A pick-list's choices as typed ("Rising, Holding, Fallen"): trimmed, no blanks, no repeats, at most 40. */
+export const cleanOptions = (list: unknown): string[] | undefined => {
+  if (!Array.isArray(list)) return undefined
+  const out: string[] = []
+  for (const o of list) {
+    const t = typeof o === 'string' ? o.trim().slice(0, 60) : ''
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t)
+  }
+  return out.length ? out.slice(0, 40) : undefined
+}
 
 /** A sheet from a backup or another device, made safe to show: names are text, kinds are known, lists are lists. */
 export function cleanSheet(fields: unknown): SheetField[] {
@@ -156,23 +168,65 @@ export function cleanSheet(fields: unknown): SheetField[] {
       ...x,
       kind: KINDS.includes(x.kind) ? x.kind : 'text',
       boxes: typeof x.boxes === 'number' && x.boxes > 0 ? Math.min(20, Math.round(x.boxes)) : undefined,
+      of: typeof x.of === 'string' && x.of ? x.of : undefined,
+      options: cleanOptions(x.options),
       group: typeof x.group === 'string' ? x.group : undefined,
       aka: Array.isArray(x.aka) ? x.aka.filter((a): a is string => typeof a === 'string') : undefined,
     }))
 }
 
-/** The sheet for a kind of page, as the GM set it up, or the starter set for the game. */
+/**
+ * A sheet with its headings as rows of their own. The starter sets (and sheets saved before headings
+ * were rows) name a group on each detail instead: those come out as the details with no group, then
+ * each group's heading with its details under it, which is how they were always shown.
+ */
+export function withHeadings(fields: SheetField[]): SheetField[] {
+  if (!fields.some((x) => x.group?.trim())) return fields
+  const loose: SheetField[] = []
+  const groups: { name: string; fields: SheetField[] }[] = []
+  for (const { group, ...x } of fields) {
+    const name = group?.trim() ?? ''
+    if (!name) loose.push(x)
+    else {
+      let g = groups.find((y) => y.name === name)
+      if (!g) groups.push((g = { name, fields: [] }))
+      g.fields.push(x)
+    }
+  }
+  return [...loose, ...groups.flatMap((g) => [{ name: g.name, kind: 'heading' as const }, ...g.fields])]
+}
+
+/**
+ * The sheet for a kind of page, as the GM set it up, or the starter set for the game. A heading is a
+ * row in it (kind 'heading'), or, in the starter sets, a group named on each detail: read headings
+ * through sheetGroups, which knows both, and details through sheetDetails or isField.
+ */
 export function sheetFor(world: Pick<World, 'gmScreen'>, kind: string, system: string | undefined): SheetField[] {
   const own = world.gmScreen?.sheets?.[kind]
   return own ? cleanSheet(own) : starterSheet(system, kind)
 }
 
+/** A sheet's details, without its headings. */
+export const sheetDetails = (fields: SheetField[]) => fields.filter((x) => x.kind !== 'heading')
+
 /** Whether the GM has set up this kind's sheet (or it is still the starter set). */
 export const ownSheet = (world: Pick<World, 'gmScreen'>, kind: string) => !!world.gmScreen?.sheets?.[kind]
 
 /** What players get of the player character sheet: the fields that show on their phone, never a GM-only one. */
-export const playersSheet = (fields: SheetField[]): SheetField[] =>
-  fields.filter((x) => x.phone && !x.gm).map(({ name, kind, boxes, aka, group }) => ({ name, kind, phone: true, ...(boxes ? { boxes } : {}), ...(aka?.length ? { aka } : {}), ...(group ? { group } : {}) }))
+export function playersSheet(fields: SheetField[]): SheetField[] {
+  let heading: SheetField | undefined
+  return fields.flatMap((x) => {
+    if (x.kind === 'heading') {
+      heading = x
+      return []
+    }
+    if (!x.phone || x.gm) return []
+    // A heading goes with its details unless the GM keeps the heading itself to themselves.
+    const group = x.group?.trim() || (heading && !heading.gm ? heading.name : '')
+    const { name, kind, boxes, aka, options } = x
+    return [{ name, kind, phone: true, ...(boxes ? { boxes } : {}), ...(aka?.length ? { aka } : {}), ...(options?.length ? { options } : {}), ...(group ? { group } : {}) }]
+  })
+}
 
 /** The player character fields for phone tiles: the GM's (from the world players got) or the starter set's. */
 export function phoneSheet(world: Pick<World, 'pcSheet' | 'gmScreen'> | null | undefined, system: string | undefined): SheetField[] {
@@ -181,12 +235,17 @@ export function phoneSheet(world: Pick<World, 'pcSheet' | 'gmScreen'> | null | u
   return world.pcSheet ? cleanSheet(world.pcSheet) : playersSheet(starterSheet(system, 'pc'))
 }
 
-/** Saves a kind's sheet (or, with null, goes back to the starter set). The player character one also updates what players get. */
-export function saveSheet(worldId: string, kind: string, fields: SheetField[] | null) {
+/**
+ * Saves a kind's sheet (or, with null, goes back to the starter set). The player character one also
+ * updates what players get. Given a function, it changes the sheet as it is saved right now (with
+ * its headings as rows), so two quick changes in a row never undo each other.
+ */
+export function saveSheet(worldId: string, kind: string, change: SheetField[] | null | ((now: SheetField[]) => SheetField[]), system?: string) {
   return db.worlds
     .where('id')
     .equals(worldId)
     .modify((w) => {
+      const fields = typeof change === 'function' ? change(withHeadings(sheetFor(w, kind, system))) : change
       const sheets = { ...(w.gmScreen?.sheets ?? {}) }
       if (fields) sheets[kind] = fields
       else delete sheets[kind]
@@ -203,8 +262,11 @@ export function saveSheet(worldId: string, kind: string, fields: SheetField[] | 
 
 const names = (x: SheetField) => [x.name, ...(x.aka ?? [])].map(detailKey)
 
-/** Whether a page's detail is this sheet field (by its name, or another name it goes by). */
-export const isField = (x: SheetField, key: string) => names(x).includes(detailKey(key))
+/** Whether a page's detail is this sheet field (by its name, or another name it goes by). A heading is never a detail. */
+export const isField = (x: SheetField, key: string) => x.kind !== 'heading' && names(x).includes(detailKey(key))
+
+/** The sheet's field for a page's detail, if it has one. */
+export const fieldFor = (sheet: SheetField[], key: string) => sheet.find((x) => isField(x, key))
 
 /** The page's detail for a sheet field, if it has one. */
 export const detailFor = (e: Pick<Entity, 'fields'>, x: SheetField) => e.fields.find((d) => isField(x, d.key))
@@ -238,18 +300,15 @@ export function trackOf(value: string | undefined) {
 }
 export const trackText = (now: string, max: string) => (max.trim() ? `${now.trim()} / ${max.trim()}` : now.trim())
 
-/** The sheet's fields in their groups, in order (fields with no group first, under no heading). */
+/** The sheet's details under their headings, in order (the ones before any heading first, under no name). */
 export function sheetGroups(fields: SheetField[]) {
-  const groups: { name: string; fields: SheetField[] }[] = []
-  for (const x of fields) {
-    const name = x.group?.trim() ?? ''
-    let g = groups.find((y) => y.name === name)
-    if (!g) {
-      g = { name, fields: [] }
-      if (name) groups.push(g)
-      else groups.unshift(g)
+  const groups: { name: string; gm?: boolean; fields: SheetField[] }[] = []
+  for (const x of withHeadings(fields)) {
+    if (x.kind === 'heading') groups.push({ name: x.name, gm: x.gm, fields: [] })
+    else {
+      if (!groups.length) groups.push({ name: '', fields: [] })
+      groups[groups.length - 1].fields.push(x)
     }
-    g.fields.push(x)
   }
   return groups
 }

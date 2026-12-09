@@ -37,11 +37,6 @@
   min-width: 0;
 }
 
-.sheet-field-main .group-input {
-  flex: 0 1 8rem;
-  min-width: 0;
-}
-
 .sheet-field-main select {
   max-width: 100%;
 }
@@ -173,4 +168,66 @@
   flex: 1 1 9rem;
   min-width: 9rem;
   max-width: 16rem;
+}
+
+/* A heading row on the sheet setup: the details after it sit under it. */
+.sheet-fields > .sheet-heading {
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.sheet-fields > .sheet-heading > input:first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.sheet-fields > .sheet-heading.secret {
+  border-bottom-style: dashed;
+  border-color: var(--secret-border);
+}
+
+.sheet-field-main .options-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+/* A link, a date and a tick box among the details on a page's editor. */
+.sheet-slot .link-slot,
+.sheet-slot .date-slot {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.sheet-slot .date-slot > .row {
+  gap: 0.3rem;
+}
+
+.sheet-slot .date-slot > .row > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-slot .date-slot button.on {
+  color: var(--accent);
+}
+
+.sheet-slot .check-slot {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.4rem;
+}
+
+.sheet-slot .check-slot input {
+  width: auto;
+  flex: none;
+}
+
+.sheet-setup-link {
+  margin-top: 0.5rem;
 }

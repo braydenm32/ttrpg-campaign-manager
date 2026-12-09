@@ -34,6 +34,10 @@ db -U postgres -d atlas2 -v example="$tmp/example-world.sql" -f "$here/player_ga
 db -U supabase_admin -d postgres -c 'create database atlas4 owner postgres'
 db -U supabase_admin -d atlas4 -f "$here/stubs.sql"
 db -U postgres -d atlas4 -f "$here/review_server.sql"
+# Details that link to a page (9 December 2026), on a fresh database with every migration before them.
+db -U supabase_admin -d postgres -c 'create database atlas5 owner postgres'
+db -U supabase_admin -d atlas5 -f "$here/stubs.sql"
+db -U postgres -d atlas5 -f "$here/link_details.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

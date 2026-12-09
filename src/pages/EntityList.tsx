@@ -15,6 +15,9 @@ import { pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
 import { pagePath, resolveCustom, sectionType, typePath, usePathsVersion, worldPath } from '../paths'
 import { fold } from '../text'
+import { PageTable, rememberTable, tableRemembered } from '../pageTable'
+import { sheetFor } from '../sheetSetup'
+import { useGameSystem } from '../gameSystem'
 
 /**
  * Kinds that share one tab, with the switch between them. The heading is the tab's name; the kind sits above it in small type.
@@ -34,6 +37,7 @@ export default function EntityList() {
   const type = sectionType(params.type ?? params.section ?? (params.kind ? 'custom' : '')) ?? ''
   const kind = params.kind && resolveCustom(worldId, params.kind)
   const { isGM } = useViewMode()
+  const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
   // The filter and tag live in the address, so Back from a page comes back to the same list.
   const [search, setSearch] = useSearchParams()
@@ -57,6 +61,16 @@ export default function EntityList() {
   const ofType = pagesIn(all, world, t !== 'custom' ? t : kind ? `custom:${kind}` : 'other')
   const tags = [...new Set(ofType.flatMap((e) => e.tags))].sort()
   const q = fold(query.trim())
+  // Cards (or the tree), or a table with a column for each detail. The switch is remembered on this device for each kind.
+  const sheetKind = t !== 'custom' ? t : kind ? `custom:${kind}` : 'other'
+  const canTable = t !== 'table' && ofType.length > 0
+  const asTable = canTable && (search.get('view') ? search.get('view') === 'table' : tableRemembered(worldId, sheetKind))
+  const viewLink = (table: boolean) => {
+    const next = new URLSearchParams(search)
+    next.set('view', table ? 'table' : 'cards')
+    return `?${next}`
+  }
+  const ownPages = isGM && !!world && !world.shared
   const filtered = ofType.filter(
     (e) =>
       (!q || fold(e.name).includes(q) || fold(e.summary).includes(q)) &&
@@ -72,6 +86,7 @@ export default function EntityList() {
 
   // Locations read best as a tree (region > city > district > building), and so does any list with
   // pages under others of the same kind (a faction's smaller factions). A filter shows plain cards.
+  const treeKind = t !== 'quest' && (t === 'location' || hasNesting(ofType))
   const showTree = !q && !tag && t !== 'quest' && (t === 'location' || hasNesting(filtered))
   const byId = new Map(all.map((e) => [e.id, e]))
 
@@ -124,9 +139,32 @@ export default function EntityList() {
             ))}
           </select>
         )}
+        {canTable && (
+          <nav className="segmented list-view" aria-label="How the list is shown">
+            <Link to={viewLink(false)} replace className={asTable ? '' : 'on'} aria-current={asTable ? undefined : 'page'} onClick={() => rememberTable(worldId, sheetKind, false)}>
+              {treeKind ? 'Tree' : 'Cards'}
+            </Link>
+            <Link to={viewLink(true)} replace className={asTable ? 'on' : ''} aria-current={asTable ? 'page' : undefined} onClick={() => rememberTable(worldId, sheetKind, true)}>
+              Table
+            </Link>
+          </nav>
+        )}
       </div>
       {stillReading(all) ? (
         <Skeleton />
+      ) : asTable ? (
+        <PageTable
+          worldId={worldId}
+          kind={sheetKind}
+          many={label.many}
+          pages={ofType.filter((e) => !tag || e.tags.includes(tag))}
+          all={all}
+          sheet={ownPages && sheetKind !== 'other' ? sheetFor(world!, sheetKind, system) : []}
+          calendar={world?.calendar}
+          isGM={isGM}
+          ownPages={ownPages}
+          filter={(text) => !q || fold(text).includes(q)}
+        />
       ) : filtered.length === 0 ? (
         <Empty>{ofType.length === 0 ? `No ${/^[A-Z]{2}/.test(label.many) ? label.many : label.many.toLowerCase()} yet.` : 'Nothing matches.'}</Empty>
       ) : showTree ? (

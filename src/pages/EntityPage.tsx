@@ -5,13 +5,13 @@ import { ImagePicker } from '../ImagePicker'
 import { PinOnMapButton } from '../pinOnMap'
 import { StockTable } from '../shopStock'
 import { NpcLines } from '../ai/Flavour'
-import { renameLinks } from '../links'
+import { nameIndex, renameLinks } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
-import { blankEntity, db, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World } from '../db'
+import { blankEntity, db, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -42,7 +42,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { DotsThreeOutline, Eye, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
+import { Check, DotsThreeOutline, Eye, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, typePath, usePathsVersion, worldPath } from '../paths'
@@ -57,8 +57,10 @@ import { RevealOnChip, RevealOnField } from '../timedReveal'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
-import { isField, phoneSheet, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
-import { SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
+import { fieldFor, phoneSheet, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
+import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
+import { sheetKinds } from '../kindsOfPage'
 import { TextArea } from '../stretch'
 
 export default function EntityPage() {
@@ -110,7 +112,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   // The sheet for this kind of page: tiles follow its "player's phone" details, and tick boxes show as boxes.
   const system = useGameSystem(world, e.campaignId)
   const tilesSheet = e.type === 'pc' ? phoneSheet(world, system) : []
-  const pageSheet = world && isGM && !world.shared ? sheetFor(world, sheetKindOf(e), system) : tilesSheet
+  const ownSheet = !!world && isGM && !world.shared
+  const pageSheet = world && ownSheet ? sheetFor(world, sheetKindOf(e), system) : tilesSheet
+  const pagesById = useMemo(() => new Map(entities.map((x) => [x.id, x])), [entities])
+  const pagesByName = useMemo(() => nameIndex(entities), [entities])
+  // As the server sends them: a player never gets a link to a page they can't see (here for "view as player").
+  const details = isGM ? e.fields : playersDetails(e.fields, (id) => pagesById.has(id))
   const pins =
     useLiveQuery(
       async () => {
@@ -419,14 +426,26 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
                   </dd>
                 </div>
               )}
-              {e.fields.map((f, i) => (
-                <div key={i} className={f.gm ? 'gm-field' : undefined}>
-                  <dt>
-                    {f.gm && <span title={words.hidden}><Ico as={Lock} /> </span>}
-                    {f.key}
-                  </dt>
-                  <dd>{pageSheet.find((x) => x.kind === 'ticks' && isField(x, f.key)) ? <ShownTicks value={f.value} field={pageSheet.find((x) => isField(x, f.key))!} /> : f.value}</dd>
-                </div>
+              {detailsUnderHeadings(details, ownSheet ? pageSheet : []).map((g, n) => (
+                <Fragment key={n}>
+                  {g.name && (
+                    <div className="fact-heading">
+                      <dt>{g.name}</dt>
+                      <dd />
+                    </div>
+                  )}
+                  {g.details.map((f, i) => (
+                    <div key={i} className={f.gm ? 'gm-field' : undefined}>
+                      <dt>
+                        {f.gm && <span title={words.hidden}><Ico as={Lock} /> </span>}
+                        {f.key}
+                      </dt>
+                      <dd>
+                        <DetailValue detail={f} field={fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} />
+                      </dd>
+                    </div>
+                  ))}
+                </Fragment>
               ))}
               {(e.type === 'pc' || e.type === 'npc') && entities.some((x) => x.type === 'item' && x.heldBy === e.id) && (
                 <div>
@@ -493,6 +512,29 @@ function ShownTicks({ value, field }: { value: string; field: SheetField }) {
   return <TickBoxes n={t.n} max={t.max || field.boxes || 3} label={field.name} />
 }
 
+/**
+ * What a detail says, as its kind shows it: a link you can follow, one of a list as a chip, a tick,
+ * boxes, or just the words. `byName` (the GM's own pages) lets a link typed as plain words find its page.
+ */
+export function DetailValue({ detail: d, field, worldId, byId, byName }: { detail: Detail; field?: SheetField; worldId: string; byId: Map<string, Entity>; byName?: Map<string, Entity> }) {
+  if (field?.kind === 'ticks') return <ShownTicks value={d.value} field={field} />
+  if (d.to || field?.kind === 'link') {
+    const page = linkedPage(d, byId, field?.kind === 'link' ? byName : undefined)
+    if (page) return <Link to={pagePath(worldId, page.id)}>{page.name}</Link>
+  }
+  if (field?.kind === 'pick' && d.value.trim()) {
+    const c = pickColour(field.options, d.value)
+    return <span className={`tag pick-chip ${c === undefined ? '' : `pick-${c}`}`}>{d.value}</span>
+  }
+  if (field?.kind === 'check' && isTicked(d.value))
+    return (
+      <span className="ticked">
+        <Ico as={Check} /> Yes
+      </span>
+    )
+  return <>{d.value}</>
+}
+
 function editedAgo(at: number) {
   const day = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 86400000)
   const days = day(Date.now()) - day(at)
@@ -553,6 +595,14 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   const self = moved.find((m) => m.id === merged.id)
   if (self) merged.parentId = self.to
   const under = moved.filter((m) => m.id !== merged.id)
+  // A detail the sheet says is a link, typed as a page's name, is saved as a link to that page.
+  if ('fields' in mine && world && !merged.template) {
+    const sheet = sheetFor(world, sheetKindOf(merged), undefined)
+    if (sheet.some((x) => x.kind === 'link')) {
+      const pages = await db.entities.where({ worldId: merged.worldId }).filter((e) => !e.template && e.id !== merged.id).toArray()
+      merged.fields = adoptLinks(merged.fields, (key) => fieldFor(sheet, key)?.kind === 'link', nameIndex(pages))
+    }
+  }
   await saveEntity(merged)
   await db.transaction('rw', db.entities, async () => {
     for (const m of under) await db.entities.update(m.id, { parentId: m.to, updatedAt: Date.now() })
@@ -1091,7 +1141,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <div className="label">
               Details <Help topic="fields" />
             </div>
-            <SheetSlots details={d.fields} sheet={sheet} onChange={(next) => set('fields', next)} />
+            <SheetSlots details={d.fields} sheet={sheet} onChange={(next) => set('fields', next)} pages={entities} calendar={world?.calendar} building={words.building} />
             {sheet.length > 0 && d.fields.some((_, i) => !onSheet.has(i)) && <div className="label small muted">Other details</div>}
             {d.fields.map((f, i) => onSheet.has(i) ? null : (
               <div key={i} className={`row field-row ${f.gm ? 'gm-field' : ''}`}>
@@ -1107,7 +1157,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   placeholder="Value"
                   aria-label={`${f.key || 'Detail'}: value`}
                   onKeyDown={noEnter}
-                  onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? { ...x, value: ev.target.value } : x)))}
+                  onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? withValue(x, ev.target.value) : x)))}
                 />
                 <button
                   type="button"
@@ -1127,6 +1177,14 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
               + Field
             </button>
+            {world && !d.template && sheetKinds(world, words.building).some((k) => k.key === sheetKindOf(d)) && (
+              <p className="muted small sheet-setup-link">
+                <Link to={`${worldPath(worldId)}/settings?at=sheets&kind=${encodeURIComponent(sheetKindOf(d))}`}>
+                  {sheet.length ? `Change the details every ${typeLabel(d, world).one.toLowerCase()} has` : `Give every ${typeLabel(d, world).one.toLowerCase()} the same details`}
+                </Link>{' '}
+                <Help topic="detailKinds" />
+              </p>
+            )}
           </div>
           <div>
             <div className="label">

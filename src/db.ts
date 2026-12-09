@@ -328,11 +328,18 @@ export interface HeldShow {
 /** One detail on a kind of page's sheet (src/sheetSetup.ts). Pages still keep plain details, matched to it by name. */
 export interface SheetField {
   name: string
-  /** A number; now and most ("13 / 20"); tick boxes ("2 / 6"); a word or two; a paragraph. */
-  kind: 'number' | 'track' | 'ticks' | 'text' | 'long'
+  /**
+   * A number; now and most ("13 / 20"); tick boxes ("2 / 6"); a word or two; a paragraph; a link to
+   * a page; a date; one of a short list; yes or no; or a heading the details after it sit under.
+   */
+  kind: 'number' | 'track' | 'ticks' | 'text' | 'long' | 'link' | 'date' | 'pick' | 'check' | 'heading'
   /** Tick boxes: how many. */
   boxes?: number
-  /** A heading it sits under on the sheet ("Fighting", "Magic"). */
+  /** A link: the kind of page it offers (a page type, or "custom:<type id>"). Unset: any page. */
+  of?: string
+  /** Pick from a list: the choices, in order. */
+  options?: string[]
+  /** A heading it sits under on the sheet ("Fighting", "Magic"): the starter sets' way. A sheet the GM saves uses heading rows instead. */
   group?: string
   /** Other names it goes by on imported sheets ("Armor Class" for AC). */
   aka?: string[]
@@ -351,7 +358,7 @@ export interface GmScreen {
   pages: string[]
   rolls: { id: string; name: string; expr: string }[]
   /**
-   * The sheet setup for each kind of page ('pc', 'npc', 'custom:<type id>'), once the GM changes it
+   * The sheet setup for each kind of page (a page type, or 'custom:<type id>'), once the GM changes it
    * from the starter set (src/sheetSetup.ts). Kept here because public.player_view never sends
    * gmScreen; players get World.pcSheet.
    */
@@ -650,6 +657,24 @@ export interface DateOption {
   note?: string
 }
 
+/**
+ * One detail on a page: a name and what it says. Always readable as plain text (`value`), so search,
+ * exports, imports and older copies of the app need to know nothing more.
+ */
+export interface Detail {
+  key: string
+  value: string
+  /** Never shown to players, even on a revealed page. */
+  gm?: boolean
+  /**
+   * A link to a page (its id); `value` holds that page's name. The server leaves the whole detail out
+   * for a player who can't see that page (public.player_view), so its name never reaches them.
+   */
+  to?: string
+  /** A date on the world's calendar; `value` holds it as written out. */
+  when?: CalDate
+}
+
 export interface Entity {
   id: string
   worldId: string
@@ -682,7 +707,7 @@ export interface Entity {
    */
   parentId?: string
   /** Free-form key/value fields (stats, prices, alignment...). Keeps the core system-agnostic. gm: never shown to players. */
-  fields: { key: string; value: string; gm?: boolean }[]
+  fields: Detail[]
   /** Other names the page goes by; [[links]] to any of them find it. GM-only. */
   aliases?: string[]
   /** Tags for the GM alone (players get only the ordinary tags). */

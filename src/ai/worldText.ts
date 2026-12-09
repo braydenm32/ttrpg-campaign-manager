@@ -59,7 +59,8 @@ export function pageText(e: Entity, world: World, entities: Entity[], { secrets 
   }
   if (e.tags.length) lines.push(`Tags: ${e.tags.join(', ')}`)
   if (e.summary.trim()) lines.push(`Summary: ${e.summary.trim()}`)
-  const fields = e.fields.filter((f) => (f.key.trim() || f.value.trim()) && (secrets || !f.gm))
+  // Without secrets, a link to a page players can't see is left out, as the server leaves it out for them.
+  const fields = e.fields.filter((f) => (f.key.trim() || f.value.trim()) && (secrets || (!f.gm && (!f.to || byId.get(f.to)?.visibility === 'players'))))
   if (fields.length) lines.push('', ...fields.map((f) => `- ${f.key}: ${f.value}${f.gm ? ' (GM only)' : ''}`))
   const rel = (e.relations ?? []).filter((r) => byId.has(r.to) && (secrets || r.known))
   if (rel.length) lines.push('', 'Relationships:', ...rel.map((r) => `- ${r.kind} ${name(r.to)}${r.note ? `: ${secrets ? r.note : withoutSecrets(r.note)}` : ''}${secrets && !r.known ? ' (secret)' : ''}`))

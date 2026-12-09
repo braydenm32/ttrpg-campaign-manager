@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
 import { foeCount } from './encounters'
 import { Help } from './help'
+import { playersDetails } from './details'
 import { asPlayerSees, useAssetUrl, useVisibleEntities, useWorld } from './hooks'
 import { Markdown } from './Markdown'
 import { listedEntries } from './tables'
@@ -111,7 +112,8 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
   if (stored === undefined) return null
   if (!stored || stored.worldId !== world.id) return <Missing world={world}>Page not found. It may have been deleted.</Missing>
   if (!isGM && !canSeeEntity(stored)) return <Missing world={world}>This page is GM only, so a player copy would be empty. Reveal it first, or print the GM copy.</Missing>
-  const e: Entity = isGM ? stored : asPlayerSees(stored)
+  const seen = new Set(entities.map((x) => x.id))
+  const e: Entity = isGM ? stored : { ...asPlayerSees(stored), fields: playersDetails(stored.fields, (x) => seen.has(x)) }
   return (
     <article>
       <div className="muted">
