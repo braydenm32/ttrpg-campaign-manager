@@ -86,8 +86,25 @@ export interface CustomType {
 export const buildingWorlds = new Set<string>()
 const PERSON = { one: 'Person', many: 'People', icon: ENTITY_LABELS.npc.icon }
 
+/**
+ * Stories (src/story.ts, the Stories screen). A story and its chapters are pages, so they sync, keep
+ * their earlier versions and reach players like any page (Private until made Public, private
+ * passages left out). They are pages of type 'custom' with one of these two kinds, which no world's
+ * own kinds can have (those get long ids), and they stay out of the world's page lists, links and
+ * search: the Stories screen is where they live. A chapter sits under its story (parentId).
+ */
+export const STORY_KIND = 'story'
+export const CHAPTER_KIND = 'chapter'
+const STORY_LABELS: Record<string, { one: string; many: string; icon: string }> = {
+  [STORY_KIND]: { one: 'Story', many: 'Stories', icon: '📖' },
+  [CHAPTER_KIND]: { one: 'Chapter', many: 'Chapters', icon: '📖' },
+}
+/** A story or one of its chapters: a page that belongs to the Stories screen, not to the world's lists. */
+export const isStoryPage = (e: { type: EntityType; customType?: string }) => e.type === 'custom' && !!e.customType && e.customType in STORY_LABELS
+
 /** The label and icon for a page's type, including the world's custom types. */
 export function typeLabel(e: { type: EntityType; customType?: string }, world?: { id?: string; customTypes?: CustomType[] } | null) {
+  if (isStoryPage(e)) return STORY_LABELS[e.customType!]
   if (e.type === 'custom') {
     const c = world?.customTypes?.find((x) => x.id === e.customType)
     if (c) return c
@@ -423,6 +440,20 @@ export interface GmScreen {
    * it again for the next table. Kept here because public.player_view never sends gmScreen.
    */
   oneShot?: OneShot
+  /**
+   * The story writer's own notes on each chapter, by chapter id (src/story.ts): the session it draws
+   * on, and the moments from sessions already dropped into it. Kept here because
+   * public.player_view never sends gmScreen: a chapter can be Public while its session is not.
+   */
+  storyNotes?: Record<string, StoryNote>
+}
+
+/** What the story writer remembers about one chapter (gmScreen.storyNotes). */
+export interface StoryNote {
+  /** The session the chapter draws on ("From session 3"). */
+  session?: string
+  /** Moments, quotes and lines from sessions already dropped in (their keys, see sessionBits). */
+  used?: string[]
 }
 
 /** A world run as a one-shot: when it was switched on, how many times it has been reset, and its "Past runs" page. */
@@ -766,6 +797,17 @@ export interface Entity {
   campaignId?: string
   /** Player characters: inspiration or hero points the GM has handed out. Players can see it. */
   inspiration?: number
+  /**
+   * Chapters of a story (isStoryPage): its place in the book, counted from 1. Players get this and
+   * the three below with the page, so nothing GM-only goes in them (that is in gmScreen.storyNotes).
+   */
+  storyOrder?: number
+  /** A chapter a player wrote and the GM took: the player's name, shown as "Written by …". */
+  storyBy?: string
+  /** A chapter kept beside the story rather than in it: left out of the book and its exports until it is added in. */
+  storyAside?: boolean
+  /** A story: players who have joined may send in chapters of their own. */
+  storyOpen?: boolean
   createdAt: number
   updatedAt: number
 }

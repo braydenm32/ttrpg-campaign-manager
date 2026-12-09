@@ -9,9 +9,9 @@ import { nameIndex, renameLinks } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
-import { blankEntity, db, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World, type Detail } from '../db'
+import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -45,7 +45,8 @@ import { DeletePageButton } from '../pageDelete'
 import { Check, DotsThreeOutline, Eye, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
-import { pagePath, resolvePage, typePath, usePathsVersion, worldPath } from '../paths'
+import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
+import { isChapter } from '../story'
 import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
 import { JumpRow, useKeepScroll } from '../jump'
@@ -89,6 +90,8 @@ export default function EntityPage() {
   if (held && held.worldId === worldId) return <EntityEditor key={held.id} entity={held} fresh held onDone={done} />
   if (stored === null || stored.worldId !== worldId || stored.template && !isGM || !canSeeEntity(stored))
     return <Empty>{isGM ? 'This page doesn’t exist.' : 'This page isn’t here, or your GM hasn’t shared it with you yet.'}</Empty>
+  // A story or a chapter is a page too, but it opens where stories are written and read.
+  if (isStoryPage(stored)) return <Navigate to={isChapter(stored) && stored.parentId ? storyPath(worldId, stored.parentId, stored.id) : storyPath(worldId, isChapter(stored) ? undefined : stored.id)} replace />
   const entity = isGM ? stored : asPlayerSees(stored)
 
   return editing ? (

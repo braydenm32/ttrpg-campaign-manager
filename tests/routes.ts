@@ -85,6 +85,7 @@ export const ROUTES: RouteEntry[] = [
       { url: '/w/{worldId}/print/s/{session:1}', label: 'session', player: 'skip' },
       { url: '/w/{worldId}/print/s/{session:1}?copy=players', label: 'session, player copy', gm: 'not-found', player: 'not-found' },
       { url: '/w/{worldId}/print/m/{map:Cinderford}', label: 'map with its key', player: 'skip' },
+      { url: '/w/{worldId}/print/b/{story}?copy=players', label: 'story as a book' },
     ],
     note: 'Uses long ids, not short names.',
   },
@@ -163,6 +164,19 @@ export const ROUTES: RouteEntry[] = [
   },
   { path: '/w/:worldId/maps/:mapId/draw', screen: 'Map maker', who: 'gm', kind: 'screen', samples: [{ url: `${W}/maps/{map:Cinderford}/draw` }] },
   { path: '/w/:worldId/timeline', screen: 'Timeline', who: 'both', kind: 'screen', samples: [{ url: `${W}/timeline` }] },
+  { path: '/w/:worldId/stories', screen: 'Stories', who: 'both', kind: 'screen', samples: [{ url: `${W}/stories` }] },
+  {
+    path: '/w/:worldId/stories/:storyId',
+    screen: 'A story (writing it, reading it)',
+    who: 'both',
+    kind: 'screen',
+    // The example has no story; the tests add one (TEST_STORY in tests/lib/world.ts).
+    samples: [
+      { url: `${W}/stories/{story}` },
+      { url: `${W}/stories/{story}?read=1`, label: 'read as a book' },
+      { url: `${W}/stories/no-such-story`, label: 'unknown', gm: 'not-found', player: 'not-found' },
+    ],
+  },
   { path: '/w/:worldId/chronicle', screen: 'Chronicle', who: 'gm', kind: 'screen', samples: [{ url: `${W}/chronicle` }] },
   { path: '/w/:worldId/threads', screen: 'Loose threads / Leads', who: 'both', kind: 'screen', samples: [{ url: `${W}/threads` }] },
   { path: '/w/:worldId/scratchpad', screen: "Players' scratchpad", who: 'both', kind: 'screen', samples: [{ url: `${W}/scratchpad` }], note: 'Needs cloud sync; offline it explains that.' },

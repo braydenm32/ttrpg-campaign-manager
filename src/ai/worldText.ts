@@ -1,5 +1,5 @@
 import { formatDate, formatSpan } from '../calendar'
-import { ENTITY_LABELS, type Entity, type Session, type World } from '../db'
+import { ENTITY_LABELS, isStoryPage, type Entity, type Session, type World } from '../db'
 import { transcriptText } from './transcript'
 import { isPartOf } from '../nesting'
 import { notesFromPlay, planNotes } from '../sessions'
@@ -14,7 +14,7 @@ const kindOf = (e: Entity, world?: World) =>
   e.type === 'custom' ? (world?.customTypes?.find((c) => c.id === e.customType)?.one ?? 'page').toLowerCase() : ENTITY_LABELS[e.type].one.toLowerCase()
 
 /** Pages worth showing Claude: no templates or random tables. */
-export const aiPages = (entities: Entity[]) => entities.filter((e) => !e.template && e.type !== 'table')
+export const aiPages = (entities: Entity[]) => entities.filter((e) => !e.template && e.type !== 'table' && !isStoryPage(e))
 
 /** One line per page: name, kind, other names, state, and its one-line summary. */
 export function indexLine(e: Entity, world?: World, byId?: Map<string, Entity>) {

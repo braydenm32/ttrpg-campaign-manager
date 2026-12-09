@@ -14,6 +14,7 @@ export interface Entity {
   id: string
   type: string
   customType?: string | null
+  parentId?: string
   template?: boolean
   name: string
   summary: string
@@ -146,6 +147,47 @@ export async function addOldBoard(page: Page, worldId: string, pageId: string) {
   )
 }
 
+/**
+ * A story the tests add to the example (it has none): open to players, who may send chapters. Its
+ * first chapter is Public with a private passage in it, its second is still GM only, and a third,
+ * written by a player, is kept beside the story. The leak tests pick its secrets up like any page's.
+ */
+export const TEST_STORY = {
+  id: 'test-story',
+  name: 'The Ninth Lantern Tale',
+  chapters: [
+    { id: 'test-chapter-1', name: 'A Wagon Short', visibility: 'players', body: 'The pay wagon was a day late, and then it was a week late.\n\n:::gm\nThe narrator never learns that the paymaster sold the strongbox keys in Harrowmere.\n:::\n\nNobody on the hill said the word out loud.' },
+    { id: 'test-chapter-2', name: 'The Unwritten Ledger Chapter', visibility: 'gm', body: 'The quartermaster burns the second ledger behind the chandlery before anyone counts it.' },
+    { id: 'test-chapter-3', name: 'What the Cook Saw', visibility: 'players', body: 'From the kitchen door the whole yard looked smaller than it was.', storyBy: 'Sam', storyAside: true },
+  ],
+} as const
+
+/** Adds the test's story and its chapters to the world, straight into the database. Runs in the page. */
+export async function addStory(page: Page, worldId: string) {
+  await page.evaluate(
+    ({ worldId, story }) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const tx = idb.transaction('entities', 'readwrite')
+          const store = tx.objectStore('entities')
+          const now = Date.now()
+          const blank = { worldId, type: 'custom', summary: '', body: '', gmNotes: '', tags: [], fields: [], createdAt: now, updatedAt: now }
+          store.put({ ...blank, id: story.id, customType: 'story', name: story.name, summary: 'How the Ninth went unpaid, as the company tells it.', visibility: 'players', storyOpen: true })
+          story.chapters.forEach((c, i) => store.put({ ...blank, ...c, customType: 'chapter', parentId: story.id, storyOrder: i + 1, createdAt: now + i + 1 }))
+          tx.oncomplete = () => {
+            idb.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    { worldId, story: TEST_STORY },
+  )
+}
+
 /** The app's own address names (src/paths.ts slugify), so tests can build the same short addresses. */
 export function slugify(name: string) {
   const latin: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't' }
@@ -191,6 +233,9 @@ function assign<T extends { id: string; createdAt: number }>(items: T[], name: (
   return out
 }
 
+/** A story or one of its chapters (src/db.ts isStoryPage). */
+export const isStoryKind = (e: { type: string; customType?: string | null }) => e.type === 'custom' && (e.customType === 'story' || e.customType === 'chapter')
+
 /** The example world, with what the tests need to know about it. */
 export class World {
   readonly id: string
@@ -218,7 +263,8 @@ export class World {
    * each worker's copy of the world, so anything split between tests must go by name.
    */
   get playerPages() {
-    return this.dump.entities.filter((e) => e.visibility === 'players' && !e.template).sort((a, b) => a.name.localeCompare(b.name))
+    // A story and its chapters open on the Stories screen, not as pages (tests/stories.spec.ts reads them there).
+    return this.dump.entities.filter((e) => e.visibility === 'players' && !e.template && !isStoryKind(e)).sort((a, b) => a.name.localeCompare(b.name))
   }
   map(name: string) {
     const m = this.dump.maps.find((x) => x.name === name)
@@ -233,7 +279,7 @@ export class World {
 
   /**
    * Fills in a sample address from tests/routes.ts:
-   * {world} {worldId} {page:Name} {pageId:Name} {map:Name} {session:N} {campaign} {board} {custom} {customId}
+   * {world} {worldId} {page:Name} {pageId:Name} {map:Name} {session:N} {campaign} {board} {custom} {customId} {story}
    */
   resolve(sample: string) {
     return sample.replace(/\{(\w+)(?::([^}]+))?\}/g, (_, key: string, arg?: string) => {
@@ -258,6 +304,8 @@ export class World {
           return slugify(TEST_CUSTOM_TYPE.many)
         case 'customId':
           return TEST_CUSTOM_TYPE.id
+        case 'story':
+          return TEST_STORY.id
         default:
           throw new Error(`Unknown placeholder {${key}} in ${sample}`)
       }

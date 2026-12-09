@@ -225,6 +225,9 @@ export const worldPath = (worldId: string) => `/w/${worldSlug.get(worldId) ?? wo
 /** The table screen (for a TV, or a player's own laptop): a window of its own, outside the world's menus. */
 export const screenPath = (worldId: string) => `/screen${worldPath(worldId).slice(2)}`
 export const pagePath = (worldId: string, entityId: string) => `${worldPath(worldId)}/p/${pageSlug.get(entityId) ?? entityId}`
+/** The Stories screen, one story (its id is in the address, like a map's), or one chapter of it. */
+export const storyPath = (worldId: string, storyId?: string, chapterId?: string) =>
+  `${worldPath(worldId)}/stories${storyId ? `/${storyId}${chapterId ? `?ch=${chapterId}` : ''}` : ''}`
 export function typePath(worldId: string, type: string, customId?: string) {
   const section = TYPE_SLUGS[type as EntityType] ?? type
   if (type !== 'custom' || !customId) return `${worldPath(worldId)}/${section}`

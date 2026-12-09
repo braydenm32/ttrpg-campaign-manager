@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate'
-import { blankEntity, db, ENTITY_LABELS, newId, typeLabel, type Entity, type EntityType } from './db'
+import { blankEntity, db, ENTITY_LABELS, isStoryPage, newId, typeLabel, type Entity, type EntityType } from './db'
 import { saveFileAsAsset } from './hooks'
 import { above, canHold, isPartOf, isPlace, sameKind } from './nesting'
 import { stripSecrets } from './Markdown'
@@ -793,7 +793,7 @@ export interface NotesUpdate {
  */
 export async function planNotesUpdate(worldId: string, plan: ImportPlan): Promise<NotesUpdate> {
   const world = await db.worlds.get(worldId)
-  const pages = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template)
+  const pages = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template && !isStoryPage(e))
   const byId = new Map(pages.map((e) => [e.id, e]))
   const from = world?.gmScreen?.fromNotes ?? {}
   const byFile = new Map(Object.entries(from).filter(([id]) => byId.has(id)).map(([id, r]) => [r.file, { id, ...r }]))

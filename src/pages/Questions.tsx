@@ -16,7 +16,8 @@ import { approveClaimLater, declineClaimLater, deleteDowntimeLater, deleteQuesti
 import { useInbox } from '../Sidebar'
 import { Ico } from '../icons'
 import { ChatCircleDots, EyeClosed, FilePlus, Hourglass, MaskHappy, NotePencil, Question, Tray, UserCirclePlus, UsersThree } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { pagePath, storyPath, worldPath } from '../paths'
+import { pieceStory } from '../story'
 import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
 import { offerGroupPost } from '../groupPost'
@@ -184,6 +185,16 @@ function GmInbox({ world }: { world: World }) {
               {edit ? (
                 <>
                   Suggested an edit to <Link to={pagePath(world.id, x.entityId)}>{pages.find((p) => p.id === x.entityId)?.name ?? x.suggestion.base?.name}</Link>. Nothing changes until you take it.
+                </>
+              ) : pieceStory(x.suggestion) ? (
+                <>
+                  Wrote a chapter for{' '}
+                  {pages.some((p) => p.id === pieceStory(x.suggestion)) ? (
+                    <Link to={storyPath(world.id, pieceStory(x.suggestion))}>{pages.find((p) => p.id === pieceStory(x.suggestion))?.name || 'your story'}</Link>
+                  ) : (
+                    'a story'
+                  )}
+                  : <b>{x.suggestion.name}</b>
                 </>
               ) : (
                 <>

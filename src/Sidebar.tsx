@@ -5,7 +5,8 @@ import logo from './assets/logo.svg'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
 import { Help, HELP } from './help'
-import { useVisibleEntities } from './hooks'
+import { useStoryPages, useVisibleEntities } from './hooks'
+import { isStory } from './story'
 import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
@@ -53,6 +54,7 @@ export function useFrame(world: World | null | undefined): Frame {
   const shared = world?.shared
   const viewer: Viewer = shared?.token ? 'wiki' : isGM && !shared ? 'gm' : 'player'
   const entities = useVisibleEntities(worldId)
+  const stories = (useStoryPages(worldId) ?? []).filter(isStory).length
   const sessions = useWorldSessions(worldId)
   const campaigns = useCampaigns(worldId)
   const handouts = useVisibleHandouts(world, entities).length
@@ -95,6 +97,7 @@ export function useFrame(world: World | null | undefined): Frame {
     noAi: aiHidden(world),
     building: viewer === 'gm' && building,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
+    stories,
   }
   const help: LocateHelp = {
     viewer,
