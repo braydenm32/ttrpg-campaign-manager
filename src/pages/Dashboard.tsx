@@ -1,10 +1,10 @@
 import { Help, HELP } from '../help'
 import { WorldCover } from '../WorldCover'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
-import { db, ENTITY_LABELS, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
+import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
 import { formatBytes, useAssetUrl, useVisibleEntities, useWorld } from '../hooks'
 import { initials, showDay } from '../text'
@@ -56,6 +56,9 @@ import { toast } from '../undo'
 import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
+import { useBuilding } from '../building'
+import { openNewPage } from '../pendingPages'
+import { typePath } from '../paths'
 import { gameSystemOf } from '../gameSystem'
 import { PausedCampaigns } from '../pausedCampaigns'
 import { OneShotDesk } from '../oneShotPanel'
@@ -71,12 +74,13 @@ import '../desk.css'
 export default function Dashboard() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
+  const building = useBuilding(world)
   if (!world) return null
   // Opened from a public wiki link: a tidy front page for readers instead of the GM's overview.
   if (world.shared?.token) return <WikiHome world={world} />
   // Players (and the GM previewing as one) get the Common Room.
   if (!isGM) return <CommonRoom world={world} />
-  return <Today world={world} />
+  return building ? <BuildingDesk world={world} /> : <Today world={world} />
 }
 
 /** The session in hand and its campaign, as the Desk and the Session area pick it (see nextSessions). */
@@ -125,8 +129,124 @@ function Today({ world }: { world: World }) {
   )
 }
 
-/** "New page": one button with every page type, instead of a row of quick-add buttons. */
-function NewPageMenu({ world }: { world: World }) {
+/** Questions about the world as a whole, one a day on a worldbuilding Desk. Each answer becomes a page of its own. */
+const WORLD_QUESTIONS = [
+  'Who here is owed a debt they can never collect?',
+  'What do children in this world fear at night?',
+  'Which border is in the wrong place, and who says so?',
+  'What was lost that everyone still talks about?',
+  'Who keeps the roads safe, and what does it cost?',
+  'What do people swear by when they mean it?',
+  'Which old enemy is now an ally, and who hates that?',
+  'What can be bought here that can be bought nowhere else?',
+  'What does the oldest building remember?',
+  'Who would be missed most if they vanished tomorrow?',
+  'What law does everyone break?',
+  'What does a feast day look like, and who is left out?',
+]
+
+/**
+ * The Desk of a worldbuilding world (no campaign yet, or game tools hidden): where you left off,
+ * names mentioned but not written, the world by kind, one question to write to, and the first
+ * steps. Nothing here is about sessions or players; "Start a campaign" at the foot brings the
+ * game tools in.
+ */
+function BuildingDesk({ world }: { world: World }) {
+  const worldId = world.id
+  const navigate = useNavigate()
+  const entities = useVisibleEntities(worldId)
+  const campaigns = useCampaigns(worldId)
+  const sessions = useWorldSessions(worldId)
+  // "Running a game in it" on the new-world form arrives here with ?campaign=1: the first campaign is asked for straight away.
+  const [params] = useSearchParams()
+  const inbox = useInbox()
+  const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1')
+  // A different question each day, and "Another" steps on from there.
+  const [step, setStep] = useState(0)
+  const question = WORLD_QUESTIONS[(Math.floor(Date.now() / 86_400_000) + step) % WORLD_QUESTIONS.length]
+  const maps = useLiveQuery(() => db.maps.where({ worldId }).count(), [worldId]) ?? 0
+  const pages = entities.filter((e) => !e.template)
+  const kinds = BUILDING_TYPES.map((t) => ({ type: t, n: pages.filter((e) => e.type === t).length }))
+  const others = pages.filter((e) => !BUILDING_TYPES.includes(e.type)).length
+  const thin = pages.filter((e) => BUILDING_TYPES.includes(e.type) && !e.body.trim() && !e.summary.trim()).length
+  const answer = () => openNewPage(navigate, { ...blankEntity(worldId, 'lore', question.replace(/\?$/, '')), body: `### ${question}\n` })
+  return (
+    <div className="page home-page desk-today desk-building">
+      <WorldCover world={world} compact>
+        <NewPageMenu world={world} building />
+      </WorldCover>
+      <ExampleStartHere world={world} entities={entities} />
+      <RecentlyOpenedRow world={world} entities={entities} />
+      {/* People who joined a world with no campaign can still write in: what they sent is never out of sight. */}
+      {inbox.total > 0 && <NeedsYou world={world} entities={entities} sessions={sessions} />}
+      <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} building />
+      <div className="desk-cols">
+        <section className="card world-so-far">
+          <div className="card-head">
+            <h2>
+              Your world so far <Help topic="worldSoFar" />
+            </h2>
+          </div>
+          <p className="statline">
+            {kinds.map((k) => (
+              <Link key={k.type} to={typePath(worldId, k.type)}>
+                <b>{k.n}</b> {(k.n === 1 ? typeLabel({ type: k.type }, world).one : typeLabel({ type: k.type }, world).many).toLowerCase()}
+              </Link>
+            ))}
+            <Link to={`${worldPath(worldId)}/maps`}>
+              <b>{maps}</b> map{maps === 1 ? '' : 's'}
+            </Link>
+            {others > 0 && (
+              <Link to={`${worldPath(worldId)}/everything`}>
+                <b>{others}</b> other page{others === 1 ? '' : 's'}
+              </Link>
+            )}
+          </p>
+          {thin > 0 && (
+            <p className="muted small">
+              {thin} page{thin === 1 ? ' is' : 's are'} only a name so far. <Link to={`${worldPath(worldId)}/everything`}>Everything</Link> lists them all.
+            </p>
+          )}
+        </section>
+        <section className="card world-question">
+          <div className="card-head">
+            <h2>
+              A question to write to <Help topic="worldQuestion" />
+            </h2>
+          </div>
+          <p className="world-question-text">{question}</p>
+          <div className="row">
+            <button className="small" onClick={answer}>Answer on a new page</button>
+            <button className="small ghost" onClick={() => setStep(step + 1)}>Another</button>
+          </div>
+        </section>
+      </div>
+      <WantedPages worldId={worldId} entities={entities} sessions={sessions} />
+      <RecentlyChanged world={world} entities={entities} />
+      <p className="building-foot small muted">
+        {world.hideGame ? (
+          <>
+            <span>{world.example ? 'This example also holds a whole campaign (sessions, quests, players), tucked away for now.' : 'Game tools are hidden in this world.'}</span>
+            <button className="small ghost" onClick={() => db.worlds.update(worldId, { hideGame: undefined, updatedAt: Date.now() })}>Show game tools</button>
+          </>
+        ) : (
+          <>
+            <span>
+              Sessions, players and the table tools are tucked away because this world has no campaign yet. <Help topic="building" />
+            </span>
+            <button className="small ghost" onClick={() => setNewCampaign(true)}>Start a campaign in this world</button>
+          </>
+        )}
+      </p>
+      {newCampaign && (
+        <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={() => setNewCampaign(false)} onCreated={(id) => navigate(`${worldPath(worldId)}/c/${id}`)} />
+      )}
+    </div>
+  )
+}
+
+/** "New page": one button with every page type (in a worldbuilding world, the kinds for building one), instead of a row of quick-add buttons. */
+function NewPageMenu({ world, building }: { world: World; building?: boolean }) {
   const create = useCreatePage(world)
   const menu = useMenu()
   return (
@@ -136,9 +256,9 @@ function NewPageMenu({ world }: { world: World }) {
       </button>
       {menu.open && (
         <span className="menu" {...menu.menuProps}>
-          {PICKER_TYPES.map((t) => (
+          {(building ? BUILDING_TYPES : PICKER_TYPES).map((t) => (
             <button key={t} role="menuitem" onClick={() => create(t)}>
-              <TypeIcon type={t} /> {ENTITY_LABELS[t].one}
+              <TypeIcon type={t} /> {typeLabel({ type: t }, world).one}
             </button>
           ))}
           {world.customTypes?.map((c) => (

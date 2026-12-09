@@ -7,6 +7,7 @@ import type { Entity, PlayerNote, World } from '../db'
 import { Markdown } from '../Markdown'
 import { Ico } from '../icons'
 import { Notepad } from '@phosphor-icons/react'
+import { TextArea } from '../stretch'
 
 /**
  * Players' own notes on a page (or, with entityId '', the world's scratchpad).
@@ -312,7 +313,7 @@ function NoteEditor({
   }, [])
   return (
     <>
-      <textarea
+      <TextArea
         rows={rows}
         value={text}
         onChange={(e) => {

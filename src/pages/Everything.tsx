@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom'
-import { ENTITY_LABELS, ENTITY_TYPES, typeLabel } from '../db'
+import { ENTITY_LABELS, kindLabel, ENTITY_TYPES, typeLabel } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { TypeIcon } from '../icons'
@@ -26,7 +26,7 @@ export default function Everything() {
   // How many of each kind players can read, for the GM.
   const seen = (key: string) => pagesIn(entities, world, key).filter((e) => e.visibility === 'players').length
   const kinds = [
-    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: ENTITY_LABELS[t].many, icon: <TypeIcon type={t} size="1.4em" /> })),
+    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
     ...(world?.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, to: typePath(worldId, 'custom', c.id), label: c.many, icon: <TypeIcon type="custom" custom={c} size="1.4em" /> })),
     { key: 'other', to: typePath(worldId, 'custom'), label: ENTITY_LABELS.custom.many, icon: <TypeIcon type="custom" size="1.4em" /> },
   ].filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other'))

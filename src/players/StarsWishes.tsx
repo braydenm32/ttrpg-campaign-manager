@@ -9,6 +9,7 @@ import { Ico } from '../icons'
 import { localDate } from '../sessions'
 import { worldPath } from '../paths'
 import { afterUndo, removeWithUndo, toast } from '../undo'
+import { TextArea } from '../stretch'
 
 const sessionName = (s: { number: number; title: string }) => (!s.title.trim() || /^session \d+$/i.test(s.title.trim()) ? `Session ${s.number}` : `Session ${s.number}: ${s.title}`)
 
@@ -192,11 +193,11 @@ export function StarsAndWishesCard({ world, session, mine, stage }: { world: Wor
           )}
           <label>
             <span className="small">A star: what you loved</span>
-            <textarea rows={2} maxLength={2000} value={star} onChange={(e) => setStar(e.target.value)} placeholder="e.g. The chase across the rooftops." />
+            <TextArea rows={2} maxLength={2000} value={star} onChange={(e) => setStar(e.target.value)} placeholder="e.g. The chase across the rooftops." />
           </label>
           <label>
             <span className="small">A wish: what you’d like more of</span>
-            <textarea rows={2} maxLength={2000} value={wish} onChange={(e) => setWish(e.target.value)} placeholder="e.g. More time with the smugglers." />
+            <TextArea rows={2} maxLength={2000} value={wish} onChange={(e) => setWish(e.target.value)} placeholder="e.g. More time with the smugglers." />
           </label>
           <div className="row end wrap">
             {!sent && (

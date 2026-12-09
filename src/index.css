@@ -130,6 +130,25 @@ button.link.danger-link { color: var(--danger); }
 .block { display: flex; width: 100%; margin: .25em 0; }
 input, select, textarea { width: 100%; }
 textarea { resize: vertical; line-height: 1.5; }
+/* Text boxes you can drag taller (src/stretch.tsx): the grip along the bottom edge replaces the browser's small corner handle. */
+.stretch { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.stretch > textarea { resize: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.grip { display: flex; align-items: center; justify-content: center; height: 14px; cursor: ns-resize; touch-action: none; user-select: none; border: 1px solid var(--border); border-top: none; border-radius: 0 0 8px 8px; background: var(--panel); }
+.grip-bar { width: 36px; height: 3px; border-radius: 2px; background: var(--muted); opacity: .55; }
+.grip:hover .grip-bar, .grip:active .grip-bar { opacity: 1; background: var(--accent); }
+@media (pointer: coarse) { .grip { height: 22px; } .grip-bar { width: 48px; height: 4px; } }
+.form label > .stretch > textarea { color: var(--text); font-size: 1rem; }
+.text-editor-full { margin-left: auto; }
+.text-editor.full { position: fixed; inset: 0; z-index: 900; background: var(--bg); padding: max(.8em, env(safe-area-inset-top, 0px)) max(1em, calc((100vw - 54em) / 2)) 1em; overflow: auto; }
+.text-editor.full textarea, .text-editor.full .pm-page { flex: 1; min-height: 60vh; height: auto !important; overflow-y: visible !important; }
+.text-editor.full .stretch, .text-editor.full .secret-textarea, .text-editor.full .pm-editor { flex: 1; }
+.text-editor.full .grip { display: none; }
+body.writing-full { overflow: hidden; }
+.world-for { border: 1px solid var(--border); border-radius: 8px; padding: .5em .8em .7em; display: flex; flex-direction: column; gap: .5em; }
+.world-for legend { padding: 0 .3em; color: var(--muted); font-size: .9rem; }
+.form .world-for label.check { align-items: flex-start; }
+.form .world-for label.check input { margin-top: .3em; }
+p.secrets-explained { margin: 0; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .row { display: flex; gap: .5em; align-items: center; }
 .row > input, .row > select { width: auto; flex: 1; min-width: 0; }

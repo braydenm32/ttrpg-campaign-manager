@@ -414,6 +414,14 @@ export const HELP = {
     'Roll with the app, or tap “Rolled real dice?” to type in what your own dice showed (it’s marked as typed in). While your GM is running the session live, rolls here show up for the whole table: the other players and your GM see who rolled what. Tick “Just to my GM” for a roll nobody else should see, like a sneaky Stealth check. When your GM isn’t live, rolls are just for you. “My rolls” keeps rolls you make again and again on this phone.',
   tableSignals:
     'A quiet word to your GM without interrupting: they get a pop-up with your character’s name, and you see when they’ve noticed. For something you’d rather not say out loud, use the X-card instead.',
+  building:
+    'A world with no campaign yet is a worldbuilding world: the Desk, the menus and search show only what you need to build it (Atlas, Lore, More), and pages say Private and Public. Start a campaign and the Session area, quests, threads, clocks, players and the table tools all appear, with every Private page already GM only. To build in peace in a world that has a campaign, tick “Hide game tools” in World settings › Advanced.',
+  textBoxes:
+    'Every text box has a grip along its bottom edge. Drag it to make the box as tall as you like; double-click it to fit the text. The height is remembered for that box on this device. “Write full screen” gives the box the whole window for a long sitting: press Done or Esc to come back.',
+  hideGame:
+    'For building the world without the game in the way. Tick it and this world shows no Session area, Inbox, quests, threads, clocks, reputation, handouts, soundboard or table screen, and pages say Private and Public instead of GM only and Players can see this. Nothing is deleted and your players see no difference: untick it and everything is back. A world with no campaign yet looks like this already.',
+  worldSoFar: 'How many pages of each kind this world has; each number opens its list. “Only a name so far” counts pages with no summary and no description yet.',
+  worldQuestion: 'One question about the world as a whole, a new one each day. “Answer on a new page” starts a legend with the question as its heading; “Another” offers a different one.',
   hideAi:
     'Some tables want no AI at all. Tick “Hide AI tools” and this world shows none of them, for you or your players: the Archivist, Claude’s help with prep, recaps, highlights and imports, transcripts and “Open in Claude” all go. Dice, tables, generators, Spotlight and Read aloud aren’t AI and stay. Nothing is deleted, and unticking it brings everything back.',
   aiTools: 'Keys for transcription, recaps and the Claude tools, and the voice for reading recaps aloud. They stay on this device and are never in worlds or backups, unless you save the keys to your account.',

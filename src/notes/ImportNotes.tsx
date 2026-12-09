@@ -16,6 +16,7 @@ import { toast } from '../undo'
 import { applyNotes } from './apply'
 import { notesFromReply, notesRequest, type NotePage, type NotesPlan } from './claude'
 import { MAX_PHOTOS, readNotePhoto, type NotePhoto } from './photos'
+import { TextArea } from '../stretch'
 
 const TYPES = (Object.keys(ENTITY_LABELS) as EntityType[]).filter((t) => t !== 'table' && t !== 'custom')
 
@@ -108,14 +109,14 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
             <h3>
               <Ico as={NotePencil} /> Typed notes <span className="muted small">(if you have any)</span>
             </h3>
-            <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste notes from your phone, a document or an email." />
+            <TextArea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste notes from your phone, a document or an email." />
           </div>
 
           <div className="sheet-way">
             <h3>
               <Ico as={Question} /> Anything Claude should know? <span className="muted small">(optional)</span>
             </h3>
-            <textarea
+            <TextArea
               rows={3}
               value={hints}
               onChange={(e) => setHints(e.target.value)}

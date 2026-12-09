@@ -12,6 +12,7 @@ import { worldPath } from '../paths'
 import { needsAnswer } from '../counts'
 import { removeWithUndo, toast } from '../undo'
 import { offerGroupPost } from '../groupPost'
+import { TextArea } from '../stretch'
 
 /**
  * Downtime: between sessions, a player says what their character spends the time doing (research
@@ -148,7 +149,7 @@ export function PlayerDowntime({ world, mine }: { world: World; mine: Entity[] }
             ))}
           </select>
         )}
-        <textarea rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. I spend the week in the temple library looking for anything on the Ninth Ward." />
+        <TextArea rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. I spend the week in the temple library looking for anything on the Ninth Ward." />
         <div className="row end">
           <button className="primary" disabled={busy || !text.trim()}>
             {busy ? 'Sending…' : 'Send to my GM'}
@@ -233,7 +234,7 @@ export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cl
           })
         }}
       >
-        <textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={`What happens? Seen only by ${who}`} />
+        <TextArea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={`What happens? Seen only by ${who}`} />
         <div className="row wrap">
           <button className="primary" disabled={busy || answer.trim() === (d.answer ?? '')}>
             {d.answer ? 'Update answer' : 'Send answer'}

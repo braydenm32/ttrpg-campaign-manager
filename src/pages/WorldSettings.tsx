@@ -7,6 +7,7 @@ import { ThemePicker } from '../theme'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { HideAiSettings } from '../ai/hidden'
+import { GameToolsSettings } from '../building'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
@@ -40,7 +41,7 @@ const SCREENS = [
   { id: 'players', label: 'Players and sharing', icon: UsersThree, blurb: 'Cloud sync, invites, the wiki link and who plays whom.' },
   { id: 'device', label: 'This device', icon: Monitor, blurb: 'Dark or light look, help tips, Discord, AI keys and voice.' },
   { id: 'data', label: 'Data and backups', icon: DownloadSimple, blurb: 'Download the whole world, import pages and sheets, Recently deleted.' },
-  { id: 'advanced', label: 'Advanced', icon: GearSix, blurb: 'One-shot reset, hide AI tools, your own map pieces.' },
+  { id: 'advanced', label: 'Advanced', icon: GearSix, blurb: 'One-shot reset, hide game tools or AI tools, your own map pieces.' },
 ] as const
 type Tab = (typeof SCREENS)[number]['id']
 /** Which screen holds each part an old ?at= address points at (anything else is on The world). */
@@ -189,6 +190,7 @@ export default function WorldSettings() {
       {tab === 'advanced' && (
         <>
           <OneShotSettings world={world} />
+          <GameToolsSettings world={world} update={update} />
           <HideAiSettings world={world} update={update} />
           <WorldPacks world={world} />
         </>
@@ -298,7 +300,7 @@ function nowLine(id: Tab, world: World): string {
       return last ? `Last backup ${ago(last)}` : 'No backup from this device yet'
     }
     case 'advanced':
-      return [oneShotOf(world) ? 'Run as a one-shot' : '', world.hideAi ? 'AI tools hidden' : ''].filter(Boolean).join(' · ') || 'Nothing switched on'
+      return [oneShotOf(world) ? 'Run as a one-shot' : '', world.hideGame ? 'Game tools hidden' : '', world.hideAi ? 'AI tools hidden' : ''].filter(Boolean).join(' · ') || 'Nothing switched on'
   }
 }
 

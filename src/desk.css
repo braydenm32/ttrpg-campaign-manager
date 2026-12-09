@@ -202,3 +202,12 @@
   .date-time :is(button, select, input:not([type='checkbox']):not([type='radio']), .section-header a) { min-height: 44px; min-width: 44px; }
   .date-time .section-header a { display: inline-flex; align-items: center; }
 }
+
+/* The Desk of a worldbuilding world (src/pages/Dashboard.tsx, BuildingDesk). */
+.world-so-far .statline a { display: inline-flex; gap: .3em; }
+.world-question-text { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); margin: 0 0 .7em; }
+.building-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; margin-top: 1.2em; }
+.desk-building > .wanted-pages { margin-bottom: 1em; }
+@media (max-width: 760px) {
+  .world-so-far .statline a, .building-foot button { min-height: 44px; align-items: center; }
+}

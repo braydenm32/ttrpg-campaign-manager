@@ -13,6 +13,7 @@ import { FileArrowUp, MaskHappy, PencilSimple, UserSquare } from '@phosphor-icon
 import { ImportSheet } from '../sheets/ImportSheet'
 import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
+import { TextArea } from '../stretch'
 
 /** On a player character's page: who plays them, their player's notes, and claim / let go buttons. */
 export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: World }) {
@@ -186,7 +187,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
             </button>
             <label>
               In your own words
-              <textarea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory. Links like [[Page name]] work." />
+              <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory. Links like [[Page name]] work." />
             </label>
             {error && <p className="error small">{error}</p>}
             <div className="row end">
@@ -235,7 +236,7 @@ function PlayerNotes({ worldId, initial, onSave }: { worldId: string; initial: s
     <div>
       <label className="player-notes">
         <span className="small">Your notes (your GM and the table can read these)</span>
-        <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} placeholder="Backstory, goals, what the party knows about you…" />
+        <TextArea rows={6} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} placeholder="Backstory, goals, what the party knows about you…" />
         <span className="muted small">
           {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved' : state === 'error' ? 'Couldn’t save. Check your connection.' : 'Saves when you click away.'}
         </span>

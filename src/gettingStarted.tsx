@@ -62,7 +62,7 @@ interface Step {
  * The card, for the Desk. `entities` and `campaigns` are what the Desk already has (the GM sees
  * everything). Gives nothing back while it's hidden, finished, or not started for this world.
  */
-export function GettingStarted({ world, entities, campaigns, onNewCampaign }: { world: World; entities: Entity[]; campaigns: Campaign[]; onNewCampaign: () => void }) {
+export function GettingStarted({ world, entities, campaigns, onNewCampaign, building }: { world: World; entities: Entity[]; campaigns: Campaign[]; onNewCampaign: () => void; building?: boolean }) {
   const create = useCreatePage(world)
   const w = worldPath(world.id)
   const [search, setSearch] = useSearchParams()
@@ -117,7 +117,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign }: { 
   }, [cloud, world.id])
 
   const newest = [...pages].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-  const steps: Step[] = [
+  const gameSteps: Step[] = [
     {
       id: 'import',
       icon: '📥',
@@ -188,6 +188,41 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign }: { 
       done: !!hasExample || !!world.example,
     },
   ]
+  // A worldbuilding world: the same card with the steps for building one. No campaign, secrets or players.
+  const events = pages.filter((e) => e.type === 'event').length
+  const linked = pages.some((e) => /\[\[[^\]]+\]\]/.test(e.body) || !!e.relations?.length)
+  const buildSteps: Step[] = [
+    { ...gameSteps[0], text: 'Photos of your notebook, Obsidian or a Markdown folder, Kanka or World Anvil. Everything comes in Private.' },
+    gameSteps[2],
+    gameSteps[3],
+    {
+      id: 'timeline',
+      icon: '⏳',
+      title: 'Put three events on the timeline',
+      text: 'A founding, a war, a death: history gives everything else somewhere to stand.',
+      action: <Link className="button small" to={`${w}/timeline`}>Timeline</Link>,
+      done: events >= 3,
+    },
+    {
+      id: 'link',
+      icon: '🔗',
+      title: 'Link two pages',
+      text: 'Write [[Name]] in a description, or add a relationship on a page. Each page then lists what mentions it.',
+      action: newest ? <Link className="button small" to={`${pagePath(world.id, newest.id)}?edit=1`}>Edit {newest.name}</Link> : null,
+      done: linked,
+    },
+    {
+      id: 'share',
+      icon: '☁️',
+      title: 'Share it as a wiki (optional)',
+      text: 'Turn on cloud sync, mark pages Public, and send the wiki link. Private pages never leave your account.',
+      action: <Link className="button small" to={`${w}/settings?tab=players`}>Sharing</Link>,
+      done: cloud && pages.some((e) => e.visibility === 'players'),
+      optional: true,
+    },
+    { ...gameSteps[6], title: 'See how a finished world looks' },
+  ]
+  const steps = building ? buildSteps : gameSteps
   const ticked = (s: Step) => s.done || (!!s.optional && skipped.includes(s.id))
   const left = steps.filter((s) => !ticked(s)).length
   const shown = loaded && !hidden && on && left > 0

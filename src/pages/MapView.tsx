@@ -20,7 +20,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, newId, PICKER_TYPES, type Entity, type EntityType, type FogShape, type Pin, type World, type WorldMap } from '../db'
+import { blankEntity, db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, PICKER_TYPES, type Entity, type EntityType, type FogShape, type Pin, type World, type WorldMap } from '../db'
 import { useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { StatusBadge, statusIcon } from '../status'
@@ -1547,7 +1547,7 @@ function PinDetails({
       {groups.map(([t, xs]) => (
         <section key={t}>
           <h3>
-            <TypeIcon type={t} /> {ENTITY_LABELS[t].many}
+            <TypeIcon type={t} /> {kindLabel(t, worldId).many}
           </h3>
           <ul className="entity-list">
             {xs.map((x) => (
@@ -1661,7 +1661,7 @@ function PinEditor({ pin, entities, maps, categories, onClose, onDone }: { pin: 
           <select value={newType} onChange={(e) => setNewType(e.target.value as EntityType)}>
             {PICKER_TYPES.map((t) => (
               <option key={t} value={t}>
-                {ENTITY_LABELS[t].one}
+                {kindLabel(t, worldId).one}
               </option>
             ))}
           </select>

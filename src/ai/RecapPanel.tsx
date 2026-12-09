@@ -17,6 +17,7 @@ import { costNote, dollarRange } from './claude'
 import { ModelTag } from './ClaudeJob'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
+import { TextArea } from '../stretch'
 
 /**
  * Turns a session's transcript (and the GM's notes: Plan and What happened) into a GM summary and a player recap.
@@ -153,7 +154,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
       {mode === 'paste' && !writing && (
         <div className="recap-paste">
           {opened && <OpenedNote opened={opened} onCopyAgain={() => void copyNow(prompt()).then((copied) => setOpened({ ...opened, copied }))} />}
-          <textarea rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the reply here" />
+          <TextArea rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the reply here" />
           <div className="row">
             <button
               className="primary"
@@ -261,7 +262,7 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
       {preview ? (
         <Markdown text={gm} entities={entities} worldId={worldId} showSecrets />
       ) : (
-        <textarea rows={10} value={gm} onChange={(e) => editGm(e.target.value)} />
+        <TextArea rows={10} value={gm} onChange={(e) => editGm(e.target.value)} />
       )}
       <div className="row">
         <button onClick={useGm} disabled={!gm.trim() || done.gm}>
@@ -273,7 +274,7 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
       {preview ? (
         <Markdown text={players} entities={entities} worldId={worldId} showSecrets={false} />
       ) : (
-        <textarea rows={8} value={players} onChange={(e) => editPlayers(e.target.value)} />
+        <TextArea rows={8} value={players} onChange={(e) => editPlayers(e.target.value)} />
       )}
       <SecretNamesWarning worldId={worldId} texts={[players]} />
       <div className="row">

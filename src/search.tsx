@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
-import { db, ENTITY_LABELS, newWord, PICKER_TYPES, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
+import { db, kindLabel, newWord, PICKER_TYPES, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
 import { Help, HELP } from './help'
 import { Ico, TypeIcon } from './icons'
 import { BookOpen, Lock, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Eye, Timer } from '@phosphor-icons/react'
@@ -156,7 +156,7 @@ function commandHits(
     const want = q.replace(/^(new|add|make|create)\s*/, '')
     const wantsNew = want !== q
     const types: [Entity['type'], string | undefined, string][] = [
-      ...PICKER_TYPES.map((t) => [t, undefined, ENTITY_LABELS[t].one] as [Entity['type'], undefined, string]),
+      ...PICKER_TYPES.map((t) => [t, undefined, kindLabel(t, world?.id).one] as [Entity['type'], undefined, string]),
       ...(world?.customTypes ?? []).map((c) => ['custom', c.id, c.one] as [Entity['type'], string, string]),
     ]
     for (const [type, custom, one] of types) {

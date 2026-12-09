@@ -22,6 +22,7 @@ import { visibleHandouts } from './counts'
 import './spread.css'
 import { editClock } from './gameClock'
 import { linkWordsOnly } from './links'
+import { TextArea } from './stretch'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -1268,7 +1269,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
             }}
           >
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, e.g. A letter sealed in red wax" />
-            <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." />
+            <TextArea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." />
             <div className="row wrap">
               <button className="primary" disabled={!text.trim()}>
                 Show

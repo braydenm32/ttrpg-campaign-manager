@@ -102,6 +102,11 @@ export interface NavFacts {
   oneShot?: boolean
   /** "Hide AI tools" is on for this world: the Archivist leaves the menus and search. */
   noAi?: boolean
+  /**
+   * A worldbuilding world: it has no campaign yet, or its GM switched the game tools off. The
+   * things for running a game (marked `game`) leave the menus and search; nothing is deleted.
+   */
+  building?: boolean
   /** Campaigns the viewer can see. */
   campaigns?: { id: string; name: string }[]
 }
@@ -109,6 +114,10 @@ export interface NavFacts {
 export interface NavTab {
   id: string
   label: string
+  /** Its name in a worldbuilding world, where that differs (Date and time is the Calendar). */
+  buildLabel?: string
+  /** For running a game: left out of a worldbuilding world's menus and search. */
+  game?: boolean
   /** The name in search, where the label alone is vague ("Play" is "Play: the Lectern"). */
   searchTitle?: string
   icon: Icon
@@ -143,6 +152,8 @@ export type AreaId = 'desk' | 'session' | 'atlas' | 'story' | 'more' | 'room' | 
 export interface NavArea {
   id: AreaId
   label: string
+  /** Its name in a worldbuilding world (Story is Lore there). */
+  buildLabel?: string
   /** The label in the phone's bottom bar, if shorter. */
   short?: string
   icon: Icon
@@ -167,7 +178,7 @@ const worldTabs: NavTab[] = [
   { id: 'maps', label: 'Maps', icon: MapTrifold, to: (f) => w(f, 'maps'), paths: ['maps', 'maps/:mapId'], who: readers, keywords: 'map atlas' },
   { id: 'places', label: 'Places', icon: CastleTurret, to: (f) => w(f, 'locations'), types: ['location', 'shop'], who: readers, keywords: 'locations shops towns' },
   { id: 'people', label: 'People', icon: User, to: (f) => w(f, 'npcs'), types: ['npc', 'pc', 'faction'], who: readers, keywords: 'npcs characters factions' },
-  { id: 'lore', label: 'Lore', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: readers, keywords: 'history gods deities' },
+  { id: 'lore', label: 'Legends', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: readers, keywords: 'lore history gods deities' },
   {
     id: 'timeline',
     label: 'Timeline',
@@ -194,6 +205,8 @@ export const AREAS: NavArea[] = [
       { id: 'today', label: 'Today', searchTitle: 'Desk', icon: Sun, to: (f) => w(f), paths: [''], who: own, keywords: 'home overview front page dashboard needs you' },
       {
         id: 'inbox',
+        // A worldbuilding world has no players to hear from; if some have joined anyway, what they send still shows.
+        when: (f) => !f.building || !!f.inbox,
         label: 'Inbox',
         icon: Tray,
         to: (f) => w(f, 'questions'),
@@ -216,6 +229,7 @@ export const AREAS: NavArea[] = [
     tabs: [
       {
         id: 'prepare',
+        game: true,
         label: 'Prepare',
         searchTitle: 'Prepare the session',
         icon: ListChecks,
@@ -226,6 +240,7 @@ export const AREAS: NavArea[] = [
       },
       {
         id: 'play',
+        game: true,
         label: 'Play',
         searchTitle: 'Play: the Lectern',
         icon: Play,
@@ -236,6 +251,7 @@ export const AREAS: NavArea[] = [
       },
       {
         id: 'wrap',
+        game: true,
         label: 'Wrap up',
         searchTitle: 'Wrap up the session',
         icon: FlagCheckered,
@@ -246,6 +262,7 @@ export const AREAS: NavArea[] = [
       },
       {
         id: 'sessions',
+        game: true,
         label: 'All sessions',
         icon: Stack,
         to: (f) => (f.campaignId ? w(f, `c/${f.campaignId}`) : undefined),
@@ -253,7 +270,7 @@ export const AREAS: NavArea[] = [
         who: own,
         keywords: 'campaigns campaign sessions schedule party',
       },
-      { id: 'loot', label: 'Party loot', icon: Backpack, to: (f) => w(f, 'loot'), paths: ['loot'], who: own, keywords: 'treasure coin inventory items' },
+      { id: 'loot', label: 'Party loot', icon: Backpack, to: (f) => w(f, 'loot'), paths: ['loot'], who: own, game: true, keywords: 'treasure coin inventory items' },
     ],
   },
   {
@@ -267,7 +284,7 @@ export const AREAS: NavArea[] = [
       { id: 'places', label: 'Places', icon: CastleTurret, to: (f) => w(f, 'locations'), types: ['location', 'shop'], who: own, keywords: 'locations shops towns' },
       { id: 'people', label: 'People', icon: User, to: (f) => w(f, 'npcs'), types: ['npc', 'pc'], who: own, keywords: 'npcs player characters' },
       { id: 'factions', label: 'Factions', icon: FlagBanner, to: (f) => w(f, 'factions'), types: ['faction'], who: own, keywords: 'guilds groups' },
-      { id: 'lore', label: 'Lore', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: own, keywords: 'history gods deities' },
+      { id: 'lore', label: 'Legends', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: own, keywords: 'lore history gods deities' },
       {
         id: 'everything',
         label: 'Everything',
@@ -283,11 +300,13 @@ export const AREAS: NavArea[] = [
   {
     id: 'story',
     label: 'Story',
+    buildLabel: 'Lore',
     icon: Feather,
     who: own,
     tabs: [
       {
         id: 'threads',
+        game: true,
         label: 'Threads',
         icon: Spiral,
         to: (f) => w(f, 'threads'),
@@ -297,12 +316,13 @@ export const AREAS: NavArea[] = [
         count: (f) => f.threads || undefined,
         keywords: 'loose threads leads hooks',
       },
-      { id: 'quests', label: 'Quests', icon: Compass, to: (f) => w(f, 'quests'), types: ['quest'], who: own, keywords: 'objectives rewards' },
-      { id: 'clocks', label: 'Progress clocks', icon: ChartPieSlice, to: (f) => w(f, 'clocks'), paths: ['clocks'], who: own, count: (f) => f.clocks || undefined, keywords: 'clocks countdown progress' },
+      { id: 'quests', label: 'Quests', icon: Compass, to: (f) => w(f, 'quests'), types: ['quest'], who: own, game: true, keywords: 'objectives rewards' },
+      { id: 'clocks', label: 'Progress clocks', icon: ChartPieSlice, to: (f) => w(f, 'clocks'), paths: ['clocks'], who: own, game: true, count: (f) => f.clocks || undefined, keywords: 'clocks countdown progress' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
       {
         id: 'date',
         label: 'Date and time',
+        buildLabel: 'Calendar',
         icon: CalendarBlank,
         to: (f) => w(f, 'date'),
         paths: ['date'],
@@ -311,6 +331,7 @@ export const AREAS: NavArea[] = [
       },
       {
         id: 'reputation',
+        game: true,
         label: 'Reputation',
         icon: MegaphoneSimple,
         to: (f) => w(f, 'reputation'),
@@ -390,11 +411,12 @@ export const MORE_GROUPS: MoreGroup[] = [
     label: 'At the table',
     blurb: 'Things you reach for while you play.',
     items: [
-      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, blurb: 'Pictures, pages and notes you’ve shown the players.', keywords: 'shown' },
-      { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
-      { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
+      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Pictures, pages and notes you’ve shown the players.', keywords: 'shown' },
+      { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
+      { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
         id: 'screen',
+        game: true,
         label: 'Table screen (for a TV)',
         icon: Television,
         to: (f) => screenPath(f.worldId),
@@ -405,6 +427,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       },
       {
         id: 'scratchpad',
+        game: true,
         label: 'Group notes',
         icon: Notepad,
         to: (f) => w(f, 'scratchpad'),
@@ -494,6 +517,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       { id: 'update-notes', label: 'Update from Obsidian', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=update-notes'), who: own, searchOnly: true, blurb: 'Pick your vault again: changed notes update their pages.', keywords: 'obsidian vault update refresh sync notes markdown re-import reimport' },
       {
         id: 'oneshot',
+        game: true,
         label: 'One-shot reset',
         icon: ArrowsCounterClockwise,
         to: (f) => w(f, 'settings?at=oneshot'),
@@ -530,6 +554,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
       { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), who: ['wiki'], when: (f) => !!f.handouts, blurb: 'What your GM has shown you.', keywords: 'shown' },
       {
         id: 'screen',
+        game: true,
         label: 'Table screen',
         icon: Television,
         to: (f) => screenPath(f.worldId),
@@ -561,6 +586,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
       {
         id: 'date',
         label: 'Date and time',
+        buildLabel: 'Calendar',
         icon: CalendarBlank,
         to: (f) => w(f, 'date'),
         who: players,
@@ -570,6 +596,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
       // Players have it on their Party tab; a wiki reader has no Common Room, so it's here.
       {
         id: 'reputation',
+        game: true,
         label: 'Reputation',
         icon: MegaphoneSimple,
         to: (f) => w(f, 'reputation'),
@@ -606,7 +633,13 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
 export const areasFor = (viewer: Viewer) => AREAS.filter((a) => a.who.includes(viewer))
 
 /** Whether a tab shows in the menus right now. */
-export const showsTab = (t: NavTab, f: NavFacts) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && !!t.to(f)
+export const showsTab = (t: NavTab, f: NavFacts) => allowed(t, f) && !!t.to(f)
+
+/** Whether a tab or More item is the viewer's to see at all right now (before asking where it goes). */
+export const allowed = (t: NavTab, f: NavFacts) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && !(t.game && f.building && f.viewer === 'gm')
+
+/** What an area or tab is called in this world: its worldbuilding name there, if it has one. */
+export const labelOf = (x: { label: string; buildLabel?: string }, f: NavFacts) => (f.building && f.viewer === 'gm' && x.buildLabel) || x.label
 
 /** The tabs of an area a viewer has right now. */
 export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => showsTab(t, f))
@@ -615,7 +648,7 @@ export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => sh
 export function moreFor(f: NavFacts) {
   const groups = f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS
   const onPage = (t: NavTab) => !(typeof t.searchOnly === 'function' ? t.searchOnly(f) : t.searchOnly)
-  return groups.map((g) => ({ ...g, items: g.items.filter((t) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && onPage(t)) })).filter((g) => g.items.length)
+  return groups.map((g) => ({ ...g, items: g.items.filter((t) => allowed(t, f) && onPage(t)) })).filter((g) => g.items.length)
 }
 
 /** Where an area goes when chosen without a remembered page: its own address, else its first tab. */
@@ -757,14 +790,14 @@ export const TOOLS: NavTool[] = [
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
   { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
   // ——— Elsewhere for the GM ———
-  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
-  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
+  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
+  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale' },
   { id: 'hideai', label: 'Hide AI tools', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Advanced', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
   { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings › Sheets and pages', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
-  { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, where: 'World settings › Sheets and pages', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
+  { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, game: true, where: 'World settings › Sheets and pages', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
   { id: 'kinds', label: 'Kinds of page', icon: Ruler, to: (f) => w(f, 'settings?at=kinds'), who: own, where: 'World settings › Sheets and pages', keywords: 'kinds of page page types custom types sheets templates conditions' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
@@ -800,11 +833,11 @@ export function navPlaces(f: NavFacts): NavPlace[] {
   }
   for (const area of areasFor(f.viewer)) {
     // Tabs first, so a tab keeps its own name when its area opens on it (Atlas opens Maps).
-    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label] })
-    add(area.label, areaHome(area, f), area.keywords)
+    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f)] })
+    if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (t.who.includes(f.viewer) && (!t.when || t.when(f))) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
   // Campaigns by their own name (a name, like a page's, so never folded into All sessions).
   for (const c of f.campaigns ?? []) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
   for (const t of TOOLS) if (showsTab(t, f)) add(t.label, t.to(f), t.keywords, { where: t.where })

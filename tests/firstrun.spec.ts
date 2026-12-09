@@ -85,11 +85,14 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     const start = page.locator('.getting-started')
     await expect(start).toBeVisible()
     await expect(start).toContainText('0 of 7 done')
+    // A world with no campaign is a worldbuilding world: no Session area, and the first steps are about the world.
+    await expect(start.locator('[data-step="campaign"]')).toHaveCount(0)
+    await expect(page.locator(device === 'phone' ? '.bottom-bar' : '.areas').getByRole('link', { name: /Session/ })).toHaveCount(0)
     // "Start from an export…" lands here with the importer open and in view, not somewhere below the fold.
     await open(page, `${w}?import=1`)
     await expect(page.locator('#getting-started-import')).toBeInViewport()
     await open(page, w)
-    await start.getByRole('button', { name: 'Make a campaign' }).click()
+    await page.getByRole('button', { name: 'Start a campaign in this world' }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('The Long Road')
     await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
     await page.waitForURL(/\/c\//)

@@ -11,7 +11,7 @@ import { Help } from '../help'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
-import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World } from '../db'
+import { blankEntity, db, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -26,6 +26,7 @@ import { NameClashNotice, nameClashes } from '../players/NewCharacters'
 import { PlayerNotesBox } from '../players/Notes'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
+import { useWords } from '../building'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -58,6 +59,7 @@ import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
 import { isField, phoneSheet, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
 import { SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
+import { TextArea } from '../stretch'
 
 export default function EntityPage() {
   const { worldId } = useWorld()
@@ -97,6 +99,7 @@ export default function EntityPage() {
 function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void }) {
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
+  const words = useWords()
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const image = useAssetUrl(e.imageId)
@@ -146,7 +149,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   const jumps = [
     { id: 'page-top', label: 'Summary' },
     { id: 'page-details', label: 'Details' },
-    ...(gmNotes ? [{ id: 'page-gm-notes', label: 'GM notes' }] : []),
+    ...(gmNotes ? [{ id: 'page-gm-notes', label: words.notes }] : []),
     ...(backlinks.length ? [{ id: 'page-mentioned', label: 'Mentioned in' }] : []),
   ]
   const [allMentions, setAllMentions] = useState(false)
@@ -278,7 +281,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
       {e.template && (
         <p className="notice">
           <Ico as={Ruler} /> This is a template <Help topic="templates" />: a starting point for new {typeLabel(e, world).many.toLowerCase()}. It’s
-          GM only and doesn’t show up in lists.
+          {' '}{words.hidden} and doesn’t show up in lists.
         </p>
       )}
 
@@ -323,7 +326,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           {gmNotes && (
             <div className="secret" id="page-gm-notes">
               <strong>
-                <Ico as={Lock} /> GM notes
+                <Ico as={Lock} /> {words.notes}
               </strong>
               <Markdown text={e.gmNotes} entities={entities} worldId={worldId} showSecrets />
             </div>
@@ -342,7 +345,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           {groups.map(([t, xs]) => (
             <section key={t}>
               <h2>
-                <TypeIcon type={t} /> {ENTITY_LABELS[t].many} here
+                <TypeIcon type={t} /> {kindLabel(t, worldId).many} here
               </h2>
               <ul className="entity-list">
                 {xs.map((x) => (
@@ -419,7 +422,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
               {e.fields.map((f, i) => (
                 <div key={i} className={f.gm ? 'gm-field' : undefined}>
                   <dt>
-                    {f.gm && <span title="GM only"><Ico as={Lock} /> </span>}
+                    {f.gm && <span title={words.hidden}><Ico as={Lock} /> </span>}
                     {f.key}
                   </dt>
                   <dd>{pageSheet.find((x) => x.kind === 'ticks' && isField(x, f.key)) ? <ShownTicks value={f.value} field={pageSheet.find((x) => isField(x, f.key))!} /> : f.value}</dd>
@@ -471,7 +474,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
               ))}
               {isGM &&
                 e.gmTags?.map((t) => (
-                  <span key={`gm-${t}`} className="tag gm" title="GM only">
+                  <span key={`gm-${t}`} className="tag gm" title={words.hidden}>
                     <Ico as={Lock} /> {t}
                   </span>
                 ))}
@@ -584,6 +587,7 @@ function sayMoved(merged: Entity, under: { id: string; from?: string }[], world:
  */
 function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity; fresh: boolean; held?: boolean; onDone: () => void }) {
   const { worldId, world } = useWorld()
+  const words = useWords()
   const navigate = useNavigate()
   // The page as it was when the editor opened. Saving writes only what you changed from this, on top of
   // the page as it is now, so edits that arrived meanwhile (a player, a co-GM, another device) survive.
@@ -721,10 +725,10 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           ) : (
             <div className="segmented vis-choice" role="group" aria-label="Who can read this page">
               <button type="button" className={d.visibility === 'gm' ? 'on' : ''} aria-pressed={d.visibility === 'gm'} onClick={() => set('visibility', 'gm')}>
-                <Ico as={Lock} /> GM only
+                <Ico as={Lock} /> {words.hidden}
               </button>
               <button type="button" className={d.visibility === 'players' ? 'on' : ''} aria-pressed={d.visibility === 'players'} onClick={() => set('visibility', 'players')}>
-                <Ico as={Eye} /> Players can see this
+                <Ico as={Eye} /> {words.shown}
               </button>
             </div>
           )}
@@ -790,11 +794,20 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             This page was changed somewhere else while you were editing (another device, a co-GM or a player). When you save, only what you changed here is written, on top of their changes.
           </p>
         )}
-        {d.visibility === 'gm' && !d.template && world && (
+        {d.visibility === 'gm' && !d.template && world && !words.building && (
           <RevealToPicker world={world} entities={entities} value={d.revealedTo ?? []} onChange={(ids) => set('revealedTo', ids.length ? ids : undefined)} />
         )}
-        {d.visibility === 'gm' && !d.template && <RevealOnField value={d.revealAt} onChange={(t) => set('revealAt', t)} world={world} pageId={d.id} />}
-        {!d.template && (
+        {d.visibility === 'gm' && !d.template && !words.building && <RevealOnField value={d.revealAt} onChange={(t) => set('revealAt', t)} world={world} pageId={d.id} />}
+        {!d.template && words.building && (
+          <p className="muted small secrets-explained">
+            <Ico as={d.visibility === 'gm' ? Lock : Eye} />{' '}
+            {d.visibility === 'gm'
+              ? 'Private: only you see this page. It stays out of any wiki you share.'
+              : 'Public: this page is in the wiki if you share this world. Private notes, private passages, and details and tags with the lock stay yours.'}{' '}
+            <Help topic="building" />
+          </p>
+        )}
+        {!d.template && !words.building && (
           <details className="secrets-explained">
             <summary>
               <Ico as={Lock} /> What players see of this page {d.visibility === 'gm' ? '(nothing yet: it’s GM only)' : ''}
@@ -846,7 +859,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             >
               {PICKER_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {ENTITY_LABELS[t].one}
+                  {typeLabel({ type: t }, world).one}
                 </option>
               ))}
               {world?.customTypes?.map((c) => (
@@ -997,7 +1010,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <span>
               Entries, one per line <Help topic="randomTables" />
             </span>
-            <textarea
+            <TextArea
               rows={10}
               value={(d.entries ?? []).join('\n')}
               onChange={(ev) => set('entries', ev.target.value.split('\n'))}
@@ -1042,23 +1055,23 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           </span>
           <TextEditor worldId={worldId} label="Description" rows={10} value={d.body} onChange={(v) => set('body', v)} preview={playersPages} />
           <small className="muted">
-            Link pages by typing @ or [[ and a name. The buttons hide a passage from every player, or keep it for some characters only. Write roll:1d8+3 for a dice button, or {'{{Table name}}'} to roll on one of your tables. <Help topic="inlineRolls" />
+            Link pages by typing @ or [[ and a name. {words.building ? 'The Private passage button keeps part of the text to yourself.' : 'The buttons hide a passage from every player, or keep it for some characters only.'} Write roll:1d8+3 for a dice button, or {'{{Table name}}'} to roll on one of your tables. <Help topic="inlineRolls" />
           </small>
         </div>
         <PagePrompts type={d.type} body={d.body} onChange={(v) => set('body', v)} gmNotes={d.gmNotes} onGmNotesChange={(v) => set('gmNotes', v)} revealed={d.visibility === 'players'} />
         <SecretNamesWarning worldId={worldId} texts={[d.summary, d.body, d.playerBody]} show={d.visibility === 'players' && !d.template} />
         <div className="text-field gm-notes-field">
           <span>
-            <Ico as={Lock} /> GM notes: GM only, never sent to players <Help topic="gmNotes" />
+            <Ico as={Lock} /> {words.building ? 'Private notes: only you see these' : 'GM notes: GM only, never sent to players'} <Help topic="gmNotes" />
           </span>
-          <TextEditor worldId={worldId} label="GM notes" rows={4} value={d.gmNotes} onChange={(v) => set('gmNotes', v)} placeholder="Secrets, plans, stat lines, what they really want…" secrets={false} />
+          <TextEditor worldId={worldId} label={words.notes} rows={4} value={d.gmNotes} onChange={(v) => set('gmNotes', v)} placeholder={words.building ? 'Loose ends, ideas, the truth behind the legend…' : 'Secrets, plans, stat lines, what they really want…'} secrets={false} />
         </div>
         {d.type === 'pc' && (
           <label>
             <span>
               In the player’s words <Help topic="editCharacter" />
             </span>
-            <textarea rows={4} value={d.playerBody ?? ''} onChange={(ev) => set('playerBody', ev.target.value || undefined)} />
+            <TextArea rows={4} value={d.playerBody ?? ''} onChange={(ev) => set('playerBody', ev.target.value || undefined)} />
             <small className="muted">The player who claimed this character can write here themselves. Players can read it, so keep secrets out.</small>
           </label>
         )}
@@ -1088,8 +1101,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <button
                   type="button"
                   className={`ghost field-lock ${f.gm ? 'on' : ''}`}
-                  title={f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.'}
-                  aria-label={f.gm ? 'GM only' : 'Players know'}
+                  title={words.building ? (f.gm ? 'Private: only you see this detail. Click to make it public with the page.' : 'Public with the page. Click to keep this detail private.') : f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.'}
+                  aria-label={f.gm ? words.hidden : words.building ? 'Public' : 'Players know'}
                   aria-pressed={!!f.gm}
                   onClick={() => set('fields', d.fields.map((x, j) => (j === i ? { ...x, gm: !x.gm || undefined } : x)))}
                 >
@@ -1155,7 +1168,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           </div>
           <div>
             <div className="label">
-              <Ico as={Lock} /> GM-only tags <Help topic="gmTags" />
+              <Ico as={Lock} /> {words.building ? 'Private tags' : 'GM-only tags'} <Help topic="gmTags" />
             </div>
             <TagInput tags={d.gmTags ?? []} onChange={(t) => set('gmTags', t.length ? t : undefined)} />
           </div>
