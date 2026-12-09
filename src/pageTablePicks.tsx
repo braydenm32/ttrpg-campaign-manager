@@ -82,10 +82,12 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
       const undo = await change(shown, () => ({ visibility: 'gm' }))
       toast(`${count(shown.length)} ${words.building ? 'private' : 'GM only'} again.`, undo(['visibility']))
     })
+  /** The ticked pages as they are right now: the list on screen can be a moment behind a change just made. */
+  const fresh = async () => (await db.entities.bulkGet(picked.map((e) => e.id))).filter((e): e is Entity => !!e)
   const addTag = () =>
     run(async () => {
       if (!cleanTag(tag)) return
-      const changes = tagChanges(picked, 'tags', (t) => withTag(t, tag))
+      const changes = tagChanges(await fresh(), 'tags', (t) => withTag(t, tag))
       if (!changes.length) return void toast(`${n === 1 ? 'It already has' : 'They all already have'} that tag.`)
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withTag(now.tags, tag) }))
       toast(`Tagged ${count(changes.length)} “${changes[0].after.at(-1)}”.`, undo(['tags']))
@@ -93,7 +95,8 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
     })
   const removeTag = (t: string) =>
     run(async () => {
-      const changes = tagChanges(picked, 'tags', (x) => withoutTag(x, t))
+      const changes = tagChanges(await fresh(), 'tags', (x) => withoutTag(x, t))
+      if (!changes.length) return
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withoutTag(now.tags, t) }))
       toast(`“${t}” taken off ${count(changes.length)}.`, undo(['tags']))
     })
@@ -102,7 +105,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
   const homes = all.filter((p) => !below.has(p.id) && !p.template && picked.every((e) => canHold(p, e)))
   const moveTo = (parentId: string | undefined) =>
     run(async () => {
-      const moving = picked.filter((e) => e.parentId !== parentId)
+      const moving = (await fresh()).filter((e) => e.parentId !== parentId)
       if (!moving.length) return
       const undo = await change(moving, () => ({ parentId }))
       const home = parentId ? all.find((p) => p.id === parentId)?.name : undefined
