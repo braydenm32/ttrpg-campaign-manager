@@ -353,6 +353,8 @@ export const HELP = {
   exportMarkdown: 'Download every page as plain-text (Markdown) files in folders, ready to open in Obsidian or any notes app. A table’s lines, a quest’s steps and rewards, clocks, an event’s date and who carries an item come too, and come back if you import the files again. GM notes and secrets are included, so keep it to yourself.',
   discord:
     'Post recaps and session dates to your group’s Discord channel. In Discord: Server settings, Integrations, Webhooks, New webhook, then copy its link here. The link is kept on this device only.',
+  oneFile:
+    'Saves the world as one web page (a single .html file) that opens in any browser with no account and no internet: every page with its links, the lists, the timeline, the maps with their pins and a search box. The public (players’) copy leaves out everything the wiki link leaves out: private or GM-only pages, notes and passages, things players don’t know yet, and what is under a map’s fog. “Everything” is your own copy with all of it in, each private thing marked, so keep that one to yourself. Maps show as they stand today. To bring a world back into the app, use a backup instead: this file is for reading.',
   backup: 'Save the whole world, with its uploaded files, as one .zip file. Session recordings are only in it if you tick “Include session recordings”, and they stay on the device that made them, even with sync on, so back them up too. Keep a backup even if sync is on. Older .json backups still import. Importing (Import backup… on your worlds) always adds a new world and never changes one you have; if the name is taken, the copy is called “Name (2)”.',
 
   // Sharing and players
