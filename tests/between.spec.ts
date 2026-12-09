@@ -38,8 +38,9 @@ test('an empty shelf welcomes a new GM with the picture and the ways in', async 
   const page = await context.newPage()
   try {
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: /Run your world from one place/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Build a world. Run it at your table/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Open the example, Vael Ardith/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open Vael Ardith as a world only' })).toBeVisible()
     await expect(page.getByRole('button', { name: /small sample, The Shattered Coast/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start my world' })).toBeVisible()
     const img = page.locator('img[src$="welcome.webp"]')
