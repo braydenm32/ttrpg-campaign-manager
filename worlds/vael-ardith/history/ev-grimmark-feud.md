@@ -7,6 +7,7 @@ parent: hask
 tags: [ grimmark, feud ]
 age: ashen
 when: 9 Longnight 2996
+until: 2 Emberwane 3004
 date: 2996 to 3004 AW
 order: 60
 ---

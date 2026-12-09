@@ -1,0 +1,307 @@
+import { formatSpan, fromDays, monthDays, toDays, yearLength } from './calendar'
+import type { CalDate, Entity, TimelineAge, World, WorldCalendar } from './db'
+
+/**
+ * The sums behind the timeline's Line view (src/timelineLine.tsx): where each event sits along the
+ * line, and what the ruler under it says.
+ *
+ * Time is counted in days, the same count the calendar uses (toDays). A world with no calendar still
+ * gets a line: its years are read from what the GM wrote ("1224 to 1255 AW") and counted as 360 days.
+ *
+ * The line is a row of bands, one per part of the timeline (each age, "Other history", "During the
+ * campaign"), in the list's own order. Inside a band time runs evenly; between bands it doesn't, so
+ * thirty crowded years get as much room as a quiet thousand, and an age with no years at all
+ * ("myth, tens of thousands of years") still has a place. Positions are fractions of the whole line
+ * (0 at the left end, 1 at the right), and the view turns them into pixels.
+ */
+
+/** The line stops short of the box's right edge, so the last events have room for their names. */
+const TAIL = 0.12
+
+/** A year in a world with no calendar. */
+const PLAIN_YEAR = 360
+
+export const yearDays = (c: WorldCalendar | undefined) => (c ? yearLength(c) : PLAIN_YEAR)
+/** The first day of a year, in days. */
+export const yearStart = (c: WorldCalendar | undefined, year: number) => (c ? toDays(c, { year, month: 0, day: 1 }) : year * PLAIN_YEAR)
+/** The year a day falls in. */
+export const yearOf = (c: WorldCalendar | undefined, t: number) => (c ? fromDays(c, Math.floor(t)).year : Math.floor(t / PLAIN_YEAR))
+
+const RANGE_WORD = /^\s*(?:[a-z]{1,4}\.?\s+)?(?:to|until|till|through|thru|–|—|-)\s*$/i
+
+/**
+ * The years in a written date: "690 AW" is 690, "About 31 AW" is 31, "1224 to 1255 AW" runs from one
+ * to the other, "2981 AW to now" starts and doesn't end, "Before 0 AW" only ends. A number that goes
+ * with a month ("14 Ashfall 3002", "the 3rd day of Needfest") is a day, not a year.
+ */
+export function yearsIn(text: string | undefined, c?: WorldCalendar): { from?: number; to?: number } {
+  if (!text) return {}
+  const months = (c?.months ?? []).map((m) => m.name.trim().toLowerCase()).filter(Boolean)
+  const found: { n: number; start: number; end: number }[] = []
+  for (const m of text.matchAll(/\d[\d,]*/g)) {
+    const start = m.index
+    const end = start + m[0].length
+    const after = text.slice(end).toLowerCase()
+    // "3rd", "14th": a day. "14 Ashfall": a day too. "2e", "5th-level": not a year either.
+    if (/^[a-z]/.test(after)) continue
+    if (/[a-z0-9]$/i.test(text.slice(0, start))) continue
+    const next = after.trimStart()
+    if (months.some((name) => next.startsWith(name))) continue
+    const n = Number(m[0].replace(/,/g, ''))
+    if (!Number.isFinite(n)) continue
+    // A minus sign counts when it isn't the dash of a range ("1224-1255").
+    const before = text.slice(0, start)
+    const minus = /(^|[\s(])[-−]$/.test(before) && !/\d\s*[-−]$/.test(before)
+    found.push({ n: minus ? -n : n, start: minus ? start - 1 : start, end })
+  }
+  if (!found.length) return {}
+  const [a, b] = found
+  if (b && RANGE_WORD.test(text.slice(a.end, b.start))) return a.n <= b.n ? { from: a.n, to: b.n } : { from: a.n }
+  if (/\b(before|until|up to|ends?|ended)\b[^\d]*$/i.test(text.slice(0, a.start))) return { to: a.n }
+  return { from: a.n }
+}
+
+/** One part of the timeline as the list has it: an age, the rest of history, or the campaign. */
+export interface Era {
+  key: string
+  era: 'pre' | 'campaign'
+  age?: TimelineAge
+  title: string
+  items: Entity[]
+}
+
+export interface LineEvent {
+  e: Entity
+  /** When it happened, in days; for an event with no date, a guess from its place in the list. */
+  t?: number
+  /** When it ended, for an event that lasted a while. */
+  t2?: number
+  /** No date of its own: placed by its order in the list. */
+  guess: boolean
+  /** Where it sits along the line, 0 to 1, and where it ends. */
+  u: number
+  u2?: number
+  band: number
+}
+
+export interface Band {
+  key: string
+  era: 'pre' | 'campaign'
+  age?: TimelineAge
+  title: string
+  u0: number
+  u1: number
+  /** The days it covers. Unset for a band with no dates in it at all: its events sit evenly, in order. */
+  t0?: number
+  t1?: number
+  items: LineEvent[]
+}
+
+export interface Line {
+  bands: Band[]
+  events: LineEvent[]
+  /** Today in the world, where the line reaches it. */
+  today?: { u: number; t: number }
+}
+
+/** When an event starts and ends, in days, from its calendar dates or the years written on it. */
+export function eventDays(e: Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate'>, c: WorldCalendar | undefined): { t?: number; t2?: number } {
+  if (c && e.eventWhen) {
+    const t = toDays(c, e.eventWhen)
+    const t2 = e.eventEnd ? toDays(c, e.eventEnd) : undefined
+    return { t, t2: t2 !== undefined && t2 > t ? t2 : undefined }
+  }
+  const years = yearsIn(e.eventDate, c)
+  const year = years.from ?? years.to
+  if (year === undefined) return {}
+  // "1224 to 1255" lasts to the end of 1255.
+  return { t: yearStart(c, year), t2: years.from !== undefined && years.to !== undefined && years.to > years.from ? yearStart(c, years.to + 1) - 1 : undefined }
+}
+
+/** Lays the parts of the timeline out along one line. */
+export function buildLine(eras: Era[], c: WorldCalendar | undefined): Line {
+  const year = yearDays(c)
+  const today = c?.today ? toDays(c, c.today) : undefined
+  const drafts = eras.map((era, i) => {
+    const items = era.items.map((e) => ({ e, ...eventDays(e, c), guess: false, u: 0, band: i }) as LineEvent)
+    const dated = items.filter((x) => x.t !== undefined)
+    const span = era.age ? yearsIn(era.age.span, c) : {}
+    const a0 = span.from !== undefined ? yearStart(c, span.from) : undefined
+    const a1 = span.to !== undefined ? yearStart(c, span.to) : undefined
+    const low = Math.min(a0 ?? Infinity, ...dated.map((x) => x.t!))
+    let high = Math.max(a1 ?? -Infinity, ...dated.map((x) => x.t2 ?? x.t!))
+    const last = i === eras.length - 1
+    // "2981 AW to now" with nothing in it yet still runs up to today.
+    if (last && Number.isFinite(low) && !Number.isFinite(high) && today !== undefined && today > low) high = today
+    let t0: number | undefined
+    let t1: number | undefined
+    if (Number.isFinite(low) && Number.isFinite(high)) {
+      // Room either side, unless the age says exactly where it starts and ends.
+      const exact = dated.some((x) => !!x.e.eventWhen)
+      const pad = Math.max((high - low) * 0.06, exact && high - low < year ? 3 : year / 2)
+      t0 = a0 !== undefined && a0 <= low ? a0 : low - pad
+      t1 = a1 !== undefined && a1 >= high ? a1 : high + pad
+      // The newest part of the timeline runs up to today.
+      if (last && a1 === undefined && today !== undefined && today >= t0) t1 = Math.max(t1, today + pad)
+    }
+    return { era, items, t0, t1, low, high }
+  })
+  // The room left either side of one band doesn't reach into the next: where they'd overlap, they meet.
+  for (let i = 0; i + 1 < drafts.length; i++) {
+    const a = drafts[i]
+    const b = drafts[i + 1]
+    if (a.t1 === undefined || b.t0 === undefined || a.t1 <= b.t0 || a.high > b.low) continue
+    const meet = Math.min(Math.max(b.t0, a.high), b.low)
+    a.t1 = meet
+    b.t0 = meet
+  }
+
+  // Each band's share of the line: a little for being there, more for what's in it.
+  const weights = drafts.map((d) => 1 + Math.sqrt(d.items.length))
+  const total = weights.reduce((n, w) => n + w, 0) || 1
+  let at = 0
+  const bands: Band[] = drafts.map((d, i) => {
+    const u0 = at
+    at += (weights[i] / total) * (1 - TAIL)
+    const u1 = i === drafts.length - 1 ? 1 - TAIL : at
+    const band: Band = { key: d.era.key, era: d.era.era, age: d.era.age, title: d.era.title, u0, u1, t0: d.t0, t1: d.t1, items: d.items }
+    place(band)
+    return band
+  })
+  const events = bands.flatMap((b) => b.items)
+  const home = today === undefined ? undefined : [...bands].reverse().find((b) => b.t0 !== undefined && today >= b.t0 && today <= b.t1!)
+  return { bands, events, today: home && today !== undefined ? { u: uOf(home, today), t: today } : undefined }
+}
+
+/** Where a day falls in a band that has dates. */
+export const uOf = (b: Band, t: number) => b.u0 + ((t - b.t0!) / (b.t1! - b.t0! || 1)) * (b.u1 - b.u0)
+/** The day at a place in a band that has dates. */
+export const tOf = (b: Band, u: number) => b.t0! + ((u - b.u0) / (b.u1 - b.u0 || 1)) * (b.t1! - b.t0!)
+
+function place(b: Band) {
+  const n = b.items.length
+  if (b.t0 === undefined || b.t1 === undefined) {
+    b.items.forEach((x, i) => {
+      x.guess = true
+      x.u = b.u0 + ((i + 1) / (n + 1)) * (b.u1 - b.u0)
+    })
+    return
+  }
+  // An event with no date sits between its dated neighbours in the list.
+  for (let i = 0; i < n; i++) {
+    if (b.items[i].t !== undefined) continue
+    let j = i
+    while (j < n && b.items[j].t === undefined) j++
+    const from = i > 0 ? (b.items[i - 1].t2 ?? b.items[i - 1].t!) : b.t0
+    const to = j < n ? b.items[j].t! : b.t1
+    for (let k = i; k < j; k++) {
+      b.items[k].guess = true
+      b.items[k].t = from + ((k - i + 1) / (j - i + 1)) * (Math.max(to, from) - from)
+    }
+    i = j
+  }
+  for (const x of b.items) {
+    x.u = uOf(b, x.t!)
+    if (x.t2 !== undefined) x.u2 = uOf(b, x.t2)
+  }
+}
+
+/** The band at a spot on the line; past the last one, the last one (so a new event out there is dated beyond it). */
+export const bandAt = (line: Line, u: number) => line.bands.find((b) => u >= b.u0 && u < b.u1) ?? line.bands[line.bands.length - 1]
+
+/** How far in a band can be zoomed (as a multiple of the whole line fitting the box): down to days, or until its undated events are well apart. */
+export function deepest(b: Band, width: number) {
+  const share = (b.u1 - b.u0) * width || 1
+  if (b.t0 === undefined || b.t1 === undefined) return Math.max(1, (240 * (b.items.length + 1)) / share)
+  return Math.max(1, (64 * (b.t1 - b.t0)) / share)
+}
+
+export interface Tick {
+  t: number
+  label: string
+  /** The label that says everything (the month and year too): used for the first mark showing in a band. */
+  full: string
+  /** A new year or month starting: drawn stronger. */
+  major: boolean
+}
+
+const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 1000000]
+
+/**
+ * The ruler's marks for one band between two days, at a given zoom: every so many years when
+ * zoomed out, then months, then days.
+ */
+export function ticks(b: Band, c: WorldCalendar | undefined, pxPerDay: number, from: number, to: number): Tick[] {
+  if (b.t0 === undefined || b.t1 === undefined) return []
+  const lo = Math.max(b.t0, from)
+  const hi = Math.min(b.t1, to)
+  if (!(hi >= lo)) return []
+  const out: Tick[] = []
+  const era = c?.era ? ` ${c.era}` : ''
+  const year = yearDays(c)
+  const monthPx = c ? (pxPerDay * year) / Math.max(1, c.months.length) : 0
+  if (c && pxPerDay >= 20) {
+    for (let t = Math.ceil(lo); t <= hi && out.length < 400; t++) {
+      const d = fromDays(c, t)
+      const name = c.months[d.month]?.name ?? ''
+      const first = d.day === 1
+      out.push({ t, label: first || pxPerDay >= 90 ? `${d.day} ${name}${first ? ` ${d.year}` : ''}` : `${d.day}`, full: `${d.day} ${name} ${d.year}${era}`, major: first })
+    }
+    return out
+  }
+  if (c && monthPx >= 60) {
+    let d: CalDate = { ...fromDays(c, Math.floor(lo)), day: 1 }
+    for (let n = 0; n < 400; n++) {
+      const t = toDays(c, d)
+      if (t > hi) break
+      if (t >= lo && monthDays(c, d.month, d.year) > 0) {
+        const first = d.month === 0
+        out.push({ t, label: first || monthPx >= 120 ? `${c.months[d.month].name} ${d.year}` : c.months[d.month].name, full: `${c.months[d.month].name} ${d.year}${era}`, major: first })
+      }
+      d = d.month + 1 >= c.months.length ? { year: d.year + 1, month: 0, day: 1 } : { ...d, month: d.month + 1 }
+    }
+    return out
+  }
+  const step = STEPS.find((s) => s * year * pxPerDay >= 72) ?? STEPS[STEPS.length - 1]
+  const first = Math.ceil(yearOf(c, lo) / step) * step
+  for (let y = first, n = 0; n < 400; y += step, n++) {
+    const t = yearStart(c, y)
+    if (t > hi) break
+    if (t < lo) continue
+    out.push({ t, label: `${y}`, full: `${y}${era}`, major: step === 1 || y % (step * 10) === 0 })
+  }
+  return out
+}
+
+/** A day on the line in words, as exact as the zoom deserves: a year when zoomed out, the full date close in. */
+export function dayWords(c: WorldCalendar | undefined, t: number, pxPerDay: number) {
+  const era = c?.era ? ` ${c.era}` : ''
+  if (!c || pxPerDay * yearDays(c) < 400) return `${yearOf(c, t)}${era}`
+  const d = fromDays(c, Math.floor(t))
+  const month = c.months[d.month]?.name ?? ''
+  return pxPerDay < 4 ? `${month} ${d.year}${era}` : `${d.day} ${month} ${d.year}${era}`
+}
+
+/** What a new event made at a spot on the line starts with: a full date close in, just the year when zoomed out. */
+export function dateForNew(b: Band, c: WorldCalendar | undefined, u: number, pxPerDay: number): Pick<Entity, 'eventWhen' | 'eventDate'> {
+  if (b.t0 === undefined || b.t1 === undefined) return {}
+  const t = tOf(b, u)
+  if (c && pxPerDay >= 1.5) return { eventWhen: fromDays(c, Math.round(t)) }
+  return { eventDate: `${yearOf(c, t)}${c?.era ? ` ${c.era}` : ''}` }
+}
+
+/** An order number that puts a new event at a spot on the line among the band's other events in the list. */
+export function orderForNew(b: Band, u: number) {
+  const order = (x: LineEvent) => x.e.eventOrder ?? x.e.createdAt
+  const before = b.items.filter((x) => x.u <= u)
+  const after = b.items.filter((x) => x.u > u)
+  const prev = before.length ? order(before[before.length - 1]) : undefined
+  const next = after.length ? order(after[0]) : undefined
+  if (prev !== undefined && next !== undefined && next > prev) return (prev + next) / 2
+  if (prev !== undefined) return prev + 1
+  if (next !== undefined) return next - 1
+  return Date.now()
+}
+
+/** An event's dates in words: its calendar dates when it has them, else what the GM wrote. */
+export const whenOf = (world: World | null | undefined, e: Entity) => formatSpan(world?.calendar, e.eventWhen, e.eventEnd) || e.eventDate || ''

@@ -12,6 +12,7 @@ relations:
     known: true
 age: ashen
 when: 6 Bloomtide 2994
+until: 7 Frostcall 2994
 date: Bloomtide to Frostcall 2994 AW
 order: 40
 ---

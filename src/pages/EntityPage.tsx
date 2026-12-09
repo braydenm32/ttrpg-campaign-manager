@@ -32,7 +32,7 @@ import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
-import { CalDateInput, formatDate, toDays } from '../calendar'
+import { CalDateInput, formatDate, formatSpan, toDays } from '../calendar'
 import { RelationsBox } from '../relations'
 import { SessionMentions } from '../sessionMentions'
 import { ClocksBox } from '../clocks'
@@ -203,7 +203,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
             {e.type === 'item' && e.heldBy && ` · carried by ${e.heldBy === 'party' ? 'the party' : (entities.find((x) => x.id === e.heldBy)?.name ?? 'someone')}`}
             {e.type === 'event' &&
-              [formatDate(world?.calendar, e.eventWhen), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
+              [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
               ` · ${e.eventEra === 'campaign' ? 'during the campaign' : (world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign')}`}
             {e.questStatus && ` · ${e.questStatus}`}
@@ -545,6 +545,8 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   if ('name' in mine) merged.name = d.name.trim() || 'Untitled'
   // A new calendar date puts the event in its place on the timeline; an unchanged one keeps its order among same-day events.
   if ('eventWhen' in mine && merged.type === 'event' && merged.eventWhen && world?.calendar) merged.eventOrder = toDays(world.calendar, merged.eventWhen)
+  // An end only means something after a start: without one, or on or before it, there's no span to keep.
+  if (merged.eventEnd && (!merged.eventWhen || !world?.calendar || toDays(world.calendar, merged.eventEnd) <= toDays(world.calendar, merged.eventWhen))) merged.eventEnd = undefined
   // A new kind: a page can only be under a page of its own kind (or in a place), so whatever no
   // longer fits moves up a level (see afterKindChange).
   const moved = ('type' in mine || 'customType' in mine) && !merged.template ? afterKindChange(merged, await db.entities.where({ worldId: merged.worldId }).toArray()) : []
@@ -879,6 +881,15 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                     Date on the calendar <Help topic="calendar" />
                   </span>
                   <CalDateInput calendar={world.calendar} value={d.eventWhen} onChange={(v) => set('eventWhen', v)} />
+                </label>
+              )}
+              {world?.calendar && d.eventWhen && (
+                <label>
+                  <span>
+                    Until, if it lasted a while <Help topic="eventEnd" />
+                  </span>
+                  <CalDateInput calendar={world.calendar} value={d.eventEnd} from={d.eventWhen} onChange={(v) => set('eventEnd', v)} />
+                  {d.eventEnd && toDays(world.calendar, d.eventEnd) <= toDays(world.calendar, d.eventWhen) && <span className="muted small">This is on or before the day it started, so it won’t be kept.</span>}
                 </label>
               )}
               <label>

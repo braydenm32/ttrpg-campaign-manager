@@ -225,6 +225,7 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `clocks` | Progress clocks on the page | `- { name: The ward cracks, segments: 6, filled: 2 }` |
 | `age` | Events: the part of history (an age key from `world.md`), or `campaign` | `age: ashen` |
 | `when` | Events: the date, as day, month name, year | `when: 14 Ashfall 3011` |
+| `until` | Events that lasted a while: the day they ended (needs a `when`). The timeline draws these as bars | `until: 7 Frostcall 2994` |
 | `date` | Events: the date in words, shown as written | `date: The night of the Battle of Cinders` |
 | `order` | Events: the order within their age, smallest first | `order: 120` |
 | `questStatus` | Quests: `open`, `active`, `done` or `failed` | `questStatus: active` |
@@ -367,6 +368,7 @@ What happened, in a paragraph or two.
 
 - `age` picks the part of history. The ages and their keys are at the bottom of `world.md`: `myth`, `wards`, `crowns`, `imperial`, `ashen`. Use `campaign` for something that happens in play.
 - `when` is the date on the world calendar, written day, month, year: `14 Ashfall 3011`. The months are Hollowfrost, Thawmere, Seedwake, Bloomtide, Greenreach, Highsun, Emberwane, Reaping, Ashfall, Leafrot, Frostcall, Longnight. Leave it out for myths and vague times.
+- `until` is for something that lasted (a war, a siege, a rebuilding): the day it ended, written the same way. With a `when` and an `until`, the timeline's Line view draws the event as a bar from one to the other. An event with no `when` whose `date` reads like `1224 to 1255 AW` is drawn as a bar too, from the first year to the last.
 - `date` is how the date reads on the page. Anything goes: "Late in the Age of Crowns".
 - `order` sets the order within an age, smallest first. The existing events go up in tens, so there's room: to put one between `order: 410` and `order: 420`, use `415`.
 

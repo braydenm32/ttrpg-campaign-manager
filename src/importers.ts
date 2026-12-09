@@ -47,6 +47,7 @@ export interface ImportedPage {
   eventDate?: string
   eventEra?: Entity['eventEra']
   eventWhen?: Entity['eventWhen']
+  eventEnd?: Entity['eventEnd']
   /** The name of the age of history an event belongs to (matched to the world's ages). */
   eventAge?: string
   /** "party", or the key or name of the character who carries it. */
@@ -253,7 +254,7 @@ const ticked = (item: string) => {
 
 /** An event's date, era and age, a quest's status and an item's holder, from our export's front matter. */
 const KIND_KEYS: Partial<Record<EntityType, string[]>> = {
-  event: ['date', 'era', 'calendar date', 'age'],
+  event: ['date', 'era', 'calendar date', 'calendar end', 'age'],
   quest: ['quest status'],
   item: ['held by', 'quantity'],
   table: ['roll with', 'each line once', 'players can roll'],
@@ -300,6 +301,7 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
     const wanted: ListName[] = ['clocks', ...(type === 'table' ? ['lines' as const] : []), ...(type === 'quest' ? ['steps' as const, 'rewards' as const] : [])]
     const { found, text: rest } = takeLists(text, wanted)
     const when = one('calendar date').match(/^(-?\d+)-(\d+)-(\d+)$/)
+    const end = one('calendar end').match(/^(-?\d+)-(\d+)-(\d+)$/)
     const era = one('era').toLowerCase()
     const quest = one('quest status').toLowerCase()
     const qty = Number(one('quantity'))
@@ -329,6 +331,7 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
       ...(type === 'event' && one('date') ? { eventDate: one('date') } : {}),
       ...(type === 'event' && /during/.test(era) ? { eventEra: 'campaign' as const } : type === 'event' && /before/.test(era) ? { eventEra: 'pre' as const } : {}),
       ...(type === 'event' && when ? { eventWhen: { year: Number(when[1]), month: Number(when[2]), day: Number(when[3]) } } : {}),
+      ...(type === 'event' && when && end ? { eventEnd: { year: Number(end[1]), month: Number(end[2]), day: Number(end[3]) } } : {}),
       ...(type === 'event' && one('age') ? { eventAge: one('age') } : {}),
       ...(type === 'quest' && ['open', 'active', 'done', 'failed'].includes(quest) ? { questStatus: quest as Entity['questStatus'] } : {}),
       ...(type === 'item' && held ? { heldBy: linkName(held) ?? held } : {}),
@@ -720,6 +723,7 @@ function fillFrom(e: Entity, p: ImportedPage, ages: { id: string; name: string }
   if (p.eventDate) e.eventDate = p.eventDate
   if (p.eventEra) e.eventEra = p.eventEra
   if (p.eventWhen) e.eventWhen = p.eventWhen
+  if (p.eventWhen && p.eventEnd) e.eventEnd = p.eventEnd
   const age = p.eventAge && ages.find((a) => a.name.trim().toLowerCase() === p.eventAge!.toLowerCase())
   if (age) e.eventAge = age.id
   if (p.quantity) e.quantity = p.quantity
@@ -866,6 +870,7 @@ export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity)
     if (e.type === 'event') {
       if (e.eventDate) fm.push(`date: ${JSON.stringify(e.eventDate)}`)
       if (e.eventWhen) fm.push(`calendar date: ${e.eventWhen.year}-${e.eventWhen.month}-${e.eventWhen.day}`)
+      if (e.eventWhen && e.eventEnd) fm.push(`calendar end: ${e.eventEnd.year}-${e.eventEnd.month}-${e.eventEnd.day}`)
       fm.push(`era: ${e.eventEra === 'campaign' ? 'during the campaign' : 'before the campaign'}`)
       const age = e.eventEra !== 'campaign' && world.ages?.find((a) => a.id === e.eventAge)
       if (age) fm.push(`age: ${JSON.stringify(age.name)}`)

@@ -511,7 +511,7 @@ export interface Spread {
 export interface TimelineAge {
   id: string
   name: string
-  /** When it ran, in the world's own words, e.g. "0 to 940 AW". */
+  /** When it ran, in the world's own words, e.g. "0 to 940 AW". The Line view reads its years from this (yearsIn in src/timelineScale.ts). */
   span?: string
   summary?: string
 }
@@ -723,6 +723,8 @@ export interface Entity {
   clocks?: Clock[]
   /** Events: the date on the world's calendar, when there is one. */
   eventWhen?: CalDate
+  /** Events that lasted a while (a war, a reign): the day it ended. The timeline's Line view draws these as bars. */
+  eventEnd?: CalDate
   /** Player characters: written by the player who plays them. Never holds secrets. */
   playerBody?: string
   /** Characters: alive, dead, missing or captured (unset means alive or not worth saying). */

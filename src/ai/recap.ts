@@ -1,5 +1,5 @@
 import { ENTITY_LABELS, type Entity, type Session, type World } from '../db'
-import { formatDate } from '../calendar'
+import { formatDate, formatSpan } from '../calendar'
 import { isOpenThread } from '../counts'
 import { transcriptText } from './transcript'
 import { UNTRUSTED_NOTE, untrusted } from './worldText'
@@ -35,7 +35,7 @@ export function buildRecapPrompt(world: World, session: Session, entities: Entit
         e.aliases?.length ? `also called ${e.aliases.map((a) => `"${a}"`).join(', ')}` : '',
         e.questStatus ? `quest ${e.questStatus}` : '',
         e.status && e.status !== 'alive' ? e.status : '',
-        e.type === 'event' ? formatDate(world.calendar, e.eventWhen, false) || e.eventDate || '' : '',
+        e.type === 'event' ? formatSpan(world.calendar, e.eventWhen, e.eventEnd) || e.eventDate || '' : '',
         e.visibility === 'gm' ? 'secret' : '',
       ].filter(Boolean)
       const summary = e.summary.replace(/\s+/g, ' ').trim().slice(0, 140)

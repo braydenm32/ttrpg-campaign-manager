@@ -1,0 +1,626 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { VisibilityBadge } from './components'
+import { blankEntity, db, type Entity, type World } from './db'
+import { toDays } from './calendar'
+import { canSeeMap } from './counts'
+import { pinRevealed } from './fog'
+import { Help } from './help'
+import { useViewMode } from './viewMode'
+import { linkWordsOnly, nameIndex } from './links'
+import { pagePath, worldPath } from './paths'
+import { openNewPage } from './pendingPages'
+import { bandAt, buildLine, dateForNew, dayWords, deepest, orderForNew, ticks, tOf, uOf, whenOf, type Band, type Era, type LineEvent } from './timelineScale'
+import './timelineLine.css'
+
+/**
+ * The timeline as a line you can zoom: ages as bands side by side, events as dots, and events that
+ * lasted a while as bars. Scroll or pinch to zoom from ages down to days, drag to move, double-click
+ * an empty spot to add an event dated there. The sums are in src/timelineScale.ts.
+ *
+ * It draws whatever the list shows, so the player view gets only the events players can see.
+ */
+
+interface View {
+  /** How far in: 1 fits the whole line in the box. */
+  z: number
+  /** The left edge of the box, as a fraction of the line. */
+  o: number
+}
+
+type Label = 'in' | 'right' | 'left' | 'none'
+interface Placed {
+  x: LineEvent
+  lane: number
+  /** Where the dot sits, or where the bar starts, in pixels along the whole line. */
+  a: number
+  /** Where the bar ends. */
+  b?: number
+  left: number
+  right: number
+  label: Label
+  color?: number
+}
+interface Cluster {
+  key: string
+  at: number
+  items: LineEvent[]
+}
+
+const FIT: View = { z: 1, o: 0 }
+const HEAD = 30
+const AXIS = 30
+const MORE = 30
+const LABEL_MAX = 190
+
+const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// How wide each name is drawn, so names don't run into each other (measured once each, in the app's own letters).
+const widths = new Map<string, number>()
+let pen: CanvasRenderingContext2D | null | undefined
+function nameWidth(name: string) {
+  const known = widths.get(name)
+  if (known !== undefined) return known
+  if (pen === undefined && typeof document !== 'undefined') {
+    pen = document.createElement('canvas').getContext('2d')
+    if (pen) pen.font = `500 13px ${getComputedStyle(document.documentElement).getPropertyValue('--font-body') || 'sans-serif'}`
+  }
+  const w = Math.min(LABEL_MAX, Math.ceil(pen ? pen.measureText(name).width : name.length * 7.2) + 6)
+  widths.set(name, w)
+  return w
+}
+
+/** Lanes from the middle outwards, so a few events sit in the middle of the box rather than along its top. */
+const laneOrder = (n: number) => {
+  const mid = Math.floor((n - 1) / 2)
+  const out = [mid]
+  for (let d = 1; out.length < n; d++) {
+    if (mid + d < n) out.push(mid + d)
+    if (mid - d >= 0) out.push(mid - d)
+  }
+  return out
+}
+
+export function TimelineLine({
+  world,
+  eras,
+  entities,
+  canAdd,
+  place,
+}: {
+  world: World
+  eras: Era[]
+  /** Every page the viewer can see, for the names of places and of the pages an event links to. */
+  entities: Entity[]
+  canAdd: boolean
+  /** The place the timeline is filtered to: a new event goes there. */
+  place?: string
+}) {
+  const c = world.calendar
+  const navigate = useNavigate()
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [view, setView] = useState<View>(FIT)
+  const [picked, setPicked] = useState<string[]>([])
+  const touch = useMemo(() => coarse(), [])
+  const lanes = touch ? 6 : 10
+  const laneH = touch ? 44 : 30
+  const height = HEAD + lanes * laneH + MORE + AXIS
+
+  const line = useMemo(() => buildLine(eras, c), [eras, c])
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setWidth(el.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const W = Math.max(1, width)
+  const { z, o } = view
+  const px = useCallback((u: number) => u * z * W, [z, W])
+  const viewL = o * z * W
+
+  // The view always shows a part of the line: never past its ends, never further out than all of it.
+  const clamp = useCallback((v: View): View => {
+    const zz = Math.max(1, v.z)
+    return { z: zz, o: Math.min(Math.max(0, v.o), 1 - 1 / zz) }
+  }, [])
+
+  // Zooming keeps the spot under the pointer where it is.
+  const zoomAt = useCallback(
+    (factor: number, sx: number) => {
+      setView((v) => {
+        const u = v.o + sx / (v.z * W)
+        const most = Math.max(v.z, deepest(bandAt(line, Math.min(Math.max(u, 0), 0.999999)), W))
+        const zz = Math.min(Math.max(1, v.z * factor), most)
+        return clamp({ z: zz, o: u - sx / (zz * W) })
+      })
+    },
+    [W, line, clamp],
+  )
+
+  // Buttons glide to where they're going; the wheel and fingers move the view directly.
+  const gliding = useRef(0)
+  const now = useRef(view)
+  useEffect(() => {
+    now.current = view
+  }, [view])
+  const glide = useCallback(
+    (to: View) => {
+      cancelAnimationFrame(gliding.current)
+      const goal = clamp(to)
+      if (calm()) return setView(goal)
+      const from = now.current
+      const l0 = from.o
+      const r0 = from.o + 1 / from.z
+      const l1 = goal.o
+      const r1 = goal.o + 1 / goal.z
+      const start = performance.now()
+      const step = (at: number) => {
+        const k = Math.min(1, (at - start) / 220)
+        const e = 1 - (1 - k) ** 3
+        const l = l0 + (l1 - l0) * e
+        const r = r0 + (r1 - r0) * e
+        setView(k === 1 ? goal : clamp({ z: 1 / Math.max(r - l, 1e-12), o: l }))
+        if (k < 1) gliding.current = requestAnimationFrame(step)
+      }
+      gliding.current = requestAnimationFrame(step)
+    },
+    [clamp],
+  )
+  useEffect(() => () => cancelAnimationFrame(gliding.current), [])
+  const zoomBy = (factor: number) => {
+    const u = o + 0.5 / z
+    const most = Math.max(z, deepest(bandAt(line, Math.min(u, 0.999999)), W))
+    const zz = Math.min(Math.max(1, z * factor), most)
+    glide({ z: zz, o: u - 0.5 / zz })
+  }
+
+  // The wheel zooms (sideways scrolling moves along the line). React's own wheel handler can't stop the page scrolling.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const onWheel = (ev: WheelEvent) => {
+      // With all of it showing there's nothing to zoom out to: the page scrolls on past the line.
+      if (now.current.z <= 1 && ev.deltaY > 0 && Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return
+      ev.preventDefault()
+      cancelAnimationFrame(gliding.current)
+      const sx = ev.clientX - el.getBoundingClientRect().left
+      if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) setView((v) => clamp({ z: v.z, o: v.o + ev.deltaX / (v.z * W) }))
+      else zoomAt(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : ev.deltaMode === 1 ? 0.05 : 0.0016)), sx)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [W, zoomAt, clamp])
+
+  // Dragging moves the line; two fingers pinch it. A drag isn't a click on whatever it started on.
+  const fingers = useRef(new Map<number, number>())
+  const drag = useRef<{ x: number; moved: boolean; gap?: number }>({ x: 0, moved: false })
+  const down = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return
+    cancelAnimationFrame(gliding.current)
+    fingers.current.set(ev.pointerId, ev.clientX)
+    const xs = [...fingers.current.values()]
+    drag.current = { x: xs.reduce((n, x) => n + x, 0) / xs.length, moved: fingers.current.size > 1, gap: xs.length > 1 ? Math.abs(xs[0] - xs[1]) : undefined }
+  }
+  const move = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.has(ev.pointerId)) return
+    fingers.current.set(ev.pointerId, ev.clientX)
+    const xs = [...fingers.current.values()]
+    const mid = xs.reduce((n, x) => n + x, 0) / xs.length
+    const d = drag.current
+    if (!d.moved && Math.abs(mid - d.x) < 5) return
+    if (!d.moved) {
+      d.moved = true
+      // So the drag carries on when the pointer leaves the box (a pointer that's already gone can't be held: no matter).
+      try {
+        box.current?.setPointerCapture(ev.pointerId)
+      } catch {
+        /* it's gone */
+      }
+    }
+    const dx = mid - d.x
+    d.x = mid
+    const left = box.current?.getBoundingClientRect().left ?? 0
+    if (xs.length > 1 && d.gap) {
+      const gap = Math.max(8, Math.abs(xs[0] - xs[1]))
+      zoomAt(gap / d.gap, mid - left)
+      d.gap = gap
+    }
+    setView((v) => clamp({ z: v.z, o: v.o - dx / (v.z * W) }))
+  }
+  const up = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(ev.pointerId)
+    const xs = [...fingers.current.values()]
+    if (xs.length) drag.current = { x: xs[0], moved: true }
+  }
+
+  const keys = (ev: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return
+    const by = (dir: number) => glide({ z, o: o + (dir * 0.25) / z })
+    if (ev.key === 'ArrowLeft') by(-1)
+    else if (ev.key === 'ArrowRight') by(1)
+    else if (ev.key === '+' || ev.key === '=') zoomBy(1.8)
+    else if (ev.key === '-' || ev.key === '_') zoomBy(1 / 1.8)
+    else if (ev.key === '0' || ev.key === 'Home') glide(FIT)
+    else return
+    ev.preventDefault()
+  }
+
+  // Every event gets a lane where it runs into nothing. When there's no room for its name it's a bare
+  // dot (the name shows when you point at it), and when there's no room at all it joins a "+3".
+  const { placed, clusters } = useMemo(() => {
+    const order = laneOrder(lanes)
+    const ends: number[] = Array.from({ length: lanes }, () => -Infinity)
+    const fit = (left: number, right: number, gap: number) => {
+      const lane = order.find((l) => ends[l] + gap <= left)
+      if (lane !== undefined) ends[lane] = right
+      return lane
+    }
+    const far = px(1)
+    const placed: Placed[] = []
+    const spill = new Map<number, LineEvent[]>()
+    let bars = 0
+    for (const x of [...line.events].sort((p, q) => p.u - q.u)) {
+      const a = px(x.u)
+      const b = x.u2 !== undefined ? Math.max(px(x.u2), a + 10) : undefined
+      const w = nameWidth(x.e.name)
+      const color = b !== undefined ? bars++ % 6 : undefined
+      let left = b !== undefined ? a : a - 8
+      let right = b !== undefined && b - a >= w + 14 ? b : (b ?? a) + 12 + w
+      let label: Label = b !== undefined && b - a >= w + 14 ? 'in' : 'right'
+      // At the far end of the line the name goes on the left, where there's room for it.
+      if (label === 'right' && right > far && a - 12 - w >= 0) {
+        left = a - 12 - w
+        right = (b ?? a) + 8
+        label = 'left'
+      }
+      let lane = fit(left, right, 10)
+      if (lane === undefined) {
+        left = b !== undefined ? a : a - 8
+        right = (b ?? a) + 8
+        label = 'none'
+        lane = fit(left, right, 3)
+      }
+      if (lane === undefined) {
+        const k = Math.floor(a / 40)
+        spill.set(k, [...(spill.get(k) ?? []), x])
+        continue
+      }
+      placed.push({ x, lane, a, b, left, right, label, color })
+    }
+    // Counts that would sit on top of each other become one.
+    const clusters: Cluster[] = []
+    for (const [k, items] of [...spill].sort((p, q) => p[0] - q[0])) {
+      const at = items.reduce((n, x) => n + px(x.u), 0) / items.length
+      const last = clusters[clusters.length - 1]
+      if (last && at - last.at < 46) {
+        last.at = (last.at * last.items.length + at * items.length) / (last.items.length + items.length)
+        last.items.push(...items)
+      } else clusters.push({ key: `more-${k}`, at, items: [...items] })
+    }
+    return { placed, clusters }
+  }, [line, lanes, px])
+
+  const scale = (b: Band) => (b.t0 === undefined || b.t1 === undefined ? 0 : ((b.u1 - b.u0) * z * W) / (b.t1 - b.t0))
+  const uAt = (sx: number) => Math.min(Math.max(o + sx / (z * W), 0), 0.999999)
+
+  const add = (sx: number) => {
+    const u = uAt(sx)
+    const b = bandAt(line, u)
+    const e = blankEntity(world.id, 'event', 'New event')
+    e.eventEra = b.era
+    if (b.age) e.eventAge = b.age.id
+    Object.assign(e, dateForNew(b, c, u, scale(b)))
+    e.eventOrder = c && e.eventWhen ? toDays(c, e.eventWhen) : orderForNew(b, u)
+    if (place) e.parentId = place
+    openNewPage(navigate, e)
+  }
+
+  // The ruler: each band's own marks, with any that would run into the one before left out.
+  const marks = (() => {
+    const all = line.bands.flatMap((b) => {
+      const s = scale(b)
+      if (!s) return []
+      const from = px(b.u0) - viewL
+      // The first mark showing in each band says the whole date; the rest only what changes.
+      return ticks(b, c, s, tOf(b, Math.max(b.u0, o)), tOf(b, Math.min(b.u1, o + 1 / z))).map((t, i) => ({ ...t, lead: i === 0, sx: px(uOf(b, t.t)) - viewL, key: `${b.key}:${t.t}`, from }))
+    })
+    const taken: [number, number][] = []
+    const room = (t: (typeof all)[number]) => {
+      const text = t.lead ? t.full : t.label
+      const span: [number, number] = [t.sx, t.sx + text.length * 6.6 + 10]
+      if (taken.some(([a, b]) => span[0] < b && span[1] > a)) return undefined
+      taken.push(span)
+      return text
+    }
+    const leads = new Map(all.filter((t) => t.lead).map((t) => [t.key, room(t)]))
+    return all.sort((p, q) => p.sx - q.sx).map((t) => ({ ...t, text: t.lead ? leads.get(t.key) : room(t) }))
+  })()
+
+  const edge = (sx: number) => {
+    const b = bandAt(line, uAt(sx))
+    // Past the last band the line is empty: the last day on it is the band's own.
+    return scale(b) ? dayWords(c, tOf(b, Math.min(uAt(sx), b.u1)), scale(b)) : b.title
+  }
+  const showing = width ? [edge(0), edge(W - 1)] : []
+
+  const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
+  const chosen = picked.flatMap((id) => line.events.filter((x) => x.e.id === id))
+  // What was picked shows under the line: bring it into view when it's off the bottom of the screen.
+  const card = useRef<HTMLDivElement>(null)
+  const pickedKey = picked.join(',')
+  useEffect(() => {
+    if (pickedKey) card.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
+  }, [pickedKey])
+  const pick = (ids: string[]) => setPicked((now) => (now.length === ids.length && now.every((id, i) => id === ids[i]) ? [] : ids))
+  const openCluster = (k: Cluster) => {
+    const us = k.items.map((x) => x.u)
+    const lo = Math.min(...us)
+    const hi = Math.max(...k.items.map((x) => x.u2 ?? x.u))
+    const room = (hi - lo) * 0.6
+    const zz = Math.min(1 / Math.max(hi - lo + room * 2, 1e-12), Math.max(z, deepest(bandAt(line, lo), W)))
+    // Zooming in gives them room. Things that happened at the same moment can't be pulled apart that way: they're listed underneath instead.
+    if (zz > z * 1.05) {
+      setPicked([])
+      glide({ z: zz, o: (lo + hi) / 2 - 0.5 / zz })
+    } else setPicked(k.items.map((x) => x.e.id))
+  }
+
+  const top = (lane: number) => HEAD + lane * laneH
+  const none = line.events.length === 0
+
+  return (
+    <div className="tl">
+      <div className="tl-tools row wrap">
+        {canAdd && (
+          <button onClick={() => add(W / 2)} title="Adds an event in the middle of what’s on screen">
+            + New event
+          </button>
+        )}
+        <span className="tl-showing muted small" aria-live="off">
+          {showing.length === 2 && (showing[0] === showing[1] ? showing[0] : `${showing[0]} to ${showing[1]}`)}
+        </span>
+        <span className="tl-zoom row">
+          <button onClick={() => zoomBy(1 / 1.8)} disabled={z <= 1} aria-label="Zoom out" title="Zoom out">
+            −
+          </button>
+          <button onClick={() => glide(FIT)} disabled={z <= 1} title="Show the whole timeline">
+            Fit
+          </button>
+          <button onClick={() => zoomBy(1.8)} aria-label="Zoom in" title="Zoom in">
+            +
+          </button>
+        </span>
+      </div>
+      <div
+        ref={box}
+        className="tl-box"
+        style={{ height }}
+        tabIndex={0}
+        role="group"
+        aria-label="Timeline. Arrow keys move along it, plus and minus zoom, 0 shows all of it."
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onClickCapture={(ev) => {
+          if (!drag.current.moved) return
+          ev.stopPropagation()
+          ev.preventDefault()
+          drag.current.moved = false
+        }}
+        onDoubleClick={(ev) => {
+          if (!canAdd || (ev.target as HTMLElement).closest('button, a')) return
+          add(ev.clientX - ev.currentTarget.getBoundingClientRect().left)
+        }}
+        onKeyDown={keys}
+      >
+        {width > 0 &&
+          line.bands.map((b, i) => {
+            const x0 = px(b.u0) - viewL
+            const x1 = px(b.u1) - viewL
+            if (x1 < 0 || x0 > W) return null
+            const from = Math.max(x0, -1)
+            return (
+              <div key={b.key} className={`tl-band ${i % 2 ? 'odd' : ''} ${b.era === 'campaign' ? 'campaign' : ''}`} style={{ left: from, width: Math.min(x1, W + 1) - from }}>
+                {line.bands.length > 1 && (
+                  <span className="tl-band-name" title={[b.title, b.age?.span, b.age?.summary].filter(Boolean).join(' · ')}>
+                    {b.era === 'campaign' ? 'The campaign' : b.title}
+                  </span>
+                )}
+                {!scale(b) && b.items.length > 0 && <span className="tl-band-note muted">in order, no dates</span>}
+              </div>
+            )
+          })}
+        {width > 0 && line.today && px(line.today.u) - viewL >= 0 && px(line.today.u) - viewL <= W && (
+          <div className="tl-today" style={{ left: px(line.today.u) - viewL }}>
+            <span>Today</span>
+          </div>
+        )}
+        {width > 0 &&
+          placed.map((p) => {
+            if (p.right < viewL - 20 || p.left > viewL + W + 20) return null
+            const on = picked.includes(p.x.e.id)
+            const cls = `${on ? 'on' : ''} ${p.x.e.visibility === 'gm' ? 'gm' : ''} ${p.x.guess ? 'guess' : ''} label-${p.label}`
+            const title = `${p.x.e.name}${p.x.guess ? ' (no date yet: placed by its order)' : ''}`
+            if (p.b === undefined) {
+              return (
+                <button key={p.x.e.id} className={`tl-ev ${cls}`} style={{ left: p.a - viewL, top: top(p.lane), height: laneH }} onClick={() => pick([p.x.e.id])} aria-pressed={on} title={title}>
+                  <span className="tl-dot" />
+                  <span className="tl-name" style={{ maxWidth: LABEL_MAX }}>
+                    {p.x.e.name}
+                  </span>
+                </button>
+              )
+            }
+            // A long bar is drawn only as far as the box, and its name stays in sight while any of it does.
+            const from = Math.max(p.a - viewL, -12)
+            const to = Math.min(p.b - viewL, W + 12)
+            return (
+              <button
+                key={p.x.e.id}
+                className={`tl-ev tl-span c${p.color} ${cls}`}
+                style={{ left: from, top: top(p.lane), height: laneH, width: Math.max(10, to - from) }}
+                onClick={() => pick([p.x.e.id])}
+                aria-pressed={on}
+                title={title}
+              >
+                <span className="tl-bar" />
+                <span className="tl-name" style={p.label === 'in' ? { paddingLeft: 8 + Math.max(0, -from) } : { maxWidth: LABEL_MAX }}>
+                  {p.x.e.name}
+                </span>
+              </button>
+            )
+          })}
+        {width > 0 &&
+          clusters.map((k) =>
+            k.at < viewL - 30 || k.at > viewL + W + 30 ? null : (
+              <button
+                key={k.key}
+                className={`tl-more ${k.items.every((x) => picked.includes(x.e.id)) ? 'on' : ''}`}
+                style={{ left: k.at - viewL, top: HEAD + lanes * laneH }}
+                onClick={() => openCluster(k)}
+                title={`${k.items.length} more here: ${k.items.map((x) => x.e.name).join(', ')}`}
+              >
+                +{k.items.length}
+              </button>
+            ),
+          )}
+        <div className="tl-axis" style={{ height: AXIS }}>
+          {marks.map((t) =>
+            t.sx < -2 || t.sx > W + 2 ? null : (
+              <span key={t.key} className={`tl-tick ${t.major ? 'major' : ''}`} style={{ left: t.sx }}>
+                {t.text}
+              </span>
+            ),
+          )}
+        </div>
+        {none && <p className="tl-empty muted">{canAdd ? 'Nothing on the line yet. Double-click it, or press “+ New event”, to add the first event.' : 'No events yet.'}</p>}
+      </div>
+      <p className="muted small tl-hint">
+        {touch ? 'Pinch to zoom from ages down to days, and drag to move.' : 'Scroll to zoom from ages down to days, and drag to move.'}
+        {canAdd && !touch && ' Double-click an empty spot to add an event dated there.'} An event with an end date is drawn as a bar. <Help topic="timelineLine" />
+      </p>
+      {chosen.length === 1 && (
+        <div ref={card} className="tl-card-wrap">
+          <EventCard world={world} x={chosen[0]} byId={byId} entities={entities} canEdit={canAdd} onClose={() => setPicked([])} />
+        </div>
+      )}
+      {chosen.length > 1 && (
+        <div ref={card} className="card tl-card">
+          <div className="row spread">
+            <h3>{chosen.length} events here</h3>
+            <button className="ghost" onClick={() => setPicked([])} aria-label="Close">
+              ×
+            </button>
+          </div>
+          <ul className="tl-list">
+            {chosen.map((x) => (
+              <li key={x.e.id}>
+                <button className="link" onClick={() => setPicked([x.e.id])}>
+                  {x.e.name}
+                </button>{' '}
+                <VisibilityBadge value={x.e.visibility} />
+                <span className="muted small"> · {whenOf(world, x.e) || 'no date yet'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The event picked on the line: when, where, who's in it, and the ways on from here. */
+function EventCard({ world, x, byId, entities, canEdit, onClose }: { world: World; x: LineEvent; byId: Map<string, Entity>; entities: Entity[]; canEdit: boolean; onClose: () => void }) {
+  const e = x.e
+  const where = e.parentId ? byId.get(e.parentId) : undefined
+  // Only the world's owner sees who an event involves: a link can hide a name behind other words, which players must not get.
+  const { isGM, canSee } = useViewMode()
+  const involves = useMemo(() => {
+    if (!isGM) return []
+    const names = nameIndex(entities)
+    const found = new Map<string, Entity>()
+    for (const m of `${e.summary}\n${e.body}`.matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
+      const page = names.get(m[1].trim().toLowerCase())
+      if (page && page.id !== e.id && page.id !== where?.id) found.set(page.id, page)
+    }
+    for (const r of e.relations ?? []) {
+      const page = byId.get(r.to)
+      if (page && page.id !== e.id && page.id !== where?.id) found.set(page.id, page)
+    }
+    return [...found.values()].slice(0, 6)
+  }, [isGM, entities, byId, e, where])
+  // The event's own pin, or failing that the pin of the place it happened in; never one players can't see.
+  const onMap = useLiveQuery(async () => {
+    for (const id of [e.id, e.parentId]) {
+      if (!id) continue
+      const pins = (await db.pins.where({ entityId: id }).toArray()).filter((p) => canSee(p.visibility))
+      const maps = await db.maps.bulkGet(pins.map((p) => p.mapId))
+      const i = pins.findIndex((p, n) => maps[n] && canSeeMap(maps[n]!, isGM) && (isGM || pinRevealed(maps[n]!.fog, p)))
+      if (i >= 0) return `${worldPath(world.id)}/maps/${maps[i]!.id}?pin=${pins[i].id}`
+    }
+    return undefined
+  }, [e.id, e.parentId, isGM, world.id])
+  const when = whenOf(world, e)
+  return (
+    <div className="card tl-card">
+      <div className="row spread">
+        <h3>
+          <Link to={pagePath(world.id, e.id)}>{e.name}</Link> <VisibilityBadge value={e.visibility} />
+        </h3>
+        <button className="ghost" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+      <p className="tl-when">
+        {when ? <span className="chip">{when}</span> : <span className="muted small">No date yet: it’s placed by its order in the list.</span>}
+        {x.t2 !== undefined && <span className="muted small"> A span of time, drawn as a bar.</span>}
+      </p>
+      {e.summary && <p className="muted">{linkWordsOnly(e.summary)}</p>}
+      {(where || involves.length > 0) && (
+        <p className="small">
+          {where && (
+            <>
+              <span className="muted">Where: </span>
+              <Link to={pagePath(world.id, where.id)}>{where.name}</Link>
+            </>
+          )}
+          {where && involves.length > 0 && <span className="muted"> · </span>}
+          {involves.length > 0 && (
+            <>
+              <span className="muted">Involves </span>
+              {involves.map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && ', '}
+                  <Link to={pagePath(world.id, p.id)}>{p.name}</Link>
+                </span>
+              ))}
+            </>
+          )}
+        </p>
+      )}
+      <div className="row wrap">
+        <Link className="button" to={pagePath(world.id, e.id)}>
+          Open page
+        </Link>
+        {canEdit && (
+          <Link className="button" to={`${pagePath(world.id, e.id)}?edit=1`}>
+            Change its dates
+          </Link>
+        )}
+        {onMap && (
+          <Link className="button" to={onMap}>
+            Show on map
+          </Link>
+        )}
+      </div>
+    </div>
+  )
+}

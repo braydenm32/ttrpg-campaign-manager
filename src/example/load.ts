@@ -142,7 +142,7 @@ async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<st
       relations: p.relations?.map((r) => ({ id: newId(), to: ref(r.to)!, kind: r.kind, note: r.note, known: r.known })),
       clocks: p.clocks?.map((c) => ({ ...c, id: newId() })),
       ...(p.type === 'event'
-        ? { eventEra: p.age === 'campaign' ? ('campaign' as const) : ('pre' as const), eventAge: age, eventWhen: date(p.when), eventDate: p.date, eventOrder: p.order ?? i }
+        ? { eventEra: p.age === 'campaign' ? ('campaign' as const) : ('pre' as const), eventAge: age, eventWhen: date(p.when), eventEnd: date(p.until), eventDate: p.date, eventOrder: p.order ?? i }
         : {}),
       questStatus: p.questStatus ?? e.questStatus,
       threadStatus: p.threadStatus ?? e.threadStatus,

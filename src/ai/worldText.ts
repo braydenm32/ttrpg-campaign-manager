@@ -1,4 +1,4 @@
-import { formatDate } from '../calendar'
+import { formatDate, formatSpan } from '../calendar'
 import { ENTITY_LABELS, type Entity, type Session, type World } from '../db'
 import { transcriptText } from './transcript'
 import { isPartOf } from '../nesting'
@@ -54,7 +54,7 @@ export function pageText(e: Entity, world: World, entities: Entity[], { secrets 
   if (e.threadStatus) lines.push(`Loose thread: ${e.threadStatus}`)
   if (e.heldBy) lines.push(`Held by: ${name(e.heldBy)}${e.quantity && e.quantity > 1 ? ` (×${e.quantity})` : ''}`)
   if (e.type === 'event') {
-    const when = formatDate(world.calendar, e.eventWhen, false) || e.eventDate
+    const when = formatSpan(world.calendar, e.eventWhen, e.eventEnd) || e.eventDate
     if (when) lines.push(`When: ${when}`)
   }
   if (e.tags.length) lines.push(`Tags: ${e.tags.join(', ')}`)

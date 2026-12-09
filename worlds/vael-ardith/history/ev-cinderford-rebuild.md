@@ -7,6 +7,7 @@ parent: cinderford
 tags: [ cinderford, rebuilding ]
 age: ashen
 when: 5 Seedwake 3003
+until: 30 Reaping 3005
 date: Seedwake 3003 to Reaping 3005 AW
 order: 110
 ---

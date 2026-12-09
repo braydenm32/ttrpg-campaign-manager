@@ -36,6 +36,8 @@ export interface ExPage {
   age?: string | 'campaign'
   /** Events: the date on the world calendar. Months count from 1 here (1 = Hollowfrost, 9 = Ashfall). */
   when?: CalDate
+  /** Events that lasted a while: the day they ended. */
+  until?: CalDate
   /** Events: when, in words ("0 AW", "the night of the Battle of Cinders"). */
   date?: string
   /** Events: order within their section, smallest first. Defaults to the order written. */
