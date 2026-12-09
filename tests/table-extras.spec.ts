@@ -109,15 +109,26 @@ test('a copy in another world: what is written comes along, ties between the cop
   const ship = pg('ship', 'The Gull', { type: 'custom', customType: 'ct-ship', heldBy: 'captain' })
   const spell = pg('spell', 'Calm Water', { type: 'custom', customType: 'ct-spell' })
   const war = pg('war', 'The Salt War', { type: 'event', eventAge: 'age-1', eventWhen: { year: 2990, month: 1, day: 1 }, eventDate: '2990 AW', eventOrder: 5 })
+  const inText = '0f0f0f0f-aaaa-4bbb-8ccc-121212121212'
+  const chart = pg('chart', 'A Sea Chart', { type: 'item', body: `Drawn by hand.\n\n![the chart](asset:${inText})`, gmNotes: `asset:${inText}` })
+  const job = pg('job', 'Find the Gull', {
+    type: 'quest',
+    questStatus: 'active',
+    shopOpen: true,
+    rewards: [
+      { id: 'rw1', text: 'The chart', itemId: 'chart', given: true },
+      { id: 'rw2', text: 'A blade left behind', itemId: 'blade' },
+    ],
+  })
   const twin = pg('twin', 'Old Salt')
   const story = pg('story', 'A Tale', { type: 'custom', customType: 'story' })
   const blank = pg('blank', 'Blank sailor', { template: true })
   const there = [{ name: 'old salt', type: 'npc' as const }, { name: 'Harbour', type: 'faction' as const }]
 
-  const plan = planCopy([town, captain, ship, spell, war, twin, story, blank], from, to, there, 99)
+  const plan = planCopy([town, captain, ship, spell, war, chart, job, twin, story, blank], from, to, there, 99)
   // A page the other world has by that name (for that kind of page) is left out; a story and a template never go this way.
   expect(plan.skipped.map((e) => e.id)).toEqual(['twin'])
-  expect(plan.pages.map((e) => e.name)).toEqual(['Harbour', 'Captain Oro', 'The Gull', 'Calm Water', 'The Salt War'])
+  expect(plan.pages.map((e) => e.name)).toEqual(['Harbour', 'Captain Oro', 'The Gull', 'Calm Water', 'The Salt War', 'A Sea Chart', 'Find the Gull'])
   const of = (name: string) => plan.pages.find((e) => e.name === name)!
   const c = of('Captain Oro')
   // New ids, in the other world, GM only, whatever it was.
@@ -146,11 +157,22 @@ test('a copy in another world: what is written comes along, ties between the cop
   expect(plan.newTypes).toMatchObject([{ one: 'Spell', many: 'Spells', icon: '✨' }])
   expect(of('Calm Water').customType).toBe(plan.newTypes[0].id)
   expect(plan.newTypes[0].id).not.toBe('ct-spell')
-  // Pictures get copies of their own.
-  expect(plan.pictures.map((p) => p.from).sort()).toEqual(['pic-oro', 'pic-town'])
+  // A quest's item reward points at the item's copy, or is only its words; nothing there has been given out,
+  // so "Give to the party" in the other world can never reach back into this one.
+  expect(of('Find the Gull').rewards?.map(({ id: _id, ...r }) => r)).toEqual([{ text: 'The chart', itemId: of('A Sea Chart').id }, { text: 'A blade left behind' }])
+  expect(of('Find the Gull')).toMatchObject({ questStatus: 'active' })
+  expect(of('Find the Gull')).not.toHaveProperty('shopOpen')
+  // Pictures get copies of their own, the ones put in the text too.
+  expect(plan.pictures.map((p) => p.from).sort()).toEqual([inText, 'pic-oro', 'pic-town'].sort())
+  const theirs = plan.pictures.find((p) => p.from === inText)!.to
+  expect(of('A Sea Chart').body).toBe(`Drawn by hand.\n\n![the chart](asset:${theirs})`)
+  expect(of('A Sea Chart').gmNotes).toBe(`asset:${theirs}`)
+  // Only what is known to mean the same in any world comes: something new kept on a page stays behind.
+  expect(planCopy([{ ...pg('new', 'Newcomer'), somethingNew: 'world-1-id' } as Entity], from, to, [], 1).pages[0]).not.toHaveProperty('somethingNew')
   expect(c.imageId).toBe(plan.pictures.find((p) => p.from === 'pic-oro')!.to)
   // Nothing of the first world's ids is left anywhere in the copies.
-  expect(JSON.stringify(plan.pages)).not.toMatch(/"(town|captain|ship|spell|war|guildmaster|camp|ct-ship|ct-spell|pic-oro|pic-town|age-1|u-1)"/)
+  expect(JSON.stringify(plan.pages)).not.toMatch(/"(town|captain|ship|spell|war|chart|job|blade|rw1|rw2|guildmaster|camp|ct-ship|ct-spell|pic-oro|pic-town|age-1|u-1)"/)
+  expect(JSON.stringify(plan.pages)).not.toContain(inText)
   // The pages it was given are untouched.
   expect(captain.visibility).toBe('players')
   expect(captain.fields[0].to).toBe('town')
@@ -298,6 +320,8 @@ test('ticked pages are revealed, tagged, moved and deleted together, each with a
     await expect(bar).toContainText(`${world.dump.entities.filter((e) => e.type === 'faction' && !e.template).length} pages ticked`)
     await page.getByRole('searchbox', { name: 'Filter factions' }).fill('barge')
     await expect(bar).toContainText('1 page ticked')
+    await page.getByRole('searchbox', { name: 'Filter factions' }).fill('')
+    await expect(bar).toContainText('1 page ticked')
   } finally {
     await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
     await putBack(page, 'worlds', [[world.id, worldBefore]])
@@ -353,6 +377,8 @@ test('two factions are copied into another world: GM only there, still tied to e
   test.setTimeout(120_000)
   const glassers = world.page('The Glassers')
   const church = world.page('The Church of the Unburnt Saint')
+  const scribes = world.page('The Remembrancers')
+  let churchBefore: Row | undefined
   const target = 'w-copy-target'
   await open(page, `/w/${world.slug}/factions?view=table`)
   const worldBefore = await worldOf(page, world.id)
@@ -376,6 +402,8 @@ test('two factions are copied into another world: GM only there, still tied to e
     )
   try {
     await putBack(page, 'worlds', [[target, { id: target, name: 'Second Shelf', description: '', createdAt: 5, updatedAt: 5 } as Row]])
+    // The church funds the Remembrancers here, so there is a tie to carry across.
+    churchBefore = await patchRecord(page, 'entities', church.id, { relations: [...(church.relations ?? []), { id: 'r-test-tie', to: scribes.id, kind: 'funds' }] })
     await putBack(page, 'entities', [['e-already', { id: 'e-already', worldId: target, type: 'faction', name: 'the glassers', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: 5, updatedAt: 5 } as Row]])
     await open(page, `/w/${world.slug}/factions?view=table`)
     const table = page.getByRole('region', { name: 'Factions as a table' })
@@ -405,6 +433,7 @@ test('two factions are copied into another world: GM only there, still tied to e
     expect(theirChurch.fields.find((d) => d.key === 'Seat')).toEqual({ key: 'Seat', value: 'Halcyra' })
     const ids = new Set(made.map((e) => e.id))
     expect([...(theirChurch.relations ?? []), ...(theirScribes.relations ?? [])].every((r) => ids.has(r.to))).toBe(true)
+    expect(theirChurch.relations?.map((r) => [r.to, r.kind])).toEqual([[theirScribes.id, 'funds']])
     // This world is as it was.
     expect((await row(page, church.id)).visibility).toBe('players')
     expect((await row(page, glassers.id)).worldId).toBe(world.id)
@@ -429,6 +458,7 @@ test('two factions are copied into another world: GM only there, still tied to e
     await putBack(page, 'entities', left.map((e) => [String(e.id), null] as [string, null]))
     for (const e of left) if (e.imageId) await putBack(page, 'assets', [[String(e.imageId), null]])
     await putBack(page, 'worlds', [[target, null]])
+    if (churchBefore) await putBack(page, 'entities', [[church.id, churchBefore]])
     await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
     await putBack(page, 'worlds', [[world.id, worldBefore]])
   }
@@ -441,14 +471,18 @@ test('a table’s choices from before they went with the world are still used', 
     // An older version kept them on the device only.
     await page.evaluate((id) => {
       localStorage.setItem(`atlas:table:${id}:faction`, JSON.stringify({ cols: ['b:summary'], sort: 'b:summary' }))
-      localStorage.setItem(`atlas:table:${id}:faction:on`, '1')
     }, world.id)
     await open(page, `/w/${world.slug}/factions`)
+    // Turning the table on takes them to the world along with the switch: the switch alone must not stand in for them.
+    await page.getByRole('navigation', { name: 'How the list is shown' }).getByRole('link', { name: 'Table' }).click()
     const table = page.getByRole('region', { name: 'Factions as a table' })
     await expect(table.getByRole('columnheader')).toHaveText(['', 'Name', 'Summary'])
-    // The first change here takes them to the world.
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.tables?.faction).toEqual({ cols: ['b:summary'], sort: 'b:summary', on: true })
+    await open(page, `/w/${world.slug}/factions`)
+    await expect(table.getByRole('columnheader')).toHaveText(['', 'Name', 'Summary'])
+    // A change made in the table follows, and the switch stays as it was.
     await table.getByRole('columnheader', { name: 'Summary' }).getByRole('button').click()
-    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.tables?.faction).toMatchObject({ cols: ['b:summary'], sort: 'b:summary', desc: true, on: true })
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.tables?.faction).toEqual({ cols: ['b:summary'], sort: 'b:summary', desc: true, on: true })
   } finally {
     await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
     await putBack(page, 'worlds', [[world.id, before]])

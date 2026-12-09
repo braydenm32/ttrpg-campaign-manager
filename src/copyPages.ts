@@ -27,6 +27,16 @@ export interface CopyPlan {
   skipped: Entity[]
 }
 
+/**
+ * What is written on a page and means the same in any world. Everything else stays behind: who it
+ * was revealed to, a player's own writing, the campaign, sessions and timeline it names, an open
+ * shop, a story's place. Ties to other pages (inside, carried by, relationships, links in details,
+ * an item reward) and files (its picture, pictures in its text) are worked out again below.
+ */
+const KEPT = ['type', 'name', 'summary', 'tags', 'aliases', 'gmTags', 'eventDate', 'eventEra', 'questStatus', 'threadStatus', 'threadUrgency', 'entries', 'tableDie', 'tableOnce', 'playersRoll', 'quantity', 'status', 'statusKnown'] as const
+/** A picture in a page's text, as src/backup.ts reads it. */
+const PICTURE_IN_TEXT = /asset:([0-9a-fA-F-]{36})/g
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 const kindOf = (e: Pick<Entity, 'type' | 'customType'>, types: CustomType[] | undefined) => (e.type === 'custom' ? `custom:${types?.find((c) => c.id === e.customType)?.one.trim().toLowerCase() ?? ''}` : e.type)
 
@@ -68,34 +78,39 @@ export function planCopy(pages: Entity[], from: Pick<World, 'customTypes'>, to: 
     return pictures.get(id)
   }
   const fresh = <T extends { id: string }>(list?: T[]) => list?.map((x) => ({ ...x, id: newId() }))
+  // A picture put in the text is a file of the first world: the copy gets a file of its own.
+  const withPictures = (text: string) => text.replace(PICTURE_IN_TEXT, (_m, id: string) => `asset:${pictureFor(id)}`)
 
   const out = coming.map((e): Entity => {
     const c = structuredClone(e)
+    // Only what is on this list comes along, so anything new kept on a page stays behind until it is added here.
+    const kept = Object.fromEntries(KEPT.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) as Pick<Entity, (typeof KEPT)[number]>
+    const relations = c.relations?.filter((r) => ids.has(r.to)).map((r) => ({ ...r, id: newId(), to: ids.get(r.to)! }))
     const copy: Entity = {
-      ...c,
+      ...kept,
       id: ids.get(e.id)!,
       worldId: to.id,
       visibility: 'gm',
       createdAt: now,
       updatedAt: now,
-      customType: e.type === 'custom' ? typeFor(e.customType) : undefined,
-      parentId: e.parentId ? ids.get(e.parentId) : undefined,
-      heldBy: e.heldBy ? ids.get(e.heldBy) : undefined,
-      imageId: pictureFor(e.imageId),
+      body: withPictures(c.body ?? ''),
+      gmNotes: withPictures(c.gmNotes ?? ''),
       // A link in a detail to a page that comes too still points at it; any other stays as its words.
-      fields: (c.fields ?? []).map(({ to: link, ...f }) => ({ ...f, ...(link && ids.has(link) ? { to: ids.get(link)! } : {}) })),
-      relations: c.relations?.filter((r) => ids.has(r.to)).map((r) => ({ ...r, id: newId(), to: ids.get(r.to)! })),
-      clocks: fresh(c.clocks)?.map((k) => ({ ...k, filled: 0 })),
-      objectives: fresh(c.objectives),
-      rewards: fresh(c.rewards),
+      // A detail's day on the first world's calendar goes with the calendar; its words stay.
+      fields: (c.fields ?? []).map(({ to: link, when: _when, ...f }) => ({ ...f, ...(link && ids.has(link) ? { to: ids.get(link)! } : {}) })),
     }
-    // What belongs to the first world, its players and its game.
-    const drop = ['revealedTo', 'revealAt', 'secretForYou', 'playerBody', 'inspiration', 'campaignId', 'raisedIn', 'tiedOffIn', 'eventAge', 'eventWhen', 'eventEnd', 'eventOrder', 'shopOpen', 'hooks', 'storyOrder', 'storyBy', 'storyAside', 'storyOpen', 'storyFont', 'storyPage', 'storyPart']
-    for (const k of drop) delete (copy as unknown as Record<string, unknown>)[k]
-    // A detail's day on the first world's calendar goes with the calendar; its words stay.
-    copy.fields = copy.fields.map(({ when: _when, ...f }) => f)
+    const type = e.type === 'custom' ? typeFor(e.customType) : undefined
+    if (type) copy.customType = type
+    if (e.parentId && ids.has(e.parentId)) copy.parentId = ids.get(e.parentId)
+    if (e.heldBy && ids.has(e.heldBy)) copy.heldBy = ids.get(e.heldBy)
+    if (e.imageId) copy.imageId = pictureFor(e.imageId)
+    if (relations?.length || e.relations) copy.relations = relations ?? []
+    if (c.clocks) copy.clocks = fresh(c.clocks)!.map((k) => ({ ...k, filled: 0 }))
+    if (c.objectives) copy.objectives = fresh(c.objectives)
+    // A reward that is an item points at the item's copy, or is only its words; nothing has been given out yet.
+    if (c.rewards) copy.rewards = fresh(c.rewards)!.map(({ itemId, given: _given, ...r }) => ({ ...r, ...(itemId && ids.has(itemId) ? { itemId: ids.get(itemId)! } : {}) }))
+    // An event keeps its words, and goes last among the other world's events.
     if (copy.type === 'event') copy.eventOrder = now
-    for (const k of ['customType', 'parentId', 'heldBy', 'imageId', 'relations', 'clocks', 'objectives', 'rewards'] as const) if (copy[k] === undefined || (Array.isArray(copy[k]) && !(copy[k] as unknown[]).length && e[k] === undefined)) delete copy[k]
     return copy
   })
   return { pages: out, newTypes, pictures: [...pictures].map(([from, to]) => ({ from, to })), skipped }
@@ -114,7 +129,13 @@ export async function copyPagesTo(pages: Entity[], fromWorldId: string, toWorldI
   const files = (await db.assets.bulkGet(plan.pictures.map((p) => p.from))).map((a, i): Asset | undefined => (a ? { ...a, id: plan.pictures[i].to, worldId: toWorldId, visibility: 'gm', createdAt: Date.now(), updatedAt: Date.now() } : undefined))
   const got = new Set(files.filter(Boolean).map((a) => a!.id))
   // A picture that isn't on this device (not downloaded yet) can't come: the copy goes without it.
-  const ready = plan.pages.map((e) => (e.imageId && !got.has(e.imageId) ? (({ imageId: _gone, ...rest }) => rest as Entity)(e) : e))
+  // One in the text keeps pointing at the first world's file, as it did, so it shows once that file is here.
+  const first = new Map(plan.pictures.map((p) => [p.to, p.from]))
+  const asItWas = (text: string) => text.replace(/asset:([0-9a-fA-F-]{36})/g, (m, id: string) => (first.has(id) && !got.has(id) ? `asset:${first.get(id)}` : m))
+  const ready = plan.pages.map((e) => {
+    const { imageId, ...rest } = e
+    return { ...rest, ...(imageId && got.has(imageId) ? { imageId } : {}), body: asItWas(e.body), gmNotes: asItWas(e.gmNotes) } as Entity
+  })
   await db.transaction('rw', [db.worlds, db.entities, db.assets], async () => {
     if (plan.newTypes.length)
       await db.worlds

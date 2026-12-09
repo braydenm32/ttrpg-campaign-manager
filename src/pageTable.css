@@ -65,7 +65,11 @@
 .tag-manager-list li { gap: .4em .75em; align-items: center; padding: .3em 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .tag-manager-list .tag-manager-tools { margin-left: auto; display: inline-flex; gap: .9em; }
 .copy-pages label { display: grid; gap: .3em; margin-bottom: .6em; }
+/* The filter and the tag box keep a width worth tapping; the row wraps instead of squeezing them. */
+.list-tools > .search { flex: 1 1 11rem; min-width: 9rem; }
+.list-tools > select { flex: 1 1 8rem; min-width: 7rem; }
 @media (pointer: coarse) {
+  .list-tools > button { min-height: 44px; }
   .page-table .page-table-tick input { width: 22px; height: 22px; }
   .tag-manager-list li { padding: .55em 0; }
 }

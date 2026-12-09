@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Lock, Tag } from '@phosphor-icons/react'
 import { useWords } from './building'
 import { Modal } from './components'
-import { db, saveEntity, type Entity } from './db'
+import { db, isStoryPage, saveEntity, type Entity } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { cleanTag, tagChanges, tagCounts, withoutTag, withRenamed, type TagList } from './tags'
@@ -32,7 +32,8 @@ export function TagManagerButton({ worldId }: { worldId: string }) {
 
 function TagManager({ worldId, onClose }: { worldId: string; onClose: () => void }) {
   const words = useWords()
-  const pages = useLiveQuery(() => db.entities.where({ worldId }).toArray(), [worldId])
+  // Stories and their chapters carry no tags of their own (they are on no list); templates do, and hand them on.
+  const pages = useLiveQuery(() => db.entities.where({ worldId }).filter((e) => !isStoryPage(e)).toArray(), [worldId])
   const [editing, setEditing] = useState<{ list: TagList; tag: string; to: string }>()
   const [busy, setBusy] = useState(false)
   const [find, setFind] = useState('')

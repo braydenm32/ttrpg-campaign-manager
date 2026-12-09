@@ -9,7 +9,8 @@ import { exportMarkdown } from './importers'
 import { canHold, withBelow } from './nesting'
 import { PagePicker } from './PagePicker'
 import { askToReveal, useReview } from './reveal'
-import { tagChanges, tagCounts, withoutTag, withTag } from './tags'
+import { stopShowing } from './showing'
+import { cleanTag, tagChanges, tagCounts, withoutTag, withTag } from './tags'
 import { toast } from './undo'
 
 const count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
@@ -75,11 +76,15 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         confirm: words.building ? 'Make them private' : 'Make them GM only',
       })
       if (answer !== 'ok') return
+      // One of them up on players' screens by itself comes down, as it does when hidden from its own page.
+      const world = await db.worlds.get(worldId)
+      if (world?.showing?.kind === 'page' && shown.some((e) => e.id === world.showing?.entityId)) await stopShowing(worldId)
       const undo = await change(shown, () => ({ visibility: 'gm' }))
       toast(`${count(shown.length)} ${words.building ? 'private' : 'GM only'} again.`, undo(['visibility']))
     })
   const addTag = () =>
     run(async () => {
+      if (!cleanTag(tag)) return
       const changes = tagChanges(picked, 'tags', (t) => withTag(t, tag))
       if (!changes.length) return void toast(`${n === 1 ? 'It already has' : 'They all already have'} that tag.`)
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withTag(now.tags, tag) }))
@@ -150,7 +155,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         <button type="button" className="small" onClick={() => setDoing('copy')}>
           <Ico as={Copy} /> Copy to another world…
         </button>
-        <button type="button" className="small" disabled={busy} onClick={() => void exportMarkdown(worldId, { only: (e) => ids.has(e.id), name: n === 1 ? picked[0].name : `${n} pages` })} title="A small file of these pages, to pass to another GM or bring into another world">
+        <button type="button" className="small" disabled={busy} onClick={() => void exportMarkdown(worldId, { only: (e) => ids.has(e.id), name: n === 1 ? picked[0].name : `${n} pages` })} title={words.building ? 'A small file of these pages, private notes and all, to pass to another writer or bring into another world' : 'A small file of these pages, GM notes and all, to pass to another GM or bring into another world'}>
           <Ico as={DownloadSimple} /> Save as a file to share
         </button>
         <button type="button" className="small danger" disabled={busy} onClick={remove}>

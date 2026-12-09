@@ -206,7 +206,8 @@ export function PageTable({
     return choices ? (
       <select value={v.startsWith('=') ? v : ''} onChange={(e) => setFilter(id, e.target.value)} aria-label={`Filter by ${label}`} className={v ? 'on' : undefined}>
         <option value="">All</option>
-        {choices.map((x) => (
+        {/* A filter kept from before stays in the list, even when no page says that any more. */}
+        {(v.length > 1 && v.startsWith('=') && !choices.includes(v.slice(1)) ? [...choices, v.slice(1)] : choices).map((x) => (
           <option key={x} value={`=${x}`}>
             {x}
           </option>
@@ -219,6 +220,8 @@ export function PageTable({
   }
   // Ticked rows: only ever the ones on show, so nothing is changed that can't be seen.
   const onShow = new Set(rows.map((p) => p.id))
+  // A row a filter hides, or that is gone, is let go for good: it doesn't come back ticked when the filter lifts.
+  if ([...ticked].some((id) => !onShow.has(id))) setTicked(new Set([...ticked].filter((id) => onShow.has(id))))
   const tickedRows = picks ? rows.filter((p) => ticked.has(p.id)) : []
   const tick = (id: string, on: boolean) => {
     const next = new Set([...ticked].filter((x) => onShow.has(x)))

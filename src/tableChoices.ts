@@ -73,7 +73,7 @@ export const choicesFor = (world: Pick<World, 'id' | 'gmScreen' | 'shared'> | nu
  * table is not among them: the Cards | Table switch keeps that itself (keepAsTable), so a choice
  * made in a table opened from a link never decides how the list opens next time.
  */
-export async function keepChoices(worldId: string, kind: string, next: TableChoices, own: boolean) {
+export function keepChoices(worldId: string, kind: string, next: TableChoices, own: boolean) {
   const clean = cleanChoices(next)
   delete clean.on
   try {
@@ -82,16 +82,28 @@ export async function keepChoices(worldId: string, kind: string, next: TableChoi
     // Private browsing: the choice lasts as long as the screen does.
   }
   if (!own) return
-  // The switch as this device has it goes along the first time, for a world whose choices were made before they were kept there.
-  const here = deviceChoices(worldId, kind).on
-  await writeToWorld(worldId, kind, (before) => {
-    const on = before.on ?? here
-    return { ...clean, ...(on === undefined ? {} : { on }) }
-  })
+  // The world is written a moment later, once: a filter typed letter by letter is one change to send, not one per letter.
+  const key = storeKey(worldId, kind)
+  clearTimeout(waiting.get(key))
+  waiting.set(
+    key,
+    setTimeout(() => {
+      waiting.delete(key)
+      // The switch as this device has it goes along the first time, for a world whose choices were made before they were kept there.
+      const here = deviceChoices(worldId, kind).on
+      void writeToWorld(worldId, kind, (before) => {
+        const on = before.on ?? here
+        return { ...clean, ...(on === undefined ? {} : { on }) }
+      })
+    }, 700),
+  )
 }
+const waiting = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Keeps the Cards | Table switch: on this device, and with the world when it is the owner's own. */
 export async function keepAsTable(worldId: string, kind: string, on: boolean, own: boolean) {
+  // Read before the switch is kept: what this device chose before choices went with the world.
+  const { on: _was, ...here } = deviceChoices(worldId, kind)
   try {
     if (on) localStorage.setItem(`${storeKey(worldId, kind)}:on`, '1')
     else localStorage.removeItem(`${storeKey(worldId, kind)}:on`)
@@ -99,23 +111,28 @@ export async function keepAsTable(worldId: string, kind: string, on: boolean, ow
     // Private browsing.
   }
   if (!own) return
-  await writeToWorld(worldId, kind, (before) => ({ ...before, on }))
+  // A world that holds no choices for this table yet takes this device's along, or the switch alone would stand in for them.
+  await writeToWorld(worldId, kind, (before, any) => ({ ...(any ? before : here), on }))
 }
 
 /** Writes a kind's choices among the owner's own things on the world, only when they differ. */
-function writeToWorld(worldId: string, kind: string, change: (before: TableChoices) => TableChoices) {
+function writeToWorld(worldId: string, kind: string, change: (before: TableChoices, any: boolean) => TableChoices) {
   return db.worlds
     .where('id')
     .equals(worldId)
     .modify((w) => {
       if (w.shared) return
       const before = cleanChoices(w.gmScreen?.tables?.[kind])
-      const next = change(before)
-      if (JSON.stringify(before) === JSON.stringify(next)) return
+      const any = !!w.gmScreen?.tables?.[kind]
+      const next = change(before, any)
+      if (any && stable(before) === stable(next)) return
       w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, tables: { ...(w.gmScreen?.tables ?? {}), [kind]: next } }
       w.updatedAt = Date.now()
     })
 }
+
+/** The same words whatever order the keys came back in (the server keeps them in its own). */
+const stable = (c: TableChoices) => JSON.stringify(Object.entries({ ...c, filters: c.filters && Object.entries(c.filters).sort() }).sort())
 
 /** A filter as it is kept, read: exactly this, nothing at all, or holding these words. */
 export function readFilter(v: string | undefined): { exactly?: string; holds?: string } | undefined {
