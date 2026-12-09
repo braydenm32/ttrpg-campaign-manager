@@ -2,7 +2,7 @@
 
 A step-by-step guide to changing the app's files on your own computer, mainly the Vael Ardith example world, including working with no internet and sending the changes up later.
 
-The one-page version for Vael Ardith is [worlds/vael-ardith/README.md](../worlds/vael-ardith/README.md).
+The one-page version for Vael Ardith is [worlds/vael-ardith/README.md](../worlds/vael-ardith/README.md). The second example, **Meridew** (a small setting with no game in it), is written the same way in `worlds/meridew/`; its one page is [worlds/meridew/README.md](../worlds/meridew/README.md), and [Meridew](#meridew-the-setting-with-no-game) below says what is different.
 
 **Contents**
 
@@ -157,6 +157,16 @@ Everything is in the folder **`worlds/vael-ardith/`**. Each page in the app is o
 The folders are only for tidiness. The app reads every `.md` file in `worlds/vael-ardith/` (except this README), so a page works wherever it sits.
 
 **Not in this folder:** the pictures (drawn by code in `src/example/art/`) and the maps (built in code in `src/example/maps/`). See [Pictures](#6h-pictures) and [Maps](#6i-maps).
+
+### Meridew, the setting with no game
+
+**`worlds/meridew/`** is a second, much smaller example: one valley and four hundred years of its history, with no campaign. Its pages are files exactly like Vael Ardith's, so everything in this guide works there too (use `worlds/meridew/` wherever the guide says `worlds/vael-ardith/`). Three things differ:
+
+- **`world.md` has no `campaign:`.** A world with no campaign is a worldbuilding world: the app tucks the game tools away and says **Private** and **Public** where Vael Ardith says GM only and Players can see this. In the files they are written the same way (`players: true`, `:::gm`, `== GM notes ==`). There are no sessions, quests or threads, and the checker complains if a session file appears.
+- **`world.md` has `sheets:`**: for each kind of page, the list of details it has and what each one is (a link to a page, a date, a pick-list, a tick box, a heading). On the page you still write details plainly under `fields:`; the sheet turns `Realm: The Moot of Free Towns` into a link and `Founded: 1 Blossom 1` into a date the table of pages can sort by. The table is in [worlds/meridew/README.md](../worlds/meridew/README.md#details-and-the-sheet).
+- **Its maps and its cover** are in `src/example/meridew/` (`maps/vale.ts`, `maps/combe.ts`, `cover.ts`).
+
+Raise `version:` in `worlds/meridew/world.md` when you change it, as for Vael Ardith.
 
 ---
 
@@ -509,6 +519,8 @@ Most of each file is drawing code: ask Claude for changes to the land, buildings
 
 Run `npm run check` afterwards: it checks every pin's key too.
 
+Meridew's two maps (`src/example/meridew/maps/vale.ts` and `combe.ts`) work the same way, and use two more settings. `layers:` is the map's list of layers in order, and `{ name: 'Secrets', hidden: true }` starts a layer switched off. `secret: true` on a pin keeps that one pin Private (GM only) even though its page and its map are not.
+
 ---
 
 ## 7. Checking and previewing your work
@@ -521,7 +533,7 @@ In the VS Code Terminal (**Terminal → New Terminal**):
 npm run check
 ```
 
-It reads every file in `worlds/vael-ardith` and lists problems with the file and line:
+It reads every file in `worlds/vael-ardith` and `worlds/meridew` and lists problems with the file and line:
 
 ```
 ERROR  worlds/vael-ardith/people/varra.md, line 9: Unknown setting "staus". Did you mean "status"?

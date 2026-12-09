@@ -20,7 +20,7 @@ import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
 import { DownloadSimple, GearSix, GlobeHemisphereWest, Monitor, Notebook, Ruler, UsersThree } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
-import { EXAMPLE_VERSION, resetExampleWorld } from '../example/load'
+import { exampleUpdated, resetExampleWorld } from '../example/load'
 import { DraftText, Empty, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
@@ -247,7 +247,7 @@ export default function WorldSettings() {
                 Example world <Help topic="exampleWorld" />
               </h2>
               <p className="muted">
-                {world.example < EXAMPLE_VERSION
+                {exampleUpdated(world)
                   ? 'A newer version of the example world is available. Resetting gives you the new one.'
                   : 'Changed things while exploring? Reset puts the example world back the way it came.'}{' '}
                 Your changes to it are lost, so make a backup first if you want to keep them.

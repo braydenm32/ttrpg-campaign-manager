@@ -1,11 +1,11 @@
 import { parse as parseYaml, YAMLParseError } from 'yaml'
-import type { CalDate, EntityType, LifeStatus, ThreadStatus, WorldCalendar } from '../db.ts'
+import type { CalDate, EntityType, LifeStatus, SheetField, ThreadStatus, WorldCalendar } from '../db.ts'
 import type { ExAge, ExampleContent, ExFoe, ExPage, ExScene, ExSession, ExWorld } from './types.ts'
 
 /**
  * Reads an example world written as Markdown files (see docs/EDITING.md):
  *
- *   world.md            the world itself: name, calendar, history ages, safety tools
+ *   world.md            the world itself: name, calendar, history ages, sheets, safety tools
  *   sessions/*.md       one file per session
  *   boards/*.md         old corkboards: retired, so skipped (with a warning) rather than refused
  *   anything else .md   one page each, named by its key (people/varra.md is the page "varra")
@@ -41,7 +41,11 @@ const PAGE_SETTINGS = [
   'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
-const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'safety', 'partyCoin']
+const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin']
+/** The kinds of detail a sheet in world.md can ask for (the app's own names for them: SheetField in src/db.ts). */
+const SHEET_KINDS = Object.keys({
+  number: 1, track: 1, ticks: 1, text: 1, long: 1, link: 1, date: 1, pick: 1, check: 1, heading: 1,
+} satisfies Record<SheetField['kind'], 1>) as SheetField['kind'][]
 
 /** One file split into its settings, its main text and its "== Name ==" parts. */
 interface Split {
@@ -118,6 +122,7 @@ export function parseExampleFiles(files: Record<string, string>, maps: MapRefs[]
     }
   }
 
+  applySheets(pages, world, problems)
   checkReferences(pages, sessions, world, problems, unreadable, maps)
   sessions.sort((a, b) => a.number - b.number)
   const strip = <T extends { file: string }>({ file: _file, ...rest }: T) => rest
@@ -621,7 +626,10 @@ function readWorld(split: Split, report: Report): { world?: ExWorld; version: nu
     const e = entry<NonNullable<ExWorld['partyCoin']>[number]>(rec, `coin ${i + 1}`, 'partyCoin', report, { name: 'text', amount: 'num' })
     return e ? [e] : []
   })
-  if (!camp.name) report('campaign: "name" is missing.', 'campaign')
+  // A world with no campaign is a setting only (a worldbuilding world); one that has a campaign must name it.
+  const hasCampaign = r.s.campaign !== undefined && r.s.campaign !== null
+  if (hasCampaign && !camp.name) report('campaign: "name" is missing.', 'campaign')
+  const sheets = readSheets(r.s.sheets, report)
   if (!name) return { version }
   return {
     version,
@@ -640,9 +648,69 @@ function readWorld(split: Split, report: Report): { world?: ExWorld; version: nu
         xcard: safetyRaw.xcard === true,
       },
       partyCoin,
-      campaign: { name: String(camp.name ?? ''), description: String(camp.description ?? '') },
+      ...(sheets ? { sheets } : {}),
+      ...(hasCampaign ? { campaign: { name: String(camp.name ?? ''), description: String(camp.description ?? '') } } : {}),
     },
   }
+}
+
+/**
+ * The "sheets" setting in world.md: for a kind of page (location, npc, faction…), its details in
+ * order. Each row is a heading ("- heading: At a glance") or a detail ("- { name: Realm, kind: link,
+ * of: faction }"); a detail with no kind is a word or two.
+ */
+function readSheets(raw: unknown, report: Report): Record<string, SheetField[]> | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw)) return void report('"sheets" should have a kind of page (location, npc, faction…) indented under it, then its details as a list.', 'sheets')
+  const out: Record<string, SheetField[]> = {}
+  for (const [type, rows] of Object.entries(raw)) {
+    if (!TYPES.includes(type)) {
+      const near = nearest(type, TYPES)
+      report(`sheets: "${type}" isn't a kind of page. The kinds are ${TYPES.join(', ')}.${near ? ` Did you mean "${near}"?` : ''}`, 'sheets')
+      continue
+    }
+    if (!Array.isArray(rows)) {
+      report(`sheets: "${type}" should be a list of details, each starting with "- ".`, 'sheets')
+      continue
+    }
+    const sheet: SheetField[] = []
+    for (const [i, row] of rows.entries()) {
+      const where = `sheets: ${type}, row ${i + 1}`
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        report(`${where} should be written like { name: Realm, kind: link } or { heading: At a glance }.`, 'sheets')
+        continue
+      }
+      const rec = row as Record<string, unknown>
+      for (const k of Object.keys(rec)) if (!['heading', 'name', 'kind', 'options', 'of', 'boxes', 'gm'].includes(k)) report(`${where}: unknown part "${k}".`, 'sheets')
+      if (rec.heading !== undefined) {
+        sheet.push({ name: String(rec.heading), kind: 'heading' })
+        continue
+      }
+      if (rec.name === undefined || rec.name === null || typeof rec.name === 'object') {
+        report(`${where}: "name" is missing.`, 'sheets')
+        continue
+      }
+      const kind = rec.kind === undefined ? 'text' : String(rec.kind)
+      if (!(SHEET_KINDS as string[]).includes(kind)) {
+        report(`${where}: "kind" can be ${SHEET_KINDS.join(', ')}, not "${kind}".`, 'sheets')
+        continue
+      }
+      const options = Array.isArray(rec.options) ? rec.options.map(String) : undefined
+      if (rec.options !== undefined && !options) report(`${where}: "options" should be a list, like [Town, Village].`, 'sheets')
+      if (kind === 'pick' && !options?.length) report(`${where}: a pick-list needs "options", like [Town, Village].`, 'sheets')
+      if (rec.of !== undefined && !TYPES.includes(String(rec.of))) report(`${where}: "of" should be a kind of page (${TYPES.join(', ')}).`, 'sheets')
+      sheet.push({
+        name: String(rec.name),
+        kind: kind as SheetField['kind'],
+        ...(options?.length ? { options } : {}),
+        ...(rec.of !== undefined ? { of: String(rec.of) } : {}),
+        ...(typeof rec.boxes === 'number' ? { boxes: rec.boxes } : {}),
+        ...(rec.gm === true ? { gm: true } : {}),
+      })
+    }
+    out[type] = sheet
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 function blankWorld(): ExWorld {
@@ -650,6 +718,49 @@ function blankWorld(): ExWorld {
 }
 
 // ───────────────────────────── Across files ─────────────────────────────
+
+/** How a ticked "yes or no" detail may be typed (as isTicked in src/details.ts reads it). */
+const TICKED = /^(yes|y|true|x|✓|✔|1|on|ticked)$/i
+
+/**
+ * Makes the details a sheet calls links, dates and tick boxes into real ones. A link written as a
+ * page's name (or key) keeps that page's key in `to`; a date written in full ("3 Blossom 140") keeps
+ * its day in `when`, months counting from 1; a tick box is "Yes" or isn't kept at all. Anything
+ * else stays the plain words it was, which is always allowed.
+ */
+function applySheets(pages: (ExPage & { file: string })[], world: ExWorld | undefined, problems: Problem[]) {
+  if (!world?.sheets) return
+  const warn = (file: string, message: string) => void problems.push({ file, message, level: 'warning' })
+  const months = world.calendar.months.map((m) => m.name.toLowerCase())
+  const byName = new Map<string, ExPage>()
+  for (const p of pages) for (const n of [p.key, p.name, ...(p.aliases ?? [])]) if (!byName.has(n.trim().toLowerCase())) byName.set(n.trim().toLowerCase(), p)
+  for (const p of pages) {
+    const sheet = world.sheets[p.type]
+    if (!sheet || !p.fields) continue
+    const rows = new Map(sheet.map((x) => [x.name.trim().toLowerCase(), x]))
+    p.fields = p.fields.flatMap((f) => {
+      const row = rows.get(f.key.trim().toLowerCase())
+      const value = f.value.trim()
+      if (!row || !value) return [f]
+      if (row.kind === 'link') {
+        const to = byName.get(value.replace(/^\[\[|\]\]$/g, '').trim().toLowerCase())
+        if (!to) return warn(p.file, `"${f.key}: ${value}" is a link on this kind of page's sheet, but no page has that name, alias or key. It stays as plain words.`), [f]
+        return [{ ...f, value: to.name, to: to.key }]
+      }
+      if (row.kind === 'date') {
+        const m = value.match(/^(\d{1,3})\s+(.+?)\s+(-?\d+)$/)
+        const month = m ? months.indexOf(m[2].toLowerCase()) : -1
+        // A year alone, or "about 60 years before", is still a fine thing to write: it just isn't a day on the calendar.
+        if (!m || month < 0) return [f]
+        return [{ ...f, when: { year: Number(m[3]), month: month + 1, day: Number(m[1]) } }]
+      }
+      if (row.kind === 'check') return TICKED.test(value) ? [{ ...f, value: 'Yes' }] : []
+      if (row.kind === 'pick' && row.options?.length && !row.options.some((o) => o.toLowerCase() === value.toLowerCase()))
+        warn(p.file, `"${f.key}: ${value}" isn't one of its sheet's choices (${row.options.join(', ')}).`)
+      return [f]
+    })
+  }
+}
 
 function checkReferences(
   pages: (ExPage & { file: string })[],
@@ -675,6 +786,7 @@ function checkReferences(
     if (numbers.has(s.number)) err(s.file, `Two sessions are number ${s.number}.`)
     numbers.add(s.number)
   }
+  if (sessions.length && world && !world.campaign) err('world.md', 'This world has sessions but no campaign. Add "campaign:" with a "name:" under it, or take the sessions out.')
   for (const p of pages) {
     page(p.file, p.parent, '"parent"')
     for (const [i, rel] of (p.relations ?? []).entries()) page(p.file, rel.to, `relation ${i + 1}`)

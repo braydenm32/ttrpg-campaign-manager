@@ -327,6 +327,8 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 /* Warded boxes: GM-only passages and notes, in the verdigris glow of a ward. */
 .secret { background: var(--secret-bg); border: 1px solid var(--secret-border); border-left: 3px solid var(--ward); border-radius: var(--radius); padding: .7em 1em; margin: 1em 0; position: relative; }
 .secret::before { content: 'Warded · GM only'; display: block; font: 600 .7rem/1.4 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--secret-ink); margin-bottom: .35em; }
+/* A worldbuilding world says Private (the Sidebar marks the page while one is open). */
+[data-building] .secret::before { content: 'Warded · Private'; }
 .secret.for-some::before { content: 'Warded · only for ' attr(data-for); }
 .secret.for-you { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-left-color: var(--accent); }
 .secret.for-you::before { content: 'Just for you'; color: var(--accent); }

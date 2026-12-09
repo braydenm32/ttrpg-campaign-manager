@@ -1,5 +1,5 @@
 import type { LineKind } from '../db'
-import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, ThreadStatus, WorldCalendar } from '../db'
+import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, SheetField, ThreadStatus, WorldCalendar } from '../db'
 import type { Drawing } from '../mapDrawing'
 
 /**
@@ -25,6 +25,11 @@ export interface ExPage {
   parent?: string
   tags?: string[]
   gmTags?: string[]
+  /**
+   * Details. Where the world's sheet for this kind of page says a detail is a link or a date, the
+   * reader fills in `to` (the linked page's key, not yet an id) and `when` (months counting from 1,
+   * as on events); the loader swaps them for the real id and the app's own month count.
+   */
   fields?: Entity['fields']
   aliases?: string[]
   /** A silhouette or other drawing for the page's picture. */
@@ -125,7 +130,13 @@ export interface ExWorld {
   ages: ExAge[]
   safety?: Safety
   partyCoin?: { name: string; amount: number }[]
-  campaign: { name: string; description: string }
+  /**
+   * The sheet for each kind of page (a page type): which details are links, dates, pick-lists, tick
+   * boxes or headings. Private to the world's owner, like any sheet.
+   */
+  sheets?: Record<string, SheetField[]>
+  /** The campaign its sessions belong to. A world without one is a setting only: a worldbuilding world, with no game tools. */
+  campaign?: { name: string; description: string }
 }
 
 /** A pin on an example map. */
@@ -140,6 +151,8 @@ export interface ExMapPin {
   map?: string
   label?: string
   note?: string
+  /** Kept from players (Private in a worldbuilding world) even though its page and its map are not: a secret spot for a public page. */
+  secret?: boolean
   /** Drawn along these points (map pixels from the top left) instead of as a marker: a road, a river, a border. */
   line?: { kind: LineKind; points: [number, number][] }
   /** Drawn as a realm with this outline (map pixels from the top left) instead of as a marker. */
@@ -169,6 +182,8 @@ export interface ExMap {
   players?: boolean
   /** The page this is a map of, so that page (and pins to it) can open it. */
   location?: string
+  /** The owner's own list of this map's layers, in order; `hidden` ones start switched off on their screens. Without it, layers come in the order their pins do. */
+  layers?: { name: string; hidden?: boolean }[]
   pins: ExMapPin[]
 }
 
