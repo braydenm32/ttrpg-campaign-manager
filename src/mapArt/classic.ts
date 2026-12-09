@@ -8,7 +8,7 @@ import { hashId, loopArea, makeNoise, roughen, scaleOf, smoothLine, traceLoops }
 import { drawTiles, groundsReady } from '../packs/tiles'
 import { buildGround, drawGround, freeGroundSheet, groundColour, type GroundMap } from './ground'
 import { buildRooms, doorGaps, drawRock, type RoomMap } from './rooms'
-import { drawUnit, forPlayers, fromAbove, gmOnly, LAYERS, layerOf, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
+import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
 
 export const LOOKS: Record<Look, { label: string; mode: 'ink' | 'colour'; paper?: string; ink?: string }> = {
   parchment: { label: 'Ink on parchment', mode: 'ink', paper: '#ead9b0', ink: '#3a2814' },
@@ -29,9 +29,26 @@ const STAMP_ASSET: Record<StampKind, string> = {
   stairs: 'city-dot', skull: 'city-dot', star: 'city-dot', compass: 'compass-rose',
 }
 
+/** Darkens a #rrggbb colour by t (0 to 1). */
+const shade = (c: string, t: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('')
+
+/**
+ * The colours a map's coloured look is painted with: its climate's, with the GM's own over them.
+ * A forest colour of the GM's own brings its own darker shade for the far side of the trees.
+ */
+export function tintOf(d: Pick<Drawing, 'biome' | 'colours'>): Tint {
+  const base = Atlas.BIOMES[d.biome ?? 'temperate'] ?? Atlas.BIOMES.temperate
+  const own = mapColours(d)
+  if (!Object.keys(own).length) return base
+  return { ...base, ...own, ...(own.forest ? { forestDark: shade(own.forest, 0.3) } : {}) }
+}
+/** A word for the map's own colours, so a picture kept from before is redrawn when they change. */
+const coloursKey = (d: Pick<Drawing, 'colours'>) => Object.entries(mapColours(d)).map(([k, v]) => `${k}${v}`).join('')
+
 export function styleFor(d: Drawing, W: number, H: number): InkStyle {
   const look = LOOKS[d.look ?? 'parchment']
   const st = Atlas.style(look.mode, d.biome ?? 'temperate', d.shadows !== false)
+  st.tint = tintOf(d)
   if (look.paper) st.paper = look.paper
   if (look.ink) st.ink = look.ink
   st.line = Math.min(2.4, Math.max(1, scaleOf(W, H)))
@@ -1109,7 +1126,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'lab
   const region = s.font === 'region'
   const text = region ? s.text.toUpperCase() : s.text
   const spacing = region ? s.size * 0.45 : s.font === 'title' ? s.size * 0.04 : s.size * 0.05
-  const opts = { font, color: st.ink, halo, spacing, haloWidth: Math.max(4, s.size * 0.22) * Math.min(1.5, k) }
+  const opts = { font, color: hexColour(s.ink) ?? st.ink, halo, spacing, haloWidth: Math.max(4, s.size * 0.22) * Math.min(1.5, k) }
   ctx.save()
   if (s.curve && s.curve.length >= 2) Atlas.terrain.curvedText(ctx, text, smoothLine(s.curve, true, 4 * k), opts)
   else if (spacing > 1) Atlas.terrain.curvedText(ctx, text, [[s.at[0] - 10, s.at[1]], [s.at[0] + 10, s.at[1]]], opts)
@@ -1426,13 +1443,13 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   let shore: Path2D | undefined
   let base: HTMLCanvasElement
   if (land) {
-    const baseKey = `${land.key}|${look}|${d.biome}|${scale}|${canvas.width}x${canvas.height}`
+    const baseKey = `${land.key}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}`
     base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: drawBase(d, W, H, scale, st, land, landPaper, r) })).canvas
   } else {
     const gm = groundFor(d, W, H)
     const coast = city ? landFor(d, W, H) : undefined
     if (coast?.loops.length) shore = coast.path
-    const baseKey = `${gm.key}|${coast?.key ?? ''}|${look}|${d.biome}|${scale}|${canvas.width}x${canvas.height}|${groundsReady(d)}`
+    const baseKey = `${gm.key}|${coast?.key ?? ''}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}|${groundsReady(d)}`
     base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: coast ? drawCityBase(gm, coast, d, W, H, scale, st, r) : drawGround(gm, d, W, H, scale, st, r) })).canvas
   }
   ctx.save()
@@ -1445,7 +1462,7 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   const rooms = battle && !hidden.has('paths') ? roomsFor(d, W, H) : undefined
   const rock = !!rooms && d.outside === 'rock'
   if (rooms && rock) {
-    const rockKey = `${rooms.key}|${look}|${d.biome}|${scale}|${canvas.width}x${canvas.height}`
+    const rockKey = `${rooms.key}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}`
     const rockArt = keep2(rockCache, rockKey, () => ({ key: rockKey, canvas: drawRock(rooms, d, W, H, scale, st) })).canvas
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)

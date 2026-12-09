@@ -90,10 +90,42 @@ export type Shape =
       /** Classic maps: the text follows this curve instead of sitting straight at `at`. */
       curve?: Point[]
       font?: LabelFont
+      /** The GM's own colour for this label (#rrggbb); none = the map's ink. */
+      ink?: string
       gm?: boolean
     }
   /** Classic maps: a piece from the hand-inked library (src/mapArt). `seed` makes each copy its own. */
   | { id: string; kind: 'asset'; asset: string; at: Point; size: number; seed: number; variant: number; flip?: boolean; turn?: number; gm?: boolean; tint?: boolean; state?: string }
+
+/**
+ * The colours of the coloured look that the GM may set for one map, over the climate's own. Each is
+ * #rrggbb; anything else is ignored (see mapColours), because a drawing can come from someone else.
+ */
+export const MAP_COLOURS = [
+  { key: 'grass', label: 'Grass' },
+  { key: 'forest', label: 'Trees and hedges' },
+  { key: 'water', label: 'Water' },
+  { key: 'land', label: 'Earth and timber' },
+  { key: 'sand', label: 'Sand, thatch and plaster' },
+  { key: 'rock', label: 'Stone' },
+  { key: 'roof', label: 'Roof tiles' },
+  { key: 'snow', label: 'Snow and canvas' },
+] as const
+export type MapColour = (typeof MAP_COLOURS)[number]['key']
+const HEX = /^#[0-9a-f]{6}$/i
+/** A colour the app can use as it stands: #rrggbb, lower case. */
+export const hexColour = (v: unknown) => (typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : undefined)
+/** The map's own colours that are usable, and no others. */
+export function mapColours(d: Pick<Drawing, 'colours'> | undefined): Partial<Record<MapColour, string>> {
+  const out: Partial<Record<MapColour, string>> = {}
+  const own: unknown = d?.colours
+  if (!own || typeof own !== 'object') return out
+  for (const { key } of MAP_COLOURS) {
+    const v = hexColour((own as Record<string, unknown>)[key])
+    if (v) out[key] = v
+  }
+  return out
+}
 
 export const BACKGROUNDS = {
   sea: { label: 'Open sea (draw land on it)', fill: 'url(#p-sea)' },
@@ -208,6 +240,8 @@ export interface Drawing {
   style?: MapStyle
   look?: Look
   biome?: Biome
+  /** The GM's own colours for the coloured look, over the climate's (see MAP_COLOURS). */
+  colours?: Partial<Record<MapColour, string>>
   shadows?: boolean
   /** Ruled border around the edge (classic). On unless false. */
   frame?: boolean
@@ -315,6 +349,7 @@ export function cleanDrawing(d: unknown): Drawing | undefined {
       if (!isNum(s.size)) s.size = 32
     }
     if (s.kind === 'label') s.text = word(s.text)
+    if (s.kind === 'label' && s.ink !== undefined && !hexColour(s.ink)) delete s.ink
     if (s.kind === 'asset') s.asset = word(s.asset)
     if (s.kind === 'stamp') s.stamp = word(s.stamp)
     if (s.curve != null) s.curve = pointList(s.curve)
@@ -334,6 +369,11 @@ export function cleanDrawing(d: unknown): Drawing | undefined {
     if (was !== undefined) out[key] = Array.isArray(was) ? was.filter((x) => typeof x === 'string') : []
   }
   if (!isNum(d.gridSize)) out.gridSize = 70
+  if (d.colours !== undefined) {
+    const own = mapColours(d as Pick<Drawing, 'colours'>)
+    if (Object.keys(own).length) out.colours = own
+    else delete out.colours
+  }
   if (d.groundBase !== undefined && typeof d.groundBase !== 'string') delete out.groundBase
   if (d.tiles !== undefined) out.tiles = isLoose(d.tiles) ? Object.fromEntries(Object.entries(d.tiles).filter(([, v]) => typeof v === 'string')) : {}
   return out as unknown as Drawing

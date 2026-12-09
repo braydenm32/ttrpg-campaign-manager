@@ -6,13 +6,18 @@
    1.4 px), so small sizes keep to clean shapes, crisp outlines and one tone of hatching, and `det` adds planks, rigging,
    furrows and clutter as the piece grows. Piers, ships and boats sit on water drawn by the map: only the timber and what is
    on it is drawn, with a soft shadow and a few ripples on the water beside it. Every piece has 8 hand-designed versions
-   (variant 0-7); r() only adds hand-jitter to the strokes. */
+   (variant 0-7); r() only adds hand-jitter to the strokes.
+   On a bird's-eye town map (A.bird) the plan stays where it is and things stand up off it, as in ct-houses.js: a pier's deck
+   is raised on its piles, a ship shows the side of its hull, its castles, masts and sails, a boat its near side, and on
+   farmland the hedges, walls, fences, trees, ricks and the farmstead stand; the fields themselves stay flat. */
 ;(function (A) {
   'use strict'
   const PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, hyp = Math.hypot
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
   let LX = 0.62, LY = 0.78 // direction the shade and the cast shadows run (down and to the right); a turned piece is handed its own (A.light)
   let ctx, r, st, INK, PAPER, COL, T, SH, u, det, LW, ROW
+  // Bird's-eye look: UPV is the way up the screen in the piece's own (turned) frame; things stand up along it, BH times as tall
+  let UPV = null, BH = 1
   const rr = (a, b) => a + r() * (b - a)
   const jt = (a) => (r() - 0.5) * 2 * a
   const K = (px) => px / u // screen pixels to design units
@@ -21,6 +26,9 @@
   function open(c, x, y, s, rg, style) {
     ctx = c; r = rg; st = style; INK = st.ink; PAPER = st.paper; COL = st.mode === 'colour'; T = st.tint; SH = !!st.shadows
     u = s / 100; LX = A.light ? A.light[0] : 0.62; LY = A.light ? A.light[1] : 0.78
+    UPV = A.bird ? A.up || [0, -1] : null; BH = A.bird || 1; Q = null; SEQ = 0; LIFT = 0; ZT = 0; HF = 0; DECKS = []; CASTLES = []; SAILS = []; MASTS = []
+    // seen from the side, light from the upper left would leave every side that faces you in shade: it comes from the left instead
+    if (UPV) { const L = A.sideLight || [0.95, 0.3]; LX = L[0]; LY = L[1] }
     det = s >= 200 ? 3 : s >= 105 ? 2 : s >= 50 ? 1 : 0
     LW = st.line * clamp(0.55 + s / 330, 0.8, 1.6)
     const grow = Math.max(0, s - 60)
@@ -366,19 +374,166 @@
     ctx.restore()
   }
   const E = [1, 0], S = [0, 1]
+
+  /* ---------- bird's-eye ---------- */
+  /* As in ct-houses.js: the plan stays on the ground (or the water) and things rise straight up the screen from it. A thing
+     that stands is queued with later() and drawn in its turn, far to near. Two things differ here. A deck or a hull raises
+     everything drawn after it (raise), so cargo on a wharf and a mast on a ship stand on it, not on the water; ZT remembers
+     how far, so a pile beside the deck can still start at the water (z below 0, or atWater). And a queued thing keeps the
+     transform it was queued under, so it lands on the deck it was put on. */
+  let Q = null, SEQ = 0, LIFT = 0, ZT = 0, HF = 0, DECKS = [], CASTLES = [], SAILS = [], MASTS = []
+  const lift = (p, z) => [p[0] + UPV[0] * z, p[1] + UPV[1] * z]
+  const near = (p) => -(p[0] * UPV[0] + p[1] * UPV[1]) // how far down the screen: bigger is nearer, so drawn later
+  const faces = (n) => -(n[0] * UPV[0] + n[1] * UPV[1]) // > 0: a side with this outward normal turns towards you
+  const centre = (pts) => { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1] } return [x / pts.length, y / pts.length] }
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+  const inPoly = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c } return c }
+  /** True when a helper should stand its thing up rather than draw it flat (bird's-eye, and not already drawing a raised top). */
+  const standing = () => !!UPV && !LIFT
+  /** Draw fn standing at plan point p, in turn; nudge moves it nearer (+) or further (-) in the order, `after` is a place in
+      the order it must come after (the castle it stands on). Returns its place. */
+  function later(p, fn, nudge, after) {
+    if (!Q) { fn(); return 0 }
+    const m = ctx.getTransform(), k = (nudge || 0) + ZT, x = p[0] - UPV[0] * k, y = p[1] - UPV[1] * k
+    let key = m.b * x + m.d * y + m.f
+    if (after != null && key <= after) key = after + 1e-3
+    Q.push({ key, seq: SEQ++, fn, m, zt: ZT })
+    return key
+  }
+  function flushQ() {
+    const q = Q
+    Q = null
+    q.sort((a, b) => a.key - b.key || a.seq - b.seq)
+    for (const it of q) { ctx.save(); ctx.setTransform(it.m); ZT = it.zt; try { it.fn() } finally { ctx.restore() } }
+    ZT = 0
+  }
+  /** Run a top-down drawing raised z up the screen (the top of something standing), with no cast shadow. */
+  function lifted(z, fn) {
+    const sh = SH
+    ctx.save(); ctx.translate(UPV[0] * z, UPV[1] * z); SH = false; LIFT++
+    try { fn() } finally { ctx.restore(); SH = sh; LIFT-- }
+  }
+  /** Everything drawn from here to the end of the piece sits h higher: on a deck. */
+  function raise(h) { ctx.translate(UPV[0] * h, UPV[1] * h); ZT += h }
+  /** Run fn back down on the water, whatever has been raised. */
+  function atWater(fn) {
+    if (!ZT) return fn()
+    const z = ZT
+    ctx.save(); ctx.translate(-UPV[0] * z, -UPV[1] * z); ZT = 0
+    try { return fn() } finally { ctx.restore(); ZT = z }
+  }
+  /** A point z up the screen on a bird's-eye map, the point itself on a flat one. */
+  const up = (p, z) => (UPV ? lift(p, z) : p)
+  /** The sides of a solid on a convex footprint, from height z0 to z1: the faces that turn towards you, toned by the light. Up to
+      eight sides each face gets its own tone (a box); a round footprint (a hull, a post) is one band, hatched on the side away
+      from the light. Returns the run of footprint points whose sides show. */
+  function sides(base, z0, z1, col, o) {
+    o = o || {}
+    const n = base.length, sgn = orient(base), f = [], ang = Math.atan2(UPV[1], UPV[0])
+    for (let i = 0; i < n; i++) {
+      const p = base[i], q = base[(i + 1) % n], L = hyp(q[0] - p[0], q[1] - p[1]) || 1, nx = ((q[1] - p[1]) / L) * sgn, ny = (-(q[0] - p[0]) / L) * sgn
+      f.push(faces([nx, ny]) > 0.001 ? nx * LX + ny * LY : null)
+    }
+    const quad = (i) => { const p = base[i], q = base[(i + 1) % n]; return [lift(p, z0), lift(q, z0), lift(q, z1), lift(p, z1)] }
+    const tone = (pts, k, band) => {
+      if (o.leaf) stippleIn(pts, k > 0.35 ? 3.2 : 1.6, K(0.5))
+      else if (band || k > 0.35 || !COL) hatchIn(pts, ang, K(band ? 2.4 : k > 0.7 ? 2.0 : k > 0.35 ? 3.0 : 3.8), 0.45, { keep: band || k > 0.35 ? 0.88 : 0.5 })
+    }
+    if (n <= 8) {
+      for (let i = 0; i < n; i++) {
+        if (f[i] == null) continue
+        const qd = quad(i)
+        if (o.leaf) fillPoly(qd, COL ? darker(mix(col, PAPER, 0.12), 0.12 + 0.2 * f[i]) : PAPER); else paint(qd, col, clamp(0.3 + 0.6 * f[i], 0, 1), 0.6)
+        tone(qd, f[i])
+        if (o.leaf) ln(qd[0], qd[1], 0.8, { taper: 0.3, wob: 0.3 }); else outline(qd, o.w || 0.9, { noext: true }) // a hedge shows no joins
+      }
+      return base
+    }
+    let s = -1
+    for (let i = 0; i < n; i++) if (f[i] != null && f[(i + n - 1) % n] == null) { s = i; break }
+    if (s < 0) return []
+    const chain = [base[s]]
+    for (let k = 0; k < n; k++) { const i = (s + k) % n; if (f[i] == null) break; chain.push(base[(i + 1) % n]) }
+    const band = [...chain.map((p) => lift(p, z0)), ...chain.slice().reverse().map((p) => lift(p, z1))]
+    paint(band, col, 0.3, 0.6)
+    ctx.save(); ctx.beginPath()
+    for (let i = 0; i < n; i++) if (f[i] != null && f[i] > 0.3) { quad(i).forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath() }
+    ctx.clip(); tone(band, 1, true); ctx.restore()
+    outline(band, o.w || 1, { noext: true })
+    return chain
+  }
+  /** A small solid standing on `base`: its shadow now, then in turn its sides h tall and top() drawn on them. */
+  function standUp(at, base, h, col, top, sh, nudge) {
+    if (sh) castShadow([base], sh)
+    later(at, () => { sides(base, 0, h, col); lifted(h, top) }, nudge)
+  }
+  /** A pole from height z0 to z1 at plan point p, w thick; a stout one (a mast) is timber inside its ink. */
+  function pole(p, z0, z1, w) {
+    const a = lift(p, z0), b = lift(p, z1), lw = Math.max(w || 1, K(1.2))
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineCap = 'round'
+    ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke()
+    if (lw > K(2.6)) { ctx.lineWidth = lw - K(1.5); ctx.strokeStyle = COL ? mix(WOOD(), PAPER, 0.25) : PAPER; ctx.stroke() }
+  }
+  /** The outline round a cloud of points on the screen (a bellied sail seen from any side). */
+  function hullOf(pts) {
+    const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), lo = [], hi = []
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p) }
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p) }
+    lo.pop(); hi.pop()
+    return lo.concat(hi)
+  }
+  /** Decks stand h above the water on their piles: the sides that face you (far decks first), and from here on the piece is
+      drawn h up, on top of them. Flat maps: nothing. */
+  function stand(polys, h, col) {
+    if (!standing() || ZT) return
+    const far = polys.slice().sort((a, b) => near(centre(a)) - near(centre(b)))
+    for (const p of far) sides(p, 0, h, col || darker(WOOD(), 0.35))
+    for (const p of polys) DECKS.push(p)
+    raise(h)
+  }
+  /** A lumpy band (a hedge, a dry-stone wall) between its two edges L and R, standing h tall in short lengths that each take
+      their turn; top(q, k) draws one length's top, whose first k points run along L and the rest back along R. */
+  function standBand(L, R, closed, h, col, top, o) {
+    const n = L.length, m = closed ? n : n - 1
+    for (let i = 0; i < m; i += 2) {
+      const ix = []
+      for (let j = i; j <= Math.min(i + 2, m); j++) ix.push(j % n)
+      const q = ix.map((j) => L[j]).concat(ix.slice().reverse().map((j) => R[j]))
+      later(centre(q), () => { sides(q, 0, h, col, o); lifted(h, () => top(q, ix.length)) })
+    }
+  }
   /** Round-topped timber post or pile seen from above, standing in the water beside a deck. */
   function pile(x, y, rad, o) {
-    const c = oval(x, y, rad, rad, 10); castShadow([c], rad * 1.1, o && o.col); fillPoly(c, COL ? mix(WOOD(), PAPER, 0.3) : PAPER); loop(c, 1.1)
+    const c = oval(x, y, rad, rad, 10)
+    if (standing()) { // from the water to a little over the deck it stands beside; behind the deck only its head shows
+      if (DECKS.some((k) => inPoly([x, y], k))) return // under a deck (where two decks join): out of sight
+      const top = 1.6 * BH, d = rad + 1.8, hid = ZT > 0 && DECKS.some((k) => inPoly([x - UPV[0] * d, y - UPV[1] * d], k))
+      later([x, y], () => { sides(c, hid ? 0 : -ZT, top, WOOD()); lifted(top, () => pile(x, y, rad, o)) })
+      return
+    }
+    castShadow([c], rad * 1.1, o && o.col); fillPoly(c, COL ? mix(WOOD(), PAPER, 0.3) : PAPER); loop(c, 1.1)
     if (det >= 2) { sg(x - rad * 0.5, y, x + rad * 0.2, y + rad * 0.3); flush(0.4) }
   }
   /** Mooring bollard: a stout dark post with a ring. */
   function bollard(x, y, rad) {
-    const c = oval(x, y, rad, rad, 10); castShadow([c], rad * 1.5)
+    const c = oval(x, y, rad, rad, 10)
+    if (standing()) return standUp([x, y], c, rad * 1.5 * BH, darker(WOOD(), 0.3), () => bollard(x, y, rad), rad * 1.5)
+    castShadow([c], rad * 1.5)
     fillPoly(c, COL ? darker(WOOD(), 0.3) : PAPER); loop(c, 1.1)
     if (det >= 1) fillPoly(oval(x, y, rad * 0.4, rad * 0.4, 6), INK)
   }
   /** A leaning pile: its top displaced along (dx, dy), so it reads as an oval with a long shadow. */
   function leaningPile(x, y, rad, dx, dy) {
+    if (standing()) { // a pole out of the water, its head off to one side
+      later([x, y], () => {
+        const a = lift([x, y], -ZT), b = lift([x + dx, y + dy], 1.2 * BH)
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineCap = 'round'
+        ctx.lineWidth = rad * 2; ctx.strokeStyle = INK; ctx.stroke()
+        ctx.lineWidth = Math.max(rad * 2 - W(1.8), 0.3); ctx.strokeStyle = COL ? mix(WOOD(), PAPER, 0.3) : PAPER; ctx.stroke()
+      })
+      return
+    }
     const f = frameAt(x + dx / 2, y + dy / 2, Math.atan2(dy, dx)), L = hyp(dx, dy)
     const c = rounded([f(-L / 2 - rad, -rad), f(L / 2 + rad * 0.8, -rad * 0.8), f(L / 2 + rad * 0.8, rad * 0.8), f(-L / 2 - rad, rad)], rad, 3)
     castShadow([c], rad * 1.4, WATER_SH); fillPoly(c, COL ? mix(WOOD(), PAPER, 0.3) : PAPER); loop(c, 1.0)
@@ -388,6 +543,18 @@
   function fenceSeg(a, b, o) {
     o = o || {}
     const L = hyp(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / (o.gap || 7)))
+    if (standing()) { // posts, and two rails from each to the next
+      const h = 1.7 * BH
+      for (let i = 0; i < n; i++) {
+        const p = lerp(a, b, i / n), q = lerp(a, b, (i + 1) / n)
+        later(lerp(p, q, 0.5), () => {
+          const p1 = lift(p, h * 0.82), q1 = lift(q, h * 0.82), p2 = lift(p, h * 0.42), q2 = lift(q, h * 0.42)
+          sg(p1[0], p1[1], q1[0], q1[1]); if (det >= 1) sg(p2[0], p2[1], q2[0], q2[1]); flush(0.6)
+          pole(p, 0, h, W(1)); if (i === n - 1) pole(q, 0, h, W(1))
+        })
+      }
+      return
+    }
     ln(a, b, 0.9, { taper: 0.25, wob: 0.2 })
     if (det >= 2) ln([a[0] + (b[1] - a[1]) / L * 0.9, a[1] - (b[0] - a[0]) / L * 0.9], [b[0] + (b[1] - a[1]) / L * 0.9, b[1] - (b[0] - a[0]) / L * 0.9], 0.5, { taper: 0.4, wob: 0.2 })
     for (let i = 0; i <= n; i++) post(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, o.rad || 0.9)
@@ -395,6 +562,7 @@
   /** Small planked crate. */
   function crateS(cx, cy, w, h, ang) {
     const p = rotRect(cx, cy, w, h, ang)
+    if (standing()) return standUp([cx, cy], p, Math.min(w, h) * 0.75 * BH, WOOD(), () => crateS(cx, cy, w, h, ang), Math.min(w, h) * 0.5)
     castShadow([p], Math.min(w, h) * 0.5); paint(p, WOOD(), 0.15)
     if (det >= 1) {
       const f = frameAt(cx, cy, ang), n = Math.max(2, Math.round(h / Math.max(K(5), 2.4)))
@@ -407,6 +575,7 @@
   /** Small barrel seen from above. */
   function barrelS(cx, cy, R) {
     const c = oval(cx, cy, R, R, 12)
+    if (standing()) return standUp([cx, cy], c, R * 1.5 * BH, WOOD(), () => barrelS(cx, cy, R), R * 0.9)
     castShadow([c], R * 0.9); paint(c, WOOD(), 0.25)
     if (det >= 1) { crescent(c, R * 0.6); const c2 = oval(cx, cy, R * 0.72, R * 0.72, 10); loop(c2, 0.55, { flat: true }); sg(cx - R * 0.68, cy + jt(0.2), cx + R * 0.68, cy + jt(0.2)); if (det >= 2) sg(cx + jt(0.2), cy - R * 0.68, cx + jt(0.2), cy + R * 0.68); flush(0.45) }
     loop(c, 1.1)
@@ -414,6 +583,7 @@
   /** Small sack lying down, the neck towards +u of the frame. */
   function sackS(cx, cy, w, h, ang) {
     const f = frameAt(cx, cy, ang), base = oval(0, 0, w / 2, h / 2, 12, 0.08), p = base.map((q) => f(q[0] * (1 + 0.06 * (q[0] > 0 ? 1 : 0)), q[1]))
+    if (standing()) return standUp([cx, cy], p, h * 0.45 * BH, mix(T.sand, '#b09a70', 0.4), () => sackS(cx, cy, w, h, ang), h * 0.4)
     castShadow([p], h * 0.4); paint(p, mix(T.sand, '#b09a70', 0.4), 0.15)
     if (det >= 1) { crescent(p, w * 0.22); const a = f(w * 0.3, -h * 0.3), b = f(w * 0.3, h * 0.3); ln(a, b, 0.7, { taper: 0.3 }) }
     loop(p, 1.0)
@@ -426,6 +596,7 @@
   /** Round haystack / rick seen from above: spiral of strokes. */
   function haystack(x, y, rad) {
     const c = oval(x, y, rad, rad)
+    if (standing()) return standUp([x, y], oval(x, y, rad, rad, 14), rad * 0.9 * BH, mix(T.sand, '#8a7236', 0.3), () => haystack(x, y, rad), rad * 0.9)
     castShadow([c], rad * 0.6)
     paint(c, mix(T.sand, '#8a7236', 0.3), 0.2)
     shadeBands(c, x, y, rad, 3)
@@ -436,6 +607,7 @@
   /** Small gable-roofed building for the farmstead: two roof planes, ridge along ax, a stack. */
   function houseS(x0, y0, x1, y1, ax, kind) {
     const sil = rect(x0, y0, x1, y1), sw = ax === 'y'
+    if (standing()) { shadowPoly([hullOf(sil.concat(shift(sil, 6 * LX, 6 * LY)))]); later([(x0 + x1) / 2, (y0 + y1) / 2], () => birdHouseS(x0, y0, x1, y1, sw, kind)); return }
     castShadow([sil], 4)
     const col = kind === 'thatch' ? mix(T.sand, '#7b6330', 0.42) : kind === 'plank' ? WOOD() : T.roof
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2
@@ -451,6 +623,36 @@
     if (sw) ln([mx, y0], [mx, y1], 1.4, { taper: 0.3 }); else ln([x0, my], [x1, my], 1.4, { taper: 0.3 })
     outline(sil, 1.6)
     if (kind !== 'plank') { const cx = sw ? mx : x0 + (x1 - x0) * 0.2, cy = sw ? y0 + (y1 - y0) * 0.25 : my, cw = Math.max(1.6, K(2.4)); const q = rect(cx - cw / 2, cy - cw / 2, cx + cw / 2, cy + cw / 2); castShadow([q], cw * 0.8); paint(q, STONE(), 0.1); outline(q, 0.9, { noext: true, flat: true }); if (det >= 1) fillPoly(rect(cx - cw * 0.22, cy - cw * 0.22, cx + cw * 0.22, cy + cw * 0.22), INK) }
+  }
+
+  /** The same building standing up on a bird's-eye map: the walls that face you (a gable end carries its point), then the
+      roof planes that show, the far one first. */
+  function birdHouseS(x0, y0, x1, y1, sw, kind) {
+    const H = 4.6 * BH, span = (sw ? x1 - x0 : y1 - y0) / 2, RH = span * 0.8 * BH, mx = (x0 + x1) / 2, my = (y0 + y1) / 2
+    const col = kind === 'thatch' ? mix(T.sand, '#7b6330', 0.42) : kind === 'plank' ? WOOD() : T.roof
+    const wallc = kind === 'plank' ? mix(WOOD(), PAPER, 0.4) : mix(PAPER, T.sand, 0.35)
+    const C = rect(x0, y0, x1, y1), NRM = [[0, -1], [1, 0], [0, 1], [-1, 0]], ang = Math.atan2(UPV[1], UPV[0])
+    for (let i = 0; i < 4; i++) {
+      if (faces(NRM[i]) <= 0.02) continue
+      const a = C[i], b = C[(i + 1) % 4], end = sw ? i % 2 === 0 : i % 2 === 1, away = NRM[i][0] * LX + NRM[i][1] * LY
+      const poly = end ? [a, b, lift(b, H), lift(lerp(a, b, 0.5), H + RH), lift(a, H)] : [a, b, lift(b, H), lift(a, H)]
+      paint(poly, wallc, clamp(0.3 + 0.6 * away, 0, 1), 0.6)
+      if (away > 0.35 || !COL) hatchIn(poly, ang, K(away > 0.35 ? 2.2 : 3.6), 0.45, { keep: away > 0.35 ? 0.9 : 0.5 })
+      if (det >= 1 && faces(NRM[i]) > 0.5) { const m = lerp(a, b, end ? 0.5 : 0.35), L = hyp(b[0] - a[0], b[1] - a[1]) || 1, e = [((b[0] - a[0]) / L) * 1.1, ((b[1] - a[1]) / L) * 1.1], d0 = [m[0] - e[0], m[1] - e[1]], d1 = [m[0] + e[0], m[1] + e[1]]; ctx.globalAlpha = 0.85; fillPoly([d0, d1, lift(d1, H * 0.62), lift(d0, H * 0.62)], INK); ctx.globalAlpha = 1 }
+      outline(poly, 1.0, { noext: true })
+    }
+    // each plane: its eave (two corners), the ridge ends above them, and the way down its slope on the plan
+    const r0 = sw ? [mx, y0] : [x0, my], r1 = sw ? [mx, y1] : [x1, my]
+    const planes = sw ? [{ e: [C[3], C[0]], t: [r1, r0], d: [-1, 0] }, { e: [C[1], C[2]], t: [r0, r1], d: [1, 0] }] : [{ e: [C[0], C[1]], t: [r0, r1], d: [0, -1] }, { e: [C[2], C[3]], t: [r1, r0], d: [0, 1] }]
+    planes.sort((p, q) => faces(p.d) - faces(q.d))
+    for (const pl0 of planes) {
+      if (RH * faces(pl0.d) + span <= 0.01) continue
+      const pts = [lift(pl0.e[0], H), lift(pl0.e[1], H), lift(pl0.t[1], H + RH), lift(pl0.t[0], H + RH)]
+      const em = lerp(pts[0], pts[1], 0.5), tm = lerp(pts[2], pts[3], 0.5), slope = Math.atan2(em[1] - tm[1], em[0] - tm[0]), dark = pl0.d[0] * LX + pl0.d[1] * LY > 0
+      paint(pts, col, dark ? 0.75 : 0.1)
+      if (det >= 1) hatchIn(pts, kind === 'tile' ? slope + PI / 2 : slope, Math.max(K(dark ? 2.4 : 3.8), 1.1), 0.45, { keep: dark ? 0.85 : 0.6 })
+      outline(pts, 1.3, { noext: true })
+    }
   }
 
   /* ---------- hulls ---------- */
@@ -480,7 +682,13 @@
     o = o || {}
     const gun = o.gun || 3.2, outer = slice(D, 0), inner = slice(D, gun)
     if (!o.noRipples) ripples(outer, det >= 1 ? 9 : 4, 8)
-    castShadow([outer], o.h == null ? 3.2 : o.h, WATER_SH)
+    if (standing()) { // the side of the hull that faces you, a strake along it, and the deck (with all that follows) up on top
+      const hf = (gun * 1.3 + 2) * BH
+      castShadow([outer], hf, WATER_SH)
+      const run = sides(outer, 0, hf, o.col || TAR(), { w: 1.3 })
+      if (det >= 1 && run.length > 2) { pl(run.map((p) => lift(p, hf * 0.55)), 0.5, { taper: 0.2, wob: 0.1 }); if (det >= 2) pl(run.map((p) => lift(p, hf * 0.25)), 0.4, { taper: 0.3, wob: 0.1 }) }
+      raise(hf); HF = hf
+    } else castShadow([outer], o.h == null ? 3.2 : o.h, WATER_SH)
     paint(outer, o.col || TAR(), 0.25)
     paint(inner, o.deck || DECK(), 0)
     if (det >= 1) plankTex(inner, E, { pw: Math.max(K(5), 2.4), w: 0.42 })
@@ -494,6 +702,12 @@
   function castle(D, xa, xb, o) {
     o = o || {}
     const p = slice(D, o.ins == null ? 1.6 : o.ins, xa, xb)
+    if (standing()) { // a deck built up over the hull; one set on another starts from the top of the one below
+      const c = centre(p), below = CASTLES.filter((k) => inPoly(c, k.poly)), z0 = below.reduce((z, k) => Math.max(z, k.z), 0), z1 = z0 + (o.h || 3.5) * 1.15 * BH
+      const key = later(c, () => { sides(p, z0, z1, darker(TAR(), 0.1)); lifted(z1, () => castle(D, xa, xb, o)) }, 0, below.length ? Math.max(...below.map((k) => k.key)) : undefined)
+      CASTLES.push({ poly: p, z: z1, key })
+      return p
+    }
     castShadow([p], o.h || 3.5, WATER_SH)
     paint(p, o.col || darker(DECK(), 0.12), 0.1)
     if (det >= 1) plankTex(p, E, { pw: Math.max(K(5), 2.4), w: 0.42, joints: false })
@@ -502,10 +716,21 @@
     if (det >= 2 && o.rail !== false) { const g = Math.max(K(5), 3); for (let x = xa + 2; x < xb - 1; x += g) { const hw = hwAt(D, x) - (o.ins == null ? 1.6 : o.ins) - 0.9; if (hw > 2) { post(x, -hw, 0.5); post(x, hw, 0.5) } } }
     return p
   }
+  /** Bird's-eye: how high the sails and yards already hung on the mast at (x, y) reach, and how tall that mast was drawn. */
+  const onMast = (x, y, list) => list.filter((k) => hyp(k.x - x, k.y - y) < 4.5)
+  const sailTop = (x, y) => onMast(x, y, SAILS).reduce((z, k) => Math.max(z, k.top), 0)
+  const mastTop = (x, y) => onMast(x, y, MASTS).reduce((z, k) => Math.max(z, k.H), 0)
+  /** Which side of its mast a sail that bellies towards the bow is drawn: in front when the bow comes towards you. */
+  const bowWise = () => (faces(E) > 0 ? 0.03 : -0.03)
   /** Mast: a round top with a long thin shadow lying across the deck. */
   function mast(x, y, rad, len) {
     len = len == null ? 16 : len
     const c = oval(x, y, rad, rad, 10)
+    if (standing()) { // a pole as tall as its sails need, standing on the deck (or the castle) it is stepped through
+      const on = CASTLES.filter((k) => inPoly([x, y], k.poly)), z0 = on.reduce((z, k) => Math.max(z, k.z), 0)
+      later([x, y], () => { const H = Math.max(len * 2.3 * BH, sailTop(x, y) + 3 * BH); MASTS.push({ x, y, H }); pole([x, y], z0, H, rad * 0.95) }, 0, on.length ? Math.max(...on.map((k) => k.key)) : undefined)
+      return
+    }
     if (det >= 1 && len > 0) { const f = frameAt(x, y, Math.atan2(LY, LX)), w2 = rad * 0.8; shadowPoly([[f(0, -w2), f(len, -w2 * 0.6), f(len, w2 * 0.6), f(0, w2)]]) } else castShadow([c], rad * 1.2)
     fillPoly(c, COL ? mix(WOOD(), PAPER, 0.15) : PAPER); loop(c, 1.1)
     if (det >= 1) fillPoly(oval(x, y, rad * 0.42, rad * 0.42, 6), INK)
@@ -513,6 +738,11 @@
   /** Yard across the hull at x with the sail furled along it. */
   function yardFurled(x, y, hl, o) {
     o = o || {}
+    if (standing()) { // slung high on the mast, and braced round a little so it doesn't hide behind it
+      const z = (hl * 1.25 + 8) * BH, oo = Object.assign({}, o, { ang: o.ang || 0.55 })
+      SAILS.push({ x, y, top: z }); later([x, y], () => lifted(z, () => yardFurled(x, y, hl, oo)), 0.03)
+      return
+    }
     const f = frameAt(x, y, o.ang || 0), sw = o.sw || Math.max(2.2, K(2.4))
     const sail = rounded([f(-sw / 2, -hl), f(sw / 2, -hl), f(sw / 2, hl), f(-sw / 2, hl)], sw / 2, 3)
     ln(f(0, -hl - 3), f(0, hl + 3), 1.3, { taper: 0.15, wob: 0.15 })
@@ -523,6 +753,26 @@
   }
   /** Square sail set: the yard straight across at x, the foot bellying forward (towards the bow). */
   function squareSail(x, y, hl, belly) {
+    if (standing()) { // hung from its yard and bellied towards the bow; a second sail on the same mast sets above the first
+      const zb = Math.max(6 * BH, sailTop(x, y) + 1.5 * BH), zt = zb + hl * 1.05 * BH
+      SAILS.push({ x, y, top: zt })
+      const at = (t, s) => lift([x + belly * Math.pow(sin(PI * s), 0.8) * (0.45 + 0.55 * sin(PI * t)), y - hl + 2 * hl * t], zt - (zt - zb) * s)
+      later([x, y], () => {
+        const cloud = []
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) cloud.push(at(i / 8, j / 8))
+        const pts = hullOf(cloud)
+        paint(pts, CANVAS(), 0.1)
+        if (det >= 1) {
+          ctx.save(); path(pts); ctx.clip()
+          const b = bbox(pts); hatchIn(rect(b[0], (b[1] + b[3]) / 2, b[2], b[3]), 0.35, Math.max(K(3), 1.4), 0.42, { keep: 0.7 })
+          if (det >= 2) for (const t of [0.25, 0.5, 0.75]) { const seam = []; for (let j = 0; j <= 6; j++) seam.push(at(t, j / 6)); pl(seam, 0.35, { taper: 0.2, wob: 0.1 }) }
+          ctx.restore()
+        }
+        outline(pts, 1.0, { noext: true })
+        ln(lift([x, y - hl - 2.5], zt), lift([x, y + hl + 2.5], zt), 1.4, { taper: 0.15, wob: 0.15 })
+      }, bowWise())
+      return
+    }
     const pts = []
     const n = 14
     for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + belly * Math.pow(sin(PI * t), 0.85), y - hl + 2 * hl * t]) }
@@ -538,6 +788,20 @@
   }
   /** Lateen sail: a long yard slung fore-and-aft, the sail hanging to the lee side (side = -1 above, 1 below). */
   function lateen(x, y, L, side) {
+    if (standing()) { // a long yard rising from low at the bow to its peak aft, the sail hanging under it to the sheet
+      const zp = 0.8 * L * BH, zl = 3 * BH, tack = lift([x + 0.5 * L, y], zl), peak = lift([x - 0.42 * L, y + side * 0.05 * L], zp), clew = lift([x - 0.34 * L, y + side * 0.18 * L], zl), bel = [0, side * 0.09 * L]
+      SAILS.push({ x, y, top: zl + 0.54 * (zp - zl) })
+      later([x, y], () => {
+        const cloud = []
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8 - i; j++) { const a = i / 8, b = j / 8, c = 1 - a - b, k = 27 * a * b * c; cloud.push([a * tack[0] + b * peak[0] + c * clew[0] + bel[0] * k, a * tack[1] + b * peak[1] + c * clew[1] + bel[1] * k]) }
+        const pts = hullOf(cloud)
+        paint(pts, CANVAS(), 0.1)
+        if (det >= 1) { ctx.save(); path(pts); ctx.clip(); const m = centre([tack, peak, clew]); hatchIn([clew, m, lerp(tack, clew, 0.5)], 0.35, Math.max(K(3), 1.4), 0.42, { keep: 0.7 }); if (det >= 2) for (const t of [0.3, 0.6]) ln(lerp(tack, peak, t), lerp(tack, clew, t), 0.35, { taper: 0.2, wob: 0.1 }); ctx.restore() }
+        outline(pts, 1.0, { noext: true })
+        ln(lerp(tack, peak, -0.06), lerp(tack, peak, 1.05), 1.4, { taper: 0.15, wob: 0.15 })
+      }, 0.03)
+      return
+    }
     const F0 = [x + 0.5 * L, y - side * 0.04 * L], Aft = [x - 0.48 * L, y + side * 0.2 * L], C = [x - 0.2 * L, y + side * 0.5 * L]
     const quad = (a, c, b, n) => { const out = []; for (let i = 1; i <= n; i++) { const t = i / n, mt = 1 - t; out.push([mt * mt * a[0] + 2 * mt * t * c[0] + t * t * b[0], mt * mt * a[1] + 2 * mt * t * c[1] + t * t * b[1]]) } return out }
     const c1 = [(Aft[0] + C[0]) / 2 - 0.05 * L, (Aft[1] + C[1]) / 2 + side * 0.04 * L], c2 = [x + 0.16 * L, y + side * 0.56 * L]
@@ -561,10 +825,14 @@
     for (const x of xs) {
       const hw = hwAt(D, x), a = [x, side * (hw - 1.2)], b = [x - len * (o.rake == null ? 0.28 : o.rake), side * (hw + len * 0.95)]
       const d = hyp(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d, bl = o.blade || Math.max(3.5, len * 0.22)
+      if (standing()) { later(a, () => { ln(lift(a, HF * 0.85), [b[0] - ux * bl, b[1] - uy * bl], 1.1, { taper: 0.1, wob: 0.15 }); oarBlade(b, ux, uy, bl) }); continue } // from the rail down to the water
       ln(a, [b[0] - ux * bl, b[1] - uy * bl], 1.1, { taper: 0.1, wob: 0.15 })
-      const f = frameAt(b[0] - ux * bl / 2, b[1] - uy * bl / 2, Math.atan2(uy, ux)), blade = oval(0, 0, bl / 2, Math.max(0.9, bl * 0.16), 8).map((p) => f(p[0], p[1]))
-      fillPoly(blade, COL ? mix(WOOD(), PAPER, 0.35) : PAPER); loop(blade, 0.8, { flat: true })
+      oarBlade(b, ux, uy, bl)
     }
+  }
+  function oarBlade(b, ux, uy, bl) {
+    const f = frameAt(b[0] - ux * bl / 2, b[1] - uy * bl / 2, Math.atan2(uy, ux)), blade = oval(0, 0, bl / 2, Math.max(0.9, bl * 0.16), 8).map((p) => f(p[0], p[1]))
+    fillPoly(blade, COL ? mix(WOOD(), PAPER, 0.35) : PAPER); loop(blade, 0.8, { flat: true })
   }
   /** Round shields hung along both rails between xa and xb. */
   function shields(D, xa, xb, gap, R) {
@@ -580,11 +848,13 @@
   /** Shrouds and stays: thin rigging from a mast to the rails. */
   function shrouds(D, x, n, span) {
     if (det < 2) return
+    if (standing()) { later([x, 0], () => { const t = lift([x, 0], mastTop(x, 0) * 0.72); for (let i = 0; i < n; i++) { const xx = x - 4 - i * span, hw = hwAt(D, xx) - 1.5; sg(t[0], t[1], xx, -hw); sg(t[0], t[1], xx, hw) } flush(0.32) }, 0.01); return } // from the rails up to the masthead
     for (let i = 0; i < n; i++) { const xx = x - 4 - i * span; const hw = hwAt(D, xx) - 1.5; sg(x, 0, xx, -hw); sg(x, 0, xx, hw) }
     flush(0.32)
   }
   /** Pennant streaming from a mast top. */
   function pennant(x, y, L, ang, col) {
+    if (standing()) { later([x, y], () => lifted(mastTop(x, y) || 30 * BH, () => pennant(x, y, L, ang, col)), 0.06); return } // from the masthead
     const ux = cos(ang), uy = sin(ang), nx = -uy, ny = ux, w0 = L * 0.13, amp = L * 0.07, top = [], bot = []
     for (let i = 0; i <= 8; i++) {
       const t = i / 8, cx = x + ux * L * t + nx * amp * sin(t * 5.2), cy = y + uy * L * t + ny * amp * sin(t * 5.2), hw = w0 * (1 - 0.55 * t)
@@ -601,7 +871,11 @@
     const q = rect(xs - 4.5, -1.1, xs + 0.6, 1.1); castShadow([q], 1.2, WATER_SH); paint(q, darker(WOOD(), 0.2), 0.3); outline(q, 0.9, { noext: true, flat: true })
     if (det >= 1) ln([xs + 0.5, 0], [xs + 9, 1.2], 1.0, { taper: 0.3 })
   }
-  function bowsprit(x, len, ang) { ln([x - 2, 0], [x + len * cos(ang || 0), len * sin(ang || 0)], 1.8, { taper: 0.5, wob: 0.1 }) }
+  function bowsprit(x, len, ang) {
+    const tip = [x + len * cos(ang || 0), len * sin(ang || 0)]
+    if (standing()) { later([x, 0], () => ln(lift([x - 2, 0], HF - ZT), lift(tip, HF - ZT + len * 0.35), 1.8, { taper: 0.5, wob: 0.1 }), 0.5); return } // rising from the bow
+    ln([x - 2, 0], tip, 1.8, { taper: 0.5, wob: 0.1 })
+  }
   /** Cargo hatch: a dark grating in the middle of the deck. */
   function hatchway(x0, y0, x1, y1) {
     const q = rect(x0, y0, x1, y1); paint(q, darker(WOOD(), 0.35), 0.5)
@@ -616,12 +890,15 @@
   /** A small open boat, length L and beam B, bow along +u of a frame turned by ang. Returns its frame and shapes. */
   function boat(cx, cy, L, B, ang, o) {
     o = o || {}
-    const f = frameAt(cx, cy, ang), sx = L / 102, sy = B / 33
+    const f0 = frameAt(cx, cy, ang), sx = L / 102, sy = B / 33
     const D = dense((o.st || RB).map((p) => [p[0] * sx, p[1] * sy]))
     const gun = o.gun || Math.max(1.3, B * 0.1), outerL = slice(D, 0), innerL = slice(D, gun)
-    const outer = outerL.map((p) => f(p[0], p[1])), inner = innerL.map((p) => f(p[0], p[1]))
-    if (!o.noRipples) ripples(outer, det >= 1 ? 5 : 2, Math.max(4, B * 0.4), o.maxY)
-    castShadow([outer], o.h == null ? 2 : o.h, WATER_SH)
+    // bird's-eye: the boat shows the side that faces you, and its gunwale and all that is in it sit that much higher
+    const hb = standing() ? clamp(B * 0.2, 1.6, 4.5) * BH : 0, f = hb ? (a, b) => lift(f0(a, b), hb) : f0
+    const afloat = outerL.map((p) => f0(p[0], p[1])), outer = outerL.map((p) => f(p[0], p[1])), inner = innerL.map((p) => f(p[0], p[1]))
+    if (!o.noRipples) ripples(afloat, det >= 1 ? 5 : 2, Math.max(4, B * 0.4), o.maxY)
+    castShadow([afloat], hb ? hb + 1 : o.h == null ? 2 : o.h, WATER_SH)
+    if (hb) sides(afloat, 0, hb, o.col || TAR())
     paint(outer, o.col || TAR(), 0.25)
     paint(inner, o.floor || DECK(), 0)
     if (det >= 1) {
@@ -677,6 +954,12 @@
   function hedge(pts, w, closed) {
     w = w || 3
     const { L, R } = offsets(pts, w, 0.4, closed)
+    if (standing()) { // in short lengths, each in its turn; a length's top is flat colour and its long edges, so they join unseen
+      const h = 2.3 * BH, tone = COL ? mix(darker(HEDGE(), 0.06), PAPER, 0.15) : PAPER
+      if (closed) shadowPoly([shift(L, h * 0.7 * LX, h * 0.7 * LY), shift(R, h * 0.7 * LX, h * 0.7 * LY)], SHADE, true); else castShadow([L.concat(R.slice().reverse())], h * 0.7)
+      standBand(L, R, closed, h, HEDGE(), (q, k) => { fillPoly(q, tone); if (det >= 1) stippleIn(q, det >= 2 ? 2.2 : 1.2, K(0.6)); pl(q.slice(0, k), 1.0, { taper: 0.1, wob: 0.5 }); pl(q.slice(k), 0.9, { taper: 0.1, wob: 0.5 }) }, { leaf: true })
+      return
+    }
     if (closed) {
       shadowPoly([shift(L, 1.3 * LX, 1.3 * LY), shift(R, 1.3 * LX, 1.3 * LY)], SHADE, true)
       paintRing([L, R], HEDGE(), 0.2)
@@ -695,6 +978,12 @@
     w = w || 2.2
     const { L, R } = offsets(pts, w, 0.18, closed)
     const polys = closed ? [L, R] : [L.concat(R.slice().reverse())]
+    if (standing()) { // in short lengths, each in its turn, the stones ticked across the top
+      const h = 1.7 * BH, tone = COL ? mix(STONE(), PAPER, 0.25) : PAPER
+      shadowPoly(polys.map((p) => shift(p, h * 0.7 * LX, h * 0.7 * LY)), SHADE, closed)
+      standBand(L, R, closed, h, STONE(), (q, k) => { fillPoly(q, tone); if (det >= 1) { for (let i = 1; i < k - 1; i++) sg(q[i][0], q[i][1], q[q.length - 1 - i][0] + jt(0.3), q[q.length - 1 - i][1] + jt(0.3)); flush(0.45) } pl(q.slice(0, k), 0.9, { taper: 0.1, wob: 0.3 }); pl(q.slice(k), 0.9, { taper: 0.1, wob: 0.3 }) }, { w: 0.7 })
+      return
+    }
     shadowPoly(polys.map((p) => shift(p, 1.1 * LX, 1.1 * LY)), SHADE, closed)
     if (closed) paintRing(polys, STONE(), 0.1); else paint(polys[0], STONE(), 0.1)
     if (det >= 1) {
@@ -707,6 +996,12 @@
   }
   /** A small round tree seen from above. */
   function treeS(x, y, R) {
+    if (standing()) { // a trunk, and the crown held up on it; its shadow falls a little way off
+      const h = R * 2 * BH
+      shadowPoly([oval(x + LX * h * 0.55, y + LY * h * 0.55, R * 0.9, R * 0.6, 10)])
+      later([x, y], () => { pole([x, y], 0, h - R * 0.4, Math.max(K(1.4), R * 0.2)); lifted(h, () => treeS(x, y, R)) })
+      return
+    }
     const c = oval(x, y, R, R * 0.95, clamp(Math.round(R * u * 0.6), 9, 22), 0.09)
     castShadow([c], R * 0.7)
     paint(c, mix(T.forest, T.forestDark, 0.2), 0.2)
@@ -745,6 +1040,15 @@
   /** Field gate: a slim barred leaf between two posts. */
   function gate(cx, cy, len, ang) {
     const f = frameAt(cx, cy, ang), p = [f(-len / 2, -0.9), f(len / 2, -0.9), f(len / 2, 0.9), f(-len / 2, 0.9)]
+    if (standing()) { // two posts and a barred leaf between them
+      const a = f(-len / 2, 0), b = f(len / 2, 0), h = 1.9 * BH
+      later([cx, cy], () => {
+        for (const z of [0.2, 0.55, 0.9]) { const p0 = lift(a, h * z), p1 = lift(b, h * z); sg(p0[0], p0[1], p1[0], p1[1]) }
+        if (det >= 1) { const p0 = lift(a, h * 0.2), p1 = lift(b, h * 0.9); sg(p0[0], p0[1], p1[0], p1[1]) }
+        flush(0.6); pole(a, 0, h * 1.15, W(1.3)); pole(b, 0, h * 1.15, W(1.3))
+      }, 0.5)
+      return
+    }
     castShadow([p], 1.2); paint(p, WOOD(), 0.1); outline(p, 0.8, { noext: true, flat: true })
     if (det >= 1) ln(f(-len / 2 + 1, 0.8), f(len / 2 - 1, -0.8), 0.6, { taper: 0.3 })
     post(...f(-len / 2 - 0.3, 0), 1.1); post(...f(len / 2 + 0.3, 0), 1.1)
@@ -752,12 +1056,24 @@
   /** A stook: sheaves leaning together, a rosette of strokes from above. */
   function stook(x, y, R) {
     const c = oval(x, y, R, R * 0.9, 9, 0.1)
+    if (standing()) { // sheaves leaning together to a point
+      const e = [-UPV[1] * R * 0.85, UPV[0] * R * 0.85]
+      castShadow([c], R * 0.8)
+      later([x, y], () => {
+        const top = lift([x, y], R * 2.1 * BH), tri = [[x - e[0], y - e[1]], [x + e[0], y + e[1]], top]
+        paint(tri, STRAW(), 0.1)
+        if (det >= 1) { for (const t of [0.25, 0.5, 0.75]) sg(top[0], top[1], x - e[0] + 2 * e[0] * t, y - e[1] + 2 * e[1] * t); flush(0.45) }
+        outline(tri, 0.9, { noext: true })
+      })
+      return
+    }
     castShadow([c], R * 0.5); paint(c, STRAW(), 0.1)
     if (det >= 1) { const n = det >= 2 ? 8 : 5; for (let i = 0; i < n; i++) { const a = (TAU * i) / n + jt(0.2); sg(x + cos(a) * R * 0.15, y + sin(a) * R * 0.15, x + cos(a) * R * 0.95, y + sin(a) * R * 0.95) } flush(0.45) }
     loop(c, 0.9, { wob: 0.5 })
   }
   function boulder(x, y, rx, ry, ang) {
     const c = oval(0, 0, rx, ry, 10, 0.14).map((p) => frameAt(x, y, ang)(p[0], p[1]))
+    if (standing()) return standUp([x, y], c, ry * 0.7 * BH, STONE(), () => boulder(x, y, rx, ry, ang), ry * 0.7)
     castShadow([c], ry * 0.5); paint(c, STONE(), 0.1)
     if (det >= 1) crescent(c, rx * 0.45)
     loop(c, 1.0, { wob: 0.4 })
@@ -769,7 +1085,11 @@
       label, category: 'ct-harbour', kind: 'fixed', view: 'top', variants: fns.length,
       draw(c, x, y, s, rg, style, v) {
         open(c, x, y, s, rg, style)
-        try { fns[(((v | 0) % fns.length) + fns.length) % fns.length]() } finally { SG.length = 0; ctx.restore() }
+        try {
+          if (UPV) { Q = []; SEQ = 0 }
+          fns[(((v | 0) % fns.length) + fns.length) % fns.length]()
+          if (Q) flushQ()
+        } finally { Q = null; ZT = 0; LIFT = 0; SG.length = 0; ctx.restore() }
       },
     })
   }
@@ -777,11 +1097,13 @@
   /* =====================================================================================================================
      PIER: the shore is along y = +50, the pier reaches out towards -y over water drawn by the map
      ===================================================================================================================== */
+  const DECK_H = 4.2 // how far above the water a pier's deck stands on a bird's-eye map
   /** A planked deck over water: soft shadow on the water, opaque boards across, outline. */
   function deck(pts, o) {
     o = o || {}
     if (!o.noRipples) ripples(pts, det >= 1 ? 7 : 3, 7, 46)
-    castShadow([pts], o.h == null ? 3 : o.h, WATER_SH)
+    atWater(() => castShadow([pts], o.h == null ? 3 : o.h, WATER_SH))
+    stand([pts], (o.z || DECK_H) * BH) // bird's-eye: up on its piles (a pier of several decks stands them all first)
     paint(pts, o.col || DECK(), 0.05)
     if (det >= 1) plankTex(pts, o.d || E, { pw: o.pw || Math.max(K(5), 2.6), w: 0.5 })
     outline(pts, o.w || 1.6, { noext: true })
@@ -818,6 +1140,7 @@
     const head = rect(-44, -50, 44, -29), stem = rect(-8, -31, 8, 50)
     ripples(head, det >= 1 ? 8 : 3, 7, 46)
     castShadow([head, stem], 3, WATER_SH)
+    stand([head, stem], DECK_H * BH)
     deck(stem, { noRipples: true, h: 0 }); deck(head, { noRipples: true, h: 0 })
     ln([-8, -29], [8, -29], 0.8, { taper: 0.3 })
     pilesAlong([-9, 45], [-9, -26], 11, 1.6); pilesAlong([9, 45], [9, -26], 11, 1.6)
@@ -831,6 +1154,7 @@
     const stem = rect(-22, -34, -6, 50), arm = rect(-22, -50, 42, -32)
     ripples(stem.concat(arm), det >= 1 ? 9 : 4, 7, 46)
     castShadow([stem, arm], 3, WATER_SH)
+    stand([stem, arm], DECK_H * BH)
     deck(stem, { noRipples: true, h: 0 }); deck(arm, { noRipples: true, h: 0 })
     ln([-21, -32], [-7, -32], 0.8, { taper: 0.3 })
     pilesAlong([-23, 45], [-23, -28], 11, 1.6); pilesAlong([-5, 45], [-5, -28], 11, 1.6)
@@ -844,6 +1168,7 @@
     const hw = 14, body = [[-hw, -50], [hw, -50], [hw, 6], [hw - 6, 6], [hw - 6, 20], [hw, 20], [hw, 50], [-hw, 50]]
     ripples(body, det >= 1 ? 8 : 3, 7, 46)
     castShadow([rect(-hw, -50, hw, 50)], 3.5, WATER_SH)
+    stand([rect(-hw, -50, hw, 50)], 5 * BH, STONE())
     paint(body, lighter(STONE(), 0.06), 0.05)
     if (det >= 2) rowsTex(body, S, { g: Math.max(K(7), 3.2), tw: Math.max(K(9), 4), w: 0.45 })
     else if (det >= 1) stippleIn(body, 1.3, K(0.6))
@@ -867,6 +1192,24 @@
     sackS(9, 6, 7.5, 5.2, 0.3); sackS(16, 10, 7, 5, -0.5); sackS(11, 14, 6.5, 5, 0.9)
     if (det >= 2) { coil(-16, -8, 3); coil(20, 28, 2.4); crateS(21, -26, 5, 5, 0.3) }
   }
+  /** The crane of pier 5 on a bird's-eye map: the housing as a low box, a post up out of it, the jib out over the water
+      with a stay to the post head, and the load hanging from its tip on a rope. */
+  function birdCrane(base) {
+    const post = [0, -29], tip = [-33, -37], zb = 4.5 * BH, zp = 21 * BH, zt = 17 * BH, zl = 5 * BH
+    const load = rotRect(tip[0], tip[1], 9, 7.5, 0.35)
+    atWater(() => castShadow([load], 5, WATER_SH))
+    standUp(post, base, zb, darker(WOOD(), 0.15), () => { paint(base, darker(WOOD(), 0.15), 0.25); if (det >= 1) { ln(base[0], base[2], 0.6, { taper: 0.4 }); ln(base[1], base[3], 0.6, { taper: 0.4 }) } outline(base, 1.4, { noext: true }) }, 2.5)
+    if (det >= 1) { const w = rect(8.5, -27, 14.5, -23.5); standUp([11.5, -25], w, 2.4 * BH, WOOD(), () => { paint(w, WOOD(), 0.2); outline(w, 0.9, { noext: true }) }, 2) }
+    later(post, () => {
+      const head = lift(post, zp), foot = lift(post, zb + 2 * BH), end = lift(tip, zt)
+      pole(post, zb, zp, 2.4)
+      ln(foot, end, 2.6, { taper: 0.3, wob: 0.1 })
+      ln(head, end, 0.7, { taper: 0.1, wob: 0.15 })
+      ln(end, lift(tip, zl + 3 * BH), 0.7, { taper: 0.1 })
+    }, 8)
+    // the load, hanging just clear of the deck's level over the water: a crate seen from the side that faces you, and its top
+    later(tip, () => { sides(load, zl - 3 * BH, zl + 3 * BH, WOOD()); lifted(zl + 3 * BH, () => { paint(load, WOOD(), 0.15); outline(load, 1.1, { noext: true }) }) }, 9)
+  }
   /** 5: pier with a timber crane: a treadwheel housing, a long jib swung out and a load hanging over the water. */
   function pier5() {
     const hw = 11, p = rect(-hw, -50, hw, 50)
@@ -875,6 +1218,7 @@
     bollard(-hw + 2.6, -45, 2); bollard(hw - 2.6, -45, 2)
     // base frame of heavy timbers
     const base = rect(-7, -36, 7, -22)
+    if (standing()) { birdCrane(base); crateS(-4, 16, 9, 8, -0.1); crateS(5, 26, 7, 7, 0.3); if (det >= 1) barrelS(5, 12, 3.2); return }
     castShadow([base], 2.5); paint(base, darker(WOOD(), 0.15), 0.25)
     if (det >= 1) { const inn = rect(-5.4, -34.4, 5.4, -23.6); outline(inn, 0.7, { noext: true, flat: true }); ln([-5.4, -34.4], [5.4, -23.6], 0.6, { taper: 0.4 }); ln([5.4, -34.4], [-5.4, -23.6], 0.6, { taper: 0.4 }) }
     outline(base, 1.4, { noext: true })
@@ -902,6 +1246,7 @@
     // beams first (they show through the gaps), then the planks
     const beamsShadow = [rect(-hw, -40, -hw + 1.8, 50), rect(hw - 1.8, -36, hw, 50)]
     castShadow(beamsShadow, 2, WATER_SH)
+    stand(beamsShadow, DECK_H * BH); if (UPV) DECKS.push(rect(-hw, -34, hw, 50))
     for (const b of beamsShadow) { paint(b, darker(WOOD(), 0.2), 0.3); outline(b, 0.9, { noext: true, flat: true }) }
     const missing = [3, 4, 9, 14, 15, 16, 21]
     for (let i = 0; i < n; i++) {
@@ -919,7 +1264,7 @@
     leaningPile(hw + 1, -24, 1.6, 3.5, 2.6); leaningPile(-hw - 1, -34, 1.6, -3, 3.2)
     pile(hw + 0.9, -36, 1.5, { col: WATER_SH }); pile(-hw - 0.9, -45, 1.5, { col: WATER_SH }); pile(hw + 1.6, -46, 1.4, { col: WATER_SH })
     // boards adrift
-    for (const [x, y, a] of [[-14, -40, 0.5], [6, -42, -0.3], [16, -16, 1.2]]) { const q = rotRect(x, y, pw * 0.8, 11, a); castShadow([q], 0.8, WATER_SH); paint(q, DECK(), 0.1); outline(q, 0.8, { noext: true, flat: true }) }
+    atWater(() => { for (const [x, y, a] of [[-14, -40, 0.5], [6, -42, -0.3], [16, -16, 1.2]]) { const q = rotRect(x, y, pw * 0.8, 11, a); castShadow([q], 0.8, WATER_SH); paint(q, DECK(), 0.1); outline(q, 0.8, { noext: true, flat: true }) } })
     if (det >= 1) { const q = [[-hw + 0.5, -34], [-hw + 1.8, -40], [-hw + 2.4, -34]]; paint(q, darker(WOOD(), 0.2), 0.3); outline(q, 0.8, { noext: true, flat: true }) }
   }
   /** 7: floating pontoons chained end to end, a gangway from the shore and lines out to buoys. */
@@ -932,8 +1277,9 @@
     buoy(-20, -49); buoy(24, -48)
     const polys = rafts.map(([cx, cy, a]) => rotRect(cx, cy, 16, 18, a))
     ripples([].concat(...polys), det >= 1 ? 9 : 4, 8, 46)
-    polys.forEach((p, i) => { const a = rafts[i][2], c = cos(a), s = sin(a); deck(p, { noRipples: true, h: 1.5, d: [-s, c], pw: Math.max(K(5), 2.6), w: 1.4 }) })
-    deck(gw, { noRipples: true, h: 1.5, w: 1.3 })
+    if (UPV) { castShadow(polys.concat([gw]), 1.5, WATER_SH); stand(polys.concat([gw]), 1.5 * BH) } // low in the water
+    polys.forEach((p, i) => { const a = rafts[i][2], c = cos(a), s = sin(a); deck(p, { noRipples: true, h: UPV ? 0 : 1.5, d: [-s, c], pw: Math.max(K(5), 2.6), w: 1.4 }) })
+    deck(gw, { noRipples: true, h: UPV ? 0 : 1.5, w: 1.3 })
     // chains between the rafts
     for (let i = 0; i < 3; i++) { const [ax, ay, aa] = rafts[i], [bx, by, ba] = rafts[i + 1]; const fa = frameAt(ax, ay, aa), fb = frameAt(bx, by, ba); for (const s of [-5, 5]) { const p = fa(s, -9), q = fb(s, 9); ln(p, q, 1.1, { taper: 0.1, wob: 0.3 }); if (det >= 2) { const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; post(m[0], m[1], 0.7) } } }
     ln([-3, 39.5], [-3, 37], 1.0, { taper: 0.1 }); ln([3, 39.5], [3, 37], 1.0, { taper: 0.1 })
@@ -1006,7 +1352,7 @@
     if (det >= 1) { ln([-44, 0], [44, 0], 0.8, { taper: 0.2, wob: 0.1 }) }
     shields(D, -36, 34, 7, 2.6)
     // prow and stern posts curling up
-    for (const s of [-1, 1]) { const c = oval(s * 51, 0, 2.2, 2.2, 10); castShadow([c], 2, WATER_SH); fillPoly(c, COL ? mix(WOOD(), PAPER, 0.2) : PAPER); loop(c, 1.1); if (det >= 1) { pl([[s * 52, -1.5], [s * 54.5, -1], [s * 55.5, 1.5]], 1.0, { taper: 0.4 }) } }
+    for (const s of [-1, 1]) { const c = oval(s * 51, 0, 2.2, 2.2, 10); castShadow([c], 2, WATER_SH); fillPoly(c, COL ? mix(WOOD(), PAPER, 0.2) : PAPER); loop(c, 1.1); if (det >= 1) { pl([[s * 52, -1.5], [s * 54.5, -1], [s * 55.5, 1.5]], 1.0, { taper: 0.4 }) } if (standing()) later([s * 51, 0], () => { pole([s * 51, 0], 0, 7 * BH, 2.2); if (det >= 1) pl([lift([s * 51, 0], 7 * BH), lift([s * 53.5, 0], 8.5 * BH), lift([s * 54.5, 0], 7 * BH)], 1.0, { taper: 0.4 }) }, 0.5) }
     mast(-2, 0, 2.2, 14)
     yardFurled(-2, 0, 14, { sw: Math.max(1.8, K(2)) })
   }
@@ -1025,7 +1371,8 @@
     const gw = rect(-38, -1.8, 38, 1.8); paint(gw, WOOD(), 0.15); if (det >= 1) { const g = Math.max(K(4), 2.2); for (let x = -36; x < 38; x += g) sg(x, -1.8, x + jt(0.2), 1.8); flush(0.4) } outline(gw, 0.8, { noext: true, flat: true })
     // fighting platform at the bow, awning aft
     castle(D, 34, 47, { h: 3.5, ins: 1.4, rail: false })
-    const aw = slice(D, 0.6, -47, -30); castShadow([aw], 4, WATER_SH); paint(aw, mix(T.roof, T.sand, 0.4), 0.15); if (det >= 1) hatchIn(aw, 0.2, Math.max(K(4), 2.4), 0.45); outline(aw, 1.1, { noext: true })
+    const aw = slice(D, 0.6, -47, -30), awning = () => { paint(aw, mix(T.roof, T.sand, 0.4), 0.15); if (det >= 1) hatchIn(aw, 0.2, Math.max(K(4), 2.4), 0.45); outline(aw, 1.1, { noext: true }) }
+    if (standing()) later(centre(aw), () => { sides(aw, 0, 4 * BH, mix(T.roof, T.sand, 0.4)); lifted(4 * BH, awning) }); else { castShadow([aw], 4, WATER_SH); awning() }
     // curled sternpost
     pl([[-50, 0], [-54, -0.5], [-56, -3], [-54.5, -5]], 1.4, { taper: 0.3 })
     for (const s of [-1, 1]) { ln([-42, s * 5], [-50, s * 10], 1.2, { taper: 0.2 }); const sb = oval(0, 0, 3, 1, 8).map((p) => frameAt(-51.5, s * 11.5, s * 0.6)(p[0], p[1])); fillPoly(sb, COL ? mix(WOOD(), PAPER, 0.35) : PAPER); loop(sb, 0.8, { flat: true }) }
@@ -1051,6 +1398,10 @@
     const bc = oval(60, -9, 1.9, 1.9, 8); castShadow([bc], 1, WATER_SH); fillPoly(bc, COL ? mix(T.roof, PAPER, 0.3) : PAPER); loop(bc, 0.9)
     rudder(D, -50)
     bowsprit(48, 9, -0.08)
+    // the boat lying alongside to port, painter made fast to the rail (bird's-eye: on the water, behind the hull or before it)
+    const tender = () => atWater(() => { const b = boat(2, -24, 30, 10, 0.03, { thwarts: [-0.25, 0.15], h: 1.5 }); oarsIn(b); mooring(b.f(15, 0), up([18, -15.2], HF), 0.8) })
+    const behind = !!UPV && near([2, -24]) < near([0, 0])
+    if (behind) { HF = (3.2 * 1.3 + 2) * BH; tender() }
     hull(D, { gun: 3.2 })
     castle(D, -48, -28, { h: 3.5, ins: 1.8 })
     hatchway(-8, -5.5, 6, 5.5)
@@ -1058,10 +1409,7 @@
     shrouds(D, 20, 2, 4); shrouds(D, -16, 2, 4)
     mast(20, 0, 2.5, 16); mast(-16, 0, 2.5, 16)
     yardFurled(20, 0, 19); yardFurled(-16, 0, 21)
-    // the boat lying alongside to port, painter made fast to the rail
-    const b = boat(2, -24, 30, 10, 0.03, { thwarts: [-0.25, 0.15], h: 1.5 })
-    oarsIn(b)
-    mooring(b.f(15, 0), [18, -15.2], 0.8)
+    if (!behind) tender()
     if (det >= 1) pennant(-16, 0, 10, 0.3)
   }
   /** 7: wreck: the bow lifted and listing, the stern half awash with its ribs showing, a mast down across the water. */
@@ -1266,7 +1614,7 @@
     houseS(-46, 12, -22, 23, 'x', 'thatch')
     houseS(-30, 28, -16, 42, 'y', 'plank')
     haystack(-40, 36, 4.6)
-    if (det >= 1) { const wp = rect(-48, 28, -40, 32); castShadow([wp], 1.4); paint(wp, WOOD(), 0.25); for (let i = 1; i < 3; i++) ln([-48, 28 + (4 * i) / 3], [-40, 28 + (4 * i) / 3], 0.6, { taper: 0.3 }); outline(wp, 1.0, { noext: true }) }
+    if (det >= 1) { const wp = rect(-48, 28, -40, 32), pile0 = () => { paint(wp, WOOD(), 0.25); for (let i = 1; i < 3; i++) ln([-48, 28 + (4 * i) / 3], [-40, 28 + (4 * i) / 3], 0.6, { taper: 0.3 }); outline(wp, 1.0, { noext: true }) }; if (standing()) standUp([-44, 30], wp, 1.6 * BH, WOOD(), pile0, 1.4); else { castShadow([wp], 1.4); pile0() } }
     treeS(-47, 2, 3.8); treeS(-18, 44, 4); treeS(30, -4, 3.4)
   }
   reg('ct-fields', 'Fields', [fields0, fields1, fields2, fields3, fields4, fields5, fields6, fields7])
@@ -1274,11 +1622,11 @@
   /* =====================================================================================================================
      MOORED BOATS: a cluster of small boats tied up side by side, bows to -y, along a quay at +y
      ===================================================================================================================== */
-  const UP = -PI / 2
+  const NORTH = -PI / 2 // the way the moored boats point: bows away from the quay
   /** Boat with its stern at y = sy, moored to a bollard on the quay line. */
   function moored(cx, sy, L, B, o) {
     o = o || {}
-    const a = UP + (o.tilt || 0)
+    const a = NORTH + (o.tilt || 0)
     return boat(cx - (L / 2) * sin(o.tilt || 0), sy - L / 2, L, B, a, Object.assign({ maxY: 47 }, o))
   }
   const quayPosts = (xs) => { for (const x of xs) bollard(x, 48.5, 1.6) }
@@ -1324,7 +1672,7 @@
     quayPosts([-27, -9, 9, 27])
     const bs = [moored(-27, 40, 54, 16, { tilt: 0.16 }), moored(-9, 38, 58, 17.5, { tilt: 0.07, thwarts: [-0.3, 0.05, 0.3] }), moored(9, 39, 56, 17, { tilt: -0.05 }), moored(27, 42, 50, 15.5, { tilt: -0.14, st: SKIFF, bowDeck: true })]
     oarsIn(bs[1]); oarsIn(bs[2])
-    if (det >= 1) { barrelS(...bs[0].f(-4, 0), 2.6); crateS(...bs[3].f(2, 0), 5.5, 5, UP - 0.14) }
+    if (det >= 1) { barrelS(...bs[0].f(-4, 0), 2.6); crateS(...bs[3].f(2, 0), 5.5, 5, NORTH - 0.14) }
     bs.forEach((b, i) => tie(b, -27 + i * 18, 1.5))
   }
   /** 5: two boats rafted together with a third outside, one under a tarpaulin. */
@@ -1333,7 +1681,7 @@
     const b1 = moored(-16, 38, 58, 17.5, { thwarts: [-0.3, 0.05] }), b2 = moored(1, 39, 56, 17, { thwarts: [-0.28, 0.1] }), b3 = moored(18, 41, 50, 15.5, { tilt: -0.03 })
     tarp(b1, -0.12, 0.42)
     oarsIn(b2)
-    if (det >= 1) { sackS(...b3.f(-6, 0), 6.5, 4.5, UP + 0.4); sackS(...b3.f(2, 1), 6, 4.5, UP - 0.5) }
+    if (det >= 1) { sackS(...b3.f(-6, 0), 6.5, 4.5, NORTH + 0.4); sackS(...b3.f(2, 1), 6, 4.5, NORTH - 0.5) }
     tie(b1, -10); tie(b2, -10, 1.6); tie(b3, 12)
     // lines between the rafted boats
     ln(b1.f(10, 8.2), b2.f(10, -8), 0.7, { taper: 0.1 }); ln(b1.f(-18, 7.2), b2.f(-18, -7), 0.7, { taper: 0.1 })
@@ -1355,7 +1703,7 @@
     net(b1, -0.1, 10, 8)
     if (det >= 1) { for (const [x, y] of [[-26, 12], [-24, 17], [-28, 19]]) { const c = oval(x, y, 1.4, 1.4, 8); fillPoly(c, COL ? mix(T.sand, PAPER, 0.3) : PAPER); loop(c, 0.7, { flat: true }) } }
     const b2 = moored(0, 37, 60, 18.5, { thwarts: [-0.32, 0.3] })
-    barrelS(...b2.f(-4, -3.5), 3); barrelS(...b2.f(2, 3.5), 2.8); crateS(...b2.f(9, -2), 6, 5.5, UP + 0.2)
+    barrelS(...b2.f(-4, -3.5), 3); barrelS(...b2.f(2, 3.5), 2.8); crateS(...b2.f(9, -2), 6, 5.5, NORTH + 0.2)
     const b3 = moored(20, 42, 52, 16, { thwarts: [-0.3], tilt: -0.03 })
     const f = b3.f, boom = rounded([f(-14, -1.2), f(16, -1.2), f(16, 1.2), f(-14, 1.2)], 1.2, 3)
     castShadow([boom], 2); paint(boom, CANVAS(), 0.2); if (det >= 1) { for (let x = -12; x < 15; x += Math.max(K(5), 3.5)) { const a = f(x, -1.6), b = f(x + jt(0.2), 1.6); sg(a[0], a[1], b[0], b[1]) } flush(0.5) } outline(boom, 0.8, { noext: true })
