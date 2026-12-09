@@ -44,7 +44,7 @@ export function OneFilePanel({ world }: { world: World }) {
         The world as one web page <Help topic="oneFile" />
       </h2>
       <p className="muted">
-        One file that opens in any browser, on any device, with no account and no internet: every page with its links, a list for each kind of page, the timeline, the maps with their pins, and a search box. Email it, keep it on a memory stick, or put it on any
+        One file that opens in any browser, on any device, with no account and no internet: every page with its links, a list for each kind of page, the timeline, the maps with their pins, layers and past, your stories, and a search box. Email it, keep it on a memory stick, or put it on any
         website.
       </p>
       <div className="one-file-which" role="radiogroup" aria-label="Which copy">

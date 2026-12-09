@@ -1,7 +1,6 @@
 import { isBuilding, wordsFor } from '../building'
 import { db, isStoryPage, type Asset } from '../db'
 import { renderPlayerFog } from '../fog'
-import { nowDay, pinAt } from '../mapTime'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
 import { buildWiki } from './wiki'
 import { fontFaces, WIKI_CSS, WIKI_SCRIPT } from './wikiShell'
@@ -112,27 +111,20 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   if (world.shared) throw new Error('Only the world’s owner can save it as a file')
   // A fogged map goes out as its fogged picture: make sure each one is there and up to date first.
   if (!whole) for (const m of await db.maps.where({ worldId }).toArray()) if (m.visibility === 'players' && m.fog?.on) await renderPlayerFog(m.id).catch(() => {})
+  const everyPage = await db.entities.where({ worldId }).toArray()
   const all: WorldRows = {
     world,
     campaigns: await db.campaigns.where({ worldId }).toArray(),
-    // Stories and their chapters are not in the file yet: they are written and read on their own screen
-    // (src/pages/StoryWriter.tsx) and have their own Word, ebook and PDF export, and the wiki has no place for a book.
-    entities: (await db.entities.where({ worldId }).toArray()).filter((e) => !isStoryPage(e)),
+    // Stories and their chapters are pages too, but in no list of pages: the file gives them a shelf of their own.
+    entities: everyPage.filter((e) => !isStoryPage(e)),
+    stories: everyPage.filter((e) => isStoryPage(e)),
     maps: await db.maps.where({ worldId }).toArray(),
     pins: await db.pins.where({ worldId }).toArray(),
     sessions: await db.sessions.where({ worldId }).toArray(),
   }
   const words = wordsFor(isBuilding(world, all.campaigns.length))
   const open = whole ? undefined : publicCopy(all)
-  const today = nowDay(world.calendar)
-  const rows: WorldRows = open
-    ? open.rows
-    : {
-        ...all,
-        entities: all.entities.filter((e) => !e.template),
-        // Maps as they stand today, as in the public copy.
-        pins: all.pins.flatMap((p) => pinAt(p, world.calendar, today) ?? []),
-      }
+  const rows: WorldRows = open ? open.rows : { ...all, entities: all.entities.filter((e) => !e.template), stories: all.stories?.filter((e) => !e.template) }
   const secret = open ? privateIds(all, open.rows) : new Set<string>()
 
   const files = new Map<string, Asset>((await db.assets.where({ worldId }).toArray()).map((a) => [a.id, a]))

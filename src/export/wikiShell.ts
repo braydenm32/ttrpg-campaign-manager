@@ -2,7 +2,8 @@
  * The look and the few moving parts of a world saved as one web page (src/export/oneFile.ts): its
  * stylesheet and its script, both written into the file itself, so it needs nothing else. The
  * script only shows the part the address names ("#p-cinderford"), searches, opens the menu on a
- * phone, switches light and dark and zooms a map. With scripts off, the file is one long page.
+ * phone, switches light and dark, zooms a map or the timeline's line, and shows a map's pins for
+ * the date and the layers picked. With scripts off, the file is one long page.
  *
  * Neither may hold "</style" or "</script" (they'd end the tag they sit in), and the script is
  * plain old JavaScript in ASCII, because the file's own security policy names it by its exact
@@ -94,6 +95,34 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .pin.realm .pin-name{background:none;color:var(--c);font:italic 600 1.05rem var(--book);letter-spacing:.08em;text-shadow:0 0 3px #000,0 0 6px #000}
 .pin.hidden-pin .dot{border-style:dashed}.pin.hidden-pin{opacity:.8}
 .no-names .pin-name{display:none}
+.map-tools{flex-wrap:wrap}
+.map-tools select{flex:0 1 30rem;min-width:0;max-width:100%;height:2.75rem;padding:0 .6rem;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);color:var(--text);font:inherit}
+.map-layers .private-mark{margin-left:.5em}
+[hidden]{display:none!important}
+#timeline{max-width:70rem}
+.tl-frame{overflow:auto;margin:.6rem 0 1.6rem;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+.tl-canvas{position:relative;width:100%;min-width:60rem}
+.tl-band{position:absolute;top:0;bottom:0;padding:.5rem .7rem;border-left:1px solid var(--border);white-space:nowrap;overflow:hidden;font-size:.85rem}
+.tl-band:first-child{border-left:0}
+.tl-band.odd{background:var(--panel-2)}
+.tl-band b{font:600 .95rem var(--display);color:var(--heading)}
+.tl-tick{position:absolute;bottom:.3rem;height:1.4rem;padding-left:.3rem;border-left:1px solid var(--border);color:var(--muted);font-size:.72rem;line-height:1.4rem;white-space:nowrap}
+.tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent);font-size:.7rem;white-space:nowrap}
+.tl-ev{position:absolute;display:flex;align-items:center;gap:.35rem;height:1.6rem;margin-left:-.45rem;white-space:nowrap;text-decoration:none;color:var(--text);font-size:.85rem}
+.tl-ev i{flex:none;width:.9rem;height:.9rem;border-radius:999px;background:var(--accent);border:2px solid var(--panel)}
+.tl-ev.guess i{background:var(--panel);border-color:var(--accent)}
+.tl-ev.bar{margin-left:0;min-width:.9rem;padding:0 .5rem;border:1px solid var(--accent);border-radius:999px;background:rgb(217 173 85/.25)}
+.tl-ev.bar i{display:none}
+.tl-ev.private i{background:var(--ward)}.tl-ev.private.bar{border-color:var(--ward);background:var(--secret-bg)}
+.tl-ev span{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+.tl-ev.bar span{overflow:visible}
+.tl-ev:hover span{text-decoration:underline}
+.js #timeline.show-list .tl-frame,.js #timeline.show-list [data-zoom],.js #timeline.show-line .tl-list{display:none}
+.contents{font:1.1rem/1.5 var(--book);padding-left:1.6rem}.contents li{padding:.15rem 0}
+.chapter h2{font-size:1.45rem;margin-top:2.4em}
+.chapter-n{display:block;margin-bottom:.35em;font:600 .72rem var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.story-view .prose{font-size:1.22rem}
+.beside{margin-top:3rem;border-top:1px solid var(--border)}
 .pin-list li{padding:.35rem 0}.pin-list .prose{font-size:1rem}
 .pin-list li:target{background:var(--panel-2);border-radius:8px}
 @media (max-width:800px){
@@ -107,7 +136,7 @@ h1{font-size:1.55rem}.world-name{font-size:1.9rem}
 .events li{grid-template-columns:1fr}
 .details{grid-template-columns:1fr}.details dd{margin-bottom:.5rem}
 }
-@media print{.bar,#nav,footer,.map-tools{display:none}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
+@media print{.bar,#nav,footer,.map-tools,.tl-frame{display:none}.js #timeline .tl-list{display:block!important}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
 `
 
 export const WIKI_SCRIPT = `
@@ -167,7 +196,7 @@ export const WIKI_SCRIPT = `
   }
   var index = null;
   function build() {
-    index = [].slice.call(doc.querySelectorAll('article.page, section.map-view')).map(function (a) {
+    index = [].slice.call(doc.querySelectorAll('article.page, section.map-view, section.story-view')).map(function (a) {
       var lead = a.querySelector('.lead');
       var name = a.getAttribute('data-title') || '';
       return { id: a.id, name: name, key: fold(name), kind: a.getAttribute('data-kind') || 'Map', lead: lead ? lead.textContent : '', text: fold(a.textContent) };
@@ -204,19 +233,58 @@ export const WIKI_SCRIPT = `
     if (ev.key === 'Enter' && hits.length) location.hash = hits[0].id;
   });
 
+  function each(list, fn) { [].forEach.call(list, fn); }
+  function apply(view) {
+    var sel = view.querySelector('select[data-when]');
+    var t = sel ? parseFloat(sel.value) : null;
+    var off = Object.create(null);
+    each(view.querySelectorAll('.map-layers button'), function (b) {
+      if (b.getAttribute('aria-pressed') === 'false') off[b.getAttribute('data-layer')] = 1;
+    });
+    each(view.querySelectorAll('[data-pin]'), function (el) {
+      var a = el.getAttribute('data-a'), b = el.getAttribute('data-b');
+      var on = !off[el.getAttribute('data-layer')];
+      if (on && t !== null) on = (a === null || t >= parseFloat(a)) && (b === null || t < parseFloat(b));
+      if (on) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', '');
+    });
+  }
+  each(doc.querySelectorAll('.map-view'), function (v) { if (v.querySelector('select[data-when]')) apply(v); });
+  var tl = doc.getElementById('timeline');
+  function mode(m) {
+    tl.classList.toggle('show-line', m === 'line');
+    tl.classList.toggle('show-list', m === 'list');
+    each(tl.querySelectorAll('[data-show]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-show') === m)); });
+  }
+  if (tl && tl.querySelector('.tl-frame')) mode(window.matchMedia && matchMedia('(max-width: 800px)').matches ? 'list' : 'line');
+  doc.addEventListener('change', function (ev) {
+    var s = ev.target;
+    if (s && s.hasAttribute && s.hasAttribute('data-when')) apply(s.closest('.view'));
+  });
   doc.addEventListener('click', function (ev) {
     var b = ev.target && ev.target.closest ? ev.target.closest('.map-tools button') : null;
     if (!b) return;
-    var view = b.closest('.map-view');
-    var canvas = view.querySelector('.map-canvas');
+    var view = b.closest('.view');
     if (b.hasAttribute('data-zoom')) {
+      var canvas = view.querySelector('.zoomable');
+      var min = parseFloat(canvas.getAttribute('data-min') || '0');
       var z = parseFloat(canvas.getAttribute('data-z') || '1');
-      z = b.getAttribute('data-zoom') === 'in' ? Math.min(6, z * 1.5) : Math.max(1, z / 1.5);
+      z = b.getAttribute('data-zoom') === 'in' ? Math.min(min ? 16 : 6, z * 1.5) : Math.max(1, z / 1.5);
       canvas.setAttribute('data-z', String(z));
       canvas.style.width = z * 100 + '%';
+      if (min) canvas.style.minWidth = z * min + 'rem';
     } else if (b.hasAttribute('data-names')) {
       var off = view.classList.toggle('no-names');
       b.setAttribute('aria-pressed', String(!off));
+    } else if (b.hasAttribute('data-step')) {
+      var sel = view.querySelector('select[data-when]');
+      var i = sel.selectedIndex + parseInt(b.getAttribute('data-step'), 10);
+      if (i >= 0 && i < sel.options.length) { sel.selectedIndex = i; apply(view); }
+    } else if (b.hasAttribute('data-layer')) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') === 'false'));
+      apply(view);
+    } else if (b.hasAttribute('data-show')) {
+      mode(b.getAttribute('data-show'));
     }
   });
 })();
