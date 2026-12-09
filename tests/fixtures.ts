@@ -1,6 +1,6 @@
 import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
 import { PORT, type Device } from './lib/server'
-import { addCustomType, addOldBoard, readDatabase, World } from './lib/world'
+import { addCustomType, addOldBoard, addStory, readDatabase, World } from './lib/world'
 
 export type { Device }
 export type View = 'gm' | 'player'
@@ -69,6 +69,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       await addCustomType(page, first.id)
       // Corkboards are retired and the example has none; an older world keeps its boards, so the tests add one.
       await addOldBoard(page, first.id, first.page('Dannic Rook').id)
+      // And no story yet: the tests add one, with a private passage and a chapter that is still GM only.
+      await addStory(page, first.id)
       const world = new World(await readDatabase(page))
       await page.close()
       await provide({ context, world })

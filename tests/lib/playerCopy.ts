@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { putBack, type Row } from './records'
-import type { World } from './world'
+import { isStoryKind, type World } from './world'
 
 /**
  * A pretend player copy of the example world, written straight into this browser's database: what
@@ -14,7 +14,8 @@ export async function makePlayerCopy(page: Page, world: World, kind: 'wiki' | 'm
   const suffix = kind === 'wiki' ? '@testcopy' : '@mtestcop'
   const pages = world.dump.entities
     .filter((e) => e.visibility === 'players' && (e as unknown as { template?: boolean }).template !== true)
-    .map((e) => ({ ...(e as unknown as Row), id: e.id + suffix, worldId: id, gmNotes: '', revealedTo: [] }) as Row)
+    // A chapter keeps its story (the server's copy renames every id the same way: src/cloud/share.ts).
+    .map((e) => ({ ...(e as unknown as Row), id: e.id + suffix, worldId: id, gmNotes: '', revealedTo: [], ...(isStoryKind(e) && e.parentId ? { parentId: e.parentId + suffix } : {}) }) as Row)
   const asked = pages.find((e) => e.type === 'npc') ?? pages[0]
   const mine = pages.find((e) => e.type === 'pc')
   const now = new Date().toISOString()

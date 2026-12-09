@@ -9,7 +9,9 @@ import { Modal } from '../components'
 import { blankEntity, db, deleteEntity, ENTITY_LABELS, saveEntity, type Entity, type EntityType, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
-import { pagePath } from '../paths'
+import { pagePath, storyPath } from '../paths'
+import { chaptersOf, countWords, isStory, newChapter, pieceStory, wordsLabel } from '../story'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } from '../suggestions'
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
@@ -116,9 +118,11 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
 // Every list of a player's suggestions on screen reloads when one is sent or taken back.
 const mineListeners = new Set<() => void>()
 const tellMine = () => mineListeners.forEach((l) => l())
+/** A suggestion was sent from another screen (a chapter for a story): the lists reload. */
+export const tellMySuggestions = tellMine
 
 /** A player's own suggestions: all of them (the Journal), or just a page's (under the page). */
-export function MySuggestions({ world, entityId, entities }: { world: World; entityId?: string; entities: Entity[] }) {
+export function MySuggestions({ world, entityId, entities, story }: { world: World; entityId?: string; entities: Entity[]; /** Only the chapters sent for this story (the GM's id of it). */ story?: string }) {
   const cloudId = world.shared?.memberOf
   const me = world.shared?.me
   const [list, setList] = useState<PageSuggestion[]>([])
@@ -139,7 +143,7 @@ export function MySuggestions({ world, entityId, entities }: { world: World; ent
   }, [load, world.shared?.fetchedAt])
   if (!cloudId) return null
   const gmId = entityId?.replace(/@m[0-9a-f]{8}$/, '')
-  const shown = gmId === undefined ? list : list.filter((s) => s.entityId === gmId && s.suggestion.base)
+  const shown = story !== undefined ? list.filter((s) => pieceStory(s.suggestion) === story) : gmId === undefined ? list : list.filter((s) => s.entityId === gmId && s.suggestion.base)
   if (!shown.length) return null
   const nameOf = (s: PageSuggestion) => {
     const local = s.entityId ? entities.find((e) => e.id === localIdOf(cloudId, s.entityId)) : undefined
@@ -150,15 +154,17 @@ export function MySuggestions({ world, entityId, entities }: { world: World; ent
     <ul className="my-suggestions">
       {shown.map((s) => {
         const edit = !!s.suggestion.base
+        // A chapter written for a story travels as a new page (src/story.ts).
+        const fresh = pieceStory(s.suggestion) ? 'chapter,' : 'new page,'
         return (
           <li key={s.id} className={`small suggestion-status ${s.status}`}>
             <Ico as={edit ? NotePencil : FilePlus} />{' '}
             {s.status === 'pending' ? (
-              <>Your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{edit ? ' is' : ','} waiting for your GM.</>
+              <>Your {edit ? 'edit to' : fresh} {nameOf(s)}{edit ? ' is' : ','} waiting for your GM.</>
             ) : s.status === 'accepted' ? (
-              <>Your GM took your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
+              <>Your GM took your {edit ? 'edit to' : fresh} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
             ) : (
-              <>Your GM turned down your {edit ? 'edit to' : 'new page,'} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
+              <>Your GM turned down your {edit ? 'edit to' : fresh} {nameOf(s)}{s.gmNote ? `: “${s.gmNote}”` : '.'}</>
             )}{' '}
             <button
               className="link small"
@@ -236,6 +242,11 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
       live = false
     }
   }, [base, suggestion.entityId])
+  // A chapter a player wrote for a story (src/story.ts): it becomes a chapter under that story, marked as theirs.
+  const storyId = pieceStory(sent)
+  const story = useLiveQuery(async () => (storyId ? ((await db.entities.get(storyId)) ?? null) : null), [storyId])
+  const chapterFor = story && isStory(story) && story.worldId === world.id ? story : undefined
+  const [intoStory, setIntoStory] = useState(false)
   const [note, setNote] = useState('')
   const [type, setType] = useState<EntityType>('lore')
   const [forPlayers, setForPlayers] = useState(true)
@@ -271,13 +282,22 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
         },
       )
     } else {
-      const made: Entity = { ...blankEntity(world.id, type, s.name.trim()), summary: s.summary, body: s.body, visibility: forPlayers ? 'players' : 'gm' }
+      const made: Entity = chapterFor
+        ? {
+            ...newChapter(chapterFor, chaptersOf(chapterFor.id, await db.entities.where({ parentId: chapterFor.id }).toArray()), s.name.trim()),
+            body: s.body,
+            storyBy: player,
+            // Beside the story until the GM adds it in (now, with the tick, or later from the story).
+            storyAside: intoStory ? undefined : true,
+            visibility: forPlayers ? 'players' : 'gm',
+          }
+        : { ...blankEntity(world.id, type, s.name.trim()), summary: storyId ? '' : s.summary, body: s.body, visibility: forPlayers ? 'players' : 'gm' }
       await db.entities.add(made)
       schedule(200)
       holdSuggestion(suggestion.id, true)
       onClose()
       afterUndo(
-        `${made.name} made from ${player}’s suggestion.`,
+        chapterFor ? `${player}’s chapter “${made.name}” is ${intoStory ? 'in' : 'beside'} ${chapterFor.name || 'the story'}.` : `${made.name} made from ${player}’s suggestion.`,
         () => answerSuggestionLater(world.id, suggestion, true, note, made.id, onDone),
         async () => {
           await deleteEntity(made.id)
@@ -297,7 +317,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
     )
   }
   return (
-    <Modal title={base ? `${player}’s edit to ${page?.name ?? base.name}` : `${player}’s new page`} onClose={onClose}>
+    <Modal title={base ? `${player}’s edit to ${page?.name ?? base.name}` : chapterFor ? `${player}’s chapter for ${chapterFor.name || 'your story'}` : `${player}’s new page`} onClose={onClose}>
       <div className="review-suggestion">
         {base ? (
           page === null ? (
@@ -335,19 +355,33 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
         ) : (
           <>
             <h3>{s.name}</h3>
-            {s.summary && <p className="lead">{s.summary}</p>}
+            {chapterFor ? (
+              <p className="muted small">
+                {wordsLabel(countWords(s.body))}, written by {player} for <Link to={storyPath(world.id, chapterFor.id)}>{chapterFor.name || 'your story'}</Link>. Taking it makes it a chapter marked “Written by {player}”. <Help topic="storyPlayers" />
+              </p>
+            ) : storyId ? (
+              <p className="notice small">{player} wrote this as a chapter for a story that isn’t in your world any more. You can still take it as a page.</p>
+            ) : (
+              s.summary && <p className="lead">{s.summary}</p>
+            )}
             {s.body && <p className="pre-wrap">{s.body}</p>}
             <div className="row wrap">
-              <label className="form">
-                Kind of page
-                <select value={type} onChange={(e) => setType(e.target.value as EntityType)}>
-                  {NEW_PAGE_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {ENTITY_LABELS[t].one}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {chapterFor ? (
+                <label className="check">
+                  <input type="checkbox" checked={intoStory} onChange={(e) => setIntoStory(e.target.checked)} /> Add it to the story now (unticked, it waits beside the story)
+                </label>
+              ) : (
+                <label className="form">
+                  Kind of page
+                  <select value={type} onChange={(e) => setType(e.target.value as EntityType)}>
+                    {NEW_PAGE_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {ENTITY_LABELS[t].one}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="check">
                 <input type="checkbox" checked={forPlayers} onChange={(e) => setForPlayers(e.target.checked)} /> Players can see it
               </label>
@@ -365,7 +399,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
         </label>
         <div className="row wrap">
           <button className="primary" disabled={!!base && !page} onClick={take}>
-            ✓ {base ? 'Take it and change the page' : 'Take it and make the page'}
+            ✓ {base ? 'Take it and change the page' : chapterFor ? 'Take it as a chapter' : 'Take it and make the page'}
           </button>
           <button onClick={turnDown}>Turn down</button>
         </div>

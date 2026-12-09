@@ -1,4 +1,4 @@
-import { blankEntity, db, newId, saveEntity, type Entity, type Session } from '../db'
+import { blankEntity, db, isStoryPage, newId, saveEntity, type Entity, type Session } from '../db'
 import { nameIndex } from '../links'
 import { above, canHold } from '../nesting'
 import { gmBlock } from '../Markdown'
@@ -37,7 +37,7 @@ const joinText = (a: string, b: string) => (a.trim() ? `${a.trimEnd()}\n\n${b}` 
  * Returns how many pages were made and updated, and how many sessions were added.
  */
 export async function applyNotes(worldId: string, picks: NotePick[], sessions: NoteSession[], campaignId?: string) {
-  const existing = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template)
+  const existing = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template && !isStoryPage(e))
   const byId = new Map(existing.map((e) => [e.id, e]))
   const now = Date.now()
   const made: Entity[] = []

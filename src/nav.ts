@@ -26,6 +26,7 @@ import {
   MusicNotes,
   Newspaper,
   Notepad,
+  PenNib,
   Play,
   Printer,
   PushPin,
@@ -109,6 +110,8 @@ export interface NavFacts {
   building?: boolean
   /** Campaigns the viewer can see. */
   campaigns?: { id: string; name: string }[]
+  /** Stories the viewer can see (the story writer; readers get the tab once there is one to read). */
+  stories?: number
 }
 
 export interface NavTab {
@@ -189,6 +192,16 @@ const worldTabs: NavTab[] = [
     keywords: 'history events sessions recaps campaigns',
   },
   { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'event', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
+  {
+    id: 'stories',
+    label: 'Stories',
+    icon: PenNib,
+    to: (f) => w(f, 'stories'),
+    paths: ['stories', 'stories/:storyId'],
+    who: readers,
+    when: (f) => !!f.stories,
+    keywords: 'story book chapters novel read fiction tales',
+  },
   { id: 'more', label: 'More', icon: DotsThreeOutline, to: (f) => w(f, 'more'), paths: ['more', 'handouts', 'web', 'date'], who: readers, keywords: 'campaigns' },
 ]
 
@@ -340,6 +353,16 @@ export const AREAS: NavArea[] = [
         keywords: 'fame infamy notoriety renown known well known heroes villains party standing',
       },
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), paths: ['web'], who: own, keywords: 'web family tree who knows' },
+      {
+        id: 'stories',
+        label: 'Stories',
+        searchTitle: 'Stories: the story writer',
+        icon: PenNib,
+        to: (f) => w(f, 'stories'),
+        paths: ['stories', 'stories/:storyId'],
+        who: own,
+        keywords: 'story writer book chapters novel manuscript write fiction prose tales export word pdf ebook epub',
+      },
     ],
   },
   {

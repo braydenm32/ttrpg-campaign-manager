@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type EntityType } from './db'
+import { db, isStoryPage, type EntityType } from './db'
 import { byName, fold } from './text'
 
 /**
@@ -23,7 +23,7 @@ export function useLinkPages(worldId: string): LinkPage[] {
   return (
     useLiveQuery(
       async () =>
-        (await db.entities.where({ worldId }).filter((e) => !e.template).toArray().then(byName)).map((e) => ({ id: e.id, name: e.name, type: e.type, aliases: e.aliases ?? [], gm: e.visibility === 'gm' })),
+        (await db.entities.where({ worldId }).filter((e) => !e.template && !isStoryPage(e)).toArray().then(byName)).map((e) => ({ id: e.id, name: e.name, type: e.type, aliases: e.aliases ?? [], gm: e.visibility === 'gm' })),
       [worldId],
     ) ?? []
   )

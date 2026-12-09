@@ -1,5 +1,5 @@
 import { isBuilding, wordsFor } from '../building'
-import { db, type Asset } from '../db'
+import { db, isStoryPage, type Asset } from '../db'
 import { renderPlayerFog } from '../fog'
 import { nowDay, pinAt } from '../mapTime'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
@@ -115,7 +115,9 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const all: WorldRows = {
     world,
     campaigns: await db.campaigns.where({ worldId }).toArray(),
-    entities: await db.entities.where({ worldId }).toArray(),
+    // Stories and their chapters are not in the file yet: they are written and read on their own screen
+    // (src/pages/StoryWriter.tsx) and have their own Word, ebook and PDF export, and the wiki has no place for a book.
+    entities: (await db.entities.where({ worldId }).toArray()).filter((e) => !isStoryPage(e)),
     maps: await db.maps.where({ worldId }).toArray(),
     pins: await db.pins.where({ worldId }).toArray(),
     sessions: await db.sessions.where({ worldId }).toArray(),

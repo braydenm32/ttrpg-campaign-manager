@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Empty, Modal } from './components'
-import { db, restoreDeletedPage, saveEntity, type Entity, type PageVersion } from './db'
+import { db, isStoryPage, restoreDeletedPage, saveEntity, typeLabel, type Entity, type PageVersion } from './db'
+import { restoreStoryPage } from './storyActions'
 import { renameLinks } from './links'
 import { Help } from './help'
 import { binSize, deleteFromBin, emptyBin, restoreFromBin, useBin } from './bin'
@@ -209,12 +210,16 @@ export function RecentlyDeleted() {
           {(all ? deleted : deleted.slice(0, SHORT_LIST)).map((v) => (
             <li key={v.id} className="row spread">
               <span>
-                <PageIcon page={v.entity} world={world} /> {v.entity.name} <span className="muted small">· deleted {when(v.at)}</span>
+                <PageIcon page={v.entity} world={world} /> {v.entity.name || (isStoryPage(v.entity) ? `Untitled ${typeLabel(v.entity).one.toLowerCase()}` : 'Untitled')}{' '}
+                <span className="muted small">
+                  · {isStoryPage(v.entity) ? `${typeLabel(v.entity).one.toLowerCase()}, ` : ''}deleted {when(v.at)}
+                </span>
               </span>
               <span className="row">
                 <button
                   className="small"
-                  onClick={() => restoreDeletedPage(v)}
+                  // A story comes back with its chapters, and a chapter with its story.
+                  onClick={() => (isStoryPage(v.entity) ? restoreStoryPage(v, deleted) : restoreDeletedPage(v))}
                 >
                   Restore
                 </button>

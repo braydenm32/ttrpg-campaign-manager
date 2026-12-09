@@ -1,0 +1,239 @@
+import { blankEntity, CHAPTER_KIND, STORY_KIND, type Entity, type Session, type StoryNote, type World } from './db'
+import { splitSecrets } from './secretText'
+import { notesFromPlay } from './sessions'
+import { plainLinks } from './text'
+
+/**
+ * The story writer's sums (the screens are src/pages/Stories.tsx and src/pages/StoryWriter.tsx).
+ *
+ * A story is a page of kind 'story', and each chapter a page of kind 'chapter' under it (see
+ * STORY_KIND in src/db.ts for why they are pages). The writer's own notes on a chapter (the session
+ * it draws on, the moments already dropped in) are in gmScreen.storyNotes, which players never get.
+ * No screen code here, so tests can run it directly.
+ */
+
+export const isStory = (e: Pick<Entity, 'type' | 'customType'>) => e.type === 'custom' && e.customType === STORY_KIND
+export const isChapter = (e: Pick<Entity, 'type' | 'customType'>) => e.type === 'custom' && e.customType === CHAPTER_KIND
+
+/** A new story: private until its writer says otherwise. */
+export const newStory = (worldId: string, name: string): Entity => ({ ...blankEntity(worldId, 'custom', name), customType: STORY_KIND })
+
+/** A story's chapters in the order of the book; ones with no place yet come last, oldest first. */
+export const chaptersOf = (storyId: string, pages: Entity[]) =>
+  pages
+    .filter((e) => isChapter(e) && e.parentId === storyId)
+    .sort((a, b) => (a.storyOrder ?? Infinity) - (b.storyOrder ?? Infinity) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+
+/** The chapters that make up the book: not the ones kept beside it. */
+export const inBook = (chapters: Entity[]) => chapters.filter((c) => !c.storyAside)
+
+/** A new chapter at the end of a story. It starts Private, like every new page: a Public story grows only when its writer says so. */
+export function newChapter(story: Entity, chapters: Entity[], name = ''): Entity {
+  const last = Math.max(0, ...chapters.map((c) => c.storyOrder ?? 0))
+  return { ...blankEntity(story.worldId, 'custom', name), customType: CHAPTER_KIND, parentId: story.id, storyOrder: last + 1 }
+}
+
+/** The places in the book after moving one chapter up or down: a patch (id to new place) for the ones that changed. */
+export function moveChapter(chapters: Entity[], id: string, by: -1 | 1): Record<string, number> {
+  const order = chapters.map((c) => c.id)
+  const at = order.indexOf(id)
+  const to = at + by
+  if (at < 0 || to < 0 || to >= order.length) return {}
+  ;[order[at], order[to]] = [order[to], order[at]]
+  const patch: Record<string, number> = {}
+  order.forEach((cid, i) => {
+    if (chapters.find((c) => c.id === cid)!.storyOrder !== i + 1) patch[cid] = i + 1
+  })
+  return patch
+}
+
+/** A chapter's name on screen: its own, or "Chapter 3" while it has none. */
+export const chapterTitle = (c: Pick<Entity, 'name'>, n: number) => c.name.trim() || `Chapter ${n}`
+
+/** The text a reader gets: private passages (":::gm", ":::for") left out. */
+export const readersText = (text: string) =>
+  splitSecrets(text)
+    .filter((seg) => seg.kind === 'text' || seg.kind === 'foryou')
+    .map((seg) => seg.body)
+    .join('\n')
+
+/** How many words a reader gets: private passages, pictures and Markdown marks don't count. */
+export function countWords(text: string) {
+  const plain = plainLinks(readersText(text))
+    .replace(/^[ \t]*(?:[#>]+|[-*+]|\d+[.)])[ \t]+/gm, '')
+    .replace(/[*_~`]+/g, '')
+  return plain.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0
+}
+
+/** "6,020 words", "1 word". */
+export const wordsLabel = (n: number) => `${n.toLocaleString('en')} word${n === 1 ? '' : 's'}`
+
+// ---------------------------------------------------------------------------------------------
+// From your sessions
+// ---------------------------------------------------------------------------------------------
+
+/** Something from a session that a chapter can take: a moment, a line someone said, a paragraph of the recap… */
+export interface Bit {
+  /** The same for the same thing every time, so "Used" stays true: an id where there is one, else a mark of the words. */
+  key: string
+  kind: 'moment' | 'quote' | 'award' | 'recap' | 'note' | 'change'
+  text: string
+  /** Who said it, or who won the award. */
+  who?: string
+  /** From the GM's own notes, which players never read (the recap and the highlights are theirs to read). */
+  own?: boolean
+}
+
+/** A short mark of some words (FNV-1a), for the key of a paragraph that has no id of its own. */
+function mark(text: string) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(36)
+}
+
+/** A text as the things in it that can stand alone: its paragraphs, and each line of a list. Headings, pictures and private passages are left out. */
+export function paragraphsOf(text: string): string[] {
+  const out: string[] = []
+  for (const block of readersText(text).split(/\n[ \t]*\n/)) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+    if (!lines.length) continue
+    const listed = lines.filter((l) => /^(?:[-*+]|\d+[.)])[ \t]+/.test(l))
+    const parts = listed.length === lines.length ? lines.map((l) => l.replace(/^(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '')) : [lines.filter((l) => !/^#{1,6}[ \t]/.test(l) && !/^(?:[-*_][ \t]*){3,}$/.test(l)).join(' ')]
+    for (const p of parts) {
+      const clean = p.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/^>+[ \t]*/, '').trim()
+      if (clean.replace(/[^\p{L}\p{N}]/gu, '').length >= 3) out.push(clean)
+    }
+  }
+  return out
+}
+
+/**
+ * Everything a session holds that a story can draw on, in the order a writer wants it: the moments
+ * and quotes noted in its Wrap up, the recap the players read, then the GM's own notes on what
+ * happened and what changed in the world (marked `own`, since players never read those).
+ */
+export function sessionBits(s: Pick<Session, 'highlights' | 'recap' | 'ledger' | 'notes' | 'happened' | 'startedAt' | 'playedAt' | 'playStart'>): Bit[] {
+  const out: Bit[] = []
+  for (const h of s.highlights ?? []) if (h.text.trim()) out.push({ key: `h:${h.id}`, kind: h.kind, text: h.text.trim(), who: h.who?.trim() || undefined })
+  for (const p of paragraphsOf(s.recap ?? '')) out.push({ key: `r:${mark(p)}`, kind: 'recap', text: p })
+  for (const p of paragraphsOf(notesFromPlay(s))) out.push({ key: `n:${mark(p)}`, kind: 'note', text: p, own: true })
+  for (const l of s.ledger ?? []) if (l.text.trim()) out.push({ key: `l:${l.id}`, kind: 'change', text: l.text.trim(), own: true })
+  const seen = new Set<string>()
+  return out.filter((b) => !seen.has(b.key) && !!seen.add(b.key))
+}
+
+/** What a bit is called on its line. */
+export const BIT_LABEL: Record<Bit['kind'], string> = { moment: 'Moment', quote: 'Quote', award: 'Award', recap: 'Recap', note: 'Your notes', change: 'What changed' }
+
+/** The words that go into the chapter: a quote keeps its marks and who said it; the rest go in as written, for the writer to rework. */
+export function dropText(b: Bit) {
+  if (b.kind === 'quote') return `“${b.text.replace(/^["“]|["”]$/g, '')}”${b.who ? ` (${b.who})` : ''}`
+  if (b.kind === 'award') return b.who ? `${b.text}: ${b.who}` : b.text
+  return b.text
+}
+
+/** The writer's notes on a chapter. */
+export const storyNote = (world: Pick<World, 'gmScreen'> | null | undefined, chapterId: string): StoryNote => world?.gmScreen?.storyNotes?.[chapterId] ?? {}
+
+/** The GM screen with a chapter's notes changed (or, with null, taken away with its chapter). */
+export function withStoryNote(world: Pick<World, 'gmScreen'>, chapterId: string, patch: Partial<StoryNote> | null) {
+  const gm = { pages: [], rolls: [], ...(world.gmScreen ?? {}) }
+  const notes = { ...(gm.storyNotes ?? {}) }
+  if (patch === null) delete notes[chapterId]
+  else {
+    const next = { ...(notes[chapterId] ?? {}), ...patch }
+    if (!next.session) delete next.session
+    if (!next.used?.length) delete next.used
+    if (Object.keys(next).length) notes[chapterId] = next
+    else delete notes[chapterId]
+  }
+  return { ...gm, storyNotes: Object.keys(notes).length ? notes : undefined }
+}
+
+/** Every bit already dropped into any chapter of a story. */
+export const usedIn = (world: Pick<World, 'gmScreen'> | null | undefined, chapters: Entity[]) => new Set(chapters.flatMap((c) => storyNote(world, c.id).used ?? []))
+
+// ---------------------------------------------------------------------------------------------
+// Chapters players send
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A player's chapter travels as a "new page" suggestion (public.suggest_page keeps a name, a line
+ * and a text): the line says which story it is for, in this form, with the GM's id of the story.
+ * An app from before stories shows it as a suggested page with that line under its name.
+ */
+const PIECE = /^story:([\w@-]{6,80})$/
+export const pieceLine = (storyId: string) => `story:${storyId.replace(/@m[0-9a-f]{8}$/, '')}`
+/** The story a suggestion is a chapter for (the GM's id of it), if it is one. */
+export const pieceStory = (s: { name?: string; summary?: string; base?: unknown }) => (s.base ? undefined : s.summary?.trim().match(PIECE)?.[1])
+
+// ---------------------------------------------------------------------------------------------
+// Check for inconsistencies
+// ---------------------------------------------------------------------------------------------
+
+/** The world's pages a text names: by [[link]], or by a name (or nickname) of four letters or more written out. Most-named first. */
+export function pagesNamedIn(text: string, pages: Entity[], limit = 40): Entity[] {
+  const lower = plainLinks(text).toLowerCase()
+  const hits: { e: Entity; n: number }[] = []
+  for (const e of pages) {
+    if (e.template || e.type === 'table') continue
+    let n = 0
+    for (const name of [e.name, ...(e.aliases ?? [])]) {
+      const needle = name.trim().toLowerCase()
+      if (needle.length < 4) continue
+      for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
+        const before = lower[at - 1]
+        const after = lower[at + needle.length]
+        if (!(before && /[\p{L}\p{N}]/u.test(before)) && !(after && /[\p{L}\p{N}]/u.test(after))) n++
+      }
+    }
+    if (n) hits.push({ e, n })
+  }
+  return hits.sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name)).slice(0, limit).map((h) => h.e)
+}
+
+const clip = (text: string, most: number) => (text.length > most ? `${text.slice(0, most).trimEnd()}\n[…cut short]` : text)
+
+/**
+ * The message for "Check for inconsistencies": the story (or one chapter of it), then the writer's
+ * own notes on everything it names and on the sessions it draws on. It asks for a list of things
+ * that don't agree and nothing else: no rewriting, no next chapter.
+ */
+export function checkPrompt(o: {
+  world: Pick<World, 'name'>
+  story: Pick<Entity, 'name'>
+  /** The chapters to check, in order, each with its number in the book. */
+  chapters: { n: number; chapter: Entity }[]
+  /** Whether that is the whole story. */
+  whole: boolean
+  /** Each page the text names, written out (pageText in src/ai/worldText.ts). */
+  pages: string[]
+  /** Each session it draws on, written out (sessionText). */
+  sessions: string[]
+}) {
+  const what = o.whole ? `my story “${o.story.name}”` : o.chapters.length === 1 ? `a chapter of my story “${o.story.name}”` : `part of my story “${o.story.name}”`
+  const text = o.chapters.map(({ n, chapter }) => `## ${n}. ${chapterTitle(chapter, n)}${chapter.storyBy ? ` (written by ${chapter.storyBy})` : ''}\n\n${plainLinks(chapter.body).trim() || '(nothing written yet)'}`).join('\n\n')
+  return [
+    `Please act as a careful continuity editor. Below is ${what}, set in my world “${o.world.name}”. After it come my own notes on the people, places and things it names${o.sessions.length ? ', and on the game sessions it draws on' : ''}.`,
+    '',
+    'Find inconsistencies, and nothing else:',
+    '- where the story disagrees with my notes (names and how they are spelt, who is alive or dead, who was where, dates and the order of events, distances, what someone knows or owns, how things work in this world);',
+    '- where the story disagrees with itself.',
+    '',
+    'For each one: quote the line from the story, say what it disagrees with and where that is written, and suggest the smallest change that would fix it. Put the most serious first. Things in the story that are simply not in my notes go in a second, shorter list headed “Not in your notes”: they may be new rather than wrong.',
+    '',
+    'Do not rewrite the story, continue it, or comment on its style. Passages marked ":::gm" in the story are my private notes to myself, not part of the story. Notes marked secret are true but hidden from the players; the story may reveal them on purpose. If everything agrees, say so in one line.',
+    '',
+    '<story>',
+    text,
+    '</story>',
+    '',
+    '<my_notes>',
+    o.pages.length ? o.pages.map((p) => clip(p, 3000)).join('\n\n---\n\n') : '(The story names no page of my world.)',
+    '</my_notes>',
+    ...(o.sessions.length ? ['', '<sessions>', o.sessions.map((s) => clip(s, 6000)).join('\n\n---\n\n'), '</sessions>'] : []),
+  ].join('\n')
+}

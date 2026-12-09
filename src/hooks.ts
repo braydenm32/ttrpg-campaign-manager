@@ -2,7 +2,7 @@ import { liveQuery, type Subscription } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useParams } from 'react-router-dom'
-import { db, type Asset, type Campaign, type Entity, type Session, type WorldMap } from './db'
+import { db, isStoryPage, type Asset, type Campaign, type Entity, type Session, type WorldMap } from './db'
 import { copyTail, idHere, resolveWorld, usePathsVersion } from './paths'
 import { useViewMode } from './viewMode'
 import { revealDue } from './revealDue'
@@ -130,7 +130,8 @@ export function useVisibleEntities(worldId: string) {
       async () => {
         const list = await db.entities
           .where({ worldId })
-          .filter((e) => !e.template && (isGM || e.visibility === 'players' || (!!as && !!e.revealedTo?.includes(as)) || revealDue(e)))
+          // Stories and their chapters are pages too, but they live on the Stories screen (useStoryPages).
+          .filter((e) => !e.template && !isStoryPage(e) && (isGM || e.visibility === 'players' || (!!as && !!e.revealedTo?.includes(as)) || revealDue(e)))
           .toArray().then(byName)
         if (isGM) return list
         // Like the server’s copy: a page it sits in or under, or a carrier, that the player can’t see isn’t named (for every kind of page).
@@ -145,6 +146,26 @@ export function useVisibleEntities(worldId: string) {
       },
     ) ?? READING
   )
+}
+
+/**
+ * The world's stories and their chapters, as the viewer may see them (src/story.ts). For anyone but
+ * the GM that is the ones made Public, a chapter only with its story, and (previewing as a player)
+ * each as that player's copy has it. Undefined while still reading.
+ */
+export function useStoryPages(worldId: string) {
+  const { isGM, previewAs } = useViewMode()
+  const as = previewAs?.userId
+  return useSharedLiveQuery(`stories/${worldId}/${isGM ? 'gm' : 'player'}/${as ?? ''}`, async () => {
+    const list = await db.entities
+      .where('[worldId+type]')
+      .equals([worldId, 'custom'])
+      .filter((e) => isStoryPage(e) && !e.template && (isGM || e.visibility === 'players' || (!!as && !!e.revealedTo?.includes(as)) || revealDue(e)))
+      .toArray()
+    if (isGM) return list
+    const seen = new Set(list.map((e) => e.id))
+    return list.map(asPlayerSees).map((e) => ({ ...e, parentId: e.parentId && seen.has(e.parentId) ? e.parentId : undefined }))
+  })
 }
 
 /**

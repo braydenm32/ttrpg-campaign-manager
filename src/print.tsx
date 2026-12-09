@@ -6,7 +6,10 @@ import { blankPrep, db, typeLabel, type Entity, type Session, type World } from 
 import { foeCount } from './encounters'
 import { Help } from './help'
 import { playersDetails } from './details'
-import { asPlayerSees, useAssetUrl, useVisibleEntities, useWorld } from './hooks'
+import { asPlayerSees, useAssetUrl, useStoryPages, useVisibleEntities, useWorld } from './hooks'
+import { chaptersOf, chapterTitle, inBook, isStory } from './story'
+import { authorOf } from './storyActions'
+import './story.css'
 import { Markdown } from './Markdown'
 import { listedEntries } from './tables'
 import { linkWordsOnly } from './links'
@@ -15,7 +18,7 @@ import { ForcePlayerView, useViewMode } from './viewMode'
 import { Ico, PageIcon } from './icons'
 import { ArrowLeft, Eye, Lock, Printer } from '@phosphor-icons/react'
 import { Skeleton } from './components'
-import { pagePath, worldPath } from './paths'
+import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 import { dayText, hasTime, nowDay, pinAt, readAt, startOf } from './mapTime'
@@ -66,7 +69,7 @@ function PrintBody({ world }: { world: World }) {
   // Opened straight from a link or in a new tab, there's nothing to go back to: Back opens the page or session instead.
   const back = () => {
     const first = ((window.history.state as { idx?: number } | null)?.idx ?? 0) === 0
-    if (first) navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : `${worldPath(world.id)}/s/${id}`)
+    if (first) navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'b' ? storyPath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : `${worldPath(world.id)}/s/${id}`)
     else navigate(-1)
   }
   const playerCopy = !!world.shared || params.get('copy') === 'players'
@@ -81,7 +84,7 @@ function PrintBody({ world }: { world: World }) {
         <button className="print-back" onClick={back}>
           <Ico as={ArrowLeft} /> Back
         </button>
-        {!world.shared && (
+        {!world.shared && kind !== 'b' && (
           <div className="segmented">
             <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams({}, { replace: true })}>
               <Ico as={Lock} /> GM copy
@@ -96,13 +99,42 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {playerCopy ? 'The player copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Player copy for one to hand out.'}
+          {kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The player copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Player copy for one to hand out.'}
         </p>
       </div>
       <div className="print-sheet">
-        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
+        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
       </div>
     </div>
+  )
+}
+
+/** A story as a book: a title page, then each chapter on a new page. Only what the viewer may read, without private passages. */
+function PrintStory({ world, id }: { world: World; id: string }) {
+  const pages = useStoryPages(world.id)
+  const entities = useVisibleEntities(world.id)
+  if (pages === undefined) return null
+  const story = pages.find((p) => p.id === id && isStory(p))
+  if (!story) return <Missing world={world}>Story not found. It may have been deleted, or it isn’t shared with you.</Missing>
+  const book = inBook(chaptersOf(story.id, pages))
+  const author = authorOf(story)
+  return (
+    <article className="print-book">
+      <section className="print-book-title">
+        <h1>{story.name || 'Untitled story'}</h1>
+        {story.summary && <p className="lead">{linkWordsOnly(story.summary)}</p>}
+        {author && <p className="print-book-author">{author}</p>}
+        <p className="muted small">{world.name}</p>
+      </section>
+      {book.map((c, i) => (
+        <section key={c.id} className="print-book-chapter">
+          <h2>{chapterTitle(c, i + 1)}</h2>
+          {c.storyBy && <p className="print-book-by">Written by {c.storyBy}</p>}
+          <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks playerWritten={!!c.storyBy} />
+        </section>
+      ))}
+      {!book.length && <p className="muted">This story has no chapters yet.</p>}
+    </article>
   )
 }
 

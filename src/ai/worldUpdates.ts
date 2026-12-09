@@ -1,4 +1,4 @@
-import { blankEntity, db, ENTITY_LABELS, ENTITY_TYPES, LIFE_STATUS, newId, newWord, saveEntity, THREAD_STATUS, type Entity, type EntityType, type LedgerEntry, type LifeStatus, type Session, type World, type WorldUpdate } from '../db'
+import { blankEntity, db, isStoryPage, ENTITY_LABELS, ENTITY_TYPES, LIFE_STATUS, newId, newWord, saveEntity, THREAD_STATUS, type Entity, type EntityType, type LedgerEntry, type LifeStatus, type Session, type World, type WorldUpdate } from '../db'
 import { nameIndex } from '../links'
 import { gmBlock } from '../Markdown'
 import { RELATION_KINDS } from '../relations'
@@ -254,7 +254,8 @@ export function addToSessionLog(body: string, lines: { text: string; players?: b
  * from the page's history. Returns the ledger lines written.
  */
 export async function applyUpdates(world: World, session: Session, updates: WorldUpdate[]) {
-  const all = (await db.entities.where({ worldId: world.id }).toArray()).filter((e) => !e.template)
+  // A chapter of a story is never the page a session's changes are about, even when it shares a name.
+  const all = (await db.entities.where({ worldId: world.id }).toArray()).filter((e) => !e.template && !isStoryPage(e))
   const original = new Map(all.map((e) => [e.id, e]))
   const working = new Map(all.map((e) => [e.id, structuredClone(e)]))
   const made = new Set<string>()

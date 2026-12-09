@@ -5,9 +5,9 @@ import { dropCursor } from 'prosemirror-dropcursor'
 import { gapCursor } from 'prosemirror-gapcursor'
 import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
-import { type Command, EditorState, NodeSelection, Plugin } from 'prosemirror-state'
+import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 'prosemirror-state'
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { db } from '../db'
 import { Help } from '../help'
@@ -67,7 +67,18 @@ export interface FormattedEditorProps {
   secrets?: boolean
   /** A worldbuilding world: the hidden passage is called Private, and there are no players to keep a secret for. */
   building?: boolean
+  /**
+   * Filled in with a way to put Markdown into the text from outside (the story writer's "Add" on a
+   * moment from a session): as a paragraph of its own after the one the caret is in, or at the end
+   * when the text was never clicked into; `inline` puts it in the line itself, right at the caret (a
+   * link to a page). It answers false when it couldn't (the caller then adds it to the end of the
+   * text itself).
+   */
+  inserter?: RefObject<Inserter | null>
 }
+
+/** Puts Markdown into the text from outside the editor. */
+export type Inserter = (markdown: string, inline?: boolean) => boolean
 
 /** What the blocks inside the text need from the screen around them. */
 interface Around {
@@ -85,7 +96,7 @@ interface Around {
  *
  * Loaded only when an editor opens (src/TextEditor.tsx), so the rest of the app stays light.
  */
-export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false }: FormattedEditorProps) {
+export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false, inserter }: FormattedEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -219,8 +230,58 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       },
     })
     view.current = v
+    // Whether the writer has put the caret anywhere yet: until then "where the caret is" means nothing.
+    let touched = false
+    const touch = () => {
+      touched = true
+    }
+    v.dom.addEventListener('focus', touch)
+    if (inserter)
+      inserter.current = (markdown, inline) => {
+        const slice = markdownSlice(markdown.trim())
+        const content = slice.content
+        if (!content.childCount) return false
+        const { state } = v
+        const $from = state.selection.$from
+        if (inline && touched && !inCode(state)) {
+          const before = state.doc
+          v.dispatch(state.tr.replaceSelection(slice).scrollIntoView())
+          if (v.state.doc === before) return false
+          v.focus()
+          return true
+        }
+        let tr = state.tr
+        let at: number
+        if (touched && $from.depth >= 1) {
+          const block = $from.node(1)
+          // An empty line is where it goes; otherwise it follows the paragraph (or box) the caret is in.
+          if (block.type === N.paragraph && !block.content.size) {
+            at = $from.before(1)
+            tr = tr.replaceWith(at, $from.after(1), content)
+          } else {
+            at = $from.after(1)
+            tr = tr.insert(at, content)
+          }
+        } else {
+          // At the end, over the empty last line if there is one.
+          const last = state.doc.lastChild
+          const empty = !!last && last.type === N.paragraph && !last.content.size
+          at = state.doc.content.size - (empty ? last.nodeSize : 0)
+          tr = empty ? tr.replaceWith(at, state.doc.content.size, content) : tr.insert(at, content)
+        }
+        const end = Math.min(tr.doc.content.size, at + content.size)
+        tr = tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1)).scrollIntoView()
+        const before = v.state.doc
+        v.dispatch(tr)
+        if (v.state.doc === before) return false
+        touched = true
+        v.focus()
+        return true
+      }
     redraw((n) => n + 1)
     return () => {
+      if (inserter) inserter.current = null
+      v.dom.removeEventListener('focus', touch)
       v.destroy()
       view.current = null
     }

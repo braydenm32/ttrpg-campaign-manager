@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useBuilding } from './building'
 import type { Entity } from './db'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -8,6 +8,7 @@ import { Markdown } from './Markdown'
 import { SecretTextarea } from './SecretTextarea'
 import { ArrowsIn, ArrowsOut, Eye } from '@phosphor-icons/react'
 import { TextArea } from './stretch'
+import type { Inserter } from './editor/FormattedEditor'
 
 /** The formatted editor and the library under it are fetched only when an editor opens. */
 const FormattedEditor = lazy(() => import('./editor/FormattedEditor'))
@@ -59,6 +60,7 @@ export function TextEditor({
   placeholder,
   secrets = true,
   preview,
+  inserter,
 }: {
   worldId: string
   value: string
@@ -71,6 +73,8 @@ export function TextEditor({
   secrets?: boolean
   /** The world's pages, to show the text as players will see it. */
   preview?: Entity[]
+  /** Filled in, while the formatted text is showing, with a way to put Markdown in where the caret is (see FormattedEditor). */
+  inserter?: RefObject<Inserter | null>
 }) {
   const mode = useMode()
   const building = useBuilding()
@@ -130,7 +134,7 @@ export function TextEditor({
         // If the editor can't be fetched or breaks, the plain box is still there, with the same text.
         <ErrorBoundary quiet fallback={plain}>
           <Suspense fallback={<TextArea rows={rows} value={value} readOnly aria-label={label} aria-busy="true" />}>
-            <FormattedEditor worldId={worldId} value={value} onChange={onChange} label={label} rows={rows} placeholder={placeholder} secrets={secrets} building={building} />
+            <FormattedEditor worldId={worldId} value={value} onChange={onChange} label={label} rows={rows} placeholder={placeholder} secrets={secrets} building={building} inserter={inserter} />
           </Suspense>
         </ErrorBoundary>
       ) : (
