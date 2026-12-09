@@ -1,3 +1,4 @@
+import type { LineKind } from '../db'
 import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, ThreadStatus, WorldCalendar } from '../db'
 import type { Drawing } from '../mapDrawing'
 
@@ -139,6 +140,12 @@ export interface ExMapPin {
   map?: string
   label?: string
   note?: string
+  /** Drawn along these points (map pixels from the top left) instead of as a marker: a road, a river, a border. */
+  line?: { kind: LineKind; points: [number, number][] }
+  /** Drawn as a realm with this outline (map pixels from the top left) instead of as a marker. */
+  realm?: { points: [number, number][]; colour?: string }
+  /** The layer it sits on ("Roads", "Realms", "Towns"). */
+  layer?: string
 }
 
 /** A map drawn in the classic style when the world loads, kept editable in the map builder. */

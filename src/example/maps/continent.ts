@@ -136,6 +136,20 @@ function continent(): Drawing {
 }
 
 /** The continent of Vael Ardith, as approved in the mock-up: six nations, the Ness, and the nine wards. */
+// Realms, as outlines to click: each follows the borders drawn on the map, thinned to a point every so often.
+const every = (points: Point[], n: number) => points.filter((_, i) => i % n === 0 || i === points.length - 1)
+const [NORTH, WEST, SOUTH, EAST, ASH] = [1, 2, 3, 4, 6].map((i) => pts(BORDERS[i]))
+/** The Regency: north border, round the Ashenreach, down Iskaveth's border, back along the Concord's and up Sael's. */
+const REGENCY: Point[] = [
+  ...every(NORTH.filter(([x]) => x >= 560 && x <= 862), 5),
+  ...every(ASH, 6),
+  ...every(EAST.filter(([, y]) => y >= 540), 5),
+  ...every([...SOUTH].reverse(), 7),
+  ...every([...WEST].filter(([, y]) => y <= 760).reverse(), 6),
+]
+/** The Ashenreach: the box between the north border, Iskaveth and the Regency. */
+const ASHENREACH: Point[] = [...every(NORTH.filter(([x]) => x >= 862 && x <= 1105), 5), ...every(EAST.filter(([, y]) => y <= 540), 5), ...every([...ASH].reverse(), 6)]
+
 export const CONTINENT: ExMap = {
   key: 'continent',
   name: 'Vael Ardith',
@@ -148,18 +162,19 @@ export const CONTINENT: ExMap = {
     // the nations, at their names
     { page: 'grimmark', at: [836, 160] },
     { page: 'sael', at: [470, 490] },
-    { page: 'regency', at: [645, 630] },
     { page: 'concord', at: [800, 1022] },
     { page: 'iskaveth', at: [1196, 462] },
-    { page: 'ashenreach', at: [976, 344], map: 'ashenreach' },
     { page: 'march-of-cinders', at: [958, 546] },
     { page: 'ness', at: [180, 600] },
     { page: 'the-rent', at: [1000, 425] },
     { page: 'qal-merrow', at: [150, 980] },
     { page: 'ostrakai', at: [1555, 790] },
     // towns and castles: the pieces themselves are the pins
-    ...Object.entries(PLACE_PAGES).map(([name, page]) => ({ page, at: TOWNS[name].at, piece: townId(name) })),
+    ...Object.entries(PLACE_PAGES).map(([name, page]) => ({ page, at: TOWNS[name].at, piece: townId(name), layer: 'Towns' })),
     // the wards; the ninth is the cracked one at the Rent
-    ...WARDS.map((_, i) => ({ page: i === 8 ? 'ninth-stone' : 'lore-wards', at: WARDS[i], piece: `ward-${i}` })),
+    ...WARDS.map((_, i) => ({ page: i === 8 ? 'ninth-stone' : 'lore-wards', at: WARDS[i], piece: `ward-${i}`, layer: 'The wards' })),
+    // two realms, drawn over their borders: the whole realm is what you click (so they have no marker of their own)
+    { page: 'regency', at: [645, 630], realm: { points: REGENCY, colour: '#a678de' }, layer: 'Realms' },
+    { page: 'ashenreach', at: [976, 344], realm: { points: ASHENREACH, colour: '#d9534f' }, layer: 'Realms', map: 'ashenreach' },
   ],
 }

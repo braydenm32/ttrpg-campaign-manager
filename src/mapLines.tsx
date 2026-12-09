@@ -1,0 +1,231 @@
+import L from 'leaflet'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Marker, Polygon, Polyline } from 'react-leaflet'
+import type { Pin, WorldMap } from './db'
+import { haloOf, isRealm, lineLook, linePath, safeColour, smooth } from './mapLineKinds'
+import { daysText, distanceText, pathPixels, scaleOf, toDistance, travelDays } from './mapMeasure'
+
+/**
+ * Lines and realms on a map: a road, a river, a trail, a border, a sea route or a wall drawn over
+ * the picture, and a region drawn as a realm (a dashed outline with its name across it). Each is a
+ * pin like any other (src/db.ts Pin, kind 'line' or 'region'), so it links to a page, has a note,
+ * starts GM only and follows every rule a pin does: players get it only once it is revealed, on a
+ * fogged map only once part of it is uncovered, and its page only if they can see that page.
+ */
+
+/** How GM-only lines and realms are told apart on the GM's map: drawn fainter (a dashed outline can't say it, a road is dashed already). */
+const FAINT = 0.5
+
+/** A line on the map: a soft edge, the line itself, and a wide unseen line over it that takes the clicks. */
+export function PinLine({
+  pin,
+  selected,
+  faint,
+  interactive = true,
+  handlers,
+  children,
+}: {
+  pin: Pick<Pin, 'points' | 'line' | 'color'>
+  selected?: boolean
+  /** GM only: drawn fainter. */
+  faint?: boolean
+  interactive?: boolean
+  handlers?: L.LeafletEventHandlerFnMap
+  /** Its name (a tooltip). */
+  children?: ReactNode
+}) {
+  const { points, line } = pin
+  const look = lineLook(line)
+  const path = useMemo(() => linePath({ points, line }), [points, line])
+  const colour = safeColour(pin.color, look.colour)
+  const seen = faint ? FAINT : 1
+  if (path.length < 2) return null
+  return (
+    <>
+      <Polyline positions={path} interactive={false} pathOptions={{ color: selected ? '#ffd36b' : haloOf(colour), weight: look.weight + (selected ? 9 : 3), opacity: (selected ? 0.6 : 0.45) * seen, lineCap: 'round', lineJoin: 'round' }} />
+      <Polyline positions={path} interactive={false} pathOptions={{ color: colour, weight: look.weight, opacity: seen, dashArray: look.dash, lineCap: 'round', lineJoin: 'round' }} />
+      {interactive && (
+        <Polyline positions={path} className="line-pin" pathOptions={{ color: colour, weight: 20, opacity: 0 }} eventHandlers={handlers}>
+          {children}
+        </Polyline>
+      )}
+    </>
+  )
+}
+
+/** A realm: a region with a flowing dashed outline and a light wash of its colour. */
+export function PinRealm({
+  pin,
+  selected,
+  faint,
+  interactive = true,
+  handlers,
+  children,
+}: {
+  pin: Pick<Pin, 'points' | 'color'>
+  selected?: boolean
+  faint?: boolean
+  interactive?: boolean
+  handlers?: L.LeafletEventHandlerFnMap
+  children?: ReactNode
+}) {
+  const { points } = pin
+  const path = useMemo(() => smooth(points ?? [], true), [points])
+  const colour = safeColour(pin.color, '#e0b354')
+  if (path.length < 3) return null
+  return (
+    <Polygon
+      positions={path}
+      interactive={interactive}
+      // (a class is only read when the path is made, so it's a prop of its own: pathOptions are applied afterwards)
+      className="realm-pin"
+      pathOptions={{ color: colour, weight: selected ? 3.5 : 2.5, opacity: faint ? FAINT + 0.15 : 1, dashArray: '9 6', fillColor: colour, fillOpacity: (selected ? 0.3 : 0.14) * (faint ? 0.6 : 1), lineJoin: 'round' }}
+      // under every line and plain region, whenever it's drawn
+      eventHandlers={{ ...handlers, add: (e) => (e.target as L.Path).bringToBack() }}
+    >
+      {children}
+    </Polygon>
+  )
+}
+
+/** The name of a realm, written across it in its own colour. */
+export function RealmName({ pin, label }: { pin: Pick<Pin, 'color'>; label: string }) {
+  const colour = safeColour(pin.color, '#e0b354')
+  return (
+    <span className="realm-name-text" style={{ color: colour, ['--halo' as string]: haloOf(colour) }}>
+      {label}
+    </span>
+  )
+}
+
+/** "140 miles, about 6 days on foot", when the map knows how far things are. */
+export function lineLength(map: WorldMap, pin: Pick<Pin, 'points' | 'line'>) {
+  const scale = scaleOf(map)
+  const path = linePath(pin)
+  if (!scale || path.length < 2) return ''
+  const d = toDistance(pathPixels(path), scale)
+  const days = travelDays(d, scale.unit, 'foot')
+  return `${distanceText(d, scale.unit)}${days === undefined ? '' : `, about ${daysText(days)} on foot`}`
+}
+
+/**
+ * Where a line runs from and to: the names of the pins at its two ends, when there's one close by
+ * each. Only pins handed in are looked at, so pass the ones the reader can see.
+ */
+export function lineEnds(map: WorldMap, line: Pick<Pin, 'id' | 'points'>, pins: Pin[], nameOf: (p: Pin) => string | undefined) {
+  const pts = line.points ?? []
+  if (pts.length < 2) return ''
+  const near = Math.max(map.width, map.height) * 0.035
+  const at = (end: [number, number]) => {
+    let best: { name: string; d: number } | undefined
+    for (const p of pins) {
+      // a pin, or a town drawn on the map that is itself the pin (its middle)
+      const spot = p.position ?? (p.pieceId && p.points?.length ? ([p.points.reduce((n, q) => n + q[0], 0) / p.points.length, p.points.reduce((n, q) => n + q[1], 0) / p.points.length] as [number, number]) : undefined)
+      if (p.id === line.id || !spot) continue
+      const d = Math.hypot(spot[0] - end[0], spot[1] - end[1])
+      const name = nameOf(p)
+      if (name && d <= near && (!best || d < best.d)) best = { name, d }
+    }
+    return best?.name
+  }
+  const [from, to] = [at(pts[0]), at(pts[pts.length - 1])]
+  return from && to && from !== to ? `${from} to ${to}` : ''
+}
+
+// the dot sits in a box big enough for a fingertip
+const dot = (cls: string) => L.divIcon({ className: '', html: `<div class="${cls}"><i></i></div>`, iconSize: [28, 28], iconAnchor: [14, 14] })
+const BEND = dot('shape-bend')
+const ADD = dot('shape-bend add')
+
+/**
+ * Reshaping a line or a region: a dot on every bend to drag, a small dot between each two to add a
+ * bend, and a click on a bend takes it out (a line keeps two, a region three).
+ */
+export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [number, number][]) => void }) {
+  const pts = pin.points ?? []
+  const closed = pin.kind === 'region'
+  const flowing = closed ? isRealm(pin) : !lineLook(pin.line).straight
+  const least = closed ? 3 : 2
+  const [drag, setDrag] = useState<{ i: number; at: [number, number] }>()
+  const spans = closed ? pts.length : pts.length - 1
+  const path = flowing ? smooth(pts, closed) : pts
+  const between = (i: number): [number, number] => {
+    if (flowing && pts.length >= 3) return path[i * 8 + 4] ?? pts[i]
+    const b = pts[(i + 1) % pts.length]
+    return [(pts[i][0] + b[0]) / 2, (pts[i][1] + b[1]) / 2]
+  }
+  // while a bend is dragged: where the outline will run, from its neighbours
+  const preview = drag ? [pts[closed ? (drag.i - 1 + pts.length) % pts.length : drag.i - 1], drag.at, pts[closed ? (drag.i + 1) % pts.length : drag.i + 1]].filter((p): p is [number, number] => !!p) : []
+  return (
+    <>
+      {preview.length > 1 && <Polyline positions={preview} interactive={false} pathOptions={{ color: '#fff', weight: 2, dashArray: '4 4' }} />}
+      {Array.from({ length: spans }, (_, i) => (
+        <Marker
+          key={`add-${i}`}
+          position={between(i)}
+          icon={ADD}
+          title="Add a bend here"
+          alt="Add a bend here"
+          eventHandlers={{ click: () => onChange([...pts.slice(0, i + 1), between(i), ...pts.slice(i + 1)]) }}
+        />
+      ))}
+      {pts.map((p, i) => (
+        <Marker
+          key={`bend-${i}`}
+          position={p}
+          icon={BEND}
+          draggable
+          zIndexOffset={500}
+          title={pts.length > least ? 'Drag to move this bend; click to take it out' : 'Drag to move this bend'}
+          alt={`Bend ${i + 1}`}
+          eventHandlers={{
+            drag: (e) => {
+              const ll = (e.target as L.Marker).getLatLng()
+              setDrag({ i, at: [ll.lat, ll.lng] })
+            },
+            dragend: (e) => {
+              const ll = (e.target as L.Marker).getLatLng()
+              setDrag(undefined)
+              onChange(pts.map((q, n) => (n === i ? [ll.lat, ll.lng] : q)))
+            },
+            click: () => {
+              if (pts.length > least) onChange(pts.filter((_, n) => n !== i))
+            },
+          }}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
+ * Lines and realms as an SVG picture over a printed map (the picture is `width` by `height`; pins
+ * are stored [y up, x]). Pass only the pins the copy may show.
+ */
+export function PrintedLines({ pins, width, height }: { pins: Pin[]; width: number; height: number }) {
+  const drawn = pins.filter((p) => (p.kind === 'line' || isRealm(p)) && (p.points?.length ?? 0) >= 2)
+  if (!drawn.length) return null
+  // a line's weight is in screen pixels on the map; on paper it's a share of the picture's width
+  const unit = Math.max(width, height) / 900
+  const d = (pts: [number, number][], closed: boolean) => `${pts.map(([y, x], i) => `${i ? 'L' : 'M'}${Math.round(x * 10) / 10} ${Math.round((height - y) * 10) / 10}`).join(' ')}${closed ? ' Z' : ''}`
+  const dashes = (dash: string | undefined) => dash?.split(' ').map((n) => Number(n) * unit).join(' ')
+  return (
+    <svg className="print-map-lines" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden>
+      {drawn.map((p) => {
+        if (p.kind === 'region') {
+          const c = safeColour(p.color, '#e0b354')
+          return <path key={p.id} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={2.5 * unit} strokeDasharray={dashes('9 6')} strokeLinejoin="round" />
+        }
+        const look = lineLook(p.line)
+        const c = safeColour(p.color, look.colour)
+        const path = d(linePath(p), false)
+        return (
+          <g key={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(look.weight + 3) * unit} />
+            <path d={path} stroke={c} strokeWidth={look.weight * unit} strokeDasharray={dashes(look.dash)} />
+          </g>
+        )
+      })}
+    </svg>
+  )
+}

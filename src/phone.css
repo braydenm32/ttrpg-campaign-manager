@@ -31,8 +31,8 @@
   .map-page > .map-toolbar:first-child > .map-back { display: none; }
   .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 0; padding-left: .3em; font-family: var(--font-display); }
   .map-page > .map-toolbar:first-child > .map-quick { width: auto; flex: none; margin-left: auto; gap: 4px; }
-  .map-quick > :is(.names-toggle, .where-we-are, .key-toggle) { font-size: 0; min-width: 44px; padding: 0; justify-content: center; }
-  .map-quick > :is(.names-toggle, .where-we-are, .key-toggle) .icon { font-size: 1.25rem; }
+  .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) { font-size: 0; min-width: 44px; padding: 0; justify-content: center; }
+  .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) .icon { font-size: 1.25rem; }
   .map-quick > .where-we-are { flex: none; }
   .map-quick > .help-button { display: none; }
   .map-quick > .tools-toggle { margin-left: 0; }

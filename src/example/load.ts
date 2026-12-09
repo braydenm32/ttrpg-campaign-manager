@@ -1,3 +1,4 @@
+import { lineLook } from '../mapLineKinds'
 import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type Entity, type Pin, type Session, type World, type WorldMap } from '../db'
 import type { ExampleContent, ExMap, ExPage } from './types'
 import worldFile from '../../worlds/vael-ardith/world.md?raw'
@@ -347,7 +348,17 @@ function drawMap(
     const shown = def.players && target.players ? ('players' as const) : ('gm' as const)
     const childMapId = p.map ? mapIds.get(p.map) : undefined
     if (p.map && !childMapId) throw new Error(`Example map "${def.name}": no map with key "${p.map}"`)
-    const base = { id: newId(), worldId, mapId, label: p.label ?? target.name, entityId: ref(p.page), childMapId, note: p.note ?? '', visibility: shown }
+    const base = { id: newId(), worldId, mapId, label: p.label ?? target.name, entityId: ref(p.page), childMapId, note: p.note ?? '', visibility: shown, ...(p.layer ? { category: p.layer } : {}) }
+    // map pixels from the top left, to a pin's [y up, x]
+    const flip = (points: [number, number][]) => points.map(([x, y]) => [H - y, x] as [number, number])
+    if (p.line) {
+      pins.push({ ...base, kind: 'line', line: p.line.kind, color: lineLook(p.line.kind).colour, points: flip(p.line.points) })
+      continue
+    }
+    if (p.realm) {
+      pins.push({ ...base, kind: 'region', line: 'border', color: p.realm.colour ?? '#e0b354', points: flip(p.realm.points) })
+      continue
+    }
     const shape = p.piece ? drawing.shapes.find((s) => s.id === p.piece) : undefined
     if (p.piece && shape?.kind !== 'asset') throw new Error(`Example map "${def.name}": no piece "${p.piece}"`)
     if (shape?.kind === 'asset') {
