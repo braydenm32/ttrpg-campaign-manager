@@ -449,6 +449,13 @@ export interface GmScreen {
    */
   oneShot?: OneShot
   /**
+   * What is on the face of each card still face down on players' screens (src/cards.ts), by the
+   * card's id: it moves onto the card when the GM turns it over.
+   */
+  cardFaces?: Record<string, { title?: string; text: string }>
+  /** The GM's drafts of each campaign's keepsake (src/keepsake.ts), by campaign id, until given to players. */
+  keepsakes?: Record<string, KeepsakeWords>
+  /**
    * The story writer's own notes on each chapter, by chapter id (src/story.ts): the session it draws
    * on, and the moments from sessions already dropped into it. Kept here because
    * public.player_view never sends gmScreen: a chapter can be Public while its session is not.
@@ -696,6 +703,23 @@ export interface Showing {
    * (public.player_view, 20261201000000_players_round5.sql).
    */
   to?: string[]
+  /**
+   * Cards laid face down on players' screens (src/cards.ts), on a showing of kind 'text' with no
+   * text. A card face down carries only its id: what is on its face waits in the GM-only
+   * gmScreen.cardFaces until the GM turns it over, so players are never sent it before then. The
+   * server passes a text showing and a text handout on whole (public.player_view), so no SQL.
+   */
+  cards?: ShownCard[]
+  /** How the cards look: playing cards, or an omen (dark, with a glow). */
+  deck?: 'cards' | 'omen'
+}
+
+/** One card on players' screens: face down (only its id), or turned over (its face). */
+export interface ShownCard {
+  id: string
+  up?: boolean
+  title?: string
+  text?: string
 }
 
 export interface Safety {
@@ -726,7 +750,25 @@ export interface Campaign {
   storySoFar?: string
   /** The session number the story so far was written up to, so the GM can tell when it's behind. */
   storySoFarUpTo?: number
+  /**
+   * The keepsake as the GM gave it to players when the campaign ended (src/keepsake.ts): an epilogue
+   * for each character and the GM's closing words, already without GM-only passages or links.
+   * Players get it with the campaign (player_view sends a campaign whole, so no SQL); the GM's
+   * drafts wait in gmScreen.keepsakes until "Give it to players".
+   */
+  keepsake?: Keepsake
   createdAt: number
+}
+
+/** What the GM writes for a campaign's keepsake: an epilogue by character id, and closing words. */
+export interface KeepsakeWords {
+  epilogues: Record<string, string>
+  closing?: string
+}
+
+export interface Keepsake extends KeepsakeWords {
+  /** When it was given to players. */
+  at: number
 }
 
 export interface DateOption {

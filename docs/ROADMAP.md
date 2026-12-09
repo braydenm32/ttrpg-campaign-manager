@@ -4,6 +4,7 @@ The order of these items is a starting point and will change as we see what matt
 
 ## Recently built
 
+- **At the table: cards, session cards, the keepsake and voices** (December 2026): Show players › Cards lays one to seven cards face down on players' screens (typed in or drawn from a random table, as playing cards or as omens) and the GM turns each over when the moment comes; until then players are sent only the card's back. Wrap up and a player's session page make a **session card**, one picture of the session (cover, recap, highlights, who was there) to share in the group chat. A finished campaign's page has its **keepsake**: a book of the whole campaign (by the numbers, every recap and highlight, the awards, the party with an epilogue each the GM writes) to read, print or save as a PDF, given to players with one button. A transcript made on the device can **tell voices apart**: a small voice model on the device letters each line by voice, and voices named once are named again next session (kept on that device only). Not tried for real yet: the voice model's first download and a long session's real recording.
 - **Small things for players, and secrets** (December 2026): wants and hooks on player characters (a box on the character's page: one line each, ticked off when it comes to a head, “Players know” for the ones the table may read; the prep helper builds around the open ones and Spotlight lists the longest waiting, with “Came up”); “Copy link for players” in a page's More menu (opens the page on the GM's device and every joined player's); parts of the world with nothing revealed (no maps, no legends…) leave players' tabs; a player's own character has one box everyone reads (“About …” in Edit my character) instead of two, with any words from the old box kept to move across; a warning when a `:::for` name matches two characters; and “recently updated” in a player's copy moves only when something players can see changed. Then, with a server change (`20261210000000_players_shop.sql`): “Players can buy here” on a shop, so players buy with the party's purse themselves (Buy, priced as they see it, the item into the party's stash, the GM told); a picture with a player's new character (it becomes the page's picture on a yes); and a player adding, ticking off or removing the wants and hooks the table knows on the character they play.
 - **Formatted page editor** (November 2026): a page's Description and GM notes are written as they will look, with a toolbar (headings, bold, italic, lists, quotes, links, tables, a line) and GM-only passages as marked boxes. Pages are still saved as the same Markdown text, and a Markdown switch keeps the plain box. Still on the plain box: the session recap and notes, and map pin notes.
 - **The story writer** (December 2026): Story › Stories (Lore › Stories in a worldbuilding world) is where the world's books are written. A story is a list of chapters with a word count; each chapter is written in the same editor as a page, so a name typed with @ or [[ links to its page. Beside the chapter sits “From your sessions”: pick a session and its moments, quotes, awards, recap, your own notes on what happened and what changed in the world are listed, each with Add, which drops it into the chapter as the session's own words for you to rework and marks it Used. Nothing writes for you. “Check for inconsistencies” opens a chat in Claude or ChatGPT (or copies the message) with the story and your notes on everything it names, and asks only where they disagree. A story is GM only until you open it in About; players then read the chapters you mark for them under The World › Stories, without private passages. With “Players can send in chapters” ticked, a joined player writes a chapter and sends it; it arrives in your Inbox and in the story's Players tab, and taking it makes a chapter marked “Written by” them that waits beside the story until you add it to the book. Export gives a Word file, an ebook (.epub) and a print page to save as PDF: private passages and chapters kept beside the story are left out. Stories don't show in the world's page lists or search. A Public story is also in the world's one-file web page. Not built: a different font or page size for the files, a cover picture, comments in the margin, chapters grouped into parts.
@@ -54,14 +55,11 @@ Ideas we looked at and chose to leave for later:
 
 Checked in the November review and still unbuilt. None of them should jump the queue; they are listed so the next review doesn't look them up again.
 
-- **Face-down card reveals and omens** for the players' screen. Small to medium.
 - **Scene art behind the players' screen** and "who's speaking". Medium, mostly for online groups.
 - **One-click dungeon and village generators.** Large.
 - **Hexcrawl mode** on maps. Large.
 - **Picking several things at once, and saved groups of pieces,** in the map builder. Medium.
 - **Layers on uploaded maps.** Medium.
-- **A campaign keepsake** when a campaign ends. Medium, only matters at the end.
-- **Shareable session cards** (a picture of the session for the group chat). Medium.
 - **Ticking several pages** in the table of pages to reveal, tag, move or delete together, and a tag manager.
 - **Copying pages between worlds** (and a shareable "pack").
 - **Faster drawing on huge maps.**
@@ -73,7 +71,7 @@ The core stays system-agnostic: stats are free-form "Details" fields. Later we'l
 
 ## AI features
 
-Built: session transcripts (on-device with Whisper, or AssemblyAI in the cloud with speaker labels) and recaps (GM summary plus player recap, via "Open in Claude" / "Open in ChatGPT" or the GM's own Anthropic API key, always reviewed before saving).
+Built: session transcripts (on-device with Whisper, with speaker letters from a second pass on the device, or AssemblyAI in the cloud with speaker labels) and recaps (GM summary plus player recap, via "Open in Claude" / "Open in ChatGPT" or the GM's own Anthropic API key, always reviewed before saving).
 
 Built: world updates from a session. In the same Claude run as the recap, Claude compares the transcript with every page (names, nicknames, one-line summaries, quest states and timeline dates) and suggests new pages for anything improvised, lines for existing pages, quest progress, relationships, timeline events, deaths and captures, loot changing hands, loose threads and things that contradict the notes. The GM ticks and edits them, then applies them in one go; each change is listed under "What changed" in the session's Wrap up (it was the Chronicle tab until November 2026; GM-only) and kept in page history. Pages also show the sessions that link them and, for the GM, where their name was heard in a transcript (click to play that moment). Speaker names are remembered from the last session.
 
@@ -83,6 +81,5 @@ Built: a prep helper on each session's Prep tab (strong start, scenes, secrets a
 
 Still parked:
 
-- Speaker names for on-device transcripts
 - Portrait and location art generation
 - Letting players ask the Archivist about what they know

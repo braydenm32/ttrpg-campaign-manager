@@ -11,6 +11,7 @@ import { chaptersOf, chapterTitle, fontOf, inBook, isPart, isStory, pageOf, part
 import { authorOf } from './storyActions'
 import './story.css'
 import { Markdown } from './Markdown'
+import { PrintKeepsake } from './keepsakePrint'
 import { listedEntries } from './tables'
 import { linkWordsOnly } from './links'
 import { StatusBadge } from './status'
@@ -32,6 +33,7 @@ export { PrintButton } from './printButton'
  */
 export default function PrintPage() {
   const { worldId } = useWorld()
+  const { kind } = useParams()
   const [params] = useSearchParams()
   const world = useLiveQuery(async () => (await db.worlds.get(worldId)) ?? null, [worldId])
   if (world === undefined)
@@ -51,7 +53,8 @@ export default function PrintPage() {
         </div>
       </div>
     )
-  const playerCopy = !!world.shared || params.get('copy') === 'players'
+  // The keepsake is always as players read it.
+  const playerCopy = !!world.shared || params.get('copy') === 'players' || kind === 'k'
   return playerCopy ? (
     <ForcePlayerView>
       <PrintBody world={world} />
@@ -69,10 +72,11 @@ function PrintBody({ world }: { world: World }) {
   // Opened straight from a link or in a new tab, there's nothing to go back to: Back opens the page or session instead.
   const back = () => {
     const first = ((window.history.state as { idx?: number } | null)?.idx ?? 0) === 0
-    if (first) navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'b' ? storyPath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : `${worldPath(world.id)}/s/${id}`)
+    if (first)
+      navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'b' ? storyPath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : kind === 'k' ? `${worldPath(world.id)}/c/${id}` : `${worldPath(world.id)}/s/${id}`)
     else navigate(-1)
   }
-  const playerCopy = !!world.shared || params.get('copy') === 'players'
+  const playerCopy = !!world.shared || params.get('copy') === 'players' || kind === 'k'
   useEffect(() => {
     // Give pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), 600)
@@ -84,7 +88,7 @@ function PrintBody({ world }: { world: World }) {
         <button className="print-back" onClick={back}>
           <Ico as={ArrowLeft} /> Back
         </button>
-        {!world.shared && kind !== 'b' && (
+        {!world.shared && kind !== 'b' && kind !== 'k' && (
           <div className="segmented">
             <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams({}, { replace: true })}>
               <Ico as={Lock} /> GM copy
@@ -99,11 +103,11 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The player copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Player copy for one to hand out.'}
+          {kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The player copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Player copy for one to hand out.'}
         </p>
       </div>
       <div className="print-sheet">
-        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
+        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
       </div>
     </div>
   )

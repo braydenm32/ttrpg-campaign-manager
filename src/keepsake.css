@@ -1,0 +1,28 @@
+/* The campaign keepsake as a book (src/keepsakePrint.tsx); the book's own rules are in story.css. */
+.keepsake-title { padding-top: 12vh; }
+.keepsake-cover { display: block; max-width: min(100%, 34em); max-height: 40vh; object-fit: cover; margin: 0 auto 1.6em; border-radius: 6px; }
+.keepsake-kicker { font-variant: small-caps; letter-spacing: .12em; margin-bottom: 0; }
+.keepsake-party-line { font-style: italic; }
+.keepsake-numbers dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); gap: .8em 1.4em; margin: 0; }
+.keepsake-numbers dl > div { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.keepsake-numbers dt { font-size: 2.2em; line-height: 1.1; font-weight: 500; }
+.keepsake-numbers dd { margin: 0; }
+.keepsake-numbers .keepsake-fact { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: .4em; }
+.keepsake-numbers .keepsake-fact dt { font-size: 1em; font-weight: 600; }
+.keepsake-numbers .keepsake-fact dt::after { content: ':'; }
+.keepsake-session { margin: 0 0 1.8em; }
+.keepsake-session h3, .keepsake-awards h3, .keepsake-pc h3 { font-family: var(--font-book); font-size: 1.35rem; font-weight: 600; text-transform: none; letter-spacing: 0; margin: 0 0 .2em; }
+.keepsake-highlights { list-style: none; padding: 0 0 0 1em; margin: .4em 0 0; border-left: 2px solid currentColor; opacity: .85; }
+.keepsake-highlights li.quote { font-style: italic; }
+.keepsake-awards > div { margin: 0 0 1em; }
+.keepsake-pc { display: flex; gap: 1.2em; align-items: flex-start; margin: 0 0 1.8em; break-inside: avoid; }
+.keepsake-pc img { width: 7em; height: 7em; object-fit: cover; border-radius: 50%; flex: none; }
+.keepsake-pc h4 { font-variant: small-caps; letter-spacing: .08em; margin: .6em 0 .2em; }
+@media print {
+  .keepsake .no-print { display: none; }
+  .keepsake-session { break-inside: avoid-page; }
+}
+
+/* On the campaign's page (src/keepsakePanel.tsx). */
+.keepsake-card h3 { margin: .6em 0 .3em; }
+.keepsake-words { display: grid; gap: .2em; margin: 0 0 .6em; }

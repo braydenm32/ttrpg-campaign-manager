@@ -8,6 +8,7 @@ import { db, GAME_SYSTEMS, type Campaign, type Session } from '../db'
 import { useLiveRecording } from '../recordingStore'
 import { PartyGlance } from '../partyGlance'
 import { StorySoFar } from '../highlights'
+import { KeepsakePanel } from '../keepsakePanel'
 import { questProgress } from '../quests'
 import { isActiveQuest, isOpenQuest } from '../counts'
 import { bookNextSession, createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
@@ -157,6 +158,7 @@ export default function CampaignPage() {
           )}
         </section>
       </div>
+      {world && <KeepsakePanel world={world} campaign={campaign} party={pcs} isGM={isGM} />}
       {world && <StorySoFar world={world} campaign={campaign} sessions={sessions} entities={entities} isGM={isGM} />}
 
       {world && (

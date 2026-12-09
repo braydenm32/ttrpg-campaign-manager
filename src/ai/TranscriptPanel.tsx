@@ -8,9 +8,11 @@ import { formatTime } from '../recorder'
 import { DEVICE_MODELS, getAiSettings, setAiSettings, useAiSettings } from './settings'
 import { saveTranscript, speakerLabels, speakerName } from './transcript'
 import { Ico } from '../icons'
-import { Cloud, Desktop, Scroll } from '@phosphor-icons/react'
+import { Cloud, Desktop, Scroll, UsersThree } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
-import { removeWithUndo } from '../undo'
+import { removeWithUndo, toast } from '../undo'
+import { partyOf } from '../sessions'
+import { forgetVoices, keepPrints, rememberVoice, savedVoices } from './voicesSaved'
 
 type Engine = 'device' | 'cloud'
 
@@ -220,7 +222,7 @@ function TranscriptPanelWithAi({
           </p>
         )}
         <div className="row wrap">
-          <button onClick={() => run('device')} title="Free and private. Slower, no speaker names.">
+          <button onClick={() => run('device')} title="Free and private. Slower; voices are told apart afterwards if you ask.">
             <Ico as={Desktop} /> {t?.pending && t.engine === 'device' ? 'Carry on transcribing' : 'Transcribe on this device'}
           </button>
           <button
@@ -238,7 +240,7 @@ function TranscriptPanelWithAi({
           )}
         </div>
         <p className="muted small">
-          On this device: free and private, but slow (roughly real time) and doesn’t tell voices apart. In the cloud: a few
+          On this device: free and private, but slow (roughly real time); it can tell voices apart afterwards, on this device too. In the cloud: a few
           minutes, names each speaker, and costs well under a dollar for a long session on your own{' '}
           <Link to={`${worldPath(worldId)}/settings?tab=device`}>AssemblyAI key</Link> (AssemblyAI is in the United States).
         </p>
@@ -282,6 +284,7 @@ function TranscriptView({
 }) {
   const [q, setQ] = useState('')
   const [naming, setNaming] = useState(false)
+  const [voicing, setVoicing] = useState(false)
   // Scroll to the linked line once per link, not every time the session changes.
   const scrolledTo = useRef<number>(undefined)
   const scrollOnce = (el: HTMLLIElement | null) => {
@@ -294,14 +297,18 @@ function TranscriptView({
   const query = q.trim().toLowerCase()
   const shown = query ? t.lines.filter((l) => l.text.toLowerCase().includes(query) || speakerName(t, l.speaker).toLowerCase().includes(query)) : t.lines
 
-  const rename = (label: string, name: string) =>
-    db.sessions
+  const rename = async (label: string, name: string) => {
+    if ((t.speakers?.[label] ?? '') === name) return
+    await db.sessions
       .where('id')
       .equals(sessionId)
       .modify((s) => {
         const tr = s.recordings.find((r) => r.assetId === recording.assetId)?.transcript
         if (tr) tr.speakers = { ...tr.speakers, [label]: name }
       })
+    // A voice told apart on this device is remembered under its name, for next time.
+    if (t.engine === 'device') rememberVoice(worldId, recording.assetId, label, name)
+  }
 
   return (
     <details className="transcript" open={focus !== undefined || undefined}>
@@ -316,6 +323,11 @@ function TranscriptView({
             🗣️ Name speakers
           </button>
         )}
+        {t.engine === 'device' && t.lines.length > 0 && (
+          <button className="ghost small" aria-expanded={voicing} onClick={() => setVoicing(!voicing)}>
+            <Ico as={UsersThree} /> {labels.length ? 'Tell voices apart again' : 'Tell voices apart'}
+          </button>
+        )}
         <button
           className="ghost small"
           onClick={() => {
@@ -325,6 +337,18 @@ function TranscriptView({
           Redo
         </button>
       </div>
+      {voicing && (
+        <VoicesPanel
+          sessionId={sessionId}
+          worldId={worldId}
+          recording={recording}
+          transcript={t}
+          onDone={() => {
+            setVoicing(false)
+            setNaming(true)
+          }}
+        />
+      )}
       {naming && (
         <div className="speaker-names">
           {known.last && (
@@ -358,6 +382,7 @@ function TranscriptView({
               <span className="muted">first says “{t.lines.find((x) => x.speaker === l)?.text.slice(0, 60)}…”</span>
             </label>
           ))}
+          {t.engine === 'device' && <ForgetVoices worldId={worldId} />}
         </div>
       )}
       {t.lines.length === 0 ? (
@@ -414,6 +439,124 @@ function setSpeakers(sessionId: string, assetId: string, labels: string[], from:
       for (const l of labels) if (!next[l]?.trim() && from[l]?.trim()) next[l] = from[l]
       tr.speakers = next
     })
+}
+
+/**
+ * “Tell voices apart” under a transcript made on this device (src/ai/voices.ts): how many people
+ * talk, then a second listen with a voice model on this device that letters each line by voice.
+ */
+function VoicesPanel({ sessionId, worldId, recording, transcript: t, onDone }: { sessionId: string; worldId: string; recording: Recording; transcript: Transcript; onDone: () => void }) {
+  // A guess at how many talk: the characters at the table and the GM (or the party, or the letters already found).
+  const guess = useLiveQuery(async () => {
+    const s = await db.sessions.get(sessionId)
+    if (!s) return 4
+    const party = partyOf(await db.entities.where({ worldId }).toArray(), s.campaignId, { activeOnly: true })
+    return (s.present?.length ?? party.length) + 1
+  }, [sessionId, worldId])
+  const [count, setCount] = useState<number>()
+  const [job, setJob] = useState<{ detail: string; fraction: number; abort: AbortController }>()
+  const [error, setError] = useState('')
+  const voices = Math.max(2, Math.min(12, count ?? Math.max(speakerLabels(t).length, guess ?? 4, 2)))
+  // Leaving the page stops it; nothing is saved until it's done.
+  useEffect(() => {
+    if (!job) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [job])
+  // Moving to another page in the app stops it too.
+  const running = useRef<AbortController>(undefined)
+  useEffect(() => () => running.current?.abort(), [])
+  const run = async () => {
+    setError('')
+    const asset = await db.assets.get(recording.assetId)
+    if (!asset) return setError('The audio file for this recording is missing.')
+    const abort = new AbortController()
+    running.current = abort
+    setJob({ detail: 'Starting…', fraction: 0, abort })
+    try {
+      const { tellVoicesApart } = await import('./voices')
+      const out = await tellVoicesApart({ blob: asset.blob, lines: t.lines, voices, worldId, signal: abort.signal, onProgress: (p) => setJob({ detail: p.detail, fraction: p.fraction, abort }) })
+      keepPrints(recording.assetId, out.prints)
+      await db.sessions
+        .where('id')
+        .equals(sessionId)
+        .modify((s) => {
+          const tr = s.recordings.find((r) => r.assetId === recording.assetId)?.transcript
+          if (!tr || tr.lines.length !== out.labels.length) return
+          tr.lines = tr.lines.map((l, i) => ({ ...l, speaker: out.labels[i] }))
+          // The old names went with the old letters.
+          tr.speakers = out.named
+        })
+      const found = Object.keys(out.prints).length
+      const named = Object.values(out.named)
+      toast(
+        `Found ${found} voice${found === 1 ? '' : 's'}.${named.length ? ` ${named.join(', ')} ${named.length === 1 ? 'was' : 'were'} named from earlier sessions: check ${named.length === 1 ? 'it' : 'them'}.` : ''} Name the rest from what each first says.`,
+      )
+      onDone()
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'Telling the voices apart didn’t work.')
+    } finally {
+      running.current = undefined
+      setJob(undefined)
+    }
+  }
+  if (job)
+    return (
+      <div className="transcript-job">
+        <div className="row spread">
+          <span className="small">🗣️ {job.detail}</span>
+          <button className="ghost small" onClick={() => job.abort.abort()}>
+            Stop
+          </button>
+        </div>
+        <progress value={job.fraction || undefined} max={1} />
+        <p className="muted small">Keep this page open. Stopping keeps the transcript as it was.</p>
+      </div>
+    )
+  return (
+    <div className="voices-panel">
+      <p className="small">
+        Listens to each line again on this device and sorts the lines by voice, so you can name who said what. <Help topic="voices" />
+      </p>
+      <label className="row small">
+        How many people talk in this recording?
+        <input type="number" min={2} max={12} value={voices} onChange={(e) => setCount(Number(e.target.value) || undefined)} style={{ width: '4.5em' }} />
+      </label>
+      <p className="muted small">
+        The first time, it downloads a voice model to this device; after that it works offline, and nothing leaves this device. It takes a while for a long session.
+        {speakerLabels(t).length > 0 && ' The speakers you named here are replaced.'}
+      </p>
+      <div className="row wrap">
+        <button className="primary" onClick={() => void run()}>
+          <Ico as={UsersThree} /> Tell {voices} voices apart
+        </button>
+      </div>
+      {error && <p className="error small">{error}</p>}
+    </div>
+  )
+}
+
+/** Forgets the voices this device remembers in this world (and the prints of each recording's letters). */
+function ForgetVoices({ worldId }: { worldId: string }) {
+  const [count, setCount] = useState(() => savedVoices(worldId).length)
+  const assets = useLiveQuery(async () => (await db.sessions.where({ worldId }).toArray()).flatMap((s) => s.recordings.map((r) => r.assetId)), [worldId])
+  if (!count) return null
+  return (
+    <p className="small muted">
+      This device remembers {count} voice{count === 1 ? '' : 's'} by name, to name them in the next session’s transcript.{' '}
+      <button
+        className="small ghost"
+        onClick={async () => {
+          if (!confirm('Forget every voice this device remembers in this world? Names already given stay.')) return
+          forgetVoices(worldId, assets ?? [])
+          setCount(0)
+        }}
+      >
+        Forget them
+      </button>
+    </p>
+  )
 }
 
 /** Hidden while the world's AI tools are (World settings › Hide AI tools). */
