@@ -49,7 +49,9 @@ import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileM
 import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack } from '../packs/builtin'
 import { worldPacks } from '../packs/store'
-import { canTurn, classicBlob, classicHitSvg, drawPiece, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, townWallHalf } from '../mapArt/classic'
+import { canTurn, classicBlob, classicHitSvg, drawPiece, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
+import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
+import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
 import { worldPath } from '../paths'
@@ -347,7 +349,7 @@ function markBehind(mapId: string, on: boolean) {
 }
 
 function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
-  const { worldId } = useWorld()
+  const { worldId, world } = useWorld()
   const W = map.width
   const H = map.height
   // an old flat-colour drawing is redrawn by hand the first time it's opened (and saved that way)
@@ -405,6 +407,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const [labelSize, setLabelSize] = useState(() => Math.round(Math.max(W, H) / 40))
   const [labelFont, setLabelFont] = useState<LabelFont>(top ? 'place' : 'region')
   const [selectedId, setSelectedId] = useState<string>()
+  // Several things picked at once (two or more: one alone is selectedId, with its own panel).
+  const [picked, setPicked] = useState<string[]>([])
+  const [several, setSeveral] = useState(false)
+  const [box, setBox] = useState<{ a: Point; b: Point }>()
+  /** Picks exactly these: one opens its panel, more show the panel for several. */
+  const pick = useCallback((ids: string[]) => {
+    setSelectedId(ids.length === 1 ? ids[0] : undefined)
+    setPicked(ids.length > 1 ? ids : [])
+  }, [])
   const [view, setView] = useState({ x: 0, y: 0, w: W, h: H })
   const [draft, setDraft] = useState<Point[]>([])
   const [saved, setSaved] = useState(true)
@@ -415,7 +426,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     | { kind: 'pan'; client: Point; view: typeof view }
     | { kind: 'draw'; points: Point[] }
     | { kind: 'room'; points: Point[] }
-    | { kind: 'move'; id: string; start: Point; before: Drawing }
+    | { kind: 'move'; ids: string[]; start: Point; before: Drawing; moved: boolean; drop?: string }
+    | { kind: 'box'; start: Point; base: string[] }
     | { kind: 'scatter'; before: Drawing; placed: Shape[]; start: Point; at: Point; t0: number; moved: boolean; fits: (asset: string, p: Point) => boolean }
     | { kind: 'erase'; before: Drawing; ids: Set<string>; strokes: boolean }
     | { kind: 'pinch'; view: typeof view; mid: Point; dist: number }
@@ -502,6 +514,22 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     },
     [commit, drawing],
   )
+  /** Several picked things: delete them all, or lay a copy of the pieces, lines and labels a little to one side (the copy is then what's picked). */
+  const removePicked = useCallback(() => {
+    // an Undo can have taken some of them away already
+    const ids = new Set(picked.filter((id) => isOn(drawing, id)))
+    pick([])
+    if (ids.size) commit(without(drawing, ids))
+  }, [commit, drawing, picked, pick])
+  const duplicatePicked = useCallback(() => {
+    const ids = new Set(picked.length ? picked : selectedId ? [selectedId] : [])
+    const these = drawing.shapes.filter((s) => ids.has(s.id))
+    if (!these.length) return
+    const by = Math.max(drawing.gridSize || 70, Math.max(W, H) / 60)
+    const copies = copiesOf(these, by, by)
+    commit({ ...drawing, shapes: [...drawing.shapes, ...copies] })
+    pick(copies.map((s) => s.id))
+  }, [commit, drawing, picked, selectedId, pick, W, H])
   /** Changes a room, or a brush stroke of ground or land (Select, then its panel). */
   const updateStroke = (id: string, patch: Partial<Stroke>) =>
     commit({
@@ -788,6 +816,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault()
         redo()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && (selectedId || picked.length)) {
+        e.preventDefault()
+        duplicatePicked()
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && picked.length) {
+        removePicked()
+      } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && picked.length) {
+        // R turns everything picked together, about its middle
+        const next = turnThings(drawing, new Set(picked), e.shiftKey ? -15 : 15, canTurn)
+        if (next !== drawing) tweak('turn-picked', next)
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         removeShape(selectedId)
       } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && selectedId) {
@@ -799,10 +836,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         }
       } else if (e.key === 'Escape') {
         // Esc lets go of what's selected or under way first, then goes back to Select
-        if (!selectedId && !gesture.current) setTool('select')
-        setSelectedId(undefined)
+        if (!selectedId && !picked.length && !gesture.current) setTool('select')
+        pick([])
+        setBox(undefined)
         setDraft([])
         setRoomDraft(undefined)
+        // a move let go of half way goes back where it was
+        if (gesture.current?.kind === 'move') setDrawing(gesture.current.before)
         gesture.current = undefined
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !gesture.current) {
         const next = TOOLS.find((t) => TOOL_KEYS[t.id] === e.key.toUpperCase())
@@ -818,7 +858,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [undo, redo, removeShape, selectedId, drawing, commit, TOOLS])
+  }, [undo, redo, removeShape, removePicked, duplicatePicked, pick, picked, selectedId, drawing, commit, TOOLS]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toMap = (e: { clientX: number; clientY: number }): Point => {
     const svg = svgRef.current!
@@ -1158,6 +1198,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     window.clearInterval(scatterTimer.current)
     setDraft([])
     setRoomDraft(undefined)
+    setBox(undefined)
     if (g && (g.kind === 'scatter' || g.kind === 'erase' || g.kind === 'move' || g.kind === 'tiles')) setDrawing(g.before)
   }
 
@@ -1250,9 +1291,23 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       gesture.current = g
       eraseAt(g, e.target)
     } else if (tool === 'select') {
-      setSelectedId(hit)
-      if (hit) gesture.current = { kind: 'move', id: hit, start: p, before: drawing }
-      if (!hit) gesture.current = { kind: 'pan', client: [e.clientX, e.clientY], view }
+      const now = picked.length ? picked : selectedId ? [selectedId] : []
+      const adding = several || e.shiftKey || e.ctrlKey || e.metaKey
+      if (adding && hit) {
+        // adds the thing; one already picked is dragged with the rest, or taken out again if it's only clicked
+        const next = now.includes(hit) ? now : [...now, hit]
+        pick(next)
+        gesture.current = { kind: 'move', ids: next, start: p, before: drawing, moved: false, drop: now.includes(hit) ? hit : undefined }
+      } else if (adding) {
+        gesture.current = { kind: 'box', start: p, base: now }
+        setBox({ a: p, b: p })
+      } else if (hit && picked.includes(hit)) {
+        gesture.current = { kind: 'move', ids: picked, start: p, before: drawing, moved: false }
+      } else {
+        pick(hit ? [hit] : [])
+        if (hit) gesture.current = { kind: 'move', ids: [hit], start: p, before: drawing, moved: false }
+        else gesture.current = { kind: 'pan', client: [e.clientX, e.clientY], view }
+      }
     }
   }
 
@@ -1312,29 +1367,18 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 3 * unitsPerPixel()) return
       g.points.push(p)
       setRoomDraft(roomOf(roomBrush.shape === 'rect' || roomBrush.shape === 'round' ? [g.points[0], p] : g.points))
+    } else if (g.kind === 'box') {
+      setBox({ a: g.start, b: p })
     } else if (g.kind === 'move') {
-      const dx = p[0] - g.start[0]
-      const dy = p[1] - g.start[1]
-      const shift = ([x, y]: Point): Point => [x + dx, y + dy]
-      const room = g.before.rooms?.find((r) => r.id === g.id)
-      if (room) {
-        // rooms move a whole square at a time when they snap to the squares, so their walls stay on the grid lines
-        const [sx, sy] = snapping ? [Math.round(dx / gs) * gs, Math.round(dy / gs) * gs] : [dx, dy]
-        if (!sx && !sy) return setDrawing(g.before)
-        const points = room.points.map(([x, y]): Point => [x + sx, y + sy])
-        return setDrawing({ ...g.before, rooms: g.before.rooms!.map((r) => (r === room ? { ...r, points } : r)) })
-      }
-      setDrawing({
-        ...g.before,
-        shapes: g.before.shapes.map((s) => {
-          if (s.id !== g.id) return s
-          if (s.kind === 'area' || s.kind === 'line') return { ...s, points: s.points.map(shift) }
-          if (s.kind === 'label' && s.curve) return { ...s, at: shift(s.at), curve: s.curve.map(shift) }
-          return { ...s, at: shift(s.at) }
-        }),
-        ...(g.before.ground?.some((x) => x.id === g.id) ? { ground: g.before.ground.map((x) => (x.id === g.id ? { ...x, points: x.points.map(shift) } : x)) } : {}),
-        ...(g.before.land?.some((x) => x.id === g.id) ? { land: g.before.land.map((x) => (x.id === g.id ? { ...x, points: x.points.map(shift) } : x)) } : {}),
-      })
+      let dx = p[0] - g.start[0]
+      let dy = p[1] - g.start[1]
+      if (Math.hypot(dx, dy) > 4 * unitsPerPixel()) g.moved = true
+      // several things only start to move once the drag is clearly a drag, so a click to add or take out one doesn't nudge the lot
+      if ((g.ids.length > 1 || g.drop) && !g.moved) return
+      const ids = new Set(g.ids)
+      // rooms move a whole square at a time when they snap to the squares, so their walls stay on the grid lines (and what's picked with them keeps its place beside them)
+      if (snapping && g.before.rooms?.some((r) => ids.has(r.id))) [dx, dy] = [Math.round(dx / gs) * gs, Math.round(dy / gs) * gs]
+      setDrawing(dx || dy ? shiftThings(g.before, ids, dx, dy) : g.before)
     }
   }
 
@@ -1367,6 +1411,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (g.ids.size) {
         commit(without(g.before, g.ids), g.before)
         if (selectedId && g.ids.has(selectedId)) setSelectedId(undefined)
+        if (picked.some((id) => g.ids.has(id))) pick(picked.filter((id) => !g.ids.has(id)))
       }
       return
     }
@@ -1410,6 +1455,30 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       }
     } else if (g.kind === 'move') {
       if (drawing !== g.before) commit(drawing, g.before)
+      else if (g.drop && !g.moved) pick(g.ids.filter((id) => id !== g.drop))
+    } else if (g.kind === 'box') {
+      setBox(undefined)
+      const end = toMap(e)
+      const [x0, x1] = [Math.min(g.start[0], end[0]), Math.max(g.start[0], end[0])]
+      const [y0, y1] = [Math.min(g.start[1], end[1]), Math.max(g.start[1], end[1])]
+      // a click on nothing (no box to speak of) changes nothing: Esc, or a plain click, lets go of what's picked
+      if (x1 - x0 < 6 * unitsPerPixel() && y1 - y0 < 6 * unitsPerPixel()) return
+      // A piece or a label is in the box when its middle is. A room, a line or a painted area has to lie
+      // wholly inside it, so a box drawn round the furniture doesn't take the room, the street or the
+      // town wall along with it. The broad strokes of ground are never boxed.
+      const small = new Set(drawing.shapes.filter((s) => s.kind === 'asset' || s.kind === 'stamp' || s.kind === 'label').map((s) => s.id))
+      const within = (p: DOMPoint) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1
+      const inside = [...(svgRef.current?.querySelectorAll<SVGGraphicsElement>('[data-id]:not(.hit-stroke)') ?? [])].flatMap((el) => {
+        const id = el.getAttribute('data-id')!
+        const b = el.getBBox()
+        const m = el.transform?.baseVal.consolidate()?.matrix
+        const at = (x: number, y: number) => (m ? new DOMPoint(x, y).matrixTransform(m) : new DOMPoint(x, y))
+        const ok = small.has(id)
+          ? within(at(b.x + b.width / 2, b.y + b.height / 2))
+          : within(at(b.x, b.y)) && within(at(b.x + b.width, b.y)) && within(at(b.x, b.y + b.height)) && within(at(b.x + b.width, b.y + b.height))
+        return ok ? [id] : []
+      })
+      pick([...new Set([...g.base, ...inside])])
     }
   }
 
@@ -1435,13 +1504,38 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const sc = canvas.w / view.w
   const toggleLayer = (key: 'hidden' | 'locked', id: LayerId) => {
     const list = drawing[key] ?? []
+    // what's picked may be on that layer, and a locked or hidden thing mustn't move with the rest
+    if (picked.length) pick([])
     commit({ ...drawing, [key]: list.includes(id) ? list.filter((l) => l !== id) : [...list, id] })
   }
   // The id is escaped for CSS: it comes from the drawing, which may have come from someone else.
-  const sel = selectedId ? CSS.escape(selectedId) : ''
-  const selectionStyle = selectedId
-    ? `[data-id="${sel}"] { stroke: #ffd36b; stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: rgba(255,211,107,.08); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: rgba(255,211,107,.12); }`
-    : ''
+  const selectionStyle = (picked.length ? picked : selectedId ? [selectedId] : [])
+    .map((id) => {
+      const sel = CSS.escape(id)
+      return `[data-id="${sel}"] { stroke: #ffd36b; stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: rgba(255,211,107,.08); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: rgba(255,211,107,.12); }`
+    })
+    .join(' ')
+  // What's picked that is still on the map (an Undo can take a picked thing away), and the part of it that can be copied or saved.
+  const pickedSet = new Set(picked)
+  const pickedHere = picked.filter((id) => isOn(drawing, id))
+  const pickedShapes = drawing.shapes.filter((s) => pickedSet.has(s.id))
+  const scene: Scene = drawing.scene ?? 'world'
+  const allGroups = groupsOf(world ?? undefined)
+  const placeGroup = async (g: PieceGroup) => {
+    const at: Point = [Math.min(W, Math.max(0, view.x + view.w / 2)), Math.min(H, Math.max(0, view.y + view.h / 2))]
+    const all = groupOnto(g, at)
+    // pieces from a map pack are only known to the app once their pictures have been fetched
+    await ensurePackArt({ ...drawing, shapes: all }).catch(() => [])
+    const shapes = all.filter((s) => s.kind !== 'asset' || !!Atlas.assets[s.asset])
+    if (!shapes.length) return toast('Couldn’t get that group’s pieces. They come from a map pack: check you are online and the pack is still in this world.')
+    if (shapes.length < all.length) toast(`${all.length - shapes.length} of its pieces come from a map pack that couldn’t be fetched, so they were left out.`)
+    // the map may have changed while the pictures came
+    const now = undoNow.current.drawing
+    commit({ ...now, shapes: [...now.shapes, ...shapes] }, now)
+    setTool('select')
+    pick(shapes.map((s) => s.id))
+  }
+  const groupsFull = allGroups.length >= GROUPS_MOST
 
   return (
     <div className="map-page builder">
@@ -1547,6 +1641,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           >
             <g dangerouslySetInnerHTML={{ __html: html }} />
             {selectionStyle && <style>{selectionStyle}</style>}
+            {box && (
+              <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="rgba(255,211,107,.1)" stroke="#ffd36b" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
+            )}
             <rect width={W} height={H} fill="none" stroke="#000" strokeOpacity={0.4} strokeWidth={2 * upp} pointerEvents="none" />
             {tool === 'stamp' && (
               <circle ref={ringRef} className="scatter-ring" r={spray.spread} fill="none" stroke="#e0b354" strokeOpacity={0.7} strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
@@ -1572,7 +1669,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke={top ? groundColour(groundBrush.ground, Atlas.BIOMES[drawing.biome ?? 'temperate']) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
+                  stroke={top ? groundColour(groundBrush.ground, tintOf(drawing)) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
                   strokeOpacity={top ? 0.6 : undefined}
                   strokeWidth={top ? groundBrush.size : brush.size}
                   strokeLinecap="round"
@@ -1613,14 +1710,28 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         )}
         <aside className={`map-panel builder-panel ${sheet ? 'sheet-open' : ''}`}>
           <button className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
-            <span>{selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
+            <span>{pickedHere.length > 1 ? `${pickedHere.length} things picked` : selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
             <span className="muted small">{sheet ? 'Hide' : 'Options'}</span>
             <Ico as={sheet ? CaretDown : CaretUp} />
           </button>
           <div className="small muted">
             Map builder <Help topic="mapBuilder" keep />
           </div>
-          {selected ? (
+          {pickedHere.length > 1 ? (
+            <PickedPanel
+              count={pickedHere.length}
+              shapes={pickedShapes.length}
+              onDuplicate={duplicatePicked}
+              onDelete={removePicked}
+              full={groupsFull}
+              onSave={(name) => {
+                if (groupsFull) return toast(`A world keeps ${GROUPS_MOST} saved groups. Remove one under Select, in Saved groups, to save another.`)
+                const g = asGroup(name, scene, pickedShapes)
+                void saveGroups(worldId, (list) => [g, ...list]).then(() => toast(`Saved “${g.name}”. Find it under Select, in Saved groups, on any ${scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world or region map'}.`))
+              }}
+              onClose={() => pick([])}
+            />
+          ) : selected ? (
             <ShapeProps
               shape={selected}
               drawing={drawing}
@@ -1653,6 +1764,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               {...{ brush, setBrush, piece, setPiece, recent, spray, setSpray, labelFont, setLabelFont, groundBrush, setGroundBrush, roomBrush, setRoomBrush, tileBrush, setTileBrush, groundKits }}
               setOutside={(outside) => commit({ ...drawing, outside })}
             />
+          )}
+          {tool === 'select' && !selected && !selectedStroke && pickedHere.length < 2 && (
+            <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={(g) => void placeGroup(g)} />
           )}
           <section className="map-layers">
             <h3>
@@ -1747,6 +1861,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   ))}
                 </select>
               </label>
+              <OwnColours drawing={drawing} onChange={(colours) => tweak('colours', { ...drawing, colours })} />
               {city && (
                 <label>
                   <span>
@@ -1875,7 +1990,7 @@ function ToolOptions(p: {
   const battle = p.drawing.scene === 'battle'
   const city = p.drawing.scene === 'city'
   const top = fromAbove(p.drawing)
-  const tint = Atlas.BIOMES[p.drawing.biome ?? 'temperate']
+  const tint = tintOf(p.drawing)
   const grid = p.drawing.gridSize || 70
   const step = groundStep(p.drawing)
   const def = p.tools.find((t) => t.id === p.tool)
@@ -2161,7 +2276,7 @@ function TowerPicker({ drawing, value, onPick }: { drawing: Drawing; value: numb
         </button>
         {Array.from({ length: 8 }, (_, i) => (
           <button key={i} type="button" role="radio" aria-checked={value === i} className={value === i ? 'on' : ''} title={`Version ${i + 1}`} onClick={() => onPick(i)}>
-            <PieceThumb asset="ct-wall-tower" look={drawing.look} biome={drawing.biome} variant={i} px={40} />
+            <PieceThumb asset="ct-wall-tower" look={drawing.look} biome={drawing.biome} colours={drawing.colours} variant={i} px={40} />
             <span>{i + 1}</span>
           </button>
         ))}
@@ -2214,7 +2329,7 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
     <div className="stamp-grid">
       {names.map((n) => (
         <button key={n} className={pool.includes(n) ? 'on' : ''} title={Atlas.assets[n].label} aria-pressed={pool.includes(n)} onClick={() => pick(n)}>
-          <PieceThumb asset={n} look={drawing.look} biome={drawing.biome} />
+          <PieceThumb asset={n} look={drawing.look} biome={drawing.biome} colours={drawing.colours} />
           <span>{Atlas.assets[n].label}</span>
         </button>
       ))}
@@ -2330,7 +2445,7 @@ function VersionPicker({ asset, drawing, value, any, onPick }: { asset: string; 
       )}
       {Array.from({ length: count }, (_, i) => (
         <button key={i} type="button" role="radio" aria-checked={value === i} className={value === i ? 'on' : ''} title={`Version ${i + 1}`} onClick={() => onPick(i)}>
-          <PieceThumb asset={asset} look={drawing.look} biome={drawing.biome} variant={i} seed={recipe ? versionSeed(i) : 7} px={40} />
+          <PieceThumb asset={asset} look={drawing.look} biome={drawing.biome} colours={drawing.colours} variant={i} seed={recipe ? versionSeed(i) : 7} px={40} />
           <span>{i + 1}</span>
         </button>
       ))}
@@ -2338,7 +2453,8 @@ function VersionPicker({ asset, drawing, value, any, onPick }: { asset: string; 
   )
 }
 
-function PieceThumb({ asset, look, biome, variant = 0, seed = 7, px = 48 }: { asset: string; look?: Look; biome?: Biome; variant?: number; seed?: number; px?: number }) {
+function PieceThumb({ asset, look, biome, colours, variant = 0, seed = 7, px = 48 }: { asset: string; look?: Look; biome?: Biome; colours?: Drawing['colours']; variant?: number; seed?: number; px?: number }) {
+  const own = JSON.stringify(colours ?? '')
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current
@@ -2350,7 +2466,7 @@ function PieceThumb({ asset, look, biome, variant = 0, seed = 7, px = 48 }: { as
     ctx.scale((dpr * px) / 48, (dpr * px) / 48)
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
-    const st = styleFor({ background: 'sea', grid: 'none', gridSize: 70, shapes: [], look, biome }, 1400, 1400)
+    const st = styleFor({ background: 'sea', grid: 'none', gridSize: 70, shapes: [], look, biome, colours }, 1400, 1400)
     if (st.mode === 'colour') st.paper = st.tint.land
     ctx.fillStyle = st.paper
     ctx.fillRect(0, 0, 48, 48)
@@ -2358,7 +2474,7 @@ function PieceThumb({ asset, look, biome, variant = 0, seed = 7, px = 48 }: { as
     const side = def?.view === 'side'
     const wide = asset === 'cartouche' || asset === 'scale-bar' || def?.category === 'settlements' || def?.category === 'landmarks'
     drawPiece(ctx, { id: asset, asset, at: [24, side ? 42 : 24], size: side ? (wide ? 26 : 34) : 40, seed, variant, flip: false }, st)
-  }, [asset, look, biome, variant, seed, px])
+  }, [asset, look, biome, own, variant, seed, px]) // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} style={{ width: px, height: px, borderRadius: 4 }} aria-hidden />
 }
 
@@ -2535,6 +2651,7 @@ function ShapeProps({ shape, drawing, pin, onLink, onAsk, onChange, onReveal, on
               ))}
             </select>
           </label>
+          <LabelInk value={shape.ink} onChange={(ink) => onChange({ ink })} />
           {shape.curve && (
             <button type="button" onClick={() => onChange({ curve: undefined })}>
               Straighten it

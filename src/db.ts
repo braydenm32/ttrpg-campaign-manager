@@ -418,6 +418,11 @@ export interface GmScreen {
    * on the map, because public.player_view sends a map whole and players get today's picture only.
    */
   mapAges?: Record<string, MapAge[]>
+  /**
+   * Groups of map pieces the GM saved in the map builder to drop onto other maps (src/mapPicks.ts).
+   * The GM's own: a group may hold GM-only marks, and public.player_view never sends gmScreen.
+   */
+  pieceGroups?: import('./mapPicks').PieceGroup[]
   /** The GM's own map packs switched on for this world (MapPack ids), for the map builder's "Your packs". */
   mapPacks?: string[]
   /** Built-in packs (the Warded Atlas pack) switched off for this world; they're on unless listed here. */

@@ -537,6 +537,26 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .stamp-grid button { flex-direction: column; padding: .3em; font-size: .68rem; white-space: normal; text-align: center; line-height: 1.1; }
 .map-settings { margin-top: 1.5em; border-top: 1px solid var(--border); padding-top: .5em; }
+/* Map builder: several things picked, saved groups, a map's own colours, a label's colour */
+.select-options { margin-top: .75em; display: grid; gap: .35em; }
+.select-options h3 { margin: .6em 0 0; font-size: 1rem; }
+.select-options p, .picked-panel p { margin: 0; }
+.group-list { display: grid; gap: 4px; margin: 0; padding: 0; }
+.group-list li.row { gap: 4px; flex-wrap: nowrap; align-items: center; }
+.group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-list form.row input, .picked-panel form.row input { flex: 1; min-width: 0; }
+.own-colours { margin: .25em 0; }
+.own-colours summary { cursor: pointer; }
+.colour-grid { display: grid; gap: 4px; margin: .4em 0; }
+.form label.colour-row { display: flex; flex-direction: row; align-items: center; gap: .6em; margin: 0; color: var(--text); }
+.colour-row span { flex: 1; min-width: 0; }
+.colour-row input[type='color'], .label-ink input[type='color'] { flex: none; width: 2.4em; height: 1.9em; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.colour-row button { flex: none; }
+.label-ink { display: grid; gap: .3em; }
+.label-ink .row { gap: 5px; align-items: center; }
+.ink-dot { width: 1.9em; height: 1.9em; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid var(--border); }
+.ink-dot.map-ink { width: auto; padding: 0 .6em; border-radius: 1em; font-size: .85rem; }
+.ink-dot.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 /* A tick box with its words beside it, wherever it is (not stretched across the card like other inputs). */
 label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; }
 /* World settings › The world as one web page: each choice is a line with a note under it */
