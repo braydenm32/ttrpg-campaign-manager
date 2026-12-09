@@ -448,6 +448,27 @@ export interface GmScreen {
    * public.player_view never sends gmScreen: a chapter can be Public while its session is not.
    */
   storyNotes?: Record<string, StoryNote>
+  /**
+   * The GM's own wants and hooks for each player character, by page id (src/wants.tsx): the ones
+   * players don't know about. Kept here because public.player_view never sends gmScreen; the ones
+   * players know are on the character (Entity.hooks).
+   */
+  hooks?: Record<string, Hook[]>
+}
+
+/**
+ * One want, fear, bond or bit of unfinished business on a player character, for the GM to build
+ * sessions around (the prep helper reads them, Spotlight says which have waited longest).
+ */
+export interface Hook {
+  id: string
+  text: string
+  /** It came to a head in play: ticked off. */
+  done?: boolean
+  /** When it was written down (ms since 1970). */
+  at: number
+  /** When the GM last marked it as having come up at the table (Spotlight's "Came up"). */
+  touched?: number
 }
 
 /** What the story writer remembers about one chapter (gmScreen.storyNotes). */
@@ -806,6 +827,11 @@ export interface Entity {
   eventEnd?: CalDate
   /** Player characters: written by the player who plays them. Never holds secrets. */
   playerBody?: string
+  /**
+   * Player characters: their wants and hooks that players know (src/wants.tsx). They go to players
+   * with the page, so a GM-only one is never here: those are in gmScreen.hooks.
+   */
+  hooks?: Hook[]
   /** Characters: alive, dead, missing or captured (unset means alive or not worth saying). */
   status?: LifeStatus | null
   /** Whether players may see the status. Unticked, it stays GM-only even on a revealed page. */

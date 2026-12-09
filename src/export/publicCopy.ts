@@ -142,7 +142,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(e.playerBody ? { playerBody: text(e.playerBody) } : {}),
     ...(e.statusKnown && e.status ? { status: e.status, statusKnown: true } : {}),
     createdAt: e.createdAt,
-    updatedAt: e.updatedAt,
+    // When it was made, not when the GM last touched it: an edit to a private passage must not show.
+    updatedAt: e.createdAt,
   }))
 
   // Stories: one the reader may open, and the chapters of it marked for readers, each built again from

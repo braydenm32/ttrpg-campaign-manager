@@ -48,7 +48,7 @@ Everything is stored on your device first, so it works with no internet. Sync ca
 
 ## Using it
 
-- **Web:** the app lives at `https://wardedatlas.com/` (Cloudflare Pages). The old GitHub Pages address still works and forwards there. In Chrome or Edge, use "Install app" in the address bar to get a desktop-style app that works offline.
+- **Web:** the app lives at `https://wardedatlas.com/` (Cloudflare Pages). The old GitHub Pages address only forwards there. In Chrome or Edge, use "Install app" in the address bar to get a desktop-style app that works offline.
 - **Desktop installers:** open the **Actions** tab, choose **Desktop**, then **Run workflow**. About 15 minutes later, a draft release with Windows, macOS and Linux installers appears under **Releases**. These installers are unsigned, so Windows and macOS will warn you the first time you open them.
 
 ## For developers
@@ -75,7 +75,7 @@ npm run check      # checks the example world's files in worlds/vael-ardith
 | Maps | Leaflet (`CRS.Simple` over an uploaded image) |
 | Text | Markdown (marked + DOMPurify) with `[[wiki links]]` |
 | Desktop / mobile | Tauri 2 (`src-tauri/`) |
-| Web hosting | GitHub Pages, with a PWA service worker for offline use |
+| Web hosting | Cloudflare Pages, with a PWA service worker for offline use |
 | Cloud | Supabase (Postgres + row-level security, Storage, Realtime, one edge function). Schema in `supabase/` |
 
 Main files: `src/db.ts` (data model), `src/pages/` (screens), `src/Markdown.tsx` (links and secrets), `src/generators.ts` (random tables), `src/recorder.ts` (session audio), `src/sample.ts` (sample world), `worlds/vael-ardith/` + `src/example/` (the Vael Ardith example world), `src/mapDrawing.ts` + `src/pages/MapBuilder.tsx` (map builder), `src/cloud/` (sign-in, sync, share links), `src/pages/Lectern.tsx` + `src/dice.ts` (the Lectern), `src/pages/Threads.tsx` + `src/threads.ts` (loose threads).

@@ -193,6 +193,17 @@ export async function storePlayerCopy(
       news = undefined
   }
 
+  // The pages as this copy keeps them. Their "updated" time is when something players can see
+  // changed, never the GM's own: an edit to a GM-only passage or the GM's notes moves the time on the
+  // GM's page, and a "recently updated" list sorted by it would hint that a secret was edited. So a
+  // page that reads the same as last time keeps its old time, one that reads differently gets now,
+  // and on a world's first arrival every page has the time it was made.
+  const lastCopy = before ? new Map((await db.entities.where({ worldId }).toArray()).map((e) => [e.id, e])) : new Map<string, Entity>()
+  const pages: Entity[] = p.entities.map((e) => {
+    const page: Entity = { ...e, id: id(e.id), worldId, parentId: opt(e.parentId), imageId: opt(e.imageId), raisedIn: opt(e.raisedIn), campaignId: opt(e.campaignId), tiedOffIn: opt(e.tiedOffIn), heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), relations: e.relations?.map((r) => ({ ...r, to: id(r.to) })), rewards: e.rewards?.map((r) => ({ ...r, itemId: opt(r.itemId) })), gmNotes: '' }
+    return { ...page, updatedAt: seenChange(page, lastCopy.get(page.id), before ? now : page.createdAt) }
+  })
+
   // Files are the big part: only ones that are new, changed or gone are written, so a small edit
   // by the GM doesn't rewrite every picture on a phone (and pictures on screen don't reload).
   // A file that changed keeps its old copy until the new one arrives.
@@ -224,9 +235,7 @@ export async function storePlayerCopy(
     } as World)
     await db.assets.bulkPut(changedAssets)
     await db.campaigns.bulkPut(p.campaigns.map((c) => ({ ...c, id: id(c.id), worldId })))
-    await db.entities.bulkPut(
-      p.entities.map((e) => ({ ...e, id: id(e.id), worldId, parentId: opt(e.parentId), imageId: opt(e.imageId), raisedIn: opt(e.raisedIn), campaignId: opt(e.campaignId), tiedOffIn: opt(e.tiedOffIn), heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), relations: e.relations?.map((r) => ({ ...r, to: id(r.to) })), rewards: e.rewards?.map((r) => ({ ...r, itemId: opt(r.itemId) })), gmNotes: '' })),
-    )
+    await db.entities.bulkPut(pages)
     await db.maps.bulkPut(p.maps.map((m) => ({ ...m, id: id(m.id), worldId, imageId: id(m.imageId), locationId: opt(m.locationId), drawing: undefined })))
     await db.pins.bulkPut(
       p.pins.map((pin) => ({ ...pin, id: id(pin.id), worldId, mapId: id(pin.mapId), entityId: opt(pin.entityId), childMapId: opt(pin.childMapId) })),
@@ -289,6 +298,17 @@ async function fetchFiles(
   } finally {
     if (say && current()) worldLoading.clear(worldId)
   }
+}
+
+/**
+ * A page's "updated" time in a player's copy: the old time when nothing players can see is
+ * different from the last copy, else `fresh` (now, or the time it was made on a first arrival).
+ */
+function seenChange(page: Entity, was: Entity | undefined, fresh: number) {
+  if (!was) return fresh
+  const { updatedAt: _n, ...now } = page
+  const { updatedAt: _w, ...then } = was
+  return stableStringify(now) === stableStringify(then) ? was.updatedAt : fresh
 }
 
 /** What a player would notice changed on a page since their last copy, in a few words each. */
