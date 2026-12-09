@@ -388,6 +388,8 @@ test('the Layers panel adds a layer from another map, and renames one on every m
 })
 
 test('Export offers the map’s roads and realms: your copy with the ones still GM only, the players’ copy without', async ({ page, world }) => {
+  // three full-size pictures are drawn, saved and read back
+  test.setTimeout(150_000)
   const map = world.map('The Ashenreach')
   const w = `/w/${world.slug}`
   await open(page, `${w}/maps/${map.id}`)
@@ -416,9 +418,10 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
       return path
     }
     // The picture itself: the bold magenta line is on your copy and on no other.
+    // (the file goes into the page as one base64 string: a list of its bytes takes a slow machine most of a minute)
     const magenta = (path: string) =>
-      page.evaluate(async (bytes) => {
-        const img = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+      page.evaluate(async (b64) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
         const c = document.createElement('canvas')
         c.width = img.width
         c.height = img.height
@@ -428,7 +431,7 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
         let n = 0
         for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] < 40 && d[i + 2] > 240) n++
         return n
-      }, [...readFileSync(path)])
+      }, readFileSync(path).toString('base64'))
     const mine = await save()
     expect(mine).toContain('_GM_')
     expect(await magenta(mine)).toBeGreaterThan(200)
