@@ -482,6 +482,9 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   .player-banner > button { min-height: 44px; }
   /* A page's picture: Upload, Use an existing image and Remove are whole fingertips. */
   .image-actions > :is(button, .button) { min-height: 44px; }
+  /* Wants and hooks (src/wantsBox.tsx): whole fingertips. */
+  .wants-box :is(input:not([type]), button), .wants-box label.inline-check { min-height: 44px; }
+  .wants-box label.inline-check { display: inline-flex; align-items: center; min-width: 44px; justify-content: center; }
   /* "+ New … under it" on a page (src/nestingUi.tsx), and everything pressed in the delete dialog (src/deleteCheck.tsx). */
   :is(.add-under, .under-it) > button.ghost { min-height: 44px; }
   .delete-check :is(button, .button) { min-height: 44px; }
