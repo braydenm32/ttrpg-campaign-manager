@@ -74,8 +74,109 @@ export function smooth(points: [number, number][], closed = false, steps = 8): [
   return out
 }
 
+/** The widths offered for a line or a realm's outline: how many times its kind's own weight. */
+export const LINE_WIDTHS: { times: number; label: string }[] = [
+  { times: 0.6, label: 'Thin' },
+  { times: 1, label: 'Normal' },
+  { times: 1.7, label: 'Thick' },
+  { times: 2.6, label: 'Bold' },
+]
+
+/** A line's own width (`Pin.width`), kept to what can be drawn: a synced or imported pin could hold anything. */
+export const widthOf = (pin: Pick<Pin, 'width'>) => (typeof pin.width === 'number' && pin.width > 0 ? Math.min(4, Math.max(0.4, pin.width)) : 1)
+
+/** How heavy a line is drawn, in screen pixels: its kind's weight times its own width. */
+export const lineWeight = (pin: Pick<Pin, 'line' | 'width'>) => Math.round(lineLook(pin.line).weight * widthOf(pin) * 10) / 10
+
+/** A line's dashes, opened out as it gets wider so that a thick trail's dots don't run together. */
+export function lineDash(pin: Pick<Pin, 'line' | 'width'>, dash = lineLook(pin.line).dash) {
+  const k = Math.max(1, widthOf(pin))
+  return dash && k > 1 ? dash.split(' ').map((n) => Math.round(Number(n) * k * 10) / 10).join(' ') : dash
+}
+
+/** How heavy a realm's outline is drawn. */
+export const realmWeight = (pin: Pick<Pin, 'width'>) => Math.round(2.5 * widthOf(pin) * 10) / 10
+
 /** A line's path as it's drawn: flowing, unless its kind is drawn straight (a wall). */
 export const linePath = (pin: Pick<Pin, 'points' | 'line'>) => (lineLook(pin.line).straight ? (pin.points ?? []) : smooth(pin.points ?? []))
 
 /** Whether a region is drawn as a realm. */
 export const isRealm = (pin: Pick<Pin, 'kind' | 'line'>) => pin.kind === 'region' && pin.line === 'border'
+
+/**
+ * A bend put down close to a pin goes onto the pin, so a road ends in the town and not beside it.
+ * `spots` are the pins' places, `near` how close counts (in map units: the caller knows the zoom).
+ */
+export function snapTo(at: [number, number], spots: [number, number][], near: number): [number, number] {
+  let best: { s: [number, number]; d: number } | undefined
+  for (const s of spots) {
+    const d = Math.hypot(s[0] - at[0], s[1] - at[1])
+    if (d <= near && (!best || d < best.d)) best = { s, d }
+  }
+  return best ? [best.s[0], best.s[1]] : at
+}
+
+/** Whether a spot is inside an outline (both as [y, x]). */
+export function inside(at: [number, number], outline: [number, number][]) {
+  let inIt = false
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [yi, xi] = outline[i]
+    const [yj, xj] = outline[j]
+    if (yi > at[0] !== yj > at[0] && at[1] < ((xj - xi) * (at[0] - yi)) / (yj - yi) + xi) inIt = !inIt
+  }
+  return inIt
+}
+
+/** The middle of an outline, weighted by its area (where Leaflet puts a shape's name). */
+function middleOf(outline: [number, number][]): [number, number] {
+  let [a, cy, cx] = [0, 0, 0]
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const f = outline[j][1] * outline[i][0] - outline[i][1] * outline[j][0]
+    a += f
+    cy += (outline[j][0] + outline[i][0]) * f
+    cx += (outline[j][1] + outline[i][1]) * f
+  }
+  if (Math.abs(a) < 1e-9) return [outline.reduce((n, q) => n + q[0], 0) / outline.length, outline.reduce((n, q) => n + q[1], 0) / outline.length]
+  return [cy / (3 * a), cx / (3 * a)]
+}
+
+/**
+ * Where a realm's name is written: the middle of the realm, unless a pin and its name stand there,
+ * when it moves to the clear spot inside the realm nearest the middle. `others` are the pins on the
+ * map ([y up, x] and the name each shows); `unit` is how many map units a screen pixel covers when
+ * the whole map is in view (names are written at a fixed size on screen, so that is when they crowd).
+ */
+export function realmNameSpot(points: [number, number][], label: string, others: { at: [number, number]; name: string }[], unit: number): [number, number] | undefined {
+  const outline = smooth(points, true, 4)
+  if (outline.length < 3) return undefined
+  const mid = middleOf(outline)
+  if (!others.length || !(unit > 0)) return mid
+  // the name is spaced capitals about 17 px a letter; a pin is its marker and the name above it
+  const halfW = Math.max(4, label.length) * 8.5 * unit
+  const halfH = 13 * unit
+  const boxes = others.map((o) => {
+    const w = Math.max(18, o.name.length * 3.8) * unit
+    return { x0: o.at[1] - w, x1: o.at[1] + w, y0: o.at[0] - 6 * unit, y1: o.at[0] + 62 * unit }
+  })
+  const cost = (y: number, x: number) => {
+    let n = 0
+    for (const b of boxes) if (x + halfW > b.x0 && x - halfW < b.x1 && y + halfH > b.y0 && y - halfH < b.y1) n++
+    // a name that hangs over the border is better than one on a town, and worse than one wholly inside
+    return n + (inside([y, x - halfW * 0.8], outline) && inside([y, x + halfW * 0.8], outline) ? 0 : 0.5)
+  }
+  let best = { at: mid, cost: inside(mid, outline) ? cost(mid[0], mid[1]) : Infinity, d: 0 }
+  if (best.cost === 0) return mid
+  const ys = outline.map((q) => q[0])
+  const xs = outline.map((q) => q[1])
+  const [y0, y1, x0, x1] = [Math.min(...ys), Math.max(...ys), Math.min(...xs), Math.max(...xs)]
+  const N = 14
+  for (let i = 1; i < N; i++)
+    for (let j = 1; j < N; j++) {
+      const at: [number, number] = [y0 + ((y1 - y0) * i) / N, x0 + ((x1 - x0) * j) / N]
+      if (!inside(at, outline)) continue
+      const c = cost(at[0], at[1])
+      const d = Math.hypot(at[0] - mid[0], at[1] - mid[1])
+      if (c < best.cost || (c === best.cost && d < best.d)) best = { at, cost: c, d }
+    }
+  return best.at
+}

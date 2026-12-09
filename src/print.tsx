@@ -21,7 +21,7 @@ import { Skeleton } from './components'
 import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
-import { dayText, hasTime, nowDay, pinAt, readAt, startOf } from './mapTime'
+import { ageAt, dayText, hasTime, nowDay, pinAt, readAt, startOf } from './mapTime'
 
 export { PrintButton } from './printButton'
 
@@ -302,7 +302,10 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   useEffect(() => {
     if (!isGM && foggedId && !world.shared) void renderPlayerFog(foggedId).catch(() => {})
   }, [isGM, foggedId, world.shared])
-  const imageId = !map ? undefined : isGM ? map.imageId : playersCopyId(map)
+  // Your own copy at an earlier date is printed on the picture the map had then (src/mapAges.tsx).
+  const then = isGM && map ? readAt(params.get('at')) : undefined
+  const age = then && map ? ageAt(world.gmScreen?.mapAges?.[map.id], world.calendar, startOf(world.calendar, then)) : undefined
+  const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : playersCopyId(map)
   const image = useAssetUrl(imageId)
   if (map === undefined || !pins) return null
   if (!map || map.worldId !== world.id) return <Missing world={world}>Map not found. It may have been deleted.</Missing>
@@ -323,7 +326,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
     <article className="print-map">
       <div className="muted">
         Map · {world.name}
-        {at && pins.some(hasTime) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
+        {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
       </div>
       <h1>{title}</h1>
       <div className="print-map-picture">

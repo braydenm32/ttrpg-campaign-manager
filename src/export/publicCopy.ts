@@ -2,6 +2,7 @@ import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type Pi
 import { roll } from '../dice'
 import { pinRevealed } from '../fog'
 import { cleanWhen, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { widthOf } from '../mapLineKinds'
 import { isStory } from '../story'
 import { revealDue } from '../revealDue'
 import { splitSecrets } from '../secretText'
@@ -226,6 +227,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         ...(p.position ? { position: p.position } : {}),
         ...(p.points ? { points: p.points } : {}),
         ...(p.line ? { line: p.line } : {}),
+        ...(typeof p.width === 'number' ? { width: widthOf(p) } : {}),
         color: p.color,
         visibility: 'players' as const,
         ...(seen(p.entityId) ? { entityId: p.entityId } : {}),

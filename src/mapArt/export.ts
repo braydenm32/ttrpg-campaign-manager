@@ -1,5 +1,5 @@
 /**
- * Exporting a drawn map: a PNG at a chosen size, with or without its grid, or a Universal VTT file
+ * Exporting a drawn map: a PNG at a chosen size, with or without its grid, its roads and realms, or a Universal VTT file
  * (.dd2vtt) with the picture and its walls, doors and lights inside.
  */
 import { loadMapFonts, renderClassicOnce } from './classic'
@@ -7,6 +7,7 @@ import { ensurePackArt } from '../packs/art'
 import { vttFile } from './vtt'
 import type { Drawing } from '../mapDrawing'
 import type { KeyEntry } from '../mapKey'
+import { drawLines, type DrawnLine } from './lines'
 
 export interface ExportChoice {
   format: 'png' | 'vtt'
@@ -15,6 +16,8 @@ export interface ExportChoice {
   grid: boolean
   /** Numbers to put on the picture, with the key written below it (PNG only). */
   key?: KeyEntry[]
+  /** The map's roads, rivers, borders and realms to draw over the picture (PNG only). */
+  lines?: DrawnLine[]
 }
 
 /**
@@ -95,6 +98,7 @@ export async function exportMap(name: string, d: Drawing, W: number, H: number, 
   if (missing.length) throw new Error(`The pictures of ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ' and others' : ''} from your map packs aren’t on this device yet. Go online and try again.`)
   const drawn: Drawing = { ...d, grid: c.grid ? (d.grid === 'none' ? 'square' : d.grid) : 'none' }
   const drawnArt = renderClassicOnce(drawn, W, H, c.scale)
+  if (c.lines?.length && c.format === 'png') drawLines(drawnArt, c.lines, W, H, c.scale)
   const canvas = c.key?.length && c.format === 'png' ? withKey(drawnArt, c.key, c.scale) : drawnArt
   const png = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
   // let the browser have the memory back straight away

@@ -134,7 +134,7 @@ test('a new page that was never saved, typed in and deleted, leaves nothing behi
   }
 })
 
-test('a backup of a restored backup keeps every link: prep scenes, GM screen, rewards, journey, roll call, who was there, fighters on the map and pictures', async ({ page }) => {
+test('a backup of a restored backup keeps every link: prep scenes, GM screen, rewards, journey, roll call, who was there, fighters on the map, a map’s layers and earlier pictures, and pictures', async ({ page }) => {
   const W = crypto.randomUUID()
   const [place, npc, pc, sword, table, quest, camp, sess, sound, asset, map, pin] = Array.from({ length: 12 }, () => crypto.randomUUID())
   const now = Date.now()
@@ -144,7 +144,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     format: 'campaign-codex-world',
     version: 1,
     exportedAt: new Date().toISOString(),
-    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } }, usedLines: { [table]: ['wolves'] }, fromNotes: { [npc]: { file: 'Innkeeper.md', note: 'n', page: 'p' } } } },
+    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } }, usedLines: { [table]: ['wolves'] }, fromNotes: { [npc]: { file: 'Innkeeper.md', note: 'n', page: 'p' } }, mapLayers: { [map]: [{ name: 'Roads', off: true }] }, mapAges: { [map]: [{ id: 'age-1', until: { year: 1 }, imageId: asset }] }, storyNotes: { [quest]: { session: sess, used: ['h:1'] } } } },
     campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now }],
     entities: [
       ent(place, 'The Inn'),
@@ -214,7 +214,9 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
       )
     const ents = (await read('entities')) as { id: string; name: string; rewards?: { itemId?: string }[] }[]
     const id = (name: string) => ents.find((e) => e.name === name)!.id
-    const [w] = (await read('worlds')) as { gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown> } }[]
+    const [w] = (await read('worlds')) as {
+      gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown>; mapLayers: Record<string, unknown>; mapAges: Record<string, { imageId: string }[]>; storyNotes: Record<string, { session: string; used: string[] }> }
+    }[]
     expect(w.gmScreen.pages).toEqual([id('The Innkeeper')])
     // A table's used lines and a page's Obsidian note follow their pages.
     expect(w.gmScreen.usedLines).toEqual({ [id('Road encounters')]: ['wolves'] })
@@ -244,6 +246,11 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     expect(s.prep.trip.stops[1].entityId).toBe(id('The Inn'))
     const [m] = (await read('maps')) as { id: string }[]
     expect(s.prep.trip.mapId).toBe(m.id)
+    // A map's layers and its earlier pictures follow the map, and the picture its file; a chapter's notes follow the chapter and its session.
+    expect(w.gmScreen.mapLayers).toEqual({ [m.id]: [{ name: 'Roads', off: true }] })
+    expect(Object.keys(w.gmScreen.mapAges)).toEqual([m.id])
+    expect(w.gmScreen.mapAges[m.id][0].imageId).toBe(((await read('assets')) as { id: string }[])[0].id)
+    expect(w.gmScreen.storyNotes).toEqual({ [id('Find the sword')]: { session: ((await read('sessions')) as { id: string }[])[0].id, used: ['h:1'] } })
     // Who was there, and where a fighter stands on the battle map.
     expect(s.present).toEqual([id('Hero')])
     expect(s.lectern.combat.combatants[0].entityId).toBe(id('Hero'))

@@ -43,6 +43,8 @@ export async function assetUses(worldId: string) {
     add(m.fog?.imageId, `Map: ${m.name} (with fog)`)
   }
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
+  // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused
+  for (const [mapId, list] of Object.entries(world?.gmScreen?.mapAges ?? {})) if (mapName.has(mapId)) for (const a of list ?? []) add(a?.imageId, `Map: ${mapName.get(mapId)} (an earlier picture)`)
   for (const p of pins) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
   for (const s of sounds) add(s.assetId, `Sound: ${s.name}`)
   for (const s of sessions) {

@@ -187,7 +187,7 @@ function madeWorld(): WorldRows {
 
   const pin = (id: string, mapId: string, more: Partial<Pin> = {}) => ({ id, worldId: 'w', mapId, label: `${O}-pin-${id}`, kind: 'point', position: [10, 10], color: '#fff', visibility: 'players', note: '', ...more }) as Pin
   const pins: Pin[] = [
-    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3 }),
+    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3, width: 99 }),
     pin('p2', 'm1', { visibility: 'gm', label: `${S} gm pin`, category: `${S} gm layer` }),
     pin('p3', 'm2', { label: `${S} pin on a gm map` }),
     pin('p4', 'm3', { position: [90, 90], label: `${S} pin under the fog` }),
@@ -312,7 +312,9 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(p10.stages).toEqual([{ at: { year: 950 }, position: [20, 20] }])
   expect(rows.pins.find((p) => p.id === 'p8')!.stages).toBeUndefined()
   const p1 = rows.pins.find((p) => p.id === 'p1')!
-  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3 })
+  // (a line's own width goes with it, kept to what can be drawn)
+  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3, width: 4 })
+  expect(rows.pins.find((p) => p.id === 'p8')).not.toHaveProperty('width')
   expect(p1.entityId).toBeUndefined()
   expect(p1.childMapId).toBeUndefined()
   expect(rows.pins.find((p) => p.id === 'p8')).toMatchObject({ entityId: 'friend', childMapId: 'm3', position: [10, 10] })

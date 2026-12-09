@@ -274,6 +274,10 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // Used lines are by table (a page), and notes imported from Obsidian by page.
         usedLines: b.world.gmScreen.usedLines && Object.fromEntries(Object.entries(b.world.gmScreen.usedLines).map(([k, lines]) => [id(k), lines])),
         fromNotes: b.world.gmScreen.fromNotes && Object.fromEntries(Object.entries(b.world.gmScreen.fromNotes).map(([k, n]) => [id(k), n])),
+        // Each map's layers and earlier pictures are kept by the map's id (and the pictures are files), a chapter's notes by the chapter's.
+        mapLayers: b.world.gmScreen.mapLayers && Object.fromEntries(Object.entries(b.world.gmScreen.mapLayers).map(([k, list]) => [id(k), list])),
+        mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, imageId: id(a.imageId) }))])),
+        storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))

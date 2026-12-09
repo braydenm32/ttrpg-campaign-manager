@@ -3,8 +3,8 @@ import { fromAbove } from './mapDrawing'
 import { isPlace } from './nesting'
 
 /*
- * "What is here?": the sums behind the box that opens when a pin is put down on a map (or a town is
- * placed in the map builder). It finds the place or the map the pin stands for, or says that the
+ * "What is here?": the sums behind the box that opens when a pin is put down on a map, a region, road
+ * or other line is drawn on it, or a town is placed in the map builder. It finds the place or the map the pin stands for, or says that the
  * name typed is a new one. Nothing here is kept on the pin beyond what a pin already has: the page
  * it links (`entityId`) and the map it opens (`childMapId`).
  */
@@ -40,7 +40,14 @@ function rank(name: string, typed: string) {
  * of its own comes with it, so the map isn't listed twice. Things already on this map are said to
  * be, and come last until a name is typed.
  */
-export function placePicks(text: string, entities: Entity[], maps: WorldMap[], here: { mapId: string; taken: Set<string>; takenMaps: Set<string> }, most = 8): PlacePick[] {
+export function placePicks(
+  text: string,
+  entities: Entity[],
+  maps: WorldMap[],
+  /** `first`: pages offered before the places, and with nothing typed too (a realm's factions). */
+  here: { mapId: string; taken: Set<string>; takenMaps: Set<string>; first?: (e: Entity) => boolean },
+  most = 8,
+): PlacePick[] {
   const typed = fold(text)
   const mapOf = new Map<string, WorldMap>()
   for (const m of maps) if (m.id !== here.mapId && m.locationId && !mapOf.has(m.locationId)) mapOf.set(m.locationId, m)
@@ -48,10 +55,11 @@ export function placePicks(text: string, entities: Entity[], maps: WorldMap[], h
   const lines: { pick: PlacePick; fit: number; group: number; name: string }[] = []
   for (const e of entities) {
     // with nothing typed only places are offered; other pages are found by name
-    if (!typed && !isPlace(e)) continue
+    const wanted = !!here.first?.(e)
+    if (!typed && !isPlace(e) && !wanted) continue
     const fit = rank(e.name, typed)
     if (fit === undefined) continue
-    lines.push({ pick: { entity: e, map: mapOf.get(e.id), taken: here.taken.has(e.id) }, fit, group: isPlace(e) ? 0 : 1, name: e.name })
+    lines.push({ pick: { entity: e, map: mapOf.get(e.id), taken: here.taken.has(e.id) }, fit, group: wanted ? -1 : isPlace(e) ? 0 : 1, name: e.name })
   }
   for (const m of maps) {
     if (m.id === here.mapId) continue
@@ -67,10 +75,10 @@ export function placePicks(text: string, entities: Entity[], maps: WorldMap[], h
   return lines.slice(0, most).map((l) => l.pick)
 }
 
-/** Whether the name typed is one to make: something is typed, and no place already has exactly that name. */
-export const isNewName = (text: string, entities: Entity[]) => {
+/** Whether the name typed is one to make: something is typed, and no place (or page of the kind to make) already has exactly that name. */
+export const isNewName = (text: string, entities: Entity[], same: (e: Entity) => boolean = isPlace) => {
   const typed = fold(text)
-  return !!typed && !entities.some((e) => isPlace(e) && fold(e.name) === typed)
+  return !!typed && !entities.some((e) => same(e) && fold(e.name) === typed)
 }
 
 /** What a pin takes from a pick: its name, the page it links and the map it opens. */

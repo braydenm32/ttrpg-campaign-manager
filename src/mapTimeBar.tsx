@@ -40,6 +40,7 @@ export function TimeBar({
   changes,
   events,
   onPick,
+  onPlaying,
   canEdit,
 }: {
   worldId: string
@@ -55,6 +56,8 @@ export function TimeBar({
   /** The timeline's events inside the bar's stretch. */
   events: BarEvent[]
   onPick: (day: number | undefined) => void
+  /** Told when Play starts and stops (the map lets pins glide to their next spots while it runs). */
+  onPlaying?: (on: boolean) => void
   /** The world's owner: told how to give things dates when nothing has any. */
   canEdit: boolean
 }) {
@@ -94,6 +97,16 @@ export function TimeBar({
     moveRef.current = move
     settleRef.current = settle
   })
+  const tellPlaying = useRef(onPlaying)
+  useEffect(() => {
+    tellPlaying.current = onPlaying
+  })
+  useEffect(() => {
+    tellPlaying.current?.(playing)
+    return () => {
+      if (playing) tellPlaying.current?.(false)
+    }
+  }, [playing])
   useEffect(() => {
     if (!playing || !range) return
     const step = Math.max(1, (range.hi - range.lo) / (PLAY_MS / TICK_MS))

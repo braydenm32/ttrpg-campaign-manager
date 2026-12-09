@@ -2,7 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { Modal } from './components'
 import { db, type MapFog } from './db'
-import { renderPlayerFog } from './fog'
+import { pinRevealed, renderPlayerFog } from './fog'
+import { layerOf } from './mapLayerList'
+import { isRealm } from './mapLineKinds'
+import type { DrawnLine } from './mapArt/lines'
+import { nowDay, pinAt } from './mapTime'
 import { Help } from './help'
 import { forPlayers, hasSecrets, type Drawing } from './mapDrawing'
 import type { VttParts } from './mapArt/vtt'
@@ -38,6 +42,41 @@ const finish = async (chosen: Drawing, drawing: Drawing, W: number, H: number) =
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/** A line or realm that can go on the picture: as you have it, and whether (and under what name) players may have it. */
+type ExportLine = DrawnLine & { players: boolean; playersName: string }
+
+/**
+ * The map's roads, rivers, borders and realms as they stand on a day (today, when none is given),
+ * leaving out the layers hidden just now. The players' copy takes only what players can see: a
+ * revealed line, uncovered if the map has fog, under its own name or the name of a page they have.
+ */
+function useExportLines(mapId: string | undefined, day: number | undefined, hidden: string): ExportLine[] {
+  return (
+    useLiveQuery(async () => {
+      const map = mapId ? await db.maps.get(mapId) : undefined
+      if (!map) return []
+      const calendar = (await db.worlds.get(map.worldId))?.calendar
+      const fog = map.fog?.on ? map.fog : undefined
+      const t = day ?? nowDay(calendar)
+      const off = new Set(hidden.split('|').filter(Boolean))
+      const out: ExportLine[] = []
+      for (const p of await db.pins.where({ mapId: map.id }).toArray()) {
+        if (p.pieceId || !(p.kind === 'line' || isRealm(p))) continue
+        const q = pinAt(p, calendar, t)
+        if (!q || off.has(layerOf(q))) continue
+        const page = q.entityId ? await db.entities.get(q.entityId) : undefined
+        out.push({
+          pin: q,
+          name: q.label || page?.name || '',
+          players: q.visibility === 'players' && pinRevealed(fog, p) && (q === p || pinRevealed(fog, q)),
+          playersName: q.label || (page && page.visibility === 'players' && !page.template ? page.name : ''),
+        })
+      }
+      return out
+    }, [mapId, day, hidden]) ?? []
+  )
+}
+
 /** Download a drawn map as a PNG, or (battle maps and dungeons) as a Universal VTT file with its walls, doors and lights. */
 export function ExportMap({
   mapId,
@@ -47,6 +86,9 @@ export function ExportMap({
   width,
   height,
   mapKey,
+  playersKey,
+  day,
+  hiddenLayers,
   onClose,
 }: {
   /** The saved map this is from, for its fogged picture. */
@@ -59,6 +101,12 @@ export function ExportMap({
   height: number
   /** The map's numbered key, when numbers are on: drawn on the picture with the key below it. */
   mapKey?: KeyEntry[]
+  /** The same key as players get it (see MapView): the only one the players' copy is made from. */
+  playersKey?: KeyEntry[]
+  /** The day the map is showing (the time bar's), for its roads and realms: today when not given. */
+  day?: number
+  /** The layers hidden on the map just now: what is on them is left off the picture. */
+  hiddenLayers?: Set<string>
   onClose: () => void
 }) {
   const battle = drawing.scene === 'battle'
@@ -69,7 +117,15 @@ export function ExportMap({
   const [busy, setBusy] = useState(false)
   const [withKey, setWithKey] = useState(!!mapKey?.length)
   const [error, setError] = useState('')
+  const lines = useExportLines(mapId, day, [...(hiddenLayers ?? [])].sort().join('|'))
+  const [withLines, setWithLines] = useState(true)
+  // roads and realms still GM only: they go on your own copy, never the players'
+  const privateLines = lines.some((l) => !l.players)
+  // …and so do key entries that are yours alone
+  const privateKey = !!mapKey?.some((k) => !playersKey?.some((x) => x.pin.id === k.pin.id))
   const secrets = hasSecrets(drawing)
+  // something on the map is yours alone: the dialog then offers your own copy beside the players'
+  const yours = secrets || privateLines || privateKey
   // a map with secrets on it goes out as the players' copy unless you ask for your own
   // 'fogged' is the picture players are sent now, fog and all (PNG only: it is made already)
   const [copy, setCopy] = useState<'players' | 'gm' | 'fogged'>('players')
@@ -115,8 +171,10 @@ export function ExportMap({
       }
       const { exportMap } = await import('./mapArt/export')
       // The players' copy leaves out the GM's own entries, on the picture and in the key.
-      const key = format === 'png' && withKey ? (mapKey ?? []).filter((k) => copy === 'gm' || k.pin.visibility === 'players') : undefined
-      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key })
+      const key = format === 'png' && withKey ? (copy === 'gm' ? (mapKey ?? []) : (playersKey ?? [])) : undefined
+      // …and the roads and realms players haven't been shown.
+      const drawn = format === 'png' && withLines ? lines.filter((l) => copy === 'gm' || l.players).map((l) => ({ pin: l.pin, name: copy === 'gm' ? l.name : l.playersName })) : undefined
+      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn })
       onClose()
     } catch (e) {
       console.warn('Map export failed', e)
@@ -157,14 +215,14 @@ export function ExportMap({
             </div>
           </div>
         )}
-        {(secrets || fog) && (
+        {(yours || fog) && (
           <div className="label">
             <span>Which copy</span>
             <div className="segmented">
               <button type="button" className={copy === 'players' ? 'on' : ''} onClick={() => setCopy('players')}>
-                {secrets ? 'Players’ copy' : 'The map'}
+                {yours ? 'Players’ copy' : 'The map'}
               </button>
-              {secrets && (
+              {yours && (
                 <button type="button" className={copy === 'gm' ? 'on' : ''} onClick={() => setCopy('gm')}>
                   Yours, with the secrets
                 </button>
@@ -185,10 +243,14 @@ export function ExportMap({
               {fogged
                 ? 'Exactly the picture players are sent, with the parts you haven’t uncovered still hidden (a JPEG).'
                 : copy === 'gm'
-                  ? 'Keep this one to yourself: secret doors go in a tabletop file as doors players can see.'
+                  ? secrets
+                    ? 'Keep this one to yourself: secret doors go in a tabletop file as doors players can see.'
+                    : 'Keep this one to yourself: it has the roads, realms and key entries you haven’t revealed.'
                   : secrets
                     ? 'Without the secret doors, traps and anything else that’s GM only.'
-                    : 'The whole map, as drawn.'}
+                    : yours
+                      ? 'Without the roads, realms and key entries you haven’t revealed.'
+                      : 'The whole map, as drawn.'}
             </span>
             {fog && !fogged && <span className="muted small">Fog of war isn’t included (virtual tabletops add their own).</span>}
             {fog && format === 'vtt' && <span className="muted small">The fogged picture is only there for a picture download, not a tabletop file.</span>}
@@ -221,6 +283,14 @@ export function ExportMap({
           <label className="check">
             <input type="checkbox" checked={withKey} onChange={(e) => setWithKey(e.target.checked)} /> Numbers and the key
             <span className="muted small">{copy === 'gm' ? '(all of them)' : '(only what players can see)'}</span>
+          </label>
+        )}
+        {!fogged && format === 'png' && lines.length > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={withLines} onChange={(e) => setWithLines(e.target.checked)} /> Roads, rivers, borders and realms
+            <span className="muted small">
+              {copy === 'gm' || !privateLines ? `(${lines.length}, as the map shows them now)` : `(${lines.filter((l) => l.players).length} of ${lines.length}: only what players can see)`}
+            </span>
           </label>
         )}
         {format === 'vtt' && (

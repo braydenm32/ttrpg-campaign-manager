@@ -8,7 +8,7 @@ import { isTicked } from '../details'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
-import { haloOf, isRealm, lineLook, linePath, safeColour, smooth } from '../mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
 import { cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { renderMarkdown } from '../Markdown'
@@ -694,6 +694,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const off = new Set(layers.length > 1 ? layers.filter((l) => l.off).map((l) => l.name) : [])
     const startsOff = (p: Pin) => off.has(layerOf(p))
     const lives = pins.flatMap((p) => livesOf(p).map((life) => ({ p, ...life })))
+    // (every spot a pin ever stands on: a realm's name keeps clear of them all, since the file can't move it as the date changes)
+    const spots = lives.flatMap(({ shape }) => (shape.position ? [{ at: shape.position, name: pinName(shape) || 'Pin' }] : []))
     // Through time: each day something drawn on this map changes, to step through. The list is made
     // from what is drawn (each pin's stretches), so it never names a change the map doesn't show.
     const said = new Map<number, string[]>()
@@ -794,7 +796,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                   if (p.kind === 'region') {
                     const c = safeColour(p.color, '#e0b354')
                     return isRealm(p) ? (
-                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={2.5 * unit} strokeDasharray={dashes('9 6')} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
                     ) : (
                       <path key={i} {...when} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
                     )
@@ -804,8 +806,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                   const path = d(linePath(p), false)
                   return (
                     <g key={i} {...when} fill="none" strokeLinecap="round" strokeLinejoin="round">
-                      <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(look.weight + 3) * unit} />
-                      <path d={path} stroke={c} strokeWidth={look.weight * unit} strokeDasharray={dashes(look.dash)} />
+                      <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(lineWeight(p) + 3) * unit} />
+                      <path d={path} stroke={c} strokeWidth={lineWeight(p) * unit} strokeDasharray={dashes(lineDash(p))} />
                     </g>
                   )
                 })}
@@ -813,9 +815,11 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             )}
             {lives.map(({ p: whose, shape: p, a, b }, i) => {
               if (p.kind === 'line') return null
-              const at = pinCentre(p, m.height)
-              if (!at) return null
               const name = pinName(p)
+              // a realm's name is written clear of the pins inside it, as on the map in the app
+              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000) : undefined
+              const at = spot ? ([spot[1], m.height - spot[0]] as [number, number]) : pinCentre(p, m.height)
+              if (!at) return null
               const style = { left: `${(at[0] / m.width) * 100}%`, top: `${(at[1] / m.height) * 100}%`, '--c': safeColour(p.color, '#e0b354') } as CSSProperties
               return (
                 <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined}>

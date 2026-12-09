@@ -60,11 +60,58 @@ function saveList(world: World, mapId: string, list: MapLayer[]) {
   return db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), mapLayers: { ...(world.gmScreen?.mapLayers ?? {}), [mapId]: list } }, updatedAt: Date.now() })
 }
 
+/** How many of the world's other maps have a layer of that name (on a pin, or on the GM's list). */
+async function onOtherMaps(worldId: string, mapId: string, name: string) {
+  const maps = new Set<string>()
+  for (const p of await db.pins.where({ worldId }).toArray()) if (p.mapId !== mapId && layerOf(p) === name) maps.add(p.mapId)
+  const lists = (await db.worlds.get(worldId))?.gmScreen?.mapLayers ?? {}
+  for (const [id, list] of Object.entries(lists)) if (id !== mapId && (list ?? []).some((l) => l.name === name)) maps.add(id)
+  return maps.size
+}
+
+/**
+ * Gives a layer its new name on every other map of the world: on the pins that are on it and in each
+ * map's list. Hands back the way to undo exactly that (those pins and those lists, nothing else).
+ */
+async function renameElsewhere(worldId: string, mapId: string, from: string, to: string) {
+  const moved: { id: string; was: string | undefined }[] = []
+  const lists: Record<string, MapLayer[]> = {}
+  await db.transaction('rw', [db.pins, db.worlds], async () => {
+    for (const p of await db.pins.where({ worldId }).toArray())
+      if (p.mapId !== mapId && layerOf(p) === from) {
+        moved.push({ id: p.id, was: p.category })
+        await db.pins.update(p.id, { category: to })
+      }
+    const w = await db.worlds.get(worldId)
+    const all = w?.gmScreen?.mapLayers
+    if (!w || !all) return
+    const next: Record<string, MapLayer[]> = {}
+    for (const [id, list] of Object.entries(all)) {
+      if (id === mapId || !(list ?? []).some((l) => l.name === from)) {
+        next[id] = list
+        continue
+      }
+      lists[id] = list
+      // (a map that has both names already keeps the one entry)
+      const has = list.some((l) => l.name === to)
+      next[id] = list.flatMap((l) => (l.name !== from ? [l] : has ? [] : [{ ...l, name: to }]))
+    }
+    await db.worlds.update(worldId, { gmScreen: { pages: [], rolls: [], ...(w.gmScreen ?? {}), mapLayers: next }, updatedAt: Date.now() })
+  })
+  return () =>
+    db.transaction('rw', [db.pins, db.worlds], async () => {
+      for (const m of moved) await db.pins.update(m.id, { category: m.was })
+      const w = await db.worlds.get(worldId)
+      if (w && Object.keys(lists).length) await db.worlds.update(worldId, { gmScreen: { pages: [], rolls: [], ...(w.gmScreen ?? {}), mapLayers: { ...(w.gmScreen?.mapLayers ?? {}), ...lists } }, updatedAt: Date.now() })
+    })
+}
+
 /** The GM's side panel for a map's layers: name them, put them in order, say which start hidden, add and remove them. */
 export function LayersPanel({
   world,
   mapId,
   pins,
+  elsewhere = [],
   hidden,
   setHidden,
   onClose,
@@ -73,12 +120,16 @@ export function LayersPanel({
   mapId: string
   /** Every pin on the map. */
   pins: Pin[]
+  /** Layers the world's other maps have and this one doesn't, to add with a tap. */
+  elsewhere?: string[]
   hidden: Set<string>
   setHidden: (next: Set<string>) => void
   onClose: () => void
 }) {
   const words = useWords()
   const [adding, setAdding] = useState('')
+  /** A layer just renamed here that other maps of the world have under its old name. */
+  const [also, setAlso] = useState<{ from: string; to: string; maps: number }>()
   const rows = layersOf(pins, listFor(world, mapId))
   const named = rows.filter((r) => r.name !== NO_LAYER)
   const loose = rows.find((r) => r.name === NO_LAYER)
@@ -102,6 +153,15 @@ export function LayersPanel({
       await save(merged ? named.filter((x) => x.name !== r.name) : named.map((x) => (x.name === r.name ? { ...x, name } : x)))
     })
     swapHidden(r.name, name)
+    // The world's other maps may have the same layer: the panel asks whether it gets the new name there too.
+    const others = await onOtherMaps(world.id, mapId, r.name)
+    setAlso(others ? { from: r.name, to: name, maps: others } : undefined)
+  }
+  const renameThere = async () => {
+    if (!also) return
+    setAlso(undefined)
+    const undo = await renameElsewhere(world.id, mapId, also.from, also.to)
+    toast(`“${also.from}” is now “${also.to}” on ${also.maps === 1 ? 'the other map' : `${also.maps} other maps`} too.`, undo)
   }
   const remove = async (r: LayerRow) => {
     const on = pins.filter((p) => layerOf(p) === r.name)
@@ -199,6 +259,35 @@ export function LayersPanel({
           + Layer
         </button>
       </form>
+      {also && (
+        <div className="layers-also calm-note" role="status">
+          <span className="small">
+            {also.maps === 1 ? 'One other map has' : `${also.maps} other maps have`} a layer “{also.from}”. Call it “{also.to}” there too?
+          </span>
+          <div className="row">
+            <button type="button" className="primary small" onClick={() => void renameThere()}>
+              Rename it there too
+            </button>
+            <button type="button" className="small" onClick={() => setAlso(undefined)}>
+              Leave them
+            </button>
+          </div>
+        </div>
+      )}
+      {elsewhere.length > 0 && (
+        <div className="layers-elsewhere">
+          <span className="small muted">
+            On your other maps <Help topic="layersElsewhere" keep />
+          </span>
+          <div className="row wrap">
+            {elsewhere.slice(0, 12).map((name) => (
+              <button key={name} type="button" className="chip" onClick={() => void save([...named, { name, count: 0, secret: false }])} title={`Add the layer “${name}” to this map`}>
+                + {name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <p className="muted small">
         “Starts hidden” is for your own screens: the map opens without that layer until you tap its chip. {words.building ? 'Readers of your wiki' : 'Players'} get the layers of what they can see, all showing, and can hide them for themselves.
       </p>
