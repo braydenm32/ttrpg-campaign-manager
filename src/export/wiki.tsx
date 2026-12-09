@@ -10,7 +10,7 @@ import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
 import { haloOf, isRealm, lineLook, linePath, safeColour, smooth } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
-import { changeList, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
@@ -663,7 +663,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   // ---------- maps ----------
   const pinName = (p: Pin) => p.label || (p.entityId ? byId.get(p.entityId)?.name : '') || ''
   const cal = world.calendar
-  const today = nowDay(cal)
+  // (a "today" that can't be read counts as none set)
+  const today = Number.isNaN(nowDay(cal)) ? Infinity : nowDay(cal)
   /** Whether a stretch of days (from `a`, up to but not `b`) holds today. With no today in the world, "now" is after everything. */
   const holdsToday = (a: number, b: number) => today >= a && (b === Infinity || today < b)
   /** The marks the file's script reads to show a thing on the right days and layers: `data-a` its first day, `data-b` the day after its last. */
@@ -689,19 +690,34 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const pins = pinsOf(m.id)
     // Layers: the names on the pins in the file (the owner's copy keeps the owner's order, and which start hidden).
     const layers = layersOf(pins, whole ? (world.gmScreen?.mapLayers?.[m.id] ?? []) : []).filter((l) => l.count > 0)
-    const off = new Set(layers.filter((l) => l.off).map((l) => l.name))
+    // A layer starts hidden only where its button is drawn to bring it back.
+    const off = new Set(layers.length > 1 ? layers.filter((l) => l.off).map((l) => l.name) : [])
     const startsOff = (p: Pin) => off.has(layerOf(p))
-    // Through time: each day something on this map changes, to step through. Only what the file holds is listed.
-    const changes = changeList(pins, cal, (p) => pinName(p) || 'A pin')
+    const lives = pins.flatMap((p) => livesOf(p).map((life) => ({ p, ...life })))
+    // Through time: each day something drawn on this map changes, to step through. The list is made
+    // from what is drawn (each pin's stretches), so it never names a change the map doesn't show.
+    const said = new Map<number, string[]>()
+    for (const p of pins) {
+      const name = pinName(p) || 'A pin'
+      livesOf(p).forEach(({ a, b }, i, all) => {
+        if (Number.isFinite(a)) said.set(a, [...(said.get(a) ?? []), `${name} ${i === 0 ? 'appears' : p.kind === 'point' ? 'moves' : 'changes shape'}`])
+        if (i === all.length - 1 && Number.isFinite(b)) said.set(b, [...(said.get(b) ?? []), `${name} is gone`])
+      })
+    }
+    const changes = [...said.entries()].sort((x, y) => x[0] - y[0]).map(([t, list]) => ({ t, text: list.length > 3 ? `${list.slice(0, 3).join('; ')} and ${list.length - 3} more` : list.join('; ') }))
     const nowValue = Number.isFinite(today) ? today : 1e15
+    const nowWords = Number.isFinite(today) ? `Today, ${dayText(cal, today)}` : 'Now'
+    // "Today" is one of the moments; a change that falls on today is that same entry, and nothing else shares its day.
+    const onToday = changes.find((ch) => ch.t === nowValue)
     const moments = changes.length
       ? [
           { t: changes[0].t - 1, words: `Before ${dayText(cal, changes[0].t)}`, now: false },
-          ...changes.map((ch) => ({ t: ch.t, words: `${dayText(cal, ch.t)}: ${ch.text}`, now: false })),
-          { t: nowValue, words: Number.isFinite(today) ? `Today, ${dayText(cal, today)}` : 'Now', now: true },
-        ].sort((x, y) => x.t - y.t || Number(x.now) - Number(y.now))
+          ...changes.filter((ch) => ch !== onToday).map((ch) => ({ t: ch.t, words: `${dayText(cal, ch.t)}: ${ch.text}`, now: false })),
+          { t: nowValue, words: onToday ? `${nowWords}: ${onToday.text}` : nowWords, now: true },
+        ]
+          .filter((x) => x.now || x.t !== nowValue)
+          .sort((x, y) => x.t - y.t)
       : []
-    const lives = pins.flatMap((p) => livesOf(p).map((life) => ({ p, ...life })))
     const src = picture(m.imageId, MAP)
     const unit = Math.max(m.width, m.height) / 900
     const d = (pts: [number, number][], closed: boolean) => `${pts.map(([y, x], i) => `${i ? 'L' : 'M'}${Math.round(x * 10) / 10} ${Math.round((m.height - y) * 10) / 10}`).join(' ')}${closed ? ' Z' : ''}`
@@ -740,7 +756,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             <button type="button" data-step="-1" aria-label="Earlier">
               ◀
             </button>
-            <select data-when aria-label="The map on this date" defaultValue={String(nowValue)}>
+            <select data-when aria-label="The map on this date" defaultValue={String(nowValue)} autoComplete="off">
               {moments.map((x, i) => (
                 <option key={i} value={String(x.t)}>
                   {x.words}
@@ -875,19 +891,29 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   const tales = rows.stories ?? []
   const books = tales.filter((e) => isStory(e)).sort((a, b) => nameOrder.compare(a.name, b.name))
   const bookSlug = slugs(books, (e) => e.name)
-  const authorOf = (s: Entity) => s.fields.find((f) => f.key.trim().toLowerCase() === 'author')?.value.trim() ?? ''
+  /** Who wrote it: the story's "Author" detail (authorOf in src/storyActions.ts reads the same one), marked in the owner's copy when it is kept private. */
+  const Author = ({ s, by }: { s: Entity; by?: boolean }) => {
+    const f = s.fields.find((x) => x.key.trim().toLowerCase() === 'author')
+    if (!f?.value.trim()) return null
+    return (
+      <>
+        {by ? ' ' : ''}by {line(f.value.trim())} <Private show={!!f.gm} />
+      </>
+    )
+  }
   const BooksView = () => (
     <section className="view" id="stories" data-nav="stories" data-title="Stories">
       <h1>Stories</h1>
       <ul className="rows top">
         {books.map((s) => {
           const book = inBook(chaptersOf(s.id, tales))
-          const author = authorOf(s)
           return (
             <li key={s.id}>
               <a href={`#b-${bookSlug.get(s.id)}`}>{s.name}</a>
               <Private show={s.visibility === 'gm'} />
-              {author && <span className="sum"> by {line(author)}</span>}
+              <span className="sum">
+                <Author s={s} by />
+              </span>
               <span className="sum">
                 {' '}
                 · {book.length === 1 ? '1 chapter' : `${book.length} chapters`} · {wordsLabel(book.reduce((n, c) => n + countWords(c.body), 0))}
@@ -904,7 +930,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const all = chaptersOf(s.id, tales)
     const book = inBook(all)
     const beside = all.filter((c) => c.storyAside)
-    const author = authorOf(s)
+    // Chapters are numbered by their book's place on the shelf, so no chapter's address can be another story's ("b-tale-2").
+    const shelf = books.indexOf(s) + 1
     const Chapter = ({ c, n, id }: { c: Entity; n: number; id: string }) => (
       <article className="chapter" id={id}>
         <h2>
@@ -923,13 +950,15 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         <h1>
           {s.name} <Private show={s.visibility === 'gm'} />
         </h1>
-        {author && <p className="facts">by {line(author)}</p>}
+        <p className="facts">
+          <Author s={s} />
+        </p>
         {s.summary && <p className="lead">{line(s.summary)}</p>}
         {book.length > 1 && (
           <ol className="contents">
             {book.map((c, i) => (
               <li key={c.id}>
-                <a href={`#b-${slug}-${i + 1}`}>{chapterTitle(c, i + 1)}</a>
+                <a href={`#c-${shelf}-${i + 1}`}>{chapterTitle(c, i + 1)}</a>
                 {c.storyBy ? <span className="sum"> · {c.storyBy}</span> : null} <Private show={c.visibility === 'gm'} />
               </li>
             ))}
@@ -937,14 +966,14 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         )}
         {!all.length && <p className="sum">No chapters yet.</p>}
         {book.map((c, i) => (
-          <Chapter key={c.id} c={c} n={i + 1} id={`b-${slug}-${i + 1}`} />
+          <Chapter key={c.id} c={c} n={i + 1} id={`c-${shelf}-${i + 1}`} />
         ))}
         {beside.length > 0 && (
           <section className="beside">
             <h2>Beside the story</h2>
             <p className="sum">Chapters that aren’t part of the book.</p>
             {beside.map((c, i) => (
-              <Chapter key={c.id} c={c} n={0} id={`b-${slug}-beside-${i + 1}`} />
+              <Chapter key={c.id} c={c} n={0} id={`c-${shelf}-b${i + 1}`} />
             ))}
           </section>
         )}

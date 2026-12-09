@@ -204,13 +204,16 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     if (!pinRevealed(fog, p)) return []
     const since = cleanWhen(p.since)
     const until = cleanWhen(p.until)
-    if (since && startOf(world.calendar, since) > today) return []
+    // (written so that a "today" that can't be read keeps a dated thing out rather than letting it through)
+    if (since && !(startOf(world.calendar, since) <= today)) return []
     const gone = until && endOf(world.calendar, until) < today ? until : undefined
     const stages: PinStage[] = []
     for (const { stage } of stagesOf(p, world.calendar).filter((s) => s.t <= today)) {
       const at = shapeAt({ ...p, stages: [stage] }, world.calendar, Infinity)
-      if (!pinRevealed(fog, at)) return []
-      stages.push({ at: cleanWhen(stage.at)!, ...(p.position && at.position ? { position: at.position } : {}), ...(p.points && at.points ? { points: at.points } : {}) })
+      // Only the kind of shape the pin has goes out (a spot for a pin, an outline for a region or a line), and the fog is asked about exactly that.
+      const shape = { ...(p.position && at.position ? { position: at.position } : {}), ...(p.points && at.points ? { points: at.points } : {}) }
+      if (!pinRevealed(fog, shape)) return []
+      stages.push({ at: cleanWhen(stage.at)!, ...shape })
     }
     return [
       {

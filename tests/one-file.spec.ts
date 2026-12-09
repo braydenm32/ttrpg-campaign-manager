@@ -344,6 +344,69 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
 })
 
+test('a pin’s dates in the public copy stop at today, to the day', () => {
+  const all = madeWorld()
+  // Today is the first day of the year 1000.
+  const today = all.world.calendar!.today!
+  const tomorrow = { ...today, day: today.day + 1 }
+  const like = all.pins.find((p) => p.id === 'p5')!
+  const pin = (id: string, more: Partial<Pin>) => ({ ...like, id, mapId: 'm1', label: id, ...more }) as Pin
+  const pins = [
+    pin('since-today', { since: today }),
+    pin('since-tomorrow', { since: tomorrow }),
+    pin('last-day-today', { until: today }),
+    pin('gone-last-year', { until: { year: 999 } }),
+    pin('moves', { stages: [{ at: today, position: [30, 30] }, { at: tomorrow, position: [888, 888] }] }),
+    // A region that once lay under the fog (with a stray spot in the open on that stage): left out whole.
+    pin('fogged-past', { mapId: 'm3', kind: 'region', position: undefined, points: [[1, 1], [1, 9], [9, 9]], stages: [{ at: { year: 500 }, position: [5, 5], points: [[90, 90], [90, 95], [95, 95]] }, { at: { year: 600 }, points: [[2, 2], [2, 8], [8, 8]] }] }),
+  ]
+  const copy = (world: World) => publicCopy({ ...all, world, pins }).rows.pins
+  const got = copy(all.world)
+  expect(got.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'since-today'])
+  const one = (id: string, from = got) => from.find((p) => p.id === id)!
+  expect(one('since-today').since).toEqual(today)
+  // Its last day is today: that it will be gone tomorrow is not for a reader to know yet.
+  expect(one('last-day-today').until).toBeUndefined()
+  expect(one('gone-last-year').until).toEqual({ year: 999 })
+  expect(one('moves').stages).toEqual([{ at: today, position: [30, 30] }])
+  expect(JSON.stringify(got)).not.toContain('888')
+
+  // A today that can't be read keeps everything dated later out, rather than letting it through.
+  const broken = copy({ ...all.world, calendar: { ...all.world.calendar!, today: { year: 1000 } as never } })
+  expect(broken.map((p) => p.id)).not.toContain('since-tomorrow')
+  expect(broken.map((p) => p.id)).not.toContain('since-today')
+  expect(JSON.stringify(broken)).not.toContain('888')
+  expect(one('last-day-today', broken).until).toBeUndefined()
+  // With no today in the world (or no calendar), nothing counts as later, as on the players' own time bar in the app.
+  for (const world of [{ ...all.world, calendar: { ...all.world.calendar!, today: undefined } }, { ...all.world, calendar: undefined }] as World[]) {
+    const open = copy(world)
+    expect(open.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'since-today', 'since-tomorrow'])
+    expect(one('moves', open).stages).toHaveLength(2)
+  }
+})
+
+test('a story is in the public copy only once it is Public, and a chapter only with its story', () => {
+  const all = madeWorld()
+  const tale = (id: string, more: Partial<Entity>) => ent(id, id, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
+  const soon = Date.now() + 365 * 86_400_000
+  const stories = [
+    tale('st-due', { visibility: 'gm', revealAt: Date.now() - 1000 }),
+    tale('ch-due', { parentId: 'st-due', visibility: 'gm', revealAt: Date.now() - 1000 }),
+    tale('ch-later', { parentId: 'st-due', visibility: 'gm', revealAt: soon }),
+    tale('st-later', { visibility: 'gm', revealAt: soon }),
+    tale('ch-of-later', { parentId: 'st-later' }),
+    tale('st-template', { template: true }),
+    tale('ch-of-template', { parentId: 'st-template' }),
+    tale('ch-of-nothing', { parentId: 'no-such-story' }),
+    tale('ch-of-a-page', { parentId: 'open' }),
+    tale('ch-of-a-chapter', { parentId: 'ch-due' }),
+  ]
+  const { rows } = publicCopy({ ...all, stories })
+  expect(rows.stories!.map((e) => e.id).sort()).toEqual(['ch-due', 'st-due'])
+  const secret = privateIds({ ...all, stories }, rows)
+  for (const id of ['ch-later', 'st-later', 'ch-of-later', 'ch-of-nothing', 'ch-of-a-page', 'ch-of-a-chapter']) expect(secret.has(id), id).toBe(true)
+})
+
 test('secret passages and names behind labels come out of any text', () => {
   expect(openText('a\n:::gm\nb\n:::\nc')).toBe('a\nc')
   expect(openText('a\n:::for Wren\nb\n:::\nc')).toBe('a\nc')
@@ -442,6 +505,9 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
   expect(csp).toMatch(/script-src &#39;sha256-[A-Za-z0-9+/=]+&#39;/)
   expect(csp).not.toContain('unsafe-eval')
   expect(html.match(/<script/g)?.length).toBe(1)
+  // Every address inside the file is one place: no two parts share an id.
+  const ids = [...html.replace(DATA_URL, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
   // One file a person can send: the example's is a few megabytes, pictures and all.
   expect(html.length).toBeLessThan(40 * 1024 * 1024)
 

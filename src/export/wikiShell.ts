@@ -136,7 +136,7 @@ h1{font-size:1.55rem}.world-name{font-size:1.9rem}
 .events li{grid-template-columns:1fr}
 .details{grid-template-columns:1fr}.details dd{margin-bottom:.5rem}
 }
-@media print{.bar,#nav,footer,.map-tools{display:none}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
+@media print{.bar,#nav,footer,.map-tools,.tl-frame{display:none}.js #timeline .tl-list{display:block!important}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
 `
 
 export const WIKI_SCRIPT = `
@@ -249,6 +249,7 @@ export const WIKI_SCRIPT = `
       else el.setAttribute('hidden', '');
     });
   }
+  each(doc.querySelectorAll('.map-view'), function (v) { if (v.querySelector('select[data-when]')) apply(v); });
   var tl = doc.getElementById('timeline');
   function mode(m) {
     tl.classList.toggle('show-line', m === 'line');
