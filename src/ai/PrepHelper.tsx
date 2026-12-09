@@ -96,7 +96,7 @@ function PrepHelperWithAi({ world, session, entities }: { world: World; session:
 
 If the GM says where the party is heading next or gives their own ideas, those come first: they're the GM's plan, so build the strong start, the scenes, the clues and the people around them, and turn any new thread, quest or clue they name into scenes and clues that lead to it. Keep what they wrote as they meant it; don't change it into something else. Their ideas may be new to the world, so you don't need a page for them.
 
-Build on what has actually happened and on threads that are open. Prefer what's already in the world over inventing; when you do invent, keep it small and say so. Read any page you need with read_pages.
+Build on what has actually happened and on threads that are open. The party's wants and hooks (listed on each character) are the best place to start: give one or two open ones a scene or a clue, above all one untouched for a while. Don't tie off a want for the players; give them the chance to. Prefer what's already in the world over inventing; when you do invent, keep it small and say so. Read any page you need with read_pages.
 
 Answer with exactly these four headings and nothing before the first:
 ## Strong start
@@ -122,7 +122,7 @@ ${sessionIndex(sessions)}`
 
 ${earlier.length ? `The last sessions:\n\n${earlier.map((s) => sessionText(s, world)).join('\n\n---\n\n')}` : 'This is the first session of the campaign.'}
 
-${party.length ? `The party:\n\n${party.map((e) => pageText(e, world, entities)).join('\n\n---\n\n')}` : ''}
+${party.length ? `The party:\n\n${party.map((e) => pageText(e, world, entities, { sessions })).join('\n\n---\n\n')}` : ''}
 
 ${open.length ? `Open quests and loose threads:\n${open.map((e) => `- [[${e.name}]]${e.summary ? `: ${e.summary}` : ''}`).join('\n')}` : ''}
 
@@ -176,7 +176,7 @@ ${planned.length ? `What I've planned so far (add to it, don't repeat it):\n${pl
           <p className="muted small">
             {added
               ? '✓ Added to your prep sheet. Ask again for more ideas.'
-              : 'Claude reads the last two sessions, the party, open threads and clocks, and suggests a strong start, scenes, secrets and clues, and who to have ready.'}
+              : 'Claude reads the last two sessions, the party and their wants, open threads and clocks, and suggests a strong start, scenes, secrets and clues, and who to have ready.'}
           </p>
           <div className="prep-ideas">
             <h4>

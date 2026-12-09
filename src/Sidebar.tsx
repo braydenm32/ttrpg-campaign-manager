@@ -5,14 +5,14 @@ import logo from './assets/logo.svg'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
 import { Help, HELP } from './help'
-import { useStoryPages, useVisibleEntities } from './hooks'
+import { stillReading, useStoryPages, useVisibleEntities } from './hooks'
 import { isStory } from './story'
 import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
 import { useBuilding } from './building'
 import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
-import { hasSafety, isOpenThread, openLeads, partyLoot, tickingClocks, useVisibleHandouts } from './counts'
+import { hasSafety, isOpenThread, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
 import { useCharacterOwners } from './players/owners'
 import { nextSessions, useCampaigns, useWorldSessions } from './threads'
@@ -78,6 +78,11 @@ export function useFrame(world: World | null | undefined): Frame {
   const w = worldPath(worldId)
   const sessionHome = first?.underWay ? `${w}/s/${first.session.id}/lectern` : inHand && !isPlayed(inHand) ? `${w}/s/${inHand.id}?tab=prep` : `${w}/session`
   const visibleIds = new Set(entities.map((e) => e.id))
+  // Players' menus leave out parts of the world with nothing in them yet (the GM's always show);
+  // while the pages are still being read, everything shows.
+  const mapCount = useLiveQuery(() => (worldId && viewer !== 'gm' ? db.maps.where({ worldId }).filter((m) => canSeeMap(m, false)).count() : 0), [worldId, viewer])
+  const kinds = new Set(entities.filter((e) => !e.template).map((e) => e.type))
+  const any = (...types: string[]) => types.some((t) => kinds.has(t as never))
 
   const facts: NavFacts = {
     worldId,
@@ -103,6 +108,16 @@ export function useFrame(world: World | null | undefined): Frame {
     building: viewer === 'gm' && building,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     stories,
+    has:
+      viewer === 'gm' || stillReading(entities) || mapCount === undefined
+        ? undefined
+        : {
+            maps: mapCount > 0,
+            places: any('location', 'shop'),
+            people: any('npc', 'pc', 'faction'),
+            lore: any('lore', 'deity'),
+            timeline: any('event') || sessions.length > 0,
+          },
   }
   const help: LocateHelp = {
     viewer,
