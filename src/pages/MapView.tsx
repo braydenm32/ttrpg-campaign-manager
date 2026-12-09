@@ -52,7 +52,7 @@ import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot,
 import { LayersBar, LayersPanel } from '../mapLayers'
 import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../mapLayerList'
 import { useWords } from '../building'
-import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, movePatch, nowDay, pinAt, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
+import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
 import { PinTimes, TimeBar } from '../mapTimeBar'
 
@@ -131,9 +131,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const entities = useVisibleEntities(worldId)
   const fog = map.fog?.on ? map.fog : undefined
   // Players never see pins under the fog (the server holds them back too).
+  // Nor a date still to come in the world, or one the GM keeps Private (playersPin: the server does the same).
+  const today = world?.calendar
   const stored = useLiveQuery(
-    () => db.pins.where({ mapId: map.id }).filter((p) => canSee(p.visibility) && (isGM || pinRevealed(fog, p))).toArray(),
-    [map.id, isGM, fog],
+    async () => {
+      const list = await db.pins.where({ mapId: map.id }).filter((p) => canSee(p.visibility) && (isGM || pinRevealed(fog, p))).toArray()
+      return isGM ? list : list.flatMap((p) => playersPin(p, today) ?? [])
+    },
+    [map.id, isGM, fog, today],
   )
   const allPins = useMemo(() => stored ?? [], [stored])
   const allMaps = useVisibleMaps(worldId)
@@ -356,7 +361,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             allPins
               .filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
               .flatMap((p) => {
-                const q = pinAt(p, calendar, t)
+                const theirs = playersPin(p, calendar)
+                const q = theirs && pinAt(theirs, calendar, t)
                 return q && (q === p || pinRevealed(fog, q)) ? [q] : []
               }),
             entities.filter((e) => e.visibility === 'players' && !e.template),
@@ -1986,7 +1992,8 @@ function PinEditor({
   /** The kind of line picked, so the next line drawn starts as the same. */
   onKind: (kind: LineKind) => void
 }) {
-  const { worldId } = useWorld()
+  const { worldId, world } = useWorld()
+  const calendar = world?.calendar
   const words = useWords()
   const update = (patch: Partial<Pin>) => db.pins.update(pin.id, patch)
   const entity = entities.find((e) => e.id === pin.entityId)
@@ -2086,11 +2093,11 @@ function PinEditor({
           see={[
             pin.kind === 'line' ? 'The line and its name, the whole way it runs' : `The ${word} and its name, where it sits on the map`,
             ...(pin.category ? [`The name of its layer, “${pin.category}”`] : []),
-            ...(hasTime(pin) ? ['Its dates: when it appears and is gone, and where it stands at every other date, later ones too'] : []),
+            ...(hasTime(pin) ? [`Its dates up to today in the ${words.building ? 'world' : 'game'}: when it appeared, when it was gone, where it has stood. A date still to come reaches them when its day comes`] : []),
             ...(pin.note.trim() ? ['Its note (not any GM-only passage in it)'] : []),
             ...(entity ? [entity.visibility === 'players' ? `A link to “${entity.name}”` : `Not the page “${entity.name}”: that’s still GM only`] : []),
           ]}
-          kept={fogNote(pin)}
+          kept={[...(fogNote(pin) ?? []), ...(keptBack(pin, calendar).marked ? [`The dates and later ${pin.kind === 'point' ? 'spots' : 'shapes'} you marked ${words.building ? 'Private' : 'GM only'} under “Through time”`] : [])]}
         />
         <div className="swatches" hidden={!!pin.pieceId}>
           {COLORS.map((c) => (

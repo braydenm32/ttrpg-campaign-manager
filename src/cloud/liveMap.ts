@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
-import { nowDay, pinAt } from '../mapTime'
+import { nowDay, pinAt, playersPin } from '../mapTime'
 import { JOINED, joinRoom } from './live'
 
 /**
@@ -77,7 +77,9 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
   const pins = (await db.pins.where({ mapId: map.id }).toArray())
     .filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
     .flatMap((p) => {
-      const q = pinAt(p, calendar, now)
+      // As players have it: nothing still to come, nothing the GM marked Private (so one gone on a Private day is still there for them).
+      const theirs = playersPin(p, calendar)
+      const q = theirs && pinAt(theirs, calendar, now)
       return q && (q === p || pinRevealed(fog, q)) ? [q] : []
     })
   const pages = new Map((await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])).flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))

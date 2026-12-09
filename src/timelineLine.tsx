@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { VisibilityBadge } from './components'
-import { blankEntity, db, type Entity, type Session, type World } from './db'
+import { blankEntity, db, type Entity, type Pin, type Session, type World } from './db'
 import { toDays } from './calendar'
 import { canSeeMap } from './counts'
 import { pinRevealed } from './fog'
@@ -11,7 +11,7 @@ import { useViewMode } from './viewMode'
 import { linkWordsOnly, nameIndex } from './links'
 import { pagePath, worldPath } from './paths'
 import { openNewPage } from './pendingPages'
-import { atParam, hasTime } from './mapTime'
+import { atParam, hasTime, playersPin } from './mapTime'
 import { bandAt, buildLine, dateForNew, dayOn, dayWords, deepest, eventDays, orderForNew, redate, ticks, tOf, uOf, whenOf, yearsIn, type Band, type Era, type Grip, type LineEvent, type Redated } from './timelineScale'
 import { toast } from './undo'
 import { formatDate } from './calendar'
@@ -796,12 +796,14 @@ function EventCard({ world, x, byId, entities, canEdit, onClose }: { world: Worl
   const onMap = useLiveQuery(async () => {
     for (const id of [e.id, e.parentId]) {
       if (!id) continue
-      const pins = (await db.pins.where({ entityId: id }).toArray()).filter((p) => canSee(p.visibility))
+      // As the viewer has them: for a player, nothing that isn't on its map yet and no date they don't get (playersPin).
+      const theirs = (list: Pin[]) => list.filter((p) => canSee(p.visibility)).flatMap((p) => (isGM ? p : (playersPin(p, world.calendar) ?? [])))
+      const pins = theirs(await db.pins.where({ entityId: id }).toArray())
       const maps = await db.maps.bulkGet(pins.map((p) => p.mapId))
       const i = pins.findIndex((p, n) => maps[n] && canSeeMap(maps[n]!, isGM) && (isGM || pinRevealed(maps[n]!.fog, p)))
       if (i < 0) continue
       // A map that changes with time opens on the event's own date: the borders as they stood then.
-      const timed = (await db.pins.where({ mapId: maps[i]!.id }).toArray()).some((p) => canSee(p.visibility) && hasTime(p))
+      const timed = theirs(await db.pins.where({ mapId: maps[i]!.id }).toArray()).some(hasTime)
       const year = yearsIn(e.eventDate, world.calendar).from
       const at = !timed ? undefined : world.calendar && e.eventWhen ? e.eventWhen : year !== undefined ? { year } : undefined
       return `${worldPath(world.id)}/maps/${maps[i]!.id}?pin=${pins[i].id}${at ? `&at=${atParam(at)}` : ''}`

@@ -40,6 +40,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261203000000_review_server_fixes.sql
 \ir ../migrations/20261209000000_link_details.sql
 \ir ../migrations/20261210000000_players_shop.sql
+\ir ../migrations/20261211000000_pin_dates.sql
 
 \ir lib.sql
 \ir seed.sql
@@ -70,6 +71,17 @@ insert into public.records (world_id, table_name, id, data) values
   "kind": "region", "line": "border", "points": [[10, 10], [10, 80], [80, 80], [80, 10]], "color": "#a678de", "category": "Realms", "visibility": "players", "note": ""}'),
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-fogroad', '{"id": "pin-fogroad", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-fog", "label": "The Buried Road",
   "kind": "line", "line": "road", "points": [[10, 10], [90, 90]], "color": "#3a2f28", "category": "Buried ways", "visibility": "players", "note": ""}');
+-- Private pin dates (11 December 2026): the world's today is in 1400, so the road above is all in the
+-- past; a revealed keep that isn't built until 1500, and a revealed village whose end and whose move
+-- the GM marked Private.
+update public.records set data = data || '{"calendar": {"months": [{"name": "Frost", "days": 30}, {"name": "Thaw", "days": 30}, {"name": "Sun", "days": 30}], "weekdays": ["One"], "era": "AR", "today": {"year": 1400, "month": 1, "day": 15}}}'
+  where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
+insert into public.records (world_id, table_name, id, data) values
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-later', '{"id": "pin-later", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "The Usurper''s Keep",
+  "kind": "point", "position": [70, 70], "visibility": "players", "note": "Built after the coup", "since": {"year": 1500}}'),
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-hush', '{"id": "pin-hush", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Ashby",
+  "kind": "point", "position": [72, 72], "visibility": "players", "note": "", "since": {"year": 1100}, "until": {"year": 1390}, "untilGm": true,
+  "stages": [{"at": {"year": 1380}, "position": [12, 34], "gm": true}, {"at": {"year": 1450}, "position": [56, 78]}]}');
 update public.records set data = jsonb_set(data, '{gmScreen,mapLayers}', '{"map-secret": [{"name": "Cult hideouts"}, {"name": "Roads", "off": true}, {"name": "Empty vaults"}]}')
   where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
 
@@ -157,6 +169,15 @@ select t.check('a revealed road arrives with its dates and its later shape (' ||
   t.ent(t.v('latest', label), 'pin-road', 'pins')->'since'->>'year' = '1200'
   and jsonb_array_length(t.ent(t.v('latest', label), 'pin-road', 'pins')->'stages') = 1
   and t.ent(t.v('latest', label), 'pin-road', 'pins')->'stages'->0->'at'->>'year' = '1350')
+from t.views where world = 'W1';
+-- Private pin dates: nothing dated after today in the world, and nothing the GM marked Private
+select t.check('a pin that isn''t on the map yet reaches nobody, nor its name or note (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-later', 'pins') is null and not t.has(t.v('latest', label), 'Usurper') and not t.has(t.v('latest', label), 'Built after the coup'))
+from t.views where world = 'W1';
+select t.check('a Private last day and a Private later spot stay back, a spot still to come too, and no mark says so (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-hush', 'pins') - 'entityId' - 'childMapId' = '{"id": "pin-hush", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Ashby",
+    "kind": "point", "position": [72, 72], "visibility": "players", "note": "", "since": {"year": 1100}}'::jsonb,
+  t.ent(t.v('latest', label), 'pin-hush', 'pins')::text)
 from t.views where world = 'W1';
 select t.check('a GM-only line''s dates reach nobody: when it appears, when it is gone, when it changes (' || label || ')',
   not t.has(t.v('latest', label), '741101') and not t.has(t.v('latest', label), '741109') and not t.has(t.v('latest', label), '741105'))

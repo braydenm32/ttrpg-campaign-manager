@@ -387,12 +387,17 @@ test('a pin’s dates in the public copy stop at today, to the day', () => {
     pin('last-day-today', { until: today }),
     pin('gone-last-year', { until: { year: 999 } }),
     pin('moves', { stages: [{ at: today, position: [30, 30] }, { at: tomorrow, position: [888, 888] }] }),
+    // What the owner marked Private stays theirs, whenever it is: a first day, a last day, a move.
+    pin('private-first', { since: { year: 900 }, sinceGm: true }),
+    pin('private-last', { until: { year: 999 }, untilGm: true }),
+    pin('private-move', { stages: [{ at: { year: 990 }, position: [444, 444], gm: true }, { at: { year: 995 }, position: [31, 31] }] }),
+    pin('private-later', { since: { year: 5000 }, sinceGm: true }),
     // A region that once lay under the fog (with a stray spot in the open on that stage): left out whole.
     pin('fogged-past', { mapId: 'm3', kind: 'region', position: undefined, points: [[1, 1], [1, 9], [9, 9]], stages: [{ at: { year: 500 }, position: [5, 5], points: [[90, 90], [90, 95], [95, 95]] }, { at: { year: 600 }, points: [[2, 2], [2, 8], [8, 8]] }] }),
   ]
   const copy = (world: World) => publicCopy({ ...all, world, pins }).rows.pins
   const got = copy(all.world)
-  expect(got.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'since-today'])
+  expect(got.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'private-first', 'private-last', 'private-move', 'since-today'])
   const one = (id: string, from = got) => from.find((p) => p.id === id)!
   expect(one('since-today').since).toEqual(today)
   // Its last day is today: that it will be gone tomorrow is not for a reader to know yet.
@@ -400,6 +405,10 @@ test('a pin’s dates in the public copy stop at today, to the day', () => {
   expect(one('gone-last-year').until).toEqual({ year: 999 })
   expect(one('moves').stages).toEqual([{ at: today, position: [30, 30] }])
   expect(JSON.stringify(got)).not.toContain('888')
+  expect(one('private-first').since).toBeUndefined()
+  expect(one('private-last').until).toBeUndefined()
+  expect(one('private-move').stages).toEqual([{ at: { year: 995 }, position: [31, 31] }])
+  expect(JSON.stringify(got)).not.toMatch(/444|sinceGm|untilGm|"gm"/)
 
   // A today that can't be read keeps everything dated later out, rather than letting it through.
   const broken = copy({ ...all.world, calendar: { ...all.world.calendar!, today: { year: 1000 } as never } })
@@ -410,7 +419,8 @@ test('a pin’s dates in the public copy stop at today, to the day', () => {
   // With no today in the world (or no calendar), nothing counts as later, as on the players' own time bar in the app.
   for (const world of [{ ...all.world, calendar: { ...all.world.calendar!, today: undefined } }, { ...all.world, calendar: undefined }] as World[]) {
     const open = copy(world)
-    expect(open.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'since-today', 'since-tomorrow'])
+    expect(open.map((p) => p.id).sort()).toEqual(['gone-last-year', 'last-day-today', 'moves', 'private-first', 'private-last', 'private-later', 'private-move', 'since-today', 'since-tomorrow'])
+    expect(JSON.stringify(open)).not.toMatch(/444|sinceGm|untilGm|"gm"/)
     expect(one('moves', open).stages).toHaveLength(2)
   }
 })

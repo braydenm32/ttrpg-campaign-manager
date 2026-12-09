@@ -1135,14 +1135,22 @@ export interface Pin {
   number?: number
   /**
    * Maps through time (src/mapTime.ts): the date it appears on the map, and the last date it is on it.
-   * Without them it has always been there and still is. Players get both with the pin, like its name.
+   * Without them it has always been there and still is. Players get them with the pin only once the
+   * day has come in the world (`playersPin`, and player_pin on the server): a pin that isn't on the
+   * map yet isn't sent, and a last day still to come is left off.
    */
   since?: PinWhen
   until?: PinWhen
   /**
+   * The GM keeps that date to themselves, whenever it is: with a Private first day the pin looks to
+   * players as if it was always there, with a Private last day as if it still is. Never sent.
+   */
+  sinceGm?: boolean
+  untilGm?: boolean
+  /**
    * Where it stands, or how it is shaped, from later dates on: `position` and `points` above are how
    * it starts, and each stage takes over from its date (a town that moved, a border that shifted).
-   * Players get every stage with the pin, the ones dated after today too.
+   * Players get the stages whose day has come, and never one marked `gm`.
    */
   stages?: PinStage[]
 }
@@ -1167,6 +1175,8 @@ export interface PinStage {
   at: PinWhen
   position?: [number, number]
   points?: [number, number][]
+  /** The GM's own: players never get this stage, and see the pin as it stood before it. */
+  gm?: boolean
 }
 
 /** How a line on a map is drawn. */

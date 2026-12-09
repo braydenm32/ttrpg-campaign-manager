@@ -42,6 +42,10 @@ db -U postgres -d atlas5 -f "$here/link_details.sql"
 db -U supabase_admin -d postgres -c 'create database atlas6 owner postgres'
 db -U supabase_admin -d atlas6 -f "$here/stubs.sql"
 db -U postgres -d atlas6 -f "$here/players_shop.sql"
+# A pin's dates as players get them: nothing after today in the world, nothing marked Private (11 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas7 owner postgres'
+db -U supabase_admin -d atlas7 -f "$here/stubs.sql"
+db -U postgres -d atlas7 -f "$here/pin_dates.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

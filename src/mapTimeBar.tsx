@@ -1,11 +1,12 @@
-import { CaretLeft, CaretRight, ClockCounterClockwise, Pause, Play } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, ClockCounterClockwise, Lock, Pause, Play } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useWords } from './building'
 import { monthDays } from './calendar'
 import { db, type Pin, type PinWhen, type WorldCalendar } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
-import { cleanWhen, dayText, endOf, eventAt, existsAt, hasTime, nowDay, snapDay as snap, stageAt, stagesOf, startOf, whenOfDay, whenText, withStage, type BarEvent, type MapChange } from './mapTime'
+import { cleanWhen, dayText, endOf, eventAt, existsAt, hasTime, keptBack, nowDay, snapDay as snap, stageAt, stagesOf, startOf, whenOfDay, whenText, withStage, type BarEvent, type MapChange } from './mapTime'
 import { pagePath } from './paths'
 import './mapTime.css'
 
@@ -341,6 +342,16 @@ export function WhenInput({ calendar, value, onChange, label }: { calendar: Cal;
   )
 }
 
+/** The tick that keeps one date, or one later spot, the GM's own: players never get it (playersPin, and the server's player_pin). */
+function KeepMine({ on, what, only, onChange }: { on: boolean; what: string; only: string; onChange: (on: boolean) => void }) {
+  return (
+    <label className="pin-times-mine" title={`Keep ${what} to yourself`}>
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={`${only}: ${what}`} />
+      <Ico as={Lock} /> {only}
+    </label>
+  )
+}
+
 /**
  * "Through time" in a pin's editor: when it appears and when it is gone, and its moves (a pin) or
  * changes of shape (a line, a region, a realm). Moving or reshaping it on the map changes the stage
@@ -358,21 +369,35 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
   const point = pin.kind === 'point'
   const backwards = since && until && startOf(calendar, since) > endOf(calendar, until)
   const here = existsAt(pin, calendar, t)
+  // What players get of it: only what has happened by today in the world, and nothing ticked as the GM's own.
+  const words = useWords()
+  const only = words.building ? 'Private' : 'GM only'
+  const them = words.building ? 'Readers' : 'Players'
+  const kept = keptBack(pin, calendar)
+  const today = calendar?.today ? dayText(calendar, nowDay(calendar)) : ''
   return (
     <details className="pin-times" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        Through time {hasTime(pin) && <span className="chip">dated</span>} <Help topic="mapTime" />
+        Through time {hasTime(pin) && <span className="chip">dated</span>}
+        {kept.marked && (
+          <span className="chip">
+            <Ico as={Lock} /> some {only}
+          </span>
+        )}{' '}
+        <Help topic="mapTime" />
       </summary>
       <div className="pin-times-body">
         <div className="label">
           <span>On the map from</span>
-          <WhenInput calendar={calendar} label="On the map from" value={since} onChange={(w) => void update({ since: w })} />
-          <small className="muted">Empty: it has always been there.</small>
+          <WhenInput calendar={calendar} label="On the map from" value={since} onChange={(w) => void update(w ? { since: w } : { since: w, sinceGm: undefined })} />
+          {since && <KeepMine on={!!pin.sinceGm} what="the day it appears" only={only} onChange={(on) => void update({ sinceGm: on || undefined })} />}
+          <small className="muted">{since && pin.sinceGm ? `${them} aren’t told when: once it is on the map, it looks to them as if it always was.` : 'Empty: it has always been there.'}</small>
         </div>
         <div className="label">
           <span>Until</span>
-          <WhenInput calendar={calendar} label="Until" value={until} onChange={(w) => void update({ until: w })} />
-          <small className="muted">Empty: it is still there. Its last day counts.</small>
+          <WhenInput calendar={calendar} label="Until" value={until} onChange={(w) => void update(w ? { until: w } : { until: w, untilGm: undefined })} />
+          {until && <KeepMine on={!!pin.untilGm} what="its last day" only={only} onChange={(on) => void update({ untilGm: on || undefined })} />}
+          <small className="muted">{until && pin.untilGm ? `${them} aren’t told it is gone: for them it is still there.` : 'Empty: it is still there. Its last day counts.'}</small>
         </div>
         {backwards && <p className="small warn-text">It ends before it begins, so it never shows.</p>}
         {!here && !backwards && <p className="small muted">Not on the map at the date showing ({dayText(calendar, t)}): it is drawn faint while you edit it.</p>}
@@ -396,6 +421,12 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
                 <button type="button" className="small" onClick={() => void update({ stages: pin.stages!.filter((_, n) => n !== s.i) })} aria-label={`Remove the ${point ? 'move' : 'change'} of ${whenText(calendar, cleanWhen(s.stage.at))}`}>
                   Remove
                 </button>
+                <KeepMine
+                  on={!!s.stage.gm}
+                  what={`the ${point ? 'move' : 'change'} of ${whenText(calendar, cleanWhen(s.stage.at))}`}
+                  only={only}
+                  onChange={(on) => void update({ stages: pin.stages!.map((x, n) => (n === s.i ? (({ gm: _gm, ...rest }) => (on ? { ...rest, gm: true } : rest))(x) : x)) })}
+                />
               </li>
             ))}
           </ul>
@@ -422,6 +453,20 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
               The map now shows {whenText(calendar, added)}. {point ? 'Drag the pin to where it stands from then on.' : 'Press Reshape and move its bends: that is its shape from then on.'} Earlier dates keep the old {point ? 'spot' : 'shape'}.
             </small>
           )}
+        </div>
+        <div className="label pin-times-them help-keep">
+          <span>
+            What {them.toLowerCase()} get <Help topic="pinDates" />
+          </span>
+          <small className="muted">
+            {pin.visibility !== 'players'
+              ? `Nothing while this is ${only}. Once it is ${words.building ? 'Public' : 'revealed'}: `
+              : ''}
+            {today
+              ? `${pin.visibility !== 'players' ? 'only' : 'Only'} what has happened by today (${today}). A date or a ${point ? 'move' : 'change'} still to come reaches them when its day comes${kept.later ? ', and some of this is still to come' : ''}.`
+              : `${pin.visibility !== 'players' ? 'every' : 'Every'} date here, later ones too, because this world has no date set for today. Set one on the calendar to hold the future back.`}{' '}
+            Tick {only} beside a date or a {point ? 'move' : 'change'} to keep it from them for good.
+          </small>
         </div>
       </div>
     </details>
