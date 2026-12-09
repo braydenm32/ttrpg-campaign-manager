@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { db, type WorldMap } from '../db'
+import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { JOINED, joinRoom } from './live'
 
@@ -26,10 +26,12 @@ import { JOINED, joinRoom } from './live'
 export interface LivePin {
   id: string
   label: string
-  kind: 'point' | 'region'
+  kind: 'point' | 'region' | 'line'
   position?: [number, number]
   points?: [number, number][]
   color: string
+  /** How a line is drawn, or 'border' on a region drawn as a realm (src/mapLines.tsx). */
+  line?: LineKind
   number?: number
   /** A linked piece of a drawn map: only its outline is drawn. */
   piece?: boolean
@@ -75,6 +77,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
     position: p.position,
     points: p.points,
     color: p.color,
+    line: p.line,
     number: map.numbers ? p.number : undefined,
     piece: !!p.pieceId || undefined,
   }))
@@ -98,19 +101,25 @@ const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : u
 const text = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
 const point = (x: unknown): [number, number] | undefined => (Array.isArray(x) && x.length === 2 && num(x[0]) !== undefined && num(x[1]) !== undefined ? [x[0], x[1]] : undefined)
 
+const LINES: LineKind[] = ['road', 'trail', 'river', 'border', 'route', 'wall']
+
 /** A pin as it arrived: nothing is taken on trust, not even from the GM's room. */
 function readPin(p: Record<string, unknown>): LivePin | undefined {
   if (!p || typeof p !== 'object' || !text(p.id, 80)) return undefined
   const position = point(p.position)
   const points = Array.isArray(p.points) ? p.points.slice(0, 400).map(point).filter((x): x is [number, number] => !!x) : undefined
-  if (!position && !(points && points.length >= 3)) return undefined
+  const kind = p.kind === 'region' ? 'region' : p.kind === 'line' ? 'line' : 'point'
+  // a line needs two points, an outline three
+  const least = kind === 'line' ? 2 : 3
+  if (!position && !(points && points.length >= least)) return undefined
   return {
     id: text(p.id, 80),
     label: text(p.label, 120),
-    kind: p.kind === 'region' ? 'region' : 'point',
+    kind,
     position,
-    points: points && points.length >= 3 ? points : undefined,
+    points: points && points.length >= least ? points : undefined,
     color: text(p.color, 12),
+    line: LINES.includes(p.line as LineKind) ? (p.line as LineKind) : undefined,
     number: num(p.number),
     piece: p.piece === true || undefined,
   }

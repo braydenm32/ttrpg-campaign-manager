@@ -1,3 +1,4 @@
+import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -283,6 +284,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       <h1>{title}</h1>
       <div className="print-map-picture">
         {image ? <img src={image} alt={title} /> : <p className="muted small">Preparing the picture…</p>}
+        {image && <PrintedLines pins={seen} width={map.width} height={map.height} />}
         {key.map((k) =>
           k.at ? (
             <span key={k.pin.id} className="print-map-no" style={{ left: `${(k.at[0] / map.width) * 100}%`, top: `${(k.at[1] / map.height) * 100}%` }}>

@@ -53,6 +53,22 @@ insert into public.records (world_id, table_name, id, data) values ('20000000-00
   '{"id": "20000000-0000-4000-8000-000000000002", "name": "Vael Ardith"}');
 \endif
 
+-- Roads, realms and layers on maps (9 December 2026: the app's side only, no migration). Rows as the
+-- app now writes them, added to Test Realm: a revealed road linked to Sister Vey (a GM-only page), a
+-- GM-only trail on a layer of its own, a revealed realm linked to the Duke (revealed to Alice alone),
+-- a revealed road wholly under the fog, and the GM's own list of the map's layers.
+insert into public.records (world_id, table_name, id, data) values
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-road', '{"id": "pin-road", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "The Old Road", "entityId": "ent-vey",
+  "kind": "line", "line": "road", "points": [[10, 10], [40, 40], [60, 20]], "color": "#3a2f28", "category": "Roads", "visibility": "players", "note": ""}'),
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-run', '{"id": "pin-run", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Smugglers run",
+  "kind": "line", "line": "trail", "points": [[5, 5], [50, 50]], "color": "#3a2f28", "category": "Cult hideouts", "visibility": "gm", "note": ""}'),
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-realm', '{"id": "pin-realm", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "The Duchy", "entityId": "ent-duke",
+  "kind": "region", "line": "border", "points": [[10, 10], [10, 80], [80, 80], [80, 10]], "color": "#a678de", "category": "Realms", "visibility": "players", "note": ""}'),
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-fogroad', '{"id": "pin-fogroad", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-fog", "label": "The Buried Road",
+  "kind": "line", "line": "road", "points": [[10, 10], [90, 90]], "color": "#3a2f28", "category": "Buried ways", "visibility": "players", "note": ""}');
+update public.records set data = jsonb_set(data, '{gmScreen,mapLayers}', '{"map-secret": [{"name": "Cult hideouts"}, {"name": "Roads", "off": true}, {"name": "Empty vaults"}]}')
+  where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
+
 \o /dev/null
 \set phase latest
 \ir snapshot.sql
@@ -116,6 +132,28 @@ from t.views where world = 'W1';
 select t.check('the Duke only to the player he was revealed to (' || label || ')',
   (t.ent(t.v('latest', label), 'ent-duke') is not null) = not duke_hidden)
 from t.views where world = 'W1' and label not like '%cogm%';
+
+-- Roads, realms and layers on maps
+select t.check('a revealed road arrives whole: its kind, its bends and its layer (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-road', 'pins')->>'kind' = 'line' and t.ent(t.v('latest', label), 'pin-road', 'pins')->>'line' = 'road'
+  and jsonb_array_length(t.ent(t.v('latest', label), 'pin-road', 'pins')->'points') = 3 and t.ent(t.v('latest', label), 'pin-road', 'pins')->>'category' = 'Roads')
+from t.views where world = 'W1';
+select t.check('a road linked to a GM-only page keeps no link to it (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-road', 'pins') is not null and t.ent(t.v('latest', label), 'pin-road', 'pins')->>'entityId' is null)
+from t.views where world = 'W1';
+select t.check('a realm''s link to its page only where the viewer gets that page (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-realm', 'pins')->>'line' = 'border'
+  and (t.ent(t.v('latest', label), 'pin-realm', 'pins')->>'entityId' is not null) = not duke_hidden)
+from t.views where world = 'W1' and label not like '%cogm%';
+select t.check('a GM-only line reaches nobody, nor the name of its layer (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-run', 'pins') is null and not t.has(t.v('latest', label), 'Smugglers run') and not t.has(t.v('latest', label), 'Cult hideouts'))
+from t.views where world = 'W1';
+select t.check('a road wholly under the fog reaches nobody, nor the name of its layer (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-fogroad', 'pins') is null and not t.has(t.v('latest', label), 'Buried'))
+from t.views where world = 'W1';
+select t.check('the GM''s own list of a map''s layers reaches nobody (' || label || ')',
+  not exists (select 1 from t.keys(t.v('latest', label)) k where k = 'mapLayers') and not t.has(t.v('latest', label), 'Empty vaults'))
+from t.views where world = 'W1';
 
 -- Files
 select t.check('no GM file name or tag reaches anyone (' || label || ')',

@@ -387,6 +387,12 @@ export interface GmScreen {
   showBoards?: ShowBoard[]
   /** The first, single board (before boards had names): read as the first board, then left behind. */
   board?: Omit<ShowBoard, 'id' | 'name'>
+  /**
+   * Each map's layers as the GM lists them, by map id: their order, ones with nothing on them yet, and
+   * ones that start hidden. Kept here because public.player_view never sends gmScreen: a layer that
+   * holds only GM-only things ("Cult hideouts") must not reach players by its name.
+   */
+  mapLayers?: Record<string, MapLayer[]>
   /** The GM's own map packs switched on for this world (MapPack ids), for the map builder's "Your packs". */
   mapPacks?: string[]
   /** Built-in packs (the Warded Atlas pack) switched off for this world; they're on unless listed here. */
@@ -932,11 +938,17 @@ export interface Pin {
   worldId: string
   mapId: string
   label: string
-  kind: 'point' | 'region'
+  /** A pin at one spot, an area with an outline (a region, a realm), or a line (a road, a river, a border). */
+  kind: 'point' | 'region' | 'line'
   /** Point position, in image pixel coordinates [y, x]. */
   position?: [number, number]
-  /** Region polygon, in image pixel coordinates. */
+  /** A region's outline or a line's bends, in image pixel coordinates. */
   points?: [number, number][]
+  /**
+   * How a line is drawn (a road, a river…), or 'border' on a region for a realm: a dashed outline
+   * with its name written across it. See src/mapLines.tsx. Players get it with the pin.
+   */
+  line?: LineKind
   color: string
   visibility: Visibility
   entityId?: string
@@ -945,10 +957,24 @@ export interface Pin {
   note: string
   /** Set when the pin is a piece on a drawn map that was linked to a page: the piece's id in the drawing. */
   pieceId?: string
-  /** A kind of pin the GM names ("quest sites", "danger", "shops"), for the map's legend that filters. Players see it. */
+  /**
+   * The layer it sits on, by name ("Roads", "Realms", "Quest sites"): the row above the map shows and
+   * hides layers. Players get the layers of the things they can see, never one that holds only GM-only
+   * things (the name travels on the pins, nowhere else; the GM's own list is gmScreen.mapLayers).
+   */
   category?: string
   /** Its number in the map's key ("Room 4"), once the GM has switched numbers on for the map. Players see it on pins they can see. */
   number?: number
+}
+
+/** How a line on a map is drawn. */
+export type LineKind = 'road' | 'trail' | 'river' | 'border' | 'route' | 'wall'
+
+/** A layer in the GM's own list for one map: its place in the order, and whether it starts hidden. */
+export interface MapLayer {
+  name: string
+  /** Hidden when the map opens, until its chip is tapped (on the GM's own screens). */
+  off?: boolean
 }
 
 export interface Bookmark {

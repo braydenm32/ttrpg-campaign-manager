@@ -5,8 +5,8 @@ import type { World } from './lib/world'
 /**
  * Tools for building the world, on a laptop: finding a page by typing (a relationship's "Who?" and
  * the editor's "Inside"), search by words in any order with each page's type, Quests grouped by
- * where they stand, a map pin's page peek, shop stock with prices, and a map's numbered key, pin
- * categories and saved versions. Each test puts back what it changed (straight in the database),
+ * where they stand, a map pin's page peek, shop stock with prices, and a map's numbered key, layers
+ * and saved versions. Each test puts back what it changed (straight in the database),
  * since tests in one worker share the world.
  */
 
@@ -119,7 +119,7 @@ test('a map pin opens on its page peek for the GM, with Edit pin a tap further',
   await expect(panel.getByRole('button', { name: 'Edit pin' })).toBeVisible()
 })
 
-test('pin categories: a legend above the map filters the pins, and the address remembers it', async ({ page, world }) => {
+test('layers: the row above the map hides and shows the pins on a layer, and the address remembers it', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const { map, pins } = barrowPin(world)
   await open(page, `${w}/maps/${map.id}`)
@@ -130,16 +130,25 @@ test('pin categories: a legend above the map filters the pins, and the address r
       [pins[1].id, { ...before[1]!, category: 'Treasure' }],
     ])
     await open(page, `${w}/maps/${map.id}`)
-    const legend = page.getByRole('navigation', { name: 'Show pins of these kinds' })
-    await expect(legend.getByRole('button', { name: /Danger/ })).toBeVisible()
+    const legend = page.getByRole('navigation', { name: 'Layers' })
+    const danger = legend.getByRole('button', { name: /Danger/ })
+    await expect(danger).toHaveAttribute('aria-pressed', 'true')
     const all = await page.locator('.map-pin').count()
-    await legend.getByRole('button', { name: /Danger/ }).click()
-    await expect.poll(() => here(page)).toContain('only=Danger')
-    await expect(page.locator('.map-pin')).toHaveCount(1)
+    // a lit chip is showing: tapping it hides that layer, and the address says so
+    await danger.click()
+    await expect.poll(() => here(page)).toContain('hide=Danger')
+    await expect(danger).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.map-pin')).toHaveCount(all - 1)
     await page.reload()
-    await expect(page.locator('.map-pin')).toHaveCount(1)
+    await expect(page.locator('.map-pin')).toHaveCount(all - 1)
     await legend.getByRole('button', { name: 'All' }).click()
     await expect(page.locator('.map-pin')).toHaveCount(all)
+    expect(here(page)).not.toContain('hide=')
+    // an old link, from when the row showed only the kinds tapped, still shows just that kind
+    await open(page, `${w}/maps/${map.id}?only=Danger`)
+    await expect(page.locator('.map-pin')).toHaveCount(1)
+    await expect(danger).toHaveAttribute('aria-pressed', 'true')
+    await expect(legend.getByRole('button', { name: /Treasure/ })).toHaveAttribute('aria-pressed', 'false')
   } finally {
     await putBack(page, 'pins', [
       [pins[0].id, before[0]],

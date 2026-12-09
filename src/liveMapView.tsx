@@ -1,3 +1,4 @@
+import { PinLine, PinRealm, RealmName } from './mapLines'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo } from 'react'
@@ -90,6 +91,20 @@ export default function LiveMapView({
       <Pings pings={pings} />
       {pins.map((p) => {
         const label = p.label || 'Pin'
+        if (p.kind === 'line' && p.points)
+          return (
+            <PinLine key={p.id} pin={p} interactive={false}>
+              {null}
+            </PinLine>
+          )
+        if (p.kind === 'region' && p.line === 'border' && p.points && !p.piece)
+          return (
+            <PinRealm key={p.id} pin={p} interactive={false}>
+              <Tooltip permanent direction="center" className="realm-name" interactive={false}>
+                <RealmName pin={p} label={label} />
+              </Tooltip>
+            </PinRealm>
+          )
         if (p.points && (p.kind === 'region' || p.piece))
           return (
             <Polygon

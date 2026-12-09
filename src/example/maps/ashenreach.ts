@@ -61,7 +61,8 @@ export const ASHENREACH: ExMap = {
     { page: 'ambercote', at: AMBERCOTE, piece: 'ambercote' },
     { page: 'fort-mercy', at: FORT, piece: 'fort-mercy' },
     { page: 'cold-seam', at: [FORT[0] + 34, FORT[1] + 6], note: 'Behind the Lithic panel in the fort’s cellar; it runs down and east toward the Rent.' },
-    { page: 'ash-road', at: [700, 660] },
+    // the road itself is the pin: click anywhere along it
+    { page: 'ash-road', at: [700, 660], line: { kind: 'road', points: ASH_ROAD }, layer: 'Roads' },
     { page: 'the-rent', at: [1186, 520] },
     { page: 'ninth-stone', at: NINTH, piece: 'ninth-stone' },
     { page: 'march-of-cinders', at: [215, 356] },

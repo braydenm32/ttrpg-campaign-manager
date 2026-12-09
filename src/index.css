@@ -2088,7 +2088,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .map-back { display: inline-flex; align-items: center; gap: .3em; }
 .map-toolbar > .map-tools { margin-left: 0; }
 .tools-toggle { display: none; }
-.names-toggle.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
+.names-toggle.on, .layers-toggle.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
 .where-we-are { border-color: #4fc3f7; }
 .map-pin.here { outline: 3px solid #4fc3f7; outline-offset: 2px; box-shadow: 0 0 0 7px rgb(79 195 247 / .3), 0 2px 6px rgba(0,0,0,.5); }
 .leaflet-tooltip.pin-name { font-size: .74rem; padding: 1px 6px; border-radius: 6px; border: none; background: rgb(251 247 238 / .94); color: #2b2420; }
@@ -2274,7 +2274,32 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .print-map-picture img { display: block; width: 100%; height: auto; }
 .print-map-no { position: absolute; transform: translate(-50%, -50%); min-width: 1.5em; height: 1.5em; padding: 0 .25em; border-radius: 999px; border: 2px solid #2b2420; background: #fbf7ee; color: #2b2420; font: 700 .8rem/1.3 Georgia, serif; text-align: center; }
 .print-map-key li { margin: .25em 0; break-inside: avoid; }
-@media (max-width: 800px) { .map-legend { padding: .3em .6em; } .map-legend .chip { min-height: 44px; } }
+/* On a phone the layers are one row that slides sideways, so they never push the map down the screen. */
+@media (max-width: 800px) { .map-legend { padding: .3em .6em; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .map-legend > * { flex: none; } .map-legend .chip, .map-legend button { min-height: 44px; min-width: 44px; justify-content: center; } }
+/* Lines, realms and layers on a map (src/mapLines.tsx, src/mapLayers.tsx) */
+.map-legend { align-items: center; }
+.map-legend-title { display: inline-flex; align-items: center; gap: .3em; font-size: .85rem; font-weight: normal; color: var(--muted); }
+.map-legend .chip { display: inline-flex; align-items: center; gap: .3em; }
+.map-legend .chip:not(.on) { color: var(--muted); }
+.leaflet-tooltip.realm-name { background: none; border: none; box-shadow: none; padding: 0; pointer-events: none; }
+.leaflet-tooltip.realm-name::before { display: none; }
+.realm-name-text { font-family: var(--font-display); font-size: clamp(.8rem, 1.5vw, 1.2rem); font-weight: 600; letter-spacing: .28em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 7px var(--halo); }
+.shape-bend { width: 28px; height: 28px; display: grid; place-items: center; cursor: grab; }
+.shape-bend i { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #1b1508; box-shadow: 0 1px 4px rgba(0,0,0,.5); box-sizing: border-box; }
+.shape-bend.add { cursor: copy; }
+.shape-bend.add i { width: 11px; height: 11px; background: #ffd36b; border-width: 2px; opacity: .85; }
+.line-kinds { display: grid; gap: .3em; }
+.pin-tags:empty { display: none; }
+.pin-run { margin: .2em 0; }
+.layer-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .7em; }
+.layer-list li > .row:first-child { align-items: center; gap: .3em; flex-wrap: nowrap; }
+.layer-list li > .row:first-child > input:not([type='checkbox']) { flex: 1 1 0; min-width: 0; width: 0; }
+.layer-list li > .row:first-child > button { flex: none; padding: .2em .45em; }
+.map-legend .chip.on .muted { color: inherit; opacity: .7; }
+.pin-editor .swatches { flex-wrap: wrap; }
+.layer-count { min-width: 1.5em; text-align: right; }
+.layer-more { padding-left: 1.7em; gap: .6em; align-items: center; }
+.print-map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Stock on a shop's page */
 .stock-table { width: 100%; border-collapse: collapse; }
