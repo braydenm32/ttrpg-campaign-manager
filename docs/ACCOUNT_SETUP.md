@@ -4,7 +4,7 @@ The app side is done. These steps happen in your own accounts. Supabase project:
 (`ysrxumagiiaoihlhofqt`). Two addresses come up a lot:
 
 - **App address:** `https://wardedatlas.com/` (the old `https://braydenm32.github.io/ttrpg-campaign-manager/`
-  still works: it offers to move worlds saved there, then forwards to the new address)
+  only forwards to it now)
 - **Callback address:** `https://ysrxumagiiaoihlhofqt.supabase.co/auth/v1/callback`
 
 ## 1. Emails that come from the Warded Atlas
@@ -49,8 +49,8 @@ Afterwards, raise the email rate limit under **Authentication → Rate Limits** 
 
 ## 2. The web address (Cloudflare Pages)
 
-The web app is published twice from `main`: GitHub Pages (the old address, kept so worlds saved there
-can be moved and old links keep working) and Cloudflare Pages at wardedatlas.com.
+The web app is published from `main` by Cloudflare Pages at wardedatlas.com. GitHub Pages (the old
+address) publishes only a page that forwards there, so old links keep working (`old-address/`).
 
 1. Cloudflare → **Workers & Pages → Create → Pages → Connect to Git**, pick `ttrpg-campaign-manager`.
 2. Production branch `main`. Build command `npm ci --ignore-scripts && npm run build`, output folder

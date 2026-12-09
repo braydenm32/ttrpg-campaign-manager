@@ -9,6 +9,8 @@ import { notesFromPlay, partyOf } from '../sessions'
 import { presentCharacters } from '../attendance'
 import { stripSecrets } from '../Markdown'
 import { speakerName } from './transcript'
+import { hooksOf, saveHooks, sessionsSince } from '../wants'
+import { toast } from '../undo'
 
 /**
  * Spotlight: who got time at the table. Worked out on this device from the transcripts (how long
@@ -92,7 +94,13 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
   // Reading every transcript of a campaign is slow, so only when something it uses changes.
   const stats = useMemo(() => spotlight(sessions, party), [sessions, party])
   const hasAnything = stats.transcribed > 0 || sessions.some((s) => s.recap.trim() || notesFromPlay(s).trim())
-  if (!party.length || !hasAnything) return null
+  // The party's open wants and hooks (src/wants.ts), the longest waiting first.
+  const world = useLiveQuery(() => db.worlds.get(session.worldId), [session.worldId])
+  const everyone = useMemo(() => partyOf(entities, session.campaignId, { activeOnly: true }), [entities, session.campaignId])
+  const open = everyone
+    .flatMap((pc) => hooksOf(pc, world).filter((h) => !h.done).map((h) => ({ pc, h, waited: sessionsSince(h, campaign ?? [], session.campaignId) })))
+    .sort((a, b) => b.waited - a.waited)
+  if (!everyone.length || (!(party.length && hasAnything) && !open.length)) return null
   const counted = stats.mentions.filter((m) => m.value > 0)
   const avg = stats.mentions.reduce((n, m) => n + m.value, 0) / Math.max(1, stats.mentions.length)
   const quiet = stats.mentions.length >= 3 && avg > 3 ? stats.mentions.filter((m) => m.value < avg * 0.5) : []
@@ -111,19 +119,51 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
           </button>
         </div>
       </div>
-      {stats.talk.length > 0 && (
+      {party.length > 0 && hasAnything && stats.talk.length > 0 && (
         <>
           <h3 className="small">Who talked</h3>
           <Bars bars={stats.talk} format={formatTime} />
         </>
       )}
-      <h3 className="small">How often each character came up {stats.fromNotes ? '(in your recap and the notes from play)' : '(in the transcript)'}</h3>
-      {counted.length ? <Bars bars={stats.mentions} format={(v) => `${v}×`} /> : <p className="muted small">None of the party’s names came up yet.</p>}
-      {away.length > 0 && <p className="muted small">Not at the table: {away.map((p) => p.name).join(', ')}.</p>}
-      {quiet.length > 0 && (
-        <p className="small">
-          <b>{quiet.map((q) => q.name).join(' and ')}</b> got less of the spotlight. Maybe give {quiet.length > 1 ? 'them' : 'them a'} scene{quiet.length > 1 ? 's' : ''} next time: a clue from their past, an NPC who wants something from them.
-        </p>
+      {party.length > 0 && hasAnything && (
+        <>
+          <h3 className="small">How often each character came up {stats.fromNotes ? '(in your recap and the notes from play)' : '(in the transcript)'}</h3>
+          {counted.length ? <Bars bars={stats.mentions} format={(v) => `${v}×`} /> : <p className="muted small">None of the party’s names came up yet.</p>}
+          {away.length > 0 && <p className="muted small">Not at the table: {away.map((p) => p.name).join(', ')}.</p>}
+          {quiet.length > 0 && (
+            <p className="small">
+              <b>{quiet.map((q) => q.name).join(' and ')}</b> got less of the spotlight. Maybe give {quiet.length > 1 ? 'them' : 'them a'} scene{quiet.length > 1 ? 's' : ''} next time: a clue from their past, an NPC who wants something from them.
+            </p>
+          )}
+        </>
+      )}
+      {open.length > 0 && (
+        <>
+          <h3 className="small">
+            Wants and hooks still open <Help topic="wants" />
+          </h3>
+          <ul className="wants-list spotlight-wants">
+            {open.slice(0, 12).map(({ pc, h, waited }) => (
+              <li key={h.id}>
+                <span className="wants-text">
+                  <b>{pc.name.split(/\s+/)[0]}</b>: {h.text}
+                  <span className="muted small"> · {waited === 0 ? 'came up lately' : waited === 1 ? 'untouched for 1 session' : `untouched for ${waited} sessions`}</span>
+                </span>
+                <button
+                  className="small"
+                  title="It came up at the table: start counting again from now"
+                  onClick={async () => {
+                    const list = hooksOf(pc, world)
+                    await saveHooks(pc, list.map((x) => (x.id === h.id ? { ...x, touched: Date.now() } : x)))
+                    toast(`Marked “${h.text}” as having come up.`)
+                  }}
+                >
+                  Came up
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   )

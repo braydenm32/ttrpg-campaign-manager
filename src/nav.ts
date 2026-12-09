@@ -112,6 +112,11 @@ export interface NavFacts {
   campaigns?: { id: string; name: string }[]
   /** Stories the viewer can see (the story writer; readers get the tab once there is one to read). */
   stories?: number
+  /**
+   * For players and wiki readers: which parts of the world have anything in them yet. A part with
+   * nothing to read leaves their menus (false); unset means "show it" (the GM, or not worked out).
+   */
+  has?: Partial<Record<'maps' | 'places' | 'people' | 'lore' | 'timeline', boolean>>
 }
 
 export interface NavTab {
@@ -178,10 +183,10 @@ const players: Viewer[] = ['player']
 /** The World, as players and wiki readers read it. Shared by both, so it's written once. */
 const worldTabs: NavTab[] = [
   { id: 'front', label: 'Front page', icon: Books, to: (f) => w(f), paths: [''], who: ['wiki'], keywords: 'home overview front page' },
-  { id: 'maps', label: 'Maps', icon: MapTrifold, to: (f) => w(f, 'maps'), paths: ['maps', 'maps/:mapId'], who: readers, keywords: 'map atlas' },
-  { id: 'places', label: 'Places', icon: CastleTurret, to: (f) => w(f, 'locations'), types: ['location', 'shop'], who: readers, keywords: 'locations shops towns' },
-  { id: 'people', label: 'People', icon: User, to: (f) => w(f, 'npcs'), types: ['npc', 'pc', 'faction'], who: readers, keywords: 'npcs characters factions' },
-  { id: 'lore', label: 'Legends', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: readers, keywords: 'lore history gods deities' },
+  { id: 'maps', label: 'Maps', icon: MapTrifold, to: (f) => w(f, 'maps'), paths: ['maps', 'maps/:mapId'], who: readers, when: (f) => f.has?.maps !== false, keywords: 'map atlas' },
+  { id: 'places', label: 'Places', icon: CastleTurret, to: (f) => w(f, 'locations'), types: ['location', 'shop'], who: readers, when: (f) => f.has?.places !== false, keywords: 'locations shops towns' },
+  { id: 'people', label: 'People', icon: User, to: (f) => w(f, 'npcs'), types: ['npc', 'pc', 'faction'], who: readers, when: (f) => f.has?.people !== false, keywords: 'npcs characters factions' },
+  { id: 'lore', label: 'Legends', icon: Books, to: (f) => w(f, 'lore'), types: ['lore', 'deity'], who: readers, when: (f) => f.has?.lore !== false, keywords: 'lore history gods deities' },
   {
     id: 'timeline',
     label: 'Timeline',
@@ -189,6 +194,7 @@ const worldTabs: NavTab[] = [
     to: (f) => w(f, 'timeline'),
     paths: ['timeline', 'c/:campaignId', 's/:sessionId'],
     who: readers,
+    when: (f) => f.has?.timeline !== false,
     keywords: 'history events sessions recaps campaigns',
   },
   { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'event', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
@@ -606,7 +612,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
     items: [
       { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), who: readers, blurb: 'Every kind of page, with how many there are.' },
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), who: readers, when: (f) => !!f.links, blurb: 'Who knows whom.', keywords: 'web family tree who knows' },
-      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, blurb: 'Dates, history and past sessions.' },
+      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, blurb: 'Dates, history and past sessions.' },
       {
         id: 'date',
         label: 'Date and time',

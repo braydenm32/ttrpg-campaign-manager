@@ -10,10 +10,10 @@ import { db, type Entity, type EntityType, type World } from './db'
  */
 
 /**
- * The desktop app and the old GitHub Pages address keep the "#/" style: neither can answer a deep
- * address like /w/eldoria by itself. On wardedatlas.com (and the dev server) the "#" is gone.
+ * The desktop app keeps the "#/" style: it can't answer a deep address like /w/eldoria by itself.
+ * On wardedatlas.com (and the dev server) the "#" is gone.
  */
-export const hashRouting = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || window.location.hostname === 'braydenm32.github.io')
+export const hashRouting = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
 /** Letters that don't come apart into a plain letter and an accent, written the usual way instead. */
 const LATIN: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't' }
@@ -189,7 +189,23 @@ export const resolveWorld = (param: string) => {
   // A current name wins over an old one that has since gone to another world.
   if (id && worldSlug.get(id) !== undefined) return id
   if (worldSlug.has(param)) return param
+  // A world's id opens a player's copy of it on their device ("member-" + the id, cloud/players.ts),
+  // and a copy's id opens the GM's own world: so one copied link works for the GM and every player.
+  const other = param.startsWith('member-') ? param.slice(7) : `member-${param}`
+  if (!id && worldSlug.has(other)) return other
   return id ?? param
+}
+
+/**
+ * A link to a page that works on anyone's device: the GM's, and every player's who has joined the
+ * world (their copy finds the world and the page by the GM's ids, see resolveWorld and idHere).
+ * The app tidies it into names once it opens. `cloudId` is the world's id on the server.
+ */
+export function shareablePageLink(cloudId: string, entityId: string) {
+  const path = `/w/${cloudId}/p/${entityId.replace(COPY_TAIL, '')}`
+  // The desktop app and the old GitHub Pages copy have addresses of their own: the link is for the web app.
+  const site = hashRouting || typeof window === 'undefined' ? 'https://wardedatlas.com' : window.location.origin
+  return site + path
 }
 /**
  * The page an address names. One ending in a bit of a page's id finds that page even when this copy
@@ -277,8 +293,7 @@ function moveHashLink() {
  * Old links have the address after a "#/" (wardedatlas.com/#/join/…). Moves that into the address
  * itself before the app starts, so the router sees it. An old link pasted into a tab that already
  * has the app open only changes the part after the "#" (the page doesn't reload), so it's moved
- * then too, and the router told. The desktop app and the old GitHub Pages copy still use "#/"
- * addresses, so they're left alone.
+ * then too, and the router told. The desktop app still uses "#/" addresses, so it's left alone.
  */
 export function upgradeHashLink() {
   if (hashRouting) return
