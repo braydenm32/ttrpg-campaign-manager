@@ -16,7 +16,6 @@ import { watchPlayerCopy } from './cloud/share'
 import { startSync, stopSync } from './cloud/sync'
 import { Modal, Skeleton } from './components'
 import { UpdateBanner } from './appUpdate'
-import { MoveBanner } from './move'
 import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
 import { PlayingBar } from './playingBar'
@@ -91,7 +90,6 @@ export default function App() {
     <ViewModeProvider>
       <CloudBoot />
       <UpdateBanner />
-      <MoveBanner />
       <Router>
         <Routes>
           <Route path="/" element={<Home />} />

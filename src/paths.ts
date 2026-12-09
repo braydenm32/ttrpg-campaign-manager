@@ -10,10 +10,10 @@ import { db, type Entity, type EntityType, type World } from './db'
  */
 
 /**
- * The desktop app and the old GitHub Pages address keep the "#/" style: neither can answer a deep
- * address like /w/eldoria by itself. On wardedatlas.com (and the dev server) the "#" is gone.
+ * The desktop app keeps the "#/" style: it can't answer a deep address like /w/eldoria by itself.
+ * On wardedatlas.com (and the dev server) the "#" is gone.
  */
-export const hashRouting = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || window.location.hostname === 'braydenm32.github.io')
+export const hashRouting = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
 /** Letters that don't come apart into a plain letter and an accent, written the usual way instead. */
 const LATIN: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't' }
@@ -293,8 +293,7 @@ function moveHashLink() {
  * Old links have the address after a "#/" (wardedatlas.com/#/join/…). Moves that into the address
  * itself before the app starts, so the router sees it. An old link pasted into a tab that already
  * has the app open only changes the part after the "#" (the page doesn't reload), so it's moved
- * then too, and the router told. The desktop app and the old GitHub Pages copy still use "#/"
- * addresses, so they're left alone.
+ * then too, and the router told. The desktop app still uses "#/" addresses, so it's left alone.
  */
 export function upgradeHashLink() {
   if (hashRouting) return

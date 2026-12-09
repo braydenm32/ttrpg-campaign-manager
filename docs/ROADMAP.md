@@ -47,9 +47,9 @@ Ideas we looked at and chose to leave for later:
 - **Bigger choices:** pages that belong to a campaign (we filter the party instead), merging quests and loose threads, desktop polish (saving files on a Mac, auto-updates) and the phone apps.
 - **Behind the scenes:** transcripts in their own table, smarter sync that only looks at changed rows, and storage limits per user before anyone pays.
 
-## Retiring the old address
+## The old address
 
-- **January 2027: retire the old github.io copy.** The move to wardedatlas.com is done. In January the old braydenm32.github.io copy becomes a plain page that sends people to wardedatlas.com, and the "move your worlds" banner (src/move.tsx) and the second build with `--base ./` go. The `#/` addresses stay only for the desktop app.
+- **Retired in December 2026.** The move to wardedatlas.com is done, and braydenm32.github.io is now only a page that sends people to wardedatlas.com (`old-address/`). The "move your worlds" banner and the second build with `--base ./` are gone. The `#/` addresses stay only for the desktop app.
 
 ## Looked at, still parked (November 2026)
 
