@@ -7,20 +7,23 @@ import { ENTITY_TYPES, LIFE_STATUS, typeLabel, type Campaign, type CustomType, t
 import { isTicked } from '../details'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
+import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
 import { haloOf, isRealm, lineLook, linePath, safeColour, smooth } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
+import { changeList, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
 import { notesFromPlay, planNotes } from '../sessions'
+import { chaptersOf, chapterTitle, countWords, inBook, isStory, wordsLabel } from '../story'
 import { nameOrder } from '../text'
-import { whenOf } from '../timelineScale'
+import { buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import type { WorldRows } from './publicCopy'
 
 /**
  * The world as a small wiki in one piece of HTML (src/export/oneFile.ts wraps it into a file):
- * a front page, a list for each kind of page, every page, the timeline, the maps with their pins,
- * and the story's sessions. It draws exactly the rows it is given and nothing else, so what a
+ * a front page, a list for each kind of page, every page, the timeline (as a line and as a list),
+ * the maps with their pins, layers and past, the world's stories, and the campaign's sessions. It draws exactly the rows it is given and nothing else, so what a
  * public file holds is decided in one place, before this (src/export/publicCopy.ts). `whole` is
  * the owner's own copy: the rows are the whole world, and private pages, notes and passages are
  * drawn too, each marked.
@@ -63,6 +66,9 @@ const INLINE = 1600
 const MAP = 4096
 const COVER = 2000
 const THUMB = 480
+/** How wide the timeline's line is before any zoom, in rem (the file's own stylesheet says the same). */
+const LINE_REM = 60
+const pct = (u: number) => `${Math.round(u * 100000) / 1000}%`
 
 /** Names for the addresses inside the file ("#p-cinderford"): oldest first plain, a repeat gets -2, -3… */
 function slugs<T extends { id: string; createdAt: number }>(items: T[], name: (x: T) => string) {
@@ -101,7 +107,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   // ---------- kinds of page ----------
   const kinds: Kind[] = []
   const order = [...ENTITY_TYPES.filter((t) => t !== 'custom'), ...(world.customTypes ?? []).map((c) => `custom:${c.id}`), 'custom']
-  const usedSlugs = new Set(['home', 'timeline', 'maps', 'sessions', 'search'])
+  const usedSlugs = new Set(['home', 'timeline', 'maps', 'sessions', 'search', 'stories'])
   for (const key of order) {
     const list = pages.filter((e) => kindKey(e, world) === key)
     if (!list.length) continue
@@ -549,10 +555,85 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         : []),
     ...(during.length ? [{ key: 'campaign', title: world.hideGame ? 'Lately' : 'During the campaign', items: during }] : []),
   ].filter((era) => era.items.length > 0 || (whole && era.key !== 'pre'))
+  // The Line: the same parts side by side as bands, each event a dot where its date falls and one that
+  // lasted a while a bar (the sums are the app's own, src/timelineScale.ts). Names sit in rows so they
+  // don't run into each other at the width the line starts at; the file's + button makes it wider.
+  const lineEras: Era[] = eras.map((era) => ({ key: era.key, era: era.key === 'campaign' ? 'campaign' : 'pre', age: ages.find((a) => a.id === era.key), title: era.title || 'History', items: era.items }))
+  const drawn = buildLine(lineEras, world.calendar)
+  const laneEnds: number[] = []
+  const onLine = [...drawn.events]
+    .sort((a, b) => a.u - b.u)
+    .map((x) => {
+      const room = Math.min(x.e.name.length * 0.5 + 1.8, 14) / LINE_REM
+      let lane = laneEnds.findIndex((end) => end <= x.u)
+      if (lane < 0) lane = laneEnds.length < 28 ? laneEnds.length : laneEnds.indexOf(Math.min(...laneEnds))
+      laneEnds[lane] = Math.max(x.u2 ?? x.u, x.u + room) + 0.004
+      return { x, lane }
+    })
+  const marks = drawn.bands.flatMap((b) => {
+    if (b.t0 === undefined || b.t1 === undefined) return []
+    const pxPerDay = ((b.u1 - b.u0) * LINE_REM * 16) / Math.max(1, b.t1 - b.t0)
+    return ticks(b, world.calendar, pxPerDay, b.t0, b.t1)
+      .slice(0, 40)
+      .map((k, i) => ({ u: uOf(b, k.t), label: i === 0 ? k.full : k.label }))
+  })
+  const LANE = 1.9
+  const HEAD = 3.4
   const TimelineView = () => (
     <section className="view" id="timeline" data-nav="timeline" data-title="Timeline">
       <h1>Timeline</h1>
       {world.calendar?.today && <p className="sum">Today is {formatDate(world.calendar, world.calendar.today)}.</p>}
+      {onLine.length > 0 && (
+        <>
+          <p className="map-tools tl-tools">
+            <button type="button" data-show="line" aria-pressed="true">
+              Line
+            </button>
+            <button type="button" data-show="list" aria-pressed="true">
+              List
+            </button>
+            <button type="button" data-zoom="out" aria-label="Narrower">
+              −
+            </button>
+            <button type="button" data-zoom="in" aria-label="Wider">
+              +
+            </button>
+          </p>
+          <div className="tl-frame">
+            <div className="tl-canvas zoomable" data-min={LINE_REM} style={{ height: `${HEAD + laneEnds.length * LANE + 2.2}rem` }}>
+              {drawn.bands.map((b, i) => (
+                <div key={b.key} className={`tl-band${i % 2 ? ' odd' : ''}`} style={{ left: pct(b.u0), width: pct((i === drawn.bands.length - 1 ? 1 : b.u1) - b.u0) }}>
+                  <b>{b.title}</b>
+                  {b.age?.span ? <span className="sum"> {b.age.span}</span> : null}
+                </div>
+              ))}
+              {marks.map((k, i) => (
+                <span key={i} className="tl-tick" style={{ left: pct(k.u) }}>
+                  {k.label}
+                </span>
+              ))}
+              {drawn.today && (
+                <span className="tl-today" style={{ left: pct(drawn.today.u) }}>
+                  Today
+                </span>
+              )}
+              {onLine.map(({ x, lane }) => (
+                <a
+                  key={x.e.id}
+                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
+                  href={`#p-${pageSlug.get(x.e.id)}`}
+                  style={{ left: pct(x.u), top: `${HEAD + lane * LANE}rem`, ...(x.u2 !== undefined ? { width: pct(x.u2 - x.u) } : {}) }}
+                  title={[x.e.name, whenOf(world, x.e)].filter(Boolean).join(' · ')}
+                >
+                  <i />
+                  <span>{x.e.name}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      <div className="tl-list">
       {eras.map((era) => (
         <section key={era.key} className="era">
           {era.title && (
@@ -575,19 +656,57 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           </ol>
         </section>
       ))}
+      </div>
     </section>
   )
 
   // ---------- maps ----------
   const pinName = (p: Pin) => p.label || (p.entityId ? byId.get(p.entityId)?.name : '') || ''
+  const cal = world.calendar
+  const today = nowDay(cal)
+  /** Whether a stretch of days (from `a`, up to but not `b`) holds today. With no today in the world, "now" is after everything. */
+  const holdsToday = (a: number, b: number) => today >= a && (b === Infinity || today < b)
+  /** The marks the file's script reads to show a thing on the right days and layers: `data-a` its first day, `data-b` the day after its last. */
+  const marksOf = (p: Pin, a: number, b: number, startsOff: boolean) => ({
+    'data-pin': '',
+    'data-layer': layerOf(p),
+    ...(Number.isFinite(a) ? { 'data-a': a } : {}),
+    ...(Number.isFinite(b) ? { 'data-b': b } : {}),
+    hidden: !holdsToday(a, b) || startsOff,
+  })
+  /** A pin as each stretch of its life: where it stood or how it was shaped, from which day, until which. */
+  const livesOf = (p: Pin): { shape: Pin; a: number; b: number }[] => {
+    const since = cleanWhen(p.since)
+    const until = cleanWhen(p.until)
+    const lo = since ? startOf(cal, since) : -Infinity
+    const hi = until ? endOf(cal, until) + 1 : Infinity
+    if (!(hi > lo)) return []
+    const cuts = [lo, ...new Set(stagesOf(p, cal).map((s) => s.t).filter((t) => t > lo && t < hi))]
+    return cuts.map((a, i) => ({ shape: shapeAt(p, cal, a), a, b: cuts[i + 1] ?? hi }))
+  }
   const MapView = ({ m }: { m: WorldMap }) => {
     const slug = mapSlug.get(m.id)!
     const pins = pinsOf(m.id)
+    // Layers: the names on the pins in the file (the owner's copy keeps the owner's order, and which start hidden).
+    const layers = layersOf(pins, whole ? (world.gmScreen?.mapLayers?.[m.id] ?? []) : []).filter((l) => l.count > 0)
+    const off = new Set(layers.filter((l) => l.off).map((l) => l.name))
+    const startsOff = (p: Pin) => off.has(layerOf(p))
+    // Through time: each day something on this map changes, to step through. Only what the file holds is listed.
+    const changes = changeList(pins, cal, (p) => pinName(p) || 'A pin')
+    const nowValue = Number.isFinite(today) ? today : 1e15
+    const moments = changes.length
+      ? [
+          { t: changes[0].t - 1, words: `Before ${dayText(cal, changes[0].t)}`, now: false },
+          ...changes.map((ch) => ({ t: ch.t, words: `${dayText(cal, ch.t)}: ${ch.text}`, now: false })),
+          { t: nowValue, words: Number.isFinite(today) ? `Today, ${dayText(cal, today)}` : 'Now', now: true },
+        ].sort((x, y) => x.t - y.t || Number(x.now) - Number(y.now))
+      : []
+    const lives = pins.flatMap((p) => livesOf(p).map((life) => ({ p, ...life })))
     const src = picture(m.imageId, MAP)
     const unit = Math.max(m.width, m.height) / 900
     const d = (pts: [number, number][], closed: boolean) => `${pts.map(([y, x], i) => `${i ? 'L' : 'M'}${Math.round(x * 10) / 10} ${Math.round((m.height - y) * 10) / 10}`).join(' ')}${closed ? ' Z' : ''}`
     const dashes = (dash: string | undefined) => dash?.split(' ').map((n) => Number(n) * unit).join(' ')
-    const shapes = pins.filter((p) => (p.kind === 'line' || p.kind === 'region') && (p.points?.length ?? 0) >= 2)
+    const shapes = lives.filter(({ shape }) => (shape.kind === 'line' || shape.kind === 'region') && (shape.points?.length ?? 0) >= 2)
     const listed = [...pins].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || nameOrder.compare(pinName(a), pinName(b)))
     const anchor = (p: Pin) => `pin-${slug}-${listed.indexOf(p) + 1}`
     const target = (p: Pin) => (p.entityId && byId.has(p.entityId) ? `#p-${pageSlug.get(p.entityId)}` : p.childMapId && mapSlug.has(p.childMapId) ? `#m-${mapSlug.get(p.childMapId)}` : `#${anchor(p)}`)
@@ -616,8 +735,35 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             Names
           </button>
         </p>
+        {moments.length > 0 && (
+          <p className="map-tools map-time">
+            <button type="button" data-step="-1" aria-label="Earlier">
+              ◀
+            </button>
+            <select data-when aria-label="The map on this date" defaultValue={String(nowValue)}>
+              {moments.map((x, i) => (
+                <option key={i} value={String(x.t)}>
+                  {x.words}
+                </option>
+              ))}
+            </select>
+            <button type="button" data-step="1" aria-label="Later">
+              ▶
+            </button>
+          </p>
+        )}
+        {layers.length > 1 && (
+          <p className="map-tools map-layers" aria-label="Layers">
+            {layers.map((l) => (
+              <button key={l.name} type="button" data-layer={l.name} aria-pressed={l.off ? 'false' : 'true'}>
+                {l.name === NO_LAYER ? 'No layer' : l.name}
+                {whole && l.secret ? <Private show /> : null}
+              </button>
+            ))}
+          </p>
+        )}
         <div className="map-frame">
-          <div className="map-canvas">
+          <div className="map-canvas zoomable">
             {src ? (
               <img src={src} alt={m.name} loading="lazy" />
             ) : (
@@ -627,20 +773,21 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             )}
             {shapes.length > 0 && (
               <svg className="map-lines" viewBox={`0 0 ${m.width} ${m.height}`} preserveAspectRatio="none" aria-hidden="true">
-                {shapes.map((p) => {
+                {shapes.map(({ p: whose, shape: p, a, b }, i) => {
+                  const when = marksOf(whose, a, b, startsOff(whose))
                   if (p.kind === 'region') {
                     const c = safeColour(p.color, '#e0b354')
                     return isRealm(p) ? (
-                      <path key={p.id} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={2.5 * unit} strokeDasharray={dashes('9 6')} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={2.5 * unit} strokeDasharray={dashes('9 6')} strokeLinejoin="round" />
                     ) : (
-                      <path key={p.id} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
                     )
                   }
                   const look = lineLook(p.line)
                   const c = safeColour(p.color, look.colour)
                   const path = d(linePath(p), false)
                   return (
-                    <g key={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                    <g key={i} {...when} fill="none" strokeLinecap="round" strokeLinejoin="round">
                       <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(look.weight + 3) * unit} />
                       <path d={path} stroke={c} strokeWidth={look.weight * unit} strokeDasharray={dashes(look.dash)} />
                     </g>
@@ -648,14 +795,14 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                 })}
               </svg>
             )}
-            {pins.map((p) => {
+            {lives.map(({ p: whose, shape: p, a, b }, i) => {
               if (p.kind === 'line') return null
               const at = pinCentre(p, m.height)
               if (!at) return null
               const name = pinName(p)
               const style = { left: `${(at[0] / m.width) * 100}%`, top: `${(at[1] / m.height) * 100}%`, '--c': safeColour(p.color, '#e0b354') } as CSSProperties
               return (
-                <a key={p.id} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(p)} style={style} title={name || undefined}>
+                <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined}>
                   {p.kind === 'point' && <span className="dot">{m.numbers && p.number ? p.number : ''}</span>}
                   {name && <span className="pin-name">{name}</span>}
                 </a>
@@ -671,8 +818,10 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                 const e = p.entityId ? byId.get(p.entityId) : undefined
                 const child = p.childMapId && mapSlug.has(p.childMapId) ? rows.maps.find((x) => x.id === p.childMapId) : undefined
                 const word = p.kind === 'line' ? (LINE_WORD[p.line ?? 'road'] ?? 'Line') : isRealm(p) ? 'Realm' : p.kind === 'region' ? 'Area' : ''
+                const since = cleanWhen(p.since)
+                const until = cleanWhen(p.until)
                 return (
-                  <li key={p.id} id={anchor(p)}>
+                  <li key={p.id} id={anchor(p)} {...marksOf(p, since ? startOf(cal, since) : -Infinity, until ? endOf(cal, until) + 1 : Infinity, startsOff(p))}>
                     <b>
                       {m.numbers && p.number ? `${p.number}. ` : ''}
                       {e ? <PageLink id={e.id}>{pinName(p) || e.name}</PageLink> : pinName(p) || word || 'A pin'}
@@ -719,7 +868,91 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     </section>
   )
 
-  // ---------- the story ----------
+  // ---------- stories ----------
+  // The world's books (src/story.ts): each story is one part of the file, its chapters one after
+  // another in the order of the book, then the chapters kept beside it. A chapter is no page: it has
+  // no place in the lists, and nothing links to it but its story.
+  const tales = rows.stories ?? []
+  const books = tales.filter((e) => isStory(e)).sort((a, b) => nameOrder.compare(a.name, b.name))
+  const bookSlug = slugs(books, (e) => e.name)
+  const authorOf = (s: Entity) => s.fields.find((f) => f.key.trim().toLowerCase() === 'author')?.value.trim() ?? ''
+  const BooksView = () => (
+    <section className="view" id="stories" data-nav="stories" data-title="Stories">
+      <h1>Stories</h1>
+      <ul className="rows top">
+        {books.map((s) => {
+          const book = inBook(chaptersOf(s.id, tales))
+          const author = authorOf(s)
+          return (
+            <li key={s.id}>
+              <a href={`#b-${bookSlug.get(s.id)}`}>{s.name}</a>
+              <Private show={s.visibility === 'gm'} />
+              {author && <span className="sum"> by {line(author)}</span>}
+              <span className="sum">
+                {' '}
+                · {book.length === 1 ? '1 chapter' : `${book.length} chapters`} · {wordsLabel(book.reduce((n, c) => n + countWords(c.body), 0))}
+              </span>
+              {s.summary && <span className="sum"> {line(s.summary)}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+  const BookView = ({ s }: { s: Entity }) => {
+    const slug = bookSlug.get(s.id)!
+    const all = chaptersOf(s.id, tales)
+    const book = inBook(all)
+    const beside = all.filter((c) => c.storyAside)
+    const author = authorOf(s)
+    const Chapter = ({ c, n, id }: { c: Entity; n: number; id: string }) => (
+      <article className="chapter" id={id}>
+        <h2>
+          {n ? <span className="chapter-n">Chapter {n}</span> : null}
+          {chapterTitle(c, n || 1)} <Private show={c.visibility === 'gm'} />
+        </h2>
+        {c.storyBy && <p className="sum">Written by {c.storyBy}</p>}
+        {c.body.trim() ? <Prose text={c.body} playerWritten={!!c.storyBy} /> : <p className="sum">Nothing written here yet.</p>}
+      </article>
+    )
+    return (
+      <section className="view story-view" id={`b-${slug}`} data-nav="stories" data-title={s.name} data-kind="Story">
+        <p className="crumbs">
+          <a href="#stories">Stories</a>
+        </p>
+        <h1>
+          {s.name} <Private show={s.visibility === 'gm'} />
+        </h1>
+        {author && <p className="facts">by {line(author)}</p>}
+        {s.summary && <p className="lead">{line(s.summary)}</p>}
+        {book.length > 1 && (
+          <ol className="contents">
+            {book.map((c, i) => (
+              <li key={c.id}>
+                <a href={`#b-${slug}-${i + 1}`}>{chapterTitle(c, i + 1)}</a>
+                {c.storyBy ? <span className="sum"> · {c.storyBy}</span> : null} <Private show={c.visibility === 'gm'} />
+              </li>
+            ))}
+          </ol>
+        )}
+        {!all.length && <p className="sum">No chapters yet.</p>}
+        {book.map((c, i) => (
+          <Chapter key={c.id} c={c} n={i + 1} id={`b-${slug}-${i + 1}`} />
+        ))}
+        {beside.length > 0 && (
+          <section className="beside">
+            <h2>Beside the story</h2>
+            <p className="sum">Chapters that aren’t part of the book.</p>
+            {beside.map((c, i) => (
+              <Chapter key={c.id} c={c} n={0} id={`b-${slug}-beside-${i + 1}`} />
+            ))}
+          </section>
+        )}
+      </section>
+    )
+  }
+
+  // ---------- the story so far ----------
   const StoryView = () => (
     <section className="view" id="sessions" data-nav="sessions" data-title="The story so far">
       <h1>The story so far</h1>
@@ -827,6 +1060,14 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             </a>
           </li>
         )}
+        {books.length > 0 && (
+          <li>
+            <a href="#stories">
+              <span>Stories</span>
+              <small>{books.length}</small>
+            </a>
+          </li>
+        )}
         {showStory && (
           <li>
             <a href="#sessions">
@@ -836,7 +1077,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           </li>
         )}
       </ul>
-      {!pages.length && !rows.maps.length && <p className="sum">{words.building ? 'Nothing in this world is public yet.' : 'Nothing in this world has been shown to players yet.'}</p>}
+      {!pages.length && !rows.maps.length && !books.length && <p className="sum">{words.building ? 'Nothing in this world is public yet.' : 'Nothing in this world has been shown to players yet.'}</p>}
     </section>
   )
 
@@ -874,6 +1115,11 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             Maps <small>{rows.maps.length}</small>
           </a>
         )}
+        {books.length > 0 && (
+          <a href="#stories" data-nav="stories">
+            Stories <small>{books.length}</small>
+          </a>
+        )}
         {showStory && (
           <a href="#sessions" data-nav="sessions">
             The story so far
@@ -893,6 +1139,10 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         {rows.maps.map((m) => (
           <MapView key={m.id} m={m} />
         ))}
+        {books.length > 0 && <BooksView />}
+        {books.map((s) => (
+          <BookView key={s.id} s={s} />
+        ))}
         {showStory && <StoryView />}
         <section className="view" id="search" data-nav="" data-title="Search">
           <h1>Search</h1>
@@ -906,5 +1156,5 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     </>,
   )
   // React adds a "load this picture early" hint for a picture near the top; the file has no use for one.
-  return { body: body.replace(/<link rel="preload"[^>]*>/g, ''), title: world.name, pictures, counts: { pages: pages.length, maps: rows.maps.length, sessions: showStory ? sessions.length : 0 } }
+  return { body: body.replace(/<link rel="preload"[^>]*>/g, ''), title: world.name, pictures, counts: { pages: pages.length + tales.length, maps: rows.maps.length, sessions: showStory ? sessions.length : 0 } }
 }

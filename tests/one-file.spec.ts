@@ -8,7 +8,7 @@ import { openLinks, openText, privateIds, publicCopy, type WorldRows } from '../
 import { expect, open, test, type Page } from './fixtures'
 import { allText } from './lib/checks'
 import { leaksIn, secretsOf } from './lib/secrets'
-import type { World as ExampleWorld } from './lib/world'
+import { TEST_STORY, type World as ExampleWorld } from './lib/world'
 
 /**
  * The world as one web page (World settings › Data and backups; src/export), on a laptop.
@@ -17,17 +17,20 @@ import type { World as ExampleWorld } from './lib/world'
  * with a marker in every private place the app has (a GM-only page, GM notes, a ":::gm" and a
  * ":::for" passage, a GM-only detail, a detail linking to a hidden page, nicknames, GM tags, a
  * status, link, clock, step or reward players don't know, a name behind a link's label, a "#" line
- * and a hidden table's name in a random table, a GM-only map and pin, a pin under the fog, a pin
- * that isn't on the map yet, a map's clean picture, drawing and fog, a hidden campaign and its
- * sessions, a session's plan and notes, the GM screen, an unused page kind and age, and a field
- * this copy has never heard of), and none of the markers may come out the other side, while every
- * public marker must.
+ * and a hidden table's name in a random table, a GM-only map and pin, a pin under the fog or that
+ * ever stood under it, a pin that isn't on the map yet, the day a pin will be gone and where it will
+ * move, a map's clean picture, drawing and fog, a hidden campaign and its sessions, a session's plan
+ * and notes, a private story, a private chapter and one of a private story, the writer's notes on a
+ * chapter, the GM screen, an unused page kind and age, and a field this copy has never heard of),
+ * and none of the markers may come out the other side, while every public marker must (a pin's
+ * past among them: the day it appeared, the day it was gone, where it stood before).
  *
  * In the example world: the players' copy is saved from World settings and read back, as text and
  * opened in a browser of its own: none of the world's secrets (the same list the player view is
  * checked against, tests/lib/secrets.ts) is anywhere in it, shown or hidden, and no id of anything
- * private; it holds the public pages, lists, the timeline, a map with its pins and the story so
- * far; its links, search and menu work with the network cut off; it asks the network for nothing;
+ * private; it holds the public pages, lists, the timeline (a line on a laptop, the list on a phone),
+ * a map with its pins that steps back through its past and hides a layer, the story marked for
+ * readers with its chapters, and the story so far; its links, search and menu work with the network cut off; it asks the network for nothing;
  * and its own security policy lets no script run but its own. The "Everything" copy does hold the
  * secrets (so the check can catch them), each marked, and says it is not for passing on.
  */
@@ -57,7 +60,7 @@ function madeWorld(): WorldRows {
       { id: 'age-open', name: `${O} age` },
       { id: 'age-secret', name: `${S} age`, summary: `${S} age summary` },
     ],
-    gmScreen: { pages: ['hidden'], rolls: [{ name: `${S} roll` }], sheets: { npc: [{ name: `${S} sheet field`, kind: 'text' }] }, mapLayers: { m1: [{ name: `${S} layer` }] } },
+    gmScreen: { pages: ['hidden'], rolls: [{ name: `${S} roll` }], sheets: { npc: [{ name: `${S} sheet field`, kind: 'text' }] }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } } },
     partyFields: [`${S} party field`],
     handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
     showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
@@ -190,9 +193,39 @@ function madeWorld(): WorldRows {
     pin('p4', 'm3', { position: [90, 90], label: `${S} pin under the fog` }),
     pin('p5', 'm3', { position: [10, 10] }),
     pin('p6', 'm1', { label: `${S} not founded yet`, since: { year: 5000 } }),
-    pin('p7', 'm1', { label: `${S} long gone`, until: { year: 1 } }),
+    // Long gone: a reader can step the map back to when it stood.
+    pin('p7', 'm1', { until: { year: 1 } }),
     pin('p8', 'm1', { entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
     pin('p9', 'm4', { label: `${S} pin on a map with no fog picture` }),
+    // Its past goes out, its future doesn't: founded in 900, moved in 950, to move again in 5000 and be gone after 6000.
+    pin('p10', 'm1', {
+      since: { year: 900 },
+      until: { year: 6000 },
+      stages: [
+        { at: { year: 950 }, position: [20, 20] },
+        { at: { year: 5000 }, position: [777, 777] },
+      ],
+    }),
+    // In the open now, but it once stood under the fog: left out whole.
+    pin('p11', 'm3', { position: [10, 10], label: `${S} pin that came out of the fog`, stages: [{ at: { year: 500 }, position: [90, 90] }, { at: { year: 600 }, position: [12, 12] }] }),
+  ]
+
+  const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
+  const stories: Entity[] = [
+    tale('st-open', `${O} story`, {
+      summary: `${O}-story-line`,
+      storyOpen: true,
+      gmNotes: `${S} story notes`,
+      fields: [
+        { key: 'Author', value: `${O}-author` },
+        { key: `${S} story detail`, value: `${S}`, gm: true },
+      ],
+    }),
+    tale('ch-open', `${O} chapter`, { parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n:::gm\n${S} chapter passage\n:::\n${O}-chapter-end with [[Hidden One|${O}-chapter-label]]`, gmNotes: `${S} chapter notes` }),
+    tale('ch-gm', `${S} private chapter`, { parentId: 'st-open', storyOrder: 2, visibility: 'gm', body: `${S} private chapter text` }),
+    tale('ch-aside', `${O} aside`, { parentId: 'st-open', storyOrder: 3, storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` }),
+    tale('st-secret', `${S} private story`, { visibility: 'gm', summary: `${S} private story line` }),
+    tale('ch-orphan', `${S} chapter of a private story`, { parentId: 'st-secret', storyOrder: 1, body: `${S} orphan text` }),
   ]
 
   const campaigns = [
@@ -213,7 +246,7 @@ function madeWorld(): WorldRows {
     session('s3', 'c-secret', { title: `${S} session of a hidden campaign`, recap: `${S} hidden campaign recap` }),
     session('s4', 'c-open', { number: 4, title: `${O}-next`, date: '2999-12-31', recap: '' }),
   ]
-  return { world, campaigns, entities, maps, pins, sessions }
+  return { world, campaigns, entities, maps, pins, sessions, stories }
 }
 
 test('the public copy holds nothing private, whatever kind of private it is', () => {
@@ -222,13 +255,15 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   const text = JSON.stringify(rows)
   // Not one marker from a private place, and none of the private ids.
   expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
-  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p7', 'p9', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret'])
+  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
   for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden']) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'since', 'until', 'stages'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
+  // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
+  expect(text).not.toMatch(/5000|6000|777/)
 
   // Everything public is still there.
   const page = (id: string) => rows.entities.find((e) => e.id === id)!
@@ -267,8 +302,15 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
     ['m1', 'asset-map-players', undefined],
     ['m3', 'asset-fog-players', undefined],
   ])
-  // Pins: as the map stands today, with no link to a hidden page or map.
-  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p5', 'p8'])
+  // Pins: with no link to a hidden page or map, and with their past but not their future.
+  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p10', 'p5', 'p7', 'p8'])
+  expect(rows.pins.find((p) => p.id === 'p7')).toMatchObject({ label: `${O}-pin-p7`, until: { year: 1 } })
+  const p10 = rows.pins.find((p) => p.id === 'p10')!
+  expect(p10.since).toEqual({ year: 900 })
+  expect(p10.until).toBeUndefined()
+  expect(p10.position).toEqual([10, 10])
+  expect(p10.stages).toEqual([{ at: { year: 950 }, position: [20, 20] }])
+  expect(rows.pins.find((p) => p.id === 'p8')!.stages).toBeUndefined()
   const p1 = rows.pins.find((p) => p.id === 'p1')!
   expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3 })
   expect(p1.entityId).toBeUndefined()
@@ -286,10 +328,20 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.sessions[1].date).toBe('')
 
   // Pins are counted on the maps that are in the copy (the others went with their map).
-  expect(left).toEqual({ pages: 6, maps: 2, pins: 4, sessions: 2 })
+  // Stories: the Public one, with the chapters marked for readers (one of them kept beside it), rebuilt from what a book shows.
+  expect(rows.stories?.map((e) => e.id).sort()).toEqual(['ch-aside', 'ch-open', 'st-open'])
+  const tale = (id: string) => rows.stories!.find((e) => e.id === id)!
+  expect(tale('st-open')).toMatchObject({ name: `${O} story`, summary: `${O}-story-line`, gmNotes: '', fields: [{ key: 'Author', value: `${O}-author` }] })
+  expect(tale('ch-open')).toMatchObject({ parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n${O}-chapter-end with ${O}-chapter-label`, gmNotes: '' })
+  expect(tale('ch-aside')).toMatchObject({ parentId: 'st-open', storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` })
+  // A story is never listed as a page, even if it turns up among them.
+  expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
+
+  // A private chapter or story counts as a page left out.
+  expect(left).toEqual({ pages: 9, maps: 2, pins: 4, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 's2', 's3', 'c-secret', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
-  for (const id of ['open', 'm1', 'p1', 's1', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
+  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
 })
 
 test('secret passages and names behind labels come out of any text', () => {
@@ -429,19 +481,85 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     await f.locator('#q').fill(hiddenPage.name)
     await expect(f.locator('#search-note')).toContainText(/Nothing found|result/)
     expect(await f.locator('#results').innerText()).not.toContain(hiddenPage.name)
-    // The timeline, a map with its picture and pins, and the story so far.
+    // The timeline: on a laptop the line comes first (each event a dot or a bar that opens its page), and List brings the list.
     await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
-    await expect(f.locator('#timeline .events li').first()).toBeVisible()
+    const timeline = f.locator('#timeline')
+    const events = d.entities.filter((e) => e.type === 'event' && e.visibility === 'players' && !e.template)
+    await expect(timeline.locator('.tl-ev')).toHaveCount(events.length)
+    await expect(timeline.locator('.tl-ev').first()).toBeVisible()
+    await expect(timeline.locator('.tl-ev.bar').first()).toBeVisible()
+    await expect(timeline.locator('.events li').first()).toBeHidden()
+    await timeline.getByRole('button', { name: 'Wider' }).click()
+    await expect(timeline.locator('.tl-canvas')).toHaveAttribute('data-z', '1.5')
+    await timeline.getByRole('button', { name: 'List' }).click()
+    await expect(timeline.locator('.events li').first()).toBeVisible()
+    await expect(timeline.locator('.tl-ev').first()).toBeHidden()
+    await timeline.getByRole('button', { name: 'Line' }).click()
+    const dot = timeline.locator('.tl-ev').first()
+    const named = (await dot.locator('span').innerText()).trim()
+    await dot.click()
+    await expect(f.locator('.view.on h1')).toContainText(named)
+    // A map with its picture and pins.
     await f.locator('#nav').getByRole('link', { name: /^Maps/ }).click()
     await f.locator('#maps .tiles a').first().click()
     const map = f.locator('.map-view.on')
     await expect(map.locator('.map-canvas img')).toBeVisible()
     expect(await map.locator('.map-canvas img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(200)
-    await expect(map.locator('.pin').first()).toBeVisible()
+    await expect(map.locator('.pin:not([hidden])').first()).toBeVisible()
     await map.getByRole('button', { name: 'Bigger' }).click()
     await expect(map.locator('.map-canvas')).toHaveAttribute('data-z', '1.5')
     await map.getByRole('button', { name: 'Names' }).click()
     await expect(map.locator('.pin-name').first()).toBeHidden()
+    // The world's map through time: it opens on today, steps back to before the Regency was drawn on it, and forward again.
+    await f.locator('#nav').getByRole('link', { name: /^Maps/ }).click()
+    await f.locator('#maps .tiles a', { hasText: 'Vael Ardith' }).click()
+    const worldMap = f.locator('.map-view.on')
+    const when = worldMap.locator('select[data-when]')
+    await expect(when.locator('option:checked')).toHaveText(/^Today, /)
+    const realm = worldMap.locator('.pin.realm:not([hidden])', { hasText: 'The Regency of Ardith' })
+    await expect(realm).toHaveCount(1)
+    const today = await worldMap.locator('[data-pin]:not([hidden])').count()
+    await when.selectOption({ index: 0 })
+    await expect(when.locator('option:checked')).toHaveText(/^Before /)
+    await expect(realm).toHaveCount(0)
+    expect(await worldMap.locator('[data-pin]:not([hidden])').count()).toBeLessThan(today)
+    await worldMap.getByRole('button', { name: 'Later' }).click()
+    await expect(when.locator('option:checked')).toHaveText(/The Regency of Ardith appears/)
+    await expect(realm).toHaveCount(1)
+    // Its border then is not its border now: the older shape shows, today's doesn't.
+    const borders = worldMap.locator('.map-lines path[data-layer="Realms"][data-b]:not([hidden])')
+    await expect(borders).toHaveCount(1)
+    await when.selectOption({ index: (await when.locator('option').count()) - 1 })
+    await expect(borders).toHaveCount(0)
+    expect(await worldMap.locator('[data-pin]:not([hidden])').count()).toBe(today)
+    // Nothing in the file is dated after today in the world: the last moment to pick is today.
+    await expect(when.locator('option').last()).toHaveText(/^Today, /)
+    // Layers: one button each; Realms off takes the realms off the map and out of the list under it, and on brings them back.
+    const realms = worldMap.getByRole('button', { name: 'Realms', exact: true })
+    await expect(realms).toHaveAttribute('aria-pressed', 'true')
+    await realms.click()
+    await expect(realms).toHaveAttribute('aria-pressed', 'false')
+    await expect(worldMap.locator('.pin.realm:not([hidden])')).toHaveCount(0)
+    await expect(worldMap.locator('.pin-list li:not([hidden])', { hasText: 'The Regency of Ardith' })).toHaveCount(0)
+    await expect(worldMap.locator('.pin.spot:not([hidden])').first()).toBeVisible()
+    await realms.click()
+    await expect(realm).toHaveCount(1)
+    // The story marked for readers (the tests add one): its chapter without the passage kept back, no private chapter, and the one kept beside it.
+    await f.locator('#nav').getByRole('link', { name: /^Stories/ }).click()
+    await f.locator('#stories').getByRole('link', { name: TEST_STORY.name }).click()
+    const book = f.locator('.story-view.on')
+    await expect(book.locator('h1')).toContainText(TEST_STORY.name)
+    await expect(book.locator('.chapter')).toHaveCount(2)
+    await expect(book.locator('.chapter').first()).toContainText('A Wagon Short')
+    await expect(book.locator('.chapter').first()).toContainText('Nobody on the hill said the word out loud.')
+    await expect(book).not.toContainText('Unwritten Ledger')
+    await expect(book.locator('.beside')).toContainText('What the Cook Saw')
+    await expect(book.locator('.beside')).toContainText('Written by Sam')
+    // A story is found by words in a chapter, and is in no list of pages.
+    await f.locator('#q').fill('kitchen door')
+    await expect(f.locator('#results li', { hasText: TEST_STORY.name })).toHaveCount(1)
+    await expect(f.locator('#results li', { hasText: TEST_STORY.name })).toContainText('Story')
+    expect(html).not.toMatch(/id="p-(a-wagon-short|what-the-cook-saw|the-ninth-lantern-tale)"/)
     // The example's sessions are all still GM only, so its players' copy has no story to tell yet.
     expect(d.sessions.filter((s) => s.visibility === 'players')).toEqual([])
     await expect(f.locator('#nav').getByRole('link', { name: 'The story so far' })).toHaveCount(0)
@@ -454,8 +572,12 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
       await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
       await f.screenshot({ path: join(SHOTS, '3-timeline.png') })
       await f.locator('#nav').getByRole('link', { name: /^Maps/ }).click()
-      await f.locator('#maps .tiles a').first().click()
-      await f.screenshot({ path: join(SHOTS, '4-a-map.png') })
+      await f.locator('#maps .tiles a', { hasText: 'Vael Ardith' }).click()
+      await f.locator('.map-view.on select[data-when]').selectOption({ index: 1 })
+      await f.screenshot({ path: join(SHOTS, '4-a-map-in-the-past.png') })
+      await f.locator('#nav').getByRole('link', { name: /^Stories/ }).click()
+      await f.locator('#stories a').first().click()
+      await f.screenshot({ path: join(SHOTS, '6-a-story.png') })
     }
     // It asked the network for nothing, and nothing went wrong (its policy blocked nothing of its own).
     expect(file.asked).toEqual([])
@@ -473,6 +595,11 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     await expect(f.locator('#nav')).toBeInViewport()
     await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
     await expect(f.locator('#nav')).not.toBeInViewport()
+    // On a phone the timeline opens as the list; the line is one tap away and scrolls inside its own box.
+    await expect(f.locator('#timeline .events li').first()).toBeVisible()
+    await expect(f.locator('#timeline .tl-frame')).toBeHidden()
+    await f.locator('#timeline').getByRole('button', { name: 'Line' }).click()
+    await expect(f.locator('#timeline .tl-ev').first()).toBeVisible()
     expect(await f.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
     if (SHOTS) await f.screenshot({ path: join(SHOTS, '5-phone.png') })
     expect(small.errors).toEqual([])
@@ -549,6 +676,12 @@ test('the “Everything” copy holds the secrets, marked, and says it isn’t f
     await expect(view.locator('h1')).toContainText(hiddenPage.name)
     await expect(view.locator('h1 .private-mark')).toHaveText('GM only')
     await expect(view.locator('section.secret .secret-label').last()).toHaveText('GM notes')
+    // The owner's copy has the whole story: the private chapter too, marked.
+    await f.locator('#nav').getByRole('link', { name: /^Stories/ }).click()
+    await f.locator('#stories').getByRole('link', { name: TEST_STORY.name }).click()
+    const hiddenChapter = f.locator('.story-view.on .chapter', { hasText: 'The Unwritten Ledger Chapter' })
+    await expect(hiddenChapter.locator('h2 .private-mark')).toHaveText('GM only')
+    await expect(f.locator('.story-view.on .chapter').first().locator('.secret')).toContainText('paymaster')
     expect(file.asked).toEqual([])
     expect(file.errors).toEqual([])
   } finally {
