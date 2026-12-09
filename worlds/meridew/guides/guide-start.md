@@ -18,7 +18,7 @@ Begin with [[The Vale of Meridew]], then follow whatever catches your eye.
 ### A tour of the worldbuilding tools
 Every stop is a real page or screen in this world.
 
-**1. Public and Private.** Open [[The Beeless Hill]]. Most of the page is Public: what anyone in the vale would tell you. The green box headed **Warded · Private** is the real reason, which only you see. The chip under the title says the page itself is **Public**. Whole pages can be Private too: [[What Really Happened to the Bees]] holds the true history that every public page is built on and none of them mention. Compare it with the Public legend, [[Why the Bees Left]]. If you ever share this world as a wiki, readers get the Public half and nothing else.
+**1. Public and Private.** Open [[The Beeless Hill]]. Most of the page is Public: what anyone in the vale would tell you. The green box headed **Warded · Private** is the real reason, which only you see. The chip under the title says the page itself is **Public**. Whole pages can be Private too: [[What Really Happened to the Bees]] holds the true history that every public page is built on and none of them mention. Compare it with the Public legend, [[Why the Bees Left]]. If you ever share this world, readers get the Public half and nothing else: try **World settings › Data and backups › The world as one web page**, which saves the Public copy of Meridew as a single file anyone can open.
 
 **2. Legends.** **Atlas › Legends** holds the things that are not a place or a person: customs, money, the calendar, the stories people tell. Try [[Mead-Law and Honey-Coin]] and [[The Calendar of the Comb]].
 
