@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DownloadSimple, MagnifyingGlass, PencilSimpleLine } from '@phosphor-icons/react'
+import { DownloadSimple, Images, MagnifyingGlass, PencilSimpleLine, UploadSimple } from '@phosphor-icons/react'
 import { useAiHidden } from './ai/hidden'
 import { OpenedNote, OpenInChat, type Opened } from './ai/OpenInChat'
 import { pageText, sessionText } from './ai/worldText'
@@ -10,12 +10,14 @@ import { suggestPage } from './cloud/players'
 import { Modal, useMenu } from './components'
 import type { Entity, Session, World } from './db'
 import { Help } from './help'
+import { saveFileAsAsset, useAssetUrl, useVisibleEntities } from './hooks'
 import { Ico } from './icons'
+import { ImagePicker } from './ImagePicker'
 import { storyPath, worldPath } from './paths'
 import { tellMySuggestions } from './players/Suggestions'
-import { checkPrompt, countWords, pagesNamedIn, pieceLine, storyNote, wordsLabel } from './story'
+import { checkPrompt, countWords, pagesNamedIn, pieceLine, STORY_FONTS, STORY_PAGES, storyNote, wordsLabel } from './story'
 import { authorOf, deleteStory, patchPage, withAuthor } from './storyActions'
-import { bookOf, DOCX_MIME, EPUB_MIME, fileName, saveFile, toDocx, toEpub } from './storyExport'
+import { saveBook } from './storyFiles'
 import { TextArea } from './stretch'
 import { saveFailed, toast } from './undo'
 
@@ -34,10 +36,26 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
   const [author, setAuthor] = useState(authorOf(story))
   const [shown, setShown] = useState(story.visibility === 'players')
   const [open, setOpen] = useState(!!story.storyOpen)
+  const [cover, setCover] = useState(story.imageId)
+  const [font, setFont] = useState(story.storyFont ?? STORY_FONTS[0].id)
+  const [size, setSize] = useState(story.storyPage ?? STORY_PAGES[0].id)
+  const [picking, setPicking] = useState(false)
+  const coverUrl = useAssetUrl(cover)
+  const entities = useVisibleEntities(world.id)
   const [sure, setSure] = useState(false)
   const save = async () => {
     try {
-      await patchPage(story.id, { name: name.trim() || 'Untitled story', summary: line.trim(), fields: withAuthor(story, author), visibility: shown ? 'players' : 'gm', storyOpen: open || undefined })
+      await patchPage(story.id, {
+        name: name.trim() || 'Untitled story',
+        summary: line.trim(),
+        fields: withAuthor(story, author),
+        visibility: shown ? 'players' : 'gm',
+        storyOpen: open || undefined,
+        imageId: cover,
+        // The first of each list is what an unset story gets, so it isn't written down.
+        storyFont: font === STORY_FONTS[0].id ? undefined : font,
+        storyPage: size === STORY_PAGES[0].id ? undefined : size,
+      })
       onClose()
     } catch (err) {
       saveFailed('the story', err)
@@ -64,6 +82,66 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
           Written by
           <input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={120} placeholder="Your name, for the title page" />
         </label>
+        <fieldset className="story-look">
+          <legend>
+            The book <Help topic="storyLook" keep />
+          </legend>
+          <div className="story-cover-pick">
+            {coverUrl ? <img className="story-cover-thumb" src={coverUrl} alt="The cover" /> : <span className="story-cover-thumb empty">No cover</span>}
+            <span className="row wrap">
+              <label className="button small">
+                <Ico as={UploadSimple} /> {cover ? 'Upload a new cover' : 'Upload a cover'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={async (ev) => {
+                    const f = ev.target.files?.[0]
+                    ev.target.value = ''
+                    if (!f) return
+                    try {
+                      setCover(await saveFileAsAsset(world.id, f, f.name, [name.trim() || 'Story', 'cover']))
+                    } catch (err) {
+                      saveFailed(`“${f.name}”`, err)
+                    }
+                  }}
+                />
+              </label>
+              <button type="button" className="small" onClick={() => setPicking(true)}>
+                <Ico as={Images} /> Use an existing picture
+              </button>
+              {cover && (
+                <button type="button" className="small ghost" onClick={() => setCover(undefined)}>
+                  No cover
+                </button>
+              )}
+            </span>
+          </div>
+          <div className="grid-2">
+            <label>
+              Typeface
+              <select value={font} onChange={(e) => setFont(e.target.value)}>
+                {STORY_FONTS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Page size
+              <select value={size} onChange={(e) => setSize(e.target.value)}>
+                {STORY_PAGES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="small muted">For the Word file and the printed book. An ebook keeps the typeface; its reader picks the page.</p>
+        </fieldset>
+        {picking && <ImagePicker worldId={world.id} entities={entities} pageName={name} current={cover} onPick={(id) => setCover(id)} onClose={() => setPicking(false)} />}
         <label className="check">
           <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
           <span>
@@ -122,13 +200,10 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
 export function ExportMenu({ world, story, chapters }: { world: World; story: Entity; chapters: Entity[] }) {
   const menu = useMenu()
   const navigate = useNavigate()
-  const save = (kind: 'docx' | 'epub') => {
+  const save = async (kind: 'docx' | 'epub') => {
     menu.setOpen(false)
     try {
-      const book = bookOf(story, chapters, authorOf(story))
-      if (!book.chapters.length) return toast('There are no chapters in this story to export yet.')
-      if (kind === 'docx') saveFile(toDocx(book), `${fileName(book.title)}.docx`, DOCX_MIME)
-      else saveFile(toEpub(book), `${fileName(book.title)}.epub`, EPUB_MIME)
+      if (!(await saveBook(kind, story, chapters))) return toast('There are no chapters in this story to export yet.')
       toast(kind === 'docx' ? 'Saved as a Word file. Look in your downloads.' : 'Saved as an ebook. Look in your downloads.')
     } catch (err) {
       console.warn('Export failed', err)
@@ -142,10 +217,10 @@ export function ExportMenu({ world, story, chapters }: { world: World; story: En
       </button>
       {menu.open && (
         <span className="menu" {...menu.menuProps}>
-          <button role="menuitem" onClick={() => save('docx')}>
+          <button role="menuitem" onClick={() => void save('docx')}>
             Word (.docx)
           </button>
-          <button role="menuitem" onClick={() => save('epub')}>
+          <button role="menuitem" onClick={() => void save('epub')}>
             Ebook (.epub)
           </button>
           <button

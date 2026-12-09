@@ -7,8 +7,11 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import { readDatabase, TEST_STORY } from './lib/world'
 import type { Entity, Session } from '../src/db'
-import { chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, paragraphsOf, pieceLine, pieceStory, readersText, sessionBits, storyNote, usedIn, withStoryNote } from '../src/story'
-import { blocksOf, bookOf, fileName, toDocx, toEpub } from '../src/storyExport'
+import { bookTitle, chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, paragraphsOf, partTitle, pieceLine, pieceStory, placesOf, readersText, sessionBits, storyNote, usedIn, withComment, withStoryNote } from '../src/story'
+import { blocksOf, bookOf, fileName, fitCover, hasChapters, toDocx, toEpub } from '../src/storyExport'
+import { EditorState, TextSelection } from 'prosemirror-state'
+import { parseMarkdown } from '../src/editor/markdownDoc'
+import { findAll, findNote, pickedWords } from '../src/editor/margin'
 
 /**
  * The story writer (Story › Stories): a story is a book of chapters written beside the world.
@@ -106,6 +109,104 @@ test('the files: a Word document and an ebook, without private passages or chapt
   expect(first).not.toMatch(/SECRETWORD|\[\[/)
   expect(strFromU8(epub['OEBPS/chapter-002.xhtml'])).toContain('Sam')
   expect(strFromU8(epub['OEBPS/content.opf'])).toContain('<dc:creator>Brayden</dc:creator>')
+})
+
+test('the book: parts, Word’s own lists, a cover, the typeface and page size', () => {
+  const story = page0({ id: 's', customType: 'story', name: 'The Road', imageId: 'pic', storyFont: 'palatino', storyPage: 'trade' })
+  const pages = [
+    chapter('a', { name: 'Before', storyOrder: 1, body: '1. one\n2. two\n\nBetween.\n\n3. three\n4. four\n\n- a\n  1. nested' }),
+    chapter('p1', { name: 'The Long Road', storyOrder: 2, storyPart: true, body: '*All roads.*' }),
+    chapter('b', { name: '', storyOrder: 3 }),
+    chapter('p2', { name: '', storyOrder: 4, storyPart: true }),
+    chapter('c', { name: 'Home', storyOrder: 5 }),
+  ]
+  const book = inBook(chaptersOf('s', pages))
+  const places = placesOf(book)
+  // Chapters are numbered straight through; parts apart.
+  expect(book.map((c) => bookTitle(c, places.get(c.id)))).toEqual(['Before', 'Part One: The Long Road', 'Chapter 2', 'Part Two', 'Home'])
+  expect(partTitle({ name: '' }, 21)).toBe('Part 21')
+  expect(moveChapter(book, 'b', -1)).toEqual({ b: 2, p1: 3 })
+
+  const cover = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), mime: 'image/jpeg' as const, width: 600, height: 900 }
+  const made = bookOf(story, pages, 'Brayden', cover)
+  expect(hasChapters(made)).toBe(true)
+  expect(hasChapters(bookOf(story, [pages[1]], ''))).toBe(false)
+  expect(made.chapters.map((c) => [c.part ?? false, c.label ?? '', c.title])).toEqual([
+    [false, '', 'Before'],
+    [true, 'Part One', 'The Long Road'],
+    [false, '', 'Chapter 2'],
+    [true, 'Part Two', 'Part Two'],
+    [false, '', 'Home'],
+  ])
+  // A tall cover fits the page's height, keeping its shape.
+  const fit = fitCover(cover, made.page)
+  expect(fit.cx / fit.cy).toBeCloseTo(600 / 900, 3)
+  expect(fit.cy).toBeLessThanOrEqual((made.page.h - 2 * made.page.margin) * 635)
+
+  const docx = unzipSync(toDocx(made))
+  expect(Object.keys(docx)).toEqual(expect.arrayContaining(['word/numbering.xml', 'word/media/cover.jpg']))
+  const doc = strFromU8(docx['word/document.xml'])
+  const numbering = strFromU8(docx['word/numbering.xml'])
+  const rels = strFromU8(docx['word/_rels/document.xml.rels'])
+  // Lists are Word's own (no typed bullets), each list numbered from its own start.
+  expect(doc).not.toContain('•')
+  expect(doc.match(/<w:numPr>/g)?.length).toBe(6)
+  expect(numbering.match(/<w:num w:numId=/g)?.length).toBe(3)
+  expect(numbering).toContain('<w:start w:val="3"/>')
+  expect(numbering).toMatch(/<w:abstractNum w:abstractNumId="2">.*?w:val="bullet".*?<w:lvl w:ilvl="1"><w:start w:val="1"\/><w:numFmt w:val="decimal"/)
+  expect(rels).toContain('numbering.xml')
+  expect(rels).toContain('media/cover.jpg')
+  expect(doc).toContain('r:embed="rIdCover"')
+  // Parts head their chapters in the navigation pane: chapters sit a level under them.
+  expect(doc).toContain('<w:pStyle w:val="PartLabel"/>')
+  expect(doc).toMatch(/<w:pStyle w:val="Heading1"\/><w:outlineLvl w:val="1"\/>/)
+  // The paperback page, in Palatino at 11 points.
+  expect(doc).toContain('<w:pgSz w:w="8640" w:h="12960"/>')
+  const styles = strFromU8(docx['word/styles.xml'])
+  expect(styles).toContain('w:ascii="Palatino Linotype"')
+  expect(styles).toContain('<w:sz w:val="22"/>')
+
+  const epub = unzipSync(toEpub(made))
+  expect(Object.keys(epub)).toEqual(expect.arrayContaining(['OEBPS/cover.jpg', 'OEBPS/cover.xhtml', 'OEBPS/part-002.xhtml', 'OEBPS/chapter-003.xhtml']))
+  const opf = strFromU8(epub['OEBPS/content.opf'])
+  expect(opf).toContain('properties="cover-image"')
+  expect(opf).toMatch(/<spine toc="ncx"><itemref idref="cover"/)
+  const nav = strFromU8(epub['OEBPS/nav.xhtml'])
+  expect(nav).toMatch(/Part One: The Long Road<\/a><ol><li><a href="chapter-003.xhtml">Chapter 2<\/a><\/li><\/ol>/)
+  expect(nav).toMatch(/<li><a href="chapter-001.xhtml">Before<\/a><\/li>/)
+  expect(strFromU8(epub['OEBPS/style.css'])).toContain("'Palatino Linotype'")
+  expect(strFromU8(epub['OEBPS/part-002.xhtml'])).toContain('<em>All roads.</em>')
+})
+
+test('comments in the margin: found again by their words, kept beside the chapter', () => {
+  const { doc } = parseMarkdown('The old **king** died at dawn, near [[Lantern Hill]].\n\nAt dawn the bells rang.')
+  // Bold or not, the words are the same words.
+  expect(findAll(doc, 'old king died').length).toBe(1)
+  expect(findAll(doc, 'at dawn').length).toBe(1)
+  expect(findAll(doc, 'dawn').length).toBe(2)
+  // A page link counts by its name, and whole.
+  const link = findAll(doc, 'near Lantern Hill')[0]
+  expect(doc.textBetween(link.from, link.to, ' ', (n) => String(n.attrs.target ?? ''))).toBe('near Lantern Hill')
+  expect(findNote(doc, { id: 'x', quote: 'dawn', nth: 1 })!.from).toBe(findAll(doc, 'dawn')[1].from)
+  expect(findNote(doc, { id: 'x', quote: 'dawn', nth: 5 })!.from).toBe(findAll(doc, 'dawn')[1].from)
+  expect(findNote(doc, { id: 'x', quote: 'gone words' })).toBeUndefined()
+  // Picking the second "dawn" (with a space either side) remembers it as the second.
+  const second = findAll(doc, 'dawn')[1]
+  const state = EditorState.create({ doc, selection: TextSelection.create(doc, second.from - 1, second.to + 1) })
+  expect(pickedWords(state)).toEqual({ quote: 'dawn', nth: 1 })
+  const exact = EditorState.create({ doc, selection: TextSelection.create(doc, second.from, second.to) })
+  expect(pickedWords(exact)).toEqual({ quote: 'dawn', nth: 1 })
+  expect(pickedWords(EditorState.create({ doc }))).toBeNull()
+
+  let list = withComment([], 'c1', { quote: 'dawn', nth: 1, text: 'Too early?', at: 5 })
+  expect(list).toEqual([{ id: 'c1', quote: 'dawn', nth: 1, text: 'Too early?', at: 5 }])
+  list = withComment(list, 'c1', { done: true })
+  expect(list[0].done).toBe(true)
+  expect(withComment(list, 'nope', { done: true })).toEqual(list)
+  expect(withComment(list, 'c1', null)).toEqual([])
+  const gm = withStoryNote({ gmScreen: undefined }, 'a', { comments: list })
+  expect(gm.storyNotes?.a.comments?.length).toBe(1)
+  expect(withStoryNote({ gmScreen: gm }, 'a', { comments: [] }).storyNotes).toBeUndefined()
 })
 
 /** Stories and chapters now in the database that the tests' own story isn't. */
@@ -242,6 +343,74 @@ test('a story and its chapters stay out of the world’s lists and search, and o
   const list = page.getByRole('navigation', { name: 'Chapters' })
   await expect(list).toContainText('Beside the story')
   await expect(list.getByRole('button', { name: /What the Cook Saw/ })).toContainText('Sam')
+})
+
+test('the writer: a comment in the margin, a part of the book, and how the book looks', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the writer on a phone is opened by the screens test')
+  const [one, two] = TEST_STORY.chapters
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  const text = page.locator('.story-desk .ProseMirror')
+  await expect(text).toContainText('a week late')
+
+  // Pick some words and comment on them: the comment sits beside the chapter, never in it.
+  await text.evaluate((el) => {
+    // As a reader picking words with the mouse: the text has the caret, then the words are chosen.
+    ;(el as HTMLElement).focus()
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const at = n.textContent!.indexOf('a week late')
+      if (at < 0) continue
+      const range = document.createRange()
+      range.setStart(n, at)
+      range.setEnd(n, at + 'a week late'.length)
+      const sel = getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(range)
+      return
+    }
+  })
+  await page.locator('.story-desk .pm-toolbar').getByRole('button', { name: 'Comment' }).click()
+  const panel = page.getByRole('complementary', { name: 'Comments' })
+  await expect(panel).toContainText('“a week late”')
+  await panel.getByLabel('Your comment').fill('Too slow? Say how long.')
+  await panel.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(panel.locator('.margin-text')).toHaveText(['Too slow? Say how long.'])
+  await expect(page.locator('.story-desk .margin-mark')).toHaveText('a week late')
+  await expect(panel.getByRole('button', { name: 'Comments (1)' })).toBeVisible()
+  const notes = async () => ((await getRecord(page, 'worlds', world.id)) as { gmScreen?: { storyNotes?: Record<string, { comments?: unknown[] }> } }).gmScreen?.storyNotes?.[one.id]?.comments
+  await expect.poll(notes).toEqual([expect.objectContaining({ quote: 'a week late', nth: 0, text: 'Too slow? Say how long.' })])
+  expect(((await getRecord(page, 'entities', one.id)) as unknown as Entity).body).toBe(one.body)
+  // Done: kept, but its words are no longer marked.
+  await panel.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.locator('.story-desk .margin-mark')).toHaveCount(0)
+  await expect(panel.locator('.margin-done summary')).toHaveText('Done (1)')
+
+  // A part, moved to head the second chapter.
+  const list = page.getByRole('navigation', { name: 'Chapters' })
+  await list.getByRole('button', { name: 'Part', exact: true }).click()
+  await page.getByLabel('Name of the part').fill('The Long Road')
+  await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /2\. The Unwritten Ledger/, /Part One\s*The Long Road/])
+  await page.getByRole('button', { name: 'More for this chapter' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Keep beside the story' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Move earlier' }).click()
+  await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /Part One\s*The Long Road/, /2\. The Unwritten Ledger/])
+  await expect(page.locator('.story-desk .chapter-meta')).toContainText('A part of the book')
+
+  // How the book looks, in About.
+  await page.getByRole('button', { name: 'About' }).click()
+  const about = page.getByRole('dialog', { name: 'About this story' })
+  await about.getByLabel('Typeface').selectOption({ label: 'Palatino' })
+  await about.getByLabel('Page size').selectOption({ label: 'A5 (half of A4)' })
+  await about.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await getRecord(page, 'entities', TEST_STORY.id)) as unknown as Entity).toMatchObject({ storyFont: 'palatino', storyPage: 'a5' })
+
+  // Reading and print show the part, and the chapter after it keeps its number.
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?read=1`)
+  await expect(page.getByRole('navigation', { name: 'Contents' }).locator('ol li')).toHaveText([new RegExp(one.name), /Part One\s*The Long Road/, new RegExp(`2\\. ${two.name}`)])
+  await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
+  await expect(page.locator('.print-book-part')).toContainText('The Long Road')
+  // The print window takes the story's page size (a style the page carries, not text on it).
+  expect(await page.locator('.print-book style').textContent()).toContain('size: A5')
 })
 
 test('reading: the GM reads every chapter of the book, players only what is marked for them', async ({ page, world }) => {

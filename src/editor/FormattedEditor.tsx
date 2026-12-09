@@ -1,4 +1,4 @@
-import { ArrowUUpLeft, ArrowUUpRight, At, EyeClosed, Image, Link, ListBullets, ListNumbers, Lock, Minus, Quotes, Shield, Table, TextB, TextItalic } from '@phosphor-icons/react'
+import { ArrowUUpLeft, ArrowUUpRight, At, ChatText, EyeClosed, Image, Link, ListBullets, ListNumbers, Lock, Minus, Quotes, Shield, Table, TextB, TextItalic } from '@phosphor-icons/react'
 import { Grip } from '../stretch'
 import { toggleMark } from 'prosemirror-commands'
 import { dropCursor } from 'prosemirror-dropcursor'
@@ -49,6 +49,7 @@ import {
   wordsGuard,
 } from './commands'
 import './editor.css'
+import { foundIn, marginKey, marginPlugin, pickedWords, showNote, type Margin } from './margin'
 import { fragmentMarkdown, parseMarkdown, schema, serializeMarkdown, type Sources } from './markdownDoc'
 
 const N = schema.nodes
@@ -75,6 +76,8 @@ export interface FormattedEditorProps {
    * text itself).
    */
   inserter?: RefObject<Inserter | null>
+  /** Comments in the margin (the story writer): the words they are on are marked, and a Comment button is added. See margin.ts. */
+  margin?: Margin
 }
 
 /** Puts Markdown into the text from outside the editor. */
@@ -96,7 +99,7 @@ interface Around {
  *
  * Loaded only when an editor opens (src/TextEditor.tsx), so the rest of the app stays light.
  */
-export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false, inserter }: FormattedEditorProps) {
+export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false, inserter, margin }: FormattedEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -107,6 +110,17 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
   const caught = useRef(true)
   const change = useRef(onChange)
   change.current = onChange
+  const marginNow = useRef<Margin | null>(margin ?? null)
+  marginNow.current = margin ?? null
+  /** The comments last reported as found, so the screen hears only of a change. */
+  const reported = useRef('')
+  const report = (state: EditorState) => {
+    const ids = foundIn(state)
+    const key = ids.join('|')
+    if (key === reported.current) return
+    reported.current = key
+    marginNow.current?.onFound?.(ids)
+  }
   const [, redraw] = useState(0)
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(-1)
@@ -170,6 +184,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       }),
       lastLine,
       typedPageLinks,
+      marginPlugin(marginNow),
     ]
     const v = new EditorView(host.current!, {
       state: EditorState.create({ doc: read(current.current), plugins }),
@@ -181,6 +196,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       dispatchTransaction(tr) {
         const state = v.state.apply(tr)
         v.updateState(state)
+        report(state)
         if (tr.docChanged) {
           const out = writeOut(state.doc)
           // A text that wouldn't keep its secrets as shown is never handed on (see serializeMarkdown);
@@ -278,9 +294,18 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         v.focus()
         return true
       }
+    // The screen's own hooks for comments (they stay the same while the editor is open).
+    const hooks = marginNow.current
+    const setShow = (to: ((id: string) => boolean) | null) => {
+      if (hooks?.show) hooks.show.current = to
+    }
+    setShow((id) => showNote(v, id))
+    report(v.state)
     redraw((n) => n + 1)
     return () => {
       if (inserter) inserter.current = null
+      setShow(null)
+      hooks?.onFound?.(null)
       v.dom.removeEventListener('focus', touch)
       v.destroy()
       view.current = null
@@ -301,9 +326,19 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     const v = view.current
     if (!v) return
     v.updateState(EditorState.create({ doc: read(value), plugins: v.state.plugins }))
+    report(v.state)
     redraw((n) => n + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
+
+  // Comments added, changed or dealt with: mark their words afresh.
+  const notesKey = JSON.stringify(margin?.notes ?? [])
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    v.dispatch(v.state.tr.setMeta(marginKey, true))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notesKey])
 
   useEffect(() => {
     around.current.secrets = secrets
@@ -446,6 +481,21 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
           />
         </label>
         <Help topic="pictures" keep />
+        {margin && (
+          <button
+            type="button"
+            className="pm-tool wide"
+            title="Comment on the words you have picked, in the margin (Ctrl+Alt+M). Comments are notes to yourself, never part of the text."
+            {...keep}
+            onClick={() => {
+              const picked = view.current && pickedWords(view.current.state)
+              if (picked) margin.onAdd(picked)
+              else toast('Pick some words first, then press Comment.')
+            }}
+          >
+            <Ico as={ChatText} /> Comment
+          </button>
+        )}
         {secrets && (
           <>
             <button type="button" className="pm-tool wide" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} {...keep} onClick={() => run(insertSecret('gm', () => {}))}>

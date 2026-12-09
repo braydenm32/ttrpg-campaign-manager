@@ -1,5 +1,5 @@
-import { db, deleteEntity, restoreDeletedPage, type Entity, type PageVersion, type StoryNote } from './db'
-import { chaptersOf, inBook, moveChapter, newChapter, newStory, withStoryNote } from './story'
+import { db, deleteEntity, restoreDeletedPage, type Entity, type PageVersion, type StoryComment, type StoryNote } from './db'
+import { chaptersOf, inBook, isPart, moveChapter, newChapter, newPart, newStory, withComment, withStoryNote } from './story'
 import { toast } from './undo'
 
 /**
@@ -32,6 +32,13 @@ export async function addChapter(story: Entity, pages: Entity[]) {
 
 export const patchPage = (id: string, patch: Partial<Entity>) => db.entities.update(id, { ...patch, updatedAt: Date.now() })
 
+/** Adds a part at the end of the book: the chapters added after it are in it, and any chapter can be moved past it. */
+export async function addPart(story: Entity, pages: Entity[]) {
+  const part = newPart(story, chaptersOf(story.id, pages))
+  await db.entities.add(part)
+  return part
+}
+
 /** Moves a chapter one place up or down the book. */
 export async function shiftChapter(story: Entity, pages: Entity[], id: string, by: -1 | 1) {
   const patch = moveChapter(inBook(chaptersOf(story.id, pages)), id, by)
@@ -42,6 +49,8 @@ export async function shiftChapter(story: Entity, pages: Entity[], id: string, b
 
 /** Puts a chapter into the book (at the end) or sets it beside it. */
 export async function setAside(story: Entity, pages: Entity[], chapter: Entity, aside: boolean) {
+  // A part is only a heading in the book: beside it, it would head nothing.
+  if (aside && isPart(chapter)) return
   const last = Math.max(0, ...inBook(chaptersOf(story.id, pages)).map((c) => c.storyOrder ?? 0))
   await patchPage(chapter.id, aside ? { storyAside: true } : { storyAside: undefined, storyOrder: last + 1 })
 }
@@ -54,6 +63,10 @@ export async function noteChapter(worldId: string, chapterId: string, change: (n
     await db.worlds.update(worldId, { gmScreen: withStoryNote(world, chapterId, change(world.gmScreen?.storyNotes?.[chapterId] ?? {})), updatedAt: Date.now() })
   })
 }
+
+/** Adds, changes (a patch) or deletes (null) a comment in a chapter's margin. One that isn't there yet is added whole. */
+export const changeComment = (worldId: string, chapterId: string, id: string, patch: Partial<StoryComment> | null) =>
+  noteChapter(worldId, chapterId, (now) => ({ comments: withComment(now.comments ?? [], id, patch) }))
 
 /** Deletes a chapter, with Undo. It waits in Recently deleted like any page. */
 export async function deleteChapter(chapter: Entity, title: string) {
