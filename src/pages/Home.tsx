@@ -17,6 +17,7 @@ import { downloadCloudWorld, listCloudWorlds, type CloudWorld } from '../cloud/s
 import { worldPath } from '../paths'
 import { lastWorld } from '../install'
 import { toast } from '../undo'
+import { TextArea } from '../stretch'
 
 export default function Home() {
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
@@ -39,10 +40,10 @@ export default function Home() {
   const empty = !!loaded && worlds.length === 0 && notHere.length === 0 && joinedNotHere.length === 0
   // The big button opens Vael Ardith at its Start here tour; the words say how far the load has got.
   const [opening, setOpening] = useState('')
-  const openExample = async () => {
+  const openExample = async (asBuilder = false) => {
     setOpening('Opening Vael Ardith…')
     try {
-      await openExampleGuide(navigate, (words) => setOpening(words))
+      await openExampleGuide(navigate, (words) => setOpening(words), asBuilder)
     } catch (err) {
       tellExampleFailed(err)
       setOpening('')
@@ -93,7 +94,7 @@ export default function Home() {
           Your worlds, maps, people and sessions, all in one place. Everything is saved on this device. <Help topic="home" />
         </p>
       </header>
-      {empty && <Welcome opening={opening} onExample={openExample} sampling={sampling} onSample={openSample} onStart={() => setCreating(true)} />}
+      {empty && <Welcome opening={opening} onExample={() => openExample()} onBuilderExample={() => openExample(true)} sampling={sampling} onSample={openSample} onStart={() => setCreating(true)} />}
       <div className="shelf-head">
         <h2>
           Your worlds <Help topic="yourWorlds" />
@@ -227,7 +228,7 @@ export default function Home() {
         </a>
       </footer>
       {account && <AccountModal onClose={() => setAccount(false)} />}
-      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing) => navigate(`${worldPath(id)}${importing ? '?import=1' : ''}`)} />}
+      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => navigate(`${worldPath(id)}${importing ? '?import=1' : game ? '?campaign=1' : ''}`)} />}
     </div>
   )
 }
@@ -238,14 +239,14 @@ export default function Home() {
  * example), and the ways in. The big button opens Vael Ardith at its Start here tour (the words on
  * it say how far the load has got); the small sample, the Shattered Coast, is the quick look under it.
  */
-function Welcome({ opening, onExample, sampling, onSample, onStart }: { opening: string; onExample: () => void; sampling: boolean; onSample: () => void; onStart: () => void }) {
+function Welcome({ opening, onExample, onBuilderExample, sampling, onSample, onStart }: { opening: string; onExample: () => void; onBuilderExample: () => void; sampling: boolean; onSample: () => void; onStart: () => void }) {
   const busy = !!opening || sampling
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-text">
-        <h2 id="welcome-title">Run your world from one place, and let your players see just their part of it.</h2>
+        <h2 id="welcome-title">Build a world. Run it at your table when you’re ready.</h2>
         <p className="muted">
-          Your notes, maps and sessions on your laptop; on game night your players follow along on their phones. Free, no account needed.{' '}
+          Pages, maps and a timeline for the world you’re making, whether or not you ever run a game in it. If you do, your sessions live beside it and your players follow along on their phones, seeing just their part. Free, no account needed.{' '}
           <Help topic="welcome" />
         </p>
         <div className="welcome-actions">
@@ -261,6 +262,13 @@ function Welcome({ opening, onExample, sampling, onSample, onStart }: { opening:
           </button>
           <button disabled={busy} onClick={onStart}>Start my world</button>
         </div>
+        <p className="small muted welcome-sample">
+          Building a world, not running a game?{' '}
+          <button className="link" disabled={busy} onClick={onBuilderExample}>
+            Open Vael Ardith as a world only
+          </button>{' '}
+          (its campaign tucked away).
+        </p>
         <p className="small muted welcome-sample">
           Just a quick look?{' '}
           <button className="link" disabled={busy} onClick={onSample}>
@@ -291,7 +299,8 @@ function About() {
         everything is saved on your own device.
       </p>
       <ul>
-        <li><strong>Wiki pages</strong> for places, people, factions, items and lore, linked together.</li>
+        <li><strong>Wiki pages</strong> for places, people, factions, items and legends, linked together.</li>
+        <li><strong>Worldbuilding without a game:</strong> a world with no campaign shows only what you need to build it; the game tools arrive when you start one.</li>
         <li><strong>Interactive maps</strong> with pins, regions, fog of war and a built-in map builder.</li>
         <li><strong>Sessions</strong> with prep sheets, fights, recordings, transcripts and recaps.</li>
         <li><strong>Secrets stay secret:</strong> anything marked for the GM never reaches players, and you can reveal pages to individual players.</li>
@@ -339,19 +348,22 @@ function InviteBox() {
 }
 
 /**
- * A new world: a name and a few words. The game system is asked once, on the first campaign, where it
+ * A new world: a name, a few words, and what it's for. "Just building it" opens the worldbuilding Desk (a world
+ * with no campaign is a worldbuilding world, see src/building.tsx); "Running a game" goes on to the first
+ * campaign. The game system is asked once, on the first campaign, where it
  * matters; the world keeps a quiet default until then. "Start from an export…" makes the world and
  * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil).
  */
-function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, importing?: boolean) => void }) {
+function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, importing?: boolean, game?: boolean) => void }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [game, setGame] = useState(false)
   const create = async (importing?: boolean) => {
     if (!name.trim()) return
     const id = newId()
     const now = Date.now()
     await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
-    onCreated(id, importing)
+    onCreated(id, importing, game && !importing)
   }
   return (
     <Modal title="New world" onClose={onClose}>
@@ -368,8 +380,29 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
         </label>
         <label>
           Description
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <TextArea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        <fieldset className="world-for">
+          <legend>
+            What’s this world for? <Help topic="building" />
+          </legend>
+          <label className="check">
+            <input type="radio" name="world-for" checked={!game} onChange={() => setGame(false)} />
+            <span>
+              Just building it for now
+              <br />
+              <span className="muted small">Pages, maps and a timeline, with no game tools in the way. You can start a campaign in it any time.</span>
+            </span>
+          </label>
+          <label className="check">
+            <input type="radio" name="world-for" checked={game} onChange={() => setGame(true)} />
+            <span>
+              Running a game in it
+              <br />
+              <span className="muted small">Sets up your first campaign next: sessions, players, quests and the table tools.</span>
+            </span>
+          </label>
+        </fieldset>
         <p className="muted small">
           Already keep your notes in Obsidian, Kanka or World Anvil? Start from an export and bring them in. <Help topic="importPages" />
         </p>

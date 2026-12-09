@@ -42,7 +42,7 @@ let loading: Promise<string> | undefined
  * Opens Vael Ardith at its Start Here guide, loading the example first if it isn't on this device
  * (a copy already here is opened, never loaded twice). `onStep` hears how far the load has got.
  */
-export async function openExampleGuide(navigate: NavigateFunction, onStep?: (words: string) => void) {
+export async function openExampleGuide(navigate: NavigateFunction, onStep?: (words: string) => void, asBuilder = false) {
   const existing = (await db.worlds.toArray()).find((w) => w.example && !w.shared)
   let worldId = existing?.id
   if (!worldId) {
@@ -52,6 +52,12 @@ export async function openExampleGuide(navigate: NavigateFunction, onStep?: (wor
   // The world's page names first, so the address reads /p/start-here rather than a long id.
   const pages = await db.entities.where({ worldId }).toArray()
   setPages(worldId, pages)
+  // For a worldbuilder: the same world with its campaign tucked away ("Show game tools" on its Desk brings it back), opened at the Desk.
+  if (asBuilder) {
+    await db.worlds.update(worldId, { hideGame: true })
+    navigate(worldPath(worldId))
+    return
+  }
   const guide = pages.find((e) => e.name === GUIDE_START && !e.template)
   navigate(guide ? pagePath(worldId, guide.id) : worldPath(worldId))
 }

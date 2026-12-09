@@ -24,7 +24,7 @@ import { fold } from '../text'
 const GROUPS: { title: string; types: readonly EntityType[]; readers?: readonly EntityType[]; always: boolean }[] = [
   { title: 'People', types: ['npc', 'pc'], readers: ['faction'], always: true },
   { title: 'Places', types: ['location', 'shop'], always: false },
-  { title: 'Lore', types: ['lore', 'deity'], always: false },
+  { title: 'Legends', types: ['lore', 'deity'], always: false },
 ]
 
 export default function EntityList() {
@@ -81,7 +81,7 @@ export default function EntityList() {
         <div>
           {group && label.many !== group.title && <div className="kicker">{label.many}</div>}
           <h1>
-            {label.icon} {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Lore' ? 'lore' : 'codex'} />
+            {label.icon} {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
           {isGM && t === 'quest' && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
@@ -104,7 +104,7 @@ export default function EntityList() {
           ))}
         </nav>
       )}
-      {(group?.title === 'Places' || group?.title === 'Lore') && (
+      {(group?.title === 'Places' || group?.title === 'Legends') && (
         <p className="muted small">
           Also: <Link to={typePath(worldId, 'item')}>Items</Link> · <Link to={typePath(worldId, 'event')}>Events</Link> · <Link to={`${worldPath(worldId)}/everything`}>Everything</Link>
         </p>

@@ -12,6 +12,7 @@ import { useReview } from './reveal'
 import { A_PICTURE, PicturePicker, pictureTitleOf, putUpBoard, sameHandout, SpreadPiece, stopShowingAll, useShowablePictures } from './showing'
 import { blankBoard, boardInHand, deleteShowBoard, freeName, saveShowBoard, showBoardsOf } from './showBoards'
 import { saveFailed, toast } from './undo'
+import { TextArea } from './stretch'
 
 /**
  * Show several at once: the GM's arranging board. A 16:9 preview of the players' screen where
@@ -444,7 +445,7 @@ export default function ArrangeBoard({
                   }}
                 >
                   <input value={textTitle} onChange={(e) => setTextTitle(e.target.value)} placeholder="Title, e.g. The ransom note" aria-label="Title" />
-                  <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." aria-label="Text" />
+                  <TextArea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What the players read. Links like [[Page name]] work." aria-label="Text" />
                   <button className="primary" disabled={!text.trim()}>
                     Add to the spread
                   </button>

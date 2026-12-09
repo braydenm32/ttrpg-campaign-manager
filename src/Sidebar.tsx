@@ -9,7 +9,8 @@ import { useVisibleEntities } from './hooks'
 import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
-import { areaHome, areasFor, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
+import { useBuilding } from './building'
+import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenThread, openLeads, partyLoot, tickingClocks, useVisibleHandouts } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
 import { useCharacterOwners } from './players/owners'
@@ -60,6 +61,7 @@ export function useFrame(world: World | null | undefined): Frame {
   // Corkboards are retired; their More item shows only while the world has some left.
   const boards = useLiveQuery(() => (viewer === 'gm' && worldId ? db.boards.where({ worldId }).count() : 0), [worldId, viewer]) ?? 0
   const hasReputation = useHasReputation(worldId)
+  const building = useBuilding(world)
 
   // The session in hand: the one being played (started, live or recording), else the next one to play.
   const first = viewer === 'gm' ? nextSessions(campaigns, sessions, playingNow)[0] : undefined
@@ -91,6 +93,7 @@ export function useFrame(world: World | null | undefined): Frame {
     boards,
     oneShot: viewer === 'gm' && !!oneShotOf(world),
     noAi: aiHidden(world),
+    building: viewer === 'gm' && building,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
   }
   const help: LocateHelp = {
@@ -136,7 +139,7 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
           const n = a.count?.(facts)
           return (
             <Link key={a.id} className={`area ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`} aria-current={on ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
-              <Ico as={a.icon} size="1.2em" /> <span>{a.label}</span>
+              <Ico as={a.icon} size="1.2em" /> <span>{labelOf(a, facts)}</span>
               {n ? <span className="count alert">{n}</span> : null}
             </Link>
           )
@@ -181,7 +184,7 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
   const here = pathname + search
   return (
     <>
-    <nav className="area-tabs" aria-label={spot.area.label} ref={strip} data-more={more || undefined}>
+    <nav className="area-tabs" aria-label={labelOf(spot.area, facts)} ref={strip} data-more={more || undefined}>
       {tabs.map((t) => {
         const to = t.to(facts)!
         const on = spot.tab?.id === t.id
@@ -196,7 +199,7 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
             aria-current={on ? 'page' : undefined}
             {...(t.external ? { target: '_blank', rel: 'noopener' } : {})}
           >
-            {t.label}
+            {labelOf(t, facts)}
             {n ? <span className={`count ${t.alert ? 'alert' : ''}`}>{n}</span> : null}
           </Link>
         )
@@ -225,9 +228,14 @@ export function BottomBar({ frame, links }: { frame: Frame; links: FrameLinks })
   // On a phone the sync badge lives on More, so a problem puts a dot on More too (the Desk lists it as well).
   const syncTrouble = facts.viewer === 'gm' && !!facts.cloud && syncProblem(sync)
   if (facts.viewer === 'wiki') return null
-  const items = PHONE_BAR[facts.viewer]
+  // A worldbuilding world has no Session area, so its bar has four things, not five.
+  const items = PHONE_BAR[facts.viewer].filter((b) => {
+    if (!facts.building || b.tabs) return true
+    const area = areasFor(facts.viewer).find((a) => a.id === b.area)
+    return !area || area.id === spot?.area.id || area.tabs.some((t) => showsTab(t, facts))
+  })
   return (
-    <nav className="bottom-bar" aria-label="Areas">
+    <nav className="bottom-bar" aria-label="Areas" style={items.length === 5 ? undefined : { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((b) => {
         const on = !!spot && spot.area.id === b.area && (!b.tabs || (!!spot.tab && b.tabs.includes(spot.tab.id)))
         const area = areasFor(facts.viewer).find((a) => a.id === b.area)
@@ -240,7 +248,7 @@ export function BottomBar({ frame, links }: { frame: Frame; links: FrameLinks })
               {!n && b.id === 'more' && syncTrouble ? <i className="bar-dot" title="Sync problem: open More to see it" /> : null}
             </span>
             {b.id === 'more' && syncTrouble && <span className="sr-only">(sync problem)</span>}
-            {b.label}
+            {area && !b.tabs ? labelOf({ label: b.label, buildLabel: area.buildLabel }, facts) : b.label}
           </Link>
         )
       })}
@@ -256,7 +264,7 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
   const navigate = useNavigate()
   const { spot, facts } = frame
   const campaign = facts.campaigns?.find((c) => c.id === facts.campaignId)
-  const where = spot ? [spot.area.label, spot.tab && spot.tab.label !== spot.area.label ? spot.tab.label : ''].filter(Boolean).join(' · ') : ''
+  const where = spot ? [labelOf(spot.area, facts), spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''].filter(Boolean).join(' · ') : ''
   const back = () => {
     // Back within the app if there's somewhere to go back to; otherwise up to the area's start.
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
@@ -443,9 +451,9 @@ export function screenTitle(world: World, frame: Frame, pathname: string) {
     ? [...MORE_GROUPS, ...PLAYER_MORE_GROUPS].flatMap((g) => g.items).find((t) => t.who.includes(frame.facts.viewer) && pathOf(t.to(frame.facts) ?? '') === pathname)
     : undefined
   // The first tab of an area (Today, Now) is the area itself.
-  const tab = moreItem ? moreItem.label : spot?.tab && spot.tab.label !== spot.area.label && !['today', 'now'].includes(spot.tab.id) ? spot.tab.label : undefined
+  const tab = moreItem ? moreItem.label : spot?.tab && spot.tab.label !== spot.area.label && !['today', 'now'].includes(spot.tab.id) ? labelOf(spot.tab, frame.facts) : undefined
   const sub = name && tab && name.toLowerCase() !== tab.toLowerCase() ? undefined : tab
-  return [name ?? sub, spot?.area.label, world.name].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ')
+  return [name ?? sub, spot && labelOf(spot.area, frame.facts), world.name].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ')
 }
 
 /** Keeps the browser tab's title in step with the screen, and puts it back on leaving the world. */

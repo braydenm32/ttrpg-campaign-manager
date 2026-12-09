@@ -6,6 +6,7 @@ import { saveFailed, toast } from './undo'
 import { CLOSER, forNames, readOpener } from './Markdown'
 import { Ico, TypeIcon } from './icons'
 import { EyeClosed, Image, Lock, Shield } from '@phosphor-icons/react'
+import { TextArea } from './stretch'
 
 /**
  * A Markdown text box for GM writing, with buttons to add a GM secret or a secret for chosen
@@ -16,8 +17,9 @@ export function SecretTextarea({
   worldId,
   value: saved,
   onChange: save,
+  building = false,
   ...rest
-}: { worldId: string; value: string; onChange: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
+}: { worldId: string; value: string; onChange: (v: string) => void; /** A worldbuilding world: the hidden passage is called Private and there is no secret for some characters. */ building?: boolean } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   // What's typed is kept here while the box is in use: a saved value comes back a moment later,
   // and reading it straight back would drop letters and move the cursor (as DraftText does).
   const [draft, setDraft] = useState<string | null>(null)
@@ -146,7 +148,7 @@ export function SecretTextarea({
 
   return (
     <div className="secret-textarea">
-      <textarea
+      <TextArea
         ref={ref}
         {...rest}
         value={value}
@@ -228,7 +230,7 @@ export function SecretTextarea({
         <p className={`passage-where small ${where.kind}`} role="status">
           {where.kind === 'gm' ? (
             <>
-              <Ico as={Lock} /> You’re writing inside a GM-only passage: players never see this part.
+              <Ico as={Lock} /> {building ? 'You’re writing inside a private passage: only you see this part.' : 'You’re writing inside a GM-only passage: players never see this part.'}
             </>
           ) : where.kind === 'for-in-gm' ? (
             <>
@@ -250,17 +252,17 @@ export function SecretTextarea({
         </p>
       )}
       <div className="row wrap secret-buttons">
-        <button type="button" className="ghost small" title="Hide a passage from every player" onClick={() => insertBlock('gm')}>
-          <Ico as={Lock} /> GM-only passage
+        <button type="button" className="ghost small" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} onClick={() => insertBlock('gm')}>
+          <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
         </button>
-        <button
+        {!building && <button
           type="button"
           className="ghost small"
           title="A passage only the players of the characters you name will see"
           onClick={() => insertBlock('for')}
         >
           <Ico as={EyeClosed} /> Secret for…
-        </button>
+        </button>}
         <label className="button ghost small" title="Put a picture in the text (you can also paste or drop one)">
           <Ico as={Image} /> Picture
           <input

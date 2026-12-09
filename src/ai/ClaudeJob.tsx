@@ -9,6 +9,7 @@ import { askClaude, costNote, costRange, dollarRange, estimateTokens, MODEL, mod
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
+import { TextArea } from '../stretch'
 
 /** What to send Claude for one job. */
 export interface JobRequest {
@@ -184,7 +185,7 @@ function ClaudeJobWithAi({
       {paste !== 'closed' && !writing && (
         <div className="recap-paste">
           {opened && <OpenedNote opened={opened} photos={toAttach} onCopyAgain={() => void copyNow(whole()).then((copied) => setOpened({ ...opened, copied }))} />}
-          <textarea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the reply here" />
+          <TextArea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the reply here" />
           <div className="row">
             <button
               className="primary"

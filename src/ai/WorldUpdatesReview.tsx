@@ -7,6 +7,7 @@ import { Ico } from '../icons'
 import { BookBookmark } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { applyUpdates, describe, isParty, LEDGER_NAME, namesIn, pageFinder, exactFinder, UPDATE_TYPES } from './worldUpdates'
+import { TextArea } from '../stretch'
 
 const GROUPS: { title: string; kinds: WorldUpdate['kind'][] }[] = [
   { title: 'New pages', kinds: ['new'] },
@@ -179,7 +180,7 @@ function UpdateEditor({ update: u, onChange }: { update: WorldUpdate; onChange: 
     <label key={key} className="stack small">
       {label}
       {rows > 1 ? (
-        <textarea rows={rows} value={value ?? ''} onChange={(e) => onChange({ [key]: e.target.value } as Partial<WorldUpdate>)} />
+        <TextArea rows={rows} value={value ?? ''} onChange={(e) => onChange({ [key]: e.target.value } as Partial<WorldUpdate>)} />
       ) : (
         <input value={value ?? ''} onChange={(e) => onChange({ [key]: e.target.value } as Partial<WorldUpdate>)} />
       )}

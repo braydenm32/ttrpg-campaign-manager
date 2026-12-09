@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { blankEntity, ENTITY_LABELS, type Entity, type EntityType, type Session } from './db'
+import { blankEntity, ENTITY_LABELS, kindLabel, type Entity, type EntityType, type Session } from './db'
 import { Help } from './help'
 import { nameIndex } from './links'
 import { pagePath, worldPath } from './paths'
@@ -58,13 +58,13 @@ export function MakePageButtons({ worldId, name, onMade }: { worldId: string; na
         <button
           key={t}
           className="ghost small"
-          title={`Make “${name}” a new ${ENTITY_LABELS[t].one} page`}
+          title={`Make “${name}” a new ${kindLabel(t, worldId).one} page`}
           onClick={async () => {
             onMade?.()
             openNewPage(navigate, blankEntity(worldId, t, name.trim()))
           }}
         >
-          {ENTITY_LABELS[t].icon} {ENTITY_LABELS[t].one}
+          {ENTITY_LABELS[t].icon} {kindLabel(t, worldId).one}
         </button>
       ))}
     </span>

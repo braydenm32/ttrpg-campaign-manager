@@ -13,6 +13,7 @@ import { pagePath } from '../paths'
 import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } from '../suggestions'
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
+import { TextArea } from '../stretch'
 
 /**
  * Players suggesting changes to the world: an edit to a page they can see, or a page that isn't
@@ -96,7 +97,7 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
         </label>
         <label>
           {entity ? 'The page' : 'About it'}
-          <textarea rows={10} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} autoFocus={!!entity} />
+          <TextArea rows={10} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} autoFocus={!!entity} />
         </label>
         {error && <p className="error small">{error}</p>}
         <div className="row">
@@ -360,7 +361,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
         )}
         <label className="form">
           A note for {player} (optional)
-          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Thanks! Or: your character wouldn’t know that yet." />
+          <TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Thanks! Or: your character wouldn’t know that yet." />
         </label>
         <div className="row wrap">
           <button className="primary" disabled={!!base && !page} onClick={take}>

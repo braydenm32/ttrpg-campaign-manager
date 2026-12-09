@@ -14,6 +14,7 @@ import { applySheet, gearLine, gearOf } from './apply'
 import { sheetFromReply, sheetRequest } from './claude'
 import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, type Sheet } from './parse'
 import { byName } from '../text'
+import { TextArea } from '../stretch'
 
 /**
  * "Import character sheet": a file (Foundry VTT, D&D Beyond, Pathbuilder, Hero Lab, Fantasy Grounds,
@@ -188,7 +189,7 @@ export function ImportSheet({
             <h3>
               <Ico as={TextAa} /> Any other sheet
             </h3>
-            <textarea
+            <TextArea
               rows={5}
               value={text}
               onChange={(e) => setText(e.target.value)}

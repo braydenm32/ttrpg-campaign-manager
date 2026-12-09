@@ -23,6 +23,7 @@ import { useCampaigns } from '../threads'
 import { Ico } from '../icons'
 import { MaskHappy, Plus, UserCirclePlus } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
+import { TextArea } from '../stretch'
 
 /**
  * Players making their own characters. A player writes one up and sends it; the GM reads it,
@@ -120,7 +121,7 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
         </button>
         <label>
           About them
-          <textarea rows={6} value={sheet.playerBody} onChange={(e) => set({ playerBody: e.target.value })} maxLength={20000} placeholder="Where they come from, what they want, who they’ve left behind…" />
+          <TextArea rows={6} value={sheet.playerBody} onChange={(e) => set({ playerBody: e.target.value })} maxLength={20000} placeholder="Where they come from, what they want, who they’ve left behind…" />
         </label>
         {error && <p className="error small">{error}</p>}
         <div className="row">
@@ -363,7 +364,7 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
         )}
         <label className="form">
           A note for {player} (optional)
-          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Welcome aboard! Or: could they be from the coast instead?" />
+          <TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Welcome aboard! Or: could they be from the coast instead?" />
         </label>
         {error && <p className="error small">{error}</p>}
         <div className="row wrap">

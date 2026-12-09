@@ -21,6 +21,7 @@ import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
 import { offerGroupPost } from '../groupPost'
 import { FeedbackInInbox } from '../players/StarsWishes'
+import { TextArea } from '../stretch'
 
 /** Questions: the GM's Inbox (everything players sent), or a player's own questions and answers. */
 export default function Questions() {
@@ -315,7 +316,7 @@ function QuestionItem({
           })
         }}
       >
-        <textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={`Your answer, seen only by ${who}`} aria-label={`Answer ${who}`} />
+        <TextArea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={`Your answer, seen only by ${who}`} aria-label={`Answer ${who}`} />
         <div className="row wrap">
           <button className="primary" disabled={busy || answer.trim() === (q.answer ?? '')}>
             {q.answer ? 'Update answer' : 'Send answer'}

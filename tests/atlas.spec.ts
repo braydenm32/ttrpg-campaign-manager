@@ -197,12 +197,12 @@ test('Timeline keeps List or Month in the address, and Back steps between them',
   await expect(page.locator('.timeline-era').first()).toBeVisible()
 })
 
-test('Places, People and Lore each switch between their two kinds, and headings follow the tabs', async ({ page, world }) => {
+test('Places, People and Legends each switch between their two kinds, and headings follow the tabs', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   for (const [path, heading, kinds] of [
     ['locations', 'Places', ['Places', 'Shops']],
     ['npcs', 'People', ['NPCs', 'Player characters']],
-    ['lore', 'Lore', ['Lore', 'Deities']],
+    ['lore', 'Legends', ['Legends', 'Deities']],
   ] as const) {
     await open(page, `${w}/${path}`)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(heading)

@@ -9,6 +9,7 @@ import { Ico } from '../icons'
 import { Question } from '@phosphor-icons/react'
 import { removeWithUndo, toast } from '../undo'
 import { pagePath } from '../paths'
+import { TextArea } from '../stretch'
 
 /**
  * Players' questions to the GM. A player asks about a page (or anything, from the Questions page);
@@ -53,7 +54,7 @@ export function AskForm({ memberOf, entityId, placeholder }: { memberOf: string;
         }
       }}
     >
-      <textarea rows={2} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
+      <TextArea rows={2} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
       <div className="row end">
         <span className="muted small">Only your GM (and any co-GM) sees this.</span>
         <button className="primary" disabled={busy || !text.trim()}>

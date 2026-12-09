@@ -1,11 +1,13 @@
-import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { useBuilding } from './building'
 import type { Entity } from './db'
 import { ErrorBoundary } from './ErrorBoundary'
 import { Help } from './help'
 import { Ico } from './icons'
 import { Markdown } from './Markdown'
 import { SecretTextarea } from './SecretTextarea'
-import { Eye } from '@phosphor-icons/react'
+import { ArrowsIn, ArrowsOut, Eye } from '@phosphor-icons/react'
+import { TextArea } from './stretch'
 
 /** The formatted editor and the library under it are fetched only when an editor opens. */
 const FormattedEditor = lazy(() => import('./editor/FormattedEditor'))
@@ -71,18 +73,34 @@ export function TextEditor({
   preview?: Entity[]
 }) {
   const mode = useMode()
+  const building = useBuilding()
   const [asPlayers, setAsPlayers] = useState(false)
+  // "Write full screen": the box takes the whole window, for a long sitting. Esc or Done puts it back.
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    if (!full) return
+    const key = (e: KeyboardEvent) => {
+      // Esc first closes whatever is open inside the text (a link list); a second press leaves full screen.
+      if (e.key === 'Escape' && !e.defaultPrevented) setFull(false)
+    }
+    document.addEventListener('keydown', key)
+    document.body.classList.add('writing-full')
+    return () => {
+      document.removeEventListener('keydown', key)
+      document.body.classList.remove('writing-full')
+    }
+  }, [full])
   const plain = secrets ? (
-    <SecretTextarea worldId={worldId} rows={rows} value={value} onChange={onChange} placeholder={placeholder} aria-label={label} />
+    <SecretTextarea worldId={worldId} building={building} rows={rows} value={value} onChange={onChange} placeholder={placeholder} aria-label={label} />
   ) : (
-    <textarea rows={rows} value={value} onChange={(ev) => onChange(ev.target.value)} placeholder={placeholder} aria-label={label} />
+    <TextArea rows={rows} value={value} onChange={(ev) => onChange(ev.target.value)} placeholder={placeholder} aria-label={label} />
   )
   const pick = (m: Mode) => {
     setAsPlayers(false)
     saveMode(m)
   }
   return (
-    <div className="text-editor">
+    <div className={`text-editor ${full ? 'full' : ''}`}>
       <div className="row wrap text-editor-modes">
         <div className="segmented" role="group" aria-label={`How to write the ${label.toLowerCase()}`}>
           <button type="button" className={!asPlayers && mode === 'formatted' ? 'on' : ''} aria-pressed={!asPlayers && mode === 'formatted'} onClick={() => pick('formatted')}>
@@ -93,22 +111,26 @@ export function TextEditor({
           </button>
           {preview && (
             <button type="button" className={asPlayers ? 'on' : ''} aria-pressed={asPlayers} onClick={() => setAsPlayers(true)}>
-              <Ico as={Eye} /> As players see it
+              <Ico as={Eye} /> {building ? 'As readers see it' : 'As players see it'}
             </button>
           )}
         </div>
         <Help topic="formattedEditor" keep />
+        <button type="button" className="ghost small text-editor-full" aria-pressed={full} onClick={() => setFull((f) => !f)}>
+          <Ico as={full ? ArrowsIn : ArrowsOut} /> {full ? 'Done' : 'Write full screen'}
+        </button>
+        <Help topic="textBoxes" keep />
       </div>
       {asPlayers && preview ? (
         <div className="text-editor-preview">
           {value.trim() ? <Markdown text={value} entities={preview} worldId={worldId} showSecrets={false} /> : <p className="muted">Nothing written yet.</p>}
-          <p className="small muted">This is the text players get once the page is revealed. GM-only passages are left out; a secret for some characters shows only to their players.</p>
+          <p className="small muted">{building ? 'This is the text a reader of your shared wiki gets once the page is Public. Private passages are left out.' : 'This is the text players get once the page is revealed. GM-only passages are left out; a secret for some characters shows only to their players.'}</p>
         </div>
       ) : mode === 'formatted' ? (
         // If the editor can't be fetched or breaks, the plain box is still there, with the same text.
         <ErrorBoundary quiet fallback={plain}>
-          <Suspense fallback={<textarea rows={rows} value={value} readOnly aria-label={label} aria-busy="true" />}>
-            <FormattedEditor worldId={worldId} value={value} onChange={onChange} label={label} rows={rows} placeholder={placeholder} secrets={secrets} />
+          <Suspense fallback={<TextArea rows={rows} value={value} readOnly aria-label={label} aria-busy="true" />}>
+            <FormattedEditor worldId={worldId} value={value} onChange={onChange} label={label} rows={rows} placeholder={placeholder} secrets={secrets} building={building} />
           </Suspense>
         </ErrorBoundary>
       ) : (

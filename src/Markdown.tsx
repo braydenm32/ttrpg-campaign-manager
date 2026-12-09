@@ -2,7 +2,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import { Marked } from 'marked'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { db, ENTITY_LABELS, type Entity } from './db'
+import { db, kindLabel, type Entity } from './db'
 import { useAssetUrl } from './hooks'
 import { StatusBadge } from './status'
 import { plainLinks } from './text'
@@ -327,7 +327,7 @@ function LinkPeek({ entity: e, left, top, below }: { entity: Entity; left: numbe
       {image && <img src={image} alt="" />}
       <div>
         <div className="muted small">
-          <TypeIcon type={e.type} /> {ENTITY_LABELS[e.type].one}
+          <TypeIcon type={e.type} /> {kindLabel(e.type, e.worldId).one}
         </div>
         <strong>{e.name}</strong> {e.status && <StatusBadge entity={e} />}
         {e.summary && <p className="small">{plainLinks(e.summary)}</p>}

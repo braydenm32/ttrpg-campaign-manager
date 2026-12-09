@@ -21,6 +21,7 @@ import { getKept, setKept, useKept } from './kept'
 import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { describeStep, findPages, MARKUP_NOTE, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
+import { TextArea } from '../stretch'
 
 /**
  * The Archivist: Claude, reading the GM's own world. Ask it anything about your notes, or have it
@@ -217,7 +218,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
           else if (question.trim()) e.currentTarget.querySelector<HTMLAnchorElement>('a[data-chat="claude"]')?.click()
         }}
       >
-        <textarea
+        <TextArea
           rows={2}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -260,7 +261,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
             back="paste the answer here to keep it with its links"
             onCopyAgain={() => void copyNow(whole()).then((ok) => setCopied({ ...copied, opened: { ...copied.opened, copied: ok } }))}
           />
-          <textarea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the answer here" />
+          <TextArea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the answer here" />
           <div className="row">
             <button
               className="primary"

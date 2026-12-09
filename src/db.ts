@@ -32,7 +32,7 @@ export const ENTITY_LABELS: Record<EntityType, { one: string; many: string; icon
   quest: { one: 'Quest', many: 'Quests', icon: '🧭' },
   shop: { one: 'Shop', many: 'Shops', icon: '🍺' },
   deity: { one: 'Deity', many: 'Deities', icon: '✨' },
-  lore: { one: 'Lore', many: 'Lore', icon: '📚' },
+  lore: { one: 'Legend', many: 'Legends', icon: '📚' },
   thread: { one: 'Thread', many: 'Threads', icon: '🧵' },
   table: { one: 'Random table', many: 'Random tables', icon: '🎲' },
   custom: { one: 'Page', many: 'Other pages', icon: '📄' },
@@ -78,14 +78,29 @@ export interface CustomType {
   icon: string
 }
 
+/**
+ * Worlds showing their worldbuilding face right now (src/building.tsx keeps this as the world's
+ * frame is drawn). Kept here, beside the labels, because a person is a "Person" there and an
+ * "NPC" in a world with a game in it, and labels are asked for in places that know only the world.
+ */
+export const buildingWorlds = new Set<string>()
+const PERSON = { one: 'Person', many: 'People', icon: ENTITY_LABELS.npc.icon }
+
 /** The label and icon for a page's type, including the world's custom types. */
-export function typeLabel(e: { type: EntityType; customType?: string }, world?: { customTypes?: CustomType[] } | null) {
+export function typeLabel(e: { type: EntityType; customType?: string }, world?: { id?: string; customTypes?: CustomType[] } | null) {
   if (e.type === 'custom') {
     const c = world?.customTypes?.find((x) => x.id === e.customType)
     if (c) return c
   }
+  if (e.type === 'npc' && world?.id && buildingWorlds.has(world.id)) return PERSON
   return ENTITY_LABELS[e.type]
 }
+
+/** The name of a built-in kind of page in this world: "Person" for NPC in a worldbuilding world, the usual name otherwise. */
+export const kindLabel = (type: EntityType, worldId?: string) => typeLabel({ type }, { id: worldId })
+
+/** Page types a worldbuilding world offers up front. The rest (player characters, quests, shops, threads, random tables) are for a game, and can still be made from Everything. */
+export const BUILDING_TYPES: EntityType[] = ['location', 'npc', 'faction', 'item', 'event', 'deity', 'lore']
 
 export const GAME_SYSTEMS = [
   'System agnostic',
@@ -198,6 +213,8 @@ export interface World {
    * transcripts, Add flavour…). Players' apps get it too (it's only a yes or no) and hide theirs.
    */
   hideAi?: boolean
+  /** "Hide game tools" (src/building.tsx): the world shows its worldbuilding face even with a campaign in it. Nothing is deleted. */
+  hideGame?: boolean
   /**
    * The details shown as columns in "party at a glance" (AC, Passive Perception…), from before the
    * sheet setup. Read until the GM changes the player character sheet, whose "On the party card"

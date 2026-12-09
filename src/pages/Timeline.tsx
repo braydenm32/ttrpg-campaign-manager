@@ -5,6 +5,7 @@ import { Empty, Modal, VisibilityBadge } from '../components'
 import { blankEntity, db, newId, type Entity, type TimelineAge, type World } from '../db'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
+import { useBuilding } from '../building'
 import { formatDate, MonthGrid, toDays, WorldToday } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
@@ -12,10 +13,12 @@ import { Hourglass } from '@phosphor-icons/react'
 import { JumpRow } from '../jump'
 import { pagePath } from '../paths'
 import { openNewPage } from '../pendingPages'
+import { TextArea } from '../stretch'
 
 export default function Timeline() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
+  const building = useBuilding() && isGM
   const sessions = useWorldSessions(worldId)
   // The view, the month and the place live in the address: Back steps back to the view you had, and a reload keeps it.
   const [params, setParams] = useSearchParams()
@@ -57,16 +60,18 @@ export default function Timeline() {
   // With named ages, history splits into one section per age, oldest first; events in no age (or a
   // deleted one) gather under "Other history" so nothing goes missing.
   const inNoAge = history.filter((e) => !e.eventAge || !ages.some((a) => a.id === e.eventAge))
-  const eras: { key: string; era: 'pre' | 'campaign'; age?: TimelineAge; title: string; items: Entity[] }[] = ages.length
+  const allEras: { key: string; era: 'pre' | 'campaign'; age?: TimelineAge; title: string; items: Entity[] }[] = ages.length
     ? [
         ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => e.eventAge === a.id) })),
         ...(inNoAge.length ? [{ key: 'pre', era: 'pre' as const, title: 'Other history', items: inNoAge }] : []),
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter((e) => e.eventEra === 'campaign') },
       ]
     : [
-        { key: 'pre', era: 'pre', title: 'History (before the campaign)', items: history },
+        { key: 'pre', era: 'pre', title: building ? 'History' : 'History (before the campaign)', items: history },
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter((e) => e.eventEra === 'campaign') },
       ]
+  // A worldbuilding world has one history: "During the campaign" shows only if something is already filed there.
+  const eras = allEras.filter((era) => !building || era.era !== 'campaign' || era.items.length > 0)
 
   const shownEras = eras.filter((era) => isGM || !era.age || era.items.length > 0)
 
@@ -216,7 +221,7 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
                 <input aria-label="Name of the age" value={a.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="e.g. The Age of Kings" />
                 <input aria-label="When" value={a.span ?? ''} onChange={(e) => edit(i, { span: e.target.value })} placeholder="e.g. 940 to 1740 AW" />
               </div>
-              <textarea aria-label="Summary" rows={2} value={a.summary ?? ''} onChange={(e) => edit(i, { summary: e.target.value })} placeholder="A line or two about this age (players see it)" />
+              <TextArea aria-label="Summary" rows={2} value={a.summary ?? ''} onChange={(e) => edit(i, { summary: e.target.value })} placeholder="A line or two about this age (players see it)" />
               <div className="row end">
                 <button type="button" className="ghost" onClick={() => swap(i, i - 1)} disabled={i === 0} aria-label="Earlier">↑</button>
                 <button type="button" className="ghost" onClick={() => swap(i, i + 1)} disabled={i === ages.length - 1} aria-label="Later">↓</button>

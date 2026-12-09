@@ -1,4 +1,5 @@
 import { ArrowUUpLeft, ArrowUUpRight, At, EyeClosed, Image, Link, ListBullets, ListNumbers, Lock, Minus, Quotes, Shield, Table, TextB, TextItalic } from '@phosphor-icons/react'
+import { Grip } from '../stretch'
 import { toggleMark } from 'prosemirror-commands'
 import { dropCursor } from 'prosemirror-dropcursor'
 import { gapCursor } from 'prosemirror-gapcursor'
@@ -64,12 +65,15 @@ export interface FormattedEditorProps {
   placeholder?: string
   /** False for GM notes: every word there is GM only already, so no secret-passage buttons. */
   secrets?: boolean
+  /** A worldbuilding world: the hidden passage is called Private, and there are no players to keep a secret for. */
+  building?: boolean
 }
 
 /** What the blocks inside the text need from the screen around them. */
 interface Around {
   pcs: LinkPage[]
   secrets: boolean
+  building: boolean
   listeners: Set<() => void>
 }
 
@@ -81,8 +85,9 @@ interface Around {
  *
  * Loaded only when an editor opens (src/TextEditor.tsx), so the rest of the app stays light.
  */
-export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true }: FormattedEditorProps) {
+export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false }: FormattedEditorProps) {
   const host = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const sources = useRef<Sources | null>(null)
   /** The text last read in or handed out: a `value` that differs came from somewhere else. */
@@ -96,7 +101,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
   const [dismissed, setDismissed] = useState(-1)
   const [active, setActive] = useState(0)
   const pages = useLinkPages(worldId)
-  const around = useRef<Around>({ pcs: [], secrets, listeners: new Set() })
+  const around = useRef<Around>({ pcs: [], secrets, building, listeners: new Set() })
   const pcs = pages.filter((p) => p.type === 'pc')
   const pcKey = pcs.map((p) => p.id + p.name).join('|')
   useEffect(() => {
@@ -241,7 +246,9 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
 
   useEffect(() => {
     around.current.secrets = secrets
-  }, [secrets])
+    around.current.building = building
+    around.current.listeners.forEach((l) => l())
+  }, [secrets, building])
 
   const activeNow = useRef(0)
   activeNow.current = active
@@ -380,10 +387,10 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         <Help topic="pictures" keep />
         {secrets && (
           <>
-            <button type="button" className="pm-tool wide" title="Hide a passage from every player" {...keep} onClick={() => run(insertSecret('gm', () => {}))}>
-              <Ico as={Lock} /> GM-only passage
+            <button type="button" className="pm-tool wide" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} {...keep} onClick={() => run(insertSecret('gm', () => {}))}>
+              <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
             </button>
-            <button
+            {!building && <button
               type="button"
               className="pm-tool wide"
               title="A passage only the players of the characters you name will see"
@@ -391,7 +398,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
               onClick={() => run(insertSecret('for', () => toast('A secret inside a GM-only passage would reach no one, so it starts just after that passage.')))}
             >
               <Ico as={EyeClosed} /> Secret for…
-            </button>
+            </button>}
           </>
         )}
       </div>
@@ -501,7 +508,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         </div>
       )}
       </div>
-      <div className="pm-page" style={{ minHeight: `${rows * 1.5 + 1.2}em` }} onMouseDown={(ev) => ev.target === ev.currentTarget && (ev.preventDefault(), view.current?.focus())}>
+      <div ref={sheet} className="pm-page" style={{ minHeight: `${rows * 1.5 + 1.2}em` }} onMouseDown={(ev) => ev.target === ev.currentTarget && (ev.preventDefault(), view.current?.focus())}>
         {empty && placeholder && (
           <span className="pm-placeholder" aria-hidden="true">
             {placeholder}
@@ -509,6 +516,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         )}
         <div ref={host} className="pm-host" />
       </div>
+      <Grip target={sheet} name={label} fit="auto" />
     </div>
   )
 }
@@ -634,7 +642,7 @@ function SecretHead({
       <div className="pm-secret-title">
         {kind === 'gm' ? (
           <>
-            <Ico as={Lock} /> <strong>GM only</strong> <span className="pm-secret-note">players never see this</span>
+            <Ico as={Lock} /> <strong>{around.building ? 'Private' : 'GM only'}</strong> <span className="pm-secret-note">{around.building ? 'only you see this' : 'players never see this'}</span>
           </>
         ) : kind === 'for' ? (
           <>
@@ -657,7 +665,7 @@ function SecretHead({
           </>
         )}
         <button type="button" className="ghost small pm-secret-show" title="Take the block away and keep its words, for everyone to read" {...keep} onClick={onShow}>
-          {around.secrets ? (kind === 'gm' ? 'Reveal to players' : 'Reveal to all players') : 'Remove block'}
+          {around.secrets ? (kind === 'gm' ? (around.building ? 'Make public' : 'Reveal to players') : 'Reveal to all players') : 'Remove block'}
         </button>
       </div>
       {kind === 'for' && inGm ? (
