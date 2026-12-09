@@ -26,6 +26,7 @@ import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
 import { OneShotSettings } from '../oneShotPanel'
+import { OneFilePanel } from '../export/OneFilePanel'
 import { oneShotOf } from '../oneShot'
 import { DeleteWorldButton } from '../worldDelete'
 import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
@@ -40,7 +41,7 @@ const SCREENS = [
   { id: 'sheets', label: 'Sheets and pages', icon: Notebook, blurb: 'What a sheet holds, conditions in a fight, your own page types and templates.' },
   { id: 'players', label: 'Players and sharing', icon: UsersThree, blurb: 'Cloud sync, invites, the wiki link and who plays whom.' },
   { id: 'device', label: 'This device', icon: Monitor, blurb: 'Dark or light look, help tips, Discord, AI keys and voice.' },
-  { id: 'data', label: 'Data and backups', icon: DownloadSimple, blurb: 'Download the whole world, import pages and sheets, Recently deleted.' },
+  { id: 'data', label: 'Data and backups', icon: DownloadSimple, blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.' },
   { id: 'advanced', label: 'Advanced', icon: GearSix, blurb: 'One-shot reset, hide game tools or AI tools, your own map pieces.' },
 ] as const
 type Tab = (typeof SCREENS)[number]['id']
@@ -232,6 +233,8 @@ export default function WorldSettings() {
             <BackupButton worldId={worldId} onDone={() => backedUp((n) => n + 1)} />
             <DeviceStorage worldId={worldId} backupHere />
           </section>
+
+          <OneFilePanel world={world} />
 
           <div id="settings-import">
             <ImportPages worldId={worldId} system={world.system} />

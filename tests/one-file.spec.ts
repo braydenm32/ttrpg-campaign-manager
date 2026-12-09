@@ -1,0 +1,583 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { Browser, Download } from '@playwright/test'
+import { CALENDAR_PRESETS } from '../src/calendar'
+import type { Campaign, Entity, Pin, Session, World, WorldMap } from '../src/db'
+import { openLinks, openText, privateIds, publicCopy, type WorldRows } from '../src/export/publicCopy'
+import { expect, open, test, type Page } from './fixtures'
+import { allText } from './lib/checks'
+import { leaksIn, secretsOf } from './lib/secrets'
+import type { World as ExampleWorld } from './lib/world'
+
+/**
+ * The world as one web page (World settings › Data and backups; src/export), on a laptop.
+ *
+ * Without a browser, the public copy itself (src/export/publicCopy.ts): a world is made by hand
+ * with a marker in every private place the app has (a GM-only page, GM notes, a ":::gm" and a
+ * ":::for" passage, a GM-only detail, a detail linking to a hidden page, nicknames, GM tags, a
+ * status, link, clock, step or reward players don't know, a name behind a link's label, a "#" line
+ * and a hidden table's name in a random table, a GM-only map and pin, a pin under the fog, a pin
+ * that isn't on the map yet, a map's clean picture, drawing and fog, a hidden campaign and its
+ * sessions, a session's plan and notes, the GM screen, an unused page kind and age, and a field
+ * this copy has never heard of), and none of the markers may come out the other side, while every
+ * public marker must.
+ *
+ * In the example world: the players' copy is saved from World settings and read back, as text and
+ * opened in a browser of its own: none of the world's secrets (the same list the player view is
+ * checked against, tests/lib/secrets.ts) is anywhere in it, shown or hidden, and no id of anything
+ * private; it holds the public pages, lists, the timeline, a map with its pins and the story so
+ * far; its links, search and menu work with the network cut off; it asks the network for nothing;
+ * and its own security policy lets no script run but its own. The "Everything" copy does hold the
+ * secrets (so the check can catch them), each marked, and says it is not for passing on.
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'the same file on a phone')
+
+// ---------- the public copy, without a browser ----------
+
+const S = 'SECRETMARK'
+const O = 'OPENMARK'
+const ent = (id: string, name: string, more: Partial<Entity> = {}) =>
+  ({ id, worldId: 'w', type: 'npc', name, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Entity
+
+function madeWorld(): WorldRows {
+  const world = {
+    id: 'w',
+    name: `${O} world`,
+    description: `About it ${O}-desc, by [[Hidden One|${O}-label]].`,
+    system: 'Any',
+    createdAt: 1,
+    updatedAt: 1,
+    customTypes: [
+      { id: 'ct-open', one: `${O} ship`, many: `${O} ships`, icon: '⛵' },
+      { id: 'ct-secret', one: `${S} cult`, many: `${S} cults`, icon: '🕯' },
+    ],
+    ages: [
+      { id: 'age-open', name: `${O} age` },
+      { id: 'age-secret', name: `${S} age`, summary: `${S} age summary` },
+    ],
+    gmScreen: { pages: ['hidden'], rolls: [{ name: `${S} roll` }], sheets: { npc: [{ name: `${S} sheet field`, kind: 'text' }] }, mapLayers: { m1: [{ name: `${S} layer` }] } },
+    partyFields: [`${S} party field`],
+    handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
+    showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
+    safety: { lines: [`${S} line`], veils: [] },
+    cloud: { enabled: true, by: `${S} account` },
+    futureThing: `${S} something added later`,
+    // Today is in the year 1000: a pin dated 5000 isn't on the map yet.
+    calendar: { ...CALENDAR_PRESETS[Object.keys(CALENDAR_PRESETS)[0]].calendar, today: { year: 1000, month: 0, day: 1 } },
+  } as unknown as World
+
+  const entities: Entity[] = [
+    ent('hidden', 'Hidden One', { visibility: 'gm', summary: `${S} hidden summary`, body: `${S} hidden body`, imageId: 'asset-hidden' }),
+    ent('template', `${S} template`, { template: true }),
+    ent('later', `${S} revealed next year`, { visibility: 'gm', revealAt: Date.now() + 365 * 86_400_000 }),
+    ent('due', `${O} revealed already`, { visibility: 'gm', revealAt: Date.now() - 1000, body: `${O}-due-body` }),
+    ent('table-hidden', 'Hidden Table', { type: 'table', visibility: 'gm', entries: [`${S} hidden line`] }),
+    ent('cult', `${S} cult page`, { type: 'custom', customType: 'ct-secret', visibility: 'gm' }),
+    ent('ship', `${O} ship page`, { type: 'custom', customType: 'ct-open' }),
+    ent('old-event', `${S} old event`, { type: 'event', visibility: 'gm', eventAge: 'age-secret' }),
+    ent('event', `${O} event`, { type: 'event', eventAge: 'age-open', eventDate: `${O}-year` }),
+    ent('friend', 'Open Friend', { summary: `${O}-friend` }),
+    ent('item-hidden', `${S} hidden blade`, { type: 'item', visibility: 'gm' }),
+    ent('open', 'Open Page', {
+      summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]`,
+      body: [
+        `${O}-body-top`,
+        ':::gm',
+        `${S} gm passage`,
+        ':::for Wren',
+        `${S} nested for passage`,
+        ':::',
+        ':::',
+        `:::for Wren and Silas`,
+        `${S} for passage`,
+        ':::',
+        `:::gm::: ${S} one line :::`,
+        `:::foryou`,
+        `${S} foryou passage`,
+        ':::',
+        `Met [[Hidden One|${O}-a stranger]] and [[Open Friend]].`,
+        `${O}-body-end`,
+        ':::gm',
+        `${S} never closed`,
+      ].join('\n'),
+      gmNotes: `${S} gm notes`,
+      revealedTo: [`${S}-user-id`],
+      aliases: [`${S} alias`],
+      gmTags: [`${S} gm tag`],
+      tags: [`${O}-tag`],
+      parentId: 'hidden',
+      heldBy: 'hidden',
+      imageId: 'asset-open',
+      status: 'dead',
+      statusKnown: false,
+      fields: [
+        { key: `${O}-detail`, value: `${O}-value` },
+        { key: `${S} gm detail`, value: `${S} gm value`, gm: true },
+        { key: 'Liege', value: `${S} linked name`, to: 'hidden' },
+        { key: 'Ally', value: 'Open Friend', to: 'friend' },
+        { key: 'Mentor', value: `[[Hidden One|${O}-mentor]]` },
+      ],
+      relations: [
+        { id: 'r1', to: 'friend', kind: `${O}-friend-of`, known: true, note: `${O}-note\n:::gm::: ${S} one-line passage :::` },
+        { id: 'r2', to: 'friend', kind: `${S} secretly hates` },
+        { id: 'r3', to: 'hidden', kind: `${S} serves`, known: true },
+      ],
+      clocks: [
+        { id: 'c1', name: `${O}-clock`, segments: 4, filled: 1, known: true },
+        { id: 'c2', name: `${S} clock`, segments: 6, filled: 2 },
+      ],
+      playerBody: `${O}-player-words`,
+      ...({ futureField: `${S} a field added later`, lectern: `${S}` } as object),
+    }),
+    ent('quest', 'Open Quest', {
+      type: 'quest',
+      questStatus: 'active',
+      objectives: [
+        { id: 'o1', text: `${O}-step`, done: true, known: true },
+        { id: 'o2', text: `${S} twist`, done: false },
+      ],
+      rewards: [
+        { id: 'w1', text: `${O}-reward`, known: true, itemId: 'item-hidden' },
+        { id: 'w2', text: `${S} reward` },
+      ],
+    }),
+    ent('table', 'Open Table', {
+      type: 'table',
+      entries: [`# ${S} note to self`, `${O}-line with {Hidden Table} and {2d6} and {Open Table}`, `:::gm::: ${S} secret line :::`, '   '],
+    }),
+  ]
+
+  const maps = [
+    { id: 'm1', worldId: 'w', name: `${O} map`, imageId: 'asset-map-clean', playerImageId: 'asset-map-players', width: 1000, height: 1000, visibility: 'players', locationId: 'hidden', drawing: { secret: `${S} drawing` }, createdAt: 1 },
+    { id: 'm2', worldId: 'w', name: `${S} gm map`, imageId: 'asset-gm-map', width: 100, height: 100, visibility: 'gm', createdAt: 2 },
+    {
+      id: 'm3',
+      worldId: 'w',
+      name: `${O} fogged map`,
+      imageId: 'asset-fog-clean',
+      width: 100,
+      height: 100,
+      visibility: 'players',
+      fog: {
+        on: true,
+        imageId: 'asset-fog-players',
+        walls: [[[1, 1]]],
+        shapes: [
+          {
+            id: 'f',
+            mode: 'reveal',
+            points: [
+              [0, 0],
+              [0, 50],
+              [50, 50],
+              [50, 0],
+            ],
+          },
+        ],
+      },
+      createdAt: 3,
+    },
+    { id: 'm4', worldId: 'w', name: `${S} fogged, no picture yet`, imageId: 'asset-fog2-clean', width: 100, height: 100, visibility: 'players', fog: { on: true, shapes: [] }, createdAt: 4 },
+  ] as unknown as WorldMap[]
+
+  const pin = (id: string, mapId: string, more: Partial<Pin> = {}) => ({ id, worldId: 'w', mapId, label: `${O}-pin-${id}`, kind: 'point', position: [10, 10], color: '#fff', visibility: 'players', note: '', ...more }) as Pin
+  const pins: Pin[] = [
+    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3 }),
+    pin('p2', 'm1', { visibility: 'gm', label: `${S} gm pin`, category: `${S} gm layer` }),
+    pin('p3', 'm2', { label: `${S} pin on a gm map` }),
+    pin('p4', 'm3', { position: [90, 90], label: `${S} pin under the fog` }),
+    pin('p5', 'm3', { position: [10, 10] }),
+    pin('p6', 'm1', { label: `${S} not founded yet`, since: { year: 5000 } }),
+    pin('p7', 'm1', { label: `${S} long gone`, until: { year: 1 } }),
+    pin('p8', 'm1', { entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
+    pin('p9', 'm4', { label: `${S} pin on a map with no fog picture` }),
+  ]
+
+  const campaigns = [
+    { id: 'c-open', worldId: 'w', name: `${O} campaign`, description: `${O}-campaign-desc`, system: 'Any', status: 'active', storySoFar: `${O}-story\n:::gm\n${S} story secret\n:::`, schedule: [{ id: 'd', at: '2031-01-01T19:00', note: `${S} schedule note` }], booked: { id: 'b', at: '2031-02-02T19:00', note: `${S} booked` }, createdAt: 1 },
+    { id: 'c-secret', worldId: 'w', name: `${S} planned campaign`, description: `${S} plan`, system: 'Any', status: 'planning', visibility: 'gm', createdAt: 2 },
+  ] as unknown as Campaign[]
+
+  const session = (id: string, campaignId: string, more: Partial<Session> = {}) =>
+    ({ id, worldId: 'w', campaignId, number: 1, title: `${O}-session-${id}`, date: '2020-01-01', notes: `${S} plan notes`, happened: `${S} what happened`, recap: `${O}-recap-${id}`, visibility: 'players', entityIds: ['open', 'hidden'], recordings: [], createdAt: 1, ...more }) as Session
+  const sessions: Session[] = [
+    session('s1', 'c-open', {
+      recap: `${O}-recap\n:::gm\n${S} recap secret\n:::`,
+      highlights: [{ id: 'h1', kind: 'quote', text: `${O}-quote`, who: `${O}-who` }],
+      present: ['open', 'hidden'],
+      ...({ prep: { strongStart: `${S} strong start`, scenes: [], clues: [], encounters: [] }, lectern: { sceneText: `${S} scene` }, recapDraft: { text: `${S} draft` }, ledger: [{ note: `${S} ledger` }] } as object),
+    }),
+    session('s2', 'c-open', { number: 2, visibility: 'gm', title: `${S} gm session`, recap: `${S} gm recap` }),
+    session('s3', 'c-secret', { title: `${S} session of a hidden campaign`, recap: `${S} hidden campaign recap` }),
+    session('s4', 'c-open', { number: 4, title: `${O}-next`, date: '2999-12-31', recap: '' }),
+  ]
+  return { world, campaigns, entities, maps, pins, sessions }
+}
+
+test('the public copy holds nothing private, whatever kind of private it is', () => {
+  const all = madeWorld()
+  const { rows, left } = publicCopy(all)
+  const text = JSON.stringify(rows)
+  // Not one marker from a private place, and none of the private ids.
+  expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
+  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p7', 'p9', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret'])
+    expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
+  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden']) expect(text).not.toContain(picture)
+  expect(text).not.toMatch(/Hidden One|Hidden Table/)
+  // The world's own GM things, and a field this copy has never heard of.
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'since', 'until', 'stages'])
+    expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
+
+  // Everything public is still there.
+  const page = (id: string) => rows.entities.find((e) => e.id === id)!
+  expect(rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
+  const o = page('open')
+  expect(o.body).toContain(`${O}-body-top`)
+  expect(o.body).toContain(`${O}-body-end`)
+  // The name behind a label goes; a link to a page the reader gets stays a link.
+  expect(o.body).toContain(`Met ${O}-a stranger and [[Open Friend]].`)
+  expect(o.summary).toBe(`${O}-summary by ${O}-someone and [[Open Friend|a friend]]`)
+  expect(o.gmNotes).toBe('')
+  expect(o.fields).toEqual([
+    { key: `${O}-detail`, value: `${O}-value` },
+    { key: 'Ally', value: 'Open Friend', to: 'friend' },
+    { key: 'Mentor', value: `${O}-mentor` },
+  ])
+  expect(o.relations).toEqual([{ id: 'r1', to: 'friend', kind: `${O}-friend-of`, known: true, note: `${O}-note` }])
+  expect(o.clocks).toEqual([{ id: 'c1', name: `${O}-clock`, segments: 4, filled: 1, known: true }])
+  expect(o.parentId).toBeUndefined()
+  expect(o.heldBy).toBeUndefined()
+  expect(o.status).toBeUndefined()
+  expect(o.playerBody).toBe(`${O}-player-words`)
+  expect(o.imageId).toBe('asset-open')
+  expect(page('due').body).toBe(`${O}-due-body`)
+  const q = page('quest')
+  expect(q.objectives).toEqual([{ id: 'o1', text: `${O}-step`, done: true, known: true }])
+  expect(q.rewards).toEqual([{ id: 'w1', text: `${O}-reward`, known: true }])
+  expect(page('table').entries).toEqual([`${O}-line with something and {2d6} and {Open Table}`])
+
+  expect(rows.world.description).toBe(`About it ${O}-desc, by ${O}-label.`)
+  expect(rows.world.customTypes?.map((c) => c.id)).toEqual(['ct-open'])
+  expect(rows.world.ages?.map((a) => a.id)).toEqual(['age-open'])
+
+  // Maps: the players' picture, never the clean one; a fogged map only with its fogged picture.
+  expect(rows.maps.map((m) => [m.id, m.imageId, m.locationId])).toEqual([
+    ['m1', 'asset-map-players', undefined],
+    ['m3', 'asset-fog-players', undefined],
+  ])
+  // Pins: as the map stands today, with no link to a hidden page or map.
+  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p5', 'p8'])
+  const p1 = rows.pins.find((p) => p.id === 'p1')!
+  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3 })
+  expect(p1.entityId).toBeUndefined()
+  expect(p1.childMapId).toBeUndefined()
+  expect(rows.pins.find((p) => p.id === 'p8')).toMatchObject({ entityId: 'friend', childMapId: 'm3', position: [10, 10] })
+
+  // The story: revealed sessions of a campaign players can see, rebuilt from the safe fields.
+  expect(rows.campaigns.map((c) => c.id)).toEqual(['c-open'])
+  expect(rows.campaigns[0].storySoFar).toBe(`${O}-story`)
+  expect(rows.sessions.map((s) => s.id)).toEqual(['s1', 's4'])
+  const s1 = rows.sessions[0]
+  expect(s1).toMatchObject({ recap: `${O}-recap`, notes: '', date: '2020-01-01', entityIds: ['open'], present: [] })
+  expect(s1.highlights).toEqual([{ id: 'h1', kind: 'quote', text: `${O}-quote`, who: `${O}-who` }])
+  // When the group meets next is nobody else's business.
+  expect(rows.sessions[1].date).toBe('')
+
+  // Pins are counted on the maps that are in the copy (the others went with their map).
+  expect(left).toEqual({ pages: 6, maps: 2, pins: 4, sessions: 2 })
+  const secret = privateIds(all, rows)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 's2', 's3', 'c-secret', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
+  for (const id of ['open', 'm1', 'p1', 's1', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
+})
+
+test('secret passages and names behind labels come out of any text', () => {
+  expect(openText('a\n:::gm\nb\n:::\nc')).toBe('a\nc')
+  expect(openText('a\n:::for Wren\nb\n:::\nc')).toBe('a\nc')
+  expect(openText('a\n:::foryou\nb\n:::\nc')).toBe('a\nc')
+  // A passage never closed keeps the rest secret, and "\r" ends a line as the server reads it.
+  expect(openText('a\n:::gm\nb\nc')).toBe('a')
+  expect(openText('a\r:::gm\rb\r:::\rc')).toBe('a\nc')
+  expect(openText(undefined)).toBe('')
+  const names = new Set(['open friend'])
+  expect(openLinks('[[Hidden|a stranger]] met [[Open Friend|a friend]] and [[ open friend |x]] and [[Hidden]]', names)).toBe('a stranger met [[Open Friend|a friend]] and [[ open friend |x]] and [[Hidden]]')
+})
+
+// ---------- the file itself, from the example world ----------
+
+/** HTML's codes for a few characters ("&#x27;" for an apostrophe) as the characters, so the file's words read as written. */
+const letters = (html: string) =>
+  html
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+
+const DATA_URL = /data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g
+const SHOTS = process.env.SHOTS_DIR
+
+/** Saves the world as one file from World settings and reads it back. */
+async function saveFile(page: Page, world: ExampleWorld, copy: 'players' | 'public' | 'everything', pictures = true) {
+  await open(page, `/w/${world.slug}/settings?tab=data&at=one-file`)
+  const panel = page.locator('#settings-one-file')
+  await expect(panel.getByRole('heading', { name: 'The world as one web page' })).toBeVisible()
+  await panel.getByRole('radio', { name: copy === 'players' ? /^Players’ copy/ : copy === 'public' ? /^Public copy/ : /^Everything/ }).check()
+  const tick = panel.getByRole('checkbox', { name: /Include pictures/ })
+  if (pictures) await tick.check()
+  else await tick.uncheck()
+  const wait = page.waitForEvent('download', { timeout: 120_000 })
+  await panel.getByRole('button', { name: 'Save as one file' }).click()
+  const download: Download = await wait
+  await expect(panel.getByRole('status')).toContainText('Saved', { timeout: 120_000 })
+  // Kept under its own name: a browser reads a file as a web page by its ".html".
+  const path = test.info().outputPath(download.suggestedFilename())
+  await download.saveAs(path)
+  const html = readFileSync(path, 'utf8')
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true })
+    writeFileSync(join(SHOTS, download.suggestedFilename()), html)
+  }
+  return { html, path, name: download.suggestedFilename(), said: await panel.getByRole('status').innerText() }
+}
+
+/** Opens a saved file in a browser of its own with the network cut off, listing what it asked for and what went wrong. */
+async function openFile(browser: Browser, path: string, viewport = { width: 1280, height: 860 }) {
+  const context = await browser.newContext({ viewport, offline: true })
+  const page = await context.newPage()
+  const asked: string[] = []
+  const errors: string[] = []
+  page.on('request', (r) => !/^(file|data|blob):/.test(r.url()) && asked.push(r.url()))
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await page.goto(pathToFileURL(path).href)
+  return { page, asked, errors, close: () => context.close() }
+}
+
+test('the players’ copy holds none of the world’s secrets, and works by itself', async ({ page, world, browser }) => {
+  test.setTimeout(240_000)
+  const { html, path, name, said } = await saveFile(page, world, 'players')
+  expect(name).toMatch(/^Vael_Ardith-wiki-\d{4}-\d{2}-\d{2}\.html$/)
+  expect(said).toMatch(/Left out because players can’t see them: \d+ pages/)
+
+  // As text: the words of the file without its pictures, and with its tags taken out.
+  const secrets = secretsOf(world.dump)
+  expect(secrets.length).toBeGreaterThan(200)
+  const bare = letters(html.replace(DATA_URL, ''))
+  const words = bare.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, '')
+  const found = [...leaksIn(bare, secrets), ...leaksIn(words, secrets)]
+  expect(found.map((s) => `“${s.text}” (${s.why})`), 'GM secrets in the players’ copy').toEqual([])
+  // No id of a GM-only page, map, pin or session, and no name of a GM-only map picture.
+  const d = world.dump
+  const openMaps = new Set(d.maps.filter((m) => m.visibility === 'players').map((m) => m.id))
+  const hiddenIds = [
+    ...d.entities.filter((e) => e.visibility === 'gm' || e.template).map((e) => e.id),
+    ...d.maps.filter((m) => m.visibility === 'gm').map((m) => m.id),
+    ...d.pins.filter((p) => p.visibility === 'gm' || !openMaps.has(p.mapId)).map((p) => p.id),
+    ...d.sessions.filter((s) => s.visibility === 'gm').map((s) => s.id),
+  ]
+  expect(hiddenIds.length).toBeGreaterThan(100)
+  expect(hiddenIds.filter((id) => bare.includes(id))).toEqual([])
+  // The app's own secret boxes and marks are for the owner's copy only.
+  expect(bare).not.toMatch(/class="[^"]*\b(secret|private-mark|whole-note|hidden-pin)\b/)
+  expect(bare).not.toContain(':::')
+
+  // Its own security policy: nothing loads but pictures, nothing runs but its one script.
+  const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? ''
+  expect(csp).toContain('default-src &#39;none&#39;')
+  expect(csp).toMatch(/script-src &#39;sha256-[A-Za-z0-9+/=]+&#39;/)
+  expect(csp).not.toContain('unsafe-eval')
+  expect(html.match(/<script/g)?.length).toBe(1)
+  // One file a person can send: the example's is a few megabytes, pictures and all.
+  expect(html.length).toBeLessThan(40 * 1024 * 1024)
+
+  // In a browser of its own, with the network cut off.
+  const file = await openFile(browser, path)
+  try {
+    const f = file.page
+    await expect(f.locator('#home h1')).toHaveText('Vael Ardith')
+    // Everything a person could get at, shown or hidden: still no secrets.
+    const leaks = leaksIn(await allText(f), secrets)
+    expect(leaks.map((s) => `“${s.text}” (${s.why})`), 'GM secrets in the opened file').toEqual([])
+    // Only one part shows at a time; the menu goes to a kind's list, and a row to its page.
+    await expect(f.locator('.view.on')).toHaveCount(1)
+    const anyone = world.playerPages.find((e) => e.type === 'npc' && e.summary)!
+    await f.locator('#nav').getByRole('link', { name: /NPCs|People/ }).click()
+    await expect(f.locator('.view.on h1')).toHaveText(/NPCs|People/)
+    await f.locator('.view.on').getByRole('link', { name: anyone.name, exact: true }).first().click()
+    await expect(f.locator('.view.on h1')).toContainText(anyone.name)
+    await expect(f).toHaveTitle(new RegExp(`^${anyone.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · Vael Ardith$`))
+    // A [[link]] in the text opens the page it names, and Back comes back.
+    const link = f.locator('.view.on .prose a.wikilink').first()
+    if (await link.count()) {
+      const to = (await link.innerText()).trim()
+      await link.click()
+      await expect(f.locator('.view.on')).not.toHaveAttribute('data-title', anyone.name)
+      expect(to.length).toBeGreaterThan(0)
+      await f.goBack()
+      await expect(f.locator('.view.on h1')).toContainText(anyone.name)
+    }
+    // Search finds a page by its name, and Enter opens the first one found.
+    await f.locator('#q').fill(anyone.name)
+    await expect(f.locator('#results li').first()).toContainText(anyone.name)
+    await f.locator('#q').press('Enter')
+    await expect(f.locator('.view.on h1')).toContainText(anyone.name)
+    // A GM-only page is nowhere: not by search, not by its address.
+    const hiddenPage = d.entities.find((e) => e.visibility === 'gm' && !e.template && e.name.split(' ').length > 1)!
+    await f.locator('#q').fill(hiddenPage.name)
+    await expect(f.locator('#search-note')).toContainText(/Nothing found|result/)
+    expect(await f.locator('#results').innerText()).not.toContain(hiddenPage.name)
+    // The timeline, a map with its picture and pins, and the story so far.
+    await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
+    await expect(f.locator('#timeline .events li').first()).toBeVisible()
+    await f.locator('#nav').getByRole('link', { name: /^Maps/ }).click()
+    await f.locator('#maps .tiles a').first().click()
+    const map = f.locator('.map-view.on')
+    await expect(map.locator('.map-canvas img')).toBeVisible()
+    expect(await map.locator('.map-canvas img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(200)
+    await expect(map.locator('.pin').first()).toBeVisible()
+    await map.getByRole('button', { name: 'Bigger' }).click()
+    await expect(map.locator('.map-canvas')).toHaveAttribute('data-z', '1.5')
+    await map.getByRole('button', { name: 'Names' }).click()
+    await expect(map.locator('.pin-name').first()).toBeHidden()
+    // The example's sessions are all still GM only, so its players' copy has no story to tell yet.
+    expect(d.sessions.filter((s) => s.visibility === 'players')).toEqual([])
+    await expect(f.locator('#nav').getByRole('link', { name: 'The story so far' })).toHaveCount(0)
+    await expect(f.locator('#sessions')).toHaveCount(0)
+    if (SHOTS) {
+      await f.locator('#nav').getByRole('link', { name: 'Front page' }).click()
+      await f.screenshot({ path: join(SHOTS, '1-front-page.png') })
+      await f.goto(`${pathToFileURL(path).href}#${await f.locator('article.page:has(.portrait)').first().getAttribute('id')}`)
+      await f.screenshot({ path: join(SHOTS, '2-a-page.png') })
+      await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
+      await f.screenshot({ path: join(SHOTS, '3-timeline.png') })
+      await f.locator('#nav').getByRole('link', { name: /^Maps/ }).click()
+      await f.locator('#maps .tiles a').first().click()
+      await f.screenshot({ path: join(SHOTS, '4-a-map.png') })
+    }
+    // It asked the network for nothing, and nothing went wrong (its policy blocked nothing of its own).
+    expect(file.asked).toEqual([])
+    expect(file.errors).toEqual([])
+  } finally {
+    await file.close()
+  }
+
+  // On a phone-sized screen the menu is a drawer, and the page doesn't scroll sideways.
+  const small = await openFile(browser, path, { width: 390, height: 844 })
+  try {
+    const f = small.page
+    await expect(f.locator('#nav')).not.toBeInViewport()
+    await f.getByRole('button', { name: 'Menu' }).click()
+    await expect(f.locator('#nav')).toBeInViewport()
+    await f.locator('#nav').getByRole('link', { name: 'Timeline' }).click()
+    await expect(f.locator('#nav')).not.toBeInViewport()
+    expect(await f.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+    if (SHOTS) await f.screenshot({ path: join(SHOTS, '5-phone.png') })
+    expect(small.errors).toEqual([])
+  } finally {
+    await small.close()
+  }
+})
+
+test('text typed into a page can’t run anything in the file', async ({ page, world, browser }) => {
+  test.setTimeout(180_000)
+  const { getRecord, patchRecord, putBack } = await import('./lib/records')
+  // A place players can see that session 1 features.
+  const first = world.session(1)
+  const featured = (first as unknown as { entityIds: string[] }).entityIds
+  const target = world.playerPages.find((e) => e.type === 'location' && featured.includes(e.id))!
+  await open(page, `/w/${world.slug}`)
+  const before = await getRecord(page, 'entities', target.id)
+  await patchRecord(page, 'entities', target.id, {
+    body: `${target.body}\n\n<img src="x" onerror="window.hacked = 1">\n\n<script>window.hacked = 2</script>\n\n<a href="javascript:window.hacked = 3">tap me</a>\n\n<style>body{display:none}</style>`,
+  })
+  // A session revealed to players, with a recap that keeps something back.
+  const session = await patchRecord(page, 'sessions', first.id, { visibility: 'players', recap: `The company was paid at last, in [[${target.name}]].\n\n:::gm\nThe paymaster skimmed a tenth of it.\n:::` })
+  try {
+    const { html, path } = await saveFile(page, world, 'players', false)
+    expect(html.match(/<script/g)?.length).toBe(1)
+    expect(html).not.toContain('onerror')
+    expect(html).not.toContain('javascript:')
+    const file = await openFile(browser, path)
+    try {
+      await file.page.locator('#q').fill(target.name)
+      await file.page.locator('#q').press('Enter')
+      await expect(file.page.locator('.view.on h1')).toContainText(target.name)
+      expect(await file.page.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined()
+      // The story so far: the revealed session's recap with its link, without the passage kept back or the GM's plan.
+      await file.page.locator('#nav').getByRole('link', { name: 'The story so far' }).click()
+      const told = file.page.locator('#sessions .session')
+      await expect(told).toHaveCount(1)
+      await expect(told.locator('h3')).toHaveText(`#1 ${first.title}`)
+      await expect(told).toContainText('The company was paid at last')
+      await expect(told).not.toContainText('skimmed')
+      expect(html).not.toContain('skimmed')
+      await told.locator('.prose a.wikilink').click()
+      await expect(file.page.locator('.view.on h1')).toContainText(target.name)
+      // That page says which session it turned up in.
+      await expect(file.page.locator('.view.on').getByRole('link', { name: `#1 ${first.title}` })).toBeVisible()
+      // Without pictures the file is small and asks for none.
+      expect(html.length).toBeLessThan(6 * 1024 * 1024)
+      expect(html.replace(/@font-face[^}]+}/g, '').match(DATA_URL) ?? []).toEqual([])
+    } finally {
+      await file.close()
+    }
+  } finally {
+    await putBack(page, 'entities', [[target.id, before]])
+    await putBack(page, 'sessions', [[first.id, session]])
+  }
+})
+
+test('the “Everything” copy holds the secrets, marked, and says it isn’t for passing on', async ({ page, world, browser }) => {
+  test.setTimeout(180_000)
+  const { html, path, name, said } = await saveFile(page, world, 'everything', false)
+  expect(name).toMatch(/^Vael_Ardith-everything-/)
+  expect(said).toContain('don’t pass it on')
+  // The check can catch secrets: this copy is full of them.
+  const secrets = secretsOf(world.dump)
+  expect(leaksIn(letters(html).replace(/<[^>]+>/g, ''), secrets).length).toBeGreaterThan(50)
+  const file = await openFile(browser, path)
+  try {
+    const f = file.page
+    await expect(f.locator('.whole-note')).toContainText('Don’t pass it on')
+    const hiddenPage = world.dump.entities.find((e) => e.visibility === 'gm' && !e.template && e.gmNotes.trim())!
+    await f.locator('#q').fill(hiddenPage.name)
+    await f.locator('#q').press('Enter')
+    const view = f.locator('.view.on')
+    await expect(view.locator('h1')).toContainText(hiddenPage.name)
+    await expect(view.locator('h1 .private-mark')).toHaveText('GM only')
+    await expect(view.locator('section.secret .secret-label').last()).toHaveText('GM notes')
+    expect(file.asked).toEqual([])
+    expect(file.errors).toEqual([])
+  } finally {
+    await file.close()
+  }
+})
+
+test('a worldbuilding world saves a public copy: People, no story, Private and Public wording', async ({ page, world, browser }) => {
+  test.setTimeout(180_000)
+  const { patchRecord, putBack } = await import('./lib/records')
+  await open(page, `/w/${world.slug}`)
+  const before = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+  try {
+    const { html, path, name, said } = await saveFile(page, world, 'public', false)
+    expect(name).toMatch(/^Vael_Ardith-wiki-/)
+    expect(said).toContain('Left out because they’re Private')
+    const file = await openFile(browser, path)
+    try {
+      const nav = file.page.locator('#nav')
+      await expect(nav.getByRole('link', { name: /^People/ })).toBeVisible()
+      await expect(nav.getByRole('link', { name: /NPCs/ })).toHaveCount(0)
+      await expect(nav.getByRole('link', { name: 'The story so far' })).toHaveCount(0)
+      expect(leaksIn(await allText(file.page), secretsOf(world.dump))).toEqual([])
+      expect(html).not.toContain('GM only')
+      expect(file.errors).toEqual([])
+    } finally {
+      await file.close()
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
