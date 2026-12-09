@@ -214,8 +214,11 @@ export function TimeBar({
         </span>
         {said && (
           <span className="muted small time-caption">
-            {said.how === 'day' ? 'The day of ' : said.how === 'during' ? 'During ' : 'After '}
-            <Link to={pagePath(worldId, said.event.e.id)}>{said.event.e.name}</Link>
+            <span>{said.how === 'day' ? 'The day of' : said.how === 'during' ? 'During' : 'After'}</span>
+            {/* the name is cut short inside the link, so the link's tap area (taller on a phone) isn't cut with it */}
+            <Link className="time-about" to={pagePath(worldId, said.event.e.id)}>
+              <span>{said.event.e.name}</span>
+            </Link>
           </span>
         )}
       </div>

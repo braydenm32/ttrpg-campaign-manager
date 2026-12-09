@@ -15,7 +15,10 @@
 .time-said { display: flex; flex-direction: column; min-width: 9em; max-width: 22em; flex: 0 1 auto; }
 .time-when { display: inline-flex; align-items: center; gap: .4em; min-width: 0; }
 .time-date { font-family: var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.time-caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time-caption { display: flex; gap: .3em; min-width: 0; white-space: nowrap; }
+.time-caption > span { flex: none; }
+.time-about { position: relative; min-width: 0; }
+.time-about > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .time-jump { display: inline-flex; align-items: center; gap: .4em; flex: none; }
 .time-jump select { max-width: 9.5em; }
 .map-time.now .time-date { color: var(--muted); }
@@ -47,7 +50,13 @@
   .time-toggle-phone { display: contents; }
   .time-jump select { max-width: 7.5em; }
   .time-controls button, .time-jump button, .time-jump select { min-height: 44px; min-width: 44px; justify-content: center; }
-  .time-slider { min-height: 34px; }
+  /* fingertip sized: the slider is as tall as a button (its marks sit inside its top edge), and the event's name can be tapped from the date above it down */
+  .time-track { padding-top: 0; }
+  .time-marks { top: 3px; }
+  .time-slider { min-height: 44px; }
+  .time-said { min-height: 44px; justify-content: center; }
+  .time-about::after { content: ''; position: absolute; left: 0; right: 0; top: -27px; bottom: -3px; }
+  .time-when .help { z-index: 2; }
   .stage-list button { min-height: 44px; }
 }
 @media print { .map-time { display: none; } }
