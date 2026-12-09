@@ -488,3 +488,25 @@ test('a table’s choices from before they went with the world are still used', 
     await putBack(page, 'worlds', [[world.id, before]])
   }
 })
+
+test('a choice made a moment before the screen is left is not lost: it is kept here, and sent when the table next opens', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/factions`)
+  const before = await worldOf(page, world.id)
+  try {
+    // The switch puts the table's choices with the world, so from here on the world's copy is the one read.
+    await page.getByRole('navigation', { name: 'How the list is shown' }).getByRole('link', { name: 'Table' }).click()
+    const table = page.getByRole('region', { name: 'Factions as a table' })
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.tables?.faction?.on).toBe(true)
+    await page.getByRole('button', { name: 'Columns', exact: true }).click()
+    await page.getByRole('group', { name: 'Columns to show' }).getByRole('checkbox', { name: 'Summary' }).check()
+    await expect(table.getByRole('columnheader', { name: 'Summary' })).toHaveCount(1)
+    // Gone at once, before the world has been written (that waits a moment, so typing a filter is one change).
+    await open(page, `/w/${world.slug}/factions`)
+    await expect(table.getByRole('columnheader', { name: 'Summary' })).toHaveCount(1)
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.tables?.faction?.cols ?? []).toContain('b:summary')
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`atlas:table:${id}:faction:unsent`), world.id)).toBeNull()
+  } finally {
+    await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})

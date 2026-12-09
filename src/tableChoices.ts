@@ -64,7 +64,47 @@ export const accountChoices = (world: Pick<World, 'gmScreen' | 'shared'> | null 
 export const choicesFor = (world: Pick<World, 'id' | 'gmScreen' | 'shared'> | null | undefined, worldId: string, kind: string): TableChoices => {
   const device = deviceChoices(worldId, kind)
   const account = accountChoices(world, kind)
-  return account ? { ...account, on: account.on ?? device.on } : device
+  if (!account) return device
+  // A choice made here that hasn't reached the world yet (the screen was left first) is the newer one.
+  return { ...(unsent(worldId, kind) ? device : account), on: account.on ?? device.on }
+}
+
+/** Set while a choice made on this device is still on its way to the world (it is written a moment later). */
+const unsentKey = (worldId: string, kind: string) => `${storeKey(worldId, kind)}:unsent`
+const unsent = (worldId: string, kind: string) => {
+  try {
+    return localStorage.getItem(unsentKey(worldId, kind)) === '1'
+  } catch {
+    return false
+  }
+}
+const mark = (worldId: string, kind: string, on: boolean) => {
+  try {
+    if (on) localStorage.setItem(unsentKey(worldId, kind), '1')
+    else localStorage.removeItem(unsentKey(worldId, kind))
+  } catch {
+    // Private browsing: nothing to mark.
+  }
+}
+/** Writes choices to the world, and takes the mark off unless a newer change is already waiting. */
+async function send(worldId: string, kind: string, clean: TableChoices) {
+  // The switch as this device has it goes along the first time, for a world whose choices were made before they were kept there.
+  const here = deviceChoices(worldId, kind).on
+  await writeToWorld(worldId, kind, (before) => {
+    const on = before.on ?? here
+    return { ...clean, ...(on === undefined ? {} : { on }) }
+  })
+  if (!waiting.has(storeKey(worldId, kind))) mark(worldId, kind, false)
+}
+
+/**
+ * Finishes what a screen left too soon: a choice made on this device a moment before it was closed or
+ * reloaded is still marked unsent, so it is sent now. Call it when the owner's list opens.
+ */
+export function finishKeeping(worldId: string, kind: string) {
+  if (!unsent(worldId, kind) || waiting.has(storeKey(worldId, kind))) return
+  const { on: _on, ...clean } = deviceChoices(worldId, kind)
+  void send(worldId, kind, clean)
 }
 
 /**
@@ -82,19 +122,17 @@ export function keepChoices(worldId: string, kind: string, next: TableChoices, o
     // Private browsing: the choice lasts as long as the screen does.
   }
   if (!own) return
-  // The world is written a moment later, once: a filter typed letter by letter is one change to send, not one per letter.
+  // The world is written a moment later, once: a filter typed letter by letter is one change to send,
+  // not one per letter. Until then the choice is marked unsent, so leaving the screen first loses nothing
+  // (choicesFor goes by this device's copy while the mark is there, and finishKeeping sends it).
   const key = storeKey(worldId, kind)
+  mark(worldId, kind, true)
   clearTimeout(waiting.get(key))
   waiting.set(
     key,
     setTimeout(() => {
       waiting.delete(key)
-      // The switch as this device has it goes along the first time, for a world whose choices were made before they were kept there.
-      const here = deviceChoices(worldId, kind).on
-      void writeToWorld(worldId, kind, (before) => {
-        const on = before.on ?? here
-        return { ...clean, ...(on === undefined ? {} : { on }) }
-      })
+      void send(worldId, kind, clean)
     }, 700),
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Funnel, Lock } from '@phosphor-icons/react'
 import type { Detail, Entity, SheetField, WorldCalendar } from './db'
@@ -11,7 +11,7 @@ import { pagePath } from './paths'
 import { SeenMark } from './reveal'
 import { detailFor, sheetDetails, ticksOf } from './sheetSetup'
 import { TickBoxes } from './sheetSlots'
-import { keepChoices, passes, type TableChoices } from './tableChoices'
+import { finishKeeping, keepChoices, passes, type TableChoices } from './tableChoices'
 import { fold, nameOrder } from './text'
 import './pageTable.css'
 
@@ -131,6 +131,10 @@ export function PageTable({
   const [choosing, setChoosing] = useState(false)
   const [filtering, setFiltering] = useState(() => Object.keys(kept.filters ?? {}).length > 0)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
+  // A choice made a moment before this screen was last left may not have reached the world yet.
+  useEffect(() => {
+    if (ownPages) finishKeeping(worldId, kind)
+  }, [ownPages, worldId, kind])
   const save = (patch: Partial<Saved>) => {
     const next = { ...saved, ...patch }
     setChosen(next)
