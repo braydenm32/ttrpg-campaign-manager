@@ -1,3 +1,4 @@
+import { useWords } from '../building'
 import { Help } from '../help'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -37,6 +38,7 @@ export default function EntityList() {
   const type = sectionType(params.type ?? params.section ?? (params.kind ? 'custom' : '')) ?? ''
   const kind = params.kind && resolveCustom(worldId, params.kind)
   const { isGM } = useViewMode()
+  const words = useWords()
   const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
   // The filter and tag live in the address, so Back from a page comes back to the same list.
@@ -104,9 +106,9 @@ export default function EntityList() {
       </header>
       {isGM && ofType.length > 0 && (
         <p className="muted small list-seen">
-          {ofType.length} {ofType.length === 1 ? 'page' : 'pages'} · <SeenMark entity={{ visibility: 'players' }} /> players can see {ofType.filter((e) => e.visibility === 'players').length}
+          {ofType.length} {ofType.length === 1 ? 'page' : 'pages'} · <SeenMark entity={{ visibility: 'players' }} /> {words.building ? 'public' : 'players can see'} {ofType.filter((e) => e.visibility === 'players').length}
           {' · '}
-          <SeenMark entity={{ visibility: 'gm' }} /> GM only {ofType.filter((e) => e.visibility !== 'players').length} <Help topic="seenMarks" />
+          <SeenMark entity={{ visibility: 'gm' }} /> {words.building ? 'private' : 'GM only'} {ofType.filter((e) => e.visibility !== 'players').length} <Help topic="seenMarks" />
         </p>
       )}
       {group && switchTypes.length > 1 && (

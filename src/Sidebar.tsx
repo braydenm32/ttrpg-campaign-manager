@@ -64,6 +64,11 @@ export function useFrame(world: World | null | undefined): Frame {
   const boards = useLiveQuery(() => (viewer === 'gm' && worldId ? db.boards.where({ worldId }).count() : 0), [worldId, viewer]) ?? 0
   const hasReputation = useHasReputation(worldId)
   const building = useBuilding(world)
+  // Private passages are headed in CSS (.secret::before), which can't ask: it reads this mark instead.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-building', building)
+    return () => document.documentElement.removeAttribute('data-building')
+  }, [building])
 
   // The session in hand: the one being played (started, live or recording), else the next one to play.
   const first = viewer === 'gm' ? nextSessions(campaigns, sessions, playingNow)[0] : undefined

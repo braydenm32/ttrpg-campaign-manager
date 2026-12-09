@@ -253,8 +253,10 @@ export interface World {
   weather?: Weather
   /** Named ages of history, oldest first, that split the timeline's history into sections. */
   ages?: TimelineAge[]
-  /** Set on the ready-made example world (its content version), so Home can find it and offer a fresh copy. */
+  /** Set on a ready-made example world (its content version), so Home can find it and offer a fresh copy. */
   example?: number
+  /** Which example it is a copy of (a key of EXAMPLES in src/example/load.ts). Unset on Vael Ardith, the first. */
+  exampleOf?: string
   /** Set on the small intro sample world (the Shattered Coast), so Home offers its book only until it has been opened. */
   sample?: boolean
   /** What the GM is showing every player right now (a handout, a page or some text). */

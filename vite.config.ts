@@ -5,40 +5,48 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { MAPS } from './src/example/maps/index.ts'
+import { MERIDEW_MAPS } from './src/example/meridew/maps/index.ts'
 import { describeProblems, parseExampleFiles } from './src/example/parse.ts'
 
 /**
- * Checks the example world's Markdown files (worlds/vael-ardith) before every build, so a mistake
- * stops the build, and the live site keeps its last good version, instead of breaking the example.
- * While running the app locally (npm run dev) it prints the same report each time a file is saved.
+ * Checks the example worlds' Markdown files (worlds/vael-ardith, worlds/meridew) before every build,
+ * so a mistake stops the build, and the live site keeps its last good version, instead of breaking
+ * an example. While running the app locally (npm run dev) it prints the same report each time a
+ * file is saved.
  */
 function checkExampleWorld(): Plugin {
-  const folder = 'worlds/vael-ardith'
+  const worlds = [
+    { folder: 'worlds/vael-ardith', maps: MAPS },
+    { folder: 'worlds/meridew', maps: MERIDEW_MAPS },
+  ]
   const check = () => {
-    const root = join(import.meta.dirname, folder)
-    const files = Object.fromEntries(
-      readdirSync(root, { recursive: true })
-        .map((p) => String(p).replaceAll('\\', '/'))
-        .filter((p) => p.endsWith('.md'))
-        .map((p) => [p, readFileSync(join(root, p), 'utf8')]),
-    )
-    const { problems } = parseExampleFiles(files, MAPS)
-    return { problems, report: describeProblems(problems, `${folder}/`) }
+    const found = worlds.map(({ folder, maps }) => {
+      const root = join(import.meta.dirname, folder)
+      const files = Object.fromEntries(
+        readdirSync(root, { recursive: true })
+          .map((p) => String(p).replaceAll('\\', '/'))
+          .filter((p) => p.endsWith('.md'))
+          .map((p) => [p, readFileSync(join(root, p), 'utf8')]),
+      )
+      const { problems } = parseExampleFiles(files, maps)
+      return { problems, report: describeProblems(problems, `${folder}/`) }
+    })
+    return { problems: found.flatMap((f) => f.problems), report: found.map((f) => f.report).filter(Boolean).join('\n') }
   }
   return {
     name: 'check-example-world',
     buildStart() {
       const { problems, report } = check()
-      if (problems.some((p) => p.level === 'error')) this.error(`The example world has mistakes to fix:\n${report}`)
-      if (problems.length) this.warn(`The example world has warnings worth a look:\n${report}`)
+      if (problems.some((p) => p.level === 'error')) this.error(`The example worlds have mistakes to fix:\n${report}`)
+      if (problems.length) this.warn(`The example worlds have warnings worth a look:\n${report}`)
     },
     configureServer(server) {
       const show = () => {
         const { problems, report } = check()
-        server.config.logger.info(problems.length ? `\nExample world:\n${report}\n` : 'Example world: ✓ all good', { timestamp: true })
+        server.config.logger.info(problems.length ? `\nExample worlds:\n${report}\n` : 'Example worlds: ✓ all good', { timestamp: true })
       }
       server.watcher.on('change', (file) => {
-        if (file.replaceAll('\\', '/').includes(`/${folder}/`)) show()
+        if (worlds.some(({ folder }) => file.replaceAll('\\', '/').includes(`/${folder}/`))) show()
       })
     },
   }

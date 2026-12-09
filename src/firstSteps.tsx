@@ -5,15 +5,15 @@ import { Help } from './help'
 import { noRoomFor } from './hooks'
 import { pagePath, setPages, worldPath } from './paths'
 import { outOfRoom, toast } from './undo'
-import { loadExampleWorld } from './example/load'
+import { EXAMPLES, exampleOf, loadExampleWorld, type ExampleKey } from './example/load'
 
 /**
- * The first ten minutes: the way into Vael Ardith's hand-written guides (its "Start Here" page is
- * the best tour of the app there is), from a new world's Getting started and from the example's
- * own Desk.
+ * The first ten minutes: the way into the example worlds' hand-written guides (each has a "Start
+ * Here" page: Vael Ardith's is the best tour of the app there is, Meridew's is the tour of the
+ * worldbuilding tools), from a new world's Getting started and from an example's own Desk.
  */
 
-/** The example world's guide that starts the tour (the page's name; on screen it's "the Start here tour"). */
+/** An example world's guide that starts its tour (the page's name; on screen it's "the Start here tour"). */
 export const GUIDE_START = 'Start Here'
 
 /**
@@ -35,19 +35,20 @@ export function tellExampleFailed(err: unknown, what = 'the example') {
   )
 }
 
-/** A load of the example already on its way, so a second press (or a second button) waits for it instead of making a second copy. */
-let loading: Promise<string> | undefined
+/** A load of an example already on its way, so a second press (or a second button) waits for it instead of making a second copy. */
+const loading: Partial<Record<ExampleKey, Promise<string>>> = {}
 
 /**
- * Opens Vael Ardith at its Start Here guide, loading the example first if it isn't on this device
- * (a copy already here is opened, never loaded twice). `onStep` hears how far the load has got.
+ * Opens an example world at its Start Here guide (Vael Ardith unless `key` says Meridew), loading
+ * it first if it isn't on this device (a copy already here is opened, never loaded twice). `onStep`
+ * hears how far the load has got.
  */
-export async function openExampleGuide(navigate: NavigateFunction, onStep?: (words: string) => void, asBuilder = false) {
-  const existing = (await db.worlds.toArray()).find((w) => w.example && !w.shared)
+export async function openExampleGuide(navigate: NavigateFunction, onStep?: (words: string) => void, asBuilder = false, key: ExampleKey = 'vael-ardith') {
+  const existing = (await db.worlds.toArray()).find((w) => exampleOf(w) === key && !w.shared)
   let worldId = existing?.id
   if (!worldId) {
-    loading ??= loadExampleWorld(onStep).finally(() => (loading = undefined))
-    worldId = await loading
+    loading[key] ??= loadExampleWorld(onStep, key).finally(() => delete loading[key])
+    worldId = await loading[key]
   }
   // The world's page names first, so the address reads /p/start-here rather than a long id.
   const pages = await db.entities.where({ worldId }).toArray()
@@ -85,15 +86,19 @@ export function SeeTheExampleButton() {
   )
 }
 
-/** On the example world's Desk: one line pointing at its Start Here guide. */
+/** On an example world's Desk: one line pointing at its Start Here guide. */
 export function ExampleStartHere({ world, entities }: { world: World; entities: Entity[] }) {
-  if (!world.example) return null
+  const key = exampleOf(world)
+  if (!key) return null
   const guide = entities.find((e) => e.name === GUIDE_START && !e.template)
   if (!guide) return null
   return (
     <p className="example-start-here">
-      <strong>New here?</strong> <Link to={pagePath(world.id, guide.id)}>Start here</Link>: a short tour of Vael Ardith and of the app, and how to run it tonight.{' '}
-      <Help topic="exampleStartHere" />
+      <strong>New here?</strong> <Link to={pagePath(world.id, guide.id)}>Start here</Link>:{' '}
+      {key === 'meridew'
+        ? `a short tour of ${EXAMPLES[key].name} and of the worldbuilding tools: the timeline, details and tables, and maps through time.`
+        : 'a short tour of Vael Ardith and of the app, and how to run it tonight.'}{' '}
+      <Help topic={key === 'meridew' ? 'settingStartHere' : 'exampleStartHere'} />
     </p>
   )
 }

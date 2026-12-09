@@ -13,6 +13,7 @@ import { getInviteToken } from './cloud/players'
 import { stillReading } from './hooks'
 import { useImported } from './importedMark'
 import { toast } from './undo'
+import { exampleOf } from './example/load'
 
 /**
  * The Desk's "Getting started" card: seven first steps for a new world, each with a button to the
@@ -74,7 +75,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const maps = useLiveQuery(() => db.maps.where({ worldId: world.id }).count(), [world.id])
   // Counted here rather than taken from the list, which is empty both while loading and when there are none.
   const campaignCount = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
-  const hasExample = useLiveQuery(async () => (await db.worlds.toArray()).some((x) => x.example && !x.shared), [])
+  const hasExample = useLiveQuery(async () => (await db.worlds.toArray()).some((x) => exampleOf(x) === 'vael-ardith' && !x.shared), [])
   const imported = useImported(world.id)
   // Everything the steps are judged by has been read. Until then the world only looks new.
   const loaded = !stillReading(entities) && maps !== undefined && campaignCount !== undefined && hasExample !== undefined

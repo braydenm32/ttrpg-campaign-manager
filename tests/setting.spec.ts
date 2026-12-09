@@ -1,0 +1,217 @@
+import type { Browser } from '@playwright/test'
+import { expect, open, test, type Page } from './fixtures'
+import { PORT } from './lib/server'
+import { parseExampleFiles } from '../src/example/parse'
+
+/**
+ * Meridew, the example setting with no game in it (worlds/meridew), on a laptop.
+ *
+ * Without a browser: a world file with no campaign is read as a world with none, sessions in such a
+ * world are a mistake, and the sheet in world.md turns plainly written details into links, dates and
+ * ticks (and says so when a link names no page).
+ *
+ * In the browser: its book on the shelf opens it at its Start Here tour as a worldbuilding world (no
+ * Session area, Lore instead of Story, Public and Private on the page itself), beside Vael Ardith
+ * rather than instead of it; the table of places has the sheet's columns with a link in one; the
+ * timeline draws its lasting events as bars; the vale's map has its layers and its time bar, and
+ * going back in time changes who rules; and as a reader, the Private page, the Private passage, the
+ * Secrets layer and a pin kept secret on a Public page are all gone.
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'the same screens on a phone are checked for every world by screens.spec.ts')
+
+const WORLD = `---
+version: 1
+name: Tiny Vale
+calendar:
+  preset: custom
+  months:
+    - { name: Blossom, days: 36 }
+    - { name: Clover, days: 36 }
+  weekdays: [ Dawnday ]
+  era: AH
+  today: 12 Clover 412
+sheets:
+  location:
+    - heading: At a glance
+    - { name: Kind, kind: pick, options: [ Town, Village ] }
+    - { name: Realm, kind: link, of: faction }
+    - { name: Founded, kind: date }
+    - { name: Still lived in, kind: check }
+    - { name: Empty, kind: check }
+---
+`
+const page_ = (settings: string, text = 'Words.') => `---\n${settings}\n---\n\n${text}\n`
+
+test('a world file with no campaign and a sheet: details become links, dates and ticks', () => {
+  const read = parseExampleFiles(
+    {
+      'world.md': WORLD,
+      'realms/moot.md': page_('type: faction\nname: The Moot\nplayers: true'),
+      'places/combe.md': page_('type: location\nname: Combe\nplayers: true\nfields:\n  Kind: Town\n  Realm: The Moot\n  Founded: 1 Blossom 1\n  Still lived in: yes\n  Empty: no\n  Hearths: 900'),
+      'places/skep.md': page_('type: location\nname: Skepstead\nplayers: true\nfields:\n  Kind: Hamlet\n  Realm: The Nobody\n  Founded: about the year 40'),
+    },
+    [],
+  )
+  expect(read.problems.filter((p) => p.level === 'error')).toEqual([])
+  expect(read.content.world.campaign).toBeUndefined()
+  expect(read.content.sessions).toEqual([])
+  expect(read.content.world.sheets?.location.map((f) => f.kind)).toEqual(['heading', 'pick', 'link', 'date', 'check', 'check'])
+  const combe = read.content.pages.find((p) => p.key === 'combe')!
+  expect(combe.fields).toEqual([
+    { key: 'Kind', value: 'Town' },
+    { key: 'Realm', value: 'The Moot', to: 'moot' },
+    // months count from 1 here; the loader turns them into the app's own (from 0) with the page ids
+    { key: 'Founded', value: '1 Blossom 1', when: { year: 1, month: 1, day: 1 } },
+    { key: 'Still lived in', value: 'Yes' },
+    { key: 'Hearths', value: '900' },
+  ])
+  // A pick that isn't offered and a link to no page are worth a look, and stay as they were written.
+  const skep = read.content.pages.find((p) => p.key === 'skep')!
+  expect(skep.fields).toEqual([
+    { key: 'Kind', value: 'Hamlet' },
+    { key: 'Realm', value: 'The Nobody' },
+    { key: 'Founded', value: 'about the year 40' },
+  ])
+  const warnings = read.problems.filter((p) => p.level !== 'error').map((p) => p.message).join('\n')
+  expect(warnings).toContain('Hamlet')
+  expect(warnings).toContain('The Nobody')
+})
+
+test('sessions in a world with no campaign are a mistake the checker names', () => {
+  const read = parseExampleFiles({ 'world.md': WORLD, 'sessions/session-1.md': '---\nnumber: 1\ntitle: One\n---\n\nA plan.\n' }, [])
+  expect(read.problems.filter((p) => p.level === 'error').map((p) => p.message).join('\n')).toContain('no campaign')
+})
+
+async function freshContext(browser: Browser) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  return context
+}
+
+/** The Meridew copy on this device: its id and its maps, straight from the database. */
+const stored = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ id: string; exampleOf?: string; maps: { id: string; name: string }[]; campaigns: number; examples: number }>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const tx = idb.transaction(['worlds', 'maps', 'campaigns'], 'readonly')
+          const worlds = tx.objectStore('worlds').getAll()
+          const maps = tx.objectStore('maps').getAll()
+          const campaigns = tx.objectStore('campaigns').getAll()
+          tx.oncomplete = () => {
+            idb.close()
+            const w = worlds.result.find((x: { name: string }) => x.name === 'Meridew')
+            resolve({
+              id: w.id,
+              exampleOf: w.exampleOf,
+              maps: maps.result.filter((m: { worldId: string }) => m.worldId === w.id).map((m: { id: string; name: string }) => ({ id: m.id, name: m.name })),
+              campaigns: campaigns.result.filter((c: { worldId: string }) => c.worldId === w.id).length,
+              examples: worlds.result.filter((x: { example?: number }) => x.example).length,
+            })
+          }
+        }
+      }),
+  )
+
+test('Meridew opens from the shelf as a worldbuilding world, and shows each worldbuilding tool at work', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const context = await freshContext(browser)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    // On an empty shelf the welcome offers it to someone building a world, and it is the third book.
+    await expect(page.locator('.welcome-sample').getByRole('button', { name: 'Open Meridew, a small setting' })).toBeVisible()
+    const book = page.locator('.shelf.examples .book-example', { hasText: 'Meridew' })
+    await expect(book).toContainText('no game')
+    await book.click()
+    await page.waitForURL(/\/w\/meridew\/p\/start-here/, { timeout: 120_000 })
+    await expect(page.getByRole('heading', { name: 'Start Here', level: 1 })).toBeVisible()
+    // Both maps are drawn after the pages arrive.
+    await page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('example.toDraw.')), undefined, { timeout: 240_000, polling: 500 })
+    const meridew = await stored(page)
+    expect(meridew.exampleOf).toBe('meridew')
+    expect(meridew.campaigns).toBe(0)
+    expect(meridew.maps.map((m) => m.name).sort()).toEqual(['Combe', 'The Vale of Meridew'])
+    const w = '/w/meridew'
+
+    // A worldbuilding world: no Session area, Lore for Story, and the page says Public, not Players.
+    const areas = page.locator('.areas')
+    await expect(areas.getByRole('link', { name: /Session/ })).toHaveCount(0)
+    await expect(areas.getByRole('link', { name: /Story/ })).toHaveCount(0)
+    await expect(areas.getByRole('link', { name: /Lore/ })).toBeVisible()
+    await expect(page.locator('.vis-control')).toContainText('Public')
+    await open(page, `${w}/p/the-beeless-hill`)
+    await expect(page.locator('.vis-control')).toContainText('Public')
+    await expect(page.locator('.vis-control')).not.toContainText('Players')
+    const secret = page.locator('main .secret').first()
+    await expect(secret).toContainText('The mound is a grave')
+    expect(await secret.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('Private')
+    await open(page, `${w}/p/what-really-happened-to-the-bees`)
+    await expect(page.locator('.vis-control')).toContainText('Private')
+    await expect(page.locator('.vis-control')).not.toContainText('GM only')
+
+    // Details from the sheet: a heading, a pick-list chip, a link and a date; and the table's columns.
+    await open(page, `${w}/p/combe`)
+    await expect(page.locator('main')).toContainText('At a glance')
+    await expect(page.locator('main').getByRole('link', { name: 'The Moot of Free Towns' }).first()).toBeVisible()
+    await open(page, `${w}/locations?view=table`)
+    const table = page.locator('main table')
+    await expect(table.locator('thead')).toContainText('Realm')
+    await expect(table.locator('thead')).toContainText('Founded')
+    const combe = table.locator('tbody tr', { has: page.getByRole('link', { name: 'Combe', exact: true }) })
+    await expect(combe.getByRole('link', { name: 'The Moot of Free Towns' })).toBeVisible()
+    await expect(combe).toContainText('1 Blossom 1 AH')
+
+    // The timeline: ages as bands, and the events that lasted as bars.
+    await open(page, `${w}/timeline`)
+    await expect(page.locator('.tl-band')).toHaveCount(4)
+    expect(await page.locator('.tl-ev.tl-span').count()).toBeGreaterThanOrEqual(5)
+    await expect(page.locator('main')).not.toContainText('campaign')
+
+    // The vale's map: layers (Secrets starts switched off), the time bar, and a different ruler in 100 AH.
+    const vale = meridew.maps.find((m) => m.name === 'The Vale of Meridew')!
+    await open(page, `${w}/maps/${vale.id}`)
+    const layers = page.getByRole('navigation', { name: 'Layers' })
+    await expect(layers.getByRole('button', { name: /Realms/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(layers.getByRole('button', { name: /Secrets/ })).toHaveAttribute('aria-pressed', 'false')
+    const bar = page.getByRole('group', { name: 'The map through time' })
+    await expect(bar.locator('.time-date')).toHaveText('Today, 12 Clover 412 AH')
+    const realms = page.locator('.leaflet-tooltip.realm-name')
+    await expect(realms.filter({ hasText: 'The Free Towns' })).toHaveCount(1)
+    await expect(realms.filter({ hasText: 'The Hive-Crown' })).toHaveCount(0)
+    await open(page, `${w}/maps/${vale.id}?at=100.1.1`)
+    await expect(realms.filter({ hasText: 'The Hive-Crown' })).toHaveCount(1)
+    await expect(realms.filter({ hasText: 'The Free Towns' })).toHaveCount(0)
+    await expect(realms.filter({ hasText: 'The Cairnfolk' })).toHaveCount(1)
+
+    // Vael Ardith is still the main example, opens beside it, and stays a campaign world.
+    await page.goto('/')
+    await expect(page.locator('.shelf.examples').getByRole('button', { name: /Meridew/ })).toHaveCount(1)
+    await expect(page.locator('.shelf.examples .book-example', { hasText: 'Vael Ardith' })).toHaveCount(1)
+
+    // As a reader: nothing Private. The page, the passage, the layer and the secret pin are gone.
+    await page.evaluate((id) => {
+      localStorage.setItem(`viewMode.${id}`, 'player')
+      localStorage.setItem(`previewAs.${id}`, '')
+    }, meridew.id)
+    await open(page, `${w}/p/the-beeless-hill`)
+    await expect(page.getByRole('heading', { name: 'The Beeless Hill', level: 1 })).toBeVisible()
+    await expect(page.locator('main')).not.toContainText('The mound is a grave')
+    await expect(page.locator('main')).not.toContainText('Aunt Reed')
+    await open(page, `${w}/p/what-really-happened-to-the-bees`)
+    await expect(page.locator('main')).not.toContainText('Maelis tells her council')
+    await expect(page.getByRole('heading', { name: 'What Really Happened to the Bees', level: 1 })).toHaveCount(0)
+    await open(page, `${w}/maps/${vale.id}`)
+    await expect(page.getByRole('group', { name: 'The map through time' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: /Realms/ })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: /Secrets/ })).toHaveCount(0)
+    await expect(page.locator('.leaflet-container')).not.toContainText('Maelis')
+    await expect(page.locator('.leaflet-container')).not.toContainText('Aunt Reed')
+  } finally {
+    await context.close()
+  }
+})

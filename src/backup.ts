@@ -252,6 +252,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
       name,
       // An exported example world comes back as a world of the GM's own, not another example.
       example: undefined,
+      exampleOf: undefined,
       updatedAt: now,
       cloud: undefined,
       shared: undefined,
