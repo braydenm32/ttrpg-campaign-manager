@@ -3,6 +3,7 @@ import { ENTITY_LABELS, isStoryPage, type Entity, type Session, type World } fro
 import { transcriptText } from './transcript'
 import { isPartOf } from '../nesting'
 import { notesFromPlay, planNotes } from '../sessions'
+import { hooksText } from '../wants'
 
 /**
  * The GM's world written out as plain text for Claude: a short index of every page, and the full
@@ -40,7 +41,7 @@ export function worldIndex(world: World, entities: Entity[]) {
 }
 
 /** Everything on one page, in Markdown. */
-export function pageText(e: Entity, world: World, entities: Entity[], { secrets = true } = {}) {
+export function pageText(e: Entity, world: World, entities: Entity[], { secrets = true, sessions = [] as Session[] } = {}) {
   const byId = new Map(entities.map((x) => [x.id, x]))
   const name = (id?: string) => (id ? (byId.get(id)?.name ?? '') : '')
   const lines = [`# ${e.name}`, `Kind: ${kindOf(e, world)}${e.visibility === 'gm' ? ' (secret: players have not seen this page)' : ''}`]
@@ -64,6 +65,9 @@ export function pageText(e: Entity, world: World, entities: Entity[], { secrets 
   if (fields.length) lines.push('', ...fields.map((f) => `- ${f.key}: ${f.value}${f.gm ? ' (GM only)' : ''}`))
   const rel = (e.relations ?? []).filter((r) => byId.has(r.to) && (secrets || r.known))
   if (rel.length) lines.push('', 'Relationships:', ...rel.map((r) => `- ${r.kind} ${name(r.to)}${r.note ? `: ${secrets ? r.note : withoutSecrets(r.note)}` : ''}${secrets && !r.known ? ' (secret)' : ''}`))
+  // A player character's wants and hooks (src/wants.ts), with how long each has waited when sessions are given.
+  const hooks = e.type === 'pc' ? hooksText(e, world, sessions, { secrets }) : ''
+  if (hooks) lines.push('', hooks)
   const clocks = (e.clocks ?? []).filter((c) => secrets || c.known)
   if (clocks.length) lines.push('', ...clocks.map((c) => `Clock "${c.name}": ${c.filled} of ${c.segments}${hush(c.known)}`))
   const steps = (e.objectives ?? []).filter((o) => o.text.trim() && (secrets || o.known))

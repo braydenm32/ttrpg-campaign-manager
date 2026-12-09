@@ -137,7 +137,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(e.playerBody ? { playerBody: text(e.playerBody) } : {}),
     ...(e.statusKnown && e.status ? { status: e.status, statusKnown: true } : {}),
     createdAt: e.createdAt,
-    updatedAt: e.updatedAt,
+    // When it was made, not when the GM last touched it: an edit to a private passage must not show.
+    updatedAt: e.createdAt,
   }))
 
   // A fogged map only once its fogged picture exists; the picture is the fogged one, else a drawn

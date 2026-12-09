@@ -80,17 +80,23 @@ export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: Wo
       )}
 
       {owner?.mine && !owner.pending && memberOf && <EditMyCharacter entity={entity} cloudId={memberOf} system={world.system} />}
-      {owner?.mine ? (
-        // Their notes on the character wait for the GM's yes, like the sheet.
-        !owner.pending && <PlayerNotes key={entity.id} worldId={entity.worldId} initial={owner.notes} onSave={(notes) => savePlayerNotes(memberOf!, entity.id, notes)} />
-      ) : (
-        owner?.notes && (
+      {owner?.mine && !owner.pending && memberOf && (
+        <p className="muted small">
+          What everyone may read goes in “About {firstName(entity.name)}” under Edit my character. Plans you’d rather keep to yourself go in{' '}
+          <Link to={`${worldPath(world.id)}?tab=me`}>My notes on the Me tab</Link>.
+        </p>
+      )}
+      {/* The box players used to write in beside "Edit my character". Its words are still shown (and a
+          player can move them into their write-up), but there's no second box to write in any more. */}
+      {owner?.notes?.trim() &&
+        (owner.mine && memberOf && !owner.pending ? (
+          <OlderNotes key={entity.id} entity={entity} cloudId={memberOf} notes={owner.notes} onMoved={reload} />
+        ) : (
           <div className="player-notes">
-            <div className="muted small">{owner.name}’s notes</div>
+            <div className="muted small">{owner.mine ? 'Your notes' : `${owner.name}’s notes`}</div>
             <p className="pre-wrap">{owner.notes}</p>
           </div>
-        )
-      )}
+        ))}
 
       {owner && (owner.mine || !memberOf) && (
         <button
@@ -186,9 +192,10 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               + Field
             </button>
             <label>
-              In your own words
-              <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory. Links like [[Page name]] work." />
+              About {firstName(entity.name)} (your GM and the whole table read this)
+              <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory, what they’re after. Links like [[Page name]] work." />
             </label>
+            <p className="muted small">Anything you’d rather keep to yourself goes in My notes on the Me tab: only you see those.</p>
             {error && <p className="error small">{error}</p>}
             <div className="row end">
               <button type="button" onClick={() => setOpen(false)}>
@@ -219,31 +226,48 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
   )
 }
 
-function PlayerNotes({ worldId, initial, onSave }: { worldId: string; initial: string; onSave: (notes: string) => Promise<void> }) {
-  const [text, setText] = useState(initial)
-  const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>('')
-  const save = async () => {
-    if (text === initial) return
-    setState('saving')
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
+
+/**
+ * Notes a player wrote in the old second box on their character ("Your notes"), which the GM and
+ * the table read. A character now has one box everyone reads, “About …” in Edit my character, so
+ * these words wait here until the player moves them in there (added at the end) or clears them.
+ */
+function OlderNotes({ entity, cloudId, notes, onMoved }: { entity: Entity; cloudId: string; notes: string; onMoved: () => unknown }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async (move: boolean) => {
+    setBusy(true)
+    setError('')
     try {
-      await onSave(text)
-      setState('saved')
-    } catch {
-      setState('error')
+      if (move) {
+        const was: Sheet = { summary: entity.summary, fields: entity.fields, playerBody: entity.playerBody ?? '' }
+        const body = [was.playerBody.trim(), notes.trim()].filter(Boolean).join('\n\n')
+        await editMyCharacter(cloudId, entity.id, { ...was, playerBody: body }, was)
+      }
+      await savePlayerNotes(cloudId, entity.id, '')
+      await onMoved()
+    } catch (err) {
+      setError(cloudErrorMessage(err))
+    } finally {
+      setBusy(false)
     }
   }
   return (
-    <div>
-      <label className="player-notes">
-        <span className="small">Your notes (your GM and the table can read these)</span>
-        <TextArea rows={6} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} placeholder="Backstory, goals, what the party knows about you…" />
-        <span className="muted small">
-          {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved' : state === 'error' ? 'Couldn’t save. Check your connection.' : 'Saves when you click away.'}
-        </span>
-      </label>
-      <p className="muted small">
-        Anything secret goes in <Link to={`${worldPath(worldId)}?tab=me`}>My notes on the Me tab</Link>: only you see those.
-      </p>
+    <div className="player-notes older-notes">
+      <div className="muted small">
+        Your notes from the old second box (your GM and the table read these) <Help topic="oneWritingBox" />
+      </div>
+      <p className="pre-wrap">{notes}</p>
+      <div className="row wrap">
+        <button className="small" disabled={busy} onClick={() => void run(true)}>
+          Move into “About {firstName(entity.name)}”
+        </button>
+        <button className="small ghost" disabled={busy} onClick={() => confirm('Clear these notes? Nobody will see them any more.') && void run(false)}>
+          Clear them
+        </button>
+      </div>
+      {error && <p className="error small">{error}</p>}
     </div>
   )
 }

@@ -24,6 +24,8 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { CharacterOwnerBox } from '../players/Characters'
 import { NameClashNotice, nameClashes } from '../players/NewCharacters'
 import { PlayerNotesBox } from '../players/Notes'
+import { CopyPlayerLink } from '../players/copyLink'
+import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { useWords } from '../building'
@@ -278,6 +280,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {isGM && <HistoryButton entity={e} />}
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
+            <CopyPlayerLink entity={e} world={world} isGM={isGM} />
             {isGM && world && !e.template && e.type !== 'custom' && <NewPageButton world={world} type={e.type} className="ghost new-from-page" />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
             {isGM && <DeletePageButton entity={e} className="ghost danger" />}
@@ -486,6 +489,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             </dl>
           </div>
           {e.type === 'pc' && world && <CharacterOwnerBox entity={e} world={world} />}
+          {e.type === 'pc' && world && <WantsBox entity={e} world={world} isGM={isGM} sessions={sessions} />}
           {e.type === 'quest' && isGM && <QuestThreads quest={e} entities={entities} worldId={worldId} />}
           {(e.tags.length > 0 || (isGM && !!e.gmTags?.length)) && (
             <div className="tags">
@@ -1123,7 +1127,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           </small>
         </div>
         <PagePrompts type={d.type} body={d.body} onChange={(v) => set('body', v)} gmNotes={d.gmNotes} onGmNotesChange={(v) => set('gmNotes', v)} revealed={d.visibility === 'players'} />
-        <SecretNamesWarning worldId={worldId} texts={[d.summary, d.body, d.playerBody]} show={d.visibility === 'players' && !d.template} />
+        <SecretNamesWarning worldId={worldId} texts={[d.summary, d.body, d.playerBody]} show={(d.visibility === 'players' || !!d.revealedTo?.length) && !d.template} />
         <div className="text-field gm-notes-field">
           <span>
             <Ico as={Lock} /> {words.building ? 'Private notes: only you see these' : 'GM notes: GM only, never sent to players'} <Help topic="gmNotes" />

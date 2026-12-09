@@ -8,6 +8,7 @@ import { Markdown, splitSecrets, stripSecrets } from '../Markdown'
 import { useCharacterOwners } from '../players/owners'
 import { addToPartyNotes, MyNote, NotesText, PlayerNotesBox } from '../players/Notes'
 import { ApprovedCharacterNotes, MyNewCharacters } from '../players/NewCharacters'
+import { hooksOf } from '../wants'
 import { ChooseCharacter, EditMyCharacter } from '../players/Characters'
 import { SessionScheduler, showDate } from '../players/Schedule'
 import { MySuggestions, SuggestNewPageButton } from '../players/Suggestions'
@@ -54,6 +55,7 @@ import {
   Sword,
   Television,
   UsersThree,
+  Target,
 } from '@phosphor-icons/react'
 import { pagePath, screenPath, worldPath } from '../paths'
 import { JumpRow, useKeepScroll } from '../jump'
@@ -904,6 +906,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
                 ))}
               </div>
             )}
+            <MyWants c={c} world={world} />
             <MyStory c={c} sessions={ctx.sessions} worldId={worldId} fame={fameOf(c.id)} />
             {memberOf && (
               <>
@@ -950,6 +953,27 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         My notes, Group notes, questions for your GM and downtime are in the <Link to={roomLink(worldId, 'journal', 'notes')}>Journal</Link>.
       </p>
     </>
+  )
+}
+
+/** The wants and hooks the GM wrote on a player's character that players know (src/wants.ts). */
+function MyWants({ c, world }: { c: Entity; world: World }) {
+  const list = hooksOf(c, world, { secrets: false })
+  if (!list.length) return null
+  return (
+    <div className="room-wants small">
+      <h3 className="small">
+        <Ico as={Target} /> Wants and hooks <Help topic="wantsPlayer" />
+      </h3>
+      <ul className="wants-list">
+        {list.map((h) => (
+          <li key={h.id} className={h.done ? 'done' : ''}>
+            {h.done && <span className="muted">Done: </span>}
+            {h.text}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

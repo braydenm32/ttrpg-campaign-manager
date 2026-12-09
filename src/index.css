@@ -316,6 +316,13 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .entity-side { display: flex; flex-direction: column; gap: 1em; }
 .side-box { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: .9em; }
 .side-box h3 { font-size: .95rem; }
+.wants-list { list-style: none; padding: 0; margin: .4em 0; display: grid; gap: .35em; }
+.wants-list li { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
+.wants-list li.done .wants-text, .wants-list li.done { opacity: .7; }
+.wants-list li.done .wants-text { text-decoration: line-through; }
+.wants-text { flex: 1 1 10em; min-width: 0; }
+.wants-tools { gap: .3em; margin-left: auto; }
+.wants-add input:not([type]) { flex: 1 1 12em; min-width: 0; }
 .portrait { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
 .fields { margin: 0; }
 .fields div { display: flex; justify-content: space-between; gap: 1em; padding: .25em 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }

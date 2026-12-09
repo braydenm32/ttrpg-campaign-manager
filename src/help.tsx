@@ -469,7 +469,7 @@ export const HELP = {
   continuity:
     'Claude reads your pages and sessions and lists where they disagree: someone dead on one page and alive on another, dates that don’t add up, names spelled two ways. Each comes with a suggested fix. Tick “Done” once you’ve dealt with one. Checking the whole world reads everything, so it costs more than checking one page and its neighbours.',
   prepHelper:
-    'Claude reads the last two sessions, the party, open threads and running clocks, and suggests a strong start, likely scenes, secrets and clues, and who to have ready. Untick what you don’t want; the rest goes onto your prep sheet, and the people to have ready are linked to the session so they’re at hand in the Lectern.',
+    'Claude reads the last two sessions, the party (with their wants and hooks), open threads and running clocks, and suggests a strong start, likely scenes, secrets and clues, and who to have ready. Untick what you don’t want; the rest goes onto your prep sheet, and the people to have ready are linked to the session so they’re at hand in the Lectern.',
   prepIdeas:
     'Your own plans, before Claude’s: where the party is heading next, and any new threads, quests, clues or people you want in. Claude builds its suggestions around them instead of guessing. They’re saved with this session (GM only, never shown to players), so they’re still here next time you ask.',
   prepFeedback:
@@ -479,7 +479,7 @@ export const HELP = {
   npcLines:
     'Say what’s happening and Claude writes four lines this character might say, in their voice, using what their page says about them. Keep the ones you like in your GM notes.',
   spotlight:
-    'Who got time at the table. With a transcript that tells speakers apart, it shows how long each person talked; it also counts how often each character came up (in the transcript, or in your recap and the notes you wrote during play without one). Worked out on this device; nothing is sent anywhere.',
+    'Who got time at the table. With a transcript that tells speakers apart, it shows how long each person talked; it also counts how often each character came up (in the transcript, or in your recap and the notes you wrote during play without one), and lists the party’s open wants and hooks, longest waiting first: “Came up” marks one as touched tonight. Worked out on this device; nothing is sent anywhere.',
   readAloud: 'Reads recaps aloud with your device’s own voices: free, private, and GM-only passages are never read, nor passages meant only for some characters, not even yours (the whole table would hear them). Pick a voice and speed here.',
   newCharacterName:
     'Secret passages written “for” a character reach whoever plays a character with that full name or first name. If the new character shares a name with another, those secrets would reach both players, so give one of them a different name.',
@@ -519,6 +519,16 @@ export const HELP = {
     'Claude keeps writing when you go to another page: a note at the top says “Claude is writing…”, then “Claude finished”, and takes you back to it. If you leave the page while it writes, you choose to keep it writing or stop it. Closing the tab or the app stops it. Small jobs (flavour, NPC lines, Archivist questions) use Claude Sonnet 5.5, quicker and half the price; recaps, contradiction checks and prep use Claude Opus 5.5.',
   secretNames:
     'Players can read this text, and it links to a GM-only page, so that page’s name goes to them with it. A label like [[Lord Vexis|the stranger]] only changes the words on screen: the name still travels with the text. Move the link into a GM-only passage, or reveal the page. This is only a warning; nothing is blocked.',
+  copyPlayerLink:
+    'Copies a link to this page for your group chat or a message. It opens the page for you and for every player who has joined the world (each sees it as they can: a player who can’t see it gets a polite note). You get it only for a page players can already read, so a link never gives away the name of a page that’s still a secret.',
+  oneWritingBox:
+    'Your character has one box everyone reads: “About …” in Edit my character. These are the words you wrote in the second box your character used to have. Move them in there (they go at the end), or clear them. Your private notes are on the Me tab and stay as they are.',
+  wants:
+    'What this character is after, afraid of or tied to, and their unfinished business: one line each. The prep helper builds its scenes and clues around the open ones, and Spotlight on a session says which have waited longest. Tick one off when it comes to a head. “Players know” lets the table read it on this page; the rest stay yours.',
+  wantsPlayer:
+    'What your character is after, afraid of or tied to, as your GM wrote it down. Your GM plans sessions around these. Something to add or change? Tell them, or ask on the Journal tab.',
+  forNames:
+    'A passage for some players (“:::for Ana”) goes to the player of every character whose full name or first name is that name. Two characters called Ana both get it, so write the full name (“:::for Ana Vel”) to keep it to one. This is only a warning; nothing is blocked.',
   backupRecordings:
     'Recordings can be very large. Leave this unticked for a small backup that has everything except the audio; transcripts, bookmarks and the rest of each session are kept. Tick it to keep the audio too. Recordings are never sent to the cloud, so a backup is the only other copy.',
   wantedPages:
