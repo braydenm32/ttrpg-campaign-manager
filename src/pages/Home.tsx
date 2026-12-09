@@ -8,7 +8,7 @@ import '../desk.css'
 import { Help, HELP } from '../help'
 import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
-import { EXAMPLE_VERSION } from '../example/load'
+import { exampleOf, exampleUpdated } from '../example/load'
 import { openExampleGuide, tellExampleFailed } from '../firstSteps'
 import { loadSampleWorld } from '../sample'
 import { AccountModal, useAuthSession } from '../cloud/auth'
@@ -40,10 +40,10 @@ export default function Home() {
   const empty = !!loaded && worlds.length === 0 && notHere.length === 0 && joinedNotHere.length === 0
   // The big button opens Vael Ardith at its Start here tour; the words say how far the load has got.
   const [opening, setOpening] = useState('')
-  const openExample = async (asBuilder = false) => {
-    setOpening('Opening Vael Ardith…')
+  const openExample = async (asBuilder = false, setting = false) => {
+    setOpening(setting ? 'Opening Meridew…' : 'Opening Vael Ardith…')
     try {
-      await openExampleGuide(navigate, (words) => setOpening(words), asBuilder)
+      await openExampleGuide(navigate, (words) => setOpening(words), asBuilder, setting ? 'meridew' : 'vael-ardith')
     } catch (err) {
       tellExampleFailed(err)
       setOpening('')
@@ -94,7 +94,7 @@ export default function Home() {
           Your worlds, maps, people and sessions, all in one place. Everything is saved on this device. <Help topic="home" />
         </p>
       </header>
-      {empty && <Welcome opening={opening} onExample={() => openExample()} onBuilderExample={() => openExample(true)} sampling={sampling} onSample={openSample} onStart={() => setCreating(true)} />}
+      {empty && <Welcome opening={opening} onExample={() => openExample()} onBuilderExample={() => openExample(true)} onSetting={() => openExample(false, true)} sampling={sampling} onSample={openSample} onStart={() => setCreating(true)} />}
       <div className="shelf-head">
         <h2>
           Your worlds <Help topic="yourWorlds" />
@@ -147,11 +147,14 @@ export default function Home() {
         <h2>Examples to explore</h2>
       </div>
       <div className="shelf examples">
-        {!worlds.some((w) => w.example) && (
+        {!worlds.some((w) => exampleOf(w) === 'vael-ardith') && (
           <ExampleBook name="Vael Ardith" blurb="The full example, with a Start here tour" help={HELP.exampleWorld} open={(onStep) => openExampleGuide(navigate, onStep)} />
         )}
         {!worlds.some(isSample) && (
           <ExampleBook name="The Shattered Coast" blurb="The small sample · opens at once" help={HELP.sampleWorld} sample open={async () => navigate(worldPath(await loadSampleWorld()))} />
+        )}
+        {!worlds.some((w) => exampleOf(w) === 'meridew') && (
+          <ExampleBook name="Meridew" blurb="A small setting · no game, just a world" help={HELP.settingWorld} open={(onStep) => openExampleGuide(navigate, onStep, false, 'meridew')} />
         )}
         {examples.map((w) => (
           <WorldBook key={w.id} world={w} onOpen={() => navigate(`${worldPath(w.id)}`)} />
@@ -237,9 +240,26 @@ export default function Home() {
  * The welcome on an empty shelf: one sentence, a picture of the app at a real table (a player's
  * phone open on the Common Room beside the GM's laptop at the Lectern, both from the Vael Ardith
  * example), and the ways in. The big button opens Vael Ardith at its Start here tour (the words on
- * it say how far the load has got); the small sample, the Shattered Coast, is the quick look under it.
+ * it say how far the load has got); under it, Meridew (the small setting with no game in it) for
+ * someone building a world, and the small sample, the Shattered Coast, for a quick look.
  */
-function Welcome({ opening, onExample, onBuilderExample, sampling, onSample, onStart }: { opening: string; onExample: () => void; onBuilderExample: () => void; sampling: boolean; onSample: () => void; onStart: () => void }) {
+function Welcome({
+  opening,
+  onExample,
+  onBuilderExample,
+  onSetting,
+  sampling,
+  onSample,
+  onStart,
+}: {
+  opening: string
+  onExample: () => void
+  onBuilderExample: () => void
+  onSetting: () => void
+  sampling: boolean
+  onSample: () => void
+  onStart: () => void
+}) {
   const busy = !!opening || sampling
   return (
     <section className="welcome" aria-labelledby="welcome-title">
@@ -264,6 +284,10 @@ function Welcome({ opening, onExample, onBuilderExample, sampling, onSample, onS
         </div>
         <p className="small muted welcome-sample">
           Building a world, not running a game?{' '}
+          <button className="link" disabled={busy} onClick={onSetting}>
+            Open Meridew, a small setting
+          </button>{' '}
+          (no game in it), or{' '}
           <button className="link" disabled={busy} onClick={onBuilderExample}>
             Open Vael Ardith as a world only
           </button>{' '}
@@ -308,7 +332,7 @@ function About() {
       </ul>
       <p>
         To see it working, open the example world, Vael Ardith: a whole world and campaign ready to run, starting at a short tour of the world and the app. The
-        Shattered Coast is a smaller sample that opens at once.
+        Shattered Coast is a smaller sample that opens at once, and Meridew is a small setting with no game in it, for seeing the worldbuilding tools on their own.
       </p>
       <h2>Why sign in? <Help topic="cloudSync" /></h2>
       <p>
@@ -420,7 +444,7 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
 const isSample = (w: World) => !!w.sample || w.name === 'The Shattered Coast (sample)'
 
 /**
- * A ready-made world on the shelf: the full example or the small sample. It is only loaded the first time someone
+ * A ready-made world on the shelf: the full example, the small sample or the small setting. It is only loaded the first time someone
  * opens it, and then stays on this device like any world (it syncs only if they switch sync on). `open` loads it
  * and goes there, telling `onStep` how far it has got.
  */
@@ -457,7 +481,7 @@ function WorldBook({ world: w, onOpen }: { world: World; onOpen: () => void }) {
       <b>{w.name}</b>
       <small>
         {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : w.example ? 'Example world' : isSample(w) ? 'Sample world' : w.system}
-        {w.example && w.example < EXAMPLE_VERSION && ' · update in World settings'}
+        {exampleUpdated(w) && ' · update in World settings'}
         {w.cloud?.enabled && ' · synced'}
       </small>
     </button>

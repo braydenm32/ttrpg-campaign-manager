@@ -3,27 +3,50 @@ import { readWhen } from '../mapTime'
 import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type Entity, type Pin, type Session, type World, type WorldCalendar, type WorldMap } from '../db'
 import type { ExampleContent, ExMap, ExPage } from './types'
 import worldFile from '../../worlds/vael-ardith/world.md?raw'
+import meridewFile from '../../worlds/meridew/world.md?raw'
+import { formatDate } from '../calendar'
 import { loadInBackground } from '../worldLoading'
 import { myRole } from '../cloud/players'
 
-/**
- * The "version" in worlds/vael-ardith/world.md. Raising it offers a fresh copy to anyone holding an
- * older one (Home and World settings say an update is ready). Read here on its own, so Home doesn't
- * have to download the whole world to know.
- */
-export const EXAMPLE_VERSION = Number(worldFile.match(/^version:\s*(\d+)/m)?.[1] ?? 1)
+const versionIn = (file: string) => Number(file.match(/^version:\s*(\d+)/m)?.[1] ?? 1)
 
 /**
- * Loads the example world as a new world on this device and returns its id. `onStep` hears how far
+ * The example worlds written as Markdown in worlds/: Vael Ardith, the full example with a campaign
+ * ready to run, and Meridew, a small setting with no campaign (so it opens as a worldbuilding
+ * world). `version` is the "version" in its world.md: raising it offers a fresh copy to anyone
+ * holding an older one (Home and World settings say an update is ready). Read here on its own, so
+ * Home doesn't have to download a whole world to know. `content` fetches its pages and maps.
+ */
+export const EXAMPLES = {
+  'vael-ardith': { name: 'Vael Ardith', version: versionIn(worldFile), content: async (): Promise<ExampleContent> => (await import('./content')).EXAMPLE },
+  meridew: { name: 'Meridew', version: versionIn(meridewFile), content: async (): Promise<ExampleContent> => (await import('./meridew/content')).MERIDEW },
+}
+export type ExampleKey = keyof typeof EXAMPLES
+
+/** Vael Ardith's version (see EXAMPLES). */
+export const EXAMPLE_VERSION = EXAMPLES['vael-ardith'].version
+
+/** Which example a world is a copy of, if any. Copies made before there were two say nothing, and are Vael Ardith. */
+export const exampleOf = (w: Pick<World, 'example' | 'exampleOf'> | null | undefined): ExampleKey | undefined =>
+  !w?.example ? undefined : w.exampleOf && w.exampleOf in EXAMPLES ? (w.exampleOf as ExampleKey) : 'vael-ardith'
+
+/** Whether a newer version of the example this world is a copy of has come out since. */
+export const exampleUpdated = (w: Pick<World, 'example' | 'exampleOf'>) => {
+  const key = exampleOf(w)
+  return !!key && (w.example ?? 0) < EXAMPLES[key].version
+}
+
+/**
+ * Loads an example world as a new world on this device and returns its id. `onStep` hears how far
  * it has got, in words for the button that started it (the pictures and maps come afterwards, with
  * their own note in the top bar).
  */
-export async function loadExampleWorld(onStep?: (words: string) => void): Promise<string> {
+export async function loadExampleWorld(onStep?: (words: string) => void, key: ExampleKey = 'vael-ardith'): Promise<string> {
   // The content and its drawings are big, so they only download when someone opens the example.
   onStep?.('Fetching its pages…')
-  const [{ EXAMPLE }, { drawArt }] = await Promise.all([import('./content'), import('./art')])
+  const [content, { drawArt }] = await Promise.all([EXAMPLES[key].content(), import('./art')])
   onStep?.('Saving them on this device…')
-  return addExample(EXAMPLE, drawArt)
+  return addExample(key, content, drawArt)
 }
 
 type DrawArt = (key: string, page?: ExPage) => Promise<Blob | undefined>
@@ -63,19 +86,21 @@ function savePlan(worldId: string, plan: Plan | undefined) {
 /** Picks up an example world's unfinished drawing (after a reload, say). Does nothing for other worlds. */
 export async function finishExampleWorld(worldId: string) {
   if (drawing.has(worldId) || !readPlan(worldId)) return
-  const [{ EXAMPLE }, { drawArt }] = await Promise.all([import('./content'), import('./art')])
-  await drawRest(worldId, EXAMPLE, drawArt)
+  const key = exampleOf(await db.worlds.get(worldId))
+  if (!key) return
+  const [content, { drawArt }] = await Promise.all([EXAMPLES[key].content(), import('./art')])
+  await drawRest(worldId, content, drawArt)
 }
 
 /**
- * Loads the example world fresh and deletes this copy. The new copy is made first, so if anything
+ * Loads the example world this is a copy of fresh, and deletes this copy. The new copy is made first, so if anything
  * goes wrong (offline, say) the old one is still there. A synced copy's cloud copy goes too (when
  * this is its owner), or it would keep coming back under "In your cloud".
  */
 export async function resetExampleWorld(worldId: string): Promise<string> {
   const { deleteWorld } = await import('../db')
   const old = await db.worlds.get(worldId)
-  const fresh = await loadExampleWorld()
+  const fresh = await loadExampleWorld(undefined, exampleOf(old))
   if (old?.cloud?.enabled) {
     const { deleteCloudCopy } = await import('../cloud/sync')
     try {
@@ -88,7 +113,7 @@ export async function resetExampleWorld(worldId: string): Promise<string> {
   return fresh
 }
 
-async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<string> {
+async function addExample(key: ExampleKey, content: ExampleContent, drawArt: DrawArt): Promise<string> {
   const worldId = newId()
   const now = Date.now()
   const ids = new Map<string, string>()
@@ -136,7 +161,11 @@ async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<st
       parentId: ref(p.parent),
       tags: p.tags ?? [],
       gmTags: p.gmTags,
-      fields: p.fields ?? [],
+      // A link's page key becomes its id, and a date's month counts from 0 (and is written out as the app writes it).
+      fields: (p.fields ?? []).map((f) => {
+        const when = date(f.when)
+        return { ...f, ...(f.to ? { to: ref(f.to)! } : {}), ...(when ? { when, value: formatDate(content.world.calendar, when, false) } : {}) }
+      }),
       aliases: p.aliases,
       imageId: art(p.image, p),
       status: p.status,
@@ -158,6 +187,7 @@ async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<st
     })
   }
 
+  // A setting with no campaign has no sessions either (the checker says so), and opens as a worldbuilding world.
   const campaignId = newId()
   const sessionIds = new Map(content.sessions.map((s) => [s.number, newId()]))
   // Loose threads point at the session that raised or tied them off.
@@ -221,7 +251,10 @@ async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<st
     ages: w.ages.map((a) => ({ id: ageIds.get(a.key)!, name: a.name, span: a.span, summary: a.summary })),
     safety: w.safety,
     partyCoin: w.partyCoin,
-    example: EXAMPLE_VERSION,
+    // Sheets live with the owner's own things, which players are never sent.
+    ...(w.sheets ? { gmScreen: { pages: [], rolls: [], sheets: w.sheets } } : {}),
+    example: EXAMPLES[key].version,
+    ...(key === 'vael-ardith' ? {} : { exampleOf: key }),
     createdAt: now,
     updatedAt: now,
   }
@@ -235,8 +268,10 @@ async function addExample(content: ExampleContent, drawArt: DrawArt): Promise<st
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.sessions], async () => {
     await db.worlds.add(world)
     await db.entities.bulkAdd(entities)
-    await db.campaigns.add({ id: campaignId, worldId, name: w.campaign.name, description: w.campaign.description, system: w.system, status: 'active', createdAt: now })
-    await db.sessions.bulkAdd(sessions)
+    if (w.campaign) {
+      await db.campaigns.add({ id: campaignId, worldId, name: w.campaign.name, description: w.campaign.description, system: w.system, status: 'active', createdAt: now })
+      await db.sessions.bulkAdd(sessions)
+    }
   })
   savePlan(worldId, plan)
   // Not awaited: the world opens while this runs.
@@ -299,10 +334,17 @@ async function drawPlan(worldId: string, content: ExampleContent, drawArt: DrawA
     const blob = await classic.classicBlob(made.canvas)
     if (await gone()) return false
     const asset: Asset = { ...made.asset, name: `${def.name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, mime: blob.type, size: blob.size, blob }
-    await db.transaction('rw', [db.assets, db.maps, db.pins], async () => {
+    await db.transaction('rw', [db.assets, db.maps, db.pins, db.worlds], async () => {
       await db.assets.add(asset)
       await db.maps.add(made.map)
       await db.pins.bulkAdd(made.pins)
+      // The owner's list of its layers (their order, and which start hidden) sits with their own things, never on the map.
+      if (def.layers?.length) {
+        const layers = def.layers.map((l) => ({ name: l.name, ...(l.hidden ? { off: true } : {}) }))
+        await db.worlds.where({ id: worldId }).modify((x) => {
+          x.gmScreen = { pages: [], rolls: [], ...(x.gmScreen ?? {}), mapLayers: { ...(x.gmScreen?.mapLayers ?? {}), [m.id]: layers } }
+        })
+      }
     })
   }
   const steps = [...plan.art.map((a) => () => drawOne(a)), ...plan.maps.map((m) => () => drawOneMap(m))]
@@ -346,8 +388,8 @@ function drawMap(
   for (const p of def.pins) {
     const target = page(p.page)
     if (!target) throw new Error(`Example map "${def.name}": no page with key "${p.page}"`)
-    // a pin is only for players when both the map and the page are
-    const shown = def.players && target.players ? ('players' as const) : ('gm' as const)
+    // a pin is only for players when both the map and the page are, and it isn't marked secret
+    const shown = def.players && target.players && !p.secret ? ('players' as const) : ('gm' as const)
     const childMapId = p.map ? mapIds.get(p.map) : undefined
     if (p.map && !childMapId) throw new Error(`Example map "${def.name}": no map with key "${p.map}"`)
     // map pixels from the top left, to a pin's [y up, x]

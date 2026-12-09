@@ -62,6 +62,7 @@ import { typePath } from '../paths'
 import { gameSystemOf } from '../gameSystem'
 import { PausedCampaigns } from '../pausedCampaigns'
 import { OneShotDesk } from '../oneShotPanel'
+import { exampleOf } from '../example/load'
 import '../desk.css'
 
 /**
@@ -226,7 +227,7 @@ function BuildingDesk({ world }: { world: World }) {
       <p className="building-foot small muted">
         {world.hideGame ? (
           <>
-            <span>{world.example ? 'This example also holds a whole campaign (sessions, quests, players), tucked away for now.' : 'Game tools are hidden in this world.'}</span>
+            <span>{exampleOf(world) === 'vael-ardith' ? 'This example also holds a whole campaign (sessions, quests, players), tucked away for now.' : 'Game tools are hidden in this world.'}</span>
             <button className="small ghost" onClick={() => db.worlds.update(worldId, { hideGame: undefined, updatedAt: Date.now() })}>Show game tools</button>
           </>
         ) : (

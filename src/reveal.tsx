@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Eye, EyeClosed, Lock, Television, Warning } from '@phosphor-icons/react'
+import { useWords, wordsFor, type Words } from './building'
 import { Modal } from './components'
 import { db, saveEntity, type Entity, type Visibility, type World } from './db'
 import { Help } from './help'
@@ -177,11 +178,11 @@ export async function askToReveal(ask: (r: Review) => Promise<string | null>, li
 }
 
 /** Who can see a page right now, in words: for the summary strip and the control. */
-export function pageAudience(e: Entity, names: string[]) {
-  if (e.visibility === 'players') return { kind: 'players' as const, label: 'Players can see this' }
+export function pageAudience(e: Entity, names: string[], words: Pick<Words, 'hidden' | 'shown'> = wordsFor(false)) {
+  if (e.visibility === 'players') return { kind: 'players' as const, label: words.shown }
   if (e.revealedTo?.length)
     return { kind: 'some' as const, label: `Revealed to ${names.length ? names.join(', ') : plural(e.revealedTo.length, 'player')}` }
-  return { kind: 'gm' as const, label: 'GM only' }
+  return { kind: 'gm' as const, label: words.hidden }
 }
 
 /**
@@ -192,7 +193,9 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
   const { ask, dialog } = useReview()
   const players = useWorldPlayers(e.revealedTo?.length ? world : undefined, entities)
   const names = players.filter((p) => e.revealedTo?.includes(p.userId)).map((p) => p.name)
-  const who = pageAudience(e, names)
+  // A worldbuilding world has no players: the same control says Private and Public there.
+  const words = useWords()
+  const who = pageAudience(e, names, words)
   const shownAlone = world?.showing?.kind === 'page' && world.showing.entityId === e.id
   // One of several up at once comes off by itself once hidden (players only get pages they can see).
   const up = new Set(world?.spread?.items.map((i) => i.handoutId))
@@ -202,14 +205,14 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
   const reveal = async () => {
     const { see, kept, warn } = pageReveal(e, entities)
     const answer = await ask({
-      title: `Reveal “${e.name}” to players?`,
+      title: words.building ? `Make “${e.name}” public?` : `Reveal “${e.name}” to players?`,
       note: who.kind === 'some' ? `${who.label} now. This lets every player read it.` : undefined,
       see,
       kept,
       warn,
-      confirm: 'Reveal to players',
+      confirm: words.building ? 'Make it public' : 'Reveal to players',
       others: [
-        { label: <><Ico as={Television} /> Reveal and show on their screens</>, value: 'show' },
+        ...(words.building ? [] : [{ label: <><Ico as={Television} /> Reveal and show on their screens</>, value: 'show' }]),
         ...(who.kind === 'some' ? [{ label: 'Hide from them too', value: 'hide' }] : []),
       ],
     })
@@ -226,7 +229,7 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
     const held = answer === 'show' && (await curtainDown(worldId))
     const undoShow = answer === 'show' ? await revealAndShow(worldId, before) : undefined
     if (answer !== 'show') await saveEntity({ ...before, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
-    toast(answer === 'show' ? revealShowNote(e.name, held) : `“${e.name}” revealed to players.`, async () => {
+    toast(answer === 'show' ? revealShowNote(e.name, held) : words.building ? `“${e.name}” is public.` : `“${e.name}” revealed to players.`, async () => {
       if (undoShow) return undoShow()
       await db.entities.update(e.id, { visibility: before.visibility, updatedAt: Date.now() })
     })
@@ -235,15 +238,17 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
     // Revealed to everyone and, before that, to some players by name: those players keep it unless the GM says otherwise.
     const keepers = whoByName(e, names)
     const answer = await ask({
-      title: keepers ? `Hide “${e.name}” from players?` : `Make “${e.name}” GM only again?`,
-      note: (
+      title: keepers ? `Hide “${e.name}” from players?` : words.building ? `Make “${e.name}” private again?` : `Make “${e.name}” GM only again?`,
+      note: words.building ? (
+        'It stays out of anything you share or print for others, until you make it public again.'
+      ) : (
         <>
           Players stop seeing it straight away.
           {keepers && <> <strong>{keepers} can still see it</strong>: it was revealed to them by name.</>}
           {onScreen && ' It’s on their screens right now, and will come off.'} Anything they already read, they may remember.
         </>
       ),
-      confirm: keepers ? `Hide from everyone else` : 'Make it GM only',
+      confirm: keepers ? `Hide from everyone else` : words.building ? 'Make it private' : 'Make it GM only',
       others: keepers ? [{ label: `Hide from ${keepers} too`, value: 'all' }] : undefined,
     })
     if (!answer) return
@@ -252,7 +257,7 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
     const all = answer === 'all'
     if (shownAlone) await stopShowing(worldId)
     await saveEntity({ ...before, visibility: 'gm', ...(all ? { revealedTo: undefined } : {}), updatedAt: Date.now() })
-    toast(keepers && !all ? `“${e.name}” is hidden from players. ${keepers} can still see it.` : `“${e.name}” is GM only again.`, () =>
+    toast(keepers && !all ? `“${e.name}” is hidden from players. ${keepers} can still see it.` : `“${e.name}” is ${words.building ? 'private' : 'GM only'} again.`, () =>
       db.entities.update(e.id, { visibility: 'players', revealedTo: before.revealedTo, updatedAt: Date.now() }),
     )
   }
@@ -264,10 +269,18 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
           type="button"
           className={`vis-control ${who.kind}`}
           onClick={who.kind === 'players' ? hide : reveal}
-          title={who.kind === 'players' ? 'Every player can read this page (not its GM notes or GM-only passages). Click to make it GM only.' : 'Click to see what players would get, then reveal it.'}
+          title={
+            words.building
+              ? who.kind === 'players'
+                ? 'Public: this page goes out when you share or print the world (not its private notes or private passages). Click to make it private.'
+                : 'Private: only you see this page. Click to see what would go out, then make it public.'
+              : who.kind === 'players'
+                ? 'Every player can read this page (not its GM notes or GM-only passages). Click to make it GM only.'
+                : 'Click to see what players would get, then reveal it.'
+          }
         >
           <Ico as={who.kind === 'players' ? Eye : who.kind === 'some' ? EyeClosed : Lock} /> {who.label}
-          <span className="vis-change">{who.kind === 'players' ? 'Hide' : 'Reveal…'}</span>
+          <span className="vis-change">{who.kind === 'players' ? (words.building ? 'Make private' : 'Hide') : words.building ? 'Make public…' : 'Reveal…'}</span>
         </button>
         <Help topic="pageVisibility" keep />
       </span>
@@ -303,16 +316,18 @@ export function VisibilityControl({
   fact?: boolean
 }) {
   const { ask, dialog } = useReview()
-  const shared = fact ? 'Players know' : 'Players can see this'
+  // A worldbuilding world has no players: Public and Private there, as on a page.
+  const words = useWords()
+  const shared = words.building ? words.shown : fact ? 'Players know' : 'Players can see this'
   const flip = async () => {
     if (value === 'gm') {
-      const ok = await ask({ title: `Reveal ${name} to players?`, see, kept, warn, confirm: 'Reveal to players' })
+      const ok = await ask(words.building ? { title: `Make ${name} public?`, see, kept, warn, confirm: 'Make it public' } : { title: `Reveal ${name} to players?`, see, kept, warn, confirm: 'Reveal to players' })
       if (!ok) return
       await onChange('players')
-      toast(`Revealed ${name} to players.`, () => onChange('gm'))
+      toast(words.building ? `${name.charAt(0).toUpperCase()}${name.slice(1)} is public.` : `Revealed ${name} to players.`, () => onChange('gm'))
     } else {
       await onChange('gm')
-      toast(`${name.charAt(0).toUpperCase()}${name.slice(1)} is GM only again.`, () => onChange('players'))
+      toast(`${name.charAt(0).toUpperCase()}${name.slice(1)} is ${words.building ? 'private' : 'GM only'} again.`, () => onChange('players'))
     }
   }
   return (
@@ -321,10 +336,10 @@ export function VisibilityControl({
         type="button"
         className={`vis-control ${value === 'players' ? 'players' : 'gm'} ${compact ? 'compact' : ''}`}
         onClick={flip}
-        title={value === 'gm' ? 'GM only. Click to review and reveal it.' : `${shared}. Click to make it GM only.`}
+        title={value === 'gm' ? (words.building ? 'Private. Click to see what would go out, then make it public.' : 'GM only. Click to review and reveal it.') : `${shared}. Click to make it ${words.building ? 'private' : 'GM only'}.`}
       >
-        <Ico as={value === 'players' ? Eye : Lock} /> {value === 'players' ? shared : 'GM only'}
-        <span className="vis-change">{value === 'players' ? 'Hide' : 'Reveal…'}</span>
+        <Ico as={value === 'players' ? Eye : Lock} /> {value === 'players' ? shared : words.hidden}
+        <span className="vis-change">{value === 'players' ? (words.building ? 'Make private' : 'Hide') : words.building ? 'Make public…' : 'Reveal…'}</span>
       </button>
       {dialog}
     </>

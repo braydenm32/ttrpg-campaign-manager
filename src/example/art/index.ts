@@ -1,7 +1,8 @@
 /**
  * The example world's pictures, drawn in ink on the spot rather than shipped as image files:
  * silhouettes for every character, faction crests, holy symbols, item sketches, handouts and the
- * cover. Keys arrive by prefix (`sil:`, `crest:`, `holy:`, `item:`, `handout:`) or as `cover`.
+ * cover. Keys arrive by prefix (`sil:`, `crest:`, `holy:`, `item:`, `handout:`) or as `cover`
+ * (`cover:meridew` for the small setting's).
  */
 import type { ExPage } from '../types'
 import { drawCover } from './cover'
@@ -11,6 +12,7 @@ import { drawHoly } from './holy'
 import { toPng, type Ctx } from './ink'
 import { drawItem } from './items'
 import { drawSilhouette } from './silhouettes'
+import { drawMeridewCover } from '../meridew/cover'
 
 type Draw = (ctx: Ctx, w: number, h: number) => void | Promise<void>
 
@@ -39,7 +41,8 @@ function pick(key: string, page?: ExPage): { w: number; h: number; draw: Draw } 
       return d && { w: 900, h: 1200, draw: d }
     }
     case 'cover':
-      return { w: 1600, h: 900, draw: drawCover }
+      // "cover" is Vael Ardith's; "cover:meridew" is the small setting's
+      return { w: 1600, h: 900, draw: name === 'meridew' ? drawMeridewCover : drawCover }
     default:
       return undefined
   }
