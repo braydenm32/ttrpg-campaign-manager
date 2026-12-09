@@ -28,7 +28,7 @@ test('the sheet setup starts from the game, keeps GM-only details from players, 
     await open(page, `/w/${world.slug}/settings?at=sheets`)
     const box = page.locator('#settings-sheets')
     await expect(box).toContainText('The starter set for')
-    await expect(box.getByRole('textbox', { name: 'Name of the detail' }).first()).toHaveValue('AC')
+    await expect(box.getByRole('textbox', { name: 'Name of the detail' }).first()).toHaveValue('Level')
     await expect(box.locator('.sheet-fields > .sheet-field')).toHaveCount(9)
 
     // A GM-only detail and a row of tick boxes for the phone.
@@ -41,7 +41,7 @@ test('the sheet setup starts from the game, keeps GM-only details from players, 
     await expect(secret.getByRole('checkbox', { name: 'Player’s phone' })).toBeDisabled()
 
     await box.getByRole('textbox', { name: 'New detail on the sheet' }).fill('Hope')
-    await box.getByRole('combobox', { name: 'What the new detail is' }).selectOption({ label: 'Tick boxes' })
+    await box.getByRole('combobox', { name: 'What the new detail is' }).selectOption({ label: 'Tick boxes to count (2 of 6)' })
     await box.getByRole('button', { name: '+ Add to the sheet' }).click()
     const hope = box.locator('.sheet-fields > .sheet-field').last()
     await hope.getByRole('spinbutton', { name: 'How many boxes for Hope' }).fill('6')

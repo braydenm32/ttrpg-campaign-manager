@@ -137,6 +137,8 @@ export function useVisibleEntities(worldId: string) {
         const seen = new Set(list.map((e) => e.id))
         return list.map(asPlayerSees).map((e) => ({
           ...e,
+          // A detail that links to a page the player can't see isn't sent at all (src/details.ts).
+          fields: e.fields.filter((f) => !f.to || seen.has(f.to)),
           parentId: e.parentId && seen.has(e.parentId) ? e.parentId : undefined,
           heldBy: e.heldBy && (e.heldBy === 'party' || seen.has(e.heldBy)) ? e.heldBy : undefined,
         }))
@@ -162,6 +164,7 @@ export function asPlayerSees(e: Entity): Entity {
     clocks: e.clocks?.filter((c) => c.known),
     objectives: e.objectives?.filter((o) => o.known),
     rewards: e.rewards?.filter((r) => r.known),
+    // Links to pages the player can't see also drop out, where the pages they can see are known (playersDetails).
     fields: e.fields.filter((f) => !f.gm),
     aliases: undefined,
     gmTags: undefined,

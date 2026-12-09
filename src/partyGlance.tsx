@@ -4,7 +4,7 @@ import type { Entity, SheetField, World } from './db'
 import { Help } from './help'
 import { pagePath, worldPath } from './paths'
 import { useGameSystem } from './gameSystem'
-import { isField, ownSheet, saveSheet, sheetFor, sheetValue, ticksOf } from './sheetSetup'
+import { isField, ownSheet, saveSheet, sheetFor, sheetValue, ticksOf, sheetDetails } from './sheetSetup'
 import { TickBoxes } from './sheetSlots'
 import { detailKey, detailOf } from './encounters'
 import { StatusBadge } from './status'
@@ -81,7 +81,7 @@ export function PartyGlance({
   const sheet = sheetFor(world, 'pc', system)
   const columns = glanceColumns(world, party, sheet)
   // What can be a column: the sheet's details, then any other detail the party has.
-  const keys = [...sheet.map((x) => x.name), ...partyKeys(party).filter((k) => !sheet.some((x) => isField(x, k)))]
+  const keys = [...sheetDetails(sheet).map((x) => x.name), ...partyKeys(party).filter((k) => !sheet.some((x) => isField(x, k)))]
   // Choosing columns ticks "On the party card" on the player character sheet, so they follow the GM everywhere.
   const setColumns = (next: string[]) => {
     const on = (x: SheetField) => next.some((k) => isField(x, k))

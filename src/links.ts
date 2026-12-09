@@ -136,8 +136,10 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
   await db.transaction('rw', [db.entities, db.sessions, db.pins, db.history], async () => {
     for (const e of await db.entities.where({ worldId }).toArray()) {
       const open = !e.template && (e.visibility !== 'gm' || !!e.revealedTo?.length)
-      const next = { ...e, body: fix(e.body, open)!, gmNotes: fix(e.gmNotes)!, summary: fix(e.summary, open)!, playerBody: fix(e.playerBody, open), entries: fixRolls(e.entries) }
-      if (next.body !== e.body || next.gmNotes !== e.gmNotes || next.summary !== e.summary || next.playerBody !== e.playerBody || JSON.stringify(next.entries) !== JSON.stringify(e.entries)) {
+      // A detail that links to the page says its new name (players get such a detail only when they can see the page).
+      const fields = e.fields.some((f) => f.to === after.id && f.value !== after.name) ? e.fields.map((f) => (f.to === after.id ? { ...f, value: after.name } : f)) : e.fields
+      const next = { ...e, fields, body: fix(e.body, open)!, gmNotes: fix(e.gmNotes)!, summary: fix(e.summary, open)!, playerBody: fix(e.playerBody, open), entries: fixRolls(e.entries) }
+      if (fields !== e.fields || next.body !== e.body || next.gmNotes !== e.gmNotes || next.summary !== e.summary || next.playerBody !== e.playerBody || JSON.stringify(next.entries) !== JSON.stringify(e.entries)) {
         await keepVersion(e, 'edit')
         await db.entities.put({ ...next, updatedAt: Date.now() })
       }
