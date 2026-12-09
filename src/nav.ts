@@ -533,9 +533,10 @@ export const MORE_GROUPS: MoreGroup[] = [
         paths: ['settings?tab=data'],
         who: own,
         searchOnly: true,
-        blurb: 'Download the whole world as one file, import pages and character sheets, and Recently deleted.',
+        blurb: 'Download the whole world as a backup, save it as one web page, import pages and character sheets, and Recently deleted.',
         keywords: 'backup download export markdown obsidian json copy save import recently deleted',
       },
+      { id: 'one-file', label: 'Save the world as one web page', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data&at=one-file'), who: own, searchOnly: true, blurb: 'One file anyone can open in a browser: a wiki of the world, public or whole.', keywords: 'export html wiki static site share file web page publish offline one file single public copy' },
       { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: 'Bring in pages, or a character from D&D Beyond, Foundry and others.', keywords: 'import character sheet dndbeyond d&d beyond foundry pathbuilder obsidian kanka markdown world anvil' },
       { id: 'update-notes', label: 'Update from Obsidian', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=update-notes'), who: own, searchOnly: true, blurb: 'Pick your vault again: changed notes update their pages.', keywords: 'obsidian vault update refresh sync notes markdown re-import reimport' },
       {
