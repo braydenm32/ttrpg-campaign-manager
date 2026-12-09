@@ -1,4 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useParams } from 'react-router-dom'
+import { buildingWorlds } from './db'
+import { resolveWorld } from './paths'
 import { useViewMode } from './viewMode'
 
 /**
@@ -112,7 +115,7 @@ export const HELP = {
   kindsOfPage:
     'Everything about what a kind of page is in this world, in one place: your own page types (Ships, Spells…), the sheet each kind has, the conditions offered in a fight, and templates.',
   sheetSetup:
-    'The details every page of a kind has (player characters, people, places, factions, your own types…), in order and under headings, and where each shows. Characters start with a starter set for the world’s game (D&D, Pathfinder, Daggerheart, Call of Cthulhu and more), so you may never need to open this; other kinds start empty. Each detail is a word or two, a paragraph, a number, a link to a page, a date, a pick from a short list (write the choices with commas between), a yes-or-no tick box, now and most (13 / 20), or tick boxes to count (Hope, Stress, death saves); “A heading” puts the details after it under that name. The details are also the columns when you look at that kind as a table. For characters, tick where each shows: a column on the party card, a chip on the combatant’s line in the initiative order, a tile on the player’s phone (tick boxes there can be tapped by the player). Pages keep their details as they are: the sheet finds them by name, including other names it knows (Armor Class for AC). A detail with the lock is GM only: players never learn its name. Players get only the names of details that show on their phone.',
+    'The details every page of a kind has (player characters, people, places, factions, your own types…), in order and under headings, and where each shows. Characters start with a starter set for the world’s game (D&D, Pathfinder, Daggerheart, Call of Cthulhu and more), so you may never need to open this; other kinds start empty. Each detail is a word or two, a paragraph, a number, a link to a page, a date, a pick from a short list (write the choices with commas between), a yes-or-no tick box, now and most (13 / 20), or tick boxes to count (Hope, Stress, death saves); “A heading” puts the details after it under that name. The details are also the columns when you look at that kind as a table. For characters, tick where each shows: a column on the party card, a chip on the combatant’s line in the initiative order, a tile on the player’s phone (tick boxes there can be tapped by the player). Pages keep their details as they are: the sheet finds them by name, including other names it knows (Armor Class for AC). A detail with the lock is GM only: players never learn its name. Players see a page’s details under the same headings as you do. For that they get a heading and the names of the details under it only once a page they can read has one of those details, and never one with a lock or a pick-list’s choices. Click the lock on a heading to keep the heading itself to yourself; the details under it that players know then show with no heading.',
   conditionsList:
     'The conditions offered on every combatant at the Lectern, ready-made for the world’s game (Pathfinder’s Off-guard, Daggerheart’s Vulnerable…). Add your own or take some off; “Back to the ready-made list” undoes your changes. Players are only told ready-made conditions from this list, never one you typed in on the spot.',
   sheetTicks:
@@ -421,6 +424,7 @@ export const HELP = {
     'Sign in with your Google account instead of a password. If you already made an account with the same email, you’ll land in that same account. Not available in the desktop app yet, so use email there.',
   shareLink: 'A public, read-only wiki of everything you’ve revealed to the whole table. No account needed, so it suits people outside your group. GM-only things are removed before anything is sent. Players should join with the invite link instead.',
   wiki: 'A read-only wiki of this world, shared by its GM. It shows only what the GM has revealed to everyone, and updates as they add to it.',
+  wikiSetting: 'A read-only wiki of this world, shared by the person who is building it. It shows only what they have made public, and updates as they add to it.',
   players:
     'Invite your players with a link. They sign in, join, claim their character and keep notes. They only ever receive what you’ve revealed to them. Someone’s name came out wrong (or as the invite link)? “Rename” by their name fixes it for everyone; players can change their own name in the Common Room under Me.',
   playerNotes:
@@ -685,6 +689,27 @@ export function useHelpTips() {
 
 /** A "?" that explains a feature. */
 /**
+ * The same tips in a worldbuilder's words, for a world with no game in it (src/building.tsx): Private
+ * and Public instead of GM only and players. Only the tips met on pages, lists and the sheet are
+ * here; a topic not listed reads as it does in a game.
+ */
+export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  quickAdd: 'Make a new page of any type. It starts Private, so nobody else reads it until you make it Public. You can also press Ctrl+K and type “new place”.',
+  visibility:
+    '🔒 Private means just you. 👁 Public means anyone you share the world with can read it: readers of your wiki link, or of the world saved as one web page. Click to switch. Pins and maps work the same way. A file goes wherever what uses it goes (Files says which).',
+  secrets: 'Hide part of a page with the “Private passage” button: it is yours alone, even on a Public page, and is left out of your wiki and the Public copy of the world.',
+  fields:
+    'Free-form details like population, ruler or founding date. Add whatever your world needs. Click the eye to make a detail 🔒 Private: nobody else gets it, even on a Public page. Any kind of page can also have a sheet (World settings › Kinds of page): the same details on every faction, say, which come first here, ready to fill in, and can be a link to a page, a date, a pick-list or a tick box.',
+  pageVisibility:
+    'Says who can read this page now: Private (just you) or Public (readers of your wiki, and the Public copy of the world). Click it to change that. Before a page goes Public you see what readers will get and what stays yours (Private notes, Private passages and details), and a note at the bottom offers Undo afterwards.',
+  seenMarks: 'In your lists, an open eye marks what is Public and a lock what is Private. The filter and tag you pick stay in the web address, so Back from a page returns to the same list.',
+  duplicate: 'Make a new page that starts as a copy of this one, with “(copy)” after the name. It starts Private.',
+  gmTags: 'Private tags, like “unfinished” or “check the dates”. Readers get the ordinary tags of a Public page, never these.',
+  templates:
+    'A template is a starting point for new pages, like a “Town” with the headings and details you always fill in. Templates are always Private and never appear in lists. Make one with “Save as template” on any page.',
+}
+
+/**
  * The same tips in a player's words, for the screens players share with the GM. A player (or the GM
  * previewing as one) gets these; a topic not listed here reads the same for both.
  */
@@ -741,6 +766,8 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const on = useHelpTips()
   const [byTitle, setByTitle] = useState<boolean>()
   const { isGM } = useViewMode()
+  // A worldbuilding world (the Sidebar's useBuilding keeps the list) reads in its own words.
+  const { worldId: inWorld = '' } = useParams()
   const [open, setOpenState] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number }>()
@@ -797,7 +824,8 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   }, [keep, on])
   if (!on) return null
   if (byTitle === false) return <span ref={ref} className="help" data-topic={topic} hidden />
-  const body = text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || HELP[topic]) : '')
+  const building = isGM && !!inWorld && buildingWorlds.has(resolveWorld(inWorld))
+  const body = text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || (building && BUILDING_HELP[topic]) || HELP[topic]) : '')
   return (
     <span
       ref={ref}

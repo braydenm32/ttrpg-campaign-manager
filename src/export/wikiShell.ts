@@ -59,7 +59,7 @@ section{clear:both}
 .secret-label{display:block;font:600 .7rem/1.4 var(--ui);letter-spacing:.12em;text-transform:uppercase;color:var(--secret-ink);margin-bottom:.35em}
 .whole-note{max-width:46rem;margin:0 auto 1.4rem;padding:.7em 1em;border:1px solid var(--secret-border);border-left:3px solid var(--ward);border-radius:10px;background:var(--secret-bg);color:var(--secret-ink)}
 .details{margin:0;display:grid;grid-template-columns:minmax(7rem,max-content) 1fr;gap:.25rem 1.2rem}
-.details>div{display:contents}.details dt{color:var(--muted)}.details dd{margin:0;overflow-wrap:anywhere}
+.details>div{display:contents}.details dt{color:var(--muted)}.details>.detail-heading dt{grid-column:1/-1;margin-top:.5rem;font:600 .78rem/1.4 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}.details>.detail-heading dd{display:none}.details dd{margin:0;overflow-wrap:anywhere}
 ul.rows{list-style:none;margin:0;padding:0}
 ul.rows ul.rows{margin:.1rem 0 .1rem 1.1rem;padding-left:.8rem;border-left:1px solid var(--border)}
 ul.rows li{padding:.28rem 0}

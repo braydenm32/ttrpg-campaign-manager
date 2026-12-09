@@ -11,6 +11,8 @@ fields:
   Seat: Halcyra
   Envoy in town: Sister Seraphine Ashe
   Local base: The House of Unburnt Light
+  People in Cinderford: yes
+  Founded: 1 Highsun 3007
 relations:
   - to: f-ninth-lantern
     kind: courts

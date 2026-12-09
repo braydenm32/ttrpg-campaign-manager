@@ -309,6 +309,7 @@ From most hidden to least:
 - **A whole page:** leave out `players: true`. The page is GM only.
 - **GM notes:** anything under `== GM notes ==`. Never shown to players.
 - **GM-only fact-box lines:** put them under `gmFields:` instead of `fields:`.
+- **Fact-box lines that are links, dates or tick boxes:** `world.md` has a `sheets:` block that says so for factions (`Seat` and `Leader` are links to pages, `Founded` is a date, `People in Cinderford` is a tick box). Write a link as the page's name and nothing else. See [the faction sheet](../worlds/vael-ardith/README.md#the-faction-sheet).
 - **A passage inside the text:**
 
   ```

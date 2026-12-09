@@ -80,6 +80,7 @@ import { ClaudeJobChips, LeaveGuard } from './ai/LeaveGuard'
 import { useGuardedNavigate } from './ai/leave'
 import { rememberLastWorld } from './install'
 import { useTimedReveals } from './timedReveal'
+import { keepPlayerSheetsSoon } from './sheetSetup'
 import { GroupPostOffer } from './groupPost'
 
 const Router = hashRouting ? HashRouter : BrowserRouter
@@ -231,6 +232,9 @@ function WorldLayout() {
   // The world's page names, so links and the address can use them (see paths.ts).
   const named = useLiveQuery(async () => {
     setPages(worldId, await db.entities.where({ worldId }).toArray())
+    // Players get each sheet's headings with the world, cut down to what the pages they can read
+    // have: kept in step as pages are revealed or change (only ever on the owner's device).
+    keepPlayerSheetsSoon(worldId)
     return true
   }, [worldId])
   // An old-style or renamed address is swapped for the tidy one, without a new step in Back.

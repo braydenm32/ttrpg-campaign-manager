@@ -3,6 +3,7 @@ import { roll } from '../dice'
 import { pinRevealed } from '../fog'
 import { cleanWhen, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { widthOf } from '../mapLineKinds'
+import { playersLayout, sheetFor, sheetKindOf, usedLayout } from '../sheetSetup'
 import { isStory } from '../story'
 import { revealDue } from '../revealDue'
 import { splitSecrets } from '../secretText'
@@ -283,6 +284,14 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   // ages of history that hold something the reader gets (a kind's or an age's name can be a secret).
   const usedKinds = new Set(shown.filter((e) => e.type === 'custom').map((e) => e.customType))
   const usedAges = new Set(shown.filter((e) => e.type === 'event' && e.eventEra !== 'campaign').map((e) => e.eventAge))
+  // The sheets' headings, as players get them (playersLayout), and only what the file's own pages
+  // use (usedLayout): a heading or a detail's name that no page here shows could be a secret of its own.
+  const system = (campaigns.length === 1 ? campaigns[0].system?.trim() : '') || world.system
+  const sheets = Object.fromEntries(
+    [...new Set(entities.map(sheetKindOf))]
+      .map((kind) => [kind, usedLayout(playersLayout(sheetFor(world, kind, system)), entities.filter((e) => sheetKindOf(e) === kind))] as const)
+      .filter(([, fields]) => fields.some((x) => x.kind === 'heading')),
+  )
   const openWorld: World = {
     id: world.id,
     name: world.name,
@@ -296,6 +305,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(world.calendar ? { calendar: world.calendar } : {}),
     ...(world.ages ? { ages: world.ages.filter((a) => usedAges.has(a.id)) } : {}),
     ...(world.hideGame ? { hideGame: true } : {}),
+    ...(Object.keys(sheets).length ? { playerSheets: sheets } : {}),
   }
 
   return {

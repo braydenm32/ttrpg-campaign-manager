@@ -1,0 +1,284 @@
+import { expect, open, setView, test, type Page } from './fixtures'
+import { makePlayerCopy, offline } from './lib/playerCopy'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import type { Entity, SheetField, World } from '../src/db'
+import { playerSheetsOf, playersLayout, playersSheetFor, usedLayout } from '../src/sheetSetup'
+
+/**
+ * Pages, part one of the leftovers (on a laptop).
+ *
+ * Headings for players: what players get of a sheet (src/sheetSetup.ts playersLayout) is its
+ * headings and the names of the details under them, never a Private heading, a Private detail, a
+ * pick-list's choices or where a detail shows; their page then shows its details under the same
+ * headings as the GM's, and locking a heading takes just the heading away.
+ *
+ * The example world's own faction sheet: Seat and Leader are links, Founded a date, "People in
+ * Cinderford" a tick box, under three headings.
+ *
+ * Worldbuilding wording: a world with its game tools hidden offers no "Show players" and no new
+ * progress clock on a page, its New page and Duplicate tips say Private, and its public wiki's
+ * front page reads as a setting. Each test puts back what it changed.
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
+
+type WorldRow = Row & { gmScreen?: { pages: string[]; rolls: unknown[]; sheets?: Record<string, SheetField[]> }; playerSheets?: Record<string, SheetField[]> }
+const worldOf = async (page: Page, id: string) => (await getRecord(page, 'worlds', id)) as WorldRow
+
+const sheet: SheetField[] = [
+  { name: 'Motto', kind: 'text' },
+  { name: 'Rule', kind: 'heading' },
+  { name: 'Seat', kind: 'link', of: 'location' },
+  { name: 'Standing', kind: 'pick', options: ['Rising', 'Fallen'], party: true, turn: true, phone: true },
+  { name: 'True paymaster', kind: 'text', gm: true },
+  { name: 'Whispers', kind: 'heading', gm: true },
+  { name: 'Rumoured', kind: 'check' },
+  { name: 'Debts', kind: 'ticks', boxes: 4, aka: ['Owed'] },
+  { name: 'Only secrets', kind: 'heading' },
+  { name: 'Weakness', kind: 'text', gm: true },
+]
+
+test('what players get of a sheet: its headings and the names under them, and nothing private', () => {
+  const theirs = playersLayout(sheet)
+  expect(theirs).toEqual([
+    { name: 'Motto', kind: 'text' },
+    // Under a Private heading: they come first, under no heading.
+    { name: 'Rumoured', kind: 'check' },
+    { name: 'Debts', kind: 'ticks', boxes: 4, aka: ['Owed'] },
+    { name: 'Rule', kind: 'heading' },
+    { name: 'Seat', kind: 'link' },
+    { name: 'Standing', kind: 'pick' },
+  ])
+  const text = JSON.stringify(theirs)
+  for (const secret of ['True paymaster', 'Whispers', 'Only secrets', 'Weakness', 'Rising', 'Fallen', 'location', 'party', 'turn', 'phone']) expect(text, secret).not.toContain(secret)
+  // Doing it twice changes nothing (a player's device cleans what it was sent the same way).
+  expect(playersLayout(theirs)).toEqual(theirs)
+
+  // A starter set names a group on each detail: the groups are its headings.
+  expect(playersLayout([{ name: 'AC', kind: 'number', group: 'Fighting' }, { name: 'Notes', kind: 'long' }]).map((x) => `${x.name}:${x.kind}`)).toEqual(['Notes:long', 'Fighting:heading', 'AC:number'])
+
+})
+
+const pg = (id: string, type: string, fields: { key: string; value: string; gm?: boolean; to?: string }[], more: Partial<Entity> = {}) =>
+  ({ id, worldId: 'w', type, name: id, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields, createdAt: 1, updatedAt: 1, ...more }) as Entity
+
+test('the world keeps for players only the headings and names that a page they can read has', () => {
+  const world = { gmScreen: { pages: [], rolls: [], sheets: { faction: sheet, deity: [{ name: 'Secret loyalties', kind: 'heading' }, { name: 'True master', kind: 'text' }] as SheetField[] } } }
+  const pages = [
+    // Players read this one: its seat (a page they can read) and its debts, under the sheet's other name for them.
+    pg('guild', 'faction', [{ key: 'Seat', value: 'Harbour', to: 'harbour' }, { key: 'owed', value: '2 / 4' }, { key: 'Standing', value: 'Rising', gm: true }]),
+    // This one's seat is a page they can't read, so the detail never reaches them.
+    pg('court', 'faction', [{ key: 'Seat', value: 'Vault', to: 'vault' }, { key: 'Rumoured', value: 'Yes', gm: true }]),
+    // A page only the GM reads, a template, and a page shown to one player by name.
+    pg('cabal', 'faction', [{ key: 'Motto', value: 'Unseen' }, { key: 'Standing', value: 'Fallen' }], { visibility: 'gm' }),
+    pg('blank', 'faction', [{ key: 'Motto', value: 'Yours here' }], { template: true }),
+    pg('circle', 'faction', [{ key: 'Rumoured', value: 'Yes' }], { visibility: 'gm', revealedTo: ['u-1'] }),
+    pg('harbour', 'location', []),
+    pg('vault', 'location', [], { visibility: 'gm' }),
+    // Every god is the GM's alone: nothing of the gods' sheet goes, not even its heading.
+    pg('sleeper', 'deity', [{ key: 'True master', value: 'Nobody' }], { visibility: 'gm' }),
+  ]
+  expect(playerSheetsOf(world, pages)).toEqual({
+    faction: [
+      { name: 'Rumoured', kind: 'check' },
+      // Only the name in use goes: "Owed" is on a page, "Debts" is on none.
+      { name: 'Owed', kind: 'ticks', boxes: 4 },
+      { name: 'Rule', kind: 'heading' },
+      { name: 'Seat', kind: 'link' },
+    ],
+  })
+  // No page players can read: nothing is kept, and a world with no sheet of its own keeps nothing.
+  expect(playerSheetsOf(world, pages.filter((p) => p.visibility === 'gm'))?.deity).toBeUndefined()
+  expect(playerSheetsOf(world, [])).toBeUndefined()
+  expect(playerSheetsOf({ gmScreen: { pages: [], rolls: [] } }, pages)).toBeUndefined()
+  expect(playerSheetsOf({}, pages)).toBeUndefined()
+  // A heading whose only detail in use is locked on every page it is on leaves with it.
+  expect(usedLayout(playersLayout(sheet), [{ fields: [{ key: 'Motto', value: 'x' }] }])).toEqual([{ name: 'Motto', kind: 'text' }])
+})
+
+test('a player reads the sheet they were sent, an older world its character tiles, and otherwise the game’s starter set', () => {
+  const shared = { token: 't', fetchedAt: 1 } as World['shared']
+  // The owner (and "view as player" on their device): worked out from the sheet itself.
+  expect(playersSheetFor({ gmScreen: { pages: [], rolls: [], sheets: { faction: sheet } } }, 'faction', 'dnd').map((x) => x.name)).toEqual(['Motto', 'Rumoured', 'Debts', 'Rule', 'Seat', 'Standing'])
+  // A player: what came with the world, cleaned again in case it isn't what this app would send.
+  const sent = [{ name: 'Rule', kind: 'heading' }, { name: 'Seat', kind: 'link' }, { name: 'Smuggled', kind: 'text', gm: true }, { name: 'Odd', kind: 'no such kind' }, 7] as unknown as SheetField[]
+  expect(playersSheetFor({ shared, playerSheets: { faction: sent } }, 'faction', 'dnd')).toEqual([
+    { name: 'Rule', kind: 'heading' },
+    { name: 'Seat', kind: 'link' },
+    { name: 'Odd', kind: 'text' },
+  ])
+  // A kind with no sheet sent: nothing for a faction, the game's own headings for a character.
+  expect(playersSheetFor({ shared }, 'faction', 'dnd')).toEqual([])
+  expect(playersSheetFor({ shared }, 'pc', 'dnd').some((x) => x.kind === 'heading' && x.name === 'Fighting')).toBe(true)
+  // A world last saved before headings were sent still has the character's tiles.
+  expect(playersSheetFor({ shared, pcSheet: [{ name: 'Grit', kind: 'ticks', boxes: 3, phone: true, group: 'Nerve' }] }, 'pc', 'dnd')).toEqual([
+    { name: 'Nerve', kind: 'heading' },
+    { name: 'Grit', kind: 'ticks', boxes: 3 },
+  ])
+  expect(playersSheetFor(null, 'pc', 'dnd')).toEqual([])
+})
+
+test('the example’s faction sheet: links, a date and a tick box under headings, for the GM and for players', async ({ page, world }) => {
+  const council = world.page('The Regency Council')
+  const church = world.page('The Church of the Unburnt Saint')
+  const barges = world.page('The Barge Clans')
+  await open(page, `/w/${world.slug}/p/${council.id}`)
+  const before = await worldOf(page, world.id)
+  try {
+    expect(before.gmScreen?.sheets?.faction?.map((x) => `${x.name}:${x.kind}`)).toEqual([
+      'At a glance:heading',
+      'Seat:link',
+      'Leader:link',
+      'Strength:text',
+      'In the Ashenreach:heading',
+      'People in Cinderford:check',
+      'Founded:date',
+      'Arms:heading',
+      'Crest:text',
+    ])
+    // The world came with the players' copy of it.
+    expect(before.playerSheets?.faction?.filter((x) => x.kind === 'heading').map((x) => x.name)).toEqual(['At a glance', 'In the Ashenreach', 'Arms'])
+
+    const facts = page.locator('.facts').first()
+    await expect(facts.locator('.fact-heading')).toHaveText(['At a glance', 'In the Ashenreach', 'Arms'])
+    await expect(facts.getByRole('link', { name: 'Caer Ardith' })).toBeVisible()
+    await expect(facts.getByRole('link', { name: 'Marius Vell' })).toBeVisible()
+    await expect(facts).toContainText('Frostcall 2981 AW')
+    // A date written in full is a day on the calendar; a tick box is a tick.
+    const founded = ((await getRecord(page, 'entities', church.id)) as unknown as { fields: { key: string; when?: unknown }[] }).fields.find((d) => d.key === 'Founded')
+    // (1 Highsun 3007: months count from 0 in the app.)
+    expect(founded?.when).toEqual({ year: 3007, month: 5, day: 1 })
+    await open(page, `/w/${world.slug}/p/${barges.id}`)
+    await expect(page.locator('.facts').first().locator('.ticked')).toHaveCount(1)
+    // A detail that isn't on the sheet comes first, above the headings.
+    await expect(page.locator('.facts').first()).toContainText('Skipper in town')
+
+    // Players: the same headings.
+    const player = await page.context().newPage()
+    try {
+      await setView(player, world, 'player')
+      await open(player, `/w/${world.slug}/p/${council.id}`)
+      const theirs = player.locator('.facts').first()
+      await expect(theirs.locator('.fact-heading')).toHaveText(['At a glance', 'In the Ashenreach', 'Arms'])
+      await expect(theirs.getByRole('link', { name: 'Caer Ardith' })).toBeVisible()
+
+      // The GM keeps one heading to themselves, and one detail's name.
+      await open(page, `/w/${world.slug}/settings?at=sheets&kind=faction`)
+      const box = page.locator('#settings-sheets')
+      await box.getByRole('button', { name: 'Arms: players know' }).click()
+      await expect(box.getByRole('button', { name: 'Arms: GM only' })).toContainText('GM only')
+      await box.getByRole('button', { name: 'Strength: players know' }).click()
+      await expect.poll(async () => (await worldOf(page, world.id)).playerSheets?.faction?.map((x) => x.name)).toEqual(['Crest', 'At a glance', 'Seat', 'Leader', 'In the Ashenreach', 'People in Cinderford', 'Founded'])
+
+      // The heading is gone from the player's page; the crest under it is still theirs to read, with no heading.
+      await open(player, `/w/${world.slug}/p/${council.id}`)
+      await expect(theirs.locator('.fact-heading')).toHaveText(['At a glance', 'In the Ashenreach'])
+      await expect(theirs).toContainText('An empty throne in gold')
+      // The GM's own page still has all three.
+      await open(page, `/w/${world.slug}/p/${council.id}`)
+      await expect(page.locator('.facts').first().locator('.fact-heading')).toHaveText(['At a glance', 'In the Ashenreach', 'Arms'])
+    } finally {
+      await player.close()
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a world set up before headings went to players catches up when its owner opens it, once, and names nothing no page shows', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const first = await worldOf(page, world.id)
+  // A sheet for a kind with no page players can read has a heading that is a secret by itself.
+  const quiet = 'custom:no-such-kind'
+  const before = await patchRecord(page, 'worlds', world.id, {
+    playerSheets: undefined,
+    gmScreen: { ...first.gmScreen!, sheets: { ...first.gmScreen!.sheets, [quiet]: [{ name: 'Secret loyalties', kind: 'heading' }, { name: 'True master', kind: 'text' }] } },
+  })
+  try {
+    expect((await worldOf(page, world.id)).playerSheets).toBeUndefined()
+    await open(page, `/w/${world.slug}`)
+    await expect.poll(async () => (await worldOf(page, world.id)).playerSheets?.faction?.length ?? 0).toBeGreaterThan(3)
+    const caught = await worldOf(page, world.id)
+    expect(caught.playerSheets).toEqual((before as WorldRow).playerSheets)
+    expect(JSON.stringify(caught.playerSheets)).not.toMatch(/Secret loyalties|True master/)
+
+    // Opening it again writes nothing, and nor does the same thing with its keys in another order
+    // (as the cloud hands a record back): two devices must never take turns rewriting it.
+    const flipped = Object.fromEntries(Object.entries(caught.playerSheets!).reverse().map(([k, rows]) => [k, rows.map((x) => Object.fromEntries(Object.entries(x).reverse()))]))
+    expect(JSON.stringify(flipped)).not.toBe(JSON.stringify(caught.playerSheets))
+    await patchRecord(page, 'worlds', world.id, { playerSheets: flipped })
+    await open(page, `/w/${world.slug}`)
+    await page.waitForTimeout(3500)
+    const after = await worldOf(page, world.id)
+    expect(after.updatedAt).toBe(caught.updatedAt)
+    expect(JSON.stringify(after.playerSheets)).toBe(JSON.stringify(flipped))
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a wiki reader’s page has the headings that came with the world', async ({ page, world }) => {
+  await offline(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'wiki')
+  try {
+    const council = world.page('The Regency Council')
+    await open(page, `/w/${copy.id}/p/${council.id}`)
+    await expect(page.locator('.facts').first().locator('.fact-heading')).toHaveText(['At a glance', 'In the Ashenreach', 'Arms'])
+  } finally {
+    await copy.remove()
+  }
+})
+
+test('a worldbuilding world has no game buttons on a page, and its tips say Private', async ({ page, world }) => {
+  const shown = world.dump.entities.find((e) => e.type === 'location' && e.visibility === 'players' && !e.template && !(e.clocks ?? []).length)!
+  const clocked = world.dump.entities.find((e) => e.visibility === 'players' && !e.template && (e.clocks ?? []).length > 0)
+  await open(page, `/w/${world.slug}/p/${shown.id}`)
+  // With the game in it: both buttons are there.
+  await expect(page.getByRole('button', { name: /Show players/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '+ New clock' })).toBeVisible()
+  const before = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+  try {
+    await open(page, `/w/${world.slug}/p/${shown.id}`)
+    await expect(page.getByRole('heading', { name: shown.name, level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Show players/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '+ New clock' })).toHaveCount(0)
+    // A page that already has a clock keeps it, with no way to add another.
+    if (clocked) {
+      await open(page, `/w/${world.slug}/p/${clocked.id}`)
+      await expect(page.locator('.clocks .clock-list')).toBeVisible()
+      await expect(page.getByRole('button', { name: '+ New clock' })).toHaveCount(0)
+    }
+    // The tips a worldbuilder meets say Private, not GM only.
+    await page.getByRole('button', { name: 'More', exact: true }).first().click()
+    await expect(page.getByRole('button', { name: /Duplicate/ })).toHaveAttribute('title', /It starts Private\./)
+    await open(page, `/w/${world.slug}`)
+    await expect(page.getByRole('button', { name: 'New page', exact: true })).toHaveAttribute('title', /It starts Private/)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('the public wiki of a world with no game reads as a setting', async ({ page, world }) => {
+  await offline(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'wiki')
+  try {
+    // A game world (the server sends its campaigns): the story so far is on the front page.
+    const campaign = world.dump.campaigns.find((c) => c.visibility !== 'gm')!
+    await putBack(page, 'campaigns', [['c-testcopy', { ...(campaign as unknown as Row), id: 'c-testcopy', worldId: copy.id }]])
+    await open(page, `/w/${copy.id}`)
+    await expect(page.getByRole('heading', { name: 'The story so far' })).toBeVisible()
+    await patchRecord(page, 'worlds', copy.id, { hideGame: true })
+    await open(page, `/w/${copy.id}`)
+    await expect(page.getByText('Public wiki · read only')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Recently added' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'The story so far' })).toHaveCount(0)
+    // People, not NPCs, on the cards.
+    await expect(page.locator('.wiki-cards')).toContainText('People')
+    await expect(page.locator('.wiki-cards')).not.toContainText('NPCs')
+  } finally {
+    await putBack(page, 'campaigns', [['c-testcopy', null]])
+    await copy.remove()
+  }
+})

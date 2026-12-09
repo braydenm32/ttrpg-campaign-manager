@@ -8,10 +8,11 @@ tags: [ company, garrison ]
 image: crest:f-ninth-lantern
 fields:
   Crest: A black iron cage on grey, with one small gold flame inside a ring of eight dark ones
-  Seat: The Lantern Keep, Lantern Hill
-  Leader: Captain Ilse Marrow
+  Seat: The Lantern Keep
+  Leader: Ilse Marrow
   Strength: About 140 sworn and 60 followers, mixed peoples
   Contract: Hold the Keep and the ford; stand down if the lantern ever goes out
+  People in Cinderford: yes
 relations:
   - to: f-concord-houses
     kind: owes money to

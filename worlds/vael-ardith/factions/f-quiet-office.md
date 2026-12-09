@@ -6,9 +6,11 @@ tags: [ spies, regency ]
 image: crest:f-quiet-office
 fields:
   Crest: A closed ledger bound with a black ribbon, a small silver pen laid across it like a blade
-  Seat: Caer Ardith, the lower archives
-  Leader: The Registrar (name sealed)
+  Seat: Caer Ardith
+  Rooms: The lower archives
+  Head: The Registrar (name sealed)
 gmFields:
+  People in Cinderford: yes
   Agent in town: Ansel Mote
 relations:
   - to: f-ninth-lantern

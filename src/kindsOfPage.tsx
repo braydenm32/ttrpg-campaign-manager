@@ -82,7 +82,11 @@ export function SheetSetupEditor({ world }: { world: World }) {
   const atTable = !building && (kind === 'pc' || kind === 'npc' || kind.startsWith('custom:'))
   const pages = linkKinds(world)
   const lockTitle = (x: SheetField) =>
-    building
+    x.kind === 'heading'
+      ? x.gm
+        ? `${building ? 'Private' : 'GM only'}: ${building ? 'readers' : 'players'} never get this heading. The details under it they know show with no heading. Click to show it to them.`
+        : `${building ? 'Readers' : 'Players'} see this heading on a page that has a detail under it they know. Click to keep the heading to yourself.`
+      : building
       ? x.gm
         ? 'Private: new details for it start locked, and nobody else learns this name. Click to make it public with the page.'
         : 'Public with the page. Click to keep it private.'
@@ -93,6 +97,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
     <>
       <button type="button" className={`ghost field-lock ${x.gm ? 'on' : ''}`} title={lockTitle(x)} aria-label={x.gm ? `${x.name}: ${words.hidden}` : `${x.name}: ${building ? 'public' : 'players know'}`} aria-pressed={!!x.gm} onClick={() => change(i, { gm: !x.gm || undefined })}>
         <Ico as={x.gm ? Lock : Eye} />
+        {x.kind === 'heading' && <span className="small"> {x.gm ? words.hidden : building ? 'Public' : 'Players see it'}</span>}
       </button>
       <span className="sheet-field-move">
         <button type="button" className="ghost" disabled={i === 0} aria-label={`Move ${x.name} up`} onClick={() => move(i, -1)}>

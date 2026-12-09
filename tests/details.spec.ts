@@ -104,6 +104,11 @@ test('a faction sheet with a heading, a link, a date, a pick-list and a tick box
   const before = await worldOf(page, world.id)
   const pageBefore = (await getRecord(page, 'entities', concord.id))!
   try {
+    // The example comes with a faction sheet of its own: this test starts from none, and from the details as plain words.
+    const otherSheets = { ...(before.gmScreen?.sheets ?? {}) }
+    delete otherSheets.faction
+    await patchRecord(page, 'worlds', world.id, { gmScreen: { ...(before.gmScreen ?? { pages: [], rolls: [] }), sheets: otherSheets } })
+    await patchRecord(page, 'entities', concord.id, { fields: (pageBefore.fields as Detail[]).filter((d) => ['Crest', 'Seat', 'Strength', 'Local agent'].includes(d.key)).map(({ key, value }) => ({ key, value })) })
     // World settings: the sheet every faction gets.
     await open(page, `/w/${world.slug}/settings?at=sheets&kind=faction`)
     const box = page.locator('#settings-sheets')
@@ -130,8 +135,13 @@ test('a faction sheet with a heading, a link, a date, a pick-list and a tick box
     const sheet = (await worldOf(page, world.id)).gmScreen!.sheets!.faction
     expect(sheet.map((x) => `${x.name}:${x.kind}`)).toEqual(['Rule:heading', 'Seat:link', 'Leader:link', 'Founded:date', 'Standing:pick', 'Sworn to the crown:check', 'Arms:heading', 'Crest:text'])
     expect(sheet.find((x) => x.name === 'Standing')!.options).toEqual(['Rising', 'Holding', 'Fallen'])
-    // A table is no game tool, and nor is a sheet: neither goes to players with the world.
-    expect(JSON.stringify({ ...(await worldOf(page, world.id)), gmScreen: undefined })).not.toContain('Sworn to the crown')
+    // Players get the sheet's headings and the names of its details, to show a page the same way, and
+    // nothing else of it: not a pick-list's choices, not what a link offers first.
+    const sent = { ...(await worldOf(page, world.id)), gmScreen: undefined } as Row & { playerSheets?: Record<string, Field[]> }
+    // (Only what a faction players can read has so far: no page has a Standing or the tick yet.)
+    expect(sent.playerSheets?.faction?.map((x) => `${x.name}:${x.kind}`)).toEqual(['Rule:heading', 'Seat:link', 'Leader:link', 'Founded:date', 'Arms:heading', 'Crest:text'])
+    expect(JSON.stringify(sent)).not.toContain('Holding')
+    expect(JSON.stringify(sent.playerSheets)).not.toContain('"of"')
 
     // The faction's form: every detail of the sheet, under its headings.
     await open(page, `/w/${world.slug}/p/${concord.id}`)
@@ -157,6 +167,9 @@ test('a faction sheet with a heading, a link, a date, a pick-list and a tick box
     expect(saved.find((d) => d.key === 'Standing')?.value).toBe('Rising')
     expect(saved.find((d) => d.key === 'Sworn to the crown')?.value).toBe('Yes')
     expect(saved.find((d) => d.key === 'Founded')?.value).toBe('1742 AW')
+    // Now a page players can read has them, the names of the pick-list and the tick box go too (still not the choices).
+    await expect.poll(async () => (await worldOf(page, world.id) as Row & { playerSheets?: Record<string, Field[]> }).playerSheets?.faction?.map((x) => x.name)).toEqual(sheet.map((x) => x.name))
+    expect(JSON.stringify({ ...(await worldOf(page, world.id)), gmScreen: undefined })).not.toContain('Holding')
     // What was on the page before is still there.
     expect(saved.find((d) => d.key === 'Strength')?.value).toContain('Fleets')
 
@@ -186,6 +199,9 @@ test('a faction sheet with a heading, a link, a date, a pick-list and a tick box
       await expect(theirs).toContainText('Rising')
       await expect(theirs).not.toContainText(hidden.name)
       await expect(theirs).not.toContainText('Leader')
+      // The same headings as the GM's page, and the tick box drawn as a tick.
+      await expect(theirs.locator('.fact-heading')).toHaveText(['Rule', 'Arms'])
+      await expect(theirs.locator('.ticked')).toHaveCount(1)
       await open(player, `/w/${world.slug}/factions?view=table`)
       const theirTable = player.getByRole('region', { name: 'Factions as a table' })
       await expect(theirTable.getByRole('row', { name: /The Concord Houses/ })).toContainText('Sevenhaven')
@@ -204,15 +220,16 @@ test('the table of pages: opens from the list, sorts, picks its columns, groups,
   const factions = world.dump.entities.filter((e) => e.type === 'faction' && !e.template)
   await open(page, `/w/${world.slug}/factions`)
   const before = await worldOf(page, world.id)
-  const first = factions[0]
+  // One with no GM-only details of its own, so the only lock in its row is the one this test adds.
+  const first = factions.find((f) => f.visibility === 'players' && !f.fields.some((d) => d.gm))!
   const firstBefore = (await getRecord(page, 'entities', first.id))!
   try {
-    // No setting up: the columns are the details the factions already have.
+    // No setting up: the columns are the example's faction sheet, in its order, and the details the factions have.
     await page.getByRole('navigation', { name: 'How the list is shown' }).getByRole('link', { name: 'Table' }).click()
     await expect(page).toHaveURL(/view=table/)
     const table = page.getByRole('region', { name: 'Factions as a table' })
     await expect(table.getByRole('row')).toHaveCount(factions.length + 1)
-    await expect(table.getByRole('columnheader')).toContainText(['Name', 'Crest', 'Seat'])
+    await expect(table.getByRole('columnheader')).toContainText(['Name', 'Seat', 'Founded'])
 
     // Sort by name, then the other way.
     const names = () => table.locator('tbody tr th a').allInnerTexts()
@@ -228,18 +245,18 @@ test('the table of pages: opens from the list, sorts, picks its columns, groups,
     // Columns: take one away, bring the usual ones back.
     await page.getByRole('button', { name: 'Columns', exact: true }).click()
     const columns = page.getByRole('group', { name: 'Columns to show' })
-    await columns.getByRole('checkbox', { name: 'Crest' }).uncheck()
-    await expect(table.getByRole('columnheader', { name: 'Crest' })).toHaveCount(0)
+    await columns.getByRole('checkbox', { name: 'Strength' }).uncheck()
+    await expect(table.getByRole('columnheader', { name: 'Strength' })).toHaveCount(0)
     await columns.getByRole('checkbox', { name: 'Summary' }).check()
     await expect(table.getByRole('columnheader', { name: 'Summary' })).toHaveCount(1)
 
     // Remembered on this device: the list comes back as a table with the same columns.
     await open(page, `/w/${world.slug}/factions`)
     await expect(table.getByRole('columnheader', { name: 'Summary' })).toHaveCount(1)
-    await expect(table.getByRole('columnheader', { name: 'Crest' })).toHaveCount(0)
+    await expect(table.getByRole('columnheader', { name: 'Strength' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Columns', exact: true }).click()
     await page.getByRole('button', { name: 'Back to the usual columns' }).click()
-    await expect(table.getByRole('columnheader', { name: 'Crest' })).toHaveCount(1)
+    await expect(table.getByRole('columnheader', { name: 'Strength' })).toHaveCount(1)
 
     // A GM-only detail has its own column for the GM, marked as theirs alone.
     await patchRecord(page, 'entities', first.id, { fields: [...(firstBefore.fields as Detail[]), { key: 'True paymaster', value: 'Nobody they would admit to', gm: true }] })

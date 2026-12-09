@@ -8,9 +8,10 @@ tags: [ lithic, wards ]
 image: crest:f-last-wardens
 fields:
   Crest: A hand of grey stone pressed flat against a crack, on slate
-  Seat: None; each Warden stands at a ward
+  Posts: No seat; each Warden stands at a ward
   Eldest in the Ashenreach: Warden Uthrem
   Strength: About thirty, of the fewer than three hundred Lithic who still walk
+  Founded: About 31 AW
 relations:
   - to: f-mothers
     kind: allied with

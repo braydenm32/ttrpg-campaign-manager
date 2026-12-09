@@ -60,7 +60,7 @@ import { RevealOnChip, RevealOnField } from '../timedReveal'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
-import { fieldFor, phoneSheet, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -118,7 +118,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   const system = useGameSystem(world, e.campaignId)
   const tilesSheet = e.type === 'pc' ? phoneSheet(world, system) : []
   const ownSheet = !!world && isGM && !world.shared
-  const pageSheet = world && ownSheet ? sheetFor(world, sheetKindOf(e), system) : tilesSheet
+  // A player's page keeps the sheet's headings too: the ones the GM hasn't kept Private (playersLayout).
+  const pageSheet = world && ownSheet ? sheetFor(world, sheetKindOf(e), system) : playersSheetFor(world, sheetKindOf(e), system)
   const pagesById = useMemo(() => new Map(entities.map((x) => [x.id, x])), [entities])
   const pagesByName = useMemo(() => nameIndex(entities), [entities])
   // As the server sends them: a player never gets a link to a page they can't see (here for "view as player").
@@ -261,7 +262,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             </button>
           )}
           {!isGM && world && !e.template && <SuggestEditButton world={world} entity={e} />}
-          {isGM && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
+          {isGM && !words.building && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
           {/* The rarer ones wait behind "More": on the map, pin, print, new, duplicate, delete. */}
           <button type="button" className="page-more-toggle" aria-expanded={moreOpen} aria-haspopup="true" onClick={() => setMoreOpen(!moreOpen)}>
             <Ico as={DotsThreeOutline} /> More
@@ -353,7 +354,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           {(e.body || gmNotes) && <div className="fleuron" aria-hidden="true">❦</div>}
           {!e.template && e.type === 'quest' && <QuestBox quest={e} entities={entities} isGM={isGM} worldId={worldId} />}
           {e.type === 'pc' && <CharacterFame entity={e} worldId={worldId} />}
-          {!e.template && <ClocksBox entity={e} isGM={isGM} worldId={worldId} />}
+          {/* A progress clock is a game tool: a worldbuilding world keeps the ones a page has, and offers no new one. */}
+          {!e.template && !(words.building && !e.clocks?.length) && <ClocksBox entity={e} isGM={isGM} worldId={worldId} noNew={words.building} />}
           {e.type !== 'item' && e.type !== 'pc' && e.type !== 'npc' && !e.template && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
           {!e.template && <RelationsBox entity={e} entities={entities} isGM={isGM} worldId={worldId} />}
           {world && <PlayerNotesBox world={world} entityId={e.id} entities={entities} />}
@@ -437,7 +439,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
                   </dd>
                 </div>
               )}
-              {detailsUnderHeadings(details, ownSheet ? pageSheet : []).map((g, n) => (
+              {detailsUnderHeadings(details, pageSheet).map((g, n) => (
                 <Fragment key={n}>
                   {g.name && (
                     <div className="fact-heading">
@@ -452,7 +454,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
                         {f.key}
                       </dt>
                       <dd>
-                        <DetailValue detail={f} field={fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} />
+                        <DetailValue detail={f} field={(!ownSheet && fieldFor(tilesSheet, f.key)) || fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} />
                       </dd>
                     </div>
                   ))}

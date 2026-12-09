@@ -1,4 +1,4 @@
-import { Help, HELP } from '../help'
+import { BUILDING_HELP, Help, HELP } from '../help'
 import { WorldCover } from '../WorldCover'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -252,7 +252,7 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
   const menu = useMenu()
   return (
     <span className="menu-wrap new-page-menu" {...menu.wrapProps}>
-      <button className="primary" {...menu.buttonProps} title={HELP.quickAdd}>
+      <button className="primary" {...menu.buttonProps} title={(building && BUILDING_HELP.quickAdd) || HELP.quickAdd}>
         <Ico as={Plus} /> New page
       </button>
       {menu.open && (

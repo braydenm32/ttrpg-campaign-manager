@@ -1,5 +1,5 @@
 import { CircleHalf, List } from '@phosphor-icons/react'
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Words } from '../building'
 import { formatDate, toDays } from '../calendar'
@@ -15,6 +15,7 @@ import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
 import { notesFromPlay, planNotes } from '../sessions'
+import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
 import { buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
@@ -211,6 +212,9 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     if (!e) return <>{children}</>
     return <a href={`#p-${pageSlug.get(e.id)}`}>{children ?? e.name}</a>
   }
+  // A page's details sit under its sheet's headings: the owner's whole sheet in their own copy, else what players get.
+  const sheetSystem = (rows.campaigns.length === 1 ? rows.campaigns[0].system?.trim() : '') || world.system
+  const sheetOf = (e: Entity) => (whole ? sheetFor(world, sheetKindOf(e), sheetSystem) : cleanSheet(world.playerSheets?.[sheetKindOf(e)]))
   const Private = ({ show, what }: { show: boolean; what?: string }) => (whole && show ? <span className="private-mark">{what ?? words.hidden}</span> : null)
 
   // Every page's text is made first, so each page can say which pages mention it.
@@ -307,13 +311,25 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           <section>
             <h2>Details</h2>
             <dl className="details">
-              {e.fields.map((f, i) => (
-                <div key={i}>
-                  <dt>
-                    {f.key} <Private show={!!f.gm} />
-                  </dt>
-                  <dd>{f.to && byId.has(f.to) ? <PageLink id={f.to} /> : isTicked(f.value) && f.value.trim().length <= 6 ? '✓' : line(f.value)}</dd>
-                </div>
+              {detailsUnderHeadings(e.fields, sheetOf(e)).map((g, n) => (
+                <Fragment key={n}>
+                  {g.name && (
+                    <div className="detail-heading">
+                      <dt>
+                        {g.name} <Private show={!!g.gm} />
+                      </dt>
+                      <dd />
+                    </div>
+                  )}
+                  {g.details.map((f, i) => (
+                    <div key={i}>
+                      <dt>
+                        {f.key} <Private show={!!f.gm} />
+                      </dt>
+                      <dd>{f.to && byId.has(f.to) ? <PageLink id={f.to} /> : isTicked(f.value) && f.value.trim().length <= 6 ? '✓' : line(f.value)}</dd>
+                    </div>
+                  ))}
+                </Fragment>
               ))}
             </dl>
           </section>

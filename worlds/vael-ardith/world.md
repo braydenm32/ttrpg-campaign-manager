@@ -1,5 +1,5 @@
 ---
-version: 13 # raise by one to offer everyone with an older copy of the example a fresh one
+version: 14 # raise by one to offer everyone with an older copy of the example a fresh one
 name: Vael Ardith
 system: Any system (5e notes for the GM)
 color: "#6b4a2b"
@@ -77,6 +77,17 @@ ages: # the parts of history on the timeline; events pick one with "age: <key>"
     name: The Ashen Age
     span: 2981 AW to now
     summary: The Emperor is murdered, the war for his empty throne burns for twenty-one years, and at Cinders the land itself catches fire. A red moon has hung in the sky ever since.
+sheets: # which details each kind of page has, and what sort each one is (see the README in this folder)
+  faction:
+    - heading: At a glance
+    - { name: Seat, kind: link, of: location }
+    - { name: Leader, kind: link, of: npc }
+    - { name: Strength }
+    - heading: In the Ashenreach
+    - { name: People in Cinderford, kind: check }
+    - { name: Founded, kind: date }
+    - heading: Arms
+    - { name: Crest }
 safety:
   lines:
     - Sexual content shown on screen (desire stays behind a closed door)

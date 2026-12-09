@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { blankEntity, fromTemplate, newId, newWord, typeLabel, type Entity, type EntityType, type World } from './db'
 import { useMenu } from './components'
 import { Ico } from './icons'
-import { HELP } from './help'
+import { useWords } from './building'
+import { BUILDING_HELP, HELP } from './help'
 import { Copy } from '@phosphor-icons/react'
 import { useTemplates } from './hooks'
 import { openNewPage } from './pendingPages'
@@ -83,8 +84,9 @@ export function duplicateOf(e: Entity): Entity {
 /** "Duplicate" on a page's menu: opens the editor on a copy, not saved until Save. */
 export function DuplicateButton({ entity, className = 'ghost' }: { entity: Entity; className?: string }) {
   const navigate = useNavigate()
+  const { building } = useWords()
   return (
-    <button className={className} title={HELP.duplicate} onClick={() => openNewPage(navigate, duplicateOf(entity))}>
+    <button className={className} title={(building && BUILDING_HELP.duplicate) || HELP.duplicate} onClick={() => openNewPage(navigate, duplicateOf(entity))}>
       <Ico as={Copy} /> Duplicate
     </button>
   )
