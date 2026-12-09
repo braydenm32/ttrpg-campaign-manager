@@ -1,4 +1,4 @@
-import { expect, open, setView, test } from './fixtures'
+import { expect, open, setView, test, type Page } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 
@@ -128,5 +128,216 @@ test('in a joined player’s copy: a link to copy, no empty parts of the world, 
     }
   } finally {
     await copy.remove()
+  }
+})
+
+/** A signed-in player (Sam) and a pretend server that answers only what these tests ask, and says what it was asked. */
+async function pretendServer(page: Page) {
+  const sam = {
+    id: '00000000-0000-4000-8000-0000000000b2',
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: 'sam@example.com',
+    app_metadata: { provider: 'email' },
+    user_metadata: {},
+    created_at: '2026-01-01T00:00:00Z',
+  }
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const exp = Math.floor(Date.now() / 1000) + 24 * 3600
+  const session = {
+    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: sam.id, role: 'authenticated', aud: 'authenticated', exp })}.c2ln`,
+    token_type: 'bearer',
+    expires_in: 86400,
+    expires_at: exp,
+    refresh_token: 'refresh',
+    user: sam,
+  }
+  await page.addInitScript((value) => localStorage.setItem('sb-ysrxumagiiaoihlhofqt-auth-token', value), JSON.stringify(session))
+  const asked: { what: string; body: unknown }[] = []
+  const answers: Record<string, unknown> = {}
+  await page.context().routeWebSocket(/supabase\.co/, (ws) => ws.close())
+  await page.route('https://ysrxumagiiaoihlhofqt.supabase.co/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+    if (path.startsWith('/auth/v1/user')) return json(sam)
+    if (path.startsWith('/auth/v1/')) return json(session)
+    if (path.includes('/realtime/v1/api/broadcast')) {
+      asked.push({ what: 'signal', body: req.postDataJSON() })
+      return route.fulfill({ status: 202, body: '' })
+    }
+    if (path.startsWith('/storage/v1/object/assets/') && req.method() === 'POST') {
+      asked.push({
+        what: `upload ${path.slice('/storage/v1/object/assets/'.length)}`,
+        body: null,
+      })
+      return json({ Key: path })
+    }
+    if (path.startsWith('/rest/v1/rpc/')) {
+      const fn = path.slice('/rest/v1/rpc/'.length)
+      asked.push({ what: fn, body: req.postDataJSON() })
+      if (fn in answers) return json(answers[fn])
+      return json({ message: 'Not here in this test', code: 'TEST' }, 400)
+    }
+    if (req.method() === 'GET') return json([])
+    return route.fulfill({ status: 204, body: '' })
+  })
+  return { asked, answers, sam }
+}
+
+test('in a joined player’s copy: buy in an open shop, add your own want, send a new character with a picture', async ({ page, world }) => {
+  await offline(page)
+  const server = await pretendServer(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  const shop = world.dump.entities.find((e) => e.type === 'shop' && e.visibility === 'players')!
+  const shopHere = `${shop.id}@mtestcop`
+  const item = 'buy-test-lantern@mtestcop'
+  try {
+    // The GM opened the shop for buying; the party has 12 gp.
+    await patchRecord(page, 'entities', shopHere, { shopOpen: true })
+    await patchRecord(page, 'worlds', copy.id, {
+      partyCoin: [{ name: 'gp', amount: 12 }],
+    })
+    await putBack(page, 'entities', [
+      [
+        item,
+        {
+          id: item,
+          worldId: copy.id,
+          type: 'item',
+          name: 'Test Lantern',
+          summary: '',
+          body: '',
+          gmNotes: '',
+          visibility: 'players',
+          tags: [],
+          fields: [{ key: 'Price', value: '5 gp' }],
+          heldBy: shopHere,
+          createdAt: 1,
+          updatedAt: 1,
+        } as Row,
+      ],
+    ])
+    server.answers.buy_item = {
+      ok: true,
+      id: 'buy-test-lantern',
+      name: 'Test Lantern',
+      amount: 5,
+      coin: 'gp',
+      left: 7,
+    }
+    await open(page, `/w/${copy.id}/p/${shopHere}`)
+    const stock = page.locator('#page-stock')
+    await expect(stock).toContainText('The party’s purse: 12 gp')
+    await expect(stock.getByRole('button', { name: 'I’d like Test Lantern' })).toHaveCount(0)
+    await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+    await stock.getByRole('button', { name: 'Buy for 5 gp' }).click()
+    await expect(page.getByText('You bought “Test Lantern” for 5 gp. It’s in the party’s stash; the purse has 7 gp left.')).toBeVisible()
+    // The price as the player saw it goes with it, so a price the GM just changed stops the sale on the server.
+    expect(server.asked.find((a) => a.what === 'buy_item')?.body).toEqual({
+      wid: 'testcopy',
+      eid: item,
+      price: '5 gp',
+    })
+    await expect.poll(() => server.asked.filter((a) => a.what === 'signal').map((a) => JSON.stringify(a.body))).toContainEqual(expect.stringContaining('"kind":"bought"'))
+    // A refusal from the server is shown as it says it.
+    delete server.answers.buy_item
+    await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+    await stock.getByRole('button', { name: 'Buy for 5 gp' }).click()
+    await expect(stock).toContainText('Not here in this test')
+
+    // The player adds a want of their own to the character they play.
+    const w = (await getRecord(page, 'worlds', copy.id)) as Row & {
+      shared: { claims: { entityId: string }[] }
+    }
+    const mine = w.shared.claims[0].entityId
+    server.answers.set_my_hooks = { ok: true }
+    await open(page, `/w/${copy.id}/p/${mine}`)
+    const box = page.locator('.wants-box')
+    await box.getByLabel('A new want or hook').fill('Find the smuggler who saved me')
+    await box.getByRole('button', { name: 'Add' }).click()
+    await expect(box.getByLabel('A new want or hook')).toHaveValue('')
+    const sent = server.asked.find((a) => a.what === 'set_my_hooks')?.body as {
+      eid: string
+      hooks: { text: string; done?: boolean }[]
+      seen: unknown[]
+    }
+    expect(sent.eid).toBe(mine)
+    expect(sent.hooks.map((h) => h.text)).toEqual(['Find the smuggler who saved me'])
+    expect(sent.seen).toEqual([])
+    // The GM changed them meanwhile: nothing saved, and the player is told.
+    server.answers.set_my_hooks = { ok: false, now: [] }
+    await box.getByLabel('A new want or hook').fill('Another one')
+    await box.getByRole('button', { name: 'Add' }).click()
+    await expect(box).toContainText('Your GM changed these a moment ago')
+    await expect(box.getByLabel('A new want or hook')).toHaveValue('Another one')
+
+    // A new character, with a picture: it goes up first, under Sam's own name, and the request names it.
+    server.answers.request_character = 'r-new'
+    await open(page, `/w/${copy.id}?tab=me`)
+    await page.getByRole('button', { name: 'Make a new character' }).first().click()
+    const form = page.locator('.new-character')
+    await form.getByLabel('Name').fill('Pell Marsh')
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    await form.getByLabel('Picture of your new character').setInputFiles({ name: 'pell.png', mimeType: 'image/png', buffer: png })
+    await expect(form.getByRole('img', { name: 'Picture of Pell Marsh' })).toBeVisible()
+    await form.getByRole('button', { name: 'Send to my GM' }).click()
+    await expect(form).toHaveCount(0)
+    const upload = server.asked.find((a) => a.what.startsWith('upload '))!.what
+    expect(upload).toMatch(new RegExp(`^upload testcopy/portrait-${server.sam.id}-[0-9a-f-]{36}$`))
+    const request = server.asked.find((a) => a.what === 'request_character')?.body as { wid: string; sheet: { name: string; portrait?: string } }
+    expect(request.sheet.name).toBe('Pell Marsh')
+    expect(`upload testcopy/${request.sheet.portrait}`).toBe(upload)
+  } finally {
+    await putBack(page, 'entities', [[item, null]])
+    await copy.remove()
+  }
+})
+
+test('the GM opens a shop for buying', async ({ page, world }) => {
+  const shop = world.dump.entities.find((e) => e.type === 'shop' && e.visibility === 'players')!
+  const item = 'open-shop-test-item'
+  await open(page, `/w/${world.slug}`)
+  const before = (await getRecord(page, 'entities', shop.id))!
+  try {
+    await putBack(page, 'entities', [
+      [
+        item,
+        {
+          id: item,
+          worldId: world.id,
+          type: 'item',
+          name: 'Test Rope',
+          summary: '',
+          body: '',
+          gmNotes: '',
+          visibility: 'players',
+          tags: [],
+          fields: [{ key: 'Price', value: '1 gp' }],
+          heldBy: shop.id,
+          createdAt: 1,
+          updatedAt: 1,
+        } as Row,
+      ],
+    ])
+    await open(page, `/w/${world.slug}/p/${shop.id}`)
+    const stock = page.locator('#page-stock')
+    await stock.getByLabel('Players can buy here').click()
+    await expect.poll(async () => (await getRecord(page, 'entities', shop.id))?.shopOpen).toBe(true)
+    await expect(stock.getByLabel('Players can buy here')).toBeChecked()
+    await stock.getByLabel('Players can buy here').click()
+    await expect(stock.getByLabel('Players can buy here')).not.toBeChecked()
+    await expect.poll(async () => (await getRecord(page, 'entities', shop.id))?.shopOpen).toBeUndefined()
+  } finally {
+    await putBack(page, 'entities', [
+      [item, null],
+      [shop.id, before],
+    ])
   }
 })

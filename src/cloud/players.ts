@@ -1,4 +1,4 @@
-import { db, type Entity, type Availability, type PlayerNote, type PlayerQuestion, type SharedInfo } from '../db'
+import { db, type Entity, type Hook, type Availability, type PlayerNote, type PlayerQuestion, type SharedInfo } from '../db'
 import { tellPlayers } from './sync'
 import { appLink, supabase } from './client'
 import { downloadFiles, storePlayerCopy, tellOtherPlayers, type SharedPayload } from './share'
@@ -362,17 +362,29 @@ export async function portraitJpeg(file: Blob): Promise<Blob> {
  * it up like any other file. Players can't send a picture they didn't upload themselves.
  */
 export async function setMyPortrait(cloudId: string, localEntityId: string, picture: Blob) {
-  const { data: who } = await supabase.auth.getUser()
-  const me = who.user?.id
-  if (!me) throw new Error('Sign in again to change your picture.')
-  const jpeg = await portraitJpeg(picture)
-  const file = `portrait-${me}-${crypto.randomUUID()}`
-  const up = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
-  if (up.error) throw up.error
+  const file = await uploadPortrait(cloudId, picture)
   const { error } = await supabase.rpc('set_my_portrait', { wid: cloudId, eid: cloudEntityId(localEntityId), file })
   if (error) throw error
   await loadMemberWorld(cloudId)
   tellOtherPlayers(cloudId)
+}
+
+/** A player's picture, made small, into the world's files under a name only they can use; gives the name. */
+export async function uploadPortrait(cloudId: string, picture: Blob) {
+  const { data: who } = await supabase.auth.getUser()
+  const me = who.user?.id
+  if (!me) throw new Error('Sign in again to send a picture.')
+  const jpeg = await portraitJpeg(picture)
+  const file = `portrait-${me}-${crypto.randomUUID()}`
+  const up = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+  if (up.error) throw up.error
+  return file
+}
+
+/** For the GM: the picture a player sent with a new character, to look at before saying yes. */
+export async function requestPortrait(worldId: string, file: string): Promise<Blob | undefined> {
+  const { data, error } = await supabase.storage.from('assets').download(`${worldId}/${file}`)
+  return error ? undefined : (data ?? undefined)
 }
 
 /**
@@ -400,6 +412,21 @@ export async function setMyField(cloudId: string, entity: Entity, key: RegExp, v
         : 'That detail isn’t on your sheet any more. Your GM may have changed it.',
     )
   }
+  tellOtherPlayers(cloudId)
+}
+
+/**
+ * A player changes the wants and hooks the table knows on the character they play (Entity.hooks). The
+ * server writes it only if the list is still as `seen` (this copy's), so a change the GM made a moment
+ * ago is never written over: the copy refreshes and the player is asked to make theirs again. Lines
+ * sent back unchanged keep the GM's own words on the server; the GM's private ones are never touched.
+ */
+export async function setMyHooks(cloudId: string, entity: Entity, hooks: Hook[]) {
+  const { data, error } = await supabase.rpc('set_my_hooks', { wid: cloudId, eid: cloudEntityId(entity.id), hooks, seen: entity.hooks ?? [] })
+  if (error?.code === 'PGRST202') throw new Error('Changing these isn’t switched on for this world yet. Tell your GM instead.')
+  if (error) throw new Error(error.message)
+  await loadMemberWorld(cloudId).catch(() => undefined)
+  if ((data as { ok?: boolean } | null)?.ok === false) throw new Error('Your GM changed these a moment ago, so nothing was saved. Here they are now: make your change again.')
   tellOtherPlayers(cloudId)
 }
 
@@ -597,6 +624,31 @@ export async function replyInGroupNotes(worldId: string, entityId: string, line:
   await tellPlayers(worldId)
 }
 
+// ---- Players buy from an open shop ----
+
+/** What the server says after a purchase: the item the party now has (the GM's id), what it cost, and what that coin has left. */
+export interface Bought {
+  id: string
+  name: string
+  amount: number
+  coin: string
+  left: number
+}
+
+/**
+ * A player buys one of an item from a shop the GM opened for buying. `price` is the price as this
+ * player sees it: if the GM changed it meanwhile, the server refuses and says the new one. The server
+ * takes the price from the party's purse and moves the item (one of a stack) into the party's stash.
+ */
+export async function buyItem(cloudId: string, localItemId: string, price: string): Promise<Bought> {
+  const { data, error } = await supabase.rpc('buy_item', { wid: cloudId, eid: cloudEntityId(localItemId), price })
+  if (error?.code === 'PGRST202') throw new Error('Buying isn’t switched on for this world yet. Use “I’d like this” to ask your GM instead.')
+  if (error) throw new Error(error.message)
+  await loadMemberWorld(cloudId).catch(() => undefined)
+  tellOtherPlayers(cloudId)
+  return data as Bought
+}
+
 // ---- Players' new characters ----
 
 export interface CharacterSheet {
@@ -604,6 +656,8 @@ export interface CharacterSheet {
   summary: string
   fields: { key: string; value: string }[]
   playerBody: string
+  /** A picture the player uploaded with it (uploadPortrait): on a yes, the server makes it one of the world's files. */
+  portrait?: string
 }
 
 export interface CharacterRequest {

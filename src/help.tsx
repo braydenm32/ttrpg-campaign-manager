@@ -136,7 +136,7 @@ export const HELP = {
   syncProblem: 'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Players and sharing).',
   deviceStorage: 'How much room this app’s worlds, pictures, recordings and Recently deleted take in this browser, and whether the browser has promised to keep them. Without that promise a browser may clear the data when the device runs short of space (Safari on an iPhone can after a week unused), so keep a backup. Installing the app to your home screen usually earns the promise.',
   unusedFiles: 'Files no page, map, handout, sound or session uses (as a picture, in its text, or as a recording). Handy for tidying up: deleted files go to Recently deleted for a month. Each file also says what uses it.',
-  stock: 'Items a shop sells (or that are kept at this place): set an item’s “Carried by, or sold at” to the shop. A shop you roll in Generators comes with its stock already made into item pages here. The price is the item’s Price detail; players see it when the item is revealed to them, and a player who joined your world can tap “I’d like this” to ask you for it. “Sold to the party” moves one into the party stash, reveals it, and takes the price from the purse (Undo puts both back).',
+  stock: 'Items a shop sells (or that are kept at this place): set an item’s “Carried by, or sold at” to the shop. A shop you roll in Generators comes with its stock already made into item pages here. The price is the item’s Price detail; players see it when the item is revealed to them, and a player who joined your world can tap “I’d like this” to ask you for it (or, in a shop with “Players can buy here” ticked, buy it with the party’s purse). “Sold to the party” moves one into the party stash, reveals it, and takes the price from the purse (Undo puts both back).',
   showToSome:
     'Show a handout to some players only: tick who. It pops up on their phones and waits in their Handouts; it never goes on the TV or anyone else’s phone, and nobody is told who else got it. What’s on everyone’s screens stays as it is. A page revealed to some players by name can be shown only to them. Show players (for everyone) or Stop showing takes it off their phones.',
   myStory:
@@ -145,6 +145,10 @@ export const HELP = {
     'A picture of your character, from your own photos or drawings. It’s made smaller on your device, then your GM and everyone at the table see it on your character’s page. Your GM can change or remove it.',
   shopChoices:
     'How the shop is rolled. Prices: bargain, fair or steep. Town: a village has fewer and cheaper things, one of each; a city has more of each and dearer prices. Stock: how full the shelves are. For any game, make a table whose name starts “Stock:” (“Stock: Spaceport chandler”), one thing per line with its price after a bar (“Plasma cell | 40 cr”), and it shows here as a kind of shop. Saving makes each thing an item page in the shop, GM only until you reveal it.',
+  shopOpen:
+    'Tick it and players who joined your world can buy what this shop sells themselves, with a Buy button by each item they can see. The price (the item’s Price detail, not a GM-only one) comes out of the party’s purse, and one of the item goes into the party’s stash. They can’t spend more than the purse holds, and you see “… bought …” if you have the app open. Untick it to go back to “I’d like this”.',
+  buyHere:
+    'Your GM opened this shop for buying. Buy pays the price shown from the party’s purse (not your own money) and puts the item in the party’s stash, where everyone sees it. Nothing happens if the purse is too light or your GM just changed the price; you’re told why. Something without a price? Use “I’d like this” to ask your GM.',
   wantThis:
     'Ask your GM for something in this shop. They see your request with your name (in Questions, and as a note if they have the app open), and they sell it to the party when it’s agreed.',
   scenePin: 'Where this scene happens on a map. Tapping that pin on the map then shows “Scene: …” with Start, for the session you’re preparing or playing, so you can run it straight from the map.',
@@ -450,8 +454,10 @@ export const HELP = {
     'Inspiration or hero points: tap + to hand one out. Players see how many they have in their Common Room and on their character page, and can ask to use one; you’ll get a pop-up with “Use it”.',
   newCharacter:
     'Write up the character you’d like to play and send it to your GM. They can approve it (it becomes your character, ready to play) or get back to you with a note. A note they write when approving shows at the top of your Common Room.',
+  newCharacterPicture:
+    'A picture of your character, if you have one: a JPEG, PNG or WebP (it’s made smaller before it’s sent). Only your GM sees it until they say yes; then it’s your character’s picture, and you can change it later from your character’s page.',
   newCharacterGm:
-    'A player wrote up a character they’d like to play. Approve it and the app makes a player character page from it, revealed and already theirs. Or turn it down with a note saying why. A note you write reaches the player either way.',
+    'A player wrote up a character they’d like to play. Approve it and the app makes a player character page from it, revealed and already theirs, with the picture they sent, if any. Or turn it down with a note saying why. A note you write reaches the player either way.',
   suggestEdit:
     'Players can suggest changes to the world: Suggest an edit on any page they can read, or Suggest a new page in their Journal. They write what the page should say and send it to you. Nothing changes until you take it in your Inbox, and they see whether you took it or turned it down, with your note.',
   suggestionsGm:
@@ -538,7 +544,9 @@ export const HELP = {
   wants:
     'What this character is after, afraid of or tied to, and their unfinished business: one line each. The prep helper builds its scenes and clues around the open ones, and Spotlight on a session says which have waited longest. Tick one off when it comes to a head. “Players know” lets the table read it on this page; the rest stay yours.',
   wantsPlayer:
-    'What your character is after, afraid of or tied to, as your GM wrote it down. Your GM plans sessions around these. Something to add or change? Tell them, or ask on the Journal tab.',
+    'What your character is after, afraid of or tied to, as your GM wrote it down. Your GM plans sessions around these. The character’s player can add their own on the character’s page.',
+  wantsMine:
+    'What your character is after, afraid of or tied to. Add your own, tick one off when it comes to a head, or take one away; your GM sees the change and plans sessions around these. Your GM may keep more of their own that you don’t see, and those stay as they are.',
   forNames:
     'A passage for some players (“:::for Ana”) goes to the player of every character whose full name or first name is that name. Two characters called Ana both get it, so write the full name (“:::for Ana Vel”) to keep it to one. This is only a warning; nothing is blocked.',
   backupRecordings:

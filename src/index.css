@@ -324,6 +324,10 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .wants-tools { gap: .3em; margin-left: auto; }
 .wants-add input:not([type]) { flex: 1 1 12em; min-width: 0; }
 .portrait { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.portrait-preview { display: block; max-width: 9em; max-height: 12em; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: .5em; }
+.new-character-picture { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.new-character-picture .portrait-preview { flex-basis: 100%; margin: 0; }
+.buy-ask { gap: .4em; }
 .fields { margin: 0; }
 .fields div { display: flex; justify-content: space-between; gap: 1em; padding: .25em 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .fields dt { color: var(--muted); }
@@ -482,8 +486,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   .player-banner > button { min-height: 44px; }
   /* A page's picture: Upload, Use an existing image and Remove are whole fingertips. */
   .image-actions > :is(button, .button) { min-height: 44px; }
-  /* Wants and hooks (src/wantsBox.tsx): whole fingertips. */
-  .wants-box :is(input:not([type]), button), .wants-box label.inline-check { min-height: 44px; }
+  /* Wants and hooks (src/wantsBox.tsx) and Buy in a shop: whole fingertips. */
+  .wants-box :is(input:not([type]), button), .wants-box label.inline-check, .buy-ask button, .stock-table button { min-height: 44px; }
   .wants-box label.inline-check { display: inline-flex; align-items: center; min-width: 44px; justify-content: center; }
   /* "+ New … under it" on a page (src/nestingUi.tsx), and everything pressed in the delete dialog (src/deleteCheck.tsx). */
   :is(.add-under, .under-it) > button.ghost { min-height: 44px; }
