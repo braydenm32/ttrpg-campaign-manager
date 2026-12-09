@@ -44,7 +44,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Check, DotsThreeOutline, Eye, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
+import { Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -270,6 +270,11 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {onMap && (
               <Link className="button" to={onMap}>
                 <Ico as={MapPin} /> On the map
+              </Link>
+            )}
+            {e.type === 'event' && !e.template && (
+              <Link className="button" to={`${worldPath(worldId)}/timeline?view=line&event=${e.id}`} title="Opens the timeline’s Line on this event">
+                <Ico as={Hourglass} /> Show on timeline
               </Link>
             )}
             {/* To some players only: anyone for a revealed page, or just those it's revealed to by name. */}
