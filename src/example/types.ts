@@ -146,6 +146,15 @@ export interface ExMapPin {
   realm?: { points: [number, number][]; colour?: string }
   /** The layer it sits on ("Roads", "Realms", "Towns"). */
   layer?: string
+  /**
+   * Maps through time: the date it appears on the map, and its last date on it, written like
+   * "2981", "Frostcall 2981" or "14 Frostcall 2981" (the world's own month names). Without them it
+   * has always been there and still is.
+   */
+  from?: string
+  until?: string
+  /** A realm's or a line's shape from later dates on (its own `points` are how it starts). */
+  then?: { from: string; points: [number, number][] }[]
 }
 
 /** A map drawn in the classic style when the world loads, kept editable in the map builder. */

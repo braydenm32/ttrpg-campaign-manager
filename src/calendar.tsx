@@ -10,6 +10,7 @@ import { toast } from './undo'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
+import { hasTime, shiftWhen } from './mapTime'
 
 /**
  * In-world calendars: month and day names, the era after the year, and moons. Dates are stored as
@@ -358,7 +359,10 @@ async function removeMonth(world: World, c: WorldCalendar, i: number) {
   if (!confirm(`Remove the month “${c.months[i].name}”?${note.length ? ` ${note.join('; ')}.` : ''}`)) return
   const up = (d: CalDate): CalDate => (d.month > i ? { ...d, month: d.month - 1 } : d)
   const last = c.months.length - 2
-  await db.transaction('rw', [db.worlds, db.entities, db.sessions], async () => {
+  // Dates on map pins (when a thing appears, is gone, moves) keep their month too; one inside the month keeps its year.
+  const pins = (await db.pins.where({ worldId: world.id }).toArray()).filter(hasTime)
+  await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
+    for (const p of pins) await db.pins.update(p.id, { since: shiftWhen(p.since, i), until: shiftWhen(p.until, i), stages: p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at })) })
     // An event that loses its date loses its end with it; an end inside the month goes by itself.
     for (const e of events) {
       const gone = e.eventWhen?.month === i

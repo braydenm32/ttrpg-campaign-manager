@@ -53,15 +53,18 @@ insert into public.records (world_id, table_name, id, data) values ('20000000-00
   '{"id": "20000000-0000-4000-8000-000000000002", "name": "Vael Ardith"}');
 \endif
 
--- Roads, realms and layers on maps (9 December 2026: the app's side only, no migration). Rows as the
--- app now writes them, added to Test Realm: a revealed road linked to Sister Vey (a GM-only page), a
--- GM-only trail on a layer of its own, a revealed realm linked to the Duke (revealed to Alice alone),
--- a revealed road wholly under the fog, and the GM's own list of the map's layers.
+-- Roads, realms and layers on maps, and maps through time (9 December 2026: the app's side only, no
+-- migration). Rows as the app now writes them, added to Test Realm: a revealed road linked to Sister
+-- Vey (a GM-only page), with the date it appears and a later shape; a GM-only trail on a layer of its
+-- own, with dates of its own; a revealed realm linked to the Duke (revealed to Alice alone); a
+-- revealed road wholly under the fog; and the GM's own list of the map's layers.
 insert into public.records (world_id, table_name, id, data) values
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-road', '{"id": "pin-road", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "The Old Road", "entityId": "ent-vey",
-  "kind": "line", "line": "road", "points": [[10, 10], [40, 40], [60, 20]], "color": "#3a2f28", "category": "Roads", "visibility": "players", "note": ""}'),
+  "kind": "line", "line": "road", "points": [[10, 10], [40, 40], [60, 20]], "color": "#3a2f28", "category": "Roads", "visibility": "players", "note": "",
+  "since": {"year": 1200}, "stages": [{"at": {"year": 1350, "month": 2}, "points": [[10, 10], [45, 45], [60, 20]]}]}'),
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-run', '{"id": "pin-run", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Smugglers run",
-  "kind": "line", "line": "trail", "points": [[5, 5], [50, 50]], "color": "#3a2f28", "category": "Cult hideouts", "visibility": "gm", "note": ""}'),
+  "kind": "line", "line": "trail", "points": [[5, 5], [50, 50]], "color": "#3a2f28", "category": "Cult hideouts", "visibility": "gm", "note": "",
+  "since": {"year": 741101}, "until": {"year": 741109}, "stages": [{"at": {"year": 741105}, "points": [[6, 6], [51, 51]]}]}'),
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-realm', '{"id": "pin-realm", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "The Duchy", "entityId": "ent-duke",
   "kind": "region", "line": "border", "points": [[10, 10], [10, 80], [80, 80], [80, 10]], "color": "#a678de", "category": "Realms", "visibility": "players", "note": ""}'),
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-fogroad', '{"id": "pin-fogroad", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-fog", "label": "The Buried Road",
@@ -147,6 +150,15 @@ select t.check('a realm''s link to its page only where the viewer gets that page
 from t.views where world = 'W1' and label not like '%cogm%';
 select t.check('a GM-only line reaches nobody, nor the name of its layer (' || label || ')',
   t.ent(t.v('latest', label), 'pin-run', 'pins') is null and not t.has(t.v('latest', label), 'Smugglers run') and not t.has(t.v('latest', label), 'Cult hideouts'))
+from t.views where world = 'W1';
+-- Maps through time: a thing's dates and its other shapes are kept on the pin, so they travel with it or not at all
+select t.check('a revealed road arrives with its dates and its later shape (' || label || ')',
+  t.ent(t.v('latest', label), 'pin-road', 'pins')->'since'->>'year' = '1200'
+  and jsonb_array_length(t.ent(t.v('latest', label), 'pin-road', 'pins')->'stages') = 1
+  and t.ent(t.v('latest', label), 'pin-road', 'pins')->'stages'->0->'at'->>'year' = '1350')
+from t.views where world = 'W1';
+select t.check('a GM-only line''s dates reach nobody: when it appears, when it is gone, when it changes (' || label || ')',
+  not t.has(t.v('latest', label), '741101') and not t.has(t.v('latest', label), '741109') and not t.has(t.v('latest', label), '741105'))
 from t.views where world = 'W1';
 select t.check('a road wholly under the fog reaches nobody, nor the name of its layer (' || label || ')',
   t.ent(t.v('latest', label), 'pin-fogroad', 'pins') is null and not t.has(t.v('latest', label), 'Buried'))

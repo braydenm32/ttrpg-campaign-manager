@@ -965,6 +965,32 @@ export interface Pin {
   category?: string
   /** Its number in the map's key ("Room 4"), once the GM has switched numbers on for the map. Players see it on pins they can see. */
   number?: number
+  /**
+   * Maps through time (src/mapTime.ts): the date it appears on the map, and the last date it is on it.
+   * Without them it has always been there and still is. Players get both with the pin, like its name.
+   */
+  since?: PinWhen
+  until?: PinWhen
+  /**
+   * Where it stands, or how it is shaped, from later dates on: `position` and `points` above are how
+   * it starts, and each stage takes over from its date (a town that moved, a border that shifted).
+   * Players get every stage with the pin, the ones dated after today too.
+   */
+  stages?: PinStage[]
+}
+
+/** A date on a pin: a whole year, a month of it, or one day (month and day as in CalDate). */
+export interface PinWhen {
+  year: number
+  month?: number
+  day?: number
+}
+
+/** A pin's spot or shape from a date on. */
+export interface PinStage {
+  at: PinWhen
+  position?: [number, number]
+  points?: [number, number][]
 }
 
 /** How a line on a map is drawn. */

@@ -147,6 +147,13 @@ const REGENCY: Point[] = [
   ...every([...SOUTH].reverse(), 7),
   ...every([...WEST].filter(([, y]) => y <= 760).reverse(), 6),
 ]
+/** The Regency before the Treaty of Ashes (3002), when the ash country was still its north-east: the same, without the turn round the Ashenreach. */
+const REGENCY_BEFORE: Point[] = [
+  ...every(NORTH.filter(([x]) => x >= 560 && x <= 1105), 5),
+  ...every(EAST, 5),
+  ...every([...SOUTH].reverse(), 7),
+  ...every([...WEST].filter(([, y]) => y <= 760).reverse(), 6),
+]
 /** The Ashenreach: the box between the north border, Iskaveth and the Regency. */
 const ASHENREACH: Point[] = [...every(NORTH.filter(([x]) => x >= 862 && x <= 1105), 5), ...every(EAST.filter(([, y]) => y <= 540), 5), ...every([...ASH].reverse(), 6)]
 
@@ -166,7 +173,8 @@ export const CONTINENT: ExMap = {
     { page: 'iskaveth', at: [1196, 462] },
     { page: 'march-of-cinders', at: [958, 546] },
     { page: 'ness', at: [180, 600] },
-    { page: 'the-rent', at: [1000, 425] },
+    // the Rent opened on the night of Cinders: slide the time bar back before it and it is gone
+    { page: 'the-rent', at: [1000, 425], from: '14 Ashfall 3002' },
     { page: 'qal-merrow', at: [150, 980] },
     { page: 'ostrakai', at: [1555, 790] },
     // towns and castles: the pieces themselves are the pins
@@ -174,7 +182,9 @@ export const CONTINENT: ExMap = {
     // the wards; the ninth is the cracked one at the Rent
     ...WARDS.map((_, i) => ({ page: i === 8 ? 'ninth-stone' : 'lore-wards', at: WARDS[i], piece: `ward-${i}`, layer: 'The wards' })),
     // two realms, drawn over their borders: the whole realm is what you click (so they have no marker of their own)
-    { page: 'regency', at: [645, 630], realm: { points: REGENCY, colour: '#a678de' }, layer: 'Realms' },
-    { page: 'ashenreach', at: [976, 344], realm: { points: ASHENREACH, colour: '#d9534f' }, layer: 'Realms', map: 'ashenreach' },
+    // (through time: the Regency begins at the Kingslaying and holds the ash country until the Treaty of Ashes
+    // makes it a march of its own; the time bar under the map shows both borders)
+    { page: 'regency', at: [645, 630], realm: { points: REGENCY_BEFORE, colour: '#a678de' }, layer: 'Realms', from: '14 Frostcall 2981', then: [{ from: '20 Frostcall 3002', points: REGENCY }] },
+    { page: 'ashenreach', at: [976, 344], realm: { points: ASHENREACH, colour: '#d9534f' }, layer: 'Realms', map: 'ashenreach', from: '20 Frostcall 3002' },
   ],
 }
