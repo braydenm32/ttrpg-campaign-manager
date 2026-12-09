@@ -48,3 +48,25 @@ export function hiddenLayers(params: URLSearchParams, layers: LayerRow[]): Set<s
   }
   return new Set(layers.filter((l) => l.off).map((l) => l.name))
 }
+
+/**
+ * The layers named on the world's other maps and not on this one, most used first: offered here so
+ * every map of a world can sort its things the same way. Only the GM's own device works this out
+ * (from every pin and from gmScreen.mapLayers), so nothing about a hidden layer leaves it.
+ */
+export function layersElsewhere(pins: Pick<Pin, 'mapId' | 'category'>[], listed: Record<string, MapLayer[]> | undefined, mapId: string): string[] {
+  const here = new Set<string>()
+  const there = new Map<string, number>()
+  const note = (map: string, name: string | undefined, by: number) => {
+    const n = name?.trim()
+    if (!n || n === NO_LAYER) return
+    if (map === mapId) here.add(n)
+    else there.set(n, (there.get(n) ?? 0) + by)
+  }
+  for (const p of pins) note(p.mapId, p.category, 1)
+  for (const [map, list] of Object.entries(listed ?? {})) for (const l of list ?? []) note(map, l.name, 0)
+  return [...there.entries()]
+    .filter(([n]) => !here.has(n))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([n]) => n)
+}

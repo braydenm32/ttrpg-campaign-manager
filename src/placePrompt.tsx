@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Modal } from './components'
-import { blankEntity, db, ENTITY_LABELS, typeLabel, type Entity, type Pin, type WorldMap } from './db'
+import { blankEntity, db, ENTITY_LABELS, kindLabel, typeLabel, type Entity, type EntityType, type Pin, type WorldMap } from './db'
 import { Help } from './help'
 import { useWords } from './building'
 import { isPlace } from './nesting'
@@ -13,11 +13,14 @@ export interface PlaceChoice {
   entity?: Entity
   map?: WorldMap
   drawn?: boolean
+  /** A region that is a faction's: the caller draws it as a realm. */
+  realm?: boolean
 }
 
 /**
- * "What is here?": opens when a pin is put down. Pick the place (or the map) it stands for, or type
- * a new name to make the place, and its map too. The pin itself is the caller's: this only finds or
+ * "What is here?": opens when a pin is put down, and as "What is this?" when a region, a road or
+ * another line is drawn. Pick the place (or the map) it stands for, or type a new name to make the
+ * place, and its map too (for a realm, the page it makes is a faction). The pin itself is the caller's: this only finds or
  * makes what it links, and hands that back.
  */
 export function PlacePrompt({
@@ -27,6 +30,9 @@ export function PlacePrompt({
   maps,
   pins,
   kind,
+  title = 'What is here?',
+  makeAs = 'location',
+  orRealm,
   startText = '',
   plain,
   onDone,
@@ -39,8 +45,14 @@ export function PlacePrompt({
   maps: WorldMap[]
   /** The pins already on this map: what they link is offered last. */
   pins: Pin[]
-  /** What was put down, in a word ("Town"), when it's a piece of the drawing. */
+  /** What was put down, in a word ("Town", "road", "realm"), when it isn't a plain pin. */
   kind?: string
+  /** What the box is called ("What is this?" for a region or a line). */
+  title?: string
+  /** The kind of page a new name makes: a place, unless it is a realm's (a faction). */
+  makeAs?: EntityType
+  /** A plain region: a faction can be made for it too (and one picked counts), which hands it back as a realm. */
+  orRealm?: boolean
   /** The name the pin has already, to begin the search with. */
   startText?: string
   /** What the way out is called: "Just a pin" or "Leave it unlinked". */
@@ -60,17 +72,28 @@ export function PlacePrompt({
       mapId: map.id,
       taken: new Set(pins.map((p) => p.entityId).filter((id): id is string => !!id)),
       takenMaps: new Set(pins.map((p) => p.childMapId).filter((id): id is string => !!id)),
+      ...(makeAs !== 'location' ? { first: (e: Entity) => e.type === makeAs } : {}),
     }),
-    [map.id, pins],
+    [map.id, pins, makeAs],
   )
+  // a faction picked for a plain region makes the region its realm
+  const done = (choice: PlaceChoice) => onDone(orRealm && choice.entity?.type === 'faction' ? { ...choice, realm: true } : choice)
+  const freshFaction = !!orRealm && isNewName(text, entities, (e) => e.type === 'faction')
+  const makeFaction = async () => {
+    const e = blankEntity(worldId, 'faction', text.trim())
+    await db.entities.add(e)
+    return e
+  }
   const picks = useMemo(() => placePicks(text, entities, maps, here), [text, entities, maps, here])
-  const fresh = isNewName(text, entities)
+  const asPlace = makeAs === 'location'
+  const fresh = isNewName(text, entities, asPlace ? undefined : (e) => e.type === makeAs)
+  const one = kindLabel(makeAs, worldId).one.toLowerCase()
   const name = text.trim()
   // A new place goes inside the place this map shows: a town put on the continent's map is in the continent.
-  const parent = map.locationId ? entities.find((e) => e.id === map.locationId && isPlace(e)) : undefined
+  const parent = asPlace && map.locationId ? entities.find((e) => e.id === map.locationId && isPlace(e)) : undefined
 
   const make = async () => {
-    const e = blankEntity(worldId, 'location', name)
+    const e = blankEntity(worldId, makeAs, name)
     if (parent) e.parentId = parent.id
     await db.entities.add(e)
     return e
@@ -100,19 +123,19 @@ export function PlacePrompt({
     )
 
   return (
-    <Modal title="What is here?" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form
         className="form place-prompt"
         onSubmit={(e) => {
           e.preventDefault()
           // Enter takes the best fit; a name nothing fits is a new place
-          if (picks.length && name) onDone(picks[0])
+          if (picks.length && name) done(picks[0])
           else if (fresh) void once(async () => onDone({ entity: await make() }))
         }}
       >
         <label>
           <span>
-            {kind ? `The place or map this ${kind.toLowerCase()} stands for` : 'The place or map this stands for'} <Help topic="placePrompt" />
+            {kind ? `The ${asPlace ? 'place' : 'page'} or map this ${kind.toLowerCase()} stands for` : 'The place or map this stands for'} <Help topic="placePrompt" />
           </span>
           <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find one by name, or type a new name" maxLength={120} />
         </label>
@@ -123,7 +146,7 @@ export function PlacePrompt({
               const what = [e ? typeLabel(e, { id: worldId }).one : 'Map', e && p.map ? 'has a map' : '', p.taken ? 'already on this map' : ''].filter(Boolean).join(' · ')
               return (
                 <li key={e?.id ?? p.map!.id}>
-                  <button type="button" className="place-pick" onClick={() => onDone(p)}>
+                  <button type="button" className="place-pick" onClick={() => done(p)}>
                     <span aria-hidden="true">{e ? ENTITY_LABELS[e.type].icon : '🗺️'}</span>
                     <span className="place-name">{e?.name ?? p.map!.name}</span>
                     <small className="muted">{what}</small>
@@ -142,13 +165,20 @@ export function PlacePrompt({
         {fresh && (
           <div className="place-new">
             <button type="button" className="primary" disabled={busy} onClick={() => once(async () => onDone({ entity: await make() }))}>
-              + New place “{name}”
+              + New {one} “{name}”
             </button>
-            <button type="button" disabled={busy} onClick={() => once(async () => setDrawFor(await make()))}>
-              + New place, and draw its map
-            </button>
+            {asPlace && (
+              <button type="button" disabled={busy} onClick={() => once(async () => setDrawFor(await make()))}>
+                + New place, and draw its map
+              </button>
+            )}
+            {freshFaction && (
+              <button type="button" disabled={busy} onClick={() => once(async () => onDone({ entity: await makeFaction(), realm: true }))}>
+                + New {kindLabel('faction', worldId).one.toLowerCase()} “{name}”: it is their realm
+              </button>
+            )}
             <small className="muted">
-              A new place starts {words.hidden}
+              A new {one} starts {words.hidden}
               {parent ? `, inside “${parent.name}”` : ''}.
             </small>
           </div>

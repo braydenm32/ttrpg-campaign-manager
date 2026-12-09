@@ -134,6 +134,8 @@ test('the Line tool draws a line that starts GM only on its kind’s layer; its 
     await clickMap(page, 0.6, 0.1)
     await expect(finish).toBeEnabled()
     await finish.click()
+    // “What is this?” comes first (tests/map-extras.spec.ts); this line stays unlinked
+    await page.getByRole('dialog', { name: 'What is this?' }).getByRole('button', { name: 'Leave it unlinked' }).click()
     const editor = page.locator('.pin-editor')
     await expect(editor.getByRole('heading', { name: 'Edit line' })).toBeVisible()
     await expect.poll(async () => (await pinsOf(page, map.id)).filter((p) => !before.has(p.id)).length).toBe(1)
@@ -184,6 +186,7 @@ test('a region can be drawn as a realm, with its name across it, and goes on the
     await clickMap(page, 0.4, 0.9)
     await clickMap(page, 0.25, 0.9)
     await page.getByRole('button', { name: 'Finish region' }).click()
+    await page.getByRole('dialog', { name: 'What is this?' }).getByRole('button', { name: 'Leave it unlinked' }).click()
     const editor = page.locator('.pin-editor')
     await expect(editor.getByRole('heading', { name: 'Edit region' })).toBeVisible()
     await editor.getByLabel('Draw it as a realm').click()

@@ -412,6 +412,12 @@ export interface GmScreen {
    * holds only GM-only things ("Cult hideouts") must not reach players by its name.
    */
   mapLayers?: Record<string, MapLayer[]>
+  /**
+   * Each map's earlier pictures, by map id (src/mapAges.tsx): how the land itself looked up to a date,
+   * shown when the time bar is on a date that far back. Only the owner sees them: kept here, and not
+   * on the map, because public.player_view sends a map whole and players get today's picture only.
+   */
+  mapAges?: Record<string, MapAge[]>
   /** The GM's own map packs switched on for this world (MapPack ids), for the map builder's "Your packs". */
   mapPacks?: string[]
   /** Built-in packs (the Warded Atlas pack) switched off for this world; they're on unless listed here. */
@@ -1045,6 +1051,11 @@ export interface Pin {
    * with its name written across it. See src/mapLines.tsx. Players get it with the pin.
    */
   line?: LineKind
+  /**
+   * How wide a line (or a realm's outline) is drawn: how many times its kind's usual weight (1 when
+   * not set; see `LINE_WIDTHS` in src/mapLineKinds.ts). Players get it with the pin.
+   */
+  width?: number
   color: string
   visibility: Visibility
   entityId?: string
@@ -1076,6 +1087,14 @@ export interface Pin {
 }
 
 /** A date on a pin: a whole year, a month of it, or one day (month and day as in CalDate). */
+/** An earlier picture of a map: the picture it had up to (and on) a date. See `GmScreen.mapAges`. */
+export interface MapAge {
+  id: string
+  until: PinWhen
+  /** The picture (a file of the world, GM only). */
+  imageId: string
+}
+
 export interface PinWhen {
   year: number
   month?: number

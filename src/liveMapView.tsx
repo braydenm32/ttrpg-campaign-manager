@@ -1,7 +1,8 @@
-import { PinLine, PinRealm, RealmName } from './mapLines'
+import { fitUnit, PinLine, PinRealm, RealmNameAt } from './mapLines'
+import { realmNameSpot } from './mapLineKinds'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useMemo } from 'react'
+import { Fragment, useEffect, useMemo } from 'react'
 import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid } from './db'
@@ -47,6 +48,12 @@ export default function LiveMapView({
 }) {
   const [h, w] = size
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
+  // a realm's name is written clear of the pins inside it
+  const spots = useMemo(() => {
+    const others = pins.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
+    const unit = fitUnit(w, h)
+    return new Map(pins.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
+  }, [pins, w, h])
   return (
     <MapContainer
       className={`leaflet-map live-map ${big ? 'big' : ''}`}
@@ -99,11 +106,12 @@ export default function LiveMapView({
           )
         if (p.kind === 'region' && p.line === 'border' && p.points && !p.piece)
           return (
-            <PinRealm key={p.id} pin={p} interactive={false}>
-              <Tooltip permanent direction="center" className="realm-name" interactive={false}>
-                <RealmName pin={p} label={label} />
-              </Tooltip>
-            </PinRealm>
+            <Fragment key={p.id}>
+              <PinRealm pin={p} interactive={false}>
+                {null}
+              </PinRealm>
+              {spots.get(p.id) && <RealmNameAt pin={p} label={label} at={spots.get(p.id)!} />}
+            </Fragment>
           )
         if (p.points && (p.kind === 'region' || p.piece))
           return (

@@ -33,6 +33,8 @@ export interface LivePin {
   color: string
   /** How a line is drawn, or 'border' on a region drawn as a realm (src/mapLines.tsx). */
   line?: LineKind
+  /** A line's own width (Pin.width). */
+  width?: number
   number?: number
   /** A linked piece of a drawn map: only its outline is drawn. */
   piece?: boolean
@@ -87,6 +89,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
     points: p.points,
     color: p.color,
     line: p.line,
+    width: p.width,
     number: map.numbers ? p.number : undefined,
     piece: !!p.pieceId || undefined,
   }))
@@ -129,6 +132,7 @@ function readPin(p: Record<string, unknown>): LivePin | undefined {
     points: points && points.length >= least ? points : undefined,
     color: text(p.color, 12),
     line: LINES.includes(p.line as LineKind) ? (p.line as LineKind) : undefined,
+    width: num(p.width),
     number: num(p.number),
     piece: p.piece === true || undefined,
   }

@@ -1,8 +1,8 @@
 import L from 'leaflet'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Marker, Polygon, Polyline } from 'react-leaflet'
+import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
 import type { Pin, WorldMap } from './db'
-import { haloOf, isRealm, lineLook, linePath, safeColour, smooth } from './mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmWeight, safeColour, smooth } from './mapLineKinds'
 import { daysText, distanceText, pathPixels, scaleOf, toDistance, travelDays } from './mapMeasure'
 
 /**
@@ -25,7 +25,7 @@ export function PinLine({
   handlers,
   children,
 }: {
-  pin: Pick<Pin, 'points' | 'line' | 'color'>
+  pin: Pick<Pin, 'points' | 'line' | 'color' | 'width'>
   selected?: boolean
   /** GM only: drawn fainter. */
   faint?: boolean
@@ -36,16 +36,17 @@ export function PinLine({
 }) {
   const { points, line } = pin
   const look = lineLook(line)
+  const weight = lineWeight(pin)
   const path = useMemo(() => linePath({ points, line }), [points, line])
   const colour = safeColour(pin.color, look.colour)
   const seen = faint ? FAINT : 1
   if (path.length < 2) return null
   return (
     <>
-      <Polyline positions={path} interactive={false} pathOptions={{ color: selected ? '#ffd36b' : haloOf(colour), weight: look.weight + (selected ? 9 : 3), opacity: (selected ? 0.6 : 0.45) * seen, lineCap: 'round', lineJoin: 'round' }} />
-      <Polyline positions={path} interactive={false} pathOptions={{ color: colour, weight: look.weight, opacity: seen, dashArray: look.dash, lineCap: 'round', lineJoin: 'round' }} />
+      <Polyline positions={path} interactive={false} pathOptions={{ color: selected ? '#ffd36b' : haloOf(colour), weight: weight + (selected ? 9 : 3), opacity: (selected ? 0.6 : 0.45) * seen, lineCap: 'round', lineJoin: 'round' }} />
+      <Polyline positions={path} interactive={false} pathOptions={{ color: colour, weight, opacity: seen, dashArray: lineDash(pin), lineCap: 'round', lineJoin: 'round' }} />
       {interactive && (
-        <Polyline positions={path} className="line-pin" pathOptions={{ color: colour, weight: 20, opacity: 0 }} eventHandlers={handlers}>
+        <Polyline positions={path} className="line-pin" pathOptions={{ color: colour, weight: Math.max(20, weight + 12), opacity: 0 }} eventHandlers={handlers}>
           {children}
         </Polyline>
       )}
@@ -62,7 +63,7 @@ export function PinRealm({
   handlers,
   children,
 }: {
-  pin: Pick<Pin, 'points' | 'color'>
+  pin: Pick<Pin, 'points' | 'color' | 'width'>
   selected?: boolean
   faint?: boolean
   interactive?: boolean
@@ -79,7 +80,7 @@ export function PinRealm({
       interactive={interactive}
       // (a class is only read when the path is made, so it's a prop of its own: pathOptions are applied afterwards)
       className="realm-pin"
-      pathOptions={{ color: colour, weight: selected ? 3.5 : 2.5, opacity: faint ? FAINT + 0.15 : 1, dashArray: '9 6', fillColor: colour, fillOpacity: (selected ? 0.3 : 0.14) * (faint ? 0.6 : 1), lineJoin: 'round' }}
+      pathOptions={{ color: colour, weight: realmWeight(pin) + (selected ? 1 : 0), opacity: faint ? FAINT + 0.15 : 1, dashArray: lineDash(pin, '9 6'), fillColor: colour, fillOpacity: (selected ? 0.3 : 0.14) * (faint ? 0.6 : 1), lineJoin: 'round' }}
       // under every line and plain region, whenever it's drawn
       eventHandlers={{ ...handlers, add: (e) => (e.target as L.Path).bringToBack() }}
     >
@@ -96,6 +97,46 @@ export function RealmName({ pin, label }: { pin: Pick<Pin, 'color'>; label: stri
       {label}
     </span>
   )
+}
+
+const NO_ICON = L.divIcon({ className: '', html: '', iconSize: [0, 0] })
+
+/**
+ * A realm's name written at a spot of its own (see `realmNameSpot`: the middle, unless a town and
+ * its name are there), not wherever the shape's middle happens to fall.
+ */
+export function RealmNameAt({ pin, label, at }: { pin: Pick<Pin, 'color'>; label: string; at: [number, number] }) {
+  return (
+    <Marker position={at} icon={NO_ICON} interactive={false} keyboard={false}>
+      <Tooltip permanent direction="center" className="realm-name" interactive={false}>
+        <RealmName pin={pin} label={label} />
+      </Tooltip>
+    </Marker>
+  )
+}
+
+/** How many map units a screen pixel covers with the whole map in view on this screen (for `realmNameSpot`). */
+export function fitUnit(width: number, height: number) {
+  const [w, h] = typeof window === 'undefined' ? [1000, 700] : [Math.min(1200, window.innerWidth), window.innerHeight * 0.7]
+  return Math.max(width / Math.max(280, w), height / Math.max(240, h))
+}
+
+const JOIN = 'atlas.joinToPins'
+/** Whether a bend put down by a pin goes onto it (on this device; it does until told not to). */
+export function joinsToPins() {
+  try {
+    return localStorage.getItem(JOIN) !== 'off'
+  } catch {
+    return true
+  }
+}
+export function setJoinsToPins(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(JOIN)
+    else localStorage.setItem(JOIN, 'off')
+  } catch {
+    /* private mode: it keeps joining */
+  }
 }
 
 /** "140 miles, about 6 days on foot", when the map knows how far things are. */
@@ -214,15 +255,15 @@ export function PrintedLines({ pins, width, height }: { pins: Pin[]; width: numb
       {drawn.map((p) => {
         if (p.kind === 'region') {
           const c = safeColour(p.color, '#e0b354')
-          return <path key={p.id} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={2.5 * unit} strokeDasharray={dashes('9 6')} strokeLinejoin="round" />
+          return <path key={p.id} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
         }
         const look = lineLook(p.line)
         const c = safeColour(p.color, look.colour)
         const path = d(linePath(p), false)
         return (
           <g key={p.id} fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(look.weight + 3) * unit} />
-            <path d={path} stroke={c} strokeWidth={look.weight * unit} strokeDasharray={dashes(look.dash)} />
+            <path d={path} stroke={haloOf(c)} strokeOpacity={0.45} strokeWidth={(lineWeight(p) + 3) * unit} />
+            <path d={path} stroke={c} strokeWidth={lineWeight(p) * unit} strokeDasharray={dashes(lineDash(p))} />
           </g>
         )
       })}

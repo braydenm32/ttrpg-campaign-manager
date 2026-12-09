@@ -1,5 +1,5 @@
 import { formatDate, fromDays, monthDays, toDays } from './calendar'
-import type { Entity, Pin, PinStage, PinWhen, WorldCalendar } from './db'
+import type { Entity, MapAge, Pin, PinStage, PinWhen, WorldCalendar } from './db'
 import { eventDays, yearDays, yearOf, yearStart } from './timelineScale'
 
 /**
@@ -160,8 +160,9 @@ export function changeList(pins: Pin[], c: Cal, nameOf: (p: Pin) => string): Map
 }
 
 /** The stretch of time the bar covers: every dated thing on the map, today, and the date it is on, with room either side. */
-export function timeRange(pins: Pin[], c: Cal, also: number[] = [], upTo?: number): { lo: number; hi: number } | undefined {
-  const days = changeDays(pins, c)
+export function timeRange(pins: Pin[], c: Cal, also: number[] = [], upTo?: number, changes: number[] = []): { lo: number; hi: number } | undefined {
+  // (`changes`: other days the map changes on, such as the day its picture does)
+  const days = [...changeDays(pins, c), ...changes.filter(Number.isFinite)]
   if (!days.length) return undefined
   const today = nowDay(c)
   const all = [...days, ...also, ...(Number.isFinite(today) ? [today] : [])].filter(Number.isFinite)
@@ -254,4 +255,34 @@ export function readWhen(text: string | undefined, c: Cal): PinWhen | undefined 
   const month = (c?.months ?? []).findIndex((x) => x.name.trim().toLowerCase() === m[2].toLowerCase())
   if (month < 0) return undefined
   return m[1] === undefined ? { year, month } : { year, month, day: Number(m[1]) }
+}
+
+/** A map's earlier pictures as they should be kept (a synced or imported list could hold anything), oldest first. */
+export function agesOf(list: unknown, c: Cal): { age: MapAge; last: number }[] {
+  if (!Array.isArray(list)) return []
+  const out: { age: MapAge; last: number }[] = []
+  for (const a of list as MapAge[]) {
+    const until = cleanWhen(a?.until)
+    if (!until || typeof a.imageId !== 'string' || !a.imageId || typeof a.id !== 'string') continue
+    out.push({ age: { id: a.id, until, imageId: a.imageId }, last: endOf(c, until) })
+  }
+  return out.sort((a, b) => a.last - b.last)
+}
+
+/**
+ * The earlier picture a map had on a day: the first one that lasts that long. None: the map's own
+ * picture, which is today's, so from today on (when the world has a today) it is always that one.
+ */
+export function ageAt(list: unknown, c: Cal, t: number): MapAge | undefined {
+  if (!Number.isFinite(t)) return undefined
+  const today = nowDay(c)
+  if (Number.isFinite(today) && t >= today) return undefined
+  return agesOf(list, c).find((a) => t <= a.last)?.age
+}
+
+/** The "Jump to" list with the days the picture changes put in. */
+export function withAges(changes: MapChange[], list: unknown, c: Cal): MapChange[] {
+  const on = new Map(changes.map((x) => [x.t, x.text]))
+  for (const a of agesOf(list, c)) on.set(a.last + 1, [on.get(a.last + 1), 'The map’s picture changes'].filter(Boolean).join('; '))
+  return [...on.entries()].sort((a, b) => a[0] - b[0]).map(([t, text]) => ({ t, text }))
 }
