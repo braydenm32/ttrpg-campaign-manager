@@ -142,6 +142,13 @@ select t.check('...a new line gets a time', jsonb_typeof((select h->'at' from js
 select t.is('set_my_hooks: from a stale form, nothing is written and the list comes back',
   t.ask($q$public.set_my_hooks('10000000-0000-4000-8000-000000000001', 'ent-wren', '[]', (select s from t.seen))$q$, t.who('alice'))->'ok', 'false');
 select t.check('...still all there', jsonb_array_length(t.rec('ent-wren')->'hooks') = 4);
+select t.check('set_my_hooks: the same line twice is refused', t.fails(format('select public.set_my_hooks(%L, %L, %L, %L)', '10000000-0000-4000-8000-000000000001', 'ent-wren',
+  '[{"id": "x", "text": "One"}, {"id": "x", "text": "Two"}]', t.alice_hooks()), t.who('alice')) like '%twice%');
+select t.is('set_my_hooks: a line using the id of the secret one gets its own id', t.ask(format('public.set_my_hooks(%L, %L, %L, %L)', '10000000-0000-4000-8000-000000000001', 'ent-wren',
+  (t.alice_hooks() || '[{"id": "h2", "text": "Find out about Vey"}]')::text, t.alice_hooks()), t.who('alice')), '{"ok": true}');
+select t.check('...so the secret line is kept as it was, once', (select count(*) from jsonb_array_elements(t.rec('ent-wren')->'hooks') h where h->>'id' = 'h2') = 1
+  and exists (select 1 from jsonb_array_elements(t.rec('ent-wren')->'hooks') h where h->>'id' = 'h2' and h->>'text' like ':::gm%')
+  and exists (select 1 from jsonb_array_elements(t.rec('ent-wren')->'hooks') h where h->>'id' <> 'h2' and h->>'text' = 'Find out about Vey'));
 select t.check('set_my_hooks: Bob can''t change Wren', t.fails($q$select public.set_my_hooks('10000000-0000-4000-8000-000000000001', 'ent-wren', '[]', '[]')$q$, t.who('bob')) like '%only change a character you play%');
 select t.check('set_my_hooks: Cara (claim not approved) can''t change Mira', t.fails($q$select public.set_my_hooks('10000000-0000-4000-8000-000000000001', 'ent-mira', '[]', '[]')$q$, t.who('cara')) like '%only change a character you play%');
 select t.check('set_my_hooks: not signed in, not allowed', t.fails($q$select public.set_my_hooks('10000000-0000-4000-8000-000000000001', 'ent-wren', '[]', '[]')$q$, null) like '%permission denied%');
@@ -156,7 +163,7 @@ select t.check('...and one rope is the party''s, seen by players, without a stac
      and data->>'heldBy' = 'party' and data->>'visibility' = 'players' and not data ? 'quantity') = 1);
 select t.check('...which Alice now gets', t.has(t.v('after', 'W1 p1'), 'Silk Rope') and
   exists (select 1 from jsonb_array_elements(public.player_view('10000000-0000-4000-8000-000000000001', t.who('alice'))->'entities') e where e->>'name' = 'Silk Rope' and e->>'heldBy' = 'party'));
-select t.check('buy_item: a price that changed since stops it', t.buy('ent-rope', '3 gp')->>'error' like '%price changed: it’s 2 gp each now%');
+select t.check('buy_item: a price that changed since stops it', t.buy('ent-rope', '3 gp')->>'error' like '%price changed since you looked%');
 select t.check('buy_item: too little in the purse stops it, and says what is there', t.buy('ent-cloak', '1,200 gold')->>'error' like '%purse has 11 gold, and this costs 1200 gold%');
 select t.is('...and nothing moved', t.rec('ent-cloak')->'heldBy', '"ent-shop"');
 select t.check('buy_item: a GM-only item can''t be bought', t.buy('ent-hidden', '1 gp')->>'error' like '%isn’t for sale%');

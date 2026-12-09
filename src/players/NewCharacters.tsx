@@ -104,6 +104,8 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [picture, setPicture] = useState<File>()
+  // The picture once it is up, so sending again (after a refusal) doesn't upload it again.
+  const [uploaded, setUploaded] = useState<{ file: File; name: string }>()
   const preview = useObjectUrl(picture)
   const set = (patch: Partial<CharacterSheet>) => setSheet((s) => ({ ...s, ...patch }))
   const setField = (i: number, patch: Partial<CharacterSheet['fields'][number]>) => set({ fields: sheet.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) })
@@ -117,7 +119,11 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
           setError('')
           try {
             // The picture goes up first, under a name only this player can use; the request then names it.
-            const portrait = picture ? await uploadPortrait(cloudId, picture) : undefined
+            let portrait = picture && uploaded?.file === picture ? uploaded.name : undefined
+            if (picture && !portrait) {
+              portrait = await uploadPortrait(cloudId, picture)
+              setUploaded({ file: picture, name: portrait })
+            }
             await requestCharacter(cloudId, { ...sheet, fields: sheet.fields.filter((f) => f.key.trim() || f.value.trim()), ...(portrait ? { portrait } : {}) })
             onSent()
             onClose()

@@ -431,12 +431,12 @@ begin
   select r.data into item from public.records r
     where r.world_id = wid and r.table_name = 'entities' and r.id = eid and not r.deleted and r.data is not null
     for update;
-  if item is null or item->>'type' <> 'item' or coalesce(item->>'template', '') = 'true' or not public.entity_visible_to(item, me) then
+  if item is null or item->>'type' is distinct from 'item' or coalesce(item->>'template', '') = 'true' or not public.entity_visible_to(item, me) then
     raise exception 'That isn’t for sale any more.';
   end if;
   select r.data into shop from public.records r
     where r.world_id = wid and r.table_name = 'entities' and r.id = item->>'heldBy' and not r.deleted and r.data is not null;
-  if shop is null or shop->>'type' <> 'shop' or coalesce(shop->>'template', '') = 'true' or not public.entity_visible_to(shop, me) then
+  if shop is null or shop->>'type' is distinct from 'shop' or coalesce(shop->>'template', '') = 'true' or not public.entity_visible_to(shop, me) then
     raise exception 'That isn’t for sale any more.';
   end if;
   if coalesce(shop->>'shopOpen', '') <> 'true' then
@@ -444,7 +444,7 @@ begin
   end if;
   shown := public.item_price(item);
   if shown is distinct from public.app_trim(coalesce(price, '')) then
-    raise exception 'The price changed: it’s % now. Have another look.', coalesce(nullif(shown, ''), 'gone');
+    raise exception 'The price changed since you looked. Have another look.';
   end if;
   m := regexp_match(shown, '(\d[\d,]*(?:\.\d+)?)\s*([a-zA-Z][a-zA-Z ]*)?');
   amount := case when m is null then null else nullif(replace(m[1], ',', ''), '')::numeric end;
@@ -621,7 +621,7 @@ begin
   select r.data into row_data from public.records r
     where r.world_id = wid and r.table_name = 'entities' and r.id = eid and not r.deleted and r.data is not null
     for update;
-  if row_data is null or row_data->>'type' <> 'pc' then
+  if row_data is null or row_data->>'type' is distinct from 'pc' then
     raise exception 'You can only change a character you play.';
   end if;
   -- The list as this player gets it now, and as the form opened: only ids, words and ticks count.
@@ -633,6 +633,12 @@ begin
       from jsonb_array_elements(now_list) with ordinality as nl(h, k)) then
     return jsonb_build_object('ok', false, 'now', now_list);
   end if;
+  -- Each line once: a repeated id is refused, and a line claiming the id of one the player was never
+  -- shown (a secret line, kept below) is given an id of its own.
+  if (select count(*) <> count(distinct h->>'id') from jsonb_array_elements(coalesce(hooks, '[]'::jsonb)) h
+      where jsonb_typeof(h) = 'object' and coalesce(h->>'id', '') <> '') then
+    raise exception 'The same want or hook is in the list twice.';
+  end if;
   select coalesce(jsonb_agg(coalesce((
       -- The GM's own line, as it was, when it comes back with the words the player was shown.
       select (o - 'done') || case when h->>'done' = 'true' then jsonb_build_object('done', true) else '{}'::jsonb end
@@ -640,7 +646,10 @@ begin
       where jsonb_typeof(o) = 'object' and o->>'id' = h->>'id'
         and exists (select 1 from jsonb_array_elements(now_list) n where n->>'id' = h->>'id' and n->>'text' = h->>'text')
       limit 1),
-      jsonb_build_object('id', left(coalesce(nullif(h->>'id', ''), gen_random_uuid()::text), 64), 'text', left(public.app_trim(h->>'text'), 300),
+      jsonb_build_object('id', left(case when coalesce(h->>'id', '') = '' or (
+          exists (select 1 from jsonb_array_elements(case when jsonb_typeof(row_data->'hooks') = 'array' then row_data->'hooks' else '[]'::jsonb end) o where o->>'id' = h->>'id')
+          and not exists (select 1 from jsonb_array_elements(now_list) n where n->>'id' = h->>'id'))
+        then gen_random_uuid()::text else h->>'id' end, 64), 'text', left(public.app_trim(h->>'text'), 300),
         'at', case when jsonb_typeof(h->'at') = 'number' then h->'at' else to_jsonb(now_ms) end)
         || case when h->>'done' = 'true' then jsonb_build_object('done', true) else '{}'::jsonb end) order by k), '[]'::jsonb)
     into kept

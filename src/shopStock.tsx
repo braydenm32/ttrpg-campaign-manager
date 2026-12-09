@@ -115,7 +115,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
-                    {open && priceOf(i, false) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
+                    {open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
                   </td>
                 )}
                 {isGM && (
