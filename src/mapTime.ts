@@ -20,9 +20,10 @@ const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFin
 /** A date as it should be kept, from one that was synced or imported (which could hold anything). */
 export const cleanWhen = (w: unknown): PinWhen | undefined => {
   const x = w as PinWhen | undefined
-  if (!x || typeof x !== 'object' || !isNum(x.year)) return undefined
-  const month = isNum(x.month) && x.month >= 0 ? Math.floor(x.month) : undefined
-  const day = month !== undefined && isNum(x.day) && x.day >= 1 ? Math.floor(x.day) : undefined
+  // (a number too big to be a year, a month or a day is not one: the server reads it the same way, pin_when)
+  if (!x || typeof x !== 'object' || !isNum(x.year) || !(Math.abs(x.year) < 1e15)) return undefined
+  const month = isNum(x.month) && x.month >= 0 && x.month < 1e6 ? Math.floor(x.month) : undefined
+  const day = month !== undefined && isNum(x.day) && x.day >= 1 && x.day < 1e6 ? Math.floor(x.day) : undefined
   return { year: Math.round(x.year), ...(month !== undefined ? { month } : {}), ...(day !== undefined ? { day } : {}) }
 }
 
@@ -126,10 +127,51 @@ export function withStage(p: Pin, c: Cal, at: PinWhen): PinStage[] {
 }
 
 /**
+ * What players get of a pin's dates is worked out the way the server works it out (player_pin in
+ * supabase/migrations/20261211000000_pin_dates.sql), part by part, not by counting days: dates are
+ * compared as (year, month, day) as they are written. For any date the app itself writes the two
+ * agree with the day count; for an odd one (a day its month doesn't have, a today past the end of
+ * its month) the device must never show a player more than the server would send, so it reads them
+ * the server's way. tests/pin-dates.spec.ts and supabase/tests/pin_dates.sql hold the same cases.
+ */
+type Key = [number, number, number]
+/** Today for that sum: three numbers; 'none' when the world has no today (nothing is later); nothing when it is there but can't be read (everything dated stays back). */
+function todayKey(c: Cal): Key | 'none' | undefined {
+  const t = (c && typeof c === 'object' ? (c as { today?: unknown }).today : undefined) as { year?: unknown; month?: unknown; day?: unknown } | null | undefined
+  if (t === undefined || t === null) return 'none'
+  return typeof t === 'object' && isNum(t.year) && isNum(t.month) && isNum(t.day) ? [t.year, t.month, t.day] : undefined
+}
+const monthsIn = (c: Cal) => (c && Array.isArray(c.months) ? c.months.length : 0)
+/** The first day a date covers, as (year, month, day); a month the calendar doesn't have counts as the year. */
+const keyOf = (w: PinWhen, months: number): Key => (w.month !== undefined && w.month < months ? [w.year, w.month, w.day ?? 1] : [w.year, 0, 1])
+const before = (a: number[], b: number[]) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]
+  return false
+}
+/** Whether a date's first day has come. */
+function hasCome(w: PinWhen, c: Cal) {
+  const today = todayKey(c)
+  if (today === 'none') return true
+  return !!today && !before(today, keyOf(w, monthsIn(c)))
+}
+/** Whether a date is wholly behind today: a year alone lasts to the end of the year, a month alone to the end of the month. */
+function isOver(w: PinWhen, c: Cal) {
+  const today = todayKey(c)
+  if (today === 'none') return true
+  if (!today) return false
+  const months = monthsIn(c)
+  if (!(w.month !== undefined && w.month < months)) return w.year < today[0]
+  if (w.day === undefined) return before([w.year, w.month], [today[0], today[1]])
+  return before(keyOf(w, months), today)
+}
+/** A Private mark as the server reads it: anything but nothing or a plain no. */
+const marked = (m: unknown) => m !== undefined && m !== null && m !== false
+
+/**
  * A pin as players get it, or nothing when it isn't on the map for them yet. The server does the same
- * sum (player_pin in supabase/migrations) before a pin leaves it; this is for everything this device
- * draws for players itself: the view as a player, Show players, print, the exported picture, the one
- * web page. On a player's own device the pin has already been through it, and comes back as it is.
+ * sum (player_pin) before a pin leaves it; this is for everything this device draws for players
+ * itself: the view as a player, the live map, print, the exported picture, the one web page. On a
+ * player's own device the pin has already been through it, and comes back as it is.
  *
  * Players never get anything dated after today in the world: a pin that appears later isn't sent, the
  * day one will be gone is left off (to them it is still there), and so is a later spot or shape. Nor
@@ -139,36 +181,36 @@ export function withStage(p: Pin, c: Cal, at: PinWhen): PinStage[] {
 export function playersPin<P extends Pin>(p: P, c: Cal): P | undefined {
   // Nothing dated and nothing marked: the pin itself, so whoever asks can tell nothing was held back.
   if (p.since === undefined && p.until === undefined && p.stages === undefined && p.sinceGm === undefined && p.untilGm === undefined) return p
-  const today = nowDay(c)
   const since = cleanWhen(p.since)
   const until = cleanWhen(p.until)
-  // (written so that a today that can't be read keeps a dated thing back rather than letting it through)
-  if (since && !(startOf(c, since) <= today)) return undefined
+  if (since && !hasCome(since, c)) return undefined
   const stages: PinStage[] = []
   for (const stage of Array.isArray(p.stages) ? p.stages : []) {
-    const at = cleanWhen(stage?.at)
-    if (!at || stage.gm || !(startOf(c, at) <= today)) continue
+    const at = stage && typeof stage === 'object' ? cleanWhen(stage.at) : undefined
+    if (!at || marked(stage.gm) || !hasCome(at, c)) continue
     // Only its date and its place: nothing else kept on a stage goes along.
     stages.push({ at, ...(Array.isArray(stage.position) ? { position: stage.position } : {}), ...(Array.isArray(stage.points) ? { points: stage.points } : {}) })
   }
   const { since: _since, until: _until, stages: _stages, sinceGm: _sinceGm, untilGm: _untilGm, ...rest } = p
   return {
     ...rest,
-    ...(since && !p.sinceGm ? { since } : {}),
-    ...(until && !p.untilGm && endOf(c, until) < today ? { until } : {}),
+    ...(since && !marked(p.sinceGm) ? { since } : {}),
+    ...(until && !marked(p.untilGm) && isOver(until, c) ? { until } : {}),
     ...(stages.length ? { stages } : {}),
   } as P
 }
 
 /** Whether players get less of a pin's dates than the GM keeps: something Private, or something still to come. */
 export function keptBack(p: Pin, c: Cal): { later: boolean; marked: boolean } {
-  const today = nowDay(c)
   const since = cleanWhen(p.since)
   const until = cleanWhen(p.until)
-  const stages = stagesOf(p, c)
+  const stages = (Array.isArray(p.stages) ? p.stages : []).flatMap((s) => {
+    const at = s && typeof s === 'object' ? cleanWhen(s.at) : undefined
+    return at ? [{ at, gm: marked(s.gm) }] : []
+  })
   return {
-    marked: !!((since && p.sinceGm) || (until && p.untilGm) || stages.some((s) => s.stage.gm)),
-    later: !!((since && !(startOf(c, since) <= today)) || (until && !p.untilGm && !(endOf(c, until) < today)) || stages.some((s) => !s.stage.gm && !(s.t <= today))),
+    marked: !!((since && marked(p.sinceGm)) || (until && marked(p.untilGm)) || stages.some((s) => s.gm)),
+    later: !!((since && !hasCome(since, c)) || (until && !marked(p.untilGm) && !isOver(until, c)) || stages.some((s) => !s.gm && !hasCome(s.at, c))),
   }
 }
 

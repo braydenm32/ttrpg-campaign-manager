@@ -17,13 +17,15 @@
 -- ---------- a pin's dates ----------
 
 -- A date on a pin as the app reads it (cleanWhen): {year, month?, day?}, or null when it can't be read.
+-- A number too big to be a year, a month or a day is not one (and sums on it could fail: nothing here
+-- may ever raise, or a world would stop reaching its players).
 create or replace function public.pin_when(w jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
-  select case when jsonb_typeof(w) = 'object' and jsonb_typeof(w->'year') = 'number' then
+  select case when jsonb_typeof(w) = 'object' and jsonb_typeof(w->'year') = 'number' and abs((w->>'year')::numeric) < 1e15 then
     jsonb_build_object('year', floor((w->>'year')::numeric + 0.5))
-    || case when jsonb_typeof(w->'month') = 'number' and (w->>'month')::numeric >= 0 then
+    || case when jsonb_typeof(w->'month') = 'number' and (w->>'month')::numeric >= 0 and (w->>'month')::numeric < 1e6 then
          jsonb_build_object('month', floor((w->>'month')::numeric))
-         || case when jsonb_typeof(w->'day') = 'number' and (w->>'day')::numeric >= 1
+         || case when jsonb_typeof(w->'day') = 'number' and (w->>'day')::numeric >= 1 and (w->>'day')::numeric < 1e6
               then jsonb_build_object('day', floor((w->>'day')::numeric)) else '{}'::jsonb end
        else '{}'::jsonb end
   end
@@ -39,6 +41,14 @@ language sql immutable set search_path = '' as $$
     else array[(w->>'year')::numeric, 0, 1] end
 $$;
 revoke execute on function public.pin_when_key(jsonb, integer) from public, anon, authenticated;
+
+-- Whether the GM marked something Private (Pin.sinceGm, Pin.untilGm, a stage's gm). The app writes
+-- true or nothing; anything else that isn't a plain no counts as Private, so an odd mark keeps back.
+create or replace function public.pin_mark(m jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  select m is not null and m not in ('false'::jsonb, 'null'::jsonb)
+$$;
+revoke execute on function public.pin_mark(jsonb) from public, anon, authenticated;
 
 -- A pin as players may have it, or null when it isn't on the map yet. `cal` is the world's calendar.
 create or replace function public.player_pin(pin jsonb, cal jsonb) returns jsonb
@@ -62,12 +72,12 @@ begin
   if since is not null and dated and (tkey is null or not public.pin_when_key(since, months) <= tkey) then
     return null;
   end if;
-  if since is not null and coalesce(pin->>'sinceGm', '') <> 'true' then
+  if since is not null and not public.pin_mark(pin->'sinceGm') then
     result := result || jsonb_build_object('since', since);
   end if;
   -- Its last day, only once that day is wholly behind today (endOf in the app: a year alone lasts to
   -- the end of the year, a month alone to the end of the month).
-  if until is not null and coalesce(pin->>'untilGm', '') <> 'true' then
+  if until is not null and not public.pin_mark(pin->'untilGm') then
     passed := case
       when not dated then true
       when tkey is null then false
@@ -89,7 +99,7 @@ begin
       into stages
     from jsonb_array_elements(pin->'stages') with ordinality as sl(s, k)
     where jsonb_typeof(s) = 'object' and public.pin_when(s->'at') is not null
-      and coalesce(s->>'gm', '') <> 'true'
+      and not public.pin_mark(s->'gm')
       and (not dated or (tkey is not null and public.pin_when_key(public.pin_when(s->'at'), months) <= tkey));
     if stages is not null then
       result := result || jsonb_build_object('stages', stages);

@@ -75,6 +75,22 @@ test('what players get of a pin’s dates: nothing after today, nothing marked P
   expect(dates({ since: { year: -50 }, until: { year: -20 } }, on({ year: -30, month: 0, day: 1 }))).toEqual({ since: { year: -50 } })
   expect(dates({ since: { year: 1400, month: 2 } }, on({ year: 1400, month: 1, day: 30 }))).toBeNull()
 
+  expect(dates({ since: { year: 9999 } }, { ...CAL, today: null } as unknown as WorldCalendar)).toEqual({ since: { year: 9999 } })
+  expect(dates({ until: { year: 1 }, stages: [{ at: { year: 1 }, position: [1, 1] }] }, { ...CAL, today: 'tomorrow' } as unknown as WorldCalendar)).toEqual({})
+  expect(dates({ since: { year: 1 } }, { ...CAL, today: false } as unknown as WorldCalendar)).toBeNull()
+  expect(dates({ until: { year: 1 } }, { ...CAL, today: { year: 1400, month: 1 } } as unknown as WorldCalendar)).toEqual({})
+  // A Private mark that isn't a plain yes still keeps back; a plain no, or nothing, keeps nothing back.
+  expect(dates({ since: { year: 1 }, sinceGm: 'true' })).toEqual({})
+  expect(dates({ since: { year: 1 }, sinceGm: 1, until: { year: 2 }, untilGm: 'yes', stages: [{ at: { year: 3 }, gm: [true], position: [1, 1] }, { at: { year: 4 }, gm: {}, position: [2, 2] }] }, 'none')).toEqual({})
+  expect(dates({ since: { year: 1 }, sinceGm: false, until: { year: 2 }, untilGm: null, stages: [{ at: { year: 3 }, gm: false, position: [1, 1] }] }, 'none')).toEqual({ since: { year: 1 }, until: { year: 2 }, stages: [{ at: { year: 3 }, position: [1, 1] }] })
+  // Days the calendar doesn't have are compared as written, as on the server: never more than it sends.
+  expect(dates({ since: { year: 1400, month: 1, day: 31 } }, on({ year: 1400, month: 1, day: 30 }))).toBeNull()
+  expect(dates({ stages: [{ at: { year: 1400, month: 1, day: 31 }, position: [1, 1] }] }, on({ year: 1400, month: 1, day: 30 }))).toEqual({})
+  expect(dates({ since: { year: 1400, month: 2, day: 5 } }, on({ year: 1400, month: 1, day: 40 }))).toBeNull()
+  // A number too big to be a year, a month or a day is no date.
+  expect(dates({ since: { year: 1e300 }, until: { year: 1e16 }, stages: [{ at: { year: 1e300 }, position: [1, 1] }] })).toEqual({})
+  expect(dates({ since: { year: 1300, month: 1e300, day: 1e300 }, until: { year: 1300, month: 0, day: 1e300 } })).toEqual({ since: { year: 1300 }, until: { year: 1300, month: 0 } })
+
   // A pin with nothing dated and nothing marked comes back as it is, the very same.
   const plain = pin({})
   expect(playersPin(plain, CAL)).toBe(plain)
@@ -110,13 +126,14 @@ test('the GM keeps a last day and a move to themselves; players still see the pi
   const w = `/w/${world.slug}`
   const base = { worldId: world.id, mapId: map.id, kind: 'point', note: '', color: '#e0b354', visibility: 'players' }
   // Today in the example is 14 Ashfall 3011 AW.
-  const ashby: PinRow = { ...base, id: 'test-dates-ashby', label: 'Ashby-on-the-Rent', position: [320, 420], since: { year: 2700 }, until: { year: 3000 }, stages: [{ at: { year: 2900 }, position: [520, 620] }] }
-  const keep: PinRow = { ...base, id: 'test-dates-keep', label: 'The Usurper’s Keep', position: [360, 640], note: 'Raised after the coup', since: { year: 3020 } }
+  const ashby: PinRow = { ...base, id: 'test-dates-ashby', label: 'Ashby-on-the-Rent', number: 901, position: [320, 420], since: { year: 2700 }, until: { year: 3000 }, stages: [{ at: { year: 2900 }, position: [520, 620] }] }
+  const keep: PinRow = { ...base, id: 'test-dates-keep', label: 'The Usurper’s Keep', number: 902, position: [360, 640], note: 'Raised after the coup', since: { year: 3020 } }
   await open(page, w)
   await putBack(page, 'pins', [
     [ashby.id, ashby],
     [keep.id, keep],
   ])
+  let mapWas: Row | undefined
   try {
     // The GM ticks the last day and the move as their own, on the pin as it stood in 2950. (A tick is
     // written to the database and drawn from it a moment later, so these click and wait for the record.)
@@ -171,13 +188,21 @@ test('the GM keeps a last day and a move to themselves; players still see the pi
     const mine = await marker(page, 'Ashby-on-the-Rent').boundingBox()
     expect(Math.abs(theirs!.x - mine!.x) + Math.abs(theirs!.y - mine!.y)).toBeGreaterThan(20)
 
-    // The printed player copy agrees; the GM's own has neither today.
-    await open(page, `${w}/print/m/${map.id}?copy=players`)
-    await expect(page.locator('.print-map')).toBeVisible()
+    // The printed player copy agrees: at the keep's own date it still isn't there, and Ashby is.
+    // (A printed map names only its numbered pins, in its key, so both pins have a number and the key is switched on for this.)
+    mapWas = await getRecord(page, 'maps', map.id)
+    await putBack(page, 'maps', [[map.id, { ...mapWas, numbers: true }]])
+    await open(page, `${w}/print/m/${map.id}?copy=players&at=3020`)
+    await expect(page.locator('.print-map-key')).toContainText('Ashby-on-the-Rent')
     all = await page.evaluate(() => document.documentElement.outerHTML)
     expect(all).not.toContain('Usurper')
+    // The GM's own copy of that date has the keep, and no Ashby.
+    await open(page, `${w}/print/m/${map.id}?at=3020`)
+    await expect(page.locator('.print-map-key')).toContainText('Usurper')
+    await expect(page.locator('.print-map-key')).not.toContainText('Ashby-on-the-Rent')
   } finally {
     await setView(page, world, 'gm')
+    if (mapWas) await putBack(page, 'maps', [[map.id, mapWas]])
     await putBack(page, 'pins', [
       [ashby.id, null],
       [keep.id, null],

@@ -114,11 +114,11 @@ select t.check('running the migration again changes nothing (' || a.label || ')'
 from t.snap a where a.phase = 'after';
 select t.check('the functions keep their arguments, rights and settings', t.v('before', 'functions') is not distinct from t.v('after', 'functions'));
 select t.check('there are readers to check', (select count(*) from t.readers) >= 5, (select count(*)::text from t.readers));
-select t.check('a world with no date set for today sends its pins as before (Vael Ardith and the seed''s own pins)',
+select t.check('a pin with nothing dated on it goes out as before (the seed''s own pins), and the other world is untouched',
   not exists (select 1 from t.diffs d where d.path like '%.pins[pin-1]%' or d.path like '%.pins[pin-3]%' or d.label like '%VA%'));
 select t.check('the new helpers can''t be called from outside (' || p.proname || ')',
   not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
-from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('pin_when', 'pin_when_key', 'player_pin');
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('pin_when', 'pin_when_key', 'pin_mark', 'player_pin');
 
 -- ============ 1. Before: everything on a revealed pin went out ============
 select t.check('before: a pin not on the map yet went out, note and all (W1 p2)', t.has(t.v('before', 'W1 p2'), 'Raised by the Usurper'));
@@ -178,6 +178,19 @@ select t.is('the day after: it is', t.pp('{"id": "p", "until": {"year": 1400}}',
 select t.is('years before the calendar''s first count too', t.pp('{"id": "p", "since": {"year": -50}, "until": {"year": -20}}', t.cal('{"year": -30, "month": 0, "day": 1}')), '{"id": "p", "since": {"year": -50}}');
 select t.is('a month with no day starts on its first', t.pp('{"id": "p", "since": {"year": 1400, "month": 2}}', t.cal('{"year": 1400, "month": 1, "day": 30}')), null);
 select t.is('a Private mark that isn''t a plain yes still keeps the date back', t.pp('{"id": "p", "since": {"year": 1}, "sinceGm": "true"}', t.cal()), '{"id": "p"}');
+select t.is('...whatever it is: a number, a word, a list', t.pp('{"id": "p", "since": {"year": 1}, "sinceGm": 1, "until": {"year": 2}, "untilGm": "yes", "stages": [{"at": {"year": 3}, "gm": [true], "position": [1, 1]}, {"at": {"year": 4}, "gm": {}, "position": [2, 2]}]}', null), '{"id": "p"}');
+select t.is('...and a plain no, or nothing, keeps nothing back', t.pp('{"id": "p", "since": {"year": 1}, "sinceGm": false, "until": {"year": 2}, "untilGm": null, "stages": [{"at": {"year": 3}, "gm": false, "position": [1, 1]}]}', null),
+  '{"id": "p", "since": {"year": 1}, "until": {"year": 2}, "stages": [{"at": {"year": 3}, "position": [1, 1]}]}');
+-- Days that the calendar doesn't have are compared as written, the same on the device (playersPin).
+select t.is('a day past the end of its month is still after today', t.pp('{"id": "p", "since": {"year": 1400, "month": 1, "day": 31}}', t.cal('{"year": 1400, "month": 1, "day": 30}')), null);
+select t.is('...and a later spot dated so waits too', t.pp('{"id": "p", "stages": [{"at": {"year": 1400, "month": 1, "day": 31}, "position": [1, 1]}]}', t.cal('{"year": 1400, "month": 1, "day": 30}')), '{"id": "p"}');
+select t.is('a today past the end of its month doesn''t run into the next', t.pp('{"id": "p", "since": {"year": 1400, "month": 2, "day": 5}}', t.cal('{"year": 1400, "month": 1, "day": 40}')), null);
+select t.is('a today that is a plain no is a today that can''t be read', t.pp('{"id": "p", "since": {"year": 1}}', t.cal('false')), null);
+select t.is('...and so is one with a part missing', t.pp('{"id": "p", "until": {"year": 1}}', t.cal('{"year": 1400, "month": 1}')), '{"id": "p"}');
+-- Nothing here may raise: a number too big to be a year is no date at all.
+select t.is('a year too big to be one is no date', t.pp(jsonb_build_object('id', 'p', 'since', jsonb_build_object('year', (repeat('9', 131072) || '.5')::numeric), 'until', '{"year": 1e400}'::jsonb,
+  'stages', jsonb_build_array(jsonb_build_object('at', jsonb_build_object('year', (repeat('9', 131072) || '.5')::numeric), 'position', '[1, 1]'::jsonb))), t.cal()), '{"id": "p"}');
+select t.is('...nor a month or a day', t.pp('{"id": "p", "since": {"year": 1300, "month": 1e300, "day": 1e300}, "until": {"year": 1300, "month": 0, "day": 1e300}}', t.cal()), '{"id": "p", "since": {"year": 1300}, "until": {"year": 1300, "month": 0}}');
 
 \o
 \pset footer off
