@@ -8,7 +8,7 @@ import { useStoryPages, useWorld } from '../hooks'
 import { Ico } from '../icons'
 import { storyPath } from '../paths'
 import { useInbox } from '../Sidebar'
-import { chaptersOf, countWords, inBook, isStory, pieceStory, wordsLabel } from '../story'
+import { chaptersOf, countWords, inBook, isStory, onlyChapters, pieceStory, wordsLabel } from '../story'
 import { createStory } from '../storyActions'
 import { saveFailed } from '../undo'
 import { useViewMode } from '../viewMode'
@@ -91,7 +91,7 @@ export default function Stories() {
                 </h3>
                 {s.summary && <p>{s.summary}</p>}
                 <p className="small">
-                  {book.length} chapter{book.length === 1 ? '' : 's'} · {wordsLabel(total)}
+                  {onlyChapters(book).length} chapter{onlyChapters(book).length === 1 ? '' : 's'} · {wordsLabel(total)}
                 </p>
                 {waiting > 0 && (
                   <p className="small story-waiting">

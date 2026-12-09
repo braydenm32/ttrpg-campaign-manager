@@ -171,6 +171,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       ...(e.storyOrder !== undefined ? { storyOrder: e.storyOrder } : {}),
       ...(e.storyBy ? { storyBy: e.storyBy } : {}),
       ...(e.storyAside ? { storyAside: true } : {}),
+      ...(e.storyPart ? { storyPart: true } : {}),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
     }))

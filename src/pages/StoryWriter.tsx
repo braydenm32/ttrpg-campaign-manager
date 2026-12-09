@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, DotsThreeOutline, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
 import { useWords } from '../building'
 import type { PageSuggestion } from '../cloud/players'
 import { Empty, Skeleton, useMenu } from '../components'
@@ -8,17 +8,19 @@ import { db, keepVersion, type Entity, type World } from '../db'
 import type { Inserter } from '../editor/FormattedEditor'
 import { Help } from '../help'
 import { HistoryButton } from '../History'
-import { useFromAddress, useStoryPages, useVisibleEntities, useWorld } from '../hooks'
+import { useAssetUrl, useFromAddress, useStoryPages, useVisibleEntities, useWorld } from '../hooks'
 import { Ico } from '../icons'
 import { Markdown } from '../Markdown'
 import { storyPath, worldPath } from '../paths'
 import { MySuggestions, ReviewSuggestion } from '../players/Suggestions'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useInbox } from '../Sidebar'
-import { chaptersOf, chapterTitle, countWords, inBook, isChapter, isStory, pieceStory, storyNote, wordsLabel } from '../story'
-import { addChapter, authorOf, deleteChapter, patchPage, setAside, shiftChapter } from '../storyActions'
-import { bookOf, DOCX_MIME, EPUB_MIME, fileName, saveFile, toDocx, toEpub } from '../storyExport'
-import { StoryPanel } from '../storyPanel'
+import { bookTitle, chaptersOf, chapterTitle, countWords, inBook, isChapter, isPart, isStory, onlyChapters, partLabel, pieceStory, placesOf, storyNote, wordsLabel, type Place } from '../story'
+import { addChapter, addPart, authorOf, deleteChapter, patchPage, setAside, shiftChapter } from '../storyActions'
+import { saveBook } from '../storyFiles'
+import type { Margin } from '../editor/margin'
+import type { Picked } from '../storyComments'
+import { StoryPanel, type PanelTab } from '../storyPanel'
 import { AboutStory, CheckButton, ExportMenu, WriteChapterButton } from '../storyTools'
 import { TextEditor } from '../TextEditor'
 import { useCampaigns, useWorldSessions } from '../threads'
@@ -66,17 +68,49 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
   const [reading, setReading] = useState<PageSuggestion>()
   const waiting = inbox.suggestions.filter((s) => pieceStory(s.suggestion) === story.id)
   const total = book.reduce((n, c) => n + countWords(c.body), 0)
+  const places = placesOf(book)
   // The chapter in hand takes words from the panel beside it through this.
   const adder = useRef<((markdown: string, inline?: boolean) => void) | null>(null)
   const open = (id: string) => setParams({ ch: id }, { replace: true })
-  const add = async () => {
+  const add = async (part = false) => {
     try {
-      open((await addChapter(story, pages)).id)
+      open((await (part ? addPart(story, pages) : addChapter(story, pages))).id)
     } catch (err) {
-      saveFailed('the new chapter', err)
+      saveFailed(part ? 'the new part' : 'the new chapter', err)
     }
   }
-  const numbered = book.map((chapter, i) => ({ n: i + 1, chapter }))
+  const numbered = onlyChapters(book).map((chapter, i) => ({ n: i + 1, chapter }))
+
+  // Comments in the margin: the tab beside the chapter, the comment open, words waiting for a comment,
+  // and which comments' words the text still holds (told by the editor).
+  const [tab, setTab] = useState<PanelTab>()
+  const [found, setFound] = useState<string[] | null>(null)
+  const [active, setActive] = useState<string>()
+  const [pending, setPending] = useState<Picked>()
+  const showWords = useRef<((id: string) => boolean) | null>(null)
+  // Another chapter opened: the comment open and any words waiting were the last chapter's.
+  const currentId = current?.id
+  const [commentsFor, setCommentsFor] = useState(currentId)
+  if (commentsFor !== currentId) {
+    setCommentsFor(currentId)
+    setActive(undefined)
+    setPending(undefined)
+  }
+  const comments = current ? (storyNote(world, current.id).comments ?? []) : []
+  const margin: Margin = {
+    notes: comments.filter((c) => !c.done).map((c) => ({ id: c.id, quote: c.quote, nth: c.nth, active: c.id === active })),
+    onAdd: (at) => {
+      setPending(at)
+      setActive(undefined)
+      setTab('comments')
+    },
+    onFound: setFound,
+    onOpen: (id) => {
+      setActive(id)
+      setTab('comments')
+    },
+    show: showWords,
+  }
   return (
     <div className="page story-screen story-writer-page">
       <header className="page-header story-top">
@@ -104,6 +138,7 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
         <ChapterList
           story={story}
           book={book}
+          places={places}
           aside={aside}
           current={current}
           total={total}
@@ -119,9 +154,12 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
               story={story}
               pages={pages}
               chapter={current}
-              n={book.indexOf(current) + 1}
-              last={book.length}
+              place={places.get(current.id)}
+              index={book.indexOf(current)}
+              size={book.length}
+              last={numbered.length}
               entities={entities}
+              margin={margin}
               session={sessions.find((s) => s.id === storyNote(world, current.id).session)}
               adder={adder}
               onGone={() => navigate(storyPath(worldId, story.id), { replace: true })}
@@ -129,7 +167,7 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
           ) : (
             <div className="calm-note">
               <p>This story has no chapters yet.</p>
-              <button className="primary" onClick={add}>
+              <button className="primary" onClick={() => add()}>
                 <Ico as={Plus} /> Add the first chapter
               </button>
             </div>
@@ -147,6 +185,9 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
           nameOf={inbox.nameOf}
           onRead={setReading}
           add={(markdown, inline) => adder.current?.(markdown, inline)}
+          tab={tab}
+          onTab={setTab}
+          comments={{ found, active, pending, onActive: setActive, onShow: (id) => showWords.current?.(id) ?? false, onPendingDone: () => setPending(undefined) }}
         />
       </div>
       {about && (
@@ -169,6 +210,7 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
 function ChapterList({
   story,
   book,
+  places,
   aside,
   current,
   total,
@@ -178,17 +220,30 @@ function ChapterList({
 }: {
   story: Entity
   book: Entity[]
+  places: Map<string, Place>
   aside: Entity[]
   current: Entity | undefined
   total: number
   waiting: number
   onOpen: (id: string) => void
-  onAdd: () => void
+  onAdd: (part?: boolean) => void
 }) {
   const words = useWords()
   // Folded away on a phone, where the chapter itself needs the room.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia('(max-width: 800px)').matches)
-  const row = (c: Entity, n: number) => (
+  const chapters = onlyChapters(book).length
+  const row = (c: Entity, n: number) =>
+    isPart(c) ? (
+      <li key={c.id} className="part-row">
+        <button type="button" className={`chapter-link part-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => onOpen(c.id)}>
+          <span className="chapter-name">
+            <span className="part-label">{partLabel(places.get(c.id)?.part ?? 1)}</span>
+            {c.name.trim() && <span className="part-name">{c.name.trim()}</span>}
+          </span>
+          <span className="chapter-words muted small">{c.visibility === 'gm' && story.visibility === 'players' && <Ico as={Lock} aria-label={words.hidden} />}</span>
+        </button>
+      </li>
+    ) : (
     <li key={c.id}>
       <button type="button" className={`chapter-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => onOpen(c.id)}>
         <span className="chapter-name">
@@ -201,21 +256,26 @@ function ChapterList({
         </span>
       </button>
     </li>
-  )
+    )
   return (
     <nav className="card story-chapters" aria-label="Chapters">
       <button type="button" className="ghost story-chapters-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <h2>Chapters</h2>
         <span className="muted small">
-          {book.length} · {wordsLabel(total)} {open ? '▴' : '▾'}
+          {chapters} · {wordsLabel(total)} {open ? '▴' : '▾'}
         </span>
       </button>
       {open && (
         <>
-          <ol className="chapter-list">{book.map((c, i) => row(c, i + 1))}</ol>
-          <button type="button" className="ghost chapter-add" onClick={onAdd}>
-            <Ico as={Plus} /> Chapter
-          </button>
+          <ol className="chapter-list">{book.map((c) => row(c, places.get(c.id)?.n ?? 0))}</ol>
+          <span className="row chapter-adds">
+            <button type="button" className="ghost chapter-add" onClick={() => onAdd()}>
+              <Ico as={Plus} /> Chapter
+            </button>
+            <button type="button" className="ghost chapter-add" onClick={() => onAdd(true)} title="Start a part of the book: the chapters after it are in it">
+              <Ico as={Books} /> Part
+            </button>
+          </span>
           {aside.length > 0 && (
             <>
               <h3 className="chapter-aside-head">
@@ -230,7 +290,7 @@ function ChapterList({
             </p>
           )}
           <p className="muted small chapter-total">
-            {wordsLabel(total)} in {book.length} chapter{book.length === 1 ? '' : 's'}.{' '}
+            {wordsLabel(total)} in {chapters} chapter{chapters === 1 ? '' : 's'}.{' '}
             {story.visibility === 'gm' ? `${words.hidden}: only you can open this story.` : `${words.shown === 'Public' ? 'Public' : 'Players can open it'}: they read the chapters without a lock.`}
           </p>
         </>
@@ -249,9 +309,12 @@ function ChapterEditor({
   story,
   pages,
   chapter,
-  n,
+  place,
+  index,
+  size,
   last,
   entities,
+  margin,
   session,
   adder,
   onGone,
@@ -260,10 +323,15 @@ function ChapterEditor({
   story: Entity
   pages: Entity[]
   chapter: Entity
-  /** Its number in the book; 0 when it sits beside the story. */
-  n: number
+  /** Its number in the book (and its part's); none when it sits beside the story. */
+  place: Place | undefined
+  /** Where it is among the pages of the book (parts too), and how many there are: for moving it. -1 beside the story. */
+  index: number
+  size: number
+  /** How many chapters the book has. */
   last: number
   entities: Entity[]
+  margin: Margin
   session: { id: string; number: number; title: string } | undefined
   adder: RefObject<((markdown: string, inline?: boolean) => void) | null>
   onGone: () => void
@@ -345,7 +413,9 @@ function ChapterEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adder])
 
-  const title = chapterTitle({ name }, n || 1)
+  const part = isPart(chapter)
+  const n = place?.n ?? 0
+  const title = bookTitle({ name, storyPart: chapter.storyPart }, place)
   const shown = chapter.visibility === 'players'
   const toggleShown = async () => {
     await save()
@@ -361,10 +431,22 @@ function ChapterEditor({
   return (
     <>
       <div className="chapter-head">
-        <input className="chapter-title" aria-label="Chapter title" value={name} placeholder={n ? `Chapter ${n}` : 'Chapter title'} maxLength={160} onChange={(e) => change({ name: e.target.value })} />
+        {part && (
+          <h2 className="part-kicker">
+            {partLabel(place?.part ?? 1)} <Help topic="storyParts" />
+          </h2>
+        )}
+        <input
+          className="chapter-title"
+          aria-label={part ? 'Name of the part' : 'Chapter title'}
+          value={name}
+          placeholder={part ? 'Name of this part (or leave it as a number)' : n ? `Chapter ${n}` : 'Chapter title'}
+          maxLength={160}
+          onChange={(e) => change({ name: e.target.value })}
+        />
         <div className="row wrap chapter-meta">
           <span className="muted small">
-            {n ? `Chapter ${n} of ${last}` : 'Beside the story'} · {wordsLabel(countWords(body))}
+            {part ? 'A part of the book' : n ? `Chapter ${n} of ${last}` : 'Beside the story'} · {wordsLabel(countWords(body))}
           </span>
           <SavedMark />
           {chapter.storyBy && (
@@ -394,17 +476,17 @@ function ChapterEditor({
               </button>
               {menu.open && (
                 <span className="menu" {...menu.menuProps}>
-                  {n > 1 && (
+                  {index > 0 && (
                     <button role="menuitem" onClick={act(() => shiftChapter(story, pages, chapter.id, -1))}>
                       <Ico as={ArrowUp} /> Move earlier
                     </button>
                   )}
-                  {n > 0 && n < last && (
+                  {index >= 0 && index < size - 1 && (
                     <button role="menuitem" onClick={act(() => shiftChapter(story, pages, chapter.id, 1))}>
                       <Ico as={ArrowDown} /> Move later
                     </button>
                   )}
-                  {!chapter.storyAside && (
+                  {!chapter.storyAside && !part && (
                     <button role="menuitem" onClick={act(() => setAside(story, pages, chapter, true))}>
                       Keep beside the story
                     </button>
@@ -416,7 +498,7 @@ function ChapterEditor({
                       onGone()
                     })}
                   >
-                    <Ico as={Trash} /> Delete this chapter
+                    <Ico as={Trash} /> {part ? 'Delete this part (its chapters stay)' : 'Delete this chapter'}
                   </button>
                 </span>
               )}
@@ -424,7 +506,18 @@ function ChapterEditor({
           </span>
         </div>
       </div>
-      <TextEditor worldId={world.id} value={body} onChange={(v) => change({ body: v })} label="Chapter" rows={20} placeholder="Start writing. Type @ or [[ to link a place or a person." preview={entities} inserter={inserter} />
+      {part && <p className="small muted part-note">The chapters after this, up to the next part, are in it. Words here (an opening line, a verse, a map) go on the part’s own page, before its first chapter. Most parts have none.</p>}
+      <TextEditor
+        worldId={world.id}
+        value={body}
+        onChange={(v) => change({ body: v })}
+        label={part ? 'Part' : 'Chapter'}
+        rows={part ? 6 : 20}
+        placeholder={part ? 'Nothing, or a few lines for the part’s page.' : 'Start writing. Type @ or [[ to link a place or a person.'}
+        preview={entities}
+        inserter={inserter}
+        margin={margin}
+      />
       <SecretNamesWarning worldId={world.id} texts={[body]} show={shown && story.visibility === 'players'} />
     </>
   )
@@ -444,14 +537,15 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
   const wanted = params.get('ch')
   const current = chapters.find((c) => c.id === wanted || c.id.replace(/@.*$/, '') === wanted?.replace(/@.*$/, '')) ?? book[0] ?? aside[0]
   const at = current ? book.indexOf(current) : -1
+  const places = placesOf(book)
+  const titleOf = (c: Entity) => bookTitle(c, places.get(c.id))
   const author = authorOf(story)
   const link = (c: Entity) => `${storyPath(worldId, story.id)}?${writer ? 'read=1&' : ''}ch=${c.id}`
   const gmStoryId = story.id.replace(/@m[0-9a-f]{8}$/, '')
-  const take = (kind: 'docx' | 'epub') => {
+  const cover = useAssetUrl(story.imageId)
+  const take = async (kind: 'docx' | 'epub') => {
     try {
-      const made = bookOf(story, chapters, author)
-      if (kind === 'docx') saveFile(toDocx(made), `${fileName(made.title)}.docx`, DOCX_MIME)
-      else saveFile(toEpub(made), `${fileName(made.title)}.epub`, EPUB_MIME)
+      await saveBook(kind, story, chapters)
     } catch (err) {
       console.warn('Export failed', err)
       toast('That didn’t work. Try Print instead.')
@@ -485,10 +579,10 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
                   <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}`}>
                     Print, or save as a PDF
                   </Link>
-                  <button role="menuitem" onClick={() => (menu.setOpen(false), take('docx'))}>
+                  <button role="menuitem" onClick={() => (menu.setOpen(false), void take('docx'))}>
                     Word (.docx)
                   </button>
-                  <button role="menuitem" onClick={() => (menu.setOpen(false), take('epub'))}>
+                  <button role="menuitem" onClick={() => (menu.setOpen(false), void take('epub'))}>
                     Ebook (.epub)
                   </button>
                 </span>
@@ -509,17 +603,30 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
         <div className="story-read">
           <nav className="card story-contents" aria-label="Contents">
             <h2>Contents</h2>
+            {cover && <img className="story-cover-small" src={cover} alt="" />}
             <ol className="chapter-list">
-              {book.map((c, i) => (
-                <li key={c.id}>
-                  <Link className={`chapter-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} to={link(c)} replace>
-                    <span className="chapter-name">
-                      {i + 1}. {chapterTitle(c, i + 1)}
-                      {c.storyBy && <span className="story-by-tag"> · {c.storyBy}</span>} {lock(c)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
+              {book.map((c) => {
+                const place = places.get(c.id)
+                return isPart(c) ? (
+                  <li key={c.id} className="part-row">
+                    <Link className={`chapter-link part-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} to={link(c)} replace>
+                      <span className="chapter-name">
+                        <span className="part-label">{partLabel(place?.part ?? 1)}</span>
+                        {c.name.trim() && <span className="part-name">{c.name.trim()}</span>} {lock(c)}
+                      </span>
+                    </Link>
+                  </li>
+                ) : (
+                  <li key={c.id}>
+                    <Link className={`chapter-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} to={link(c)} replace>
+                      <span className="chapter-name">
+                        {place?.n}. {chapterTitle(c, place?.n ?? 1)}
+                        {c.storyBy && <span className="story-by-tag"> · {c.storyBy}</span>} {lock(c)}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
             </ol>
             {aside.length > 0 && (
               <>
@@ -540,28 +647,28 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
             )}
           </nav>
           {current && (
-            <article className="card story-chapter" aria-label={chapterTitle(current, at + 1)}>
-              <p className="muted small story-chapter-n">{at >= 0 ? `Chapter ${at + 1}` : 'Beside the story'}</p>
-              <h2>{chapterTitle(current, at + 1)}</h2>
+            <article className={`card story-chapter ${isPart(current) ? 'story-part' : ''}`} aria-label={at >= 0 ? titleOf(current) : chapterTitle(current, 1)}>
+              <p className="muted small story-chapter-n">{at < 0 ? 'Beside the story' : isPart(current) ? partLabel(places.get(current.id)?.part ?? 1) : `Chapter ${places.get(current.id)?.n}`}</p>
+              <h2>{at < 0 ? chapterTitle(current, 1) : isPart(current) ? current.name.trim() || partLabel(places.get(current.id)?.part ?? 1) : titleOf(current)}</h2>
               {current.storyBy && (
                 <p className="story-by">
                   <Ico as={UsersThree} /> Written by {current.storyBy}
                 </p>
               )}
               <div className="story-prose">
-                {current.body.trim() ? <Markdown text={current.body} entities={entities} worldId={worldId} showSecrets={false} playerWritten={!!current.storyBy} /> : <p className="muted">Nothing written here yet.</p>}
+                {current.body.trim() ? <Markdown text={current.body} entities={entities} worldId={worldId} showSecrets={false} playerWritten={!!current.storyBy} /> : isPart(current) ? null : <p className="muted">Nothing written here yet.</p>}
               </div>
               <div className="row spread story-turn">
                 {at > 0 ? (
                   <Link className="button" to={link(book[at - 1])} replace>
-                    <Ico as={ArrowLeft} /> {chapterTitle(book[at - 1], at)}
+                    <Ico as={ArrowLeft} /> {titleOf(book[at - 1])}
                   </Link>
                 ) : (
                   <span />
                 )}
                 {at >= 0 && at < book.length - 1 && (
                   <Link className="button primary" to={link(book[at + 1])} replace>
-                    {chapterTitle(book[at + 1], at + 2)} <Ico as={ArrowRight} />
+                    {titleOf(book[at + 1])} <Ico as={ArrowRight} />
                   </Link>
                 )}
               </div>

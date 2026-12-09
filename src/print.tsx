@@ -7,7 +7,7 @@ import { foeCount } from './encounters'
 import { Help } from './help'
 import { playersDetails } from './details'
 import { asPlayerSees, useAssetUrl, useStoryPages, useVisibleEntities, useWorld } from './hooks'
-import { chaptersOf, chapterTitle, inBook, isStory } from './story'
+import { chaptersOf, chapterTitle, fontOf, inBook, isPart, isStory, pageOf, partLabel, placesOf } from './story'
 import { authorOf } from './storyActions'
 import './story.css'
 import { Markdown } from './Markdown'
@@ -113,26 +113,48 @@ function PrintBody({ world }: { world: World }) {
 function PrintStory({ world, id }: { world: World; id: string }) {
   const pages = useStoryPages(world.id)
   const entities = useVisibleEntities(world.id)
+  const found = pages?.find((p) => p.id === id && isStory(p))
+  const cover = useAssetUrl(found?.imageId)
   if (pages === undefined) return null
-  const story = pages.find((p) => p.id === id && isStory(p))
+  const story = found
   if (!story) return <Missing world={world}>Story not found. It may have been deleted, or it isn’t shared with you.</Missing>
   const book = inBook(chaptersOf(story.id, pages))
+  const places = placesOf(book)
   const author = authorOf(story)
+  const font = fontOf(story)
+  const size = pageOf(story)
+  const inches = (twips: number) => `${(twips / 1440).toFixed(2)}in`
   return (
-    <article className="print-book">
+    <article className="print-book" style={{ '--font-book': font.css, '--book-pt': `${size.pt}pt` } as React.CSSProperties}>
+      {/* The story's page size and margins, for the print window (and its "Save as PDF"). */}
+      <style>{`@page { size: ${size.css}; margin: ${inches(size.margin)}; }`}</style>
+      {cover && (
+        <section className="print-book-cover">
+          <img src={cover} alt="The cover" />
+        </section>
+      )}
       <section className="print-book-title">
         <h1>{story.name || 'Untitled story'}</h1>
         {story.summary && <p className="lead">{linkWordsOnly(story.summary)}</p>}
         {author && <p className="print-book-author">{author}</p>}
         <p className="muted small">{world.name}</p>
       </section>
-      {book.map((c, i) => (
-        <section key={c.id} className="print-book-chapter">
-          <h2>{chapterTitle(c, i + 1)}</h2>
-          {c.storyBy && <p className="print-book-by">Written by {c.storyBy}</p>}
-          <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks playerWritten={!!c.storyBy} />
-        </section>
-      ))}
+      {book.map((c) => {
+        const at = places.get(c.id)!
+        return isPart(c) ? (
+          <section key={c.id} className="print-book-part">
+            <p className="print-book-part-label">{partLabel(at.part)}</p>
+            {c.name.trim() && <h2>{c.name.trim()}</h2>}
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks />
+          </section>
+        ) : (
+          <section key={c.id} className="print-book-chapter">
+            <h2>{chapterTitle(c, at.n)}</h2>
+            {c.storyBy && <p className="print-book-by">Written by {c.storyBy}</p>}
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks playerWritten={!!c.storyBy} />
+          </section>
+        )
+      })}
       {!book.length && <p className="muted">This story has no chapters yet.</p>}
     </article>
   )

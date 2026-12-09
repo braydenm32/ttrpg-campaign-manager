@@ -10,6 +10,7 @@ import type { PageSuggestion } from './cloud/players'
 import { isPlayed } from './sessions'
 import { BIT_LABEL, dropText, pagesNamedIn, sessionBits, storyNote, usedIn, type Bit } from './story'
 import { noteChapter } from './storyActions'
+import { MarginComments, type Picked } from './storyComments'
 import { fold } from './text'
 
 /**
@@ -18,7 +19,17 @@ import { fold } from './text'
  * Nothing here writes for the writer: a dropped-in line is the session's own words, theirs to rewrite.
  */
 
-type Tab = 'sessions' | 'pages' | 'players'
+export type PanelTab = 'sessions' | 'pages' | 'players' | 'comments'
+
+/** What the comments tab needs from the writer (see src/storyComments.tsx). */
+export interface CommentsHook {
+  found: string[] | null
+  active: string | undefined
+  pending: Picked | undefined
+  onActive: (id: string | undefined) => void
+  onShow: (id: string) => boolean
+  onPendingDone: () => void
+}
 
 export function StoryPanel({
   world,
@@ -32,6 +43,9 @@ export function StoryPanel({
   nameOf,
   onRead,
   add,
+  tab: wanted,
+  onTab,
+  comments,
 }: {
   world: World
   story: Entity
@@ -46,22 +60,37 @@ export function StoryPanel({
   onRead: (s: PageSuggestion) => void
   /** Puts words into the chapter: a paragraph of its own, or (inline) right where the caret is. */
   add: (markdown: string, inline?: boolean) => void
+  /** The tab showing, kept by the writer so a comment can open its own. */
+  tab: PanelTab | undefined
+  onTab: (t: PanelTab) => void
+  comments: CommentsHook
 }) {
   const words = useWords()
   const hasSessions = sessions.length > 0
-  const [picked, setPicked] = useState<Tab>()
-  const tab: Tab = picked ?? (hasSessions ? 'sessions' : 'pages')
+  const tab: PanelTab = wanted ?? (hasSessions ? 'sessions' : 'pages')
   const showPlayers = !!story.storyOpen || waiting.length > 0 || chapters.some((c) => c.storyBy)
-  const tabs: { id: Tab; label: string }[] = [...(hasSessions ? [{ id: 'sessions' as const, label: 'Sessions' }] : []), { id: 'pages', label: 'World pages' }, ...(showPlayers ? [{ id: 'players' as const, label: `Players${waiting.length ? ` (${waiting.length})` : ''}` }] : [])]
+  const open = chapter ? (storyNote(world, chapter.id).comments ?? []).filter((c) => !c.done).length : 0
+  const tabs: { id: PanelTab; label: string }[] = [
+    ...(hasSessions ? [{ id: 'sessions' as const, label: 'Sessions' }] : []),
+    { id: 'pages', label: 'World pages' },
+    ...(showPlayers ? [{ id: 'players' as const, label: `Players${waiting.length ? ` (${waiting.length})` : ''}` }] : []),
+    { id: 'comments', label: `Comments${open ? ` (${open})` : ''}` },
+  ]
   return (
-    <aside className="card story-panel" aria-label="To draw on">
-      <h2>
-        {hasSessions ? 'From your sessions' : 'From your world'} <Help topic="storyDraw" />
-      </h2>
+    <aside className="card story-panel" aria-label={tab === 'comments' ? 'Comments' : 'To draw on'}>
+      {tab === 'comments' ? (
+        <h2>
+          In the margin <Help topic="storyComments" />
+        </h2>
+      ) : (
+        <h2>
+          {hasSessions ? 'From your sessions' : 'From your world'} <Help topic="storyDraw" />
+        </h2>
+      )}
       {tabs.length > 1 && (
-        <div className="segmented story-panel-tabs" role="group" aria-label="What to draw on">
+        <div className="segmented story-panel-tabs" role="group" aria-label="Beside the chapter">
           {tabs.map((t) => (
-            <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-pressed={tab === t.id} onClick={() => setPicked(t.id)}>
+            <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-pressed={tab === t.id} onClick={() => onTab(t.id)}>
               {t.label}
             </button>
           ))}
@@ -71,6 +100,8 @@ export function StoryPanel({
         <p className="muted small">Add a chapter to start drawing on your {hasSessions ? 'sessions' : 'world'}.</p>
       ) : tab === 'sessions' ? (
         <FromSessions key={chapter.id} world={world} chapter={chapter} chapters={chapters} sessions={sessions} campaigns={campaigns} add={add} />
+      ) : tab === 'comments' ? (
+        <MarginComments key={chapter.id} worldId={world.id} chapterId={chapter.id} comments={storyNote(world, chapter.id).comments ?? []} {...comments} />
       ) : tab === 'pages' ? (
         <FromPages world={world} chapter={chapter} entities={entities} add={add} />
       ) : (

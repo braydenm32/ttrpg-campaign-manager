@@ -15,7 +15,7 @@ import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
 import { notesFromPlay, planNotes } from '../sessions'
-import { chaptersOf, chapterTitle, countWords, inBook, isStory, wordsLabel } from '../story'
+import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
 import { buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import type { WorldRows } from './publicCopy'
@@ -920,7 +920,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
               </span>
               <span className="sum">
                 {' '}
-                · {book.length === 1 ? '1 chapter' : `${book.length} chapters`} · {wordsLabel(book.reduce((n, c) => n + countWords(c.body), 0))}
+                · {onlyChapters(book).length === 1 ? '1 chapter' : `${onlyChapters(book).length} chapters`} · {wordsLabel(book.reduce((n, c) => n + countWords(c.body), 0))}
               </span>
               {s.summary && <span className="sum"> {line(s.summary)}</span>}
             </li>
@@ -934,8 +934,23 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const all = chaptersOf(s.id, tales)
     const book = inBook(all)
     const beside = all.filter((c) => c.storyAside)
+    // Chapters are numbered straight through the book and parts apart (placesOf), as the app's reader does.
+    const places = placesOf(book)
     // Chapters are numbered by their book's place on the shelf, so no chapter's address can be another story's ("b-tale-2").
     const shelf = books.indexOf(s) + 1
+    const idOf = (c: Entity) => {
+      const at = places.get(c.id)!
+      return isPart(c) ? `c-${shelf}-p${at.part}` : `c-${shelf}-${at.n}`
+    }
+    const Part = ({ c }: { c: Entity }) => (
+      <article className="chapter part" id={idOf(c)}>
+        <h2>
+          <span className="chapter-n">{partLabel(places.get(c.id)!.part)}</span>
+          {c.name.trim() || partLabel(places.get(c.id)!.part)} <Private show={c.visibility === 'gm'} />
+        </h2>
+        {c.body.trim() ? <Prose text={c.body} /> : null}
+      </article>
+    )
     const Chapter = ({ c, n, id }: { c: Entity; n: number; id: string }) => (
       <article className="chapter" id={id}>
         <h2>
@@ -960,18 +975,27 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         {s.summary && <p className="lead">{line(s.summary)}</p>}
         {book.length > 1 && (
           <ol className="contents">
-            {book.map((c, i) => (
-              <li key={c.id}>
-                <a href={`#c-${shelf}-${i + 1}`}>{chapterTitle(c, i + 1)}</a>
-                {c.storyBy ? <span className="sum"> · {c.storyBy}</span> : null} <Private show={c.visibility === 'gm'} />
-              </li>
-            ))}
+            {book.map((c) =>
+              isPart(c) ? (
+                <li key={c.id} className="part">
+                  <a href={`#${idOf(c)}`}>
+                    {partLabel(places.get(c.id)!.part)}
+                    {c.name.trim() ? `: ${c.name.trim()}` : ''}
+                  </a>{' '}
+                  <Private show={c.visibility === 'gm'} />
+                </li>
+              ) : (
+                // Its own number: the list's count would take the parts in too.
+                <li key={c.id} value={places.get(c.id)!.n}>
+                  <a href={`#${idOf(c)}`}>{chapterTitle(c, places.get(c.id)!.n)}</a>
+                  {c.storyBy ? <span className="sum"> · {c.storyBy}</span> : null} <Private show={c.visibility === 'gm'} />
+                </li>
+              ),
+            )}
           </ol>
         )}
         {!all.length && <p className="sum">No chapters yet.</p>}
-        {book.map((c, i) => (
-          <Chapter key={c.id} c={c} n={i + 1} id={`c-${shelf}-${i + 1}`} />
-        ))}
+        {book.map((c) => (isPart(c) ? <Part key={c.id} c={c} /> : <Chapter key={c.id} c={c} n={places.get(c.id)!.n} id={idOf(c)} />))}
         {beside.length > 0 && (
           <section className="beside">
             <h2>Beside the story</h2>

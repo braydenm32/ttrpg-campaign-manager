@@ -76,3 +76,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
   .pm-toolbar .help-button { margin: 0 6px; }
   .pm-bar input { min-height: 44px; }
 }
+
+/* Words a comment in the margin is on (the story writer). */
+.pm-text .margin-mark { background: color-mix(in srgb, var(--accent) 22%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); cursor: pointer; border-radius: 2px; }
+.pm-text .margin-mark.on { background: color-mix(in srgb, var(--accent) 40%, transparent); }
