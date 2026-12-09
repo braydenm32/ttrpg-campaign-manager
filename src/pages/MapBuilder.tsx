@@ -50,7 +50,7 @@ import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack } from '../packs/builtin'
 import { worldPacks } from '../packs/store'
 import { canTurn, classicBlob, classicHitSvg, drawPiece, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
-import { asGroup, copiesOf, groupOnto, groupsOf, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
+import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
 import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
@@ -516,9 +516,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   )
   /** Several picked things: delete them all, or lay a copy of the pieces, lines and labels a little to one side (the copy is then what's picked). */
   const removePicked = useCallback(() => {
-    if (!picked.length) return
-    commit(without(drawing, new Set(picked)))
+    // an Undo can have taken some of them away already
+    const ids = new Set(picked.filter((id) => isOn(drawing, id)))
     pick([])
+    if (ids.size) commit(without(drawing, ids))
   }, [commit, drawing, picked, pick])
   const duplicatePicked = useCallback(() => {
     const ids = new Set(picked.length ? picked : selectedId ? [selectedId] : [])
@@ -840,6 +841,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBox(undefined)
         setDraft([])
         setRoomDraft(undefined)
+        // a move let go of half way goes back where it was
+        if (gesture.current?.kind === 'move') setDrawing(gesture.current.before)
         gesture.current = undefined
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !gesture.current) {
         const next = TOOLS.find((t) => TOOL_KEYS[t.id] === e.key.toUpperCase())
@@ -1195,6 +1198,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     window.clearInterval(scatterTimer.current)
     setDraft([])
     setRoomDraft(undefined)
+    setBox(undefined)
     if (g && (g.kind === 'scatter' || g.kind === 'erase' || g.kind === 'move' || g.kind === 'tiles')) setDrawing(g.before)
   }
 
@@ -1370,7 +1374,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       let dy = p[1] - g.start[1]
       if (Math.hypot(dx, dy) > 4 * unitsPerPixel()) g.moved = true
       // several things only start to move once the drag is clearly a drag, so a click to add or take out one doesn't nudge the lot
-      if (g.ids.length > 1 && !g.moved) return
+      if ((g.ids.length > 1 || g.drop) && !g.moved) return
       const ids = new Set(g.ids)
       // rooms move a whole square at a time when they snap to the squares, so their walls stay on the grid lines (and what's picked with them keeps its place beside them)
       if (snapping && g.before.rooms?.some((r) => ids.has(r.id))) [dx, dy] = [Math.round(dx / gs) * gs, Math.round(dy / gs) * gs]
@@ -1457,15 +1461,22 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       const end = toMap(e)
       const [x0, x1] = [Math.min(g.start[0], end[0]), Math.max(g.start[0], end[0])]
       const [y0, y1] = [Math.min(g.start[1], end[1]), Math.max(g.start[1], end[1])]
-      // a click on nothing (no box to speak of) lets go of what was picked, unless "Pick several" is holding it
-      if (x1 - x0 < 6 * unitsPerPixel() && y1 - y0 < 6 * unitsPerPixel()) return several ? undefined : pick([])
-      // everything whose middle is in the box: pieces, lines, labels and rooms, not the broad strokes of ground under them
+      // a click on nothing (no box to speak of) changes nothing: Esc, or a plain click, lets go of what's picked
+      if (x1 - x0 < 6 * unitsPerPixel() && y1 - y0 < 6 * unitsPerPixel()) return
+      // A piece or a label is in the box when its middle is. A room, a line or a painted area has to lie
+      // wholly inside it, so a box drawn round the furniture doesn't take the room, the street or the
+      // town wall along with it. The broad strokes of ground are never boxed.
+      const small = new Set(drawing.shapes.filter((s) => s.kind === 'asset' || s.kind === 'stamp' || s.kind === 'label').map((s) => s.id))
+      const within = (p: DOMPoint) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1
       const inside = [...(svgRef.current?.querySelectorAll<SVGGraphicsElement>('[data-id]:not(.hit-stroke)') ?? [])].flatMap((el) => {
+        const id = el.getAttribute('data-id')!
         const b = el.getBBox()
         const m = el.transform?.baseVal.consolidate()?.matrix
-        const c = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2)
-        const at = m ? c.matrixTransform(m) : c
-        return at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1 ? [el.getAttribute('data-id')!] : []
+        const at = (x: number, y: number) => (m ? new DOMPoint(x, y).matrixTransform(m) : new DOMPoint(x, y))
+        const ok = small.has(id)
+          ? within(at(b.x + b.width / 2, b.y + b.height / 2))
+          : within(at(b.x, b.y)) && within(at(b.x + b.width, b.y)) && within(at(b.x, b.y + b.height)) && within(at(b.x + b.width, b.y + b.height))
+        return ok ? [id] : []
       })
       pick([...new Set([...g.base, ...inside])])
     }
@@ -1493,6 +1504,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const sc = canvas.w / view.w
   const toggleLayer = (key: 'hidden' | 'locked', id: LayerId) => {
     const list = drawing[key] ?? []
+    // what's picked may be on that layer, and a locked or hidden thing mustn't move with the rest
+    if (picked.length) pick([])
     commit({ ...drawing, [key]: list.includes(id) ? list.filter((l) => l !== id) : [...list, id] })
   }
   // The id is escaped for CSS: it comes from the drawing, which may have come from someone else.
@@ -1504,18 +1517,25 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     .join(' ')
   // What's picked that is still on the map (an Undo can take a picked thing away), and the part of it that can be copied or saved.
   const pickedSet = new Set(picked)
-  const pickedHere = picked.filter((id) => drawing.shapes.some((s) => s.id === id) || drawing.rooms?.some((r) => r.id === id) || drawing.ground?.some((x) => x.id === id) || drawing.land?.some((x) => x.id === id))
+  const pickedHere = picked.filter((id) => isOn(drawing, id))
   const pickedShapes = drawing.shapes.filter((s) => pickedSet.has(s.id))
   const scene: Scene = drawing.scene ?? 'world'
   const allGroups = groupsOf(world ?? undefined)
-  const placeGroup = (g: PieceGroup) => {
+  const placeGroup = async (g: PieceGroup) => {
     const at: Point = [Math.min(W, Math.max(0, view.x + view.w / 2)), Math.min(H, Math.max(0, view.y + view.h / 2))]
-    const shapes = groupOnto(g, at).filter((s) => s.kind !== 'asset' || !!Atlas.assets[s.asset])
-    if (!shapes.length) return toast('That group’s pieces aren’t on this device (they came from a map pack that isn’t switched on here).')
-    commit({ ...drawing, shapes: [...drawing.shapes, ...shapes] })
+    const all = groupOnto(g, at)
+    // pieces from a map pack are only known to the app once their pictures have been fetched
+    await ensurePackArt({ ...drawing, shapes: all }).catch(() => [])
+    const shapes = all.filter((s) => s.kind !== 'asset' || !!Atlas.assets[s.asset])
+    if (!shapes.length) return toast('Couldn’t get that group’s pieces. They come from a map pack: check you are online and the pack is still in this world.')
+    if (shapes.length < all.length) toast(`${all.length - shapes.length} of its pieces come from a map pack that couldn’t be fetched, so they were left out.`)
+    // the map may have changed while the pictures came
+    const now = undoNow.current.drawing
+    commit({ ...now, shapes: [...now.shapes, ...shapes] }, now)
     setTool('select')
     pick(shapes.map((s) => s.id))
   }
+  const groupsFull = allGroups.length >= GROUPS_MOST
 
   return (
     <div className="map-page builder">
@@ -1703,7 +1723,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               shapes={pickedShapes.length}
               onDuplicate={duplicatePicked}
               onDelete={removePicked}
+              full={groupsFull}
               onSave={(name) => {
+                if (groupsFull) return toast(`A world keeps ${GROUPS_MOST} saved groups. Remove one under Select, in Saved groups, to save another.`)
                 const g = asGroup(name, scene, pickedShapes)
                 void saveGroups(worldId, (list) => [g, ...list]).then(() => toast(`Saved “${g.name}”. Find it under Select, in Saved groups, on any ${scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world or region map'}.`))
               }}
@@ -1744,7 +1766,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             />
           )}
           {tool === 'select' && !selected && !selectedStroke && pickedHere.length < 2 && (
-            <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={placeGroup} />
+            <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={(g) => void placeGroup(g)} />
           )}
           <section className="map-layers">
             <h3>

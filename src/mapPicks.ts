@@ -40,6 +40,10 @@ export function shiftThings(d: Drawing, ids: Set<string>, dx: number, dy: number
   }
 }
 
+/** Whether a thing with this id (a piece, line, label, room or brush stroke) is on the drawing. */
+export const isOn = (d: Drawing, id: string) =>
+  d.shapes.some((s) => s.id === id) || !!d.rooms?.some((r) => r.id === id) || !!d.ground?.some((x) => x.id === id) || !!d.land?.some((x) => x.id === id)
+
 /** The points a shape is placed by: where it stands, or the run of its line. */
 const spots = (s: Shape): Point[] => (s.kind === 'area' || s.kind === 'line' ? s.points : s.kind === 'label' && s.curve?.length ? s.curve : [s.at])
 
@@ -63,14 +67,15 @@ export const copiesOf = (shapes: Shape[], dx: number, dy: number): Shape[] => sh
 
 /** The shapes as a group to keep: about their own middle, in the order they lie on the map. */
 export function asGroup(name: string, scene: Scene, shapes: Shape[]): PieceGroup {
-  const [mx, my] = middleOf(shapes)
+  const kept = shapes.slice(0, GROUP_MOST)
+  const [mx, my] = middleOf(kept)
   const round = (s: Shape): Shape => {
     const r = ([x, y]: Point): Point => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]
     if (s.kind === 'area' || s.kind === 'line') return { ...s, points: s.points.map(r) }
     if (s.kind === 'label' && s.curve) return { ...s, at: r(s.at), curve: s.curve.map(r) }
     return { ...s, at: r(s.at) }
   }
-  return { id: newId(), name: name.trim().slice(0, 60) || 'Group', scene, shapes: shapes.slice(0, GROUP_MOST).map((s, i) => ({ ...round(moved(s, -mx, -my)), id: `g${i}` })) }
+  return { id: newId(), name: name.trim().slice(0, 60) || 'Group', scene, shapes: kept.map((s, i) => ({ ...round(moved(s, -mx, -my)), id: `g${i}` })) }
 }
 
 /**
@@ -86,7 +91,7 @@ export function groupOnto(group: PieceGroup, at: Point): Shape[] {
 export const groupsOf = (world: Pick<World, 'gmScreen'> | undefined): PieceGroup[] =>
   (Array.isArray(world?.gmScreen?.pieceGroups) ? world.gmScreen.pieceGroups : []).filter((g) => !!g && typeof g.id === 'string' && typeof g.name === 'string' && Array.isArray(g.shapes))
 
-/** Changes the world's saved groups (the GM's own, never sent to players). */
+/** Changes the world's saved groups (the GM's own, never sent to players). A full list is the caller's to refuse: one past the most is not kept. */
 export async function saveGroups(worldId: string, change: (list: PieceGroup[]) => PieceGroup[]) {
   const w = await db.worlds.get(worldId)
   if (!w) return

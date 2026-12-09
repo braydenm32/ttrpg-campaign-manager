@@ -200,7 +200,17 @@ test('several things are picked, moved, turned, copied, saved as a group and del
     await expect(panel(page).locator('h2')).not.toContainText('picked')
     await page.keyboard.press('Escape')
 
-    // Shift+drag over empty floor draws a box: everything whose middle is in it is picked (not the room round it)
+    // Shift+drag over empty floor draws a box: every piece whose middle is in it is picked
+    await dragMap(page, [260, 260], [1000, 440], true)
+    await expect(panel(page).locator('h2')).toContainText('3 things picked')
+    // Shift+click on empty floor keeps them; a box right round the room takes the room as well; Esc lets go
+    await clickMap(page, [1100, 800], ['Shift'])
+    await expect(panel(page).locator('h2')).toContainText('3 things picked')
+    await page.keyboard.press('Escape')
+    await dragMap(page, [80, 80], [1320, 970], true)
+    await expect(panel(page).locator('h2')).toContainText('4 things picked')
+    await expect(panel(page).locator('.picked-panel')).toContainText('Rooms and painted strokes move and delete with the rest')
+    await page.keyboard.press('Escape')
     await dragMap(page, [260, 260], [1000, 440], true)
     await expect(panel(page).locator('h2')).toContainText('3 things picked')
     await shot(page, 'builder-three-picked')
@@ -240,6 +250,16 @@ test('several things are picked, moved, turned, copied, saved as a group and del
     await panel(page).getByRole('button', { name: 'Duplicate' }).click()
     await expect.poll(async () => (await pieces(page, name)).length).toBe(6)
     await expect(panel(page).locator('h2')).toContainText('3 things picked')
+    // Undo takes the copies away, and Delete then has nothing left to remove; Redo brings them back
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => (await pieces(page, name)).length).toBe(3)
+    await page.keyboard.press('Delete')
+    await saved(page)
+    expect((await pieces(page, name)).length).toBe(3)
+    await page.keyboard.press('Escape')
+    await dragMap(page, [260, 260], [1000, 440], true)
+    await panel(page).getByRole('button', { name: 'Duplicate' }).click()
+    await expect.poll(async () => (await pieces(page, name)).length).toBe(6)
     // Delete all takes the copies only
     await panel(page).getByRole('button', { name: 'Delete all 3' }).click()
     await expect.poll(async () => (await pieces(page, name)).length).toBe(3)
@@ -316,8 +336,8 @@ test('a map’s own colours change its picture, and a label takes a colour of it
     expect(before[0] - before[1]).toBeLessThan(40)
     await shot(page, 'builder-own-colours')
 
-    // back to the climate's colours
-    await own.getByRole('button', { name: 'Back to the climate’s colours' }).click()
+    // back to the biome's colours
+    await own.getByRole('button', { name: 'Back to the biome’s colours' }).click()
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.colours).toBeUndefined()
 
     // a label: its own colour from the swatches, then back to the map's ink
@@ -329,7 +349,7 @@ test('a map’s own colours change its picture, and a label takes a colour of it
     await clickMap(page, [700, 400])
     const ink = panel(page).locator('.label-ink')
     await expect(ink).toBeVisible()
-    await ink.getByRole('button', { name: 'Colour #1f3f6b' }).click()
+    await ink.getByRole('button', { name: 'Deep blue' }).click()
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.shapes.find((s) => s.kind === 'label')?.ink).toBe('#1f3f6b')
     await ink.getByLabel('Any colour').fill('#883311')
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.shapes.find((s) => s.kind === 'label')?.ink).toBe('#883311')
