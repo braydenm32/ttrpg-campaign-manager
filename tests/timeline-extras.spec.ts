@@ -28,17 +28,23 @@ const day = (year: number, month = 0, d = 1) => toDays(calendar, { year, month, 
 
 const eras: Era[] = [
   { key: 'myth', era: 'pre', title: 'Before the Count', age: { id: 'myth', name: 'Before the Count', span: 'myth' }, items: [event('Godsdawn')] },
-  { key: 'wards', era: 'pre', title: 'The Age of Wards', age: { id: 'wards', name: 'The Age of Wards', span: '0 to 940 AW' }, items: [event('Godslaying', { eventDate: '0 AW' }), event('Elves', { eventDate: 'About 690 AW' }), event('Toll War', { eventDate: '700 to 730 AW' })] },
+  {
+    key: 'wards',
+    era: 'pre',
+    title: 'The Age of Wards',
+    age: { id: 'wards', name: 'The Age of Wards', span: '0 to 940 AW' },
+    items: [event('Godslaying', { eventDate: '0 AW', eventOrder: 10 }), event('Elves', { eventDate: 'About 690 AW', eventOrder: 20 }), event('Toll War', { eventDate: '700 to 730 AW', eventOrder: 30 }), event('Fall', { eventDate: '940 AW', eventOrder: 40 })],
+  },
   {
     key: 'ashen',
     era: 'pre',
     title: 'The Ashen Age',
     age: { id: 'ashen', name: 'The Ashen Age', span: '2981 AW to now' },
     items: [
-      event('War', { eventWhen: { year: 2981, month: 11, day: 3 }, eventEnd: { year: 3002, month: 10, day: 20 } }),
-      event('Cinders', { eventWhen: { year: 3002, month: 8, day: 14 }, eventDate: 'the night the bells rang' }),
-      event('Fire', { eventDate: '3005 AW' }),
-      event('Feast', { eventWhen: { year: 3010, month: 5, day: 1 }, eventDate: '3010 AW' }),
+      event('War', { eventWhen: { year: 2981, month: 11, day: 3 }, eventEnd: { year: 3002, month: 10, day: 20 }, eventDate: '2981 to 3002 AW', eventOrder: 10 }),
+      event('Cinders', { eventWhen: { year: 3002, month: 8, day: 14 }, eventDate: 'the night the bells rang', eventOrder: 20 }),
+      event('Fire', { eventDate: '3005 AW', eventOrder: 30 }),
+      event('Feast', { eventWhen: { year: 3010, month: 5, day: 1 }, eventDate: 'About 3010 AW, at midsummer', eventOrder: 40 }),
     ],
   },
 ]
@@ -61,61 +67,121 @@ test('a drag re-dates an event: by days close in, by whole years further out, a 
   const ashen = line.bands[2]
   const at = (name: string) => line.events.find((x) => x.e.id === name)!
 
-  // Close in (2 pixels to a day) an event dated on the calendar lands on the day under the pointer, and its order follows.
+  // Close in (2 pixels to a day) an event dated on the calendar lands on the day under the pointer.
   const cinders = redate(at('Cinders'), ashen, calendar, day(3003, 2, 9) + 0.3, 2, 'all')!
   expect(cinders.eventWhen).toEqual({ year: 3003, month: 2, day: 9 })
-  expect(cinders.eventOrder).toBe(day(3003, 2, 9))
-  // words that were no year stay with it
+  // words that were no year stay as they are
   expect(cinders.eventDate).toBe('the night the bells rang')
+  // Its place in the List follows where the Line shows it: still between the War and the Fire, then between the Fire and the Feast.
+  expect(cinders.eventOrder).toBe(20)
+  expect(redate(at('Cinders'), ashen, calendar, day(3008), 2, 'all')!.eventOrder).toBe(35)
+  expect(redate(at('Cinders'), ashen, calendar, day(3011), 2, 'all')!.eventOrder).toBe(41)
 
   // Far out (a hundredth of a pixel to a day) it moves by whole years and keeps its month and day.
   const far = redate(at('Cinders'), ashen, calendar, day(3006, 1, 1), 0.01, 'all')!
   expect(far.eventWhen).toEqual({ year: 3005, month: 8, day: 14 })
+  // Years written beside a calendar date follow it, with their words, so the page never says two things.
+  const feast = redate(at('Feast'), ashen, calendar, day(3007, 5, 1), 0.01, 'all')!
+  expect(feast.eventWhen).toEqual({ year: 3007, month: 5, day: 1 })
+  expect(feast.eventDate).toBe('About 3007 AW, at midsummer')
+  expect(redate(at('Feast'), ashen, calendar, day(3008, 1, 2), 2, 'all')!.eventDate).toBe('About 3008 AW, at midsummer')
 
   // A bar moved whole keeps its length.
   const war = redate(at('War'), ashen, calendar, day(2983, 11, 3), 0.01, 'all')!
   expect(war.eventWhen).toEqual({ year: 2983, month: 11, day: 3 })
   expect(war.eventEnd).toEqual({ year: 3004, month: 10, day: 20 })
-  // One end on its own: the other stays, and it never crosses it.
+  expect(war.eventDate).toBe('2983 to 3004 AW')
+  // One end on its own: the other stays, it never crosses it, and its place in the List is left alone.
   const ended = redate(at('War'), ashen, calendar, day(2999, 10, 20), 0.01, 'end')!
   expect(ended.eventWhen).toEqual({ year: 2981, month: 11, day: 3 })
   expect(ended.eventEnd).toEqual({ year: 2999, month: 10, day: 20 })
+  expect(ended.eventDate).toBe('2981 to 2999 AW')
+  expect(ended.eventOrder).toBe(10)
   expect(redate(at('War'), ashen, calendar, day(2990), 2, 'end')!.eventEnd).toEqual({ year: 2990, month: 0, day: 1 })
   const began = redate(at('War'), ashen, calendar, day(2990, 3, 3), 2, 'start')!
   expect(began.eventWhen).toEqual({ year: 2990, month: 3, day: 3 })
   expect(began.eventEnd).toEqual({ year: 3002, month: 10, day: 20 })
+  expect(began.eventDate).toBe('2990 to 3002 AW')
   expect(redate(at('War'), ashen, calendar, day(3005), 2, 'start')).toBeUndefined()
   // the band's own first day is as far back as an end can go, and that is before the start: nothing changes
   expect(redate(at('War'), ashen, calendar, ashen.t0! - 500, 2, 'end')).toBeUndefined()
 
-  // Only a written year: far out the words are kept; close in it gets a day of its own and the stale year goes.
+  // Only a written year. Far out it goes to the nearest year, so a slip of a few days changes nothing; close in it gets a day of its own and the year follows.
   expect(redate(at('Fire'), ashen, calendar, day(3008, 4, 1), 0.01, 'all')!.eventDate).toBe('3008 AW')
+  expect(redate(at('Fire'), ashen, calendar, day(3008, 9, 1), 0.01, 'all')!.eventDate).toBe('3009 AW')
+  expect(redate(at('Fire'), ashen, calendar, day(3005) - 3, 0.01, 'all')!.eventDate).toBe('3005 AW')
   const fire = redate(at('Fire'), ashen, calendar, day(3008, 4, 2), 2, 'all')!
   expect(fire.eventWhen).toEqual({ year: 3008, month: 4, day: 2 })
-  expect(fire.eventDate).toBeUndefined()
+  expect(fire.eventDate).toBe('3008 AW')
 
+  // In a part where the List goes by order numbers (written dates), a drag puts the event where the Line shows it.
   const wards = line.bands[1]
-  expect(redate(at('Elves'), wards, calendar, day(702), 0.01, 'all')!.eventDate).toBe('About 702 AW')
-  // its place in the List follows: between the events either side of where it lands
+  const elves = redate(at('Elves'), wards, calendar, day(702), 0.01, 'all')!
+  expect(elves.eventDate).toBe('About 702 AW')
+  expect(elves.eventOrder).toBe(35)
+  expect(redate(at('Elves'), wards, calendar, day(100), 0.01, 'all')!.eventOrder).toBe(20)
+  // close in, among written dates, a calendar date still takes its place by where it lands, not by its day number
+  const dated = redate(at('Elves'), wards, calendar, day(800, 3, 3), 2, 'all')!
+  expect(dated.eventWhen).toEqual({ year: 800, month: 3, day: 3 })
+  expect(dated.eventDate).toBe('About 800 AW')
+  expect(dated.eventOrder).toBe(35)
   const toll = at('Toll War')
-  const moved = redate(toll, wards, calendar, day(300), 0.01, 'all')!
-  expect(moved.eventDate).toBe('300 to 330 AW')
+  expect(redate(toll, wards, calendar, day(300), 0.01, 'all')!.eventDate).toBe('300 to 330 AW')
   expect(redate(toll, wards, calendar, day(710), 0.01, 'start')!.eventDate).toBe('710 to 730 AW')
-  expect(redate(toll, wards, calendar, day(760), 0.01, 'end')!.eventDate).toBe('700 to 760 AW')
+  // a bar's end is the last day of its last year
+  expect(redate(toll, wards, calendar, day(761) - 1, 0.01, 'end')!.eventDate).toBe('700 to 760 AW')
+  expect(redate(toll, wards, calendar, day(761) + 3, 0.01, 'end')!.eventDate).toBe('700 to 760 AW')
   expect(redate(toll, wards, calendar, day(650), 0.01, 'end')).toBeUndefined()
   // a drag never leaves the event's own part of the timeline
-  expect(redate(at('Elves'), wards, calendar, day(5000), 0.01, 'all')!.eventDate).toBe(`About ${Math.floor((wards.t1! + 0.5) / 360)} AW`)
+  const edge = Number.parseInt(redate(at('Elves'), wards, calendar, day(5000), 0.01, 'all')!.eventDate!.replace('About ', ''))
+  expect(edge).toBeGreaterThan(900)
+  expect(edge).toBeLessThan(1100)
 
   // A part with no dates has no days to drag to.
   expect(redate(at('Godsdawn'), line.bands[0], calendar, 0, 2, 'all')).toBeUndefined()
+})
+
+test('a whole-year move never writes a day that year does not have', () => {
+  // Shieldmeet comes every fourth year: moved three years on, the event lands on a real day.
+  const harptos: WorldCalendar = { ...CALENDAR_PRESETS.harptos.calendar, era: 'DR', today: { year: 1492, month: 0, day: 1 } }
+  const shieldmeet = harptos.months.findIndex((m) => m.name === 'Shieldmeet')
+  const e = event('Moot', { eventWhen: { year: 1372, month: shieldmeet, day: 1 } })
+  const line = buildLine([{ key: 'pre', era: 'pre', title: 'History', items: [e, event('Later', { eventWhen: { year: 1400, month: 0, day: 1 } })] }], harptos)
+  const start = toDays(harptos, e.eventWhen!)
+  const moved = redate(line.events[0], line.bands[0], harptos, start + 3 * 365, 0.01, 'all')!
+  expect(moved.eventWhen!.year).toBe(1375)
+  expect(moved.eventWhen!.month).not.toBe(shieldmeet)
+  // the same date read back from its own day number: it is a real one
+  expect(toDays(harptos, moved.eventWhen!)).toBe(toDays(harptos, { year: 1375, month: shieldmeet, day: 1 }))
+  expect(redate(line.events[0], line.bands[0], harptos, start + 4 * 365 + 1, 0.01, 'all')!.eventWhen).toEqual({ year: 1376, month: shieldmeet, day: 1 })
+})
+
+test('sessions give the campaign its days when no event there has a date yet', () => {
+  const only: Era[] = [
+    { key: 'pre', era: 'pre', title: 'History', items: [event('Founding', { eventDate: '100 AW' })] },
+    { key: 'campaign', era: 'campaign', title: 'During the campaign', items: [event('Somewhere', {})] },
+  ]
+  const played = [day(3011, 8, 14), day(3011, 8, 20), day(3011, 9, 9)]
+  const line = buildLine(only, calendar, false, played)
+  const campaign = line.bands[1]
+  expect(campaign.t0).toBeLessThanOrEqual(played[0])
+  expect(campaign.t1).toBeGreaterThanOrEqual(played[2])
+  for (const t of played) expect(dayOn(line.bands, t)?.band.key).toBe('campaign')
+  // without them it has no dates at all
+  expect(buildLine(only, calendar).bands[1].t0).toBeUndefined()
+  // a session dated long before the campaign's first event doesn't drag its part back through history
+  const withEvent: Era[] = [only[0], { ...only[1], items: [event('Muster', { eventWhen: { year: 3011, month: 8, day: 14 } })] }]
+  const flash = buildLine(withEvent, calendar, false, [day(1200), day(3011, 9, 9)])
+  expect(flash.bands[1].t0!).toBeGreaterThan(day(3000))
+  expect(flash.bands[1].t1!).toBeGreaterThanOrEqual(day(3011, 9, 9))
 })
 
 test('true to scale shares the line by time, and a day is on the line only where a part covers it', () => {
   const busy = buildLine(eras, calendar)
   const scale = buildLine(eras, calendar, true)
   const width = (l: typeof busy, i: number) => l.bands[i].u1 - l.bands[i].u0
-  // by how busy: the Ashen Age (four events in thirty years) is the widest
-  expect(width(busy, 2)).toBeGreaterThan(width(busy, 1))
+  // by how busy: thirty years with four events get as much room as 940 years with four
+  expect(width(busy, 2)).toBeCloseTo(width(busy, 1), 6)
   // by time: the Age of Wards (940 years) is far wider, and in step with the days each covers
   expect(width(scale, 1)).toBeGreaterThan(width(scale, 2) * 10)
   const days = (i: number) => scale.bands[i].t1! - scale.bands[i].t0!

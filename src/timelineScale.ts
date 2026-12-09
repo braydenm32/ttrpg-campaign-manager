@@ -156,7 +156,7 @@ export function buildLine(eras: Era[], c: WorldCalendar | undefined, toScale = f
     const a0 = span.from !== undefined ? yearStart(c, span.from) : undefined
     const a1 = span.to !== undefined ? yearStart(c, span.to) : undefined
     const first = Math.min(a0 ?? Infinity, ...dated.map((x) => x.t!))
-    const on = era.era === 'campaign' ? reach.filter((t) => Number.isFinite(t) && t >= first - year) : []
+    const on = era.era === 'campaign' ? reach.filter((t) => Number.isFinite(t) && (!Number.isFinite(first) || t >= first - year)) : []
     // with no event dated yet, the sessions are all there is to go by
     const low = Number.isFinite(first) ? first : Math.min(Infinity, ...on)
     let high = Math.max(a1 ?? -Infinity, ...dated.map((x) => x.t2 ?? x.t!), ...on.filter((t) => t >= low))
@@ -354,9 +354,11 @@ export type Redated = Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate' | 'eve
  * (a part of the timeline with no dates has no days to drag to).
  *
  * Close in, on a world with a calendar, it lands on that day. Further out it moves by whole years: an
- * event dated on the calendar keeps its month and day, and one with only a written date ("About 31
- * AW") keeps its words. A bar moves whole, or by one end, which never crosses the other. The order
- * number is set so the List puts it where the Line shows it.
+ * event dated on the calendar keeps its month and day, and one with only a written date keeps its
+ * words ("About 31 AW" becomes "About 45 AW"). Years written beside a calendar date follow it, so the
+ * two never disagree. A bar moves whole, or by one end, which never crosses the other. The order
+ * number puts it in the List where the Line shows it, among its part's other events (the List goes by
+ * that number whenever one of two events has no calendar date); moving only an end leaves it alone.
  */
 export function redate(x: LineEvent, b: Band, c: WorldCalendar | undefined, t: number, pxPerDay: number, grip: Grip): Redated | undefined {
   if (b.t0 === undefined || b.t1 === undefined) return undefined
@@ -364,32 +366,43 @@ export function redate(x: LineEvent, b: Band, c: WorldCalendar | undefined, t: n
   const day = Math.round(Math.min(Math.max(t, b.t0), b.t1))
   const fine = !!c && pxPerDay >= 1.5
   const year = yearDays(c)
+  const written = yearsIn(e.eventDate, c)
+  const orderAt = (t0: number) => orderForNew(b, uOf(b, Math.min(Math.max(t0, b.t0!), b.t1!)), e.id)
   if (c && e.eventWhen) {
     const start = toDays(c, e.eventWhen)
     const end = e.eventEnd && toDays(c, e.eventEnd) > start ? toDays(c, e.eventEnd) : undefined
-    // by days close in; by whole years further out, the month and day kept
-    const shifted = (d: CalDate, was: number) => (fine ? fromDays(c, day) : { ...d, year: d.year + Math.round((day - was) / year) })
+    // By days close in; by whole years further out, the month and day kept (a day that year doesn't have, a leap day say, becomes the next real one).
+    const shifted = (d: CalDate, was: number) => (fine ? fromDays(c, day) : fromDays(c, toDays(c, { ...d, year: d.year + Math.round((day - was) / year) })))
+    // Years written beside the calendar date follow it, with their words.
+    const words = (from: CalDate, to: CalDate | undefined) => {
+      if (written.from === undefined && written.to === undefined) return e.eventDate
+      if (written.from === undefined) return withYears(e.eventDate, c, from.year)
+      return withYears(e.eventDate, c, from.year, written.to !== undefined ? (to?.year ?? from.year + (written.to - written.from)) : undefined)
+    }
     if (grip === 'end' && end !== undefined) {
       const to = shifted(e.eventEnd!, end)
-      return toDays(c, to) > start ? { eventWhen: e.eventWhen, eventEnd: to, eventDate: e.eventDate, eventOrder: start } : undefined
+      return toDays(c, to) > start ? { eventWhen: e.eventWhen, eventEnd: to, eventDate: words(e.eventWhen, to), eventOrder: e.eventOrder } : undefined
     }
     const from = shifted(e.eventWhen, start)
     const t0 = toDays(c, from)
-    if (grip === 'start' && end !== undefined) return t0 < end ? { eventWhen: from, eventEnd: e.eventEnd, eventDate: e.eventDate, eventOrder: t0 } : undefined
-    return { eventWhen: from, eventEnd: end !== undefined ? fromDays(c, end + (t0 - start)) : undefined, eventDate: e.eventDate, eventOrder: t0 }
+    if (grip === 'start' && end !== undefined) return t0 < end ? { eventWhen: from, eventEnd: e.eventEnd, eventDate: words(from, e.eventEnd), eventOrder: orderAt(t0) } : undefined
+    const to = end !== undefined ? fromDays(c, end + (t0 - start)) : undefined
+    return { eventWhen: from, eventEnd: to, eventDate: words(from, to), eventOrder: orderAt(t0) }
   }
-  const written = yearsIn(e.eventDate, c)
   if (fine && c && grip === 'all' && written.to === undefined) {
-    // a day of its own now: years written on it before would only contradict it
+    // a day of its own now; a year written on it follows, with its words
     const eventWhen = fromDays(c, day)
-    return { eventWhen, eventEnd: undefined, eventDate: written.from !== undefined ? undefined : e.eventDate, eventOrder: toDays(c, eventWhen) }
+    return { eventWhen, eventEnd: undefined, eventDate: written.from !== undefined ? withYears(e.eventDate, c, eventWhen.year) : e.eventDate, eventOrder: orderAt(day) }
   }
-  const y = yearOf(c, day)
-  const order = orderForNew(b, uOf(b, day), e.id)
+  // Only years to go by: the nearest year to where it was dropped (a bar's end is the last day of its last year).
+  const y = yearOf(c, day + year / 2)
   if (written.from !== undefined && written.to !== undefined) {
-    if (grip === 'start') return y < written.to ? { eventDate: withYears(e.eventDate, c, y, written.to), eventOrder: order } : undefined
-    if (grip === 'end') return y > written.from ? { eventDate: withYears(e.eventDate, c, written.from, y), eventOrder: order } : undefined
-    return { eventDate: withYears(e.eventDate, c, y, y + (written.to - written.from)), eventOrder: order }
+    if (grip === 'start') return y < written.to ? { eventDate: withYears(e.eventDate, c, y, written.to), eventOrder: orderAt(yearStart(c, y)) } : undefined
+    if (grip === 'end') {
+      const last = yearOf(c, day + 1 + year / 2) - 1
+      return last > written.from ? { eventDate: withYears(e.eventDate, c, written.from, last), eventOrder: e.eventOrder } : undefined
+    }
+    return { eventDate: withYears(e.eventDate, c, y, y + (written.to - written.from)), eventOrder: orderAt(yearStart(c, y)) }
   }
-  return { eventDate: withYears(e.eventDate, c, y), eventOrder: order }
+  return { eventDate: withYears(e.eventDate, c, y), eventOrder: orderAt(yearStart(c, y)) }
 }

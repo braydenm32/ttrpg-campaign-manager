@@ -944,6 +944,7 @@ export function MonthGrid({
                     to={`${pagePath(world.id, e.id)}`}
                     title={`${e.name}: ${formatSpan(c, e.eventWhen, e.eventEnd)}`}
                     aria-label={withName ? undefined : `${e.name}, still going on`}
+                    tabIndex={withName ? undefined : -1}
                   >
                     {withName ? e.name : '\u00a0'}
                   </Link>

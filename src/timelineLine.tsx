@@ -132,7 +132,9 @@ export function TimelineLine({
     }
   })
   // "Move dates": dragging an event changes its date. Off to start with, so a stray drag never does.
-  const [moving, setMoving] = useState(false)
+  const [movingOn, setMoving] = useState(false)
+  // (only ever for the owner with a mouse: switching to the player view keeps this screen, and must not keep the switch)
+  const moving = movingOn && canAdd && !touch
   const [lift, setLift] = useState<{ id: string; patch?: Redated }>()
   const [played, setPlayed] = useState<string[]>([])
 
@@ -250,14 +252,14 @@ export function TimelineLine({
   const down = (ev: ReactPointerEvent<HTMLDivElement>) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return
     cancelAnimationFrame(gliding.current)
-    const on = moving ? (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]') : null
+    // a carry whose pointer was let go somewhere it couldn't be heard is over
+    carry.current = undefined
+    const on = moving && ev.pointerType !== 'touch' ? (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]') : null
     const x = on ? line.events.find((e) => e.e.id === on.dataset.ev) : undefined
-    if (x) {
+    // (in a part with no dates there are no days to drag to: the drag moves the view, and the event's own tip says why)
+    if (x && scale(line.bands[x.band])) {
       const band = line.bands[x.band]
-      if (!scale(band)) {
-        toast('This part of the timeline has no dates yet, so there are no days to drag to. Give one of its events a date on its page and it gets a ruler.')
-        return
-      }
+      drag.current.moved = false
       const part = (ev.target as HTMLElement).closest<HTMLElement>('[data-grip]')?.dataset.grip
       const grip: Grip = x.t2 !== undefined && (part === 'start' || part === 'end') ? part : 'all'
       carry.current = { pointer: ev.pointerId, x, band, grip, from: ev.clientX, offset: dayUnder(band, ev.clientX) - (grip === 'end' ? x.t2! : x.t!), moved: false }
@@ -270,6 +272,12 @@ export function TimelineLine({
   const move = (ev: ReactPointerEvent<HTMLDivElement>) => {
     const k = carry.current
     if (k && k.pointer === ev.pointerId) {
+      // the button came up where it couldn't be heard (outside the box, before the drag was held): nothing is carried any more
+      if (ev.buttons === 0) {
+        carry.current = undefined
+        setLift(undefined)
+        return
+      }
       if (!k.moved && Math.abs(ev.clientX - k.from) < 4) return
       if (!k.moved) {
         k.moved = true
@@ -326,6 +334,7 @@ export function TimelineLine({
 
   /** Writes an event's new dates, with a way back. */
   const redateTo = async (e: Entity, patch: Redated) => {
+    if (!canAdd) return
     const before: Redated = { eventWhen: e.eventWhen, eventEnd: e.eventEnd, eventDate: e.eventDate, eventOrder: e.eventOrder }
     const same = (a: Redated, b: Redated) => JSON.stringify([a.eventWhen ?? null, a.eventEnd ?? null, a.eventDate ?? null]) === JSON.stringify([b.eventWhen ?? null, b.eventEnd ?? null, b.eventDate ?? null])
     if (same(before, patch)) return
@@ -338,6 +347,14 @@ export function TimelineLine({
 
   const keys = (ev: ReactKeyboardEvent<HTMLDivElement>) => {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return
+    // Esc lets go of an event being dragged, and it stays where it was
+    if (ev.key === 'Escape' && carry.current) {
+      carry.current = undefined
+      setLift(undefined)
+      drag.current.moved = true
+      ev.preventDefault()
+      return
+    }
     const by = (dir: number) => glide({ z, o: o + (dir * 0.25) / z })
     if (ev.key === 'ArrowLeft') by(-1)
     else if (ev.key === 'ArrowRight') by(1)
@@ -526,7 +543,7 @@ export function TimelineLine({
         <span className="tl-switches row help-keep">
           {canAdd && !touch && (
             <>
-              <button className={moving ? 'on' : ''} aria-pressed={moving} onClick={() => setMoving(!moving)} title="On: drag an event along the line to change its date, or the end of a bar to change when it started or ended">
+              <button className={moving ? 'on' : ''} aria-pressed={moving} onClick={() => setMoving(!movingOn)} title="On: drag an event along the line to change its date, or the end of a bar to change when it started or ended">
                 Move dates
               </button>
               <Help topic="timelineMove" />
@@ -612,7 +629,7 @@ export function TimelineLine({
             if (p.right < viewL - 20 || p.left > viewL + W + 20) return null
             const on = picked.includes(p.x.e.id)
             const cls = `${on ? 'on' : ''} ${p.x.e.visibility === 'gm' ? 'gm' : ''} ${p.x.guess ? 'guess' : ''} label-${p.label} ${lift?.id === p.x.e.id ? 'lifting' : ''}`
-            const title = `${p.x.e.name}${p.x.guess ? ' (no date yet: placed by its order)' : ''}${moving ? '. Drag to change its date.' : ''}`
+            const title = `${p.x.e.name}${p.x.guess ? ' (no date yet: placed by its order)' : ''}${!moving ? '' : scale(line.bands[p.x.band]) ? '. Drag to change its date.' : '. This part of the timeline has no dates yet, so there are no days to drag to: give one of its events a date on its page first.'}`
             if (p.b === undefined) {
               return (
                 <button key={p.x.e.id} data-ev={p.x.e.id} className={`tl-ev ${cls}`} style={{ left: p.a - viewL, top: top(p.lane), height: laneH }} onClick={() => pick([p.x.e.id])} aria-pressed={on} title={title}>
