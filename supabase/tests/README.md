@@ -42,6 +42,13 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   a portrait on a new character (only the player's own picture, then one of the world's files on a
   yes); and `set_my_hooks` (only the player's own character, a clash with the GM, the GM's words and
   secret lines kept).
+- `pin_dates.sql` loads every migration before `20261211000000_pin_dates.sql`, gives the made-up
+  world a calendar whose today is 15 Thaw 1400 and pins dated every way around that day, applies it
+  twice and checks: players receive nothing dated after today (a pin not on the map yet, a last day
+  still to come, a later spot), nothing the GM marked Private, no mark saying so, and nothing else
+  kept on a later spot; a world with no today sends its pins as before; a today that can't be read
+  keeps every dated thing back; and nothing else players receive changed. `tests/pin-dates.spec.ts`
+  runs the same cases through the app's own sum.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

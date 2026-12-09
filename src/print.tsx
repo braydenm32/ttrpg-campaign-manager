@@ -22,7 +22,7 @@ import { Skeleton } from './components'
 import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
-import { ageAt, dayText, hasTime, nowDay, pinAt, readAt, startOf } from './mapTime'
+import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
 
 export { PrintButton } from './printButton'
 
@@ -340,7 +340,15 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   // The map as it stood on the date in the address (the time bar's), else as it is today.
   const at = readAt(params.get('at'))
   const t = at ? startOf(world.calendar, at) : nowDay(world.calendar)
-  const mayShow = isGM ? pins : pictureOnly ? [] : pins.filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+  // The player copy has each pin as players have it: nothing still to come, nothing marked Private.
+  const mayShow = isGM
+    ? pins
+    : pictureOnly
+      ? []
+      : pins.filter((p) => p.visibility === 'players' && pinRevealed(fog, p)).flatMap((p) => {
+          const theirs = playersPin(p, world.calendar)
+          return theirs ? [theirs] : []
+        })
   const seen = mayShow.flatMap((p) => {
     const q = pinAt(p, world.calendar, t)
     return q && (isGM || q === p || pinRevealed(fog, q)) ? [q] : []

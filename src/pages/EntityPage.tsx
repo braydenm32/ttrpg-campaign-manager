@@ -11,6 +11,7 @@ import { Help } from '../help'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
+import { playersPin } from '../mapTime'
 import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
@@ -131,9 +132,10 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
         const ps = (await db.pins.where({ entityId: e.id }).toArray()).filter((p) => canSee(p.visibility))
         const maps = await db.maps.bulkGet(ps.map((p) => p.mapId))
         // Like the map itself: players don't get a pin still under the fog.
-        return ps.flatMap((p, i) => (maps[i] && canSeeMap(maps[i]!, isGM) && (isGM || pinRevealed(maps[i]!.fog, p)) ? [{ pin: p, map: maps[i]! }] : []))
+        // Nor one that isn't on its map yet (playersPin).
+        return ps.flatMap((p, i) => (maps[i] && canSeeMap(maps[i]!, isGM) && (isGM || (pinRevealed(maps[i]!.fog, p) && playersPin(p, world?.calendar))) ? [{ pin: p, map: maps[i]! }] : []))
       },
-      [e.id, isGM],
+      [e.id, isGM, world?.calendar],
     ) ?? []
   const ownMaps =
     useLiveQuery(() => db.maps.where({ locationId: e.id }).filter((m) => canSeeMap(m, isGM)).toArray(), [e.id, isGM]) ??

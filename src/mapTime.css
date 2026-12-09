@@ -78,3 +78,15 @@
 .layers-elsewhere { display: grid; gap: .3em; }
 .join-pins { white-space: nowrap; }
 .layers-also { display: grid; gap: .4em; padding: .5em .6em; }
+
+/* The tick that keeps a date or a later spot the GM's own, and what players get of the rest. */
+.pin-editor .pin-times label.pin-times-mine { display: inline-flex; flex-direction: row; align-items: center; gap: .3em; width: auto; margin: 0; font-size: .85rem; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.pin-editor .pin-times label.pin-times-mine input { margin: 0; width: auto; flex: none; }
+.pin-editor .pin-times label.pin-times-mine:has(input:checked) { color: var(--text); }
+.pin-editor .pin-times .stage-list li { flex-wrap: wrap; }
+.pin-editor .pin-times .stage-list li label.pin-times-mine { flex-basis: 100%; }
+.pin-times > summary .chip svg { vertical-align: -.1em; }
+@media (pointer: coarse) {
+  .pin-editor .pin-times label.pin-times-mine { min-height: 44px; padding: 0 .3em; }
+  .pin-editor .pin-times label.pin-times-mine input { width: 20px; height: 20px; }
+}

@@ -1,7 +1,7 @@
 import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
 import { pinRevealed } from '../fog'
-import { cleanWhen, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { cleanWhen, playersPin, shapeAt, stagesOf } from '../mapTime'
 import { widthOf } from '../mapLineKinds'
 import { playersLayout, sheetFor, sheetKindOf, usedLayout } from '../sheetSetup'
 import { isStory } from '../story'
@@ -195,24 +195,21 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     createdAt: m.createdAt,
   }))
 
-  // Pins with their past, never their future. A reader of the file can step its maps back through
-  // time, as a player can in the app, so a pin keeps the date it appeared, the date it was gone and
-  // its spots and shapes up to today. Anything dated after today stays out: a pin that isn't on the
-  // map yet, the day one will be gone, a later spot. (With no calendar, or no today set in it,
-  // nothing counts as later, as on the players' own time bar.) The fog is the fog of today: a pin
-  // that stands under it now, or ever stood under it, is left out whole.
-  const today = nowDay(world.calendar)
+  // Pins with their past, never their future, and nothing marked Private: what players get of a pin
+  // (playersPin). A reader of the file can step its maps back through time, as a player can in the
+  // app, so a pin keeps the date it appeared, the date it was gone and its spots and shapes up to
+  // today. Anything dated after today stays out: a pin that isn't on the map yet, the day one will
+  // be gone, a later spot. (With no calendar, or no today set in it, nothing counts as later, as on
+  // the players' own time bar.) The fog is the fog of today: a pin that stands under it now, or ever
+  // stood under it as far as a reader can tell, is left out whole.
   const pins: Pin[] = rows.pins.flatMap((p) => {
     if (p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
     const fog = fogOf.get(p.mapId)
     if (!pinRevealed(fog, p)) return []
-    const since = cleanWhen(p.since)
-    const until = cleanWhen(p.until)
-    // (written so that a "today" that can't be read keeps a dated thing out rather than letting it through)
-    if (since && !(startOf(world.calendar, since) <= today)) return []
-    const gone = until && endOf(world.calendar, until) < today ? until : undefined
+    const mine = playersPin(p, world.calendar)
+    if (!mine) return []
     const stages: PinStage[] = []
-    for (const { stage } of stagesOf(p, world.calendar).filter((s) => s.t <= today)) {
+    for (const { stage } of stagesOf(mine, world.calendar)) {
       const at = shapeAt({ ...p, stages: [stage] }, world.calendar, Infinity)
       // Only the kind of shape the pin has goes out (a spot for a pin, an outline for a region or a line), and the fog is asked about exactly that.
       const shape = { ...(p.position && at.position ? { position: at.position } : {}), ...(p.points && at.points ? { points: at.points } : {}) }
@@ -237,8 +234,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         note: text(p.note),
         ...(p.category ? { category: p.category } : {}),
         ...(p.number ? { number: p.number } : {}),
-        ...(since ? { since } : {}),
-        ...(gone ? { until: gone } : {}),
+        ...(mine.since ? { since: mine.since } : {}),
+        ...(mine.until ? { until: mine.until } : {}),
         ...(stages.length ? { stages } : {}),
       },
     ]

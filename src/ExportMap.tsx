@@ -6,7 +6,7 @@ import { pinRevealed, renderPlayerFog } from './fog'
 import { layerOf } from './mapLayerList'
 import { isRealm } from './mapLineKinds'
 import type { DrawnLine } from './mapArt/lines'
-import { nowDay, pinAt } from './mapTime'
+import { nowDay, pinAt, playersPin } from './mapTime'
 import { Help } from './help'
 import { forPlayers, hasSecrets, type Drawing } from './mapDrawing'
 import type { VttParts } from './mapArt/vtt'
@@ -43,7 +43,8 @@ const finish = async (chosen: Drawing, drawing: Drawing, W: number, H: number) =
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** A line or realm that can go on the picture: as you have it, and whether (and under what name) players may have it. */
-type ExportLine = DrawnLine & { players: boolean; playersName: string }
+/** A road or realm for the picture: on the GM's copy (`gm`), on the players' (`players`), or both when it is the same for both. */
+type ExportLine = DrawnLine & { gm: boolean; players: boolean; playersName: string }
 
 /**
  * The map's roads, rivers, borders and realms as they stand on a day (today, when none is given),
@@ -62,15 +63,19 @@ function useExportLines(mapId: string | undefined, day: number | undefined, hidd
       const out: ExportLine[] = []
       for (const p of await db.pins.where({ mapId: map.id }).toArray()) {
         if (p.pieceId || !(p.kind === 'line' || isRealm(p))) continue
+        if (off.has(layerOf(p))) continue
         const q = pinAt(p, calendar, t)
-        if (!q || off.has(layerOf(q))) continue
-        const page = q.entityId ? await db.entities.get(q.entityId) : undefined
-        out.push({
-          pin: q,
-          name: q.label || page?.name || '',
-          players: q.visibility === 'players' && pinRevealed(fog, p) && (q === p || pinRevealed(fog, q)),
-          playersName: q.label || (page && page.visibility === 'players' && !page.template ? page.name : ''),
-        })
+        // As players have it on that day: nothing still to come and nothing marked Private, so it can
+        // differ from the GM's (still there for them after a Private last day, or at an older shape).
+        const known = p.visibility === 'players' && pinRevealed(fog, p) ? playersPin(p, calendar) : undefined
+        const pq = known && pinAt(known, calendar, t)
+        const theirs = pq && pinRevealed(fog, pq) ? pq : undefined
+        if (!q && !theirs) continue
+        const page = p.entityId ? await db.entities.get(p.entityId) : undefined
+        const names = { name: p.label || page?.name || '', playersName: p.label || (page && page.visibility === 'players' && !page.template ? page.name : '') }
+        const same = !!q && !!theirs && q.points === theirs.points && q.position === theirs.position
+        if (q) out.push({ pin: q, gm: true, players: same, ...names })
+        if (theirs && !same) out.push({ pin: theirs, gm: false, players: true, ...names })
       }
       return out
     }, [mapId, day, hidden]) ?? []
@@ -120,7 +125,8 @@ export function ExportMap({
   const lines = useExportLines(mapId, day, [...(hiddenLayers ?? [])].sort().join('|'))
   const [withLines, setWithLines] = useState(true)
   // roads and realms still GM only: they go on your own copy, never the players'
-  const privateLines = lines.some((l) => !l.players)
+  const mine = lines.filter((l) => l.gm)
+  const privateLines = lines.some((l) => l.gm !== l.players)
   // …and so do key entries that are yours alone
   const privateKey = !!mapKey?.some((k) => !playersKey?.some((x) => x.pin.id === k.pin.id))
   const secrets = hasSecrets(drawing)
@@ -173,7 +179,7 @@ export function ExportMap({
       // The players' copy leaves out the GM's own entries, on the picture and in the key.
       const key = format === 'png' && withKey ? (copy === 'gm' ? (mapKey ?? []) : (playersKey ?? [])) : undefined
       // …and the roads and realms players haven't been shown.
-      const drawn = format === 'png' && withLines ? lines.filter((l) => copy === 'gm' || l.players).map((l) => ({ pin: l.pin, name: copy === 'gm' ? l.name : l.playersName })) : undefined
+      const drawn = format === 'png' && withLines ? lines.filter((l) => (copy === 'gm' ? l.gm : l.players)).map((l) => ({ pin: l.pin, name: copy === 'gm' ? l.name : l.playersName })) : undefined
       await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn })
       onClose()
     } catch (e) {
@@ -289,7 +295,7 @@ export function ExportMap({
           <label className="check">
             <input type="checkbox" checked={withLines} onChange={(e) => setWithLines(e.target.checked)} /> Roads, rivers, borders and realms
             <span className="muted small">
-              {copy === 'gm' || !privateLines ? `(${lines.length}, as the map shows them now)` : `(${lines.filter((l) => l.players).length} of ${lines.length}: only what players can see)`}
+              {copy === 'gm' || !privateLines ? `(${mine.length}, as the map shows them now)` : `(${lines.filter((l) => l.players).length} of ${mine.length}: only what players can see)`}
             </span>
           </label>
         )}

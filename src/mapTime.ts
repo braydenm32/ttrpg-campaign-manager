@@ -125,6 +125,53 @@ export function withStage(p: Pin, c: Cal, at: PinWhen): PinStage[] {
   return [...all.filter((s) => s.t < t).map((s) => s.stage), stage, ...all.filter((s) => s.t > t).map((s) => s.stage)]
 }
 
+/**
+ * A pin as players get it, or nothing when it isn't on the map for them yet. The server does the same
+ * sum (player_pin in supabase/migrations) before a pin leaves it; this is for everything this device
+ * draws for players itself: the view as a player, Show players, print, the exported picture, the one
+ * web page. On a player's own device the pin has already been through it, and comes back as it is.
+ *
+ * Players never get anything dated after today in the world: a pin that appears later isn't sent, the
+ * day one will be gone is left off (to them it is still there), and so is a later spot or shape. Nor
+ * anything the GM marked Private (`sinceGm`, `untilGm`, a stage's `gm`), whenever it is. A world with
+ * no today has no "later"; a today that can't be read keeps every dated thing back.
+ */
+export function playersPin<P extends Pin>(p: P, c: Cal): P | undefined {
+  // Nothing dated and nothing marked: the pin itself, so whoever asks can tell nothing was held back.
+  if (p.since === undefined && p.until === undefined && p.stages === undefined && p.sinceGm === undefined && p.untilGm === undefined) return p
+  const today = nowDay(c)
+  const since = cleanWhen(p.since)
+  const until = cleanWhen(p.until)
+  // (written so that a today that can't be read keeps a dated thing back rather than letting it through)
+  if (since && !(startOf(c, since) <= today)) return undefined
+  const stages: PinStage[] = []
+  for (const stage of Array.isArray(p.stages) ? p.stages : []) {
+    const at = cleanWhen(stage?.at)
+    if (!at || stage.gm || !(startOf(c, at) <= today)) continue
+    // Only its date and its place: nothing else kept on a stage goes along.
+    stages.push({ at, ...(Array.isArray(stage.position) ? { position: stage.position } : {}), ...(Array.isArray(stage.points) ? { points: stage.points } : {}) })
+  }
+  const { since: _since, until: _until, stages: _stages, sinceGm: _sinceGm, untilGm: _untilGm, ...rest } = p
+  return {
+    ...rest,
+    ...(since && !p.sinceGm ? { since } : {}),
+    ...(until && !p.untilGm && endOf(c, until) < today ? { until } : {}),
+    ...(stages.length ? { stages } : {}),
+  } as P
+}
+
+/** Whether players get less of a pin's dates than the GM keeps: something Private, or something still to come. */
+export function keptBack(p: Pin, c: Cal): { later: boolean; marked: boolean } {
+  const today = nowDay(c)
+  const since = cleanWhen(p.since)
+  const until = cleanWhen(p.until)
+  const stages = stagesOf(p, c)
+  return {
+    marked: !!((since && p.sinceGm) || (until && p.untilGm) || stages.some((s) => s.stage.gm)),
+    later: !!((since && !(startOf(c, since) <= today)) || (until && !p.untilGm && !(endOf(c, until) < today)) || stages.some((s) => !s.stage.gm && !(s.t <= today))),
+  }
+}
+
 /** The days on which something on the map changes: it appears, is gone (the day after its last), moves or changes shape. */
 export function changeDays(pins: Pin[], c: Cal): number[] {
   const days = new Set<number>()
