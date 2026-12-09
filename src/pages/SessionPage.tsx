@@ -24,6 +24,7 @@ import { useViewMode } from '../viewMode'
 import { PrepSheet } from '../prep'
 import { LastTime } from '../lastTime'
 import { PrintButton } from '../printButton'
+import { SessionCardButton } from '../sessionCardButton'
 import { CalDateInput, formatDate } from '../calendar'
 import { DiscordButton, forDiscord } from '../discord'
 import { ShowToPlayers, useFinish, useNextSession, WrapProgress, WrapUpChecklist } from '../EndSession'
@@ -81,6 +82,7 @@ export default function SessionPage() {
           </div>
           <div className="row">
             <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
+            {world && <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM={false} />}
             <PrintButton to={`${worldPath(worldId)}/print/s/${session.id}`} />
           </div>
         </div>
@@ -280,16 +282,21 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
         />
         <SecretNamesWarning worldId={worldId} texts={[session.recap]} />
         <PresentLine session={session} entities={entities} />
-        {session.recap.trim() && (
+        {(session.recap.trim() || !!session.highlights?.length) && (
           <div className="row wrap">
-            <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
-            <DiscordButton
-              worldId={worldId}
-              label="💬 Post recap to Discord"
-              title={`Session ${session.number}: ${session.title}`}
-              text={() => forDiscord(session.recap)}
-              confirmText={session.visibility === 'players' ? undefined : 'This session is still GM only. Post the player recap to Discord anyway? GM-only passages are left out.'}
-            />
+            {session.recap.trim() && (
+              <>
+                <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
+                <DiscordButton
+                  worldId={worldId}
+                  label="💬 Post recap to Discord"
+                  title={`Session ${session.number}: ${session.title}`}
+                  text={() => forDiscord(session.recap)}
+                  confirmText={session.visibility === 'players' ? undefined : 'This session is still GM only. Post the player recap to Discord anyway? GM-only passages are left out.'}
+                />
+              </>
+            )}
+            <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM />
           </div>
         )}
         {session.recap.trim() && (

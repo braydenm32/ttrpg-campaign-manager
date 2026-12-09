@@ -1,0 +1,75 @@
+/* Face-down cards and omens on players' screens (src/cardsView.tsx). The cards keep their own colours in both looks: they are things on the table. */
+
+.cards-spread { list-style: none; margin: .4em 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .8em; }
+.shown-card { width: 9.5em; perspective: 900px; display: flex; flex-direction: column; align-items: center; gap: .35em; }
+.cards-spread.big .shown-card { width: clamp(9em, 20vw, 16em); font-size: clamp(1rem, 1.5vw, 1.7rem); }
+.shown-card-inner { position: relative; width: 100%; min-height: 13.3em; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.3, .7, .2, 1); display: grid; }
+.shown-card.up .shown-card-inner { transform: rotateY(180deg); }
+.shown-card-back, .shown-card-face {
+  grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: .7em; box-shadow: 0 .3em .9em rgb(0 0 0 / .35); box-sizing: border-box;
+}
+.shown-card-back {
+  display: grid; place-items: center; border: .35em solid #c9a24a;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(201 162 74 / .22) 0 32%, transparent 33%),
+    repeating-linear-gradient(45deg, rgb(201 162 74 / .12) 0 2px, transparent 2px 12px),
+    repeating-linear-gradient(-45deg, rgb(201 162 74 / .12) 0 2px, transparent 2px 12px),
+    #2a1d33;
+}
+.shown-card-sigil {
+  width: 55%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #c9a24a;
+  background: center / 70% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-9L2-2L9 0L2 2L0 9L-2 2L-9 0L-2-2Z' fill='%23c9a24a'/%3E%3Ccircle r='1.4' fill='%232a1d33'/%3E%3C/svg%3E");
+}
+.shown-card-face {
+  transform: rotateY(180deg); padding: .9em .8em; display: flex; flex-direction: column; justify-content: center; gap: .5em; text-align: center;
+  background: linear-gradient(#f7eedb, #ecdcbb); color: #2b2016; border: .35em solid #c9a24a; overflow-wrap: anywhere;
+  font-family: var(--font-book); font-size: 1.08em;
+}
+.shown-card-face strong { font-size: 1.1em; letter-spacing: .03em; font-variant: small-caps; }
+.shown-card-face p { margin: 0; white-space: pre-line; line-height: 1.35; }
+
+/* Omens: the night sky, and a glow when one turns. */
+.deck-omen .shown-card-back {
+  border-color: #6f5aa8;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(160 120 255 / .3) 0 30%, transparent 55%),
+    radial-gradient(circle at 20% 15%, rgb(255 255 255 / .6) 0 1px, transparent 2px),
+    radial-gradient(circle at 75% 30%, rgb(255 255 255 / .5) 0 1px, transparent 2px),
+    radial-gradient(circle at 35% 80%, rgb(255 255 255 / .45) 0 1px, transparent 2px),
+    radial-gradient(circle at 85% 85%, rgb(255 255 255 / .5) 0 1px, transparent 2px),
+    #120d22;
+}
+.deck-omen .shown-card-sigil {
+  border-color: #b9a4ff;
+  background: center / 70% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M-8 0Q0-7 8 0Q0 7-8 0Z' fill='none' stroke='%23b9a4ff' stroke-width='1.2'/%3E%3Ccircle r='2.6' fill='%23b9a4ff'/%3E%3C/svg%3E");
+}
+.deck-omen .shown-card-face { background: radial-gradient(circle at 50% 35%, #2c2050, #120d22 75%); color: #eee6ff; border-color: #6f5aa8; }
+.deck-omen .shown-card.up .shown-card-face { animation: omen-glow 2.4s ease-out 1; box-shadow: 0 0 1.6em rgb(160 120 255 / .45); }
+@keyframes omen-glow { from { box-shadow: 0 0 0 rgb(160 120 255 / 0); } 40% { box-shadow: 0 0 3em rgb(185 164 255 / .9); } }
+
+.turn-cards { flex-basis: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4em; }
+.turn-cards ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3em; }
+.turn-cards li { display: flex; align-items: center; gap: .6em; padding: .3em .5em; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.turn-cards li.up { border-color: var(--accent); }
+.turn-card-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.turn-card-face { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-cards button { flex: none; min-height: 44px; }
+
+.cards-picker .cards-faces { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6em; }
+.cards-picker { min-width: 0; }
+.cards-picker > * { min-width: 0; max-width: 100%; }
+.cards-picker .cards-faces > li { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3em; }
+.cards-picker .cards-faces .row > button { flex: none; }
+.cards-picker .cards-faces .row { flex-wrap: nowrap; }
+.cards-picker .cards-faces .row input { flex: 1; min-width: 0; width: auto; }
+.cards-picker .cards-faces .row > span { flex: none; }
+.cards-picker .cards-draw select { flex: 1; min-width: 12em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shown-card-inner { transition: none; }
+  .deck-omen .shown-card.up .shown-card-face { animation: none; }
+}
+
+/* At the Lectern, under what's on screen. */
+.now-showing:has(.turn-cards) { flex-wrap: wrap; }

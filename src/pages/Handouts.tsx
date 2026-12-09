@@ -125,7 +125,7 @@ export default function Handouts() {
                 <div className="row wrap">
                   <button className="link" onClick={() => setOpen(open === h.id ? undefined : h.id)}>
                     <strong>
-                      {{ image: '🖼️', page: '📄', text: '📝' }[h.kind]} {h.title}
+                      {h.cards ? '🃏' : { image: '🖼️', page: '📄', text: '📝' }[h.kind]} {h.title}
                     </strong>
                   </button>
                   <span className="muted small">{new Date(h.at).toLocaleDateString()}</span>

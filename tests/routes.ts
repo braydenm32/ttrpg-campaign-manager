@@ -86,6 +86,7 @@ export const ROUTES: RouteEntry[] = [
       { url: '/w/{worldId}/print/s/{session:1}?copy=players', label: 'session, player copy', gm: 'not-found', player: 'not-found' },
       { url: '/w/{worldId}/print/m/{map:Cinderford}', label: 'map with its key', player: 'skip' },
       { url: '/w/{worldId}/print/b/{story}?copy=players', label: 'story as a book' },
+      { url: '/w/{worldId}/print/k/{campaign}?copy=players', label: 'campaign keepsake' },
     ],
     note: 'Uses long ids, not short names.',
   },

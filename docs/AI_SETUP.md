@@ -30,7 +30,7 @@ A few words you'll see:
 
 | Feature | Free way | One-click way | Rough cost of the one-click way |
 | --- | --- | --- | --- |
-| Recording → transcript | **On this device** (Whisper): free, private, slow, no speaker names | **AssemblyAI** key: fast, labels who's speaking | About US$0.23 an hour of audio, so about 90 US cents for a 4-hour session. New accounts get US$50 free (about 200 hours) |
+| Recording → transcript | **On this device** (Whisper): free, private, slow; speaker letters with “Tell voices apart” | **AssemblyAI** key: fast, labels who's speaking | About US$0.23 an hour of audio, so about 90 US cents for a 4-hour session. New accounts get US$50 free (about 200 hours) |
 | Recap + world updates | Open in Claude or ChatGPT | **Write it now** with an Anthropic key | About 20 to 50 US cents a session |
 | The Archivist: ask your world | Open in Claude or ChatGPT | **Ask** with an Anthropic key | About 5 to 10 US cents for a first question in a big world; follow-ups cost less |
 | The Archivist: check for contradictions | Open in Claude or ChatGPT | **Check now** | One page and its neighbours: about 10 to 30 US cents. The whole of a world as big as Vael Ardith: about US$2 |
@@ -92,7 +92,9 @@ No other user can read them. They never go into a world, a backup, a share link 
 
 ## 4. The free ways (no keys at all)
 
-**On-device transcripts.** On a session with a recording, press **Transcribe on this device**. The first time, it downloads a speech model once (**Quick**, about 80 MB, or **Better**, about 250 MB and slower; pick in **World settings → This device → AI tools → On-device speech model**). After that it works offline, and the audio never leaves your device. It is slow (roughly as long as the session on an ordinary laptop) and doesn't tell speakers apart. Keep the page open; if you leave or pause, it carries on from where it got to next time.
+**On-device transcripts.** On a session with a recording, press **Transcribe on this device**. The first time, it downloads a speech model once (**Quick**, about 80 MB, or **Better**, about 250 MB and slower; pick in **World settings → This device → AI tools → On-device speech model**). After that it works offline, and the audio never leaves your device. It is slow (roughly as long as the session on an ordinary laptop) and writes no speaker names by itself. Keep the page open; if you leave or pause, it carries on from where it got to next time.
+
+**Speaker names on the device.** Under a finished on-device transcript, press **Tell voices apart**, say how many people talk in the recording (it guesses the characters at the table and you) and press the button. It downloads a small voice model the first time, then listens to each line again and letters the lines A, B, C by voice. Name the letters under **Name speakers**. The device remembers each voice you name, so next session's matching voices are named for you (check them); **Forget them** under Name speakers clears what it remembers. Nothing leaves the device, and the voices it remembers are never synced or backed up. Very short lines take the voice of the line nearest them, and two people talking at once go to one of them.
 
 **Open in Claude / Open in ChatGPT.** Every Claude feature has these buttons next to its one-click button:
 

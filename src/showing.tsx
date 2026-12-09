@@ -10,7 +10,7 @@ import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
-import { ArrowSquareOut, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
+import { ArrowSquareOut, Cards, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { playerLabel, useWorldPlayers } from './players/Secrets'
 import { Modal, useDialog } from './components'
 import { screenPath, worldPath } from './paths'
@@ -23,6 +23,8 @@ import './spread.css'
 import { editClock } from './gameClock'
 import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
+import { CardsPicker, CardsView, TurnCards } from './cardsView'
+import { cardsUp } from './cards'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -45,7 +47,10 @@ const ArrangeBoard = lazy(() => import('./showBoard'))
 
 /** The same thing shown twice is one handout. */
 export const sameHandout = (a: Omit<Showing, 'id' | 'at'>, b: Omit<Showing, 'id' | 'at'>) =>
-  a.kind === b.kind && (a.kind === 'image' ? a.assetId === b.assetId : a.kind === 'page' ? a.entityId === b.entityId : a.text === b.text)
+  // Cards are the same reading only when they are the very same cards (src/cards.ts).
+  a.cards || b.cards
+    ? !!a.cards && !!b.cards && a.cards.map((c) => c.id).join() === b.cards.map((c) => c.id).join()
+    : a.kind === b.kind && (a.kind === 'image' ? a.assetId === b.assetId : a.kind === 'page' ? a.entityId === b.entityId : a.text === b.text)
 
 /**
  * Map pictures players must never be shown, each with the picture to show instead (once there is
@@ -721,7 +726,8 @@ export function ShowingView({
         ) : (
           <p className="muted">{slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
         ))}
-      {showing.kind === 'text' && (
+      {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
+      {showing.kind === 'text' && !showing.cards && (
         <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
       )}
       {showing.kind === 'page' &&
@@ -761,7 +767,8 @@ export function ShowingPopup({ world }: { world: World }) {
       ? { key: `spread:${items.map((i) => i.handoutId).sort().join(',')}`, title: spreadTitle(world.spread, items.length), body: <SpreadView items={items} worldId={world.id} /> }
       : undefined
     : showing
-      ? { key: showing.id, title: showing.title, body: <ShowingView showing={showing} worldId={world.id} /> }
+      ? // A card turned over pops it up again, so nobody misses the moment.
+        { key: showing.cards ? `${showing.id}:${cardsUp(showing)}` : showing.id, title: showing.title, body: <ShowingView showing={showing} worldId={world.id} /> }
       : undefined
   if (!now) return null
   const close = () => {
@@ -1120,11 +1127,12 @@ function PictureTitleDialog({ pic, onDone }: { pic: PictureTitle; onDone: (title
   )
 }
 
-type ShowTab = 'image' | 'page' | 'text' | 'boards'
+type ShowTab = 'image' | 'page' | 'text' | 'cards' | 'boards'
 const SHOW_TABS: [ShowTab, string][] = [
   ['image', 'Pictures'],
   ['page', 'Pages'],
   ['text', 'Text'],
+  ['cards', 'Cards'],
   ['boards', 'Spreads'],
 ]
 /** Pictures listed before "Show all". */
@@ -1192,7 +1200,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
       {live && <NowShowing world={world} />}
       {!picking ? (
         <button type="button" className="show-something" aria-expanded={false} onClick={() => setPicking(true)}>
-          <Ico as={Television} /> Show something… <span className="muted small">a picture, page, text or spread</span>
+          <Ico as={Television} /> Show something… <span className="muted small">a picture, page, text, cards or a spread</span>
         </button>
       ) : (
         <>
@@ -1282,6 +1290,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
             </div>
           </form>
         )}
+        {tab === 'cards' && <CardsPicker world={world} show={(what) => showWithUndo(world.id, what)} />}
         {tab === 'boards' && (
           <div className="show-boards-tab">
             <p className="muted small">
@@ -1396,7 +1405,7 @@ function NowShowing({ world }: { world: World }) {
   return (
     <div className="now-showing" role="status">
       <span className="now-showing-pic" aria-hidden="true">
-        {picture ? <img src={picture} alt="" /> : <Ico as={world.spread ? SquaresFour : isLiveMap(showing) ? MapTrifold : showing?.kind === 'text' ? Scroll : clockOnly ? Clock : Television} />}
+        {picture ? <img src={picture} alt="" /> : <Ico as={world.spread ? SquaresFour : isLiveMap(showing) ? MapTrifold : showing?.cards ? Cards : showing?.kind === 'text' ? Scroll : clockOnly ? Clock : Television} />}
       </span>
       <span className="now-showing-what">
         <span className="muted small">{world.screen?.curtain ? 'On players’ phones (the curtain covers the table screen)' : 'On players’ screens'}</span>
@@ -1410,6 +1419,7 @@ function NowShowing({ world }: { world: World }) {
       <button type="button" className="primary" title="Take everything off players’ screens, the in-game time too" onClick={() => stopShowingAll(world.id)}>
         Stop
       </button>
+      {showing?.cards && <TurnCards world={world} showing={showing} />}
     </div>
   )
 }
