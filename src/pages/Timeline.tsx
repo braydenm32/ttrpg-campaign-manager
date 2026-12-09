@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Help } from '../help'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Modal, VisibilityBadge } from '../components'
@@ -6,7 +6,7 @@ import { blankEntity, db, newId, type Entity, type TimelineAge, type World } fro
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { useBuilding } from '../building'
-import { formatDate, MonthGrid, toDays, WorldToday } from '../calendar'
+import { MonthGrid, toDays, WorldToday } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
 import { Hourglass } from '@phosphor-icons/react'
@@ -14,6 +14,10 @@ import { JumpRow } from '../jump'
 import { pagePath } from '../paths'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
+import { TimelineLine } from '../timelineLine'
+import { whenOf, type Era } from '../timelineScale'
+
+type View = 'line' | 'list' | 'month'
 
 export default function Timeline() {
   const { worldId, world } = useWorld()
@@ -22,7 +26,10 @@ export default function Timeline() {
   const sessions = useWorldSessions(worldId)
   // The view, the month and the place live in the address: Back steps back to the view you had, and a reload keeps it.
   const [params, setParams] = useSearchParams()
-  const view: 'list' | 'month' = params.get('view') === 'month' ? 'month' : 'list'
+  // The Line is the first view where there's room for it; on a phone the List stays first. The address says the view only when it isn't that one.
+  const first: View = useMemo(() => (typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches ? 'list' : 'line'), [])
+  const asked = params.get('view')
+  const view: View = asked === 'month' && world?.calendar ? 'month' : asked === 'list' || asked === 'line' ? asked : asked === 'month' ? 'list' : first
   const place = params.get('place') ?? ''
   const monthParam = params.get('month')?.match(/^(-?\d+)-(\d+)$/)
   const month = monthParam ? { year: Number(monthParam[1]), month: Number(monthParam[2]) - 1 } : undefined
@@ -33,7 +40,7 @@ export default function Timeline() {
     if (k === 'view' && !v) next.delete('month')
     setParams(next, { replace: !step })
   }
-  const setView = (v: 'list' | 'month') => setParam('view', v === 'month' ? 'month' : '', true)
+  const setView = (v: View) => setParam('view', v === first ? '' : v, true)
   const setPlace = (v: string) => setParam('place', v)
   const navigate = useNavigate()
   const entities = useVisibleEntities(worldId)
@@ -60,7 +67,7 @@ export default function Timeline() {
   // With named ages, history splits into one section per age, oldest first; events in no age (or a
   // deleted one) gather under "Other history" so nothing goes missing.
   const inNoAge = history.filter((e) => !e.eventAge || !ages.some((a) => a.id === e.eventAge))
-  const allEras: { key: string; era: 'pre' | 'campaign'; age?: TimelineAge; title: string; items: Entity[] }[] = ages.length
+  const allEras: Era[] = ages.length
     ? [
         ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => e.eventAge === a.id) })),
         ...(inNoAge.length ? [{ key: 'pre', era: 'pre' as const, title: 'Other history', items: inNoAge }] : []),
@@ -110,16 +117,19 @@ export default function Timeline() {
           <Ico as={Hourglass} /> Timeline <Help topic="timeline" />
         </h1>
         <div className="row wrap timeline-controls">
-        {world?.calendar && (
-          <div className="segmented">
-            <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
-              List
-            </button>
+        <div className="segmented">
+          <button className={view === 'line' ? 'on' : ''} onClick={() => setView('line')}>
+            Line
+          </button>
+          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
+            List
+          </button>
+          {world?.calendar && (
             <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>
               Month
             </button>
-          </div>
-        )}
+          )}
+        </div>
         <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label="Where">
           <option value="">Everywhere</option>
           {entities
@@ -142,7 +152,9 @@ export default function Timeline() {
         // Long histories: straight to an age, or to the campaign (the part that's still being written).
         <JumpRow targets={shownEras.map((era) => ({ id: `era-${era.key}`, label: era.era === 'campaign' ? 'The campaign' : era.title }))} label="Parts of the timeline" className="timeline-jumps" />
       )}
-      {view === 'month' && world?.calendar ? (
+      {view === 'line' && world ? (
+        <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} />
+      ) : view === 'month' && world?.calendar ? (
         <MonthGrid world={world} events={events} sessions={sessions} month={month} onMonth={(m) => setParam('month', `${m.year}-${m.month + 1}`)} />
       ) : shownEras.map((era) => (
         <section key={era.key} id={`era-${era.key}`} className="timeline-era">
@@ -163,7 +175,7 @@ export default function Timeline() {
             <ol className="timeline">
               {era.items.map((e, i) => (
                 <li key={e.id}>
-                  <div className="when">{formatDate(world?.calendar, e.eventWhen, false) || e.eventDate || '—'}</div>
+                  <div className="when">{whenOf(world, e) || '—'}</div>
                   <div className="what">
                     <Link to={`${pagePath(worldId, e.id)}`}>{e.name}</Link> <VisibilityBadge value={e.visibility} />
                     {e.parentId && byId.get(e.parentId) && <span className="muted"> · {byId.get(e.parentId)!.name}</span>}
@@ -211,7 +223,7 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
         }}
       >
         <p className="muted small">
-          Oldest first. Each age becomes its own section of the timeline, and an event’s page lets you pick its age. <Help topic="ages" />
+          Oldest first. Each age becomes its own section of the timeline (a band on the Line), and an event’s page lets you pick its age. Write its years like “940 to 1740 AW” and the Line’s ruler follows them. <Help topic="ages" />
         </p>
         {ages.length === 0 && <Empty>No ages yet. History stays in one list until you add one.</Empty>}
         <ol className="ages-list">

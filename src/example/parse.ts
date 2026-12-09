@@ -37,7 +37,7 @@ const SIDES: readonly ExFoe['side'][] = ['pc', 'ally', 'foe']
 const ART = ['sil', 'crest', 'holy', 'item', 'handout', 'cover']
 
 const PAGE_SETTINGS = [
-  'type', 'name', 'players', 'summary', 'parent', 'aliases', 'tags', 'gmTags', 'image', 'status', 'statusKnown', 'age', 'when', 'date', 'order',
+  'type', 'name', 'players', 'summary', 'parent', 'aliases', 'tags', 'gmTags', 'image', 'status', 'statusKnown', 'age', 'when', 'until', 'date', 'order',
   'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
@@ -425,6 +425,7 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     clocks,
     age: r.text('age'),
     when: readDate(r.s.when, months, 'when', report),
+    until: readDate(r.s.until, months, 'until', report),
     date: r.text('date'),
     order: r.num('order'),
     questStatus: r.oneOf('questStatus', QUEST as NonNullable<ExPage['questStatus']>[]),
@@ -439,8 +440,11 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
   }
   if (type === 'event' && page.order === undefined)
     report('Timeline events need an "order" (a number): events in the same part of history are shown smallest first.', undefined, 'warning')
-  if (type !== 'event' && (page.age || page.when || page.date || page.order !== undefined))
-    report('"age", "when", "date" and "order" only do anything on events (type: event).', undefined, 'warning')
+  if (type !== 'event' && (page.age || page.when || page.until || page.date || page.order !== undefined))
+    report('"age", "when", "until", "date" and "order" only do anything on events (type: event).', undefined, 'warning')
+  if (page.until && !page.when) report('"until" (the day an event ended) needs a "when" (the day it started).', undefined, 'warning')
+  if (page.until && page.when && [page.until.year - page.when.year, page.until.month - page.when.month, page.until.day - page.when.day].find((n) => n !== 0)! < 0)
+    report('"until" is before "when": an event ends after it starts.', undefined, 'warning')
   // Leave out what wasn't written, so the loader's defaults apply.
   for (const k of Object.keys(page) as (keyof ExPage)[]) if (page[k] === undefined) delete page[k]
   return page

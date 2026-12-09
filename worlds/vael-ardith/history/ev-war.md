@@ -7,6 +7,7 @@ parent: vael-ardith
 tags: [ war, empire ]
 age: ashen
 when: 3 Longnight 2981
+until: 20 Frostcall 3002
 date: 2981 to 3002 AW
 order: 20
 ---

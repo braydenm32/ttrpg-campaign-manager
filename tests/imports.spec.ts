@@ -446,7 +446,7 @@ test('Markdown export keeps table lines, quest steps, clocks, event dates and wh
       rewards: [{ id: 'r1', text: '50 gold', known: true }],
       clocks: [{ id: 'c1', name: 'The flood', segments: 6, filled: 2, known: false }],
     },
-    { ...base, id: 'export-test-event', type: 'event', name: 'Export Test Event', fields: [], eventDate: 'Year of Ash', eventEra: 'campaign', eventWhen: { year: 1490, month: 3, day: 14 } },
+    { ...base, id: 'export-test-event', type: 'event', name: 'Export Test Event', fields: [], eventDate: 'Year of Ash', eventEra: 'campaign', eventWhen: { year: 1490, month: 3, day: 14 }, eventEnd: { year: 1491, month: 0, day: 2 } },
     { ...base, id: 'export-test-item', type: 'item', name: 'Export Test Item', fields: [], heldBy: holder.id, quantity: 3 },
   ]
   await open(page, `/w/${world.slug}/settings?tab=data`)
@@ -504,7 +504,7 @@ test('Markdown export keeps table lines, quest steps, clocks, event dates and wh
     ])
     expect(q.body).toBe('Some text.')
     const ev = got('Import Test Event')
-    expect([ev.eventDate, ev.eventEra, ev.eventWhen]).toEqual(['Year of Ash', 'campaign', { year: 1490, month: 3, day: 14 }])
+    expect([ev.eventDate, ev.eventEra, ev.eventWhen, ev.eventEnd]).toEqual(['Year of Ash', 'campaign', { year: 1490, month: 3, day: 14 }, { year: 1491, month: 0, day: 2 }])
     expect(ev.fields).toEqual([])
     const it = got('Import Test Item')
     expect([it.heldBy, it.quantity]).toEqual([holder.id, 3])

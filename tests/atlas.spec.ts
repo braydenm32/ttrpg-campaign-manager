@@ -6,7 +6,7 @@ import { getRecord, putBack } from './lib/records'
  * reveals only after a short review and hides with Undo; the breadcrumb starts at the list (never
  * the world's name) and folds on a phone; players get none of the GM's bits of a page; map pins
  * carry their names and, on a phone, open in a sheet over the map; Threads keeps its search when
- * you come Back, and Timeline keeps List or Month in the address; a page's picture can be one
+ * you come Back, and Timeline keeps Line, List or Month in the address; a page's picture can be one
  * already in the world ("Use an existing image").
  *
  * Each test puts back what it changed (straight in the database), since tests in one worker share
@@ -183,18 +183,29 @@ test('Threads keeps its search when you come Back from a thread', async ({ page,
   await expect(page.locator('.thread-name', { hasText: name }).first()).toBeVisible()
 })
 
-test('Timeline keeps List or Month in the address, and Back steps between them', async ({ page, world, device }) => {
-  test.skip(device === 'phone', 'The address is the same on a phone.')
+test('Timeline keeps Line, List or Month in the address, and Back steps between them', async ({ page, world, device }) => {
+  // The Line comes first where there's room for it; on a phone the List does. The address names the view only when it isn't that one.
+  const phone = device === 'phone'
   const w = `/w/${world.slug}`
+  const first = phone ? page.locator('.timeline-era').first() : page.locator('.tl-box')
   await open(page, `${w}/timeline`)
+  await expect(first).toBeVisible()
+  await expect(page.locator('.segmented').getByRole('button', { name: phone ? 'List' : 'Line' })).toHaveClass(/\bon\b/)
   await page.locator('.segmented').getByRole('button', { name: 'Month' }).click()
   await expect.poll(() => here(page)).toBe(`${w}/timeline?view=month`)
   await expect(page.locator('.timeline-era')).toHaveCount(0)
+  await expect(page.locator('.tl-box')).toHaveCount(0)
   await page.reload()
   await expect(page.locator('.segmented').getByRole('button', { name: 'Month' })).toHaveClass(/\bon\b/)
   await page.goBack()
   await expect.poll(() => here(page)).toBe(`${w}/timeline`)
-  await expect(page.locator('.timeline-era').first()).toBeVisible()
+  await expect(first).toBeVisible()
+  // The other one of the two is a tap away, and stays through a reload.
+  await page.locator('.segmented').getByRole('button', { name: phone ? 'Line' : 'List' }).click()
+  await expect.poll(() => here(page)).toBe(`${w}/timeline?view=${phone ? 'line' : 'list'}`)
+  await page.reload()
+  await expect(phone ? page.locator('.tl-box') : page.locator('.timeline-era').first()).toBeVisible()
+  if (phone) expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
 })
 
 test('Places, People and Legends each switch between their two kinds, and headings follow the tabs', async ({ page, world }) => {

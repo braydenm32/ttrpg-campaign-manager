@@ -275,9 +275,21 @@ export function formatDate(c: WorldCalendar | undefined, d: CalDate | undefined,
   return `${wd ? `${wd}, ` : ''}${day} ${d.year}${c.era ? ` ${c.era}` : ''}`
 }
 
+/**
+ * An event's dates: one date, or "6 Bloomtide to 20 Frostcall 2994 AW" for one that lasted a while
+ * (the year is said once when both ends share it).
+ */
+export function formatSpan(c: WorldCalendar | undefined, from: CalDate | undefined, to: CalDate | undefined, withWeekday = false) {
+  const start = formatDate(c, from, withWeekday)
+  if (!c || !from || !to || toDays(c, to) <= toDays(c, from)) return start
+  const end = formatDate(c, to, withWeekday)
+  const tail = ` ${from.year}${c.era ? ` ${c.era}` : ''}`
+  return `${from.year === to.year && start.endsWith(tail) ? start.slice(0, -tail.length) : start} to ${end}`
+}
+
 /** Pick a year, month and day on the world's calendar. */
-export function CalDateInput({ calendar, value, onChange }: { calendar: WorldCalendar; value?: CalDate; onChange: (d: CalDate | undefined) => void }) {
-  const d = value ?? calendar.today ?? { year: 1, month: 0, day: 1 }
+export function CalDateInput({ calendar, value, from, onChange }: { calendar: WorldCalendar; value?: CalDate; /** Where an empty one starts from when a part is picked (today, unless said). */ from?: CalDate; onChange: (d: CalDate | undefined) => void }) {
+  const d = value ?? from ?? calendar.today ?? { year: 1, month: 0, day: 1 }
   // A leap-year-only festival in an ordinary year moves on to the next month.
   const fit = (x: CalDate): CalDate => {
     for (let i = 0; i < calendar.months.length; i++) {
@@ -333,9 +345,9 @@ export function CalDateInput({ calendar, value, onChange }: { calendar: WorldCal
  * (a date written by hand stays), and holidays in it go.
  */
 async function removeMonth(world: World, c: WorldCalendar, i: number) {
-  const events = await db.entities.where({ worldId: world.id }).filter((e) => !!e.eventWhen && e.eventWhen.month >= i).toArray()
+  const events = await db.entities.where({ worldId: world.id }).filter((e) => (!!e.eventWhen && e.eventWhen.month >= i) || (!!e.eventEnd && e.eventEnd.month >= i)).toArray()
   const sessions = await db.sessions.where({ worldId: world.id }).filter((x) => !!x.worldDate && x.worldDate.month >= i).toArray()
-  const inside = events.filter((e) => e.eventWhen!.month === i).length + sessions.filter((x) => x.worldDate!.month === i).length
+  const inside = events.filter((e) => e.eventWhen?.month === i).length + sessions.filter((x) => x.worldDate!.month === i).length
   const later = events.length + sessions.length - inside
   const holidays = (c.holidays ?? []).filter((h) => h.month === i).length
   const note = [
@@ -347,7 +359,11 @@ async function removeMonth(world: World, c: WorldCalendar, i: number) {
   const up = (d: CalDate): CalDate => (d.month > i ? { ...d, month: d.month - 1 } : d)
   const last = c.months.length - 2
   await db.transaction('rw', [db.worlds, db.entities, db.sessions], async () => {
-    for (const e of events) await db.entities.update(e.id, { eventWhen: e.eventWhen!.month === i ? undefined : up(e.eventWhen!) })
+    // An event that loses its date loses its end with it; an end inside the month goes by itself.
+    for (const e of events) {
+      const gone = e.eventWhen?.month === i
+      await db.entities.update(e.id, { eventWhen: gone || !e.eventWhen ? undefined : up(e.eventWhen), eventEnd: gone || !e.eventEnd || e.eventEnd.month === i ? undefined : up(e.eventEnd) })
+    }
     for (const x of sessions) await db.sessions.update(x.id, { worldDate: x.worldDate!.month === i ? undefined : up(x.worldDate!) })
     await db.worlds.update(world.id, {
       calendar: {

@@ -179,8 +179,13 @@ export const HELP = {
     'Click to place a label, or drag a line on the map and the words will follow it, like a river name or a mountain range. Region lettering is spaced capitals, place names are italic, Title is for the map name.',
 
   // Story
-  timeline: 'Events in order: the history before your campaign, and what has happened during it. Filter by place to see one area’s story, and jump straight to an age or to the campaign from the row at the top. List or Month, the month you’re on and the place stay in the web address, so Back comes back to them.',
-  ages: 'Split your history into named ages, like “The Age of Kings” or “The Long Peace”. Each age gets its own section on the timeline, in order, and each event can belong to one. Players see the ages of any events you have revealed.',
+  timeline:
+    'Your world’s history, three ways. Line draws it as a line you can zoom, with each age as a band and events that lasted a while as bars. List has every event in order, age by age, and is where you nudge events up and down. Month shows one month of your calendar. Filter by place to see one area’s story. The view, the month and the place stay in the web address, so Back comes back to them. On a phone the List comes first.',
+  timelineLine:
+    'Scroll (or pinch) to zoom from whole ages down to single days, and drag to move along; −, Fit and + do the same, and so do the arrow keys, + and −. Each age is a band, as wide as it is busy, so thirty crowded years get as much room as a quiet thousand; the ruler along the bottom says the real years. An event with a date sits on its day. One with only a written date (“690 AW”, “1224 to 1255 AW”) sits on the first year in it, and one with no date at all gets a hollow dot between its neighbours in the list. Give an event an “Until” date on its page and it becomes a bar. Click an event to see when and where it was, and double-click an empty spot to add one dated there. When there are too many to name, a bare dot shows its name as you point at it, and “+3” zooms in on the ones hidden behind it.',
+  eventEnd:
+    'For something that lasted: a war, a reign, a plague, a voyage. Pick the day it ended and the timeline’s Line view draws it as a bar from its first day to its last, and its page says both dates. Leave it empty for something that happened on one day.',
+  ages: 'Split your history into named ages, like “The Age of Kings” or “The Long Peace”. Each age gets its own section on the timeline (a band on the Line), in order, and each event can belong to one. Write its years in “When” like “940 to 1740 AW” and the Line’s ruler follows them. Players see the ages of any events you have revealed.',
   threads:
     'Every hook, mystery, promise and grudge you’ve left dangling. The columns say where a thread stands with the players (dangling, in play, tied off); pressing, normal and slow burn say how soon it bites. “Next session” marks threads that touch your plan for the next session, and they come first. One that hasn’t moved in three sessions gets flagged so nothing is forgotten. Moving a thread offers Undo.',
   leads:
@@ -618,7 +623,9 @@ export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
   maps: 'The maps your GM has shown you. Tap one to open it.',
   mapView:
     'Tap a pin or region to see what is there. “Enter” opens a more detailed map, such as a town inside a region. Parts still hidden by fog are places you haven’t explored yet.',
-  timeline: 'What you know of this world’s history and of your own story, in order. Filter by place to see one area’s story.',
+  timeline: 'What you know of this world’s history and of your own story, as a line you can zoom, a list in order, or a month of the calendar. Filter by place to see one area’s story.',
+  timelineLine:
+    'Scroll (or pinch) to zoom from whole ages down to single days, and drag to move along. Each age is a band, events are dots, and events that lasted a while are bars. Tap one to see when and where it was. A hollow dot has no date: it sits between its neighbours.',
   clocks:
     'A progress clock is a circle cut into slices. Your GM fills a slice when something moves closer: a villain’s plan, a rival, a danger. When it’s full, it happens. You only see the clocks your GM has let you know about.',
   handouts: 'Everything your GM has shown you, newest first. Open a letter or picture again whenever you like.',
