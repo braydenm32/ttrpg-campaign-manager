@@ -484,6 +484,21 @@ export interface StoryNote {
   session?: string
   /** Moments, quotes and lines from sessions already dropped in (their keys, see sessionBits). */
   used?: string[]
+  /** The writer's comments in the margin, each on some words of the chapter. */
+  comments?: StoryComment[]
+}
+
+/** A comment in the margin of a chapter: on some words of it (found again by those words), never part of the chapter. */
+export interface StoryComment {
+  id: string
+  /** The words it is on, as they were when it was made. */
+  quote: string
+  /** Which time those words appear in the chapter, counted from 0, when they appear more than once. */
+  nth?: number
+  text: string
+  at: number
+  /** Dealt with: kept, but no longer marked in the text. */
+  done?: boolean
 }
 
 /** A world run as a one-shot: when it was switched on, how many times it has been reset, and its "Past runs" page. */
@@ -878,6 +893,15 @@ export interface Entity {
   storyAside?: boolean
   /** A story: players who have joined may send in chapters of their own. */
   storyOpen?: boolean
+  /** A story: the typeface of its files and printed book (STORY_FONTS in src/story.ts). Unset: Garamond. */
+  storyFont?: string
+  /** A story: the page size of its Word file and printed book (STORY_PAGES in src/story.ts). Unset: A4. */
+  storyPage?: string
+  /**
+   * A page among a story's chapters that starts a part of the book ("Part Two: The Long Road"): the
+   * chapters after it, up to the next part, are in it. Its own text, if any, sits on the part's page.
+   */
+  storyPart?: boolean
   createdAt: number
   updatedAt: number
 }

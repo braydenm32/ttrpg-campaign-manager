@@ -119,6 +119,8 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .tl-ev:hover span{text-decoration:underline}
 .js #timeline.show-list .tl-frame,.js #timeline.show-list [data-zoom],.js #timeline.show-line .tl-list{display:none}
 .contents{font:1.1rem/1.5 var(--book);padding-left:1.6rem}.contents li{padding:.15rem 0}
+.contents li.part{list-style:none;margin:.6em 0 .1em -1.6rem;font-weight:600}
+.chapter.part h2{text-align:center;font-size:1.7rem}
 .chapter h2{font-size:1.45rem;margin-top:2.4em}
 .chapter-n{display:block;margin-bottom:.35em;font:600 .72rem var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .story-view .prose{font-size:1.22rem}

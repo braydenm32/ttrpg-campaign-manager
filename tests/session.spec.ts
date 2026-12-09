@@ -133,7 +133,9 @@ test('typing the recap does not mark a session played; "Not played yet" takes th
     await open(page, `${w}/s/${s1.id}?end=1`)
 
     // One typed letter in the recap leaves it Playing, with "Mark as played" still to press.
-    await page.getByPlaceholder('What the players get to read').fill('The company mustered.')
+    // The recap is written in the formatted editor, like a page.
+    await page.locator('#recap .ProseMirror').click()
+    await page.keyboard.type('The company mustered.')
     await expect.poll(async () => (await getRecord(page, 'sessions', s1.id))?.recap).toBe('The company mustered.')
     await expect(page.locator('.session-strip [data-stage]')).toHaveAttribute('data-stage', 'playing')
     await page.getByRole('button', { name: 'Mark as played' }).first().click()

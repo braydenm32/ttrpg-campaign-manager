@@ -14,7 +14,7 @@ import { PagePicker } from '../PagePicker'
 import { db, ENTITY_LABELS, THREAD_STATUS, type Campaign, type Entity, type Recording, type Session, type World } from '../db'
 import { formatBytes, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
-import { SecretTextarea } from '../SecretTextarea'
+import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { formatTime, recordingSupported, systemAudioSupported, type RecordSource } from '../recorder'
 import { RecordingSaveWarning, RecordingTroubleNote } from '../RecordingBar'
@@ -273,12 +273,14 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
           </h2>
           <SavedMark />
         </div>
-        <SecretTextarea
+        <TextEditor
           worldId={worldId}
+          label="The players’ recap"
           rows={10}
           value={session.recap}
           placeholder="What the players get to read, once you show this session to them."
           onChange={(v) => update({ recap: v })}
+          preview={entities.filter((e) => e.visibility === 'players' && !e.template)}
         />
         <SecretNamesWarning worldId={worldId} texts={[session.recap]} />
         <PresentLine session={session} entities={entities} />
@@ -298,12 +300,6 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
             )}
             <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM />
           </div>
-        )}
-        {session.recap.trim() && (
-          <details>
-            <summary>Preview</summary>
-            <Markdown text={session.recap} entities={entities} worldId={worldId} showSecrets />
-          </details>
         )}
         {/* From the Desk's "Reveal to players…" (?tab=recap&show=1): the review is already open. */}
         <ShowToPlayers session={session} campaign={campaign} entities={entities} startOpen={review} />
@@ -383,14 +379,14 @@ function NotesCard({ session, entities, worldId, id, box }: { session: Session; 
         )}
       </div>
       {editing ? (
-        <DraftText
-          multiline
-          grow
-          className="notes-text"
-          aria-label={title}
+        <TextEditor
+          worldId={worldId}
+          label={title}
+          rows={8}
           value={text}
           placeholder={placeholder}
-          onCommit={(v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v }))}
+          secrets={false}
+          onChange={(v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v }))}
         />
       ) : (
         <>

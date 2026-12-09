@@ -684,7 +684,8 @@ test.describe('a world from before the two notes boxes', () => {
 
     await open(page, `${w}/s/old-1?tab=notes`)
     await expect(page.locator('#notes').getByRole('heading', { name: /^What happened/ })).toBeVisible()
-    await expect(page.locator('#notes').getByRole('textbox', { name: 'What happened' })).toHaveValue('')
+    // The box is the formatted editor, and empty.
+    await expect(page.locator('#notes .ProseMirror')).toHaveText('')
     await expect(page.locator('#notes')).not.toContainText('Flowold')
     await expect(page.locator('#plan-notes')).toContainText('Flowold notes written before the two boxes.')
     await shot(page, `notes-old-${device}`)
