@@ -222,6 +222,8 @@ function madeWorld(): WorldRows {
       ],
     }),
     tale('ch-open', `${O} chapter`, { parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n:::gm\n${S} chapter passage\n:::\n${O}-chapter-end with [[Hidden One|${O}-chapter-label]]`, gmNotes: `${S} chapter notes` }),
+    // A part heading the chapters after it.
+    tale('pt-open', `${O} part`, { parentId: 'st-open', storyOrder: 1.5, storyPart: true, body: `${O}-part-line` }),
     tale('ch-gm', `${S} private chapter`, { parentId: 'st-open', storyOrder: 2, visibility: 'gm', body: `${S} private chapter text` }),
     tale('ch-aside', `${O} aside`, { parentId: 'st-open', storyOrder: 3, storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` }),
     tale('st-secret', `${S} private story`, { visibility: 'gm', summary: `${S} private story line` }),
@@ -329,11 +331,12 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
 
   // Pins are counted on the maps that are in the copy (the others went with their map).
   // Stories: the Public one, with the chapters marked for readers (one of them kept beside it), rebuilt from what a book shows.
-  expect(rows.stories?.map((e) => e.id).sort()).toEqual(['ch-aside', 'ch-open', 'st-open'])
+  expect(rows.stories?.map((e) => e.id).sort()).toEqual(['ch-aside', 'ch-open', 'pt-open', 'st-open'])
   const tale = (id: string) => rows.stories!.find((e) => e.id === id)!
   expect(tale('st-open')).toMatchObject({ name: `${O} story`, summary: `${O}-story-line`, gmNotes: '', fields: [{ key: 'Author', value: `${O}-author` }] })
   expect(tale('ch-open')).toMatchObject({ parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n${O}-chapter-end with ${O}-chapter-label`, gmNotes: '' })
   expect(tale('ch-aside')).toMatchObject({ parentId: 'st-open', storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` })
+  expect(tale('pt-open')).toMatchObject({ parentId: 'st-open', storyPart: true, body: `${O}-part-line` })
   // A story is never listed as a page, even if it turns up among them.
   expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
@@ -341,7 +344,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(left).toEqual({ pages: 9, maps: 2, pins: 4, sessions: 2 })
   const secret = privateIds(all, rows)
   for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
-  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
+  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
 })
 
 test('a pin’s dates in the public copy stop at today, to the day', () => {

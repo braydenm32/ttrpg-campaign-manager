@@ -24,7 +24,7 @@ import { blankEntity, db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, PICKER_
 import { useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { StatusBadge, statusIcon } from '../status'
-import { SecretTextarea } from '../SecretTextarea'
+import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
@@ -2025,10 +2025,10 @@ function PinEditor({
           }}
         />
       )}
-      <label>
-        Note
-        <SecretTextarea worldId={pin.worldId} rows={4} value={pin.note} onChange={(v) => update({ note: v })} placeholder="Shown when the pin is clicked. Links like [[Page name]] work." />
-      </label>
+      <div className="pin-note">
+        <div className="label">Note</div>
+        <TextEditor worldId={pin.worldId} label="Note" rows={4} value={pin.note} onChange={(v) => update({ note: v })} placeholder="Shown when the pin is clicked. Type @ or [[ to link a page." />
+      </div>
       <SecretNamesWarning worldId={pin.worldId} texts={[pin.note]} show={pin.visibility === 'players'} />
       <div className="row spread">
         <button

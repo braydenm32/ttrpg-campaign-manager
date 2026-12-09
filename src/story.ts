@@ -1,4 +1,4 @@
-import { blankEntity, CHAPTER_KIND, STORY_KIND, type Entity, type Session, type StoryNote, type World } from './db'
+import { blankEntity, CHAPTER_KIND, STORY_KIND, type Entity, type Session, type StoryComment, type StoryNote, type World } from './db'
 import { splitSecrets } from './secretText'
 import { notesFromPlay } from './sessions'
 import { plainLinks } from './text'
@@ -33,6 +33,9 @@ export function newChapter(story: Entity, chapters: Entity[], name = ''): Entity
   return { ...blankEntity(story.worldId, 'custom', name), customType: CHAPTER_KIND, parentId: story.id, storyOrder: last + 1 }
 }
 
+/** A new part at the end of a story: a heading for the chapters after it. Private to start, like a chapter. */
+export const newPart = (story: Entity, chapters: Entity[], name = ''): Entity => ({ ...newChapter(story, chapters, name), storyPart: true })
+
 /** The places in the book after moving one chapter up or down: a patch (id to new place) for the ones that changed. */
 export function moveChapter(chapters: Entity[], id: string, by: -1 | 1): Record<string, number> {
   const order = chapters.map((c) => c.id)
@@ -49,6 +52,88 @@ export function moveChapter(chapters: Entity[], id: string, by: -1 | 1): Record<
 
 /** A chapter's name on screen: its own, or "Chapter 3" while it has none. */
 export const chapterTitle = (c: Pick<Entity, 'name'>, n: number) => c.name.trim() || `Chapter ${n}`
+
+// ---------------------------------------------------------------------------------------------
+// Parts
+// ---------------------------------------------------------------------------------------------
+
+/** A page among the chapters that starts a part of the book. */
+export const isPart = (e: Pick<Entity, 'storyPart'>) => !!e.storyPart
+
+const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty']
+/** "Part Two", as books write it (figures past twenty). */
+export const partLabel = (n: number) => `Part ${WORDS[n] ?? n}`
+/** A part's name on screen: "Part Two: The Long Road", or "Part Two" while it has none. */
+export const partTitle = (p: Pick<Entity, 'name'>, n: number) => (p.name.trim() ? `${partLabel(n)}: ${p.name.trim()}` : partLabel(n))
+
+/** Where each page of the book sits: a chapter's number (counted through the whole book), a part's number, and the part a chapter is in (0 before the first part). */
+export interface Place {
+  /** The chapter's number; 0 for a part. */
+  n: number
+  /** The part's own number, or the number of the part the chapter is in (0: before any part). */
+  part: number
+}
+
+/** The places of the pages of a book (inBook, in order). Chapters are numbered straight through, parts apart. */
+export function placesOf(book: Entity[]) {
+  const out = new Map<string, Place>()
+  let n = 0
+  let part = 0
+  for (const c of book) {
+    if (isPart(c)) out.set(c.id, { n: 0, part: ++part })
+    else out.set(c.id, { n: ++n, part })
+  }
+  return out
+}
+
+/** A page of the book's name on screen, chapter or part. */
+export const bookTitle = (c: Pick<Entity, 'name' | 'storyPart'>, at: Place | undefined) => (isPart(c) ? partTitle(c, at?.part || 1) : chapterTitle(c, at?.n || 1))
+
+/** The chapters of a book without its parts. */
+export const onlyChapters = (book: Entity[]) => book.filter((c) => !isPart(c))
+
+// ---------------------------------------------------------------------------------------------
+// How the book looks: typeface and page size
+// ---------------------------------------------------------------------------------------------
+
+export interface StoryFont {
+  id: string
+  label: string
+  /** The font Word is asked for (one that comes with it). */
+  word: string
+  /** For the ebook and the printed book, with stand-ins. */
+  css: string
+}
+export const STORY_FONTS: StoryFont[] = [
+  { id: 'garamond', label: 'Garamond', word: 'Garamond', css: "'EB Garamond', Garamond, Georgia, serif" },
+  { id: 'georgia', label: 'Georgia', word: 'Georgia', css: "Georgia, 'Times New Roman', serif" },
+  { id: 'times', label: 'Times New Roman', word: 'Times New Roman', css: "'Times New Roman', Times, serif" },
+  { id: 'palatino', label: 'Palatino', word: 'Palatino Linotype', css: "'Palatino Linotype', Palatino, 'Book Antiqua', serif" },
+  { id: 'sans', label: 'Plain, no serifs (Arial)', word: 'Arial', css: 'Arial, Helvetica, sans-serif' },
+]
+export const fontOf = (story: Pick<Entity, 'storyFont'>) => STORY_FONTS.find((f) => f.id === story.storyFont) ?? STORY_FONTS[0]
+
+export interface StoryPage {
+  id: string
+  label: string
+  /** Width and height in twentieths of a point (Word's measure: 1440 to the inch). */
+  w: number
+  h: number
+  /** The margin all round, in the same measure. */
+  margin: number
+  /** For the print window's @page. */
+  css: string
+  /** The type size in points: smaller pages take smaller type, as printed books do. */
+  pt: number
+}
+export const STORY_PAGES: StoryPage[] = [
+  { id: 'a4', label: 'A4', w: 11906, h: 16838, margin: 1440, css: 'A4', pt: 12 },
+  { id: 'letter', label: 'US Letter', w: 12240, h: 15840, margin: 1440, css: 'letter', pt: 12 },
+  { id: 'a5', label: 'A5 (half of A4)', w: 8391, h: 11906, margin: 1080, css: 'A5', pt: 11 },
+  { id: 'trade', label: 'Paperback (6 × 9 in)', w: 8640, h: 12960, margin: 1080, css: '6in 9in', pt: 11 },
+  { id: 'pocket', label: 'Pocket book (5 × 8 in)', w: 7200, h: 11520, margin: 900, css: '5in 8in', pt: 10.5 },
+]
+export const pageOf = (story: Pick<Entity, 'storyPage'>) => STORY_PAGES.find((p) => p.id === story.storyPage) ?? STORY_PAGES[0]
 
 /** The text a reader gets: private passages (":::gm", ":::for") left out. */
 export const readersText = (text: string) =>
@@ -147,10 +232,19 @@ export function withStoryNote(world: Pick<World, 'gmScreen'>, chapterId: string,
     const next = { ...(notes[chapterId] ?? {}), ...patch }
     if (!next.session) delete next.session
     if (!next.used?.length) delete next.used
+    if (!next.comments?.length) delete next.comments
     if (Object.keys(next).length) notes[chapterId] = next
     else delete notes[chapterId]
   }
   return { ...gm, storyNotes: Object.keys(notes).length ? notes : undefined }
+}
+
+/** A chapter's comments with one added (when it isn't there and the patch is whole), changed, or taken out (null). */
+export function withComment(list: StoryComment[], id: string, patch: Partial<StoryComment> | null): StoryComment[] {
+  if (patch === null) return list.filter((c) => c.id !== id)
+  if (list.some((c) => c.id === id)) return list.map((c) => (c.id === id ? { ...c, ...patch, id } : c))
+  if (typeof patch.quote !== 'string' || typeof patch.text !== 'string') return list
+  return [...list, { at: Date.now(), ...patch, id, quote: patch.quote, text: patch.text }]
 }
 
 /** Every bit already dropped into any chapter of a story. */
