@@ -16,7 +16,10 @@ import { pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
 import { pagePath, resolveCustom, sectionType, typePath, usePathsVersion, worldPath } from '../paths'
 import { fold } from '../text'
-import { PageTable, rememberTable, tableRemembered } from '../pageTable'
+import { PageTable } from '../pageTable'
+import { PickedPages } from '../pageTablePicks'
+import { choicesFor, keepAsTable } from '../tableChoices'
+import { TagManagerButton } from '../tagManager'
 import { sheetFor } from '../sheetSetup'
 import { useGameSystem } from '../gameSystem'
 
@@ -66,13 +69,16 @@ export default function EntityList() {
   // Cards (or the tree), or a table with a column for each detail. The switch is remembered on this device for each kind.
   const sheetKind = t !== 'custom' ? t : kind ? `custom:${kind}` : 'other'
   const canTable = t !== 'table' && ofType.length > 0
-  const asTable = canTable && (search.get('view') ? search.get('view') === 'table' : tableRemembered(worldId, sheetKind))
+  const ownPages = isGM && !!world && !world.shared
+  // The owner's choices go with the world (so they follow them to another device); a player's stay on theirs.
+  const choices = choicesFor(ownPages ? world : undefined, worldId, sheetKind)
+  const asTable = canTable && (search.get('view') ? search.get('view') === 'table' : !!choices.on)
+  const rememberTable = (on: boolean) => void keepAsTable(worldId, sheetKind, on, ownPages)
   const viewLink = (table: boolean) => {
     const next = new URLSearchParams(search)
     next.set('view', table ? 'table' : 'cards')
     return `?${next}`
   }
-  const ownPages = isGM && !!world && !world.shared
   const filtered = ofType.filter(
     (e) =>
       (!q || fold(e.name).includes(q) || fold(e.summary).includes(q)) &&
@@ -141,12 +147,13 @@ export default function EntityList() {
             ))}
           </select>
         )}
+        {ownPages && tags.length > 0 && <TagManagerButton worldId={worldId} />}
         {canTable && (
           <nav className="segmented list-view" aria-label="How the list is shown">
-            <Link to={viewLink(false)} replace className={asTable ? '' : 'on'} aria-current={asTable ? undefined : 'page'} onClick={() => rememberTable(worldId, sheetKind, false)}>
+            <Link to={viewLink(false)} replace className={asTable ? '' : 'on'} aria-current={asTable ? undefined : 'page'} onClick={() => rememberTable(false)}>
               {treeKind ? 'Tree' : 'Cards'}
             </Link>
-            <Link to={viewLink(true)} replace className={asTable ? 'on' : ''} aria-current={asTable ? 'page' : undefined} onClick={() => rememberTable(worldId, sheetKind, true)}>
+            <Link to={viewLink(true)} replace className={asTable ? 'on' : ''} aria-current={asTable ? 'page' : undefined} onClick={() => rememberTable(true)}>
               Table
             </Link>
           </nav>
@@ -156,6 +163,10 @@ export default function EntityList() {
         <Skeleton />
       ) : asTable ? (
         <PageTable
+          // Each kind's table starts from its own choices.
+          key={sheetKind}
+          kept={choices}
+          picks={ownPages ? (ticked, clear) => <PickedPages worldId={worldId} picked={ticked} all={all} clear={clear} /> : undefined}
           worldId={worldId}
           kind={sheetKind}
           many={label.many}
