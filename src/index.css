@@ -139,6 +139,7 @@ textarea { resize: vertical; line-height: 1.5; }
 @media (pointer: coarse) { .grip { height: 22px; } .grip-bar { width: 48px; height: 4px; } }
 .form label > .stretch > textarea { color: var(--text); font-size: 1rem; }
 .text-editor-full { margin-left: auto; }
+@media (max-width: 800px) { .text-editor-full { min-height: 44px; min-width: 44px; } }
 .text-editor.full { position: fixed; inset: 0; z-index: 900; background: var(--bg); padding: max(.8em, env(safe-area-inset-top, 0px)) max(1em, calc((100vw - 54em) / 2)) 1em; overflow: auto; }
 .text-editor.full textarea, .text-editor.full .pm-page { flex: 1; min-height: 60vh; height: auto !important; overflow-y: visible !important; }
 .text-editor.full .stretch, .text-editor.full .secret-textarea, .text-editor.full .pm-editor { flex: 1; }
