@@ -1,7 +1,8 @@
-import type { Campaign, Detail, Entity, Pin, Session, World, WorldMap } from '../db'
+import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
 import { pinRevealed } from '../fog'
-import { nowDay, pinAt } from '../mapTime'
+import { cleanWhen, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { isStory } from '../story'
 import { revealDue } from '../revealDue'
 import { splitSecrets } from '../secretText'
 
@@ -27,6 +28,8 @@ export interface WorldRows {
   maps: WorldMap[]
   pins: Pin[]
   sessions: Session[]
+  /** The world's stories and their chapters (isStoryPage in src/db.ts), which are in no list of pages. */
+  stories?: Entity[]
 }
 
 /** What a public copy left behind, for the note under the button. */
@@ -76,7 +79,9 @@ const played = (s: Pick<Session, 'playedAt' | 'recap' | 'date'>, today: string) 
  */
 export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows; left: LeftOut } {
   const { world } = rows
-  const real = rows.entities.filter((e) => !e.template)
+  // A story or a chapter that turns up among the pages is treated as one: it is never listed as a page.
+  const real = rows.entities.filter((e) => !e.template && !isStoryPage(e))
+  const tales = [...(rows.stories ?? []), ...rows.entities.filter((e) => isStoryPage(e))].filter((e) => !e.template)
   const shown = real.filter((e) => e.visibility === 'players' || revealDue(e, now))
   const ids = new Set(shown.map((e) => e.id))
   const names = new Set(shown.map((e) => e.name.trim().toLowerCase()))
@@ -140,6 +145,34 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     updatedAt: e.updatedAt,
   }))
 
+  // Stories: one the reader may open, and the chapters of it marked for readers, each built again from
+  // what a book shows (its name, its line, its text without private passages, its place in the book,
+  // who wrote it, whether it is kept beside the story). The writer's notes on a chapter are in the GM
+  // screen and never come near this.
+  const open = (e: Entity) => e.visibility === 'players' || revealDue(e, now)
+  const openStories = new Set(tales.filter((e) => isStory(e) && open(e)).map((e) => e.id))
+  const stories: Entity[] = tales
+    .filter((e) => (isStory(e) ? openStories.has(e.id) : open(e) && !!e.parentId && openStories.has(e.parentId)))
+    .map((e) => ({
+      id: e.id,
+      worldId: e.worldId,
+      type: e.type,
+      customType: e.customType,
+      name: e.name,
+      summary: openLinks(e.summary ?? '', names),
+      body: text(e.body),
+      gmNotes: '',
+      visibility: 'players',
+      tags: [],
+      fields: isStory(e) ? details(e.fields) : [],
+      ...(isStory(e) ? {} : { parentId: e.parentId }),
+      ...(e.storyOrder !== undefined ? { storyOrder: e.storyOrder } : {}),
+      ...(e.storyBy ? { storyBy: e.storyBy } : {}),
+      ...(e.storyAside ? { storyAside: true } : {}),
+      createdAt: e.createdAt,
+      updatedAt: e.updatedAt,
+    }))
+
   // A fogged map only once its fogged picture exists; the picture is the fogged one, else a drawn
   // map's copy without its secrets, else the map. The drawing, the fog and the GM's picture stay.
   const shownMaps = rows.maps.filter((m) => m.visibility === 'players' && (!m.fog?.on || !!m.fog.imageId))
@@ -158,15 +191,30 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     createdAt: m.createdAt,
   }))
 
-  // Pins as the map stands today: one that isn't on the map yet (or any more) is left out, and so
-  // are its other dates and its later spots, which a reader of a file has no time bar to see.
+  // Pins with their past, never their future. A reader of the file can step its maps back through
+  // time, as a player can in the app, so a pin keeps the date it appeared, the date it was gone and
+  // its spots and shapes up to today. Anything dated after today stays out: a pin that isn't on the
+  // map yet, the day one will be gone, a later spot. (With no calendar, or no today set in it,
+  // nothing counts as later, as on the players' own time bar.) The fog is the fog of today: a pin
+  // that stands under it now, or ever stood under it, is left out whole.
   const today = nowDay(world.calendar)
   const pins: Pin[] = rows.pins.flatMap((p) => {
     if (p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
     const fog = fogOf.get(p.mapId)
     if (!pinRevealed(fog, p)) return []
-    const at = pinAt(p, world.calendar, today)
-    if (!at || !pinRevealed(fog, at)) return []
+    const since = cleanWhen(p.since)
+    const until = cleanWhen(p.until)
+    // (written so that a "today" that can't be read keeps a dated thing out rather than letting it through)
+    if (since && !(startOf(world.calendar, since) <= today)) return []
+    const gone = until && endOf(world.calendar, until) < today ? until : undefined
+    const stages: PinStage[] = []
+    for (const { stage } of stagesOf(p, world.calendar).filter((s) => s.t <= today)) {
+      const at = shapeAt({ ...p, stages: [stage] }, world.calendar, Infinity)
+      // Only the kind of shape the pin has goes out (a spot for a pin, an outline for a region or a line), and the fog is asked about exactly that.
+      const shape = { ...(p.position && at.position ? { position: at.position } : {}), ...(p.points && at.points ? { points: at.points } : {}) }
+      if (!pinRevealed(fog, shape)) return []
+      stages.push({ at: cleanWhen(stage.at)!, ...shape })
+    }
     return [
       {
         id: p.id,
@@ -174,8 +222,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         mapId: p.mapId,
         label: p.label ?? '',
         kind: p.kind,
-        ...(at.position ? { position: at.position } : {}),
-        ...(at.points ? { points: at.points } : {}),
+        ...(p.position ? { position: p.position } : {}),
+        ...(p.points ? { points: p.points } : {}),
         ...(p.line ? { line: p.line } : {}),
         color: p.color,
         visibility: 'players' as const,
@@ -184,6 +232,9 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         note: text(p.note),
         ...(p.category ? { category: p.category } : {}),
         ...(p.number ? { number: p.number } : {}),
+        ...(since ? { since } : {}),
+        ...(gone ? { until: gone } : {}),
+        ...(stages.length ? { stages } : {}),
       },
     ]
   })
@@ -244,9 +295,10 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   }
 
   return {
-    rows: { world: openWorld, campaigns, entities, maps, pins, sessions },
+    rows: { world: openWorld, campaigns, entities, maps, pins, sessions, stories },
     left: {
-      pages: real.length - entities.length,
+      // A story and each of its chapters count as pages here, as they do for their writer.
+      pages: real.length - entities.length + (tales.length - stories.length),
       maps: rows.maps.length - maps.length,
       pins: rows.pins.filter((p) => fogOf.has(p.mapId)).length - pins.length,
       sessions: rows.sessions.length - sessions.length,
@@ -256,9 +308,9 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
 
 /** Every id in the world that a public copy must not carry: private pages, maps, pins and sessions, and every picture of a map but the one players get. */
 export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
-  const kept = new Set<string>([...open.entities, ...open.maps, ...open.pins, ...open.sessions, ...open.campaigns].map((x) => x.id))
+  const kept = new Set<string>([...open.entities, ...(open.stories ?? []), ...open.maps, ...open.pins, ...open.sessions, ...open.campaigns].map((x) => x.id))
   const out = new Set<string>()
-  for (const x of [...all.entities, ...all.maps, ...all.pins, ...all.sessions, ...all.campaigns]) if (!kept.has(x.id)) out.add(x.id)
+  for (const x of [...all.entities, ...(all.stories ?? []), ...all.maps, ...all.pins, ...all.sessions, ...all.campaigns]) if (!kept.has(x.id)) out.add(x.id)
   const pictures = new Set(open.maps.map((m) => m.imageId))
   for (const m of all.maps) for (const id of [m.imageId, m.playerImageId, m.fog?.imageId]) if (id && !pictures.has(id)) out.add(id)
   out.delete('')
