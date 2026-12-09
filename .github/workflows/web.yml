@@ -1,4 +1,6 @@
-# Checks every change builds, and publishes the web version to GitHub Pages from main.
+# Checks every change builds. (wardedatlas.com is built by Cloudflare Pages from main.) From main it
+# also publishes the old GitHub Pages address, which is now only a page that sends people to
+# wardedatlas.com: the folder old-address/.
 name: Web
 
 on:
@@ -30,12 +32,12 @@ jobs:
       - name: Check the example world
         run: npm run check
       - run: npm run lint
-      # The GitHub Pages copy lives in a folder (/ttrpg-campaign-manager/), so it loads files relative to the page.
-      - run: npm run build -- --base ./
+      - run: npm run build
+      # The old address: a page that forwards to wardedatlas.com (old-address/README.md).
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.ref == 'refs/heads/main'
         with:
-          path: dist
+          path: old-address
 
   deploy:
     if: github.ref == 'refs/heads/main'
