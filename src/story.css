@@ -69,6 +69,47 @@
 .story-bit-used:disabled { opacity: .7; }
 .story-panel-foot { margin: 0; }
 
+/* Parts: headings among the chapters */
+.part-row { margin-top: .5em; }
+.part-row:first-child { margin-top: 0; }
+.part-link .chapter-name { display: flex; flex-direction: column; gap: .05em; }
+.part-label { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.part-name { font-family: var(--font-book); font-size: 1.05rem; color: var(--heading); }
+.part-row ~ li:not(.part-row) .chapter-link { padding-left: .9em; }
+.chapter-adds { gap: .2em; align-items: center; }
+.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); display: flex; gap: .4em; align-items: center; }
+.part-note { margin: 0; }
+.part-note + .text-editor .pm-text { min-height: 8em; }
+.story-part { text-align: center; }
+.story-part .story-prose { margin: .6em auto 0; font-style: italic; }
+
+/* Comments in the margin */
+.margin-comments { gap: .6em; }
+.margin-new { display: flex; flex-direction: column; gap: .4em; padding: .6em; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel-2); }
+.margin-quote { display: block; font-family: var(--font-book); font-style: italic; font-size: .95rem; color: var(--muted); text-align: left; overflow-wrap: anywhere; }
+button.margin-quote { border: none; background: transparent; padding: 0; white-space: normal; cursor: pointer; }
+button.margin-quote:hover { color: var(--text); }
+.margin-list > li.margin-comment { flex-direction: column; align-items: stretch; gap: .25em; padding: .55em .5em; border-radius: 6px; }
+.margin-list > li.margin-comment.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+.margin-list > li.margin-comment.done { opacity: .7; }
+.margin-text { margin: 0; font-size: .95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.margin-acts { gap: .3em; align-items: center; flex-wrap: wrap; }
+.margin-acts > .small.muted { white-space: nowrap; }
+.margin-acts button { padding-left: .5em; padding-right: .5em; }
+.margin-acts .grow { flex: 1; }
+.margin-edit { display: flex; flex-direction: column; gap: .3em; }
+.margin-done summary { cursor: pointer; }
+.story-panel-tabs { flex-wrap: wrap; }
+
+/* About: the cover, typeface and page size */
+.story-look { border: 1px solid var(--border); border-radius: 8px; padding: .6em .8em .4em; display: flex; flex-direction: column; gap: .6em; margin: 0; }
+.story-look legend { padding: 0 .3em; display: flex; gap: .4em; align-items: center; }
+.story-look p { margin: 0; }
+.story-cover-pick { display: flex; gap: .8em; align-items: center; flex-wrap: wrap; }
+.story-cover-thumb { width: 72px; height: 104px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); flex: none; }
+.story-cover-thumb.empty { display: grid; place-items: center; font-size: .75rem; color: var(--muted); text-align: center; }
+.story-cover-small { width: 100%; max-height: 260px; object-fit: contain; border-radius: 4px; margin-bottom: .5em; }
+
 /* Reading */
 .story-read { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 1em; align-items: start; }
 .story-contents { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); }
@@ -115,7 +156,17 @@
 .print-book-chapter > h2 { font-family: var(--font-book); font-size: 1.9rem; font-weight: 500; text-align: center; text-transform: none; letter-spacing: 0; margin: 2em 0 1.2em; }
 .print-book-by { text-align: center; font-style: italic; margin: -0.6em 0 1.4em; }
 .print-book-chapter p { margin: 0 0 .6em; }
+.print-book-cover { text-align: center; }
+.print-book-cover img { max-width: 100%; max-height: 92vh; object-fit: contain; }
+.print-book-part { text-align: center; padding: 22vh 0 0; }
+.print-book-part-label { text-transform: uppercase; letter-spacing: .15em; font-size: .95em; margin: 0 0 .6em; }
+.print-book-part > h2 { font-family: var(--font-book); font-size: 2.2rem; font-weight: 500; text-transform: none; letter-spacing: 0; margin: 0 0 2em; }
+.print-book-part p { font-style: italic; }
+.print-book-part > p.print-book-part-label { font-style: normal; }
 @media print {
+  .print-book { font-size: var(--book-pt, 12pt); }
+  .print-book-cover { break-after: page; }
+  .print-book-part { break-before: page; break-after: page; }
   .print-book-title { break-after: page; }
   .print-book-chapter { break-before: page; }
   .print-book-chapter:first-of-type { break-before: auto; }
