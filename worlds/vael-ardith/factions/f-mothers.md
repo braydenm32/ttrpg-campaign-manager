@@ -8,8 +8,9 @@ tags: [ orcs, mercenaries ]
 image: crest:f-mothers
 fields:
   Crest: A clenched grey fist holding a broken chain, on iron red
-  Seat: The Iron Hearths, wherever the Mother of Mothers sits; their hall in Ardmere is the one anyone can find
-  Leader: Grashka, Mother of Mothers
+  Seat: Ardmere
+  The Iron Hearths: Wherever the Mother of Mothers sits; the hall in Ardmere is the one anyone can find
+  Leader: Grashka
   Strength: Every orc company on the continent
 relations:
   - to: f-ninth-lantern

@@ -223,7 +223,7 @@ function NewClock({ entities }: { entities: Entity[] }) {
 }
 
 /** The Clocks box on a page. */
-export function ClocksBox({ entity, isGM, worldId }: { entity: Entity; isGM: boolean; worldId: string }) {
+export function ClocksBox({ entity, isGM, worldId, noNew }: { entity: Entity; isGM: boolean; worldId: string; noNew?: boolean }) {
   const [name, setName] = useState('')
   const [segments, setSegments] = useState(6)
   const [adding, setAdding] = useState(false)
@@ -241,7 +241,7 @@ export function ClocksBox({ entity, isGM, worldId }: { entity: Entity; isGM: boo
         <h2>
           <Ico as={ChartPieSlice} /> Progress clocks <Help topic="clocks" />
         </h2>
-        {isGM && !adding && <button onClick={() => setAdding(true)}>+ New clock</button>}
+        {isGM && !noNew && !adding && <button onClick={() => setAdding(true)}>+ New clock</button>}
       </div>
       <div className="clock-list">
         {clocks.map((c) => (

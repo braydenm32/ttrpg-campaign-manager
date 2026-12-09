@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { Empty } from '../components'
-import { ENTITY_LABELS, ENTITY_TYPES, type World } from '../db'
+import { db, ENTITY_LABELS, ENTITY_TYPES, type World } from '../db'
 import { WorldCover } from '../WorldCover'
 import { useVisibleEntities } from '../hooks'
 import { Markdown } from '../Markdown'
@@ -33,10 +34,14 @@ export default function WikiHome({ world }: { world: World }) {
   const types = [...ENTITY_TYPES.filter((t) => t !== 'custom'), 'custom' as const].map((t) => [t, counts.get(t === 'custom' ? 'other' : t) ?? 0] as const).filter(([, n]) => n)
   const custom = (world.customTypes ?? []).map((c) => [c, counts.get(`custom:${c.id}`) ?? 0] as const).filter(([, n]) => n)
   const recent = [...entities].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6)
+  // A world with no game in it (no campaign, or its game tools hidden) is read as a setting: no sessions, no GM, no players.
+  // (Until the campaigns have been counted it goes by the switch alone, so a game's wiki never flashes the other face.)
+  const campaignCount = useLiveQuery(() => db.campaigns.where({ worldId }).count(), [worldId])
+  const setting = !!world.hideGame || (campaignCount === 0 && sessions.length === 0)
 
   return (
     <div className="page wiki-home more-screen">
-      <WorldCover world={world} help="wiki">
+      <WorldCover world={world} help={setting ? 'wikiSetting' : 'wiki'}>
         <span className="world-cover-meta">Public wiki · read only</span>
       </WorldCover>
 
@@ -58,13 +63,13 @@ export default function WikiHome({ world }: { world: World }) {
       <section>
         <h2>Browse</h2>
         {types.length + custom.length === 0 ? (
-          <Empty>Nothing has been revealed yet. Check back after the next session.</Empty>
+          <Empty>{setting ? 'Nothing here is public yet. Check back later.' : 'Nothing has been revealed yet. Check back after the next session.'}</Empty>
         ) : (
           <div className="wiki-cards">
             {types.map(([t, n]) => (
               <Link key={t} className="wiki-card" to={`${typePath(worldId, t)}`}>
                 <span className="wiki-card-icon"><TypeIcon type={t} /></span>
-                <strong>{ENTITY_LABELS[t].many}</strong>
+                <strong>{setting && t === 'npc' ? 'People' : ENTITY_LABELS[t].many}</strong>
                 <span className="muted small">{n}</span>
               </Link>
             ))}
@@ -90,7 +95,8 @@ export default function WikiHome({ world }: { world: World }) {
         )}
       </section>
 
-      <div className="two-col">
+      <div className={setting ? undefined : 'two-col'}>
+        {!setting && (
         <section>
           <h2>The story so far</h2>
           {recaps.length === 0 ? (
@@ -112,9 +118,10 @@ export default function WikiHome({ world }: { world: World }) {
             ))
           )}
         </section>
+        )}
         <section>
           <h2>Recently added</h2>
-          {recent.length === 0 && <Empty>Nothing here yet. Pages appear as the GM reveals them.</Empty>}
+          {recent.length === 0 && <Empty>{setting ? 'Nothing here yet. Pages appear as they are made public.' : 'Nothing here yet. Pages appear as the GM reveals them.'}</Empty>}
           <ul className="entity-list">
             {recent.map((e) => (
               <li key={e.id}>

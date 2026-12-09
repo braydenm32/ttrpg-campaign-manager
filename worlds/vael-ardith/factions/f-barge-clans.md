@@ -8,9 +8,10 @@ tags: [ halflings, smugglers ]
 image: crest:f-barge-clans
 fields:
   Crest: A small white sail over three wavy lines of blue, with a tiny lantern at the prow
-  Seat: The Low Quay, Cinderford
+  Seat: The Low Quay
   Skipper in town: Kettle Brindlewake
   Strength: A few hundred barges on every river
+  People in Cinderford: yes
 relations:
   - to: f-quiet-office
     kind: sells to

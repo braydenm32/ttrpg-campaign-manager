@@ -8,9 +8,11 @@ tags: [ ravelers, undertakers ]
 image: crest:f-rook-court
 fields:
   Crest: A black rook perched on a closed door, a single white feather in its beak, on dusk grey
-  Seat: The Doorkeeper's Chapel and Corvel Rise
-  Head: Mother Corvane, at Corvel Rise
+  Seat: Corvel Rise
+  Chapel in town: The Doorkeeper's Chapel
+  Leader: Mother Corvane
   Strength: Hundreds of Ravelers, spread across every battlefield
+  People in Cinderford: yes
 relations:
   - to: f-church-saint
     kind: rival of

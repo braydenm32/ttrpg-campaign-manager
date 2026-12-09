@@ -243,6 +243,14 @@ export interface World {
    * show as tiles on their phone, never a GM-only one. The whole setup stays in gmScreen.sheets.
    */
   pcSheet?: SheetField[]
+  /**
+   * What players get of each kind's sheet (src/sheetSetup.ts playerSheetsOf), by kind of page: the
+   * headings the GM hasn't kept Private and the names of the details under them that aren't Private
+   * on the sheet, and of those only what a page players can read has, so a player's page shows its
+   * details under the same headings. Kept in step on the owner's device as the sheet and the pages
+   * change (keepPlayerSheets); the whole setup stays in gmScreen.sheets.
+   */
+  playerSheets?: Record<string, SheetField[]>
   /** The party's money, e.g. [{ name: 'gp', amount: 120 }]. Shown on the party loot page. */
   partyCoin?: { name: string; amount: number }[]
   /** The world's own calendar (months, weekdays, moons) and today's date in the world. */

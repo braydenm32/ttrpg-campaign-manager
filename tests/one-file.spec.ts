@@ -60,7 +60,23 @@ function madeWorld(): WorldRows {
       { id: 'age-open', name: `${O} age` },
       { id: 'age-secret', name: `${S} age`, summary: `${S} age summary` },
     ],
-    gmScreen: { pages: ['hidden'], rolls: [{ name: `${S} roll` }], sheets: { npc: [{ name: `${S} sheet field`, kind: 'text' }] }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } } },
+    gmScreen: { pages: ['hidden'], rolls: [{ name: `${S} roll` }], sheets: {
+        npc: [
+          { name: `${S} sheet field`, kind: 'text' },
+          { name: `${O}-heading`, kind: 'heading' },
+          { name: `${O}-detail`, kind: 'text' },
+          // On the sheet with no lock, but on the page one is locked and one links to a hidden page: neither name goes.
+          { name: `${S} kept back`, kind: 'heading' },
+          { name: 'Liege', kind: 'link' },
+          { name: `${S} whisper`, kind: 'text' },
+          { name: `${S} detail no page has`, kind: 'pick', options: [`${S} choice`] },
+          { name: `${S} private heading`, kind: 'heading', gm: true },
+          { name: 'Ally', kind: 'link', of: 'npc' },
+          { name: `${S} heading over nothing shown`, kind: 'heading' },
+          { name: `${S} gm detail`, kind: 'text', gm: true },
+          { name: `${S} detail nobody has`, kind: 'text' },
+        ],
+      }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } } },
     partyFields: [`${S} party field`],
     handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
     showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
@@ -121,6 +137,7 @@ function madeWorld(): WorldRows {
         { key: 'Liege', value: `${S} linked name`, to: 'hidden' },
         { key: 'Ally', value: 'Open Friend', to: 'friend' },
         { key: 'Mentor', value: `[[Hidden One|${O}-mentor]]` },
+        { key: `${S} whisper`, value: `${S} whispered`, gm: true },
       ],
       relations: [
         { id: 'r1', to: 'friend', kind: `${O}-friend-of`, known: true, note: `${O}-note\n:::gm::: ${S} one-line passage :::` },
@@ -298,6 +315,14 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.world.description).toBe(`About it ${O}-desc, by ${O}-label.`)
   expect(rows.world.customTypes?.map((c) => c.id)).toEqual(['ct-open'])
   expect(rows.world.ages?.map((a) => a.id)).toEqual(['age-open'])
+  // The sheet: only the headings and names the file's own pages use (a Private heading's detail goes first, under none).
+  expect(rows.world.playerSheets).toEqual({
+    npc: [
+      { name: 'Ally', kind: 'link' },
+      { name: `${O}-heading`, kind: 'heading' },
+      { name: `${O}-detail`, kind: 'text' },
+    ],
+  })
 
   // Maps: the players' picture, never the clean one; a fogged map only with its fogged picture.
   expect(rows.maps.map((m) => [m.id, m.imageId, m.locationId])).toEqual([
@@ -480,6 +505,9 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
   test.setTimeout(240_000)
   const { html, path, name, said } = await saveFile(page, world, 'players')
   expect(name).toMatch(/^Vael_Ardith-wiki-\d{4}-\d{2}-\d{2}\.html$/)
+  // A faction's details sit under the sheet's headings, as on a player's page.
+  expect(html).toContain('class="detail-heading"')
+  expect(html).toContain('In the Ashenreach')
   expect(said).toMatch(/Left out because players can’t see them: \d+ pages/)
 
   // As text: the words of the file without its pictures, and with its tags taken out.
@@ -732,6 +760,7 @@ test('the “Everything” copy holds the secrets, marked, and says it isn’t f
   test.setTimeout(180_000)
   const { html, path, name, said } = await saveFile(page, world, 'everything', false)
   expect(name).toMatch(/^Vael_Ardith-everything-/)
+  expect(html).toContain('class="detail-heading"')
   expect(said).toContain('don’t pass it on')
   // The check can catch secrets: this copy is full of them.
   const secrets = secretsOf(world.dump)

@@ -6,8 +6,10 @@ tags: [ cult, smokes ]
 image: crest:f-sleepless
 gmFields:
   Crest: An open eye behind a closed lid, scratched in chalk on doors
+  Seat: The Smokes
   Leader: The Dreaming Widow
-  Meeting place: Cellars in the Smokes, and the dry fountain
+  Meeting place: Cellars and the dry fountain
+  People in Cinderford: yes
   Strength: About sixty adults, and their Hollowborn children
 relations:
   - to: dreaming-widow

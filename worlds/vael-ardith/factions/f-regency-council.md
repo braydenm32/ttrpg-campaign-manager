@@ -9,8 +9,10 @@ image: crest:f-regency-council
 fields:
   Crest: An empty throne in gold on deep blue, a wax seal pressed into the seat
   Seat: Caer Ardith
-  Leader: Regent-Chancellor Marius Vell
+  Leader: Marius Vell
   Strength: A civil service, a few regiments, the Council's clerks
+  Founded: Frostcall 2981 AW
+  People in Cinderford: yes
 relations:
   - to: f-quiet-office
     kind: commands

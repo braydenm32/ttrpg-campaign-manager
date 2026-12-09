@@ -7,7 +7,7 @@ The full step-by-step guide is [docs/EDITING.md](../../docs/EDITING.md).
 
 | To change… | Look in |
 | --- | --- |
-| The world's name, blurb, calendar, moons, holidays, history ages, table rules (safety tools), party coin | `world.md` |
+| The world's name, blurb, calendar, moons, holidays, history ages, the faction sheet, table rules (safety tools), party coin | `world.md` |
 | Player characters and NPCs | `people/` |
 | Continents, nations, towns, taverns, shops, dungeons | `places/` |
 | Factions and companies | `factions/` |
@@ -53,6 +53,41 @@ Notes players never see.
 - Secrets go in a `:::gm` block (closed with `:::`) or under `== GM notes ==`. **Rumour lists are player-visible**: write the rumours plain and put the truth key in a `:::gm` block straight after the list ("Which are true: 1. … 2. …").
 - A link from player text to a GM-only page shows players a locked name. Use it only for places they will find; otherwise write the name as plain text.
 - `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, thread, table, custom.
+
+## The faction sheet
+
+`world.md` has a `sheets:` block with one sheet, for factions. It says which details every faction has, under which heading, and what each one is, so on a faction's page **Seat** and **Leader** are links, **Founded** is a date the table of factions sorts by, and **People in Cinderford** is a tick box:
+
+```
+sheets:
+  faction:
+    - heading: At a glance
+    - { name: Seat, kind: link, of: location }
+    - { name: Leader, kind: link, of: npc }
+    - { name: Strength }
+    - heading: In the Ashenreach
+    - { name: People in Cinderford, kind: check }
+    - { name: Founded, kind: date }
+    - heading: Arms
+    - { name: Crest }
+```
+
+On the faction's file the details are still written plainly under `fields:` (or `gmFields:`):
+
+```
+fields:
+  Seat: Caer Ardith
+  Leader: Marius Vell
+  Founded: Frostcall 2981 AW
+  People in Cinderford: yes
+```
+
+- A **link** is a page's name, exactly and nothing else (`Seat: The Low Quay`, not `The Low Quay, Cinderford`). `npm run check` warns when no page has that name. Put anything more in a detail of its own (`Second camp: Tally's Cut`).
+- A **date** written in full (`1 Highsun 3007`) is a day on the calendar; anything else (`1611 AW`, `About 31 AW`) stays as plain words, which is fine.
+- A **tick box** is `yes`; leave the line out for no.
+- A faction can still have details that aren't on the sheet (`Skipper in town`). They show first, above the headings.
+
+Other kinds of page can have a sheet the same way. The full table of what a sheet can hold is in [Meridew's cheat sheet](../meridew/README.md#details-and-the-sheet).
 
 ## A scene and its scene card
 

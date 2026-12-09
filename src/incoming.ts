@@ -15,7 +15,7 @@ const isLoose = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Arr
 const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 /** The world's lists, and what each holds. */
 const LISTS = { customTypes: isLoose, partyFields: (x: unknown) => typeof x === 'string', pcSheet: isLoose, partyCoin: isLoose, ages: isLoose, handouts: isLoose }
-const SETTINGS = ['gmScreen', 'safety', 'weather', 'showing', 'spread'] as const
+const SETTINGS = ['gmScreen', 'safety', 'weather', 'showing', 'spread', 'playerSheets'] as const
 
 export function cleanWorld<T extends object>(world: T): T {
   const w = world as unknown as Loose

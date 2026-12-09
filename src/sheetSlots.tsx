@@ -6,35 +6,10 @@ import { isTicked, linkedPage, TICKED, withValue } from './details'
 import { Ico } from './icons'
 import { nameIndex } from './links'
 import { PagePicker } from './PagePicker'
-import { isField, sheetDetails, sheetGroups, sheetKindOf, ticksOf, ticksText, trackOf, trackText } from './sheetSetup'
+import { detailsUnderHeadings, sheetDetails, sheetGroups, sheetKindOf, sheetMatches, ticksOf, ticksText, trackOf, trackText } from './sheetSetup'
 import './sheetSetup.css'
 
-/** Which of a page's details each sheet field uses (the first one it finds by name), by detail index. */
-export function sheetMatches(details: Detail[], sheet: SheetField[]) {
-  const used = new Map<number, SheetField>()
-  for (const x of sheet) {
-    const i = details.findIndex((d, j) => !used.has(j) && isField(x, d.key))
-    if (i >= 0) used.set(i, x)
-  }
-  return used
-}
-
-/**
- * A page's details as it shows them: with a sheet that has headings, the sheet's details in the
- * sheet's order under their headings, and any other detail the page has before the first heading;
- * otherwise just as the page keeps them.
- */
-export function detailsUnderHeadings(details: Detail[], sheet: SheetField[]): { name: string; details: Detail[] }[] {
-  const groups = sheetGroups(sheet)
-  if (!groups.some((g) => g.name)) return [{ name: '', details }]
-  const matches = sheetMatches(details, sheet)
-  const of = (x: SheetField) => [...matches.entries()].filter(([, y]) => y === x).map(([i]) => details[i])
-  const out = groups.map((g) => ({ name: g.name, details: g.fields.flatMap(of) }))
-  const other = details.filter((_, i) => !matches.has(i))
-  if (out[0]?.name === '') out[0].details.push(...other)
-  else out.unshift({ name: '', details: other })
-  return out.filter((g) => g.details.length)
-}
+export { detailsUnderHeadings, sheetMatches }
 
 /**
  * The page's sheet in the editor: each detail of its kind's sheet, under its heading, ready to fill

@@ -7,9 +7,11 @@ tags: [ salvage, gangs ]
 image: crest:f-glassers
 fields:
   Crest: A cracked green glass shard with a pick laid across it, on rust
-  Seat: Fort Mercy; a second camp at Tally's Cut
-  Boss: Vexa Glassjaw
+  Seat: Fort Mercy
+  Second camp: Tally's Cut
+  Leader: Vexa Glassjaw
   Market: Gutter Market, Cinderford
+  People in Cinderford: yes
 relations:
   - to: f-remembrancers
     kind: sells to

@@ -7,6 +7,7 @@ import meridewFile from '../../worlds/meridew/world.md?raw'
 import { formatDate } from '../calendar'
 import { loadInBackground } from '../worldLoading'
 import { myRole } from '../cloud/players'
+import { playerSheetsOf } from '../sheetSetup'
 
 const versionIn = (file: string) => Number(file.match(/^version:\s*(\d+)/m)?.[1] ?? 1)
 
@@ -251,8 +252,8 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
     ages: w.ages.map((a) => ({ id: ageIds.get(a.key)!, name: a.name, span: a.span, summary: a.summary })),
     safety: w.safety,
     partyCoin: w.partyCoin,
-    // Sheets live with the owner's own things, which players are never sent.
-    ...(w.sheets ? { gmScreen: { pages: [], rolls: [], sheets: w.sheets } } : {}),
+    // Sheets live with the owner's own things, which players are never sent; what players get of them (headings, names) is beside the world.
+    ...(w.sheets ? { gmScreen: { pages: [], rolls: [], sheets: w.sheets }, playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets: w.sheets } }, entities) } : {}),
     example: EXAMPLES[key].version,
     ...(key === 'vael-ardith' ? {} : { exampleOf: key }),
     createdAt: now,

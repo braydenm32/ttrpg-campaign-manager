@@ -1,4 +1,4 @@
-import { db, type Entity, type SheetField, type World } from './db'
+import { db, type Detail, type Entity, type SheetField, type World } from './db'
 import { CONDITIONS, detailKey, detailOf } from './encounters'
 
 /**
@@ -13,7 +13,9 @@ import { CONDITIONS, detailKey, detailOf } from './encounters'
  * changes it, a world uses the starter set for its game, so most GMs never open it.
  *
  * Where it's kept: the whole setup sits in gmScreen.sheets, which players never get. Players get
- * only World.pcSheet: the player character fields that show on their phone, never a GM-only one.
+ * World.pcSheet (the player character fields that show on their phone, never a GM-only one) and
+ * World.playerSheets (each kind's headings and the names of its details, so their pages show the
+ * same headings: only the ones with no lock that a page they can see has, see playerSheetsOf).
  */
 
 /** Which setup a page uses: its type, or "custom:<id>" for one of the world's own types. */
@@ -228,6 +230,128 @@ export function playersSheet(fields: SheetField[]): SheetField[] {
   })
 }
 
+/**
+ * What players get of a kind's sheet, so their pages show details under the same headings (and tick
+ * boxes as boxes): each heading the GM hasn't kept Private, with the details under it that aren't
+ * Private on the sheet. Only a name, what it is, its boxes and its other names go: never a pick-list's
+ * choices, what a link offers, or where a detail shows. A detail under a Private heading comes first,
+ * under no heading; a heading with nothing left under it is left out.
+ */
+export function playersLayout(fields: SheetField[]): SheetField[] {
+  const loose: SheetField[] = []
+  const under: SheetField[] = []
+  for (const g of sheetGroups(fields)) {
+    const mine = g.fields
+      .filter((x) => !x.gm)
+      .map(({ name, kind, boxes, aka }): SheetField => ({ name, kind, ...(boxes ? { boxes } : {}), ...(aka?.length ? { aka } : {}) }))
+    if (!mine.length) continue
+    if (!g.name || g.gm) loose.push(...mine)
+    else under.push({ name: g.name, kind: 'heading' }, ...mine)
+  }
+  return [...loose, ...under]
+}
+
+/**
+ * A kind's sheet as a player has it: on the owner's device worked out from the sheet itself (for
+ * "view as player"), on a player's from what came with the world (World.playerSheets), else the
+ * game's starter set.
+ */
+export function playersSheetFor(world: Pick<World, 'playerSheets' | 'pcSheet' | 'gmScreen' | 'shared'> | null | undefined, kind: string, system: string | undefined): SheetField[] {
+  if (!world) return []
+  if (!world.shared) return playersLayout(sheetFor(world, kind, system))
+  const got = world.playerSheets?.[kind]
+  if (got) return playersLayout(cleanSheet(got))
+  // A world last saved before headings went to players still has the player character's tiles.
+  if (kind === 'pc' && world.pcSheet) return playersLayout(cleanSheet(world.pcSheet))
+  return playersLayout(starterSheet(system, kind))
+}
+
+/**
+ * A players' layout cut down to what the given pages have: a detail stays only if one of the pages
+ * has it (by its name or another name it goes by, and then only the names in use go), a heading
+ * only with a detail left under it. The pages are as their reader gets them: no locked detail, no
+ * link to a page they can't see. A heading or a detail's name that no page shows could be a secret
+ * of its own ("Secret loyalties"), so it never leaves the owner's device.
+ */
+export function usedLayout(layout: SheetField[], pages: Pick<Entity, 'fields'>[]): SheetField[] {
+  const keys = new Set(pages.flatMap((p) => p.fields.map((d) => detailKey(d.key))))
+  return playersLayout(
+    layout.flatMap((x): SheetField[] => {
+      if (x.kind === 'heading') return [x]
+      const inUse = [x.name, ...(x.aka ?? [])].filter((n) => keys.has(detailKey(n)))
+      if (!inUse.length) return []
+      const [name, ...aka] = inUse
+      return [{ name, kind: x.kind, ...(x.boxes ? { boxes: x.boxes } : {}), ...(aka.length ? { aka } : {}) }]
+    }),
+  )
+}
+
+/**
+ * The players' copy of every sheet the GM has set up, as it should be kept on the world: for each
+ * kind, playersLayout of its sheet, cut down (usedLayout) to what the pages players can read have.
+ * A kind with no such page (a type of page kept wholly private, say) is left out altogether.
+ */
+export function playerSheetsOf(world: Pick<World, 'gmScreen'>, pages: Pick<Entity, 'id' | 'type' | 'customType' | 'fields' | 'visibility' | 'revealedTo' | 'template'>[]): Record<string, SheetField[]> | undefined {
+  const own = world.gmScreen?.sheets
+  if (!own) return undefined
+  const read = pages.filter((p) => !p.template && (p.visibility === 'players' || (p.revealedTo?.length ?? 0) > 0))
+  const ids = new Set(read.map((p) => p.id))
+  const out: Record<string, SheetField[]> = {}
+  for (const kind of Object.keys(own)) {
+    // As player_view sends a page's details: none that is locked, no link to a page they can't see.
+    const theirs = read.filter((p) => sheetKindOf(p) === kind).map((p) => ({ fields: (Array.isArray(p.fields) ? p.fields : []).filter((d) => !d.gm && (!d.to || ids.has(d.to))) }))
+    const layout = usedLayout(playersLayout(cleanSheet(own[kind])), theirs)
+    if (layout.length) out[kind] = layout
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** The same thing whatever order its keys are in: the cloud hands a record back with its keys sorted its own way. */
+const stable = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(stable).join(',')}]`
+    : v && typeof v === 'object'
+      ? `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`
+      : (JSON.stringify(v) ?? 'null')
+
+/**
+ * Brings the players' copy of the sheets up to date on the owner's device: after a sheet changes,
+ * when a page is revealed or gains a detail, and for a world set up before headings went to
+ * players. Writes only when something differs (in content, not in the order of keys: two devices
+ * must never take turns rewriting the same thing).
+ */
+export async function keepPlayerSheets(worldId: string) {
+  const now = await db.worlds.get(worldId)
+  if (!now || now.shared || (!now.gmScreen?.sheets && !now.playerSheets)) return
+  const pages = await db.entities.where({ worldId }).toArray()
+  const same = (w: Pick<World, 'gmScreen' | 'playerSheets'>) => stable(playerSheetsOf(w, pages) ?? null) === stable(w.playerSheets ?? null)
+  if (same(now)) return
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      if (w.shared || same(w)) return
+      const forPlayers = playerSheetsOf(w, pages)
+      if (forPlayers) w.playerSheets = forPlayers
+      else delete w.playerSheets
+      w.updatedAt = Date.now()
+    })
+}
+
+const waiting = new Map<string, ReturnType<typeof setTimeout>>()
+/** keepPlayerSheets a moment after the last call for this world, so a run of changes to pages is one look. */
+export function keepPlayerSheetsSoon(worldId: string) {
+  if (!worldId) return
+  clearTimeout(waiting.get(worldId))
+  waiting.set(
+    worldId,
+    setTimeout(() => {
+      waiting.delete(worldId)
+      void keepPlayerSheets(worldId).catch(() => {})
+    }, 1500),
+  )
+}
+
 /** The player character fields for phone tiles: the GM's (from the world players got) or the starter set's. */
 export function phoneSheet(world: Pick<World, 'pcSheet' | 'gmScreen'> | null | undefined, system: string | undefined): SheetField[] {
   if (!world) return []
@@ -240,7 +364,9 @@ export function phoneSheet(world: Pick<World, 'pcSheet' | 'gmScreen'> | null | u
  * updates what players get. Given a function, it changes the sheet as it is saved right now (with
  * its headings as rows), so two quick changes in a row never undo each other.
  */
-export function saveSheet(worldId: string, kind: string, change: SheetField[] | null | ((now: SheetField[]) => SheetField[]), system?: string) {
+export async function saveSheet(worldId: string, kind: string, change: SheetField[] | null | ((now: SheetField[]) => SheetField[]), system?: string) {
+  // The pages decide which of the sheet's names players need (playerSheetsOf).
+  const pages = await db.entities.where({ worldId }).toArray()
   return db.worlds
     .where('id')
     .equals(worldId)
@@ -250,6 +376,10 @@ export function saveSheet(worldId: string, kind: string, change: SheetField[] | 
       if (fields) sheets[kind] = fields
       else delete sheets[kind]
       w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, sheets }
+      // What players get of every sheet (their headings), kept in step with the GM's own.
+      const forPlayers = playerSheetsOf(w, pages)
+      if (forPlayers) w.playerSheets = forPlayers
+      else delete w.playerSheets
       if (kind === 'pc') {
         if (fields) w.pcSheet = playersSheet(fields)
         else delete w.pcSheet
@@ -311,6 +441,33 @@ export function sheetGroups(fields: SheetField[]) {
     }
   }
   return groups
+}
+
+/** Which of a page's details each sheet field uses (the first one it finds by name), by detail index. */
+export function sheetMatches(details: Detail[], sheet: SheetField[]) {
+  const used = new Map<number, SheetField>()
+  for (const x of sheet) {
+    const i = details.findIndex((d, j) => !used.has(j) && isField(x, d.key))
+    if (i >= 0) used.set(i, x)
+  }
+  return used
+}
+
+/**
+ * A page's details as it shows them: with a sheet that has headings, the sheet's details in the
+ * sheet's order under their headings, and any other detail the page has before the first heading;
+ * otherwise just as the page keeps them.
+ */
+export function detailsUnderHeadings(details: Detail[], sheet: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+  const groups = sheetGroups(sheet)
+  if (!groups.some((g) => g.name)) return [{ name: '', details }]
+  const matches = sheetMatches(details, sheet)
+  const of = (x: SheetField) => [...matches.entries()].filter(([, y]) => y === x).map(([i]) => details[i])
+  const out: { name: string; gm?: boolean; details: Detail[] }[] = groups.map((g) => ({ name: g.name, gm: g.gm, details: g.fields.flatMap(of) }))
+  const other = details.filter((_, i) => !matches.has(i))
+  if (out[0]?.name === '') out[0].details.push(...other)
+  else out.unshift({ name: '', details: other })
+  return out.filter((g) => g.details.length)
 }
 
 /** Conditions for each game, offered on every fighter. A game not listed gets the D&D-shaped list. */

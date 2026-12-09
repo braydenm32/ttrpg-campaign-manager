@@ -11,6 +11,8 @@ fields:
   Seat: Sevenhaven
   Local agent: Tollamund & Daughters, Cinderford
   Strength: Fleets, banks, mercenary contracts, everyone's IOU
+  People in Cinderford: yes
+  Founded: 1611 AW
 relations:
   - to: f-regency-council
     kind: holds the debts of
