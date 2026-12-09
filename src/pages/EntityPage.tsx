@@ -53,6 +53,7 @@ import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
 import { JumpRow, useKeepScroll } from '../jump'
 import { DuplicateButton, NewPageButton } from '../NewPage'
+import { CopyToWorldButton } from '../copyPagesDialog'
 import { useNoteOpened } from '../recent'
 import { PagePrompts } from '../prompts'
 import { PageVisibility, SeenMark } from '../reveal'
@@ -289,6 +290,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
             {isGM && world && !e.template && e.type !== 'custom' && <NewPageButton world={world} type={e.type} className="ghost new-from-page" />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
+            {ownSheet && !e.template && <CopyToWorldButton entity={e} />}
             {isGM && <DeletePageButton entity={e} className="ghost danger" />}
           </span>
         </div>

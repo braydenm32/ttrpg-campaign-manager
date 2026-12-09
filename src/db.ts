@@ -431,6 +431,12 @@ export interface GmScreen {
    * The GM's own: a group may hold GM-only marks, and public.player_view never sends gmScreen.
    */
   pieceGroups?: import('./mapPicks').PieceGroup[]
+  /**
+   * The owner's choices for each kind's table of pages (src/tableChoices.ts): columns, sorting,
+   * grouping, filters and whether the list opens as a table. Kept here so they follow the owner to
+   * their other devices and never reach players (a filter can name a GM-only detail).
+   */
+  tables?: Record<string, import('./tableChoices').TableChoices>
   /** The GM's own map packs switched on for this world (MapPack ids), for the map builder's "Your packs". */
   mapPacks?: string[]
   /** Built-in packs (the Warded Atlas pack) switched off for this world; they're on unless listed here. */

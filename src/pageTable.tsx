@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Check, Lock } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, Check, Funnel, Lock } from '@phosphor-icons/react'
 import type { Detail, Entity, SheetField, WorldCalendar } from './db'
 import { columnKindOf, compareSort, guessColumnKind, isTicked, linkedPage, pickColour, sortValue, type ColumnKind } from './details'
 import { detailKey } from './encounters'
@@ -11,14 +11,16 @@ import { pagePath } from './paths'
 import { SeenMark } from './reveal'
 import { detailFor, sheetDetails, ticksOf } from './sheetSetup'
 import { TickBoxes } from './sheetSlots'
-import { nameOrder } from './text'
+import { keepChoices, passes, type TableChoices } from './tableChoices'
+import { fold, nameOrder } from './text'
 import './pageTable.css'
 
 /**
  * A kind of page as a table: a row for each page, a column for each detail. The columns come from
  * the kind's sheet (World settings › Kinds of page) and from whatever details its pages have, so it
  * works with no setting up; a sheet makes links, dates and pick-lists sort and show as what they
- * are. Which columns show, the sorting and the grouping are remembered on this device for each kind.
+ * are. Which columns show, the sorting, the grouping and a filter on any column are remembered for
+ * each kind (src/tableChoices.ts): with the world for its owner, on the device for a player.
  * It reads only the pages it is given: for a player those are their own copies, which never hold a
  * GM-only detail or a link to a page they can't see.
  */
@@ -33,39 +35,7 @@ interface Column {
   builtIn?: 'summary' | 'tags' | 'where'
 }
 
-interface Saved {
-  cols?: string[]
-  sort?: string
-  desc?: boolean
-  group?: string
-}
-
-const storeKey = (worldId: string, kind: string) => `atlas:table:${worldId}:${kind}`
-function readSaved(worldId: string, kind: string): Saved {
-  try {
-    const v = JSON.parse(localStorage.getItem(storeKey(worldId, kind)) ?? '{}') as Saved
-    return v && typeof v === 'object' ? v : {}
-  } catch {
-    return {}
-  }
-}
-
-/** Whether a kind's list opens as a table on this device (the Cards | Table switch remembers). */
-export const tableRemembered = (worldId: string, kind: string) => {
-  try {
-    return localStorage.getItem(`${storeKey(worldId, kind)}:on`) === '1'
-  } catch {
-    return false
-  }
-}
-export const rememberTable = (worldId: string, kind: string, on: boolean) => {
-  try {
-    if (on) localStorage.setItem(`${storeKey(worldId, kind)}:on`, '1')
-    else localStorage.removeItem(`${storeKey(worldId, kind)}:on`)
-  } catch {
-    // Private browsing: the choice lasts as long as the address does.
-  }
-}
+type Saved = TableChoices
 
 /** Every column the pages could have: the sheet's details, then other details by how many pages have them, then summary, tags and where it sits. */
 function columnsFor(pages: Entity[], sheet: SheetField[], byId: Map<string, Entity>): Column[] {
@@ -124,6 +94,8 @@ export function PageTable({
   isGM,
   ownPages,
   filter,
+  kept,
+  picks,
 }: {
   worldId: string
   /** The kind of page, as its sheet is kept ("faction", "custom:<id>"): what the choices are remembered under. */
@@ -142,20 +114,27 @@ export function PageTable({
   ownPages: boolean
   /** What's typed in the filter box, folded (matches names, summaries and the cells on show). */
   filter: (text: string) => boolean
+  /** The choices to start from (the owner's from the world, else this device's). */
+  kept: TableChoices
+  /**
+   * For the owner: ticking rows. Given the pages ticked (of the rows on show) and a way to untick
+   * them all, it draws what can be done with them together (src/pageTablePicks.tsx).
+   */
+  picks?: (ticked: Entity[], clear: () => void) => ReactNode
 }) {
   const byId = useMemo(() => new Map(all.map((p) => [p.id, p])), [all])
   const byName = useMemo(() => (ownPages ? nameIndex(all) : undefined), [all, ownPages])
   const columns = useMemo(() => columnsFor(pages, ownPages ? sheet : [], byId), [pages, sheet, ownPages, byId])
-  const [saved, setSaved] = useState<Saved>(() => readSaved(worldId, kind))
+  // What was chosen here wins for as long as the table is open; until then, what was kept.
+  const [chosen, setChosen] = useState<Saved>()
+  const saved = chosen ?? kept
   const [choosing, setChoosing] = useState(false)
+  const [filtering, setFiltering] = useState(() => Object.keys(kept.filters ?? {}).length > 0)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const save = (patch: Partial<Saved>) => {
     const next = { ...saved, ...patch }
-    setSaved(next)
-    try {
-      localStorage.setItem(storeKey(worldId, kind), JSON.stringify(next))
-    } catch {
-      // Private browsing: the choice lasts until the screen is left.
-    }
+    setChosen(next)
+    void keepChoices(worldId, kind, next, ownPages)
   }
   const start = useMemo(() => startColumns(columns, pages), [columns, pages])
   const shownIds = (saved.cols ?? start).filter((id) => columns.some((c) => c.id === id))
@@ -165,8 +144,18 @@ export function PageTable({
 
   const text = (p: Entity, c: Column) => cellText(p, c, byId, byName)
   const order = (p: Entity, c: Column) => (c.builtIn || c.kind === 'link' || c.kind === 'text' ? text(p, c).toLowerCase() || undefined : sortValue(detailIn(p, c), c.kind, calendar, c.field?.options))
+  // A filter on a column counts only while its column shows (the name always does).
+  const filters = Object.fromEntries(Object.entries(saved.filters ?? {}).filter(([id]) => id === 'name' || shownIds.includes(id)))
+  const filtered = Object.keys(filters).length
+  const setFilter = (id: string, v: string) => {
+    const next = { ...filters }
+    if (v) next[id] = v
+    else delete next[id]
+    save({ filters: Object.keys(next).length ? next : undefined })
+  }
   const rows = pages
     .filter((p) => filter(p.name) || filter(p.summary) || shown.some((c) => filter(text(p, c))))
+    .filter((p) => passes(p.name, filters.name, fold) && shown.every((c) => passes(text(p, c), filters[c.id], fold)))
     .sort((a, b) => {
       const by = sortCol ? compareSort(order(a, sortCol), order(b, sortCol), nameOrder) : 0
       // Pages with nothing in the column stay last whichever way it's sorted.
@@ -199,8 +188,45 @@ export function PageTable({
   const ariaSort = (id: string) => ((saved.sort ?? 'name') === id ? (saved.desc ? 'descending' : 'ascending') : undefined)
   const toggle = (id: string) => {
     const on = shownIds.includes(id) ? shownIds.filter((x) => x !== id) : columns.filter((c) => c.id === id || shownIds.includes(c.id)).map((c) => c.id)
-    save({ cols: on, ...(saved.sort === id && !on.includes(id) ? { sort: undefined, desc: false } : {}) })
+    // A column that goes takes its filter with it: a filter nobody can see would hide rows for no reason on show.
+    const kept = Object.fromEntries(Object.entries(filters).filter(([k]) => k === 'name' || on.includes(k)))
+    save({ cols: on, filters: Object.keys(kept).length ? kept : undefined, ...(saved.sort === id && !on.includes(id) ? { sort: undefined, desc: false } : {}) })
   }
+  // What a column's filter offers: the things it says, when they are few (a pick-list, a tick box, a realm), else a box to type in.
+  const choicesOf = (c: Column) => {
+    if (c.builtIn === 'summary' || c.builtIn === 'tags') return undefined
+    const said = [...new Set(pages.map((p) => text(p, c)).filter(Boolean))]
+    if (c.kind !== 'pick' && c.kind !== 'check' && c.kind !== 'link' && !(c.kind === 'text' && said.length <= 8 && said.length < pages.length)) return undefined
+    if (said.length > 40) return undefined
+    const at = (v: string) => (c.kind === 'pick' ? (c.field?.options ?? []).findIndex((o) => o.toLowerCase() === v.toLowerCase()) : -1)
+    return said.sort((a, b) => (at(a) < 0 ? 1e9 : at(a)) - (at(b) < 0 ? 1e9 : at(b)) || nameOrder.compare(a, b))
+  }
+  const filterBox = (id: string, label: string, choices?: string[]) => {
+    const v = filters[id] ?? ''
+    return choices ? (
+      <select value={v.startsWith('=') ? v : ''} onChange={(e) => setFilter(id, e.target.value)} aria-label={`Filter by ${label}`} className={v ? 'on' : undefined}>
+        <option value="">All</option>
+        {choices.map((x) => (
+          <option key={x} value={`=${x}`}>
+            {x}
+          </option>
+        ))}
+        <option value="=">Nothing written</option>
+      </select>
+    ) : (
+      <input type="search" value={v.startsWith('=') ? '' : v} onChange={(e) => setFilter(id, e.target.value.replace(/^=+/, ''))} placeholder="has…" aria-label={`Filter by ${label}`} className={v ? 'on' : undefined} />
+    )
+  }
+  // Ticked rows: only ever the ones on show, so nothing is changed that can't be seen.
+  const onShow = new Set(rows.map((p) => p.id))
+  const tickedRows = picks ? rows.filter((p) => ticked.has(p.id)) : []
+  const tick = (id: string, on: boolean) => {
+    const next = new Set([...ticked].filter((x) => onShow.has(x)))
+    if (on) next.add(id)
+    else next.delete(id)
+    setTicked(next)
+  }
+  const allTicked = rows.length > 0 && tickedRows.length === rows.length
   const download = () => {
     const lines = [['Name', ...shown.map((c) => c.label)], ...groups.flatMap((g) => g.rows.map((p) => [p.name, ...shown.map((c) => text(p, c))]))]
     const a = document.createElement('a')
@@ -284,11 +310,20 @@ export function PageTable({
             </select>
           </label>
         )}
+        <button type="button" className={`small ${filtered ? 'on' : ''}`} onClick={() => setFiltering(!filtering)} aria-expanded={filtering}>
+          <Ico as={Funnel} /> {filtered ? `Filters (${filtered})` : 'Filters'}
+        </button>
+        {filtered > 0 && (
+          <button type="button" className="link small" onClick={() => save({ filters: undefined })}>
+            Clear filters
+          </button>
+        )}
         <button type="button" className="small" onClick={download} disabled={!rows.length}>
           Download as a spreadsheet
         </button>
         <Help topic="pageTable" keep />
       </div>
+      {picks && tickedRows.length > 0 && picks(tickedRows, () => setTicked(new Set()))}
       {choosing && (
         <fieldset className="page-table-columns">
           <legend className="sr-only">Columns to show</legend>
@@ -305,28 +340,56 @@ export function PageTable({
           )}
         </fieldset>
       )}
-      {rows.length === 0 ? (
+      {rows.length === 0 && !filtering ? (
         <p className="muted">Nothing matches.</p>
       ) : (
         <div className="table-scroll" tabIndex={0} role="region" aria-label={`${many} as a table`}>
           <table>
             <thead>
               <tr>
+                {picks && (
+                  <th scope="col" className="page-table-tick">
+                    <input type="checkbox" checked={allTicked} onChange={(e) => setTicked(new Set(e.target.checked ? rows.map((p) => p.id) : []))} aria-label={allTicked ? 'Untick every page' : `Tick all ${rows.length} pages on show`} />
+                  </th>
+                )}
                 {head('name', 'Name')}
                 {shown.map((c) => head(c.id, c.label))}
               </tr>
+              {filtering && (
+                <tr className="page-table-filters">
+                  {picks && <td />}
+                  <td>{filterBox('name', 'Name')}</td>
+                  {shown.map((c) => (
+                    <td key={c.id}>{filterBox(c.id, c.label, choicesOf(c))}</td>
+                  ))}
+                </tr>
+              )}
             </thead>
+            {rows.length === 0 && (
+              <tbody>
+                <tr>
+                  <td colSpan={shown.length + 1 + (picks ? 1 : 0)} className="muted">
+                    Nothing matches.
+                  </td>
+                </tr>
+              </tbody>
+            )}
             {groups.map((g) => (
               <tbody key={g.name || '-'}>
                 {groupCol && (
                   <tr className="page-table-group">
-                    <th colSpan={shown.length + 1} scope="colgroup">
+                    <th colSpan={shown.length + 1 + (picks ? 1 : 0)} scope="colgroup">
                       {g.name || `No ${groupCol.label.toLowerCase()}`} <span className="muted">· {g.rows.length}</span>
                     </th>
                   </tr>
                 )}
                 {g.rows.map((p) => (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={ticked.has(p.id) ? 'ticked-row' : undefined}>
+                    {picks && (
+                      <td className="page-table-tick">
+                        <input type="checkbox" checked={ticked.has(p.id)} onChange={(e) => tick(p.id, e.target.checked)} aria-label={`Tick ${p.name}`} />
+                      </td>
+                    )}
                     <th scope="row">
                       <Link to={pagePath(worldId, p.id)}>{p.name}</Link> {isGM && <SeenMark entity={p} />}
                     </th>
