@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { BookOpenText, CaretDown, CaretUp, Eye, Toolbox } from '@phosphor-icons/react'
 import { blankLectern, ENTITY_LABELS, type Combatant, type Entity, type LecternState, type Session, type World } from './db'
 import { DiceRoller, RollResult } from './diceRoller'
-import { useSessionSystem } from './gameSystem'
+import { useGameSystem, useSessionSystem } from './gameSystem'
 import { Help } from './help'
 import { Ico, TypeIcon } from './icons'
 import { pagePath, worldPath } from './paths'
@@ -72,7 +72,8 @@ function Bar({ world, session }: { world: World; session: Session }) {
   const [open, setOpen] = useKitOpen()
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
   const edit = editLectern(session.id)
-  const turn = turnNow(lectern)
+  const system = useGameSystem(world, session.campaignId)
+  const turn = turnNow(lectern, system)
   const play = `${worldPath(world.id)}/s/${session.id}/lectern`
 
   // On a phone the kit covers the page, so it folds away once you've gone where it sent you.
@@ -94,7 +95,7 @@ function Bar({ world, session }: { world: World; session: Session }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const next = () => void stepTurn(edit, 1)
+  const next = () => void stepTurn(edit, 1, system)
   return (
     <>
       {open && <button type="button" className="kit-backdrop phone-only" aria-label="Fold the table kit away" tabIndex={-1} onClick={() => setOpen(false)} />}
@@ -192,6 +193,7 @@ function BarNote({ session, className = '', quiet = false }: { session: Session;
 /** The whole kit, popped up at once. */
 function TableKit({ world, session, lectern, play, onFold }: { world: World; session: Session; lectern: LecternState; play: string; onFold: () => void }) {
   const entities = useVisibleEntities(world.id)
+  const system = useGameSystem(world, session.campaignId)
   return (
     <aside className="table-kit" aria-label="Table kit">
       <div className="kit-head not-phone">
@@ -202,7 +204,7 @@ function TableKit({ world, session, lectern, play, onFold }: { world: World; ses
           <Ico as={CaretDown} />
         </button>
       </div>
-      <KitFight lectern={lectern} play={play} />
+      <KitFight lectern={lectern} play={play} system={system} />
       <KitDice world={world} session={session} lectern={lectern} />
       <section className="kit-part kit-note phone-only">
         <h3 className="kit-label">Quick note</h3>
@@ -219,10 +221,10 @@ function TableKit({ world, session, lectern, play, onFold }: { world: World; ses
 }
 
 /** The fight on a laptop: the round and the fighters from whoever's turn it is. All of them are on the Lectern. */
-function KitFight({ lectern, play }: { lectern: LecternState; play: string }) {
+function KitFight({ lectern, play, system }: { lectern: LecternState; play: string; system: string }) {
   const all = lectern.combat.combatants
   if (!all.length) return null
-  const turn = turnNow(lectern)
+  const turn = turnNow(lectern, system)
   const shown = turn ? [...turn.order.slice(turn.at), ...turn.order.slice(0, turn.at)].slice(0, 3) : []
   return (
     <section className="kit-part kit-fight not-phone">

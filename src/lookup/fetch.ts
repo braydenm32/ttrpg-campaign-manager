@@ -107,12 +107,14 @@ const docKey = (o: Obj) => {
   return str(d).replace(/\/$/, '').split('/').pop() ?? str(o.document__slug)
 }
 
-async function searchOpen5e(source: LookupSource, words: string): Promise<Hit[]> {
+async function searchOpen5e(source: LookupSource, words: string, only?: RegExp): Promise<Hit[]> {
   const doc = source.document!
   const lower = words.toLowerCase()
   let failures = 0
+  const kinds = OPEN5E_KINDS.filter((k) => !only || only.test(k.kind))
+  if (!kinds.length) return []
   const lists = await Promise.all(
-    OPEN5E_KINDS.map(async (k) => {
+    kinds.map(async (k) => {
       try {
         const data = await getJson(`${OPEN5E}/${k.path}/?name__icontains=${encodeURIComponent(words)}&document__key__in=${doc}&limit=10&format=json`)
         const results = isObj(data) && Array.isArray(data.results) ? data.results.filter(isObj) : []
@@ -133,7 +135,7 @@ async function searchOpen5e(source: LookupSource, words: string): Promise<Hit[]>
       }
     }),
   )
-  if (failures === OPEN5E_KINDS.length) throw new LookupError('offline')
+  if (failures === kinds.length) throw new LookupError('offline')
   const seen = new Set<string>()
   // Exact names first, then the rest in the order of the kinds above.
   return lists
@@ -450,13 +452,14 @@ const headings = (e: BundledEntry) => {
 }
 
 /** Names first (exact, then starting with the words, then containing them all), then a heading inside, then text that has every word. */
-async function searchBundled(source: LookupSource, words: string): Promise<Hit[]> {
+async function searchBundled(source: LookupSource, words: string, only?: RegExp): Promise<Hit[]> {
   const rules = await rulesFor(source)
   const q = fold(words)
   const terms = q.split(' ').filter(Boolean)
   if (!terms.length) return []
   const scored: [number, BundledEntry][] = []
   for (const e of rules.entries) {
+    if (only && !only.test(e.k)) continue
     const title = fold(e.t)
     let score = 0
     if (title === q) score = 100
@@ -496,11 +499,15 @@ async function readBundled(hit: Hit): Promise<Found> {
 
 // ---------- either ----------
 
-/** Searches one source. Throws LookupError('offline') when it can't be reached. */
-export function search(source: LookupSource, words: string): Promise<Hit[]> {
-  if (source.kind === 'open5e') return searchOpen5e(source, words)
-  if (source.kind === 'wiki') return searchWiki(source, words)
-  if (source.kind === 'bundled') return searchBundled(source, words)
+/**
+ * Searches one source. Throws LookupError('offline') when it can't be reached. `only` keeps the kinds
+ * of thing it matches ("Monster", "Creature", "Adversary" for the fight list's Add from the rules);
+ * a wiki has no kinds, so it finds nothing then.
+ */
+export function search(source: LookupSource, words: string, only?: RegExp): Promise<Hit[]> {
+  if (source.kind === 'open5e') return searchOpen5e(source, words, only)
+  if (source.kind === 'wiki') return only ? Promise.resolve([]) : searchWiki(source, words)
+  if (source.kind === 'bundled') return searchBundled(source, words, only)
   return Promise.resolve([])
 }
 
