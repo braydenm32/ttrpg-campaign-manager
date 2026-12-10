@@ -9,6 +9,7 @@ import { onToastChange, undoShowing } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
+import { changeCollector, type Changes } from './changes'
 
 /**
  * Cloud sync for worlds the GM has opted in.
@@ -24,7 +25,10 @@ import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
  *
  * Cost: a sync only downloads rows changed since the last one, and only uploads rows whose
  * fingerprint changed, so a quiet world costs almost nothing. The safety-net poll runs every few
- * minutes and skips hidden tabs; edits wait for a short pause in typing before syncing.
+ * minutes and skips hidden tabs; edits wait for a short pause in typing before syncing. An ordinary
+ * sync after an edit reads and compares only the rows the database says changed (src/cloud/changes.ts);
+ * every row of a world is read the first time it syncs after the app opens, after a problem, when the
+ * app comes back to the front, on the safety-net poll and when a button asks for a sync.
  */
 
 /** How long after the last local edit to sync (typing keeps pushing it back). */
@@ -34,6 +38,18 @@ const POLL_EVERY = 5 * 60_000
 
 export const SYNCED_TABLES = ['worlds', 'campaigns', 'entities', 'maps', 'pins', 'sessions', 'assets', 'boards', 'sounds', 'reputation'] as const
 type SyncedTable = (typeof SYNCED_TABLES)[number]
+
+/** The rows changed on this device since the last sync, as the database tells it (every tab's saves). */
+const changes = changeCollector(db.name, SYNCED_TABLES)
+/** When each world was last read whole and synced without a problem, this app session. */
+const scanned = new Map<string, number>()
+/** How long an ordinary sync may go on reading only changed rows before it reads a world whole again. */
+const WHOLE_EVERY = POLL_EVERY
+/** The next sync reads every row of every world (a button, the poll, the app back in front). */
+let wholeNext = false
+/** Each world's files that couldn't upload, and its files this device couldn't download, as the last whole read found them. */
+const failedBefore = new Map<string, Map<string, string>>()
+const missingBefore = new Map<string, number>()
 
 interface Row {
   table: SyncedTable
@@ -50,6 +66,8 @@ export type SyncState = {
   unsent?: string[]
   /** Another tab of this browser is syncing, and this one is waiting its turn. */
   waiting?: boolean
+  /** What the last sync read to find what changed: rows compared, and worlds read whole. */
+  looked?: { rows: number; whole: number }
 }
 
 // ---------- status store (read by React with useSyncExternalStore) ----------
@@ -130,6 +148,22 @@ async function localRows(worldId: string): Promise<Row[]> {
   }
   for (const a of await db.assets.where({ worldId }).toArray())
     out.push({ table: 'assets', id: a.id, data: toData('assets', a as never), blob: a.blob })
+  return out
+}
+
+/** This world's rows among those changed since the last sync (the rest are another world's, or deleted). */
+async function changedRows(worldId: string, look: Changes): Promise<Row[]> {
+  const out: Row[] = []
+  for (const [name, ids] of look.rows) {
+    const table = name as SyncedTable
+    if (table === 'worlds') {
+      const world = ids.has(worldId) ? await db.worlds.get(worldId) : undefined
+      if (world) out.push({ table, id: world.id, data: toData(table, world as never) })
+      continue
+    }
+    for (const r of await tableOf(table).bulkGet([...ids]))
+      if (r && r.worldId === worldId) out.push({ table, id: r.id as string, data: toData(table, r), blob: table === 'assets' ? (r.blob as Blob | undefined) : undefined })
+  }
   return out
 }
 
@@ -677,23 +711,36 @@ function syncWhenUndoGone() {
   })
 }
 
-/** Works out what changed on this device since the last sync. */
-async function planPush(worldId: string) {
+/**
+ * Works out what changed on this device since the last sync: by reading every row of the world, or,
+ * with `look`, only the rows the database says changed (never a file: see syncAll).
+ */
+async function planPush(worldId: string, look?: Changes) {
   // Sync's own notes first, then the rows: if another tab changes a row in between, the row just
   // looks edited here and is sent again, rather than an old copy going over a newer one.
-  const metas = new Map((await db.syncMeta.where({ worldId }).toArray()).map((m) => [m.key, m]))
-  const rows = await localRows(worldId)
+  let metas: Map<string, SyncMeta>
+  let rows: Row[]
+  if (look) {
+    const keys = [...look.rows].flatMap(([table, ids]) => [...ids].map((id) => metaKey(table, id)))
+    metas = new Map((await db.syncMeta.bulkGet(keys)).filter((m): m is SyncMeta => !!m && m.worldId === worldId).map((m) => [m.key, m]))
+    rows = await changedRows(worldId, look)
+  } else {
+    metas = new Map((await db.syncMeta.where({ worldId }).toArray()).map((m) => [m.key, m]))
+    rows = await localRows(worldId)
+  }
   const records: Send[] = []
   const files: FileSend[] = []
-  /** Files that couldn't upload before and haven't changed since. */
-  const failed: string[] = []
+  /** Files that couldn't upload before and haven't changed since, by their sync key. */
+  const failed = new Map<string, string>()
   let forPlayers = false
   let pictures: Set<string> | undefined
   const pictureForPlayers = (id: string) => (pictures ??= picturesForPlayers(rows)).has(id)
   const faces = mapFacesForPlayers(rows)
   // Session recordings are big, so new ones stay on the device that made them (their transcripts
   // sync with the session). Ones uploaded before this rule keep syncing as they were.
-  const recordings = new Set((await db.sessions.where({ worldId }).toArray()).flatMap((x) => x.recordings.map((r) => r.assetId)))
+  let recordingIds: Set<string> | undefined
+  const isRecording = async (id: string) =>
+    (recordingIds ??= new Set((await db.sessions.where({ worldId }).toArray()).flatMap((x) => x.recordings.map((r) => r.assetId)))).has(id)
   // A page just revealed waits while an Undo note is up, so Undo takes it back before any player
   // gets it; it goes once the note has gone. A page put on players' screens goes at once: the table is waiting.
   const holding = undoShowing()
@@ -710,10 +757,10 @@ async function planPush(worldId: string) {
       syncWhenUndoGone()
       continue
     }
-    if (r.table === 'assets' && recordings.has(r.id) && (!meta || meta.deleted || meta.failed)) continue
+    if (r.table === 'assets' && (!meta || meta.deleted || meta.failed) && (await isRecording(r.id))) continue
     // A file that couldn't upload and hasn't changed since: tried again (see uploadTries), or named in the note.
     if (uploadFailed(meta) && meta!.hash === hash && (meta!.failed === TOO_BIG || (uploadTries.get(key) ?? 0) >= UPLOAD_TRIES)) {
-      failed.push(`${labelOf(r.table, r.data, r.id)} (${meta!.failed})`)
+      failed.set(key, `${labelOf(r.table, r.data, r.id)} (${meta!.failed})`)
       continue
     }
     const send: Send = {
@@ -749,7 +796,7 @@ async function planPush(worldId: string) {
     })
     if (!forPlayers) forPlayers = !meta.base || (table === 'assets' ? meta.base.visibility === 'players' : playersCare(table, meta.base, undefined))
   }
-  return { records, files, failed, missing, forPlayers }
+  return { records, files, failed, missing, forPlayers, looked: rows.length }
 }
 
 /** Remembers rows just sent, so their Realtime echoes are recognised. */
@@ -768,7 +815,8 @@ const uploadProblem = (message: string) =>
  * (so a sync that fails part way doesn't upload them all again). Returns the files that couldn't upload.
  */
 async function sendFiles(worldId: string, files: FileSend[]) {
-  const failures: string[] = []
+  /** By sync key. */
+  const failures = new Map<string, string>()
   for (const f of files) {
     await stillSyncing(worldId)
     gotSomewhere()
@@ -777,7 +825,7 @@ async function sendFiles(worldId: string, files: FileSend[]) {
       .upload(storagePath(worldId, f.upsert.id), f.blob, { upsert: true, contentType: (f.upsert.data as Asset).mime || 'application/octet-stream' })
     if (error) {
       const why = uploadProblem(error.message)
-      failures.push(`${f.label} (${why})`)
+      failures.set(f.meta.key, `${f.label} (${why})`)
       uploadTries.set(f.meta.key, (uploadTries.get(f.meta.key) ?? 0) + 1)
       await db.syncMeta.put({ key: f.meta.key, worldId, hash: f.meta.hash, failed: why })
       continue
@@ -836,9 +884,10 @@ async function sendNewer(worldId: string, records: Send[]) {
  * copy, and a map's picture never changes in place while the cloud still tells players it's theirs
  * (adding the first secret to a shown map, say).
  */
-async function pushWorld(worldId: string): Promise<{ sent: number; forPlayers: boolean; failed: string[]; missing: number }> {
-  let plan = await planPush(worldId)
+async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: number; forPlayers: boolean; failed: string[]; missing: number; looked: number }> {
+  let plan = await planPush(worldId, look)
   const forPlayers = plan.forPlayers
+  let looked = plan.looked
   const started = Date.now()
   const firsts = plan.files.filter((f) => f.first)
   const failures = await sendFiles(worldId, firsts)
@@ -846,20 +895,28 @@ async function pushWorld(worldId: string): Promise<{ sent: number; forPlayers: b
   if (firsts.length && Date.now() - started > 2000) {
     // That took a while: catch up with changes made elsewhere meanwhile, so they're merged rather than sent over.
     await quietly(() => pullWorld(worldId))
-    plan = await planPush(worldId)
+    plan = await planPush(worldId, look)
+    looked += plan.looked
     const more = plan.files.filter((f) => f.first)
-    failures.push(...(await sendFiles(worldId, more)))
+    for (const [k, v] of await sendFiles(worldId, more)) failures.set(k, v)
     sent += more.length
   }
   await sendRecords(worldId, plan.records.filter((r) => !NEWER.has(r.upsert.table_name)))
   await sendNewer(worldId, plan.records.filter((r) => NEWER.has(r.upsert.table_name)))
   const later = plan.files.filter((f) => !f.first)
-  failures.push(...(await sendFiles(worldId, later)))
+  for (const [k, v] of await sendFiles(worldId, later)) failures.set(k, v)
   sent += plan.records.length + later.length
   // Keep the name shown in "your cloud" lists up to date.
   const worldRow = plan.records.find((r) => r.upsert.table_name === 'worlds' && !r.upsert.deleted)
   if (worldRow) await supabase.from('cloud_worlds').update({ name: (worldRow.upsert.data as World).name }).eq('id', worldId)
-  return { sent, forPlayers: forPlayers || plan.forPlayers, failed: [...new Set([...plan.failed, ...failures])], missing: plan.missing }
+  // Files still not up are named in every sync's note until they are: a sync that read only some
+  // rows keeps what the last whole read found for the rest.
+  const failed = new Map(look ? failedBefore.get(worldId) : undefined)
+  if (look) for (const [table, ids] of look.rows) for (const id of ids) failed.delete(metaKey(table, id))
+  for (const [k, v] of [...plan.failed, ...failures]) failed.set(k, v)
+  failedBefore.set(worldId, failed)
+  if (!look) missingBefore.set(worldId, plan.missing)
+  return { sent, forPlayers: forPlayers || plan.forPlayers, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
 }
 
 // ---------- engine ----------
@@ -1051,8 +1108,13 @@ async function cloudCopyThere(worldId: string, userId: string) {
   return false
 }
 
-/** Runs one full sync of every opted-in world. Calls made while one is running are merged into one more run. */
-export function syncNow(): Promise<void> {
+/**
+ * Runs one full sync of every opted-in world. Calls made while one is running are merged into one
+ * more run. Asked for by a button (or with `whole`), it reads every row of every world; an ordinary
+ * sync after an edit reads only the rows that changed.
+ */
+export function syncNow(whole = true): Promise<void> {
+  if (whole) wholeNext = true
   if (running) {
     again = true
     return running
@@ -1094,6 +1156,7 @@ async function syncAll() {
     syncedFor = userId
     confirmed.clear()
     recheckedGone.clear()
+    scanned.clear()
   }
   setState({ status: 'syncing' })
   try {
@@ -1104,8 +1167,20 @@ async function syncAll() {
     const problems: string[] = []
     const notes: string[] = []
     const unsent: string[] = []
+    // What changed since the last sync. A world not read whole lately (or ever, since the app opened),
+    // or a file among the changes (which pictures players get depends on every row), means reading
+    // everything again. Changes made from here on are the next sync's.
+    const run = changes.take()
+    const whole = wholeNext || run.all || run.rows.has('assets')
+    wholeNext = false
+    // A world not syncing now (switched off, its cloud copy gone) misses these changes: read it whole when it's back.
+    for (const id of [...scanned.keys()]) if (!ids.includes(id)) scanned.delete(id)
+    const looked = { rows: 0, whole: 0 }
     for (const id of ids) {
       const name = (await db.worlds.get(id))?.name ?? 'A world'
+      // Until this world syncs without a problem again, the next sync reads it whole.
+      const last = scanned.get(id)
+      scanned.delete(id)
       try {
         gotSomewhere()
         if (!(await cloudCopyThere(id, userId))) continue
@@ -1114,7 +1189,12 @@ async function syncAll() {
           await retryMissing(id)
         })
         gotSomewhere()
-        const { forPlayers, failed, missing } = await pushWorld(id)
+        const readAt = Date.now()
+        const look = whole || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
+        const { forPlayers, failed, missing, looked: rows } = await pushWorld(id, look)
+        scanned.set(id, look ? last! : readAt)
+        looked.rows += rows
+        if (!look) looked.whole++
         gotSomewhere()
         // Players only refresh when something they can see changed. Telling them doesn't hold up the next world.
         if (forPlayers) void notifyShareViewers(id).catch(() => {})
@@ -1152,7 +1232,7 @@ async function syncAll() {
     if (problems.length) throw new Error(problems.join(' '))
     retries = 0
     // Problems that don't stop syncing stay on show until they're sorted, rather than "Synced" hiding them.
-    setState({ status: 'idle', lastSync: Date.now(), message: notes.length ? notes.join(' ') : undefined, unsent: unsent.length ? unsent : undefined })
+    setState({ status: 'idle', lastSync: Date.now(), message: notes.length ? notes.join(' ') : undefined, unsent: unsent.length ? unsent : undefined, looked })
   } catch (err) {
     const online = navigator.onLine
     setState({ status: online ? 'error' : 'offline', message: cloudErrorMessage(err, { reader: 'gm', doing: 'refreshing' }) })
@@ -1164,7 +1244,13 @@ async function syncAll() {
 export function schedule(delay = EDIT_DELAY) {
   wanted = true
   clearTimeout(timer)
-  timer = setTimeout(syncNow, delay)
+  timer = setTimeout(() => syncNow(false), delay)
+}
+
+/** Schedules a sync that reads every row (one this tab may not have heard of was saved meanwhile). */
+function scheduleWhole(delay: number) {
+  wholeNext = true
+  schedule(delay)
 }
 
 async function subscribeRealtime(worldIds: string[]) {
@@ -1212,6 +1298,8 @@ export function startSync() {
     // Any local change to a synced table schedules a sync, except the writes sync itself makes while
     // pulling. (Device-only tables, like a recording being saved as it goes, don't.)
     const onChange = (parts: Record<string, unknown>) => {
+      // Noted even while sync writes what it pulled: an edit in another tab can come at the same moment.
+      changes.note(parts)
       if (suppress) return
       const tables = Object.keys(parts ?? {}).map((k) => k.split('/')[3])
       if (!tables.length || tables.some((t) => !t || (SYNCED_TABLES as readonly string[]).includes(t))) schedule()
@@ -1220,11 +1308,12 @@ export function startSync() {
     stopMutationListener = () => Dexie.on('storagemutated').unsubscribe(onChange)
     window.addEventListener('online', () => schedule(200))
     window.addEventListener('offline', () => setState({ status: 'offline' }))
-    poll = setInterval(() => !document.hidden && schedule(0), POLL_EVERY)
-    // Catch up straight away when the app comes back to the front.
-    document.addEventListener('visibilitychange', () => !document.hidden && schedule(200))
+    poll = setInterval(() => !document.hidden && scheduleWhole(0), POLL_EVERY)
+    // Catch up straight away when the app comes back to the front. A tab asleep in the background
+    // hears of no saves made meanwhile in another, so it reads everything.
+    document.addEventListener('visibilitychange', () => !document.hidden && scheduleWhole(200))
   }
-  schedule(200)
+  scheduleWhole(200)
 }
 
 export function stopSync() {
