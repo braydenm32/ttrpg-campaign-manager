@@ -1150,6 +1150,28 @@ export interface MapFog {
    * shapes, for the fog's Room tool. Kept in the fog, which never reaches players (a secret door is a door).
    */
   walls?: [number, number][][]
+  /** Light and dark (src/mapLight.ts): kept in the fog, so it never reaches players; they get the picture with the dark painted on. */
+  light?: MapLight
+}
+
+/** How dark a map is outside its lights, the lights the GM put down and the one the party carries. */
+export interface MapLight {
+  /** Daylight is no lighting at all; dim and dark paint the dark onto the players' picture. */
+  level: 'day' | 'dim' | 'dark'
+  lights: LightSource[]
+  /** The light the party carries, on the party marker. */
+  party?: { kind: string; bright: number; dim: number }
+  /** Fog was switched on only for the lighting: daylight switches it off again. */
+  fogForLight?: boolean
+}
+
+/** A light on a map: where it is (map point [y, x]) and how far its bright light and then its dim light reach, in picture pixels. */
+export interface LightSource {
+  id: string
+  kind: string
+  at: [number, number]
+  bright: number
+  dim: number
 }
 
 export interface Pin {

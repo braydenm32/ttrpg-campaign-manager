@@ -1,0 +1,282 @@
+/**
+ * The GM's light tools on a map (item 35): how dark it is, lights to put down and drag, the light the
+ * party carries, and the dark drawn see-through over the map so the GM can work under it. Everything
+ * is kept in the map's fog (MapFog.light), which never reaches players; they get the picture with
+ * the dark painted on, made on this device (renderPlayerFog in src/fog.ts).
+ */
+import L from 'leaflet'
+import { useEffect, useMemo, useState } from 'react'
+import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
+import { Lightbulb } from '@phosphor-icons/react'
+import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
+import { darkOverlay, fogChangedHere } from './fog'
+import { Help } from './help'
+import { Ico } from './icons'
+import { LIGHT_KINDS, isLightKind, lightOf, lightsOf, lit, type LightKind } from './mapLight'
+import { toast } from './undo'
+
+const LEVELS: { id: MapLight['level']; label: string; note: string }[] = [
+  { id: 'day', label: '☀️ Daylight', note: 'No lighting: players see the whole picture (what the fog lets them)' },
+  { id: 'dim', label: '🌗 Dim', note: 'Dusk, a dim hall: half dark outside the lights' },
+  { id: 'dark', label: '🌑 Dark', note: 'Night, a dungeon: players see only what the lights reach' },
+]
+
+/** The id of the fog shape that uncovers the whole map when the fog is switched on only for the lighting. */
+const LIGHT_ALL = 'light:all'
+
+/**
+ * Changes the map's lighting (and, for the first dim or dark, switches the fog on with everything
+ * uncovered). Returns Undo, which puts back the lighting (and the fog's switch) as they were, and
+ * nothing else: the players' picture is then made again from them.
+ */
+async function setLight(map: WorldMap, change: (light: MapLight) => MapLight) {
+  let before: { light?: MapLight; on: boolean; all: boolean } | undefined
+  fogChangedHere(map.id)
+  await db.maps
+    .where('id')
+    .equals(map.id)
+    .modify((m) => {
+      before = { light: m.fog?.light, on: !!m.fog?.on, all: !!m.fog?.shapes.some((s) => s.id === LIGHT_ALL) }
+      let light = change({ level: 'day', lights: [], ...m.fog?.light })
+      let fog = m.fog ?? { on: false, shapes: [] }
+      const on = light.level !== 'day'
+      if (on && !fog.on) {
+        // players saw the whole picture before: the fog only carries the dark, so nothing new is uncovered
+        const all: FogShape = { id: LIGHT_ALL, mode: 'reveal', points: [[0, 0], [0, m.width], [m.height, m.width], [m.height, 0]] }
+        fog = { ...fog, on: true, shapes: [...fog.shapes.filter((s) => s.id !== LIGHT_ALL), all] }
+        light = { ...light, fogForLight: true }
+      } else if (!on && light.fogForLight) {
+        // back to daylight: the fog that came only with the lighting goes again, unless it's been used since
+        if (fog.shapes.at(-1)?.id === LIGHT_ALL) fog = { ...fog, on: false, shapes: fog.shapes.filter((s) => s.id !== LIGHT_ALL) }
+        light = { ...light, fogForLight: undefined }
+      }
+      m.fog = { ...fog, light }
+    })
+  return () => {
+    fogChangedHere(map.id)
+    const was = before
+    if (!was) return
+    return db.maps
+      .where('id')
+      .equals(map.id)
+      .modify((m) => {
+        if (!m.fog) return
+        m.fog.light = was.light
+        if (m.fog.on !== was.on) {
+          m.fog.on = was.on
+          const all: FogShape = { id: LIGHT_ALL, mode: 'reveal', points: [[0, 0], [0, m.width], [m.height, m.width], [m.height, 0]] }
+          const rest = m.fog.shapes.filter((s) => s.id !== LIGHT_ALL)
+          m.fog.shapes = was.all ? [...rest, all] : rest
+        }
+      })
+  }
+}
+
+/** The light bar under the map's tools. */
+export function LightBar({
+  map,
+  placing,
+  setPlacing,
+  kind,
+  setKind,
+  selected,
+  setSelected,
+  hasParty,
+  hasWalls,
+}: {
+  map: WorldMap
+  placing: boolean
+  setPlacing: (on: boolean) => void
+  kind: LightKind
+  setKind: (k: LightKind) => void
+  selected?: string
+  setSelected: (id?: string) => void
+  hasParty: boolean
+  hasWalls: boolean
+}) {
+  const light = map.fog?.light
+  const level = lit(map.fog) ? map.fog.light.level : 'day'
+  const lights = lightsOf(light)
+  const picked = lights.find((l) => l.id === selected)
+  const party = light?.party && isLightKind(light.party.kind) ? light.party.kind : ''
+  return (
+    <div className="map-toolbar light-bar">
+      <strong>
+        <Ico as={Lightbulb} /> Light <Help topic="mapLight" />
+      </strong>
+      <div className="segmented" role="radiogroup" aria-label="How dark it is">
+        {LEVELS.map((l) => (
+          <button
+            key={l.id}
+            role="radio"
+            aria-checked={level === l.id}
+            className={level === l.id ? 'on' : ''}
+            title={l.note}
+            onClick={async () => {
+              if (level === l.id) return
+              const undo = await setLight(map, (x) => ({ ...x, level: l.id }))
+              toast(l.id === 'day' ? 'Daylight: players see the map without the dark.' : `The map is ${l.id} now: players see only what the lights reach${l.id === 'dim' ? ' clearly' : ''}.`, undo)
+            }}
+          >
+            {l.label}
+          </button>
+        ))}
+      </div>
+      {level !== 'day' && (
+        <>
+          <label className="row small">
+            Light
+            <select value={kind} onChange={(e) => setKind(e.target.value as LightKind)} aria-label="Kind of light to put down">
+              {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIGHT_KINDS[k].label} ({LIGHT_KINDS[k].bright} ft + {LIGHT_KINDS[k].dim} ft dim)
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className={placing ? 'on' : ''} onClick={() => setPlacing(!placing)}>
+            {placing ? 'Click the map…' : 'Put down a light'}
+          </button>
+          <label className="row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
+            The party carries
+            <select
+              value={party}
+              disabled={!hasParty && !party}
+              onChange={async (e) => {
+                const k = e.target.value
+                const undo = await setLight(map, (x) => {
+                  if (!isLightKind(k)) return { ...x, party: undefined }
+                  const l = lightOf(k, [0, 0], map, 'party')
+                  return { ...x, party: { kind: k, bright: l.bright, dim: l.dim } }
+                })
+                toast(isLightKind(k) ? `The party carries a ${LIGHT_KINDS[k].label.toLowerCase()}: its light goes where the marker goes.` : 'The party carries no light.', undo)
+              }}
+            >
+              <option value="">No light</option>
+              {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIGHT_KINDS[k].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {picked ? (
+            <span className="row small">
+              <span>Picked: {isLightKind(picked.kind) ? LIGHT_KINDS[picked.kind].label : 'A light'}</span>
+              <button
+                className="small"
+                onClick={async () => {
+                  const undo = await setLight(map, (x) => ({ ...x, lights: lightsOf(x).filter((l) => l.id !== picked.id) }))
+                  setSelected(undefined)
+                  toast('The light is gone.', undo)
+                }}
+              >
+                Take it away
+              </button>
+            </span>
+          ) : (
+            lights.length > 0 && (
+              <button
+                className="small"
+                onClick={async () => {
+                  const undo = await setLight(map, (x) => ({ ...x, lights: [] }))
+                  toast(`${lights.length === 1 ? 'The light is' : `All ${lights.length} lights are`} gone.`, undo)
+                }}
+              >
+                Take all lights away
+              </button>
+            )
+          )}
+          <span className="muted small">
+            {placing
+              ? 'Click where the light is. Drag a light to move it.'
+              : hasWalls
+                ? 'Walls, closed doors and solid pieces stop light. Torches, braziers and campfires drawn on the map give light too.'
+                : 'This map has no walls drawn, so light reaches all round.'}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Puts a light down where the GM clicked. */
+export async function addLight(map: WorldMap, kind: LightKind, at: [number, number]) {
+  const l = lightOf(kind, at, map, newId())
+  const undo = await setLight(map, (x) => ({ ...x, lights: [...lightsOf(x), l] }))
+  toast(`${LIGHT_KINDS[kind].label} put down.`, undo)
+  return l.id
+}
+
+const lightIcon = (on: boolean) =>
+  L.divIcon({
+    className: '',
+    html: `<div class="light-marker${on ? ' active' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2c1.5 3 5 5.2 5 9.5A5 5 0 0 1 7 11.5c0-2 1-3.4 2-4.6.2 1.6 1 2.8 2.2 3.3C11 7.8 11 4.6 12 2z"/></svg></div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+  })
+
+/** The GM's lights on the map: click one to pick it, drag one to move it. */
+export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; selected?: string; setSelected: (id?: string) => void }) {
+  const lights = lightsOf(map.fog?.light)
+  const icons = useMemo(() => ({ on: lightIcon(true), off: lightIcon(false) }), [])
+  if (!lit(map.fog)) return null
+  return (
+    <>
+      {lights.map((l) => (
+        <Marker
+          key={l.id}
+          position={l.at}
+          icon={l.id === selected ? icons.on : icons.off}
+          draggable
+          eventHandlers={{
+            click: () => setSelected(l.id === selected ? undefined : l.id),
+            dragend: async (e) => {
+              const p = (e.target as L.Marker).getLatLng()
+              const at: [number, number] = [Math.round(p.lat * 10) / 10, Math.round(p.lng * 10) / 10]
+              const undo = await setLight(map, (x) => ({ ...x, lights: lightsOf(x).map((y) => (y.id === l.id ? { ...y, at } : y)) }))
+              toast('The light moved.', undo)
+            },
+          }}
+        >
+          <Tooltip direction="top" offset={[0, -12]}>
+            {isLightKind(l.kind) ? LIGHT_KINDS[l.kind].label : 'A light'}
+          </Tooltip>
+        </Marker>
+      ))}
+    </>
+  )
+}
+
+/** The dark as the GM sees it: see-through over the map, so what's under it can still be worked on. */
+export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.LatLngBounds; party?: [number, number] }) {
+  const [url, setUrl] = useState<string>()
+  const on = lit(map.fog)
+  // by what they hold, not which copy of them this is (the map is read again on every change)
+  const light = JSON.stringify(map.fog?.light ?? null)
+  const walls = JSON.stringify(map.fog?.walls ?? null)
+  const drawing = map.drawing
+  const partyKey = party ? `${party[0]},${party[1]}` : ''
+  useEffect(() => {
+    if (!on) return setUrl(undefined)
+    let gone = false
+    let made: string | undefined
+    const t = setTimeout(() => {
+      darkOverlay(map)
+        .then((blob) => {
+          if (gone || !blob) return
+          made = URL.createObjectURL(blob)
+          setUrl(made)
+        })
+        .catch(() => {})
+    }, 150)
+    return () => {
+      gone = true
+      clearTimeout(t)
+      if (made) setTimeout(() => URL.revokeObjectURL(made!), 2000)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, light, walls, drawing, partyKey, map.width, map.height])
+  if (!on || !url) return null
+  return <ImageOverlay url={url} bounds={bounds} opacity={0.55} className="dark-layer" />
+}
