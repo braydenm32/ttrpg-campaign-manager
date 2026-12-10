@@ -24,7 +24,7 @@ interface Row {
   name: string
   imageId: string
   playerImageId?: string
-  grid?: { size: number }
+  grid?: { size: number; x: number; y: number; lines: boolean }
   drawing?: { scene?: string; grid?: string; gridSize?: number; underlay?: { imageId: string }; shapes: { id: string; kind: string; text?: string; gm?: boolean }[] }
 }
 
@@ -185,9 +185,15 @@ test('an uploaded map is drawn on with the picture underneath; a GM-only label s
     await expect(tool(page, 'Rooms')).toBeVisible()
     await expect(tool(page, 'Ground')).toHaveCount(0)
 
+    // the map keeps its picture (drawn again from now on); a copy of the upload, a file of its own, goes under the drawing
     const drawn = (await mapNamed(page, name))!
-    expect(drawn.imageId).not.toBe(upload1)
-    expect(drawn.drawing).toMatchObject({ scene: 'battle', grid: 'none', underlay: { imageId: upload1 } })
+    const under = drawn.drawing!.underlay!.imageId
+    expect(drawn.imageId).toBe(upload1)
+    expect(under).not.toBe(upload1)
+    expect(await fileSize(page, under)).toBe(size)
+    expect(drawn.drawing).toMatchObject({ scene: 'battle', grid: 'none', gridSize: 70 })
+    // a battle map has squares: the picture had none, so the builder's are its own now (no lines over it)
+    expect(drawn.grid).toEqual({ size: 70, x: 0, y: 0, lines: false })
 
     // a label in a corner: the picture is drawn again, still green in the middle (the upload underneath)
     await tool(page, 'Label').click()
@@ -196,8 +202,8 @@ test('an uploaded map is drawn on with the picture underneath; a GM-only label s
     await expect.poll(async () => (await mapNamed(page, name))?.drawing?.shapes.find((s) => s.kind === 'label')?.text).toBe('Test Gate')
     await expect(page.locator('.builder-bar')).toContainText('Saved', { timeout: 20_000 })
     expect(close(await colourOf(page, drawn.imageId, [0.45, 0.45, 0.1, 0.1]), GREEN)).toBe(true)
-    // the upload itself is untouched
-    expect(await fileSize(page, upload1)).toBe(size)
+    // the copy under the drawing is untouched
+    expect(await fileSize(page, under)).toBe(size)
 
     // GM only: the players get a copy of their own, without the label (green where it was)
     await tool(page, 'Select').click()
@@ -215,17 +221,21 @@ test('an uploaded map is drawn on with the picture underneath; a GM-only label s
     await page.getByRole('button', { name: 'Map settings' }).click()
     page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: 'Take the drawing off' }).click()
-    await expect.poll(async () => (await mapNamed(page, name))?.imageId).toBe(upload1)
+    await expect.poll(async () => (await mapNamed(page, name))?.drawing).toBeUndefined()
     const off = (await mapNamed(page, name))!
-    expect(off.drawing).toBeUndefined()
+    expect(off.imageId).toBe(upload1)
     expect(off.playerImageId).toBeUndefined()
-    expect(await fileSize(page, secret.imageId)).toBeUndefined()
+    expect(await fileSize(page, upload1)).toBe(size)
+    expect(await fileSize(page, under)).toBeUndefined()
+    expect(await fileSize(page, secret.playerImageId!)).toBeUndefined()
     await page.locator('.undo-toast').filter({ hasText: 'The drawing is off' }).getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => (await mapNamed(page, name))?.drawing?.underlay?.imageId).toBe(upload1)
+    await expect.poll(async () => (await mapNamed(page, name))?.drawing?.underlay?.imageId).toBe(under)
     const back = (await mapNamed(page, name))!
-    expect(back.imageId).toBe(secret.imageId)
+    expect(back.imageId).toBe(upload1)
     expect(back.playerImageId).toBe(secret.playerImageId)
-    expect(await fileSize(page, secret.imageId)).toBeGreaterThan(0)
+    expect(await fileSize(page, under)).toBe(size)
+    expect(await fileSize(page, secret.playerImageId!)).toBeGreaterThan(0)
+    expect(close(await colourOf(page, upload1, [0.17, 0.15, 0.09, 0.07]), GREEN, 6)).toBe(false)
     expect(pageErrors).toEqual([])
   } finally {
     await removeMap(page, name, [upload1])

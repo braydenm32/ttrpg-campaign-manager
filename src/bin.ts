@@ -92,7 +92,7 @@ export async function binMap(id: string) {
   if (!m) return
   const pins = await db.pins.where({ mapId: id }).toArray()
   const usedElsewhere =
-    (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && x.imageId === m.imageId).count()) +
+    (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && (x.imageId === m.imageId || underlayOf(x) === m.imageId)).count()) +
     (await db.entities.where({ worldId: m.worldId }).filter((e) => e.imageId === m.imageId).count())
   // the uploaded picture a map is drawn on goes with it too, unless something else uses it
   const under = underlayOf(m)

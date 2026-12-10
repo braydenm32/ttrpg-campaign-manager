@@ -42,10 +42,3 @@ export async function loadUnderlay(id: string, blob: Blob): Promise<boolean> {
     return false
   }
 }
-
-/** Forget a picture (its file changed). */
-export const forgetUnderlay = (id: string) => {
-  const old = pictures.get(id)
-  if (old && 'close' in old) old.close()
-  pictures.delete(id)
-}

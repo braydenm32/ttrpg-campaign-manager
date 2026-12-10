@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { dropCloudTranscripts, transcriptsBeingMade } from './ai/TranscriptPanel'
 import { assetUses, friendlyName } from './assetUses'
 import { binCampaign, binFile, binMap, binSession, deletedNote } from './bin'
@@ -109,7 +110,7 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
     const linked = new Set(pins.map((p) => p.entityId).filter(Boolean)).size
     // As binMap works it out: the picture stays when another map or a page uses it too.
     const shared =
-      (await db.maps.where({ worldId: map.worldId }).filter((x) => x.id !== map.id && x.imageId === map.imageId).count()) +
+      (await db.maps.where({ worldId: map.worldId }).filter((x) => x.id !== map.id && (x.imageId === map.imageId || underlayOf(x) === map.imageId)).count()) +
       (await db.entities.where({ worldId: map.worldId }).filter((e) => e.imageId === map.imageId).count())
     const ways = await db.pins.where({ worldId: map.worldId }).filter((p) => p.childMapId === map.id && p.mapId !== map.id).count()
     const yes = await ask({
