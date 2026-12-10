@@ -1,7 +1,8 @@
 // Sets the desktop and phone apps' version for a build (.github/workflows/desktop.yml):
 //   node scripts/app-version.mjs <version> <signed: true|false>
-// Without the key that signs updates, the build makes no update files (it would stop otherwise),
-// so the apps still build to be checked; installed apps just can't update themselves to that one.
+// With the key that signs updates, the build also makes the update files installed apps fetch.
+// Without it (a pull request's check, or a build on a computer) there are none, since the build
+// would stop for want of the key; the apps still build.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const [version, signed] = process.argv.slice(2)
@@ -12,6 +13,6 @@ if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
 const file = new URL('../src-tauri/tauri.conf.json', import.meta.url)
 const conf = JSON.parse(readFileSync(file, 'utf8'))
 conf.version = version
-if (signed !== 'true') conf.bundle.createUpdaterArtifacts = false
+conf.bundle.createUpdaterArtifacts = signed === 'true'
 writeFileSync(file, `${JSON.stringify(conf, null, 2)}\n`)
 console.log(`Apps version ${version}${signed === 'true' ? '' : ' (no update files: no signing key)'}`)

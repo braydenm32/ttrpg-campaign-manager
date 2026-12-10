@@ -37,8 +37,16 @@ export async function saveFile(file: Blob, name: string): Promise<boolean> {
   return true
 }
 
+/**
+ * How much of a file goes to an Android phone's app at a time. Android's web view hands bytes to the
+ * app as text (a list of numbers), many times their size, so a big backup in one go could run the
+ * phone out of memory; a computer's hands them over as they are, in one go.
+ */
+const PHONE_PIECE = 512 * 1024
+const onAndroid = () => /android/i.test(navigator.userAgent)
+
 async function saveInApp(file: Blob, name: string) {
-  const [{ save }, { writeFile }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')])
+  const [{ save }, { writeFile, open }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')])
   const ending = endingOf(name)
   let path: string | null
   try {
@@ -49,7 +57,16 @@ async function saveInApp(file: Blob, name: string) {
     throw err
   }
   if (!path) return false
-  await writeFile(path, new Uint8Array(await file.arrayBuffer()))
+  if (!onAndroid()) {
+    await writeFile(path, new Uint8Array(await file.arrayBuffer()))
+    return true
+  }
+  const out = await open(path, { write: true, create: true, truncate: true })
+  try {
+    for (let at = 0; at < file.size; at += PHONE_PIECE) await out.write(new Uint8Array(await file.slice(at, at + PHONE_PIECE).arrayBuffer()))
+  } finally {
+    await out.close()
+  }
   return true
 }
 

@@ -45,11 +45,21 @@ async function asTheApp(page: Page, { cancel = false } = {}) {
 
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: Call[] }).__calls)
 
-async function openBackups(page: Page) {
-  const at = new URL(page.url())
-  const world = /#\/w\/([^/?]+)/.exec(at.hash)?.[1]
-  await page.goto(`/#/w/${world}/settings?tab=data`)
-  await expect(page.getByRole('heading', { name: 'Data and backups' })).toBeVisible()
+/**
+ * World settings › Data and backups. The world first opens by its id and then swaps that for its
+ * name in the address, which can land after a jump straight to settings and take the page back to
+ * the Desk: so jump again until the settings stay.
+ */
+async function openBackups(page: Page, hash = true) {
+  await expect(async () => {
+    const at = new URL(page.url())
+    const world = (hash ? /#\/w\/([^/?]+)/.exec(at.hash) : /^\/w\/([^/?#]+)/.exec(at.pathname))?.[1]
+    expect(world).toBeTruthy()
+    await page.goto(hash ? `/#/w/${world}/settings?tab=data` : `/w/${world}/settings?tab=data`)
+    await expect(page.getByRole('heading', { name: 'Data and backups' })).toBeVisible({ timeout: 5_000 })
+    await page.waitForTimeout(300)
+    await expect(page.getByRole('heading', { name: 'Data and backups' })).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 45_000 })
 }
 
 test('in the app, a backup asks where to save it and the app writes it there', async ({ page }) => {
@@ -107,8 +117,7 @@ test('in a browser, a backup is still an ordinary download', async ({ page }) =>
   await page.goto('/')
   await page.getByRole('button', { name: /The Shattered Coast/ }).or(page.getByRole('link', { name: /The Shattered Coast/ })).first().click()
   await page.waitForURL(/\/w\/[^/]+/, { timeout: 60_000 })
-  const world = /\/w\/([^/?#]+)/.exec(page.url())![1]
-  await page.goto(`/w/${world}/settings?tab=data`)
+  await openBackups(page, false)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: /Download backup/ }).click()
   expect((await download).suggestedFilename()).toMatch(/\.warded-atlas\.zip$/)

@@ -31,7 +31,9 @@ Two keys sign the apps. They live in the repository's secrets, never in its file
 | `TAURI_SIGNING_PRIVATE_KEY` | Signs desktop updates. Installed apps only accept an update signed with it. |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password. |
 | `ANDROID_KEYSTORE` | Signs the Android app (the keystore file, as base64 text). |
-| `ANDROID_KEYSTORE_PASSWORD` | Its password. |
+| `ANDROID_KEYSTORE_PASSWORD` | Its password (the same one opens the file and the key in it). |
+
+The key inside the Android keystore must be named `warded-atlas` (the workflow asks for it by that name). A new keystore made by hand: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias warded-atlas -keyalg RSA -keysize 4096 -validity 10000`, then `base64 -w0 upload.jks` for the secret. Only **Run workflow** is given the secrets; the builds a pull request starts never see them.
 
 Keep a copy of all four somewhere safe, like a password manager. **If they are lost:**
 

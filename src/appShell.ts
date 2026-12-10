@@ -29,7 +29,8 @@ export function startAppShell() {
     (ev) => {
       if (ev.defaultPrevented || ev.button !== 0) return
       const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a || a.hasAttribute('download')) return
+      // A link in a text being edited is for putting the cursor in, as in a browser.
+      if (!a || a.hasAttribute('download') || a.isContentEditable) return
       let url: URL
       try {
         url = new URL(a.href, location.href)

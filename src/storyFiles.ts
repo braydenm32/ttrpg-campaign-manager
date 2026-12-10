@@ -47,11 +47,13 @@ export async function coverOf(imageId: string | undefined): Promise<Cover | unde
   }
 }
 
-/** Makes the story's Word file or ebook and saves it. False when there is no chapter to put in it. */
-export async function saveBook(kind: 'docx' | 'epub', story: Entity, chapters: Entity[]) {
+/**
+ * Makes the story's Word file or ebook and saves it. Says whether it was saved (false when the app's
+ * save box was closed without saving), or undefined when there is no chapter to put in it.
+ */
+export async function saveBook(kind: 'docx' | 'epub', story: Entity, chapters: Entity[]): Promise<boolean | undefined> {
   const book = bookOf(story, chapters, authorOf(story), await coverOf(story.imageId))
-  if (!hasChapters(book)) return false
-  if (kind === 'docx') await saveFile(toDocx(book), `${fileName(book.title)}.docx`, DOCX_MIME)
-  else await saveFile(toEpub(book), `${fileName(book.title)}.epub`, EPUB_MIME)
-  return true
+  if (!hasChapters(book)) return undefined
+  if (kind === 'docx') return saveFile(toDocx(book), `${fileName(book.title)}.docx`, DOCX_MIME)
+  return saveFile(toEpub(book), `${fileName(book.title)}.epub`, EPUB_MIME)
 }
