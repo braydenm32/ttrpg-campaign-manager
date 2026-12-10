@@ -41,7 +41,11 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
   const [month, setMonth] = useState<Month>()
   const [hasKey, setHasKey] = useState<boolean>()
   const [status, setStatus] = useState('')
+  /** The settings couldn't be read (the server change isn't in yet, say): no form, just this. */
   const [error, setError] = useState('')
+  /** A change that didn't save: said under the form, which stays as the server has it. */
+  const [saveError, setSaveError] = useState('')
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     if (!synced || !user) return
@@ -55,25 +59,30 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
       if (!live) return
       // Before the server change is in, the table isn't there: say so rather than offer a switch that can't work.
       if (s.error) return setError(cloudErrorMessage(s.error, { reader: 'gm', doing: 'opening' }))
-      setSettings(s.data ? { ...START, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : START.model } : START)
+      const now = s.data ? { ...START, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : START.model } : START
+      setSettings(now)
       if (m.data) setMonth({ spent: Number(m.data.spent) || 0, questions: Number(m.data.questions) || 0 })
       setHasKey(!!k.data?.anthropic_key?.trim())
+      // The mark players' apps go by follows the server's switch, in case saving one of them failed before.
+      if (!!world.playersAsk !== now.open) update({ playersAsk: now.open || undefined })
     })()
     return () => {
       live = false
     }
-  }, [synced, user, world.id])
+    // world.playersAsk is left out on purpose: this runs when the section opens, not on every change of the mark.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [synced, user, world.id, reload])
 
   const save = async (next: Settings) => {
-    const was = settings
     setSettings(next)
     setStatus('Saving…')
-    setError('')
+    setSaveError('')
     const { error } = await supabase.from('archivist_settings').upsert({ world_id: world.id, ...next })
     if (error) {
-      setSettings(was)
       setStatus('')
-      return setError(cloudErrorMessage(error, { reader: 'gm' }))
+      setSaveError(`${cloudErrorMessage(error, { reader: 'gm' })} Showing what’s saved.`)
+      // Back to what the server has, rather than to what this form had before (another change may have saved meanwhile).
+      return setReload((n) => n + 1)
     }
     // Players' apps show the box from this; the server checks the real switch on every question.
     if (!!world.playersAsk !== next.open) await update({ playersAsk: next.open || undefined })
@@ -123,7 +132,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
                   save({ ...settings, monthly_cap: v })
                 }}
               />
-              <span className="muted small">A question usually costs one to five US cents. The last question or two of a month may be turned away, because each one sets aside the most it could cost.</span>
+              <span className="muted small">A question usually costs one to five US cents. While it’s answered, each one sets aside the most it could cost (up to a dollar or so in a big world), so the last few cents of a month may go unused.</span>
             </label>
             <label>
               Questions each player may ask a day
@@ -145,6 +154,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
               </select>
             </label>
           </div>
+          {saveError && <p className="error small">{saveError}</p>}
           <p className="muted small">
             {month ? `This month: ${month.questions} question${month.questions === 1 ? '' : 's'}, about US$${month.spent.toFixed(2)} of US$${settings.monthly_cap.toFixed(2)}.` : ''} {status}
           </p>
@@ -178,7 +188,9 @@ export function AskArchivistCard({ world, memberOf, entities }: { world: World; 
 }
 
 function AskBox({ world, memberOf, entities }: { world: World; memberOf: string; entities: Entity[] }) {
-  const key = `players-ask:${memberOf}`
+  // Kept per person, so someone else signing in on this tab never sees (or sends back) these answers.
+  const { user } = useAuthSession()
+  const key = `players-ask:${memberOf}:${user?.id ?? 'nobody'}`
   const [turns, setTurns] = useKept<Turn[]>(key, [])
   const [question, setQuestion] = useKept(`${key}:draft`, '')
   const [busy, setBusy] = useState(false)
@@ -217,7 +229,8 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
         <div key={i} className="ask-turn">
           <p className="ask-q">{t.q}</p>
           <div className="ask-a">
-            <Markdown text={t.a} entities={entities} worldId={world.id} showSecrets={false} />
+            {/* Read as players' words (no pictures from the web, no HTML): the server already takes those out of answers. */}
+            <Markdown text={t.a} entities={entities} worldId={world.id} showSecrets={false} playerWritten />
             {t.note && <p className="muted small">{t.note}</p>}
           </div>
         </div>

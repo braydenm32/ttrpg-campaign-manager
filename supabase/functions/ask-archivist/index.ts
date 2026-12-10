@@ -10,6 +10,7 @@ Deno.serve((req) =>
   handle(req, {
     createClient,
     env: (name) => Deno.env.get(name),
-    // One client per question, for the GM's key; it is never kept or logged.
-    anthropic: (apiKey) => new Anthropic({ apiKey, maxRetries: 1, timeout: 100_000 }) as never,
+    // One client per question, for the GM's key; it is never kept or logged. No retries: a retry could
+    // run past Supabase's time limit, and handler.ts gives each round what time is left.
+    anthropic: (apiKey) => new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) as never,
   }))
