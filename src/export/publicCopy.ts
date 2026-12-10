@@ -234,6 +234,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         note: text(p.note),
         ...(p.category ? { category: p.category } : {}),
         ...(p.number ? { number: p.number } : {}),
+        ...(p.party ? { party: true } : {}),
         ...(mine.since ? { since: mine.since } : {}),
         ...(mine.until ? { until: mine.until } : {}),
         ...(stages.length ? { stages } : {}),

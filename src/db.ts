@@ -1153,6 +1153,19 @@ export interface Pin {
    * Players get the stages whose day has come, and never one marked `gm`.
    */
   stages?: PinStage[]
+  /**
+   * A GM-only pin shown to some players anyway (their user ids), as a page can be: the server sends it
+   * to them alone, without this list (public.player_view), and never to a public wiki link. It stays
+   * off every screen the table shares (Show players, the TV), even on those players' own devices.
+   */
+  revealedTo?: string[]
+  /** On a player's device: this pin was revealed to them alone (set by the server, never by the GM). */
+  secretForYou?: boolean
+  /**
+   * The party marker: where the party is on this map, one to a map (src/partyMarker.ts, its look in src/partyIcon.ts). An ordinary
+   * point pin in every other way, so players get it by the usual rules (Players see it, the fog).
+   */
+  party?: boolean
 }
 
 /** A date on a pin: a whole year, a month of it, or one day (month and day as in CalDate). */
@@ -1571,6 +1584,9 @@ export interface Journey {
   to: string
   /** The place page it goes to (a trip planned on a map): arriving moves the party there, so the map's party marker moves. */
   toId?: string
+  /** A trip planned on a map: the map and the spot it ends on, so arriving moves the party marker there. */
+  mapId?: string
+  toAt?: [number, number]
   distance: number
   unit: string
   pace: string

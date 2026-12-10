@@ -1,6 +1,7 @@
 import { fitUnit, PinLine, PinRealm, RealmNameAt } from './mapLines'
 import { realmNameSpot } from './mapLineKinds'
 import L from 'leaflet'
+import { partyIcon } from './partyIcon'
 import 'leaflet/dist/leaflet.css'
 import { Fragment, useEffect, useMemo } from 'react'
 import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
@@ -127,6 +128,14 @@ export default function LiveMapView({
             </Polygon>
           )
         if (!p.position) return null
+        if (p.party)
+          return (
+            <Marker key={p.id} position={p.position} icon={partyIcon()} title="The party" alt="The party" keyboard={false} interactive={false} zIndexOffset={500}>
+              <Tooltip direction="top" offset={[0, -18]} permanent className="pin-name here">
+                The party
+              </Tooltip>
+            </Marker>
+          )
         return (
           <Marker key={p.id} position={p.position} icon={pinIcon(p)} title={label} alt={label} keyboard={false} interactive={false}>
             <Tooltip direction="top" offset={[0, -34]} permanent className="pin-name">
