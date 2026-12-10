@@ -59,14 +59,14 @@ const fandom = (sub: string, name: string, blurb: string): LookupSource => ({
   article: (t) => `https://${sub}.fandom.com/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}`,
 })
 
-/** A small wiki that keeps MediaWiki under /mediawiki/ or /w/ (we try both). */
+/** A small wiki that keeps MediaWiki under /w/ (PathfinderWiki and Starfinder Wiki today) or /mediawiki/ (we try both, /w/ first: a wrong address costs a refused request and a second or two). */
 const mediawiki = (id: string, host: string, name: string, blurb: string): LookupSource => ({
   id,
   name,
   kind: 'wiki',
   blurb,
   site: `https://${host}`,
-  apis: [`https://${host}/mediawiki/api.php`, `https://${host}/w/api.php`, `https://${host}/api.php`],
+  apis: [`https://${host}/w/api.php`, `https://${host}/mediawiki/api.php`, `https://${host}/api.php`],
   article: (t) => `https://${host}/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}`,
 })
 
