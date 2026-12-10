@@ -1,5 +1,6 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
-import { underlayOf } from './mapDrawing'
+import { forPlayers, underlayOf } from './mapDrawing'
+import { allLights, fogWallSegments, lightKey, lit, paintDark, segmentsOf } from './mapLight'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -113,14 +114,58 @@ function loadImage(blob: Blob) {
 /** The map picture players get before any fog: a drawn map with secrets has one of its own, without them. */
 export const playersImageId = (map: WorldMap) => map.playerImageId ?? map.imageId
 
-/** What the players' picture depends on; when this changes it has to be made again. */
+/** Where the party marker stands on a map (a map point), for the light the party carries. */
+async function partyAt(mapId: string) {
+  return (await db.pins.where({ mapId }).toArray()).find((p) => p.party && p.position)?.position
+}
+
+/**
+ * What the players' picture depends on; when this changes it has to be made again. The fog shapes
+ * come last (a live map sends only what they changed); the light is part of the picture before them.
+ */
 export async function fogKey(map: WorldMap) {
   const id = playersImageId(map)
   const base = await db.assets.get(id)
   const shapes = JSON.stringify(map.fog?.shapes ?? [])
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
-  return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}:${h}`
+  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, JSON.stringify(map.fog.walls ?? []).length.toString()) : ''
+  return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
+}
+
+/**
+ * What light needs to know about a lit map, in picture pixels: the walls it stops at (a drawn map's
+ * walls, closed doors and solid pieces, a .dd2vtt map's walls) and every light on it. Torches and
+ * braziers drawn on the map give light unless they're GM only.
+ */
+export async function lightOn(map: WorldMap) {
+  if (!lit(map.fog)) return undefined
+  const walls = fogWallSegments(map)
+  let pieces: { at: [number, number]; range: number }[] = []
+  if (map.drawing) {
+    try {
+      const { vttParts } = await import('./mapArt/vtt')
+      const d = map.drawing
+      const parts = vttParts(d, map.width, map.height)
+      walls.push(...segmentsOf(parts.walls), ...segmentsOf(parts.objects, true))
+      for (const p of parts.portals) if (p.closed) walls.push([p.ends[0][0], p.ends[0][1], p.ends[1][0], p.ends[1][1]])
+      const g = d.gridSize || 70
+      pieces = vttParts(forPlayers(d), map.width, map.height).lights.map((l) => ({ at: l.at, range: l.range * g }))
+    } catch (err) {
+      console.warn('Could not work out the walls of a lit map', err)
+    }
+  }
+  const party = map.fog.light.party ? await partyAt(map.id) : undefined
+  return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces) }
+}
+
+/** The GM's view of the dark: lighter than the players', to work under it. A picture to lay over the map, or undefined when the map isn't lit. */
+export async function darkOverlay(map: WorldMap) {
+  const on = await lightOn(map)
+  if (!on) return undefined
+  const { canvas, ctx, scale } = canvasFor(map, OVERLAY_MAX)
+  paintDark(ctx, on.level, on.lights, on.walls, scale)
+  return toBlob(canvas, 'image/png')
 }
 
 /** The picture players get of a map right now: the fogged copy when fog is on (nothing until it's been made), else as playersImageId. */
@@ -237,6 +282,13 @@ async function renderFogNow(mapId: string) {
   try {
     const { canvas, ctx, scale } = canvasFor(map, PLAYER_IMAGE_MAX)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    // the dark goes on before the fog: what's in the dark never leaves this device either
+    const light = await lightOn(map)
+    if (light) {
+      const dark = canvasFor(map, PLAYER_IMAGE_MAX)
+      paintDark(dark.ctx, light.level, light.lights, light.walls, scale)
+      ctx.drawImage(dark.canvas, 0, 0)
+    }
     const fog = canvasFor(map, PLAYER_IMAGE_MAX)
     paintFog(fog.ctx, map, map.fog.shapes, scale)
     ctx.drawImage(fog.canvas, 0, 0)

@@ -1,0 +1,194 @@
+/**
+ * Light on maps (item 35): how dark a map is (daylight, dim or dark), the lights the GM puts on it,
+ * the light the party carries, and the torches, braziers and campfires drawn on it in the map builder.
+ * Walls, closed doors and solid pieces stop light. It all lives in the map's fog (MapFog.light),
+ * which player_view never sends: players only ever get the picture made on the GM's device, with the
+ * dark painted on (src/fog.ts), so what's in the dark can't be found by opening the file.
+ *
+ * Map points are [y, x] with y counting up from the bottom, like pins and fog shapes; the sums
+ * below work in picture pixels (x right, y down), as the map builder does.
+ */
+import type { LightSource, MapFog, MapLight, WorldMap } from './db'
+
+export type { LightSource, MapLight }
+type XY = [number, number]
+type Segment = [number, number, number, number]
+
+/** Lights to put down, as the rules have them: bright light so far, then dim light as far again. */
+export const LIGHT_KINDS = {
+  candle: { label: 'Candle', bright: 5, dim: 5 },
+  torch: { label: 'Torch', bright: 20, dim: 20 },
+  lantern: { label: 'Lantern', bright: 30, dim: 30 },
+  fire: { label: 'Campfire', bright: 20, dim: 20 },
+  spell: { label: 'Light (the spell)', bright: 20, dim: 20 },
+  daylight: { label: 'Daylight (the spell)', bright: 60, dim: 60 },
+} as const
+export type LightKind = keyof typeof LIGHT_KINDS
+export const isLightKind = (k: unknown): k is LightKind => typeof k === 'string' && k in LIGHT_KINDS
+
+/** How dark the map is outside the lights, as how much of the picture is hidden (0 = none). */
+export const DARKNESS = { dim: 0.5, dark: 0.94 } as const
+/** How much a dim ring hides, in the dark. */
+const DIM_RING = 0.5
+
+/** Picture pixels to one foot: by the map's scale in feet, else its squares (5 ft), else a fortieth of the map is 5 ft. */
+export function pixelsPerFoot(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'scale' | 'drawing'>) {
+  if (map.grid && map.grid.size > 0) return map.grid.size / (map.grid.feet || 5)
+  if (map.scale && map.scale.unit === 'ft' && map.scale.pixels > 0 && map.scale.distance > 0) return map.scale.pixels / map.scale.distance
+  const d = map.drawing
+  if (d?.scene === 'battle' && d.gridSize > 0) return d.gridSize / 5
+  return Math.max(map.width, map.height) / 40 / 5
+}
+
+/** A light of a kind, in picture pixels, at a map point. */
+export function lightOf(kind: LightKind, at: XY, map: Parameters<typeof pixelsPerFoot>[0], id: string): LightSource {
+  const k = LIGHT_KINDS[kind]
+  const ft = pixelsPerFoot(map)
+  return { id, kind, at, bright: Math.round(k.bright * ft), dim: Math.round(k.dim * ft) }
+}
+
+/** Whether the map has its lighting on (dim or dark), and so a picture with the dark painted on. */
+export const lit = (fog: MapFog | undefined): fog is MapFog & { light: MapLight } => !!fog?.on && !!fog.light && (fog.light.level === 'dim' || fog.light.level === 'dark')
+
+/** A number that's only safe to draw with: finite and not absurd. */
+const num = (v: unknown, most = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(most, v)) : 0)
+const point = (v: unknown): XY | undefined => (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? [v[0], v[1]] : undefined)
+
+/** The lights the GM put down, cleaned (the fog can come from another device or a backup). */
+export function lightsOf(light: MapLight | undefined): LightSource[] {
+  if (!light || !Array.isArray(light.lights)) return []
+  return light.lights.flatMap((l) => {
+    const at = l && point(l.at)
+    return at ? [{ ...l, at, bright: num(l.bright), dim: num(l.dim) }] : []
+  })
+}
+
+/**
+ * Every light on the map, in picture pixels: the GM's, the party's (on the party marker) and the
+ * drawn pieces that give light (`pieces`, from the map builder's torches and braziers).
+ */
+export function allLights(map: Pick<WorldMap, 'height'>, light: MapLight, party: XY | undefined, pieces: { at: XY; range: number }[] = []) {
+  const out: { x: number; y: number; bright: number; dim: number }[] = []
+  for (const l of lightsOf(light)) out.push({ x: l.at[1], y: map.height - l.at[0], bright: l.bright, dim: l.dim })
+  const p = light.party
+  if (party && p && isLightKind(p.kind)) out.push({ x: party[1], y: map.height - party[0], bright: num(p.bright), dim: num(p.dim) })
+  for (const s of pieces) out.push({ x: s.at[0], y: s.at[1], bright: s.range / 2, dim: s.range / 2 })
+  return out.filter((l) => l.bright + l.dim > 0)
+}
+
+/** Polylines (open, or closed when `closed`) as wall segments. */
+export function segmentsOf(lines: XY[][], closed = false): Segment[] {
+  const out: Segment[] = []
+  for (const l of lines) {
+    for (let i = 1; i < l.length; i++) out.push([l[i - 1][0], l[i - 1][1], l[i][0], l[i][1]])
+    if (closed && l.length > 2) out.push([l[l.length - 1][0], l[l.length - 1][1], l[0][0], l[0][1]])
+  }
+  return out
+}
+
+/** The walls of a map brought in from a .dd2vtt file (kept in the fog in map points), in picture pixels. */
+export const fogWallSegments = (map: Pick<WorldMap, 'height' | 'fog'>): Segment[] =>
+  segmentsOf((map.fog?.walls ?? []).map((w) => w.map(([y, x]) => [x, map.height - y] as XY)))
+
+/** How far along the ray from (ox, oy) in direction (dx, dy) it meets the segment, or Infinity. */
+function hit(ox: number, oy: number, dx: number, dy: number, [ax, ay, bx, by]: Segment) {
+  const sx = bx - ax
+  const sy = by - ay
+  const den = dx * sy - dy * sx
+  if (Math.abs(den) < 1e-12) return Infinity
+  const t = ((ax - ox) * sy - (ay - oy) * sx) / den
+  const u = ((ax - ox) * dy - (ay - oy) * dx) / den
+  return t >= 0 && u >= -1e-9 && u <= 1 + 1e-9 ? t : Infinity
+}
+
+/** Whether a segment comes within r of (x, y). */
+function near([ax, ay, bx, by]: Segment, x: number, y: number, r: number) {
+  const dx = bx - ax
+  const dy = by - ay
+  const len = dx * dx + dy * dy
+  const t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
+  return Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r
+}
+
+/**
+ * What a light at (x, y) reaches out to r, stopped by the walls: a polygon in picture pixels. Rays go
+ * out all round, and either side of each wall end nearby, so the edge of a shadow is sharp.
+ */
+export function lightShape(x: number, y: number, r: number, walls: Segment[]): XY[] {
+  const close = walls.filter((s) => near(s, x, y, r))
+  const angles: number[] = []
+  const ROUND = 180
+  for (let i = 0; i < ROUND; i++) angles.push((i / ROUND) * Math.PI * 2)
+  for (const [ax, ay, bx, by] of close)
+    for (const [px, py] of [
+      [ax, ay],
+      [bx, by],
+    ]) {
+      if (Math.hypot(px - x, py - y) > r) continue
+      const a = Math.atan2(py - y, px - x)
+      angles.push(a - 1e-4, a, a + 1e-4)
+    }
+  angles.sort((a, b) => a - b)
+  return angles.map((a) => {
+    const dx = Math.cos(a)
+    const dy = Math.sin(a)
+    let t = r
+    for (const s of close) t = Math.min(t, hit(x, y, dx, dy, s))
+    return [x + dx * t, y + dy * t] as XY
+  })
+}
+
+/**
+ * Paints the dark onto a canvas the size of the picture (scaled): `level`'s darkness everywhere,
+ * cleared where each light reaches (bright light clear, its dim ring half dark in the dark).
+ * `strength` scales the darkness (the GM sees it lighter, to work under it).
+ */
+export function paintDark(
+  ctx: CanvasRenderingContext2D,
+  level: 'dim' | 'dark',
+  lights: { x: number; y: number; bright: number; dim: number }[],
+  walls: Segment[],
+  scale: number,
+  strength = 1,
+) {
+  const { width: w, height: h } = ctx.canvas
+  const dark = DARKNESS[level] * strength
+  ctx.save()
+  ctx.fillStyle = `rgba(4, 5, 10, ${dark})`
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'destination-out'
+  // in the dark a dim ring keeps a little of the dark; in dim light it's as dim as everywhere else
+  const ring = level === 'dark' ? Math.max(0, 1 - (DIM_RING * strength) / dark) : 0
+  for (const l of lights) {
+    const r = l.bright + l.dim
+    const shape = lightShape(l.x, l.y, r, walls)
+    if (shape.length < 3) continue
+    ctx.save()
+    ctx.beginPath()
+    shape.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)))
+    ctx.closePath()
+    ctx.clip()
+    const g = ctx.createRadialGradient(l.x * scale, l.y * scale, 0, l.x * scale, l.y * scale, r * scale)
+    const b = r ? l.bright / r : 1
+    g.addColorStop(0, 'rgba(0,0,0,1)')
+    g.addColorStop(Math.max(0, b - 0.04), 'rgba(0,0,0,1)')
+    g.addColorStop(Math.min(1, b + 0.04), `rgba(0,0,0,${ring})`)
+    g.addColorStop(0.96, `rgba(0,0,0,${ring})`)
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(l.x * scale, l.y * scale, r * scale, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
+/** What the lit picture depends on besides the fog shapes, as a short text (kept in fogKey). */
+export function lightKey(light: MapLight | undefined, party: XY | undefined, walls: string) {
+  if (!light || (light.level !== 'dim' && light.level !== 'dark')) return ''
+  const s = JSON.stringify([light.level, lightsOf(light).map((l) => [l.at, l.bright, l.dim]), light.party ? [light.party.bright, light.party.dim, party] : 0, walls])
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return `L${h}`
+}
