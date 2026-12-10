@@ -450,12 +450,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     fogPending.current = undefined
     if (id) renderPlayerFog(id).catch(() => {})
   }
+  // the party carries a light: where its marker is (and whether players see it) is part of the picture too
+  const partyLight = fog?.light?.party ? `${partyPin?.position ?? ''}|${partyPin?.visibility ?? ''}` : ''
   useEffect(() => {
     if (!isGM || !fog) return flushFog()
     fogPending.current = map.id
     const t = setTimeout(flushFog, 1500)
     return () => clearTimeout(t)
-  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId])
+  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId, partyLight])
   useEffect(() => () => flushFog(), [])
 
   // several shapes made in one go (a room, a dragged trail) share an id prefix, so one Undo takes them all back
@@ -1113,7 +1115,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
           {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
-          {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.position} />}
+          {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
           {isGM && lightBar && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
@@ -1703,7 +1705,15 @@ function FogBar({
         <Ico as={CloudFog} /> Fog of war <Help topic="fog" />
       </strong>
       <label className="inline-check small">
-        <input type="checkbox" checked={!!fog?.on} onChange={(e) => setFog({ on: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={!!fog?.on}
+          onChange={(e) => {
+            // the dark rides on the fog: switching the fog off shows players the whole picture, lights or not
+            if (!e.target.checked && lit(fog) && !confirm(`This map is ${fog.light.level}. Switching the fog off takes the dark away too, and players see the whole picture. Switch it off?`)) return
+            void setFog({ on: e.target.checked })
+          }}
+        />
         Players see only what you uncover
       </label>
       {fog?.on && (

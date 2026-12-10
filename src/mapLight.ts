@@ -59,8 +59,8 @@ export function lightsOf(light: MapLight | undefined): LightSource[] {
   if (!light || !Array.isArray(light.lights)) return []
   return light.lights.flatMap((l) => {
     const at = l && point(l.at)
-    return at ? [{ ...l, at, bright: num(l.bright), dim: num(l.dim) }] : []
-  })
+    return at ? [{ ...l, id: typeof l.id === 'string' ? l.id : '', at, bright: num(l.bright), dim: num(l.dim) }] : []
+  }).map((l, i, all) => (l.id && all.findIndex((x) => x.id === l.id) === i ? l : { ...l, id: `light-${i}` }))
 }
 
 /**
@@ -110,16 +110,26 @@ function near([ax, ay, bx, by]: Segment, x: number, y: number, r: number) {
   return Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r
 }
 
+/** How many walls near a light are looked at, and how many of their ends get rays of their own. */
+const MOST_WALLS = 1500
+const MOST_CORNERS = 400
+
 /**
  * What a light at (x, y) reaches out to r, stopped by the walls: a polygon in picture pixels. Rays go
  * out all round, and either side of each wall end nearby, so the edge of a shadow is sharp.
  */
 export function lightShape(x: number, y: number, r: number, walls: Segment[]): XY[] {
-  const close = walls.filter((s) => near(s, x, y, r))
+  // the walls that matter, nearest first, and no more than can be worked through quickly (a huge map's far walls are shadowed by near ones)
+  const close = walls
+    .filter((s) => near(s, x, y, r))
+    .map((s) => ({ s, d: Math.min(Math.hypot(s[0] - x, s[1] - y), Math.hypot(s[2] - x, s[3] - y)) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, MOST_WALLS)
+    .map((w) => w.s)
   const angles: number[] = []
   const ROUND = 180
   for (let i = 0; i < ROUND; i++) angles.push((i / ROUND) * Math.PI * 2)
-  for (const [ax, ay, bx, by] of close)
+  for (const [ax, ay, bx, by] of close.slice(0, MOST_CORNERS))
     for (const [px, py] of [
       [ax, ay],
       [bx, by],

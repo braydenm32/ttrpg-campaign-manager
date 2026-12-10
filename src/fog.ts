@@ -2,6 +2,8 @@ import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
 import { forPlayers, underlayOf } from './mapDrawing'
 import { allLights, fogWallSegments, lightKey, lit, paintDark, segmentsOf } from './mapLight'
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0)
+
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
  * image: the GM's device paints the fog onto a copy of the picture and that copy is what's shared,
@@ -116,7 +118,15 @@ export const playersImageId = (map: WorldMap) => map.playerImageId ?? map.imageI
 
 /** Where the party marker stands on a map (a map point), for the light the party carries. */
 async function partyAt(mapId: string) {
-  return (await db.pins.where({ mapId }).toArray()).find((p) => p.party && p.position)?.position
+  // a party marker players can't see carries no light either (its light would show where it is)
+  return (await db.pins.where({ mapId }).toArray()).find((p) => p.party && p.position && p.visibility === 'players')?.position
+}
+
+/** A short fingerprint of some text. */
+const hashOf = (s: string) => {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return String(h)
 }
 
 /**
@@ -129,7 +139,7 @@ export async function fogKey(map: WorldMap) {
   const shapes = JSON.stringify(map.fog?.shapes ?? [])
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
-  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, JSON.stringify(map.fog.walls ?? []).length.toString()) : ''
+  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []))) : ''
   return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
 }
 
@@ -145,12 +155,13 @@ export async function lightOn(map: WorldMap) {
   if (map.drawing) {
     try {
       const { vttParts } = await import('./mapArt/vtt')
-      const d = map.drawing
+      // the drawing as players get it: a GM-only doorway, room or piece mustn't shape the light they see
+      const d = forPlayers(map.drawing)
       const parts = vttParts(d, map.width, map.height)
       walls.push(...segmentsOf(parts.walls), ...segmentsOf(parts.objects, true))
       for (const p of parts.portals) if (p.closed) walls.push([p.ends[0][0], p.ends[0][1], p.ends[1][0], p.ends[1][1]])
       const g = d.gridSize || 70
-      pieces = vttParts(forPlayers(d), map.width, map.height).lights.map((l) => ({ at: l.at, range: l.range * g }))
+      pieces = parts.lights.map((l) => ({ at: l.at, range: num(l.range) * g }))
     } catch (err) {
       console.warn('Could not work out the walls of a lit map', err)
     }

@@ -24,16 +24,20 @@ const LEVELS: { id: MapLight['level']; label: string; note: string }[] = [
 /** The id of the fog shape that uncovers the whole map when the fog is switched on only for the lighting. */
 const LIGHT_ALL = 'light:all'
 
-/** Changes the map's lighting (and, for the first dim or dark, switches the fog on with everything uncovered). Returns Undo. */
+/**
+ * Changes the map's lighting (and, for the first dim or dark, switches the fog on with everything
+ * uncovered). Returns Undo, which puts back the lighting (and the fog's switch) as they were, and
+ * nothing else: the players' picture is then made again from them.
+ */
 async function setLight(map: WorldMap, change: (light: MapLight) => MapLight) {
-  const was = map.fog
+  let before: { light?: MapLight; on: boolean; all: boolean } | undefined
   fogChangedHere(map.id)
   await db.maps
     .where('id')
     .equals(map.id)
     .modify((m) => {
-      const before: MapLight = { level: 'day', lights: [], ...m.fog?.light }
-      let light = change(before)
+      before = { light: m.fog?.light, on: !!m.fog?.on, all: !!m.fog?.shapes.some((s) => s.id === LIGHT_ALL) }
+      let light = change({ level: 'day', lights: [], ...m.fog?.light })
       let fog = m.fog ?? { on: false, shapes: [] }
       const on = light.level !== 'day'
       if (on && !fog.on) {
@@ -41,16 +45,30 @@ async function setLight(map: WorldMap, change: (light: MapLight) => MapLight) {
         const all: FogShape = { id: LIGHT_ALL, mode: 'reveal', points: [[0, 0], [0, m.width], [m.height, m.width], [m.height, 0]] }
         fog = { ...fog, on: true, shapes: [...fog.shapes.filter((s) => s.id !== LIGHT_ALL), all] }
         light = { ...light, fogForLight: true }
-      } else if (!on && light.fogForLight && fog.shapes.every((s) => s.id === LIGHT_ALL)) {
-        // back to daylight: the fog that came only with the lighting goes again
-        fog = { ...fog, on: false, shapes: [] }
+      } else if (!on && light.fogForLight) {
+        // back to daylight: the fog that came only with the lighting goes again, unless it's been used since
+        if (fog.shapes.at(-1)?.id === LIGHT_ALL) fog = { ...fog, on: false, shapes: fog.shapes.filter((s) => s.id !== LIGHT_ALL) }
         light = { ...light, fogForLight: undefined }
       }
       m.fog = { ...fog, light }
     })
   return () => {
     fogChangedHere(map.id)
-    return db.maps.update(map.id, { fog: was })
+    const was = before
+    if (!was) return
+    return db.maps
+      .where('id')
+      .equals(map.id)
+      .modify((m) => {
+        if (!m.fog) return
+        m.fog.light = was.light
+        if (m.fog.on !== was.on) {
+          m.fog.on = was.on
+          const all: FogShape = { id: LIGHT_ALL, mode: 'reveal', points: [[0, 0], [0, m.width], [m.height, m.width], [m.height, 0]] }
+          const rest = m.fog.shapes.filter((s) => s.id !== LIGHT_ALL)
+          m.fog.shapes = was.all ? [...rest, all] : rest
+        }
+      })
   }
 }
 
@@ -233,9 +251,10 @@ export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; se
 /** The dark as the GM sees it: see-through over the map, so what's under it can still be worked on. */
 export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.LatLngBounds; party?: [number, number] }) {
   const [url, setUrl] = useState<string>()
-  const light = map.fog?.light
   const on = lit(map.fog)
-  const walls = map.fog?.walls
+  // by what they hold, not which copy of them this is (the map is read again on every change)
+  const light = JSON.stringify(map.fog?.light ?? null)
+  const walls = JSON.stringify(map.fog?.walls ?? null)
   const drawing = map.drawing
   const partyKey = party ? `${party[0]},${party[1]}` : ''
   useEffect(() => {
