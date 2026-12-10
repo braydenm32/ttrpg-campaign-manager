@@ -118,6 +118,15 @@ export function setLiveVolume(id: string, volume: number) {
   if (a) a.volume = Math.max(0, Math.min(1, volume))
 }
 
+/** Stops the music playing (looping sounds and Syrinscape moods) except one, so a scene's music takes over from the last. */
+export async function stopMusicExcept(keepId: string) {
+  for (const [id, p] of [...playing]) {
+    const s = p.sound
+    if (id === keepId || !s) continue
+    if (s.loop || s.syrinscape?.kind === 'mood') await stop(s).catch(() => stopLocal(id))
+  }
+}
+
 /** Stops every file here, and everything in Syrinscape if it's set up. */
 export async function stopAll() {
   for (const id of [...playing.keys()]) stopLocal(id)

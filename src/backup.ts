@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { strFromU8, strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { BACKUP_ZIP, openZip, ZipError, type Zip as OpenZip } from './zipSafe'
 import { loadInBackground } from './worldLoading'
@@ -5,6 +6,7 @@ import { showBoardsOf } from './showBoards'
 import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
+import { saveFile } from './saveFile'
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -146,14 +148,13 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   await finished
   onProgress?.(assets.length, assets.length)
   const file = new Blob(parts, { type: 'application/zip' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(file)
   // Any letters (Zoë, Ægir, 龍) stay in the name; only characters file systems refuse are swapped.
-  link.download = `${world.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[._]+|_+$/g, '') || 'world'}-${backup.exportedAt.slice(0, 10)}.warded-atlas.zip`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  const name = `${world.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[._]+|_+$/g, '') || 'world'}-${backup.exportedAt.slice(0, 10)}.warded-atlas.zip`
+  // In the desktop or phone app the GM picks where it goes, and can close that without saving.
+  if (!(await saveFile(file, name))) return false
   backupStore.write(worldId, 'last', Date.now())
   if (recordings) backupStore.writeAudio(worldId, [...recorded])
+  return true
 }
 
 /** The ids of the files that are session recordings (audio), which are by far the biggest. */
@@ -259,6 +260,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
       coverId: opt(b.world.coverId),
       showing: showing ? { ...showing, assetId: opt(showing.assetId), entityId: opt(showing.entityId), mapId: opt(showing.mapId) } : undefined,
       handouts: b.world.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), mapId: opt(h.mapId) })),
+      sceneArt: b.world.sceneArt?.assetId ? { ...b.world.sceneArt, assetId: id(b.world.sceneArt.assetId) } : null,
       // The GM screen's pinned pages.
       gmScreen: b.world.gmScreen && {
         ...b.world.gmScreen,
@@ -266,6 +268,11 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // The board for showing several at once: its pictures and pages have new ids too.
         showBoards: showBoardsOf(b.world).map((s) => ({ ...s, shown: undefined, changed: undefined, items: s.items.map((i) => ({ ...i, assetId: opt(i.assetId), entityId: opt(i.entityId) })) })),
         board: undefined,
+        // Scene art waiting behind the curtain is a file too.
+        held: b.world.gmScreen.held && {
+          ...b.world.gmScreen.held,
+          ...(b.world.gmScreen.held.sceneArt ? { sceneArt: { ...b.world.gmScreen.held.sceneArt, assetId: id(b.world.gmScreen.held.sceneArt.assetId) } } : {}),
+        },
         // A one-shot's "Past runs" page has a new id too (the starting point stays on the old device).
         oneShot: b.world.gmScreen.oneShot && { ...b.world.gmScreen.oneShot, logId: opt(b.world.gmScreen.oneShot.logId) },
         // Clocks that fill by themselves and pages that reveal on a world day point at pages too.
@@ -312,6 +319,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         playerImageId: opt(m.playerImageId),
         locationId: opt(m.locationId),
         fog: m.fog && { ...m.fog, imageId: opt(m.fog.imageId), renderedFrom: undefined },
+        // the uploaded picture a map is drawn on is a file of the backup too
+        ...(m.drawing ? { drawing: m.drawing.underlay ? { ...m.drawing, underlay: { imageId: id(m.drawing.underlay.imageId) } } : m.drawing } : {}),
       })),
     )
     await db.pins.bulkAdd(
@@ -346,6 +355,9 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
           journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId), mapId: opt(s.lectern.journey.mapId) },
+          // Who's speaking, and what players call the people they haven't met.
+          speaking: typeof s.lectern.speaking?.entityId === 'string' ? { ...s.lectern.speaking, entityId: id(s.lectern.speaking.entityId) } : undefined,
+          calledAs: s.lectern.calledAs && typeof s.lectern.calledAs === 'object' ? Object.fromEntries(Object.entries(s.lectern.calledAs).flatMap(([k, v]) => (typeof v === 'string' ? [[id(k), v]] : []))) : undefined,
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
@@ -357,6 +369,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             presentIds: sc.presentIds?.map(id),
             soundIds: sc.soundIds?.map(id),
             revealIds: sc.revealIds?.map(id),
+            art: opt(sc.art),
+            moodId: opt(sc.moodId),
             show: !sc.show ? undefined : sc.show.kind === 'page' ? { ...sc.show, entityId: id(sc.show.entityId) } : { ...sc.show, assetId: id(sc.show.assetId) },
           })),
           encounters: s.prep.encounters.map((enc) => ({ ...enc, foes: enc.foes.map((f) => ({ ...f, entityId: opt(f.entityId) })) })),
@@ -405,7 +419,7 @@ async function unpackFiles(
   entry: (name: string) => Uint8Array<ArrayBuffer> | undefined,
   b: WorldBackup,
 ) {
-  const shown = new Set([b.world.coverId, ...b.entities.map((e) => e.imageId), ...b.maps.flatMap((m) => [m.imageId, m.playerImageId])])
+  const shown = new Set([b.world.coverId, ...b.entities.map((e) => e.imageId), ...b.maps.flatMap((m) => [m.imageId, m.playerImageId, underlayOf(m)])])
   const rank = (a: WorldBackup['assets'][number]) => (shown.has(a.id) ? 0 : a.mime.startsWith('audio/') || a.mime.startsWith('video/') ? 2 : 1)
   const ordered = [...files].sort((x, y) => rank(x) - rank(y))
   const missing: string[] = []

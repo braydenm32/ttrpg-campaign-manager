@@ -46,7 +46,8 @@ import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, 
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { ExportMap } from '../ExportMap'
-import { toClassic } from '../mapDrawing'
+import { toClassic, underlayOf } from '../mapDrawing'
+import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
 import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
@@ -195,6 +196,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [showSettings, setShowSettings] = useState(false)
   const [fogBar, setFogBar] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [drawOn, setDrawOn] = useState(false)
   const [printing, setPrinting] = useState(false)
   const exportDrawing = useMemo(() => (map.drawing ? toClassic(map.drawing) : undefined), [map.drawing])
   const [fogMode, setFogMode] = useState<'reveal' | 'hide'>('reveal')
@@ -213,7 +215,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const here = useWhereWeAre(world, entities, table?.scene?.entityId)
   const drawnRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
   // a map brought in from a .dd2vtt file has its walls and doors instead
-  const hasRooms = drawnRooms || (!map.drawing && !!map.fog?.walls?.length)
+  const hasRooms = drawnRooms || ((!map.drawing || !!underlayOf(map)) && !!map.fog?.walls?.length)
   // A pin in a link from the GM (or from a player) is found the same way as the map itself.
   const selectedId = params.get('pin') ? idHere(params.get('pin')!, copyTail(world?.shared)) : null
   const select = (id?: string) =>
@@ -784,6 +786,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 </button>
               </>
             )}
+            {!map.drawing && (
+              <button onClick={() => setDrawOn(true)} title="Add pieces, labels, roads, walls and secrets on top of this picture with the map builder">
+                <Ico as={PencilSimple} /> Draw on it
+              </button>
+            )}
             {map.drawing && (
               <>
                 <Link className="button" to={`${worldPath(worldId)}/maps/${map.id}/draw`}>
@@ -1006,6 +1013,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </div>
         </Modal>
       )}
+      {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
       {isGM && exporting && exportDrawing && (
         <ExportMap
           mapId={map.id}
@@ -1076,7 +1084,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
-          {map.grid?.lines && !map.drawing && <GridLines grid={map.grid} width={map.width} height={map.height} />}
+          {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           <ClickHandler
             onClick={(pos) => {
@@ -2404,7 +2412,8 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }:
         <small className="muted">Pins linked to that location will offer "Enter map".</small>
       </label>
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
-      {!map.drawing && <SquaresSetting map={map} onMark={onMarkSquare} />}
+      {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
+      <TakeDrawingOff map={map} />
       {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input

@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './phone.css'
 import App from './App.tsx'
-import { keepData, startOffline } from './appUpdate'
+import { keepData, startAppUpdates, startOffline } from './appUpdate'
+import { startAppShell } from './appShell'
 import { watchSystemTheme } from './theme'
 import { startPaths, upgradeHashLink } from './paths'
 import { settleDbVersion } from './db'
@@ -20,12 +21,15 @@ async function boot() {
   upgradeHashLink()
   await startPaths().catch(() => {})
   started()
+  // The desktop and phone app: links to other sites open in the browser (see appShell.ts).
+  startAppShell()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   )
   startOffline()
+  startAppUpdates()
   keepData()
 }
 void boot()

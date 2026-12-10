@@ -33,8 +33,12 @@ export function cleanWorld<T extends object>(world: T): T {
 }
 
 export function cleanMap<T extends object>(map: T): T {
-  const drawing = (map as Partial<WorldMap>).drawing
-  return drawing === undefined ? map : { ...map, drawing: cleanDrawing(drawing) }
+  const m = map as Partial<WorldMap>
+  if (m.drawing === undefined) return map
+  const drawing = cleanDrawing(m.drawing)
+  // a drawing on top of the map's own picture would draw over the picture it's drawn on
+  if (drawing?.underlay && (drawing.underlay.imageId === m.imageId || drawing.underlay.imageId === m.playerImageId)) delete drawing.underlay
+  return { ...map, drawing }
 }
 
 const texts = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' || typeof x === 'number').map(text) : undefined)

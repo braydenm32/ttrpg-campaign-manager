@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -25,6 +26,7 @@ import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
 import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
+import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -69,6 +71,9 @@ function unshowableIn(maps: WorldMap[]) {
       instead.set(m.imageId, m.fog.imageId)
       if (m.playerImageId) instead.set(m.playerImageId, m.fog.imageId)
     } else if (m.playerImageId) instead.set(m.imageId, m.playerImageId)
+    // the uploaded picture a map is drawn on can show what the drawing covers (rock over a secret room): players get the map as they see it
+    const under = underlayOf(m)
+    if (under && under !== m.imageId) instead.set(under, m.fog?.on ? m.fog.imageId : m.playerImageId || m.imageId)
   }
   return instead
 }
@@ -84,7 +89,7 @@ export interface PictureTitle {
   byFile?: boolean
 }
 
-const mapPictures = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog'>) => [m.imageId, m.playerImageId, m.fog?.imageId]
+const mapPictures = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog' | 'drawing'>) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]
 const seenByPlayers = (e: Entity) => e.visibility === 'players' && !e.template
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A name's words, any case, whatever is between them ("sister-vey_2.png": sister, vey, 2, png). */
@@ -401,6 +406,8 @@ export async function openCurtain(worldId: string) {
         w.spread = held.spread ?? null
       }
       if (held.showingFor) w.showingFor = held.showingFor
+      // Scene art put up (or taken down) behind the curtain.
+      if (held.sceneArt !== undefined) w.sceneArt = held.sceneArt
       if (held.handouts.length) w.handouts = [...held.handouts, ...(w.handouts ?? []).filter((h) => !held.handouts.some((x) => x.id === h.id || sameHandout(x, h)))].slice(0, 100)
       if (w.gmScreen) w.gmScreen = { ...w.gmScreen, held: undefined }
     })
@@ -481,8 +488,8 @@ export async function showWithUndo(worldId: string, what: Omit<Showing, 'id' | '
 export function onScreensNow(world: World) {
   const shown = world.showing ? `${world.showing.title.trim() || 'Untitled'}${isLiveMap(world.showing) ? ' (live map)' : ''}` : ''
   const what = world.spread ? spreadTitle(world.spread, world.spread.items.length) : shown
-  if (!world.gameTime) return what
-  return what ? `${what} and the in-game time` : 'the in-game time'
+  const parts = [what, world.gameTime ? 'the in-game time' : '', world.sceneArt ? 'scene art' : ''].filter(Boolean)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '')
 }
 
 /**
@@ -493,8 +500,9 @@ export async function clearPlayersScreens(worldId: string) {
   const before = await db.worlds.get(worldId)
   const clock = !!before?.gameTime
   const held = before?.gmScreen?.held
-  if (!before || (!before.showing && !before.spread && !before.showingFor && !clock && !held)) return undefined
-  await db.worlds.update(worldId, { showing: null, spread: null, showingFor: null })
+  const art = before?.sceneArt ?? null
+  if (!before || (!before.showing && !before.spread && !before.showingFor && !clock && !held && !art)) return undefined
+  await db.worlds.update(worldId, { showing: null, spread: null, showingFor: null, sceneArt: null })
   if (held) await setHeld(worldId, undefined)
   if (clock) await editClock(worldId, (c) => ({ ...c, shown: undefined }))
   schedule(200)
@@ -509,6 +517,11 @@ export async function clearPlayersScreens(worldId: string) {
         w.spread = before.spread ?? null
         w.showingFor = before.showingFor ?? null
       })
+    if (art)
+      await db.worlds
+        .where('id')
+        .equals(worldId)
+        .modify((w) => void (w.sceneArt ??= art))
     if (held) await setHeld(worldId, held)
     if (clock) await editClock(worldId, (c) => ({ ...c, shown: true }))
     schedule(200)
@@ -1148,9 +1161,10 @@ function PictureTitleDialog({ pic, onDone }: { pic: PictureTitle; onDone: (title
   )
 }
 
-type ShowTab = 'image' | 'page' | 'text' | 'cards' | 'boards'
+type ShowTab = 'image' | 'art' | 'page' | 'text' | 'cards' | 'boards'
 const SHOW_TABS: [ShowTab, string][] = [
   ['image', 'Pictures'],
+  ['art', 'Scene art'],
   ['page', 'Pages'],
   ['text', 'Text'],
   ['cards', 'Cards'],
@@ -1219,9 +1233,10 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
     >
       {tv}
       {live && <NowShowing world={world} />}
+      <SceneArtNow world={world} />
       {!picking ? (
         <button type="button" className="show-something" aria-expanded={false} onClick={() => setPicking(true)}>
-          <Ico as={Television} /> Show something… <span className="muted small">a picture, page, text, cards or a spread</span>
+          <Ico as={Television} /> Show something… <span className="muted small">a picture, scene art, page, text, cards or a spread</span>
         </button>
       ) : (
         <>
@@ -1233,7 +1248,15 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
           </div>
         <div className="show-tabs" role="tablist" aria-label="What to show">
           {SHOW_TABS.map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} title={k === 'boards' ? 'Spreads: several things at once, laid out ahead of time' : undefined} onClick={() => setTab(k)}>
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              className={tab === k ? 'on' : ''}
+              title={k === 'boards' ? 'Spreads: several things at once, laid out ahead of time' : k === 'art' ? 'A picture behind the table screen and players’ live card' : undefined}
+              onClick={() => setTab(k)}
+            >
               {label}
             </button>
           ))}
@@ -1256,6 +1279,29 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
               if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: id })
             }}
           />
+        )}
+        {tab === 'art' && (
+          <>
+            <p className="muted small">
+              A picture behind everything on the table screen and players’ live card, until you take it down. <Help topic="sceneArt" />
+            </p>
+            <PicturePicker
+              pictures={pictures}
+              verb="Put up behind the scene:"
+              isOn={(id) => artUpNow(world)?.assetId === id}
+              onPick={(p) => void sceneArtWithUndo(world.id, p.asset.id, true)}
+              uploadTitle="Upload a picture and put it up as scene art"
+              onUpload={async (f) => {
+                let id: string
+                try {
+                  id = await saveFileAsAsset(world.id, f, f.name, ['scene art'])
+                } catch (err) {
+                  return saveFailed(`“${f.name}”`, err)
+                }
+                await sceneArtWithUndo(world.id, id)
+              }}
+            />
+          </>
         )}
         {tab === 'page' && (
           <select

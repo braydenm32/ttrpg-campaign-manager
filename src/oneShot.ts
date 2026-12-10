@@ -215,6 +215,7 @@ function resetWorld(world: World, sp: StartingPoint, oneShot: OneShot | undefine
     showing: null,
     spread: null,
     gameTime: null,
+    sceneArt: null,
     gmScreen: {
       pages: [],
       rolls: [],

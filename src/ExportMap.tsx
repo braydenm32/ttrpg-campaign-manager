@@ -11,6 +11,7 @@ import { Help } from './help'
 import { forPlayers, hasSecrets, type Drawing } from './mapDrawing'
 import type { VttParts } from './mapArt/vtt'
 import type { KeyEntry } from './mapKey'
+import { saveFile } from './saveFile'
 
 type Parts = VttParts & { feet: number; from: Drawing }
 
@@ -168,11 +169,7 @@ export function ExportMap({
         const latest = await db.maps.get(mapId)
         const asset = latest?.fog?.imageId ? await db.assets.get(latest.fog.imageId) : undefined
         if (!asset) throw new Error('The players’ picture isn’t ready yet. Try again in a moment.')
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(asset.blob)
-        a.download = `${name.trim().replace(/[^\w-]+/g, '_') || 'map'}_players_with_fog.jpg`
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+        if (!(await saveFile(asset.blob, `${name.trim().replace(/[^\w-]+/g, '_') || 'map'}_players_with_fog.jpg`))) return
         return onClose()
       }
       const { exportMap } = await import('./mapArt/export')

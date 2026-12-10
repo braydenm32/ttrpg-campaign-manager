@@ -11,6 +11,8 @@ import { JourneyLine, TimerList } from './atTheTable'
 import { ScreenRolls, ScreenTable, ScreenTurns, useScreenInfo, type ScreenInfo } from './screenTable'
 import { BeingRecorded, closeCurtain, heldInWords, openCurtain, ShowingView, SpreadView, useSpreadItems } from './showing'
 import { formatDate } from './calendar'
+import { SceneBackdrop, sceneArtOf } from './sceneArt'
+import { SpeakerCard } from './speaking'
 import { partyOf } from './sessions'
 import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
@@ -118,6 +120,10 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
     </div>
   ) : null
 
+  const art = !!sceneArtOf(world)
+  // Who's speaking, low across the screen over everything else (as players may know them).
+  const speaker = info.speaker ? <SpeakerCard speaker={info.speaker} worldId={world.id} memberOf={world.shared?.memberOf} big /> : null
+
   if (screen?.curtain)
     return (
       <div className="players-screen world-bare curtain">
@@ -131,7 +137,8 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
     const body = (p: ScreenPiece): ReactNode => {
       switch (p) {
         case 'show':
-          return shown ?? (!world.gameTime || !on('clock') ? <TitleCard world={world} info={info} small /> : null)
+          // Scene art up and nothing shown: the art is the screen.
+          return shown ?? (!art && (!world.gameTime || !on('clock')) ? <TitleCard world={world} info={info} small /> : null)
         case 'turns':
           return info.combat ? <div className="screen-box"><ScreenTurns combat={info.combat} /></div> : null
         case 'timers':
@@ -150,7 +157,9 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
     }
     return (
       <div className="players-screen world-bare arranged">
+        <SceneBackdrop world={world} />
         {recording && <BeingRecorded />}
+        {speaker}
         <div className="tv-stage">
           {SCREEN_PIECES.filter((p) => on(p.id) && spots[p.id]).map((p) => {
             const s = spots[p.id]!
@@ -174,7 +183,9 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
   const nothingElse = !shown && !clock && !top && !on('party')
   return (
     <div className={`players-screen world-bare ${items.length ? 'with-spread' : ''}`}>
+      <SceneBackdrop world={world} />
       {recording && <BeingRecorded />}
+      {speaker}
       <ScreenTable info={info} alone={nothingElse} turns={on('turns')} timers={on('timers')} dice={on('dice')} />
       {/* The in-game clock: in a corner over what's shown, or the whole screen when nothing else is up. */}
       {clock && <ScreenClock world={world} alone={clockOnly} />}
@@ -184,7 +195,7 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
           {(on('weather') || info.journey) && <ScreenWeather world={world} info={info} only={!on('weather')} />}
         </div>
       )}
-      {clockOnly ? null : (shown ?? <TitleCard world={world} info={info} waiting />)}
+      {clockOnly ? null : (shown ?? (art ? null : <TitleCard world={world} info={info} waiting />))}
       {on('party') && <ScreenParty world={world} info={info} hp={!!screen?.partyHp} />}
     </div>
   )

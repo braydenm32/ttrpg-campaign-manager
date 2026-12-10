@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -32,6 +33,8 @@ export async function assetUses(worldId: string) {
     add(world.coverId, 'The world’s cover')
     for (const h of world.handouts ?? []) add(h.assetId, `Handout: ${h.title}`)
     add(world.showing?.assetId, `On players’ screens: ${world.showing?.title ?? ''}`)
+    add(world.sceneArt?.assetId, 'Scene art, up now')
+    add(world.gmScreen?.held?.sceneArt?.assetId, 'Scene art, behind the curtain')
   }
   for (const e of entities) {
     add(e.imageId, e.name)
@@ -41,6 +44,7 @@ export async function assetUses(worldId: string) {
     add(m.imageId, `Map: ${m.name}`)
     add(m.playerImageId, `Map: ${m.name} (players’ copy)`)
     add(m.fog?.imageId, `Map: ${m.name} (with fog)`)
+    add(underlayOf(m), `Map: ${m.name} (the picture it’s drawn on)`)
   }
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
   // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused
@@ -50,7 +54,10 @@ export async function assetUses(worldId: string) {
   for (const s of sessions) {
     const name = `Session ${s.number}: ${s.title}`
     for (const r of s.recordings ?? []) add(r.assetId, `${name} (recording)`)
-    for (const sc of s.prep?.scenes ?? []) if (sc.show?.kind === 'image') add(sc.show.assetId, name)
+    for (const sc of s.prep?.scenes ?? []) {
+      if (sc.show?.kind === 'image') add(sc.show.assetId, name)
+      add(sc.art, `${name} (scene art)`)
+    }
     for (const t of [s.notes, s.happened, s.recap]) inText(t, name)
   }
   return uses
@@ -114,6 +121,7 @@ export async function filesForPlayers(worldId: string) {
   if (world) {
     add(world.coverId, 'it’s the world’s cover')
     if (world.showing?.kind === 'image') add(world.showing.assetId, 'it’s on their screens now')
+    add(world.sceneArt?.assetId, 'it’s the scene art up now')
     for (const h of world.handouts ?? []) {
       const at = (h as { revealAt?: number }).revealAt
       if (h.kind === 'image' && (typeof at !== 'number' || revealDue({ revealAt: at }))) add(h.assetId, `it’s the handout “${h.title}”`)

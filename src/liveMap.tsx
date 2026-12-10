@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
@@ -407,7 +408,7 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   return (
     <div className={`live-map-wrap ${big ? 'big' : ''}`}>
       <Suspense fallback={<p className="muted">Loading the map…</p>}>
-        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && !map.drawing ? map.grid : undefined} shapes={shapes} pings={pings} fighters={fighters} square={map ? tokenSize(map) : 0} />
+        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} fighters={fighters} square={map ? tokenSize(map) : 0} />
       </Suspense>
       {!big && (
         <p className="live-map-foot muted small">

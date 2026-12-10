@@ -59,7 +59,7 @@ export function TableHost({ world }: { world: World }) {
   const foundCampaign = useLiveQuery(async () => campaignId && { id: campaignId, campaign: (await db.campaigns.get(campaignId)) ?? null }, [campaignId])
   const campaign = !campaignId ? null : foundCampaign && foundCampaign.id === campaignId ? foundCampaign.campaign : undefined
   const lectern = session?.lectern
-  const ids = [lectern?.sceneId, lectern?.journey?.toId, ...(lectern?.combat.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x)
+  const ids = [lectern?.sceneId, lectern?.journey?.toId, lectern?.speaking?.entityId, ...(lectern?.combat.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x)
   const key = ids.join(',')
   const pages = useLiveQuery(
     async () => new Map((await db.entities.bulkGet(key ? key.split(',') : [])).filter((e): e is Entity => !!e).map((e) => [e.id, e])),

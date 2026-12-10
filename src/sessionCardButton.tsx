@@ -7,6 +7,7 @@ import { Ico } from './icons'
 import { secretNamesInPlain } from './links'
 import { cardFileName, cardWords, drawSessionCard, sessionCardData } from './sessionCard'
 import { toast } from './undo'
+import { saveOnClick } from './saveFile'
 import './sessionCard.css'
 
 /**
@@ -99,7 +100,7 @@ function SessionCardDialog({ world, campaign, session, entities, isGM, close }: 
               <Ico as={ShareNetwork} /> Share
             </button>
           )}
-          <a className={`button${canShare ? '' : ' primary'}`} href={card?.url} download={card?.name} aria-disabled={!card} onClick={(e) => !card && e.preventDefault()}>
+          <a className={`button${canShare ? '' : ' primary'}`} href={card?.url} download={card?.name} aria-disabled={!card} onClick={(e) => (!card ? e.preventDefault() : saveOnClick(() => card.blob, card.name)(e))}>
             <Ico as={DownloadSimple} /> Save the picture
           </a>
           {canCopy && card && (

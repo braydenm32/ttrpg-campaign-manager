@@ -3,6 +3,7 @@ import { marked, type Token, type Tokens } from 'marked'
 import type { Entity } from './db'
 import { chapterTitle, fontOf, isPart, pageOf, partLabel, placesOf, readersText, type StoryFont, type StoryPage } from './story'
 import { plainLinks } from './text'
+import { saveFile as saveAnyFile } from './saveFile'
 
 /**
  * A story as a file to take away: Word (.docx) and ebook (.epub), both made here in the browser
@@ -545,16 +546,9 @@ export function toEpub(book: Book): Uint8Array {
   return zipSync(files)
 }
 
-/** Hands a made file to the browser to save. */
+/** Saves a made file: a download in a browser, a save dialog in the desktop or phone app (src/saveFile.ts). */
 export function saveFile(bytes: Uint8Array, name: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return saveAnyFile(new Blob([bytes as BlobPart], { type: mime }), name)
 }
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
