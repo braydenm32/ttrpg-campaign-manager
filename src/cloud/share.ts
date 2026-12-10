@@ -228,6 +228,8 @@ export async function storePlayerCopy(
       handouts: p.world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
       // The cover picture is stored under the copy's id like every other file (PLAYER-6).
       ...(p.world?.coverId ? { coverId: opt(p.world.coverId) } : {}),
+      // Scene art is a file like the rest, under the copy's id.
+      sceneArt: p.world?.sceneArt?.assetId ? { ...p.world.sceneArt, assetId: id(p.world.sceneArt.assetId) } : null,
       id: worldId,
       updatedAt: now,
       cloud: undefined,

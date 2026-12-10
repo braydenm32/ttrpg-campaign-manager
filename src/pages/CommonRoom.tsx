@@ -25,6 +25,8 @@ import { TodayInWorld } from '../calendar'
 import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } from '../counts'
 import { GameTimeBar } from '../gameClock'
 import { BeingRecorded, ShowingView, spreadTitle, SpreadView, useSpreadItems } from '../showing'
+import { SceneBackdrop, sceneArtOf } from '../sceneArt'
+import { SpeakerCard } from '../speaking'
 import { XCardButton } from './Safety'
 import { JourneyLine, RollableFacts, SharedTableRoller, SignalButtons, TableDice, TimerList, TurnOrder, useMe } from '../atTheTable'
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
@@ -469,7 +471,8 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
   const yours = !!turn?.entityId && ctx.mineIds.has(turn.entityId)
   return (
     <>
-      <section className={`card room-card room-live ${yours ? 'yours' : ''}`}>
+      <section className={`card room-card room-live ${yours ? 'yours' : ''} ${sceneArtOf(world) ? 'with-art' : ''}`}>
+        <SceneBackdrop world={world} className="in-card" />
         <div className="room-card-head">
           <span className="stage-chip good">
             <span className="live-dot" /> Playing now
@@ -482,6 +485,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
           <Ico as={CastleTurret} /> {scenePage ? <Link to={pagePath(world.id, scenePage.id)}>{scenePage.name}</Link> : (t.scene?.name ?? 'Your GM is setting the scene')}
         </h2>
         {scenePage?.summary && <p>{plainLinks(scenePage.summary)}</p>}
+        {t.speaker && <SpeakerCard speaker={t.speaker} worldId={world.id} memberOf={memberOf} />}
         {t.music && (
           <p className="small">
             <Ico as={MusicNotes} /> {t.music.join(', ')}

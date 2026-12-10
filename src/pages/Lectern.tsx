@@ -39,6 +39,7 @@ import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
+import { SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { secretNamesInPlain } from '../links'
 import { markSaved, removeWithUndo, SavedMark, toast } from '../undo'
@@ -731,13 +732,21 @@ const shorten = (text: string, n: number) => (text.length > n ? `${text.slice(0,
 
 function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: Entity[]; worldId: string }) {
   const present = lectern.presentIds.map((id) => entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)
+  // Someone players haven't met, being named before they speak.
+  const [naming, setNaming] = useState<string>()
   return (
-    <LecternPanel id="present" sectionId="lectern-present" name="In this scene" keywords="who's here whos here npcs present people characters" title={<><Ico as={User} /> In this scene <Help topic="pagePicker" /></>}>
+    <LecternPanel id="present" sectionId="lectern-present" name="In this scene" keywords="who's here whos here npcs present people characters speaking talking portrait" title={<><Ico as={User} /> In this scene <Help topic="pagePicker" /></>}>
       {present.length === 0 && <p className="muted small">Add the NPCs and others in this scene to keep their notes in reach.</p>}
+      {present.length > 0 && (
+        <p className="muted small present-tip">
+          Tap a face to show who’s speaking on the table screen and phones. <Help topic="whoSpeaking" />
+        </p>
+      )}
       {present.map((e) => (
-        <div key={e.id} className="present">
+        <div key={e.id} className={`present ${lectern.speaking?.entityId === e.id ? 'speaking' : ''}`}>
           <div className="row spread">
-            <Link to={`${pagePath(worldId, e.id)}`}>
+            <SpeakingFace e={e} lectern={lectern} edit={edit} worldId={worldId} naming={naming === e.id} onName={() => setNaming((n) => (n === e.id ? undefined : e.id))} />
+            <Link className="grow" to={`${pagePath(worldId, e.id)}`}>
               <strong>
                 <TypeIcon type={e.type} /> {e.name}
               </strong>
@@ -751,18 +760,29 @@ function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: 
                 className="ghost"
                 title="Remove from scene"
                 aria-label={`Remove ${e.name} from the scene`}
-                onClick={() =>
+                onClick={() => {
+                  const wasSpeaking = lectern.speaking?.entityId === e.id ? lectern.speaking : undefined
                   removeWithUndo(
                     `${e.name} left the scene.`,
-                    () => edit((l) => void (l.presentIds = l.presentIds.filter((x) => x !== e.id))),
-                    () => edit((l) => void (l.presentIds.includes(e.id) || l.presentIds.push(e.id))),
+                    () =>
+                      edit((l) => {
+                        l.presentIds = l.presentIds.filter((x) => x !== e.id)
+                        // Someone who leaves stops speaking.
+                        if (l.speaking?.entityId === e.id) l.speaking = undefined
+                      }),
+                    () =>
+                      edit((l) => {
+                        if (!l.presentIds.includes(e.id)) l.presentIds.push(e.id)
+                        if (wasSpeaking && !l.speaking) l.speaking = wasSpeaking
+                      }),
                   )
-                }
+                }}
               >
                 ✕
               </button>
             </div>
           </div>
+          <SpeakingBox key={naming === e.id ? 'naming' : 'shown'} e={e} lectern={lectern} edit={edit} worldId={worldId} naming={naming === e.id} onDone={() => setNaming(undefined)} />
           {e.summary && <div className="muted small">{e.summary}</div>}
           {e.fields.length > 0 && (
             <div className="small">

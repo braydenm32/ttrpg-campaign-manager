@@ -289,6 +289,13 @@ export interface World {
   /** Everything the GM has shown, newest first, so players can read a handout again later. */
   handouts?: Showing[]
   /**
+   * Scene art (src/sceneArt.tsx): a picture behind everything on the table screen and behind the live
+   * card in players' Common Room, until the GM takes it down. Only the picture's id: the server sends
+   * that picture to joined players while it's up (public.player_view, 20261213000000_scene_art.sql),
+   * never to a share link. Not indexed, so no db.version.
+   */
+  sceneArt?: SceneArt | null
+  /**
    * How the table screen (the TV, and players' own table screens) is laid out: which pieces are
    * on, where each sits if the GM arranged them by hand, and the curtain. Players get it (it's
    * only switches and spots), so their own table screens look the same; the saved layouts' names
@@ -340,8 +347,16 @@ export interface ScreenLayout {
   spots?: TableScreen['spots']
 }
 
+/** A picture set behind the table screen and the players' live card (World.sceneArt). */
+export interface SceneArt {
+  assetId: string
+  at: number
+}
+
 /** What the GM showed while the curtain was down: it goes up when the curtain opens. */
 export interface HeldShow {
+  /** Scene art put up (or taken down: null) behind the curtain; unset leaves it as it is. */
+  sceneArt?: SceneArt | null
   showing?: Showing | null
   spread?: Spread | null
   /** One shown to some players only ("Show to…"): it goes to their phones then. */
@@ -1463,6 +1478,13 @@ export interface PrepScene extends CheckItem {
   revealIds?: string[]
   /** A saved table screen layout (gmScreen.screenLayouts) put up when it starts. */
   layoutId?: string
+  /** Scene art (World.sceneArt) put up when it starts: a picture from the world's files. */
+  art?: string
+  /**
+   * The scene's music: one looping sound or Syrinscape mood. Starting the scene stops the music that
+   * was playing (other looping sounds) and plays this.
+   */
+  moodId?: string
 }
 
 /** The session prep sheet: how it opens, likely scenes, clues to drop and fights ready to run. */
@@ -1578,6 +1600,23 @@ export interface LecternState {
   timers?: LecternTimer[]
   /** A journey under way: where to, how far, how fast, and each day on the road so far. */
   journey?: Journey
+  /**
+   * Who's speaking (src/speaking.tsx): someone in the scene whose face and name are on the table
+   * screen and players' phones. Players get it through the live link only, as tableStateFor allows:
+   * a page they can't see goes out as a shadow and the name the GM typed, never the page.
+   */
+  speaking?: Speaking
+  /** What the GM said players call someone they haven't met ("the hooded woman"), by page id, so the next tap uses it again. */
+  calledAs?: Record<string, string>
+}
+
+export interface Speaking {
+  entityId: string
+  /** What players see them called, for a page players can't see (blank: "Someone"). */
+  calledAs?: string
+  /** A line they say, typed by the GM. */
+  line?: string
+  at: number
 }
 
 export interface Journey {
