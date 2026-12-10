@@ -1,9 +1,10 @@
 import { strToU8, zipSync } from 'fflate'
 import { blankEntity, db, ENTITY_LABELS, isStoryPage, newId, typeLabel, type Entity, type EntityType } from './db'
-import { saveFileAsAsset } from './hooks'
+import { imageSize, saveFileAsAsset } from './hooks'
 import { above, canHold, isPartOf, isPlace, sameKind } from './nesting'
 import { stripSecrets } from './Markdown'
 import { IMPORT_ZIP, openZip } from './zipSafe'
+import { PIN_COLOURS } from './mapLineKinds'
 
 /**
  * Bringing pages in from other tools, and out again as Markdown.
@@ -11,6 +12,8 @@ import { IMPORT_ZIP, openZip } from './zipSafe'
  *    folder or a "type:" line at the top. Obsidian %%comments%% become GM-only passages.
  *  - Kanka: the campaign export (a .zip of JSON files, one folder per kind of entity).
  *  - World Anvil: the world export (a .zip of JSON articles written in World Anvil's BBCode).
+ *  - Foundry VTT: a world's folder, a compendium or "Export Data" files (src/foundry/): journals,
+ *    scenes as maps with their notes as pins, actors and roll tables.
  * Formats change over time, so every reader is forgiving: anything it can't make sense of is skipped
  * and counted. Everything imported starts GM only.
  */
@@ -55,18 +58,34 @@ export interface ImportedPage {
   quantity?: number
 }
 
+/**
+ * A map coming in (Foundry VTT's scenes): its picture, or the path it had in the other tool while
+ * that file hasn't been picked yet, and its pins. Places are fractions of the picture, 0 to 1 from its
+ * left and its top, so they fit whatever size the picture turns out to be.
+ */
+export interface ImportedMap {
+  key: string
+  name: string
+  image?: { name: string; blob: Blob }
+  missing?: string
+  pins: { across: number; down: number; label: string; page?: string }[]
+  /** Squares: how wide one is and where the lines start, as fractions of the picture's width and height. */
+  grid?: { across: number; left: number; top: number; feet?: number }
+}
+
 export interface ImportPlan {
   source: string
   pages: ImportedPage[]
+  maps?: ImportedMap[]
   skipped: number
   /** Markdown: the folder every note sits in (a vault picked as a folder), left off where a note is remembered. */
   root?: string
 }
 
-export type ImportSource = 'markdown' | 'kanka' | 'worldanvil'
+export type ImportSource = 'markdown' | 'kanka' | 'worldanvil' | 'foundry'
 
-/** What an import takes out of a .zip: notes, JSON and pictures. Anything else is only counted as skipped. */
-const UNPACKED = /\.(md|markdown|json|png|jpe?g|gif|webp|svg)$/i
+/** What an import takes out of a .zip: notes, JSON, pictures and Foundry's data files. Anything else is only counted as skipped. */
+const UNPACKED = /\.(md|markdown|json|png|jpe?g|gif|webp|svg|avif|db|ldb|log)$/i
 
 /** Every file picked (folders keep their paths), with .zip files opened up (within the limits in zipSafe.ts). */
 export async function readFiles(list: File[]): Promise<Map<string, Blob>> {
@@ -101,12 +120,12 @@ const MARKS = /\uE000/g
 function mimeOf(path: string) {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
   return (
-    { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', md: 'text/markdown', json: 'application/json' }[ext] ??
+    { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', md: 'text/markdown', json: 'application/json' }[ext] ??
     'application/octet-stream'
   )
 }
 
-const isImage = (p: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p)
+const isImage = (p: string) => /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(p)
 const baseName = (p: string) => p.split('/').pop() ?? p
 
 // ---------- types ----------
@@ -644,14 +663,15 @@ export async function planWorldAnvil(files: Map<string, Blob>): Promise<ImportPl
   return { source: 'World Anvil', pages, skipped }
 }
 
-export function planImport(source: ImportSource, files: Map<string, Blob>) {
+export function planImport(source: ImportSource, files: Map<string, Blob>): Promise<ImportPlan> {
+  if (source === 'foundry') return import('./foundry/foundry').then((m) => m.planFoundry(files))
   return source === 'kanka' ? planKanka(files) : source === 'worldanvil' ? planWorldAnvil(files) : planMarkdown(files)
 }
 
 // ---------- applying ----------
 
-/** Adds the planned pages to a world, all GM only. Returns how many were added. */
-export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean) {
+/** Adds the planned pages (and maps) to a world, all GM only. Returns how many pages were added; `counts.maps` says how many maps. */
+export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean, counts?: { maps: number }) {
   const existing = await db.entities.where({ worldId }).toArray()
   const ages = (await db.worlds.get(worldId))?.ages ?? []
   const taken = new Set(existing.map((e) => e.name.trim().toLowerCase()))
@@ -669,8 +689,22 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
   const kindOf = new Map<string, Pick<Entity, 'type' | 'customType' | 'name'>>(existing.map((e) => [e.id, e]))
   pages.forEach((p, i) => kindOf.set(ids[i], { type: p.type, name: p.name || 'Untitled' }))
   const now = Date.now()
+  // Maps whose picture came too (Foundry's scenes), measured first: nothing outside the database can wait inside its transaction.
+  const takenMaps = new Set((await db.maps.where({ worldId }).toArray()).map((m) => m.name.trim().toLowerCase()))
+  const maps: { m: ImportedMap; image: { name: string; blob: Blob }; width: number; height: number }[] = []
+  for (const m of plan.maps ?? []) {
+    if (!m.image || (skipExisting && takenMaps.has(m.name.trim().toLowerCase()))) continue
+    const size = await imageSize(m.image.blob).catch(() => undefined)
+    if (size?.width && size.height) maps.push({ m, image: m.image, ...size })
+  }
+  // A pin's page: the one brought in with it, or (when that was skipped for its name) the one already here.
+  const pinPage = (key: string | undefined) => {
+    if (!key) return undefined
+    const page = plan.pages.find((p) => p.key === key)
+    return idByKey.get(key) ?? (page ? idByName.get(page.name.toLowerCase()) : undefined)
+  }
   // Pictures and pages go in together, so if anything fails (a full device, say) nothing is left half done.
-  return db.transaction('rw', [db.entities, db.assets, db.worlds], async () => {
+  return db.transaction('rw', [db.entities, db.assets, db.worlds, db.maps, db.pins], async () => {
     const rows: Entity[] = []
     for (const [i, p] of pages.entries()) {
       const e = blankEntity(worldId, p.type, p.name || 'Untitled')
@@ -698,6 +732,24 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
     const byId = new Map([...existing, ...rows].map((x) => [x.id, x]))
     for (const r of rows) if (r.parentId && above(r, byId).some((x) => x.parentId === r.id)) r.parentId = undefined
     await db.entities.bulkAdd(rows)
+    for (const { m, image, width, height } of maps) {
+      const mapId = newId()
+      const imageId = await saveFileAsAsset(worldId, image.blob, image.name, ['map'])
+      const g = m.grid
+      const grid =
+        g && g.across > 0 && g.across * width >= 8
+          ? { size: Math.round(g.across * width * 100) / 100, x: Math.round(g.left * width * 10) / 10, y: Math.round(g.top * height * 10) / 10, lines: false, ...(g.feet ? { feet: g.feet } : {}) }
+          : undefined
+      await db.maps.add({ id: mapId, worldId, name: m.name || 'Untitled map', imageId, width, height, visibility: 'gm', ...(grid ? { grid } : {}), createdAt: now })
+      await db.pins.bulkAdd(
+        m.pins.map((p) => {
+          const entityId = pinPage(p.page)
+          // Pins stand in map points: [up from the bottom, across from the left].
+          return { id: newId(), worldId, mapId, label: p.label, kind: 'point' as const, position: [height * (1 - p.down), width * p.across] as [number, number], color: PIN_COLOURS[0], visibility: 'gm' as const, note: '', ...(entityId ? { entityId } : {}) }
+        }),
+      )
+    }
+    if (counts) counts.maps = maps.length
     // Notes remember their pages, so "Update from Obsidian" can refresh them later.
     if (plan.source === 'Markdown' && rows.length) await rememberNotes(worldId, pages.map((p, i) => [rows[i], p] as const), plan)
     return rows.length
