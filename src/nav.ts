@@ -579,7 +579,10 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
     label: 'At the table',
     blurb: 'For game night. Loot is on Party; leads, notes, handouts and questions are in the Journal.',
     items: [
-      { id: 'rules', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), who: players, when: (f) => !!f.safety, blurb: 'Safety tools: lines, veils and the X-card your table agreed on.', keywords: 'safety tools lines veils x-card' },
+      // 34a/b/c (Brayden, December 2026): Table rules is in the sidebar and at the foot of Now, the table
+      // screen on Now, Look it up on Me, and Everything and Timeline are World tabs, so on More they would
+      // only repeat; they stay here for "Go to" search.
+      { id: 'rules', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), who: players, when: (f) => !!f.safety, searchOnly: true, blurb: 'Safety tools: lines, veils and the X-card your table agreed on.', keywords: 'safety tools lines veils x-card' },
       // Players find handouts in the Journal; a wiki reader has no Journal.
       { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), who: ['wiki'], when: (f) => !!f.handouts, blurb: 'What your GM has shown you.', keywords: 'shown' },
       {
@@ -590,6 +593,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         to: (f) => screenPath(f.worldId),
         who: players,
         external: true,
+        searchOnly: true,
         blurb: 'Opens in a new tab: what your GM shows the table, full size, for a laptop or TV of your own.',
         keywords: 'tv second screen big screen cast players screen table screen',
       },
@@ -600,6 +604,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         to: (f) => w(f, 'lookup'),
         paths: ['lookup'],
         who: players,
+        searchOnly: true,
         blurb: 'Search the rules and wikis for your game: spells, monsters, cards, conditions, lore.',
         keywords: 'wiki srd rules compendium spell monster item search lore look it up',
       },
@@ -610,9 +615,9 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
     label: 'The world',
     blurb: 'What the party knows.',
     items: [
-      { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), who: readers, blurb: 'Every kind of page, with how many there are.' },
+      { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), who: readers, searchOnly: true, blurb: 'Every kind of page, with how many there are.' },
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), who: readers, when: (f) => !!f.links, blurb: 'Who knows whom.', keywords: 'web family tree who knows' },
-      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, blurb: 'Dates, history and past sessions.' },
+      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, searchOnly: true, blurb: 'Dates, history and past sessions.' },
       {
         id: 'date',
         label: 'Date and time',

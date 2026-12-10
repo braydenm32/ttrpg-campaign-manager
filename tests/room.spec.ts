@@ -184,14 +184,15 @@ test('Table rules: from the foot of Now and from the frame', async ({ page, worl
   await expect.poll(() => here(page)).toBe(w)
   const areas = page.getByRole('navigation', { name: 'Areas' })
   if (device === 'phone') {
-    // On a phone: The World › More › Table rules.
+    // On a phone the foot of Now is the way in; The World › More no longer repeats it (34a; "Go to" search still finds it).
     await areas.getByRole('link', { name: /World/ }).click()
     await page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'More' }).click()
-    await page.locator('main').getByRole('link', { name: /Table rules/ }).click()
+    await expect(page.locator('main .more-item').first()).toBeVisible()
+    await expect(page.locator('main').getByRole('link', { name: /Table rules/ })).toHaveCount(0)
   } else {
     await areas.getByRole('link', { name: 'Table rules' }).click()
+    await expect.poll(() => here(page)).toBe(`${w}/safety`)
   }
-  await expect.poll(() => here(page)).toBe(`${w}/safety`)
 })
 
 test('Notes: the downtime card is called Downtime, whether or not you have a character', async ({ page, world }) => {
@@ -220,6 +221,8 @@ test('Me: previewing as one character shows them, and nothing GM-only', async ({
   await expect(page.locator('.room-me')).toContainText('Varra Nine-Knuckles')
   await expect(page.locator('.room-me .number-tiles')).toContainText('Level')
   await expect(page.getByRole('heading', { name: 'Just for you' })).toBeVisible()
+  // Look it up lives on Me (it left the More page).
+  await expect(page.locator('.room-lookup').getByRole('link', { name: 'Look it up' })).toHaveAttribute('href', `${w}/lookup`)
   // Her GM-only details (armour, hit points) stay out.
   await expect(page.locator('body')).not.toContainText('chain mail')
   // Now's You card is her too.
