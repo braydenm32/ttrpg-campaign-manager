@@ -1,0 +1,208 @@
+import { expect, open, test, type Page } from './fixtures'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { allLights, lightOf, lightShape, pixelsPerFoot } from '../src/mapLight'
+
+/**
+ * Light on maps (item 35), on a laptop.
+ *
+ * Without a browser: lights are as long as the rules say on the map's squares, and a wall stops one.
+ *
+ * In the app: a map made Dark gets the fog with everything uncovered (players saw it all before), and
+ * players' picture is dark except where a torch reaches; a wall stops the torch's light; the party's
+ * light goes with the party marker; Daylight takes the dark and that fog away again, and Undo puts
+ * it back. The lights themselves stay in the fog, which never reaches players.
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'the light tools are GM work at the table')
+
+test.describe('without a browser', () => {
+  test('lights by the rules, on the map’s squares, and walls stop them', () => {
+    const map = { width: 1400, height: 1400, grid: { size: 70, x: 0, y: 0, lines: false } }
+    expect(pixelsPerFoot(map)).toBe(14)
+    expect(lightOf('torch', [700, 700], map, 't')).toMatchObject({ bright: 280, dim: 280 })
+    expect(pixelsPerFoot({ width: 2000, height: 1000 })).toBe(10)
+    // a light at the GM's spot [y up, x] is drawn at picture (x, height − y)
+    const [l] = allLights({ height: 1400 }, { level: 'dark', lights: [lightOf('torch', [1000, 300], map, 't')] }, undefined)
+    expect([l.x, l.y]).toEqual([300, 400])
+    // a wall at x = 900 stops light going right
+    const shape = lightShape(700, 700, 560, [[900, 0, 900, 1400]])
+    expect(Math.max(...shape.map(([x]) => x))).toBeLessThanOrEqual(900.01)
+    expect(Math.min(...shape.map(([x]) => x))).toBeLessThan(150)
+  })
+})
+
+interface MapRow {
+  id: string
+  name: string
+  imageId: string
+  fog?: { on: boolean; imageId?: string; shapes: { id: string }[]; light?: { level: string; lights: unknown[]; fogForLight?: boolean; party?: { kind: string } } }
+}
+
+function mapNamed(page: Page, name: string) {
+  return page.evaluate(
+    (name) =>
+      new Promise<MapRow | undefined>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const all = idb.transaction('maps', 'readonly').objectStore('maps').getAll()
+          all.onsuccess = () => {
+            idb.close()
+            resolve((all.result as MapRow[]).find((m) => m.name === name))
+          }
+        }
+      }),
+    name,
+  )
+}
+
+/** How bright a spot of a file's picture is (0 to 255), at picture pixel (x, y) of a w-wide map. */
+function brightness(page: Page, id: string, w: number, [x, y]: [number, number]) {
+  return page.evaluate(
+    ({ id, w, x, y }) =>
+      new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const get = idb.transaction('assets', 'readonly').objectStore('assets').get(id)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = async () => {
+            idb.close()
+            const bmp = await createImageBitmap((get.result as { blob: Blob }).blob)
+            const k = bmp.width / w
+            const c = document.createElement('canvas')
+            c.width = c.height = 1
+            const ctx = c.getContext('2d')!
+            ctx.drawImage(bmp, (x - 5) * k, (y - 5) * k, 10 * k, 10 * k, 0, 0, 1, 1)
+            const d = ctx.getImageData(0, 0, 1, 1).data
+            resolve(Math.round((d[0] + d[1] + d[2]) / 3))
+          }
+        }
+      }),
+    { id, w, x, y },
+  )
+}
+
+function pinsOn(page: Page, mapId: string) {
+  return page.evaluate(
+    (mapId) =>
+      new Promise<{ id: string; party?: boolean }[]>((resolve) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onsuccess = () => {
+          const all = req.result.transaction('pins', 'readonly').objectStore('pins').getAll()
+          all.onsuccess = () => resolve((all.result as { id: string; mapId: string; party?: boolean }[]).filter((p) => p.mapId === mapId))
+        }
+      }),
+    mapId,
+  )
+}
+
+async function whitePicture(page: Page, w: number, h: number) {
+  const b64 = await page.evaluate(
+    ([w, h]) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, w, h)
+      return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+    },
+    [w, h] as const,
+  )
+  return Buffer.from(b64, 'base64')
+}
+
+/** The players' picture, once it has been made again since `after` (its version). */
+async function playersPicture(page: Page, name: string, after = 0) {
+  let id = ''
+  await expect
+    .poll(
+      async () => {
+        const m = await mapNamed(page, name)
+        id = m?.fog?.on ? (m.fog.imageId ?? '') : ''
+        if (!id) return false
+        const a = (await getRecord(page, 'assets', id)) as (Row & { updatedAt?: number }) | undefined
+        return (a?.updatedAt ?? 0) > after
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true)
+  const a = (await getRecord(page, 'assets', id)) as Row & { updatedAt?: number }
+  return { id, version: a.updatedAt ?? 0 }
+}
+
+test('a dark map: players see only what the lights reach, walls stop light, the party’s light goes with it, and daylight puts it back', async ({ page, world, pageErrors }) => {
+  const NAME = 'Test dark crypt'
+  let mapId = ''
+  const files: string[] = []
+  try {
+    await open(page, `/w/${world.slug}/maps`)
+    await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${NAME}.png`, mimeType: 'image/png', buffer: await whitePicture(page, 1400, 1400) })
+    await page.waitForURL(/\/maps\/[^/]+$/)
+    const m0 = (await mapNamed(page, NAME))!
+    mapId = m0.id
+    files.push(m0.imageId)
+    // 70 px squares, and a wall from top to bottom at x = 900 (as a Dungeondraft map brings in)
+    await patchRecord(page, 'maps', mapId, {
+      grid: { size: 70, x: 0, y: 0, lines: false },
+      fog: { on: false, shapes: [], walls: [[[0, 900], [1400, 900]]] },
+    })
+    await open(page, `/w/${world.slug}/maps/${mapId}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+
+    // Dark: the fog comes on with everything uncovered, and only for the lighting
+    await page.getByRole('button', { name: /^Light/ }).click()
+    const bar = page.locator('.light-bar')
+    await bar.getByRole('radio', { name: /Dark/ }).click()
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.level).toBe('dark')
+    const dark = (await mapNamed(page, NAME))!
+    expect(dark.fog).toMatchObject({ on: true, light: { fogForLight: true } })
+    expect(dark.fog!.shapes.map((s) => s.id)).toEqual(['light:all'])
+
+    // a torch in the middle: bright there, dark in the far corner, and dark past the wall where its dim light would reach
+    await bar.getByLabel('Kind of light to put down').selectOption('torch')
+    await bar.getByRole('button', { name: 'Put down a light' }).click()
+    const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.lights.length).toBe(1)
+    const first = await playersPicture(page, NAME)
+    files.push(first.id)
+    expect(await brightness(page, first.id, 1400, [650, 700])).toBeGreaterThan(220)
+    expect(await brightness(page, first.id, 1400, [60, 60])).toBeLessThan(40)
+    expect(await brightness(page, first.id, 1400, [1050, 700])).toBeLessThan(40)
+    // the dim ring on the open side: half dark
+    const dim = await brightness(page, first.id, 1400, [250, 700])
+    expect(dim).toBeGreaterThan(80)
+    expect(dim).toBeLessThan(180)
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/map-light-gm.png` })
+
+    // the party carries a lantern: put the party in the top left corner, and it's lit there
+    await bar.getByRole('button', { name: 'Click the map…' }).click()
+    await page.getByRole('button', { name: /^Party/ }).click()
+    await page.mouse.click(box.x + box.width * 0.15, box.y + box.height * 0.15)
+    await expect.poll(async () => (await pinsOn(page, mapId)).some((p) => p.party)).toBe(true)
+    await bar.getByLabel(/The party carries/).selectOption('lantern')
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.party?.kind).toBe('lantern')
+    const second = await playersPicture(page, NAME, first.version)
+    await expect.poll(async () => brightness(page, (await playersPicture(page, NAME, first.version)).id, 1400, [210, 210]), { timeout: 20_000 }).toBeGreaterThan(200)
+    expect(second.id).toBe(first.id)
+
+    // Daylight: the dark and the fog that came with it go; Undo puts them back
+    await bar.getByRole('radio', { name: /Daylight/ }).click()
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.on).toBe(false)
+    expect((await mapNamed(page, NAME))!.fog!.light!.level).toBe('day')
+    await page.locator('.undo-toast').filter({ hasText: 'Daylight' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.level).toBe('dark')
+    expect((await mapNamed(page, NAME))!.fog!.on).toBe(true)
+    expect(pageErrors).toEqual([])
+  } finally {
+    if (mapId) {
+      await putBack(page, 'pins', (await pinsOn(page, mapId)).map((p) => [p.id, null]))
+      await putBack(page, 'maps', [[mapId, null]])
+      await putBack(page, 'assets', [...new Set(files)].map((id) => [id, null]))
+    }
+  }
+})
