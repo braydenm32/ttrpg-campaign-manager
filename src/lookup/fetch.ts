@@ -18,6 +18,9 @@ export interface Hit {
   snippet: string
   /** Open5e sends everything with the search (and the app's own rules are all here), so there's nothing more to fetch. */
   raw?: Record<string, unknown>
+  /** Open5e: which of its lists it came from ("creatures"), and whether only its name came with the search (so it's fetched when opened). */
+  path?: string
+  lean?: boolean
   bundled?: BundledEntry
   /** The page type it most likely becomes. */
   type: EntityType
@@ -63,7 +66,9 @@ async function getJson(url: string): Promise<unknown> {
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '')
-const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+/** Wikis keep invisible joiners and spaces in their text (after "(pronounced AB-sah-lahm)" on PathfinderWiki); they only get in the way in a page. */
+const unseen = (s: string) => s.replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+const plain = (html: string) => unseen(new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim()
 /** The opening sentence or so, for a page's one-line summary. */
 const firstLine = (md: string) => {
   const text = md
@@ -80,16 +85,23 @@ const firstLine = (md: string) => {
 
 const OPEN5E = 'https://api.open5e.com/v2'
 
-/** The kinds of thing Open5e keeps, what to call them and the page type each becomes. */
-const OPEN5E_KINDS: { path: string; kind: string; type: EntityType }[] = [
+/**
+ * The kinds of thing Open5e keeps, what to call them and the page type each becomes. `lean`: Open5e
+ * ignores the name in its search for these and sends every one whole (the classes are 100 KB and
+ * take seconds), so the search asks only for names and the one picked is fetched when it's opened.
+ * `shared`: kept once for every book (the conditions, in a book called "core", which also ignores the
+ * name), with each book's own words under `descriptions`: all of them come, and this book's words
+ * are the text.
+ */
+const OPEN5E_KINDS: { path: string; kind: string; type: EntityType; lean?: string; shared?: boolean }[] = [
   { path: 'spells', kind: 'Spell', type: 'lore' },
   { path: 'creatures', kind: 'Monster', type: 'npc' },
   { path: 'items', kind: 'Item', type: 'item' },
   { path: 'magicitems', kind: 'Magic item', type: 'item' },
-  { path: 'conditions', kind: 'Condition', type: 'lore' },
+  { path: 'conditions', kind: 'Condition', type: 'lore', shared: true },
   { path: 'feats', kind: 'Feat', type: 'lore' },
   { path: 'species', kind: 'Species', type: 'lore' },
-  { path: 'classes', kind: 'Class', type: 'lore' },
+  { path: 'classes', kind: 'Class', type: 'lore', lean: 'key,name,subclass_of,document' },
   { path: 'backgrounds', kind: 'Background', type: 'lore' },
   { path: 'rules', kind: 'Rule', type: 'lore' },
 ]
@@ -107,41 +119,80 @@ const docKey = (o: Obj) => {
   return str(d).replace(/\/$/, '').split('/').pop() ?? str(o.document__slug)
 }
 
-async function searchOpen5e(source: LookupSource, words: string, only?: RegExp): Promise<Hit[]> {
+/** A shared entry with this book's own words as its text, or nothing when the book doesn't have it (Bloodied is only in Level Up). */
+function inBook(o: Obj, doc: string): Obj | undefined {
+  const words = (Array.isArray(o.descriptions) ? o.descriptions.filter(isObj) : []).find((d) => docKey({ document: d.document }) === doc)
+  if (!words || !str(words.desc)) return undefined
+  const { descriptions: _all, icon: _icon, ...rest } = o
+  return { ...rest, desc: str(words.desc) }
+}
+
+/** Exact names first, then the rest in the order of the kinds above, each one once. */
+function arrange(lists: Hit[][], lower: string) {
+  const seen = new Set<string>()
+  return lists
+    .flat()
+    // The same name can be two things (Shield the spell and Shield the armour); each kind keeps its own.
+    .filter((h) => {
+      const id = `${h.kind}:${h.title.toLowerCase()}`
+      return seen.has(id) ? false : (seen.add(id), true)
+    })
+    .sort((a, b) => Number(b.title.toLowerCase() === lower) - Number(a.title.toLowerCase() === lower))
+}
+
+/** A line to tell a result apart when Open5e sends no description (monsters, classes). */
+function open5eSnippet(path: string, o: Obj) {
+  if (path === 'creatures') {
+    const cr = typeof o.challenge_rating === 'number' ? `, CR ${crText(o.challenge_rating)}` : ''
+    return `${[nameOf(o.size), nameOf(o.type)].filter(Boolean).join(' ')}${cr}`
+  }
+  if (path === 'classes' && o.subclass_of) return `Subclass of ${nameOf(o.subclass_of) || titleFromKey(str(o.subclass_of))}`
+  return firstLine(str(o.desc))
+}
+/** "srd-2024_wizard" or ".../classes/srd-2024_wizard/" as "Wizard". */
+const titleFromKey = (key: string) =>
+  (key.replace(/\/$/, '').split('/').pop() ?? '')
+    .replace(/^[^_]*_/, '')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+
+/** Asks for every kind at once; `onSome` hears the results so far as each kind answers, so the quick ones show while the slow ones are still coming. */
+async function searchOpen5e(source: LookupSource, words: string, onSome?: (hits: Hit[]) => void, only?: RegExp): Promise<Hit[]> {
   const doc = source.document!
   const lower = words.toLowerCase()
   let failures = 0
   const kinds = OPEN5E_KINDS.filter((k) => !only || only.test(k.kind))
   if (!kinds.length) return []
-  const lists = await Promise.all(
-    kinds.map(async (k) => {
+  const lists: Hit[][] = kinds.map(() => [])
+  await Promise.all(
+    kinds.map(async (k, i) => {
       try {
-        const data = await getJson(`${OPEN5E}/${k.path}/?name__icontains=${encodeURIComponent(words)}&document__key__in=${doc}&limit=10&format=json`)
+        const ask = k.shared ? 'limit=100' : `document__key__in=${doc}&${k.lean ? `fields=${k.lean}&limit=100` : 'limit=10'}`
+        const data = await getJson(`${OPEN5E}/${k.path}/?name__icontains=${encodeURIComponent(words)}&${ask}&format=json`)
         const results = isObj(data) && Array.isArray(data.results) ? data.results.filter(isObj) : []
-        return results
-          .filter((o) => str(o.name).toLowerCase().includes(lower) && (!o.document || !docKey(o) || docKey(o) === doc))
+        lists[i] = results
+          .map((o) => (k.shared ? inBook(o, doc) : o))
+          .filter((o): o is Obj => !!o && str(o.name).toLowerCase().includes(lower) && (k.shared || !o.document || !docKey(o) || docKey(o) === doc))
+          .slice(0, 10)
           .map<Hit>((o) => ({
             source,
             title: str(o.name),
-            kind: k.kind,
-            snippet: firstLine(str(o.desc)),
+            kind: k.path === 'classes' && o.subclass_of ? 'Subclass' : k.kind,
+            snippet: open5eSnippet(k.path, o),
             raw: o,
+            path: k.path,
+            lean: !!k.lean,
             type: k.type,
           }))
+        if (lists[i].length) onSome?.(arrange(lists, lower))
       } catch (e) {
         // A kind this version of the API doesn't have is fine; every kind failing means it's unreachable.
         if (!(e instanceof LookupError && e.message === 'missing')) failures++
-        return []
       }
     }),
   )
   if (failures === kinds.length) throw new LookupError('offline')
-  const seen = new Set<string>()
-  // Exact names first, then the rest in the order of the kinds above.
-  return lists
-    .flat()
-    .filter((h) => (seen.has(h.title.toLowerCase()) ? false : (seen.add(h.title.toLowerCase()), true)))
-    .sort((a, b) => Number(b.title.toLowerCase() === lower) - Number(a.title.toLowerCase() === lower))
+  return arrange(lists, lower)
 }
 
 const human = (key: string) =>
@@ -151,7 +202,7 @@ const human = (key: string) =>
     .replace(/^./, (c) => c.toUpperCase())
     .replace(/\bAc\b/, 'AC')
     .replace(/\bHp\b/, 'HP')
-/** Parts of an Open5e entry that are about the API, not the thing itself. */
+/** Parts of an Open5e entry that are about the API or its sums, not the thing itself. */
 const OPEN5E_SKIP = new Set([
   'key',
   'url',
@@ -167,6 +218,14 @@ const OPEN5E_SKIP = new Set([
   'ruleset',
   'illustration',
   'v2_converted_path',
+  'crossreferences',
+  'index',
+  'initialHeaderLevel',
+  'order',
+  'has_prerequisite',
+  'is_subspecies',
+  'casting_options',
+  'creaturesets',
 ])
 /** Text that reads as part of the description however short it is, with the heading it gets. */
 const PROSE = new Map([
@@ -176,15 +235,29 @@ const PROSE = new Map([
   ['flavor', 'Flavour'],
   ['notes', 'Notes'],
 ])
-const nameOf = (v: unknown) => (isObj(v) ? str(v.name) : str(v))
+const nameOf = (v: unknown) => (isObj(v) ? str(v.name) || str(v.as_string) : str(v))
+const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
+const signed = (n: number) => (n >= 0 ? `+${n}` : `-${Math.abs(n)}`)
+/** A challenge rating as written in a stat block: 1/8, 1/4, 1/2, then whole numbers. */
+const crText = (n: number) => (n === 0.125 ? '1/8' : n === 0.25 ? '1/4' : n === 0.5 ? '1/2' : String(n))
+/** "15.00" as 15, and nothing for nought. */
+const amount = (v: unknown) => {
+  const n = typeof v === 'number' ? v : parseFloat(str(v))
+  return Number.isFinite(n) && n > 0 ? String(Math.round(n * 100) / 100) : ''
+}
+const list = (v: unknown) => (Array.isArray(v) ? v.map(nameOf).filter(Boolean) : [])
 
-/** An Open5e entry as a page: short values become details, long ones and lists of named things become sections. */
-function readOpen5e(hit: Hit): Found {
-  const o = hit.raw ?? {}
-  const fields: Found['fields'] = []
-  const parts: string[] = [str(o.desc)]
+/** A list of named things with text ("Nimble Escape. The goblin can…"), or plain points when they have no names. */
+const namedText = (items: unknown[], label = (x: Obj) => str(x.name)) =>
+  items
+    .filter(isObj)
+    .map((x) => (label(x) ? `**${label(x)}.** ${str(x.desc)}` : `- ${str(x.desc)}`))
+    .join('\n\n')
+
+/** An Open5e entry with no stat block of its own: short values become details, long ones and lists of named things become sections. */
+function genericOpen5e(o: Obj, fields: Found['fields'], parts: string[]) {
   for (const [k, v] of Object.entries(o)) {
-    if (OPEN5E_SKIP.has(k) || k.startsWith('document') || v === null || v === undefined || v === '' || v === false) continue
+    if (OPEN5E_SKIP.has(k) || k.startsWith('document') || k.endsWith('_all') || v === null || v === undefined || v === '' || v === false) continue
     const key = human(k)
     if (typeof v === 'string' && PROSE.has(k)) parts.push(`### ${PROSE.get(k)}\n\n${v}`)
     else if (typeof v === 'number') fields.push({ key, value: String(v) })
@@ -195,14 +268,14 @@ function readOpen5e(hit: Hit): Found {
       else parts.push(`### ${key}\n\n${v}`)
     } else if (Array.isArray(v)) {
       if (!v.length) continue
-      if (v.every((x) => isObj(x) && x.desc)) parts.push(`### ${key}\n\n${v.map((x) => `**${nameOf(x)}.** ${str((x as Obj).desc)}`).join('\n\n')}`)
+      if (v.every((x) => isObj(x) && x.desc)) parts.push(`### ${PROSE.get(k) ?? key}\n\n${namedText(v)}`)
       else {
         const names = v.map(nameOf).filter(Boolean)
         if (names.length && names.join(', ').length <= 120) fields.push({ key, value: names.join(', ') })
         else if (names.length) parts.push(`### ${key}\n\n${names.map((x) => `- ${x}`).join('\n')}`)
       }
     } else if (isObj(v)) {
-      if (str(v.name)) fields.push({ key, value: str(v.name) })
+      if (nameOf(v)) fields.push({ key, value: nameOf(v) })
       else {
         // A set of numbers, like ability scores or speeds: "Strength 10, Dexterity 14".
         const pairs = Object.entries(v).filter(([, x]) => typeof x === 'number' || (typeof x === 'string' && x && x.length < 40))
@@ -214,12 +287,189 @@ function readOpen5e(hit: Hit): Found {
       }
     }
   }
+}
+
+const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']
+const ACTION_GROUPS: [string, string][] = [
+  ['ACTION', 'Actions'],
+  ['BONUS_ACTION', 'Bonus actions'],
+  ['REACTION', 'Reactions'],
+  ['LEGENDARY_ACTION', 'Legendary actions'],
+  ['LAIR_ACTION', 'Lair actions'],
+]
+
+/** "Fire Breath (Recharge 5–6)", "Spellcasting (3/Day)". */
+function actionName(a: Obj) {
+  const u = isObj(a.usage_limits) ? a.usage_limits : undefined
+  const p = u ? Number(u.param) : NaN
+  let extra = ''
+  if (u?.type === 'RECHARGE_ON_ROLL' && p) extra = p >= 6 ? ' (Recharge 6)' : ` (Recharge ${p}–6)`
+  else if (u?.type === 'PER_DAY' && p) extra = ` (${p}/Day)`
+  else if (u?.type === 'RECHARGE_AFTER_REST') extra = ' (Recharge after a Short or Long Rest)'
+  const cost = Number(a.legendary_action_cost)
+  if (a.action_type === 'LEGENDARY_ACTION' && cost > 1) extra += ` (Costs ${cost} Actions)`
+  return `${str(a.name)}${extra}`
+}
+
+/** A monster as a stat block: the numbers as details (named as the NPC sheet names them, so the combat list reads AC and HP), the traits and actions as text. */
+function creature(o: Obj, fields: Found['fields'], parts: string[]) {
+  const add = (key: string, value: string) => value && fields.push({ key, value })
+  add('Type', [nameOf(o.size), nameOf(o.type)].filter(Boolean).join(' '))
+  add('Alignment', cap(str(o.alignment)))
+  if (typeof o.armor_class === 'number') add('AC', `${o.armor_class}${str(o.armor_detail) ? ` (${str(o.armor_detail)})` : ''}`)
+  if (typeof o.hit_points === 'number') add('HP', `${o.hit_points}${str(o.hit_dice) ? ` (${str(o.hit_dice)})` : ''}`)
+  if (isObj(o.speed)) {
+    const unit = str(o.speed.unit) === 'feet' || !str(o.speed.unit) ? 'ft.' : str(o.speed.unit)
+    const ways = Object.entries(o.speed)
+      .filter(([k, v]) => k !== 'unit' && typeof v === 'number' && v > 0)
+      .sort(([a], [b]) => Number(b === 'walk') - Number(a === 'walk'))
+      .map(([k, v]) => `${k === 'walk' ? '' : `${k} `}${v} ${unit}${k === 'fly' && o.speed && (o.speed as Obj).hover ? ' (hover)' : ''}`)
+    add('Speed', ways.join(', '))
+  }
+  if (typeof o.initiative_bonus === 'number') add('Initiative', signed(o.initiative_bonus))
+  const scores = isObj(o.ability_scores) ? o.ability_scores : {}
+  // The modifiers as sent, else worked out from the scores, so a save is never taken for a proficient one by mistake.
+  const sent = isObj(o.modifiers) ? o.modifiers : {}
+  const mods: Obj = Object.fromEntries(
+    ABILITIES.map((a) => [a, typeof sent[a] === 'number' ? sent[a] : typeof scores[a] === 'number' ? Math.floor(((scores[a] as number) - 10) / 2) : undefined]),
+  )
+  for (const a of ABILITIES)
+    if (typeof scores[a] === 'number') add(cap(a.slice(0, 3)), `${scores[a]}${typeof mods[a] === 'number' ? ` (${signed(mods[a] as number)})` : ''}`)
+  // Saves the creature is better at than its ability alone (the 2024 rules list all six; the 2014 ones only these).
+  const saves = isObj(o.saving_throws) ? o.saving_throws : {}
+  add(
+    'Saving throws',
+    ABILITIES.filter((a) => typeof saves[a] === 'number' && saves[a] !== mods[a])
+      .map((a) => `${cap(a.slice(0, 3))} ${signed(saves[a] as number)}`)
+      .join(', '),
+  )
+  const skills = isObj(o.skill_bonuses) ? o.skill_bonuses : {}
+  add(
+    'Skills',
+    Object.entries(skills)
+      .filter(([, v]) => typeof v === 'number')
+      .map(([k, v]) => `${human(k).replace(/ (?!of\b)(\w)/g, (_, c: string) => ` ${c.toUpperCase()}`)} ${signed(v as number)}`)
+      .join(', '),
+  )
+  const ri = isObj(o.resistances_and_immunities) ? o.resistances_and_immunities : {}
+  add('Damage vulnerabilities', str(ri.damage_vulnerabilities_display))
+  add('Damage resistances', str(ri.damage_resistances_display))
+  add('Damage immunities', str(ri.damage_immunities_display))
+  add('Condition immunities', str(ri.condition_immunities_display))
+  add(
+    'Senses',
+    ['blindsight', 'darkvision', 'tremorsense', 'truesight']
+      .filter((s) => typeof o[`${s}_range`] === 'number' && (o[`${s}_range`] as number) > 0)
+      .map((s) => `${s} ${o[`${s}_range`]} ft.`)
+      .join(', '),
+  )
+  if (typeof o.passive_perception === 'number') add('Passive Perception', String(o.passive_perception))
+  add('Languages', nameOf(o.languages) || (o.languages ? '—' : ''))
+  if (typeof o.challenge_rating === 'number') add('CR', crText(o.challenge_rating))
+  if (typeof o.experience_points === 'number' && o.experience_points > 0) add('XP', o.experience_points.toLocaleString('en'))
+  if (typeof o.proficiency_bonus === 'number') add('Proficiency bonus', signed(o.proficiency_bonus))
+
+  if (Array.isArray(o.traits) && o.traits.length) parts.push(`### Traits\n\n${namedText(o.traits)}`)
+  const actions = (Array.isArray(o.actions) ? o.actions.filter(isObj) : []).sort((a, b) => (Number(a.order_in_statblock) || 0) - (Number(b.order_in_statblock) || 0))
+  for (const [type, heading] of ACTION_GROUPS) {
+    const these = actions.filter((a) => (a.action_type ?? 'ACTION') === type || (type === 'ACTION' && !ACTION_GROUPS.some(([t]) => t === a.action_type)))
+    if (these.length) parts.push(`### ${heading}\n\n${namedText(these, actionName)}`)
+  }
+  const places = list(o.environments)
+  if (places.length) parts.push(`### Where it’s found\n\n${places.join(', ')}`)
+}
+
+/** "action" as "Action", "1minute" as "1 minute". */
+const words5e = (s: string) => cap(s.replace(/_/g, ' ').replace(/(\d)([a-z])/gi, '$1 $2').replace(/bonusaction/i, 'bonus action'))
+
+function spell(o: Obj, fields: Found['fields'], parts: string[]) {
+  const add = (key: string, value: string) => value && fields.push({ key, value })
+  if (typeof o.level === 'number') add('Level', o.level === 0 ? 'Cantrip' : String(o.level))
+  add('School', nameOf(o.school))
+  add('Casting time', `${words5e(str(o.casting_time))}${o.ritual ? ' or ritual' : ''}${str(o.reaction_condition) ? `, ${str(o.reaction_condition)}` : ''}`.replace(/^ or ritual$/, 'Ritual'))
+  add('Range', str(o.range_text) || (typeof o.range === 'number' && o.range > 0 ? `${o.range} ${str(o.range_unit)}`.trim() : ''))
+  const parts5e = [o.verbal && 'V', o.somatic && 'S', o.material && `M${str(o.material_specified) ? ` (${str(o.material_specified)}${o.material_consumed && !/consume/i.test(str(o.material_specified)) ? ', which the spell consumes' : ''})` : ''}`].filter(Boolean)
+  add('Components', parts5e.join(', '))
+  add('Duration', o.concentration ? `Concentration, up to ${str(o.duration)}` : cap(str(o.duration)))
+  add('Classes', list(o.classes).join(', '))
+  add('Saving throw', cap(str(o.saving_throw_ability)))
+  if (o.attack_roll) add('Attack roll', 'Yes')
+  const types = Array.isArray(o.damage_types) ? o.damage_types.map(nameOf).filter(Boolean) : []
+  add('Damage', str(o.damage_roll) ? `${str(o.damage_roll)}${types.length ? ` ${types.join(' or ')}` : ''}` : '')
+  if (typeof o.shape_size === 'number' && o.shape_size > 0 && str(o.shape_type)) {
+    const unit = str(o.shape_size_unit) === 'feet' || !str(o.shape_size_unit) ? 'foot' : str(o.shape_size_unit).replace(/s$/, '')
+    add('Area', `${o.shape_size}-${unit} ${str(o.shape_type)}`)
+  }
+  if (str(o.higher_level)) parts.push(`### At higher levels\n\n${str(o.higher_level)}`)
+}
+
+/** Gear: what it costs and weighs, and for a weapon or armour what it does. */
+function item(o: Obj, fields: Found['fields']) {
+  const add = (key: string, value: string) => value && fields.push({ key, value })
+  add('Category', nameOf(o.category))
+  add('Rarity', nameOf(o.rarity))
+  if (o.requires_attunement) add('Attunement', `Requires attunement${str(o.attunement_detail) ? ` ${str(o.attunement_detail)}` : ''}`)
+  if (amount(o.cost)) add('Cost', `${amount(o.cost)} gp`)
+  if (amount(o.weight)) add('Weight', `${amount(o.weight)} ${str(o.weight_unit) || 'lb'}`)
+  if (isObj(o.weapon)) {
+    const w = o.weapon
+    add('Damage', `${str(w.damage_dice)} ${nameOf(w.damage_type).toLowerCase()}`.trim())
+    const props = (Array.isArray(w.properties) ? w.properties.filter(isObj) : []).map((p) => ({
+      name: nameOf(p.property),
+      mastery: isObj(p.property) && p.property.type === 'Mastery',
+      detail: str(p.detail),
+    }))
+    add('Properties', props.filter((p) => !p.mastery && p.name).map((p) => (p.detail ? `${p.name} (${p.detail})` : p.name)).join(', '))
+    add('Mastery', props.filter((p) => p.mastery).map((p) => p.name).join(', '))
+  }
+  if (isObj(o.armor)) {
+    const a = o.armor
+    add('Armor', cap(str(a.category)))
+    add('AC', str(a.ac_display) || (typeof a.ac_base === 'number' ? String(a.ac_base) : ''))
+    if (typeof a.strength_score_required === 'number' && a.strength_score_required > 0) add('Strength needed', String(a.strength_score_required))
+    if (a.grants_stealth_disadvantage) add('Stealth', 'Disadvantage')
+  }
+}
+
+/** A class: its hit points and saves as details, its features in the order they're gained. */
+function klass(o: Obj, fields: Found['fields'], parts: string[]) {
+  const add = (key: string, value: string) => value && fields.push({ key, value })
+  if (o.subclass_of) add('Subclass of', nameOf(o.subclass_of) || titleFromKey(str(o.subclass_of)))
+  const hp = isObj(o.hit_points) ? o.hit_points : {}
+  add('Hit die', str(hp.hit_dice || o.hit_dice).toLowerCase())
+  add('HP at 1st level', str(hp.hit_points_at_1st_level))
+  add('HP after 1st level', str(hp.hit_points_at_higher_levels))
+  add('Saving throws', list(o.saving_throws).join(', '))
+  add('Primary abilities', list(o.primary_abilities).join(', '))
+  if (str(o.caster_type) && str(o.caster_type) !== 'NONE') add('Spellcasting', `${cap(str(o.caster_type).toLowerCase())} caster`)
+  const first = (f: Obj) => Math.min(...(Array.isArray(f.gained_at) ? f.gained_at.filter(isObj).map((g) => Number(g.level) || 99) : []), 99)
+  const features = (Array.isArray(o.features) ? o.features.filter(isObj) : [])
+    .filter((f) => f.feature_type !== 'CLASS_TABLE_DATA' && str(f.desc))
+    .sort((a, b) => first(a) - first(b) || str(a.name).localeCompare(str(b.name)))
+  if (features.length) parts.push(`### Features\n\n${namedText(features, (f) => (first(f) < 99 ? `${str(f.name)} (level ${first(f)})` : str(f.name)))}`)
+}
+
+/** An Open5e entry as a page. A class found by its name alone is fetched whole first. */
+async function readOpen5e(hit: Hit): Promise<Found> {
+  let o = hit.raw ?? {}
+  if (hit.lean && str(o.key)) {
+    const whole = await getJson(`${OPEN5E}/${hit.path}/${encodeURIComponent(str(o.key))}/?format=json`)
+    if (!isObj(whole)) throw new LookupError('missing')
+    o = whole
+  }
+  const fields: Found['fields'] = []
+  const parts: string[] = [str(o.desc)]
+  if (hit.path === 'creatures') creature(o, fields, parts)
+  else if (hit.path === 'spells') spell(o, fields, parts)
+  else if (hit.path === 'items' || hit.path === 'magicitems') item(o, fields)
+  else if (hit.path === 'classes') klass(o, fields, parts)
+  else genericOpen5e(o, fields, parts)
   const doc = hit.source.document!
   return {
     title: hit.title,
-    summary: firstLine(str(o.desc)) || `${hit.kind} from the ${hit.source.name}.`,
+    summary: firstLine(str(o.desc)) || hit.snippet || `${hit.kind} from the ${hit.source.name}.`,
     body: parts.filter(Boolean).join('\n\n'),
-    fields: fields.slice(0, 30),
+    fields: fields.slice(0, 40),
     type: hit.type,
     credit: `*${hit.kind} from the [${hit.source.name}](https://open5e.com) (via Open5e). ${SRD_CREDIT[doc] ?? ''}*`,
     url: 'https://open5e.com',
@@ -270,19 +520,39 @@ function infoFor(source: LookupSource): Promise<WikiInfo> {
   return p
 }
 
+/**
+ * The articles that match, best first, each with its opening line to tell them apart. Fandom's search
+ * sends no snippet at all and PathfinderWiki's starts with the article's references, so the line comes
+ * from the article itself: Fandom's own description of it, or the start of its text (TextExtracts on
+ * other wikis). A wiki that has neither only warns and the result just has no line.
+ */
 async function searchWiki(source: LookupSource, words: string): Promise<Hit[]> {
   const { api } = await infoFor(source)
   const data = await getJson(
-    `${api}?action=query&list=search&srsearch=${encodeURIComponent(words)}&srlimit=12&srprop=snippet&format=json&formatversion=2&origin=*`,
+    `${api}?action=query&generator=search&gsrsearch=${encodeURIComponent(words)}&gsrlimit=12&prop=pageprops%7Cextracts&ppprop=fandomdescription&exintro=1&explaintext=1&exsentences=2&exlimit=12&format=json&formatversion=2&origin=*`,
   )
-  const results = isObj(data) && isObj(data.query) && Array.isArray(data.query.search) ? data.query.search.filter(isObj) : []
-  return results.map((r) => ({
-    source,
-    title: str(r.title),
-    kind: 'Wiki article',
-    snippet: plain(str(r.snippet)),
-    type: 'lore' as EntityType,
-  }))
+  const pages = isObj(data) && isObj(data.query) && Array.isArray(data.query.pages) ? data.query.pages.filter(isObj) : []
+  return pages
+    .sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0))
+    .map((p) => ({
+      source,
+      title: str(p.title),
+      kind: 'Wiki article',
+      snippet: openingLine(str(isObj(p.pageprops) ? p.pageprops.fandomdescription : '') || str(p.extract)),
+      type: 'lore' as EntityType,
+    }))
+    .filter((h) => h.title)
+}
+
+/** An article's opening as one short line: without notes like "[11]" or "[note 1]", and past any "See also" or "This article is about…" lines above it. */
+export function openingLine(text: string) {
+  const lines = unseen(text)
+    .replace(/\[(?:\d+|note \d+|[a-z])\]/gi, '')
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l && !/^(🔀|for other (meanings|uses)|for the\b.*\bsee\b|see also\b|main article\b|not to be confused\b|you might also\b|this (is an )?(article|page) (is )?(about|covers)\b|.*\(disambiguation)/i.test(l))
+  const line = lines[0] ?? ''
+  return line.length <= 180 ? line : `${line.slice(0, 180).replace(/\s+\S*$/, '')}…`
 }
 
 /** Bits of a wiki page that don't belong in a GM's notes: boxes, navigation, references, pictures, tables. */
@@ -312,9 +582,21 @@ const WIKI_JUNK = [
   'style',
   'script',
   'table',
+  // The wiki's own error messages ("Cite error: <ref> tags exist for a group named…").
+  '.error',
+  '.mw-ext-cite-error',
 ].join(',')
 /** Sections at the end of an article that are lists of sources, not the thing itself. */
 const WIKI_TAIL = /^(references|notes|external links|see also|gallery|appearances|further reading|sources|connections|footnotes|bibliography|trivia)$/i
+
+/** An infobox value on one line: a list's items and line breaks become commas, never two together ("Sword Coast North,, northwest Faerûn"). */
+const tidyValue = (text: string) =>
+  unseen(text)
+    .replace(/\s+/g, ' ')
+    .replace(/\s+,/g, ',')
+    .replace(/,(\s*,)+/g, ',')
+    .replace(/^[\s,]+|[\s,]+$/g, '')
+    .trim()
 
 /** The infobox's rows (Fandom's portable infoboxes and the classic table kind) as details. */
 function infoboxFields(root: Element) {
@@ -322,21 +604,17 @@ function infoboxFields(root: Element) {
   for (const row of root.querySelectorAll('.portable-infobox .pi-data')) {
     const key = row.querySelector('.pi-data-label')?.textContent?.replace(/\s+/g, ' ').trim()
     const valueEl = row.querySelector('.pi-data-value')
-    valueEl?.querySelectorAll('sup, .reference').forEach((x) => x.remove())
+    valueEl?.querySelectorAll('sup, .reference, .error, .mw-ext-cite-error').forEach((x) => x.remove())
     valueEl?.querySelectorAll('br, li').forEach((x) => x.after(', '))
-    const value = valueEl?.textContent
-      ?.replace(/\s+/g, ' ')
-      .replace(/(,\s*)+$/, '')
-      .replace(/\s+,/g, ',')
-      .trim()
+    const value = tidyValue(valueEl?.textContent ?? '')
     if (key && value && value.length <= 160) out.push({ key, value })
   }
   for (const row of root.querySelectorAll('table.infobox tr')) {
     const th = row.querySelector('th')
     const td = row.querySelector('td')
-    td?.querySelectorAll('sup, .reference').forEach((x) => x.remove())
+    td?.querySelectorAll('sup, .reference, .error, .mw-ext-cite-error').forEach((x) => x.remove())
     const key = th?.textContent?.replace(/\s+/g, ' ').trim()
-    const value = td?.textContent?.replace(/\s+/g, ' ').trim()
+    const value = tidyValue(td?.textContent ?? '')
     if (key && value && value.length <= 160) out.push({ key, value })
   }
   const seen = new Set<string>()
@@ -378,7 +656,7 @@ async function readWiki(hit: Hit, whole: boolean): Promise<Found> {
     }
     start.remove()
   }
-  let body = htmlToMarkdown(root.innerHTML)
+  let body = unseen(htmlToMarkdown(root.innerHTML))
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   if (body.length > MAX_BODY) body = `${body.slice(0, MAX_BODY).replace(/\s+\S*$/, '')}…\n\n*(The article goes on; open it on the wiki for the rest.)*`
@@ -500,12 +778,13 @@ async function readBundled(hit: Hit): Promise<Found> {
 // ---------- either ----------
 
 /**
- * Searches one source. Throws LookupError('offline') when it can't be reached. `only` keeps the kinds
- * of thing it matches ("Monster", "Creature", "Adversary" for the fight list's Add from the rules);
- * a wiki has no kinds, so it finds nothing then.
+ * Searches one source (`onSome` hears results early from a source that answers in parts). Throws
+ * LookupError('offline') when it can't be reached. `only` keeps the kinds of thing it matches
+ * ("Monster", "Creature", "Adversary" for the fight list's Add from the rules); a wiki has no kinds,
+ * so it finds nothing then.
  */
-export function search(source: LookupSource, words: string, only?: RegExp): Promise<Hit[]> {
-  if (source.kind === 'open5e') return searchOpen5e(source, words, only)
+export function search(source: LookupSource, words: string, onSome?: (hits: Hit[]) => void, only?: RegExp): Promise<Hit[]> {
+  if (source.kind === 'open5e') return searchOpen5e(source, words, onSome, only)
   if (source.kind === 'wiki') return only ? Promise.resolve([]) : searchWiki(source, words)
   if (source.kind === 'bundled') return searchBundled(source, words, only)
   return Promise.resolve([])

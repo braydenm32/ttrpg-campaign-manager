@@ -71,7 +71,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
     }
     let live = true
     const t = setTimeout(() => {
-      Promise.allSettled(sources.map((s) => search(s, q, FIGHTER_KINDS))).then((got) => {
+      Promise.allSettled(sources.map((s) => search(s, q, undefined, FIGHTER_KINDS))).then((got) => {
         if (!live) return
         const ok = got.flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
         const failed = got.some((g) => g.status === 'rejected')

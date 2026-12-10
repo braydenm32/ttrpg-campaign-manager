@@ -2534,3 +2534,6 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .stat-block { margin-top: .4em; }
 .stat-block-body { max-height: 26em; overflow: auto; padding: .3em .2em; }
 .stat-block-body .tags { margin-bottom: .4em; }
+.light-marker { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #ffc46b; color: #4a2300; border: 2px solid #4a2300; box-shadow: 0 0 0 5px rgb(255 196 107 / .35), 0 2px 5px rgba(0,0,0,.5); cursor: grab; }
+.light-marker.active { outline: 3px solid var(--text); outline-offset: 2px; }
+.leaflet-image-layer.dark-layer { pointer-events: none; }

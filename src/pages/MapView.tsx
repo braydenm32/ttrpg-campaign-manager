@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
+import { Lightbulb, CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
@@ -48,6 +48,8 @@ import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { ExportMap } from '../ExportMap'
 import { toClassic, underlayOf } from '../mapDrawing'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
+import { addLight, DarkLayer, LightBar, LightMarkers } from '../mapLightBar'
+import { lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
 import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
@@ -61,7 +63,7 @@ import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 
-type Tool = 'select' | 'pin' | 'party' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
+type Tool = 'select' | 'light' | 'pin' | 'party' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -195,6 +197,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       : undefined
   const [showSettings, setShowSettings] = useState(false)
   const [fogBar, setFogBar] = useState(false)
+  const [lightBar, setLightBar] = useState(false)
+  const [lightKind, setLightKind] = useState<LightKind>('torch')
+  const [pickedLight, setPickedLight] = useState<string>()
   const [exporting, setExporting] = useState(false)
   const [drawOn, setDrawOn] = useState(false)
   const [printing, setPrinting] = useState(false)
@@ -447,12 +452,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     fogPending.current = undefined
     if (id) renderPlayerFog(id).catch(() => {})
   }
+  // the party carries a light: where its marker is (and whether players see it) is part of the picture too
+  const partyLight = fog?.light?.party ? `${partyPin?.position ?? ''}|${partyPin?.visibility ?? ''}` : ''
   useEffect(() => {
     if (!isGM || !fog) return flushFog()
     fogPending.current = map.id
     const t = setTimeout(flushFog, 1500)
     return () => clearTimeout(t)
-  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId])
+  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId, partyLight])
   useEffect(() => () => flushFog(), [])
 
   // several shapes made in one go (a room, a dragged trail) share an id prefix, so one Undo takes them all back
@@ -811,6 +818,17 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             >
               <Ico as={CloudFog} /> Fog{fog ? ' (on)' : ''}
             </button>
+            {!building && <button
+              className={lightBar ? 'on' : ''}
+              onClick={() => {
+                setLightBar((b) => !b)
+                setTool('select')
+                setPickedLight(undefined)
+              }}
+              title="Daylight, dim or dark, and the lights players see by"
+            >
+              <Ico as={Lightbulb} /> Light{lit(map.fog) ? ` (${map.fog.light.level})` : ''}
+            </button>}
             <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
             </>
           )}
@@ -1051,6 +1069,19 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           onUndoPoint={() => setDraft((d) => d.slice(0, -1))}
         />
       )}
+      {isGM && lightBar && (
+        <LightBar
+          map={map}
+          placing={tool === 'light'}
+          setPlacing={(on) => setTool(on ? 'light' : 'select')}
+          kind={lightKind}
+          setKind={setLightKind}
+          selected={pickedLight}
+          setSelected={setPickedLight}
+          hasParty={!!partyPin}
+          hasWalls={!!map.fog?.walls?.length || exportDrawing?.scene === 'battle'}
+        />
+      )}
       {placing && (
         <div className="map-toolbar measure-bar place-bar">
           <span className="small">
@@ -1086,9 +1117,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
           {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
+          {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
+          {isGM && lightBar && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
               if (tool.startsWith('fog')) fogClick(pos)
+              else if (tool === 'light') void addLight(map, lightKind, pos).then(setPickedLight)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
@@ -1673,7 +1707,15 @@ function FogBar({
         <Ico as={CloudFog} /> Fog of war <Help topic="fog" />
       </strong>
       <label className="inline-check small">
-        <input type="checkbox" checked={!!fog?.on} onChange={(e) => setFog({ on: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={!!fog?.on}
+          onChange={(e) => {
+            // the dark rides on the fog: switching the fog off shows players the whole picture, lights or not
+            if (!e.target.checked && lit(fog) && !confirm(`This map is ${fog.light.level}. Switching the fog off takes the dark away too, and players see the whole picture. Switch it off?`)) return
+            void setFog({ on: e.target.checked })
+          }}
+        />
         Players see only what you uncover
       </label>
       {fog?.on && (
