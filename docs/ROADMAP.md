@@ -40,7 +40,6 @@ The order of these items is a starting point and will change as we see what matt
   - Later: lighting, editing on phones, drawing on top of an uploaded map.
 - **Lectern extras:** system-specific initiative rules once game systems arrive.
 - **Mobile apps** (iOS and Android) built from the Tauri project.
-- **Imports and exports:** Foundry VTT journals and pins (Obsidian, Kanka and World Anvil imports are built).
 
 ## Parked (from the October review)
 
