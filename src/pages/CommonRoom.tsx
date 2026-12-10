@@ -709,7 +709,19 @@ function StoryCard({ ctx, campaign }: { ctx: RoomContext; campaign: Campaign }) 
   )
 }
 
-/** The foot of Now: table rules, handouts, past sessions. */
+/** On Me: the rules and wikis for the game (Look it up), for a spell or a monster mid-session. */
+function LookItUpLink({ worldId }: { worldId: string }) {
+  return (
+    <p className="room-lookup small">
+      <Link to={`${worldPath(worldId)}/lookup`}>
+        <Ico as={BookOpenText} /> Look it up
+      </Link>
+      <span className="muted">: search the rules and wikis for your game (spells, monsters, conditions, lore).</span>
+    </p>
+  )
+}
+
+/** The foot of Now: table rules, the table screen, handouts, past sessions. */
 function RoomFoot({ ctx }: { ctx: RoomContext }) {
   const { world, worldId, campaign } = ctx
   const handouts = useVisibleHandouts(world, ctx.entities).length
@@ -718,6 +730,12 @@ function RoomFoot({ ctx }: { ctx: RoomContext }) {
       {hasSafety(world) && !world.shared?.token && (
         <Link to={`${worldPath(worldId)}/safety`}>
           <Ico as={HandPalm} /> Table rules
+        </Link>
+      )}
+      {/* Live, the table screen is in the session's own card. */}
+      {ctx.memberOf && ctx.stage !== 'during' && (
+        <Link to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
+          <Ico as={Television} /> Table screen
         </Link>
       )}
       {handouts > 0 && (
@@ -856,6 +874,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
           </section>
         )}
         <MyTableName world={world} />
+        <LookItUpLink worldId={worldId} />
       </>
     )
   const revealed = entities.filter((e) => e.secretForYou)
@@ -949,6 +968,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         </section>
       )}
       <MyTableName world={world} />
+      <LookItUpLink worldId={worldId} />
       <p className="room-foot-note muted small">
         My notes, Group notes, questions for your GM and downtime are in the <Link to={roomLink(worldId, 'journal', 'notes')}>Journal</Link>.
       </p>

@@ -1407,6 +1407,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .room-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: .3em; }
 .choose-character.inline { background: none; border: 0; padding: 0; margin: 0; }
 .room-foot-note { text-align: center; }
+.room-lookup { text-align: center; }
+.room-lookup a { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
 
 /* During a live session. */
 .playing-now { display: inline-flex; align-items: center; gap: .45em; color: var(--good-text, var(--good)); }

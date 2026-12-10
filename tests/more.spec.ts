@@ -45,7 +45,10 @@ test.describe('the More page', () => {
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/more`)
     await expect(page.getByRole('heading', { name: 'The world' })).toBeVisible()
-    await expect(page.locator('.more-item[data-id="everything"]')).toBeVisible()
+    await expect(page.locator('.more-item').first()).toBeVisible()
+    // 34a/b/c: nothing that is a World tab, in the sidebar or on the Common Room repeats here (search still finds them).
+    for (const id of ['rules', 'screen', 'lookup', 'everything', 'timeline']) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'At the table' })).toHaveCount(0)
     for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(0)
     await expect(page.locator('.more-count:not(.more-item[data-id="handouts"] .more-count)')).toHaveCount(0)
     await shot(page, `more-player-${device}`)
