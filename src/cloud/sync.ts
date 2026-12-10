@@ -754,6 +754,8 @@ async function planPush(worldId: string, look?: Changes) {
     metas.delete(key)
     if (meta && !meta.deleted && !uploadFailed(meta) && meta.hash === hash) continue
     if (holding && r.table === 'entities' && !onScreen?.has(r.id) && newlyRevealed(meta && !meta.deleted ? meta.base : undefined, r.data)) {
+      // Looked at again by the sync that runs once the note has gone.
+      changes.again(r.table, r.id)
       syncWhenUndoGone()
       continue
     }
@@ -931,6 +933,8 @@ let poll: ReturnType<typeof setInterval> | undefined
 const channels = new Map<string, RealtimeChannel>()
 let stopMutationListener: (() => void) | undefined
 let suppress = 0
+/** A save was heard while sync was writing what it pulled: it may be an edit, so another sync follows this one. */
+let heardWhileQuiet = false
 /** Worlds being switched off or deleted from the cloud right now: left out of syncing meanwhile. */
 const closing = new Set<string>()
 /** Worlds whose cloud copy has been seen to exist since the app opened. */
@@ -1122,6 +1126,12 @@ export function syncNow(whole = true): Promise<void> {
   wanted = false
   running = oneTabAtATime(syncAll).finally(() => {
     running = undefined
+    // An edit saved while this sync was writing what it pulled (here or in another tab) wasn't among
+    // the changes it took: one more sync sends it. (What the pull itself wrote is found unchanged then.)
+    if (heardWhileQuiet) {
+      heardWhileQuiet = false
+      again = true
+    }
     if (again) {
       again = false
       schedule(500)
@@ -1190,7 +1200,9 @@ async function syncAll() {
         })
         gotSomewhere()
         const readAt = Date.now()
-        const look = whole || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
+        // A file that couldn't upload is tried again on the next few syncs, and files are only found by reading everything.
+        const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
+        const look = whole || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
         const { forPlayers, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
         looked.rows += rows
@@ -1234,6 +1246,8 @@ async function syncAll() {
     // Problems that don't stop syncing stay on show until they're sorted, rather than "Synced" hiding them.
     setState({ status: 'idle', lastSync: Date.now(), message: notes.length ? notes.join(' ') : undefined, unsent: unsent.length ? unsent : undefined, looked })
   } catch (err) {
+    // The changes this sync took may not all have gone: the next one reads everything.
+    scanned.clear()
     const online = navigator.onLine
     setState({ status: online ? 'error' : 'offline', message: cloudErrorMessage(err, { reader: 'gm', doing: 'refreshing' }) })
     // A hiccup (the server waking up, say) is tried again soon, a few times, before waiting for the next edit or check.
@@ -1300,7 +1314,7 @@ export function startSync() {
     const onChange = (parts: Record<string, unknown>) => {
       // Noted even while sync writes what it pulled: an edit in another tab can come at the same moment.
       changes.note(parts)
-      if (suppress) return
+      if (suppress) return void (heardWhileQuiet = true)
       const tables = Object.keys(parts ?? {}).map((k) => k.split('/')[3])
       if (!tables.length || tables.some((t) => !t || (SYNCED_TABLES as readonly string[]).includes(t))) schedule()
     }

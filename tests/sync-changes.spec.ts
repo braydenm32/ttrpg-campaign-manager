@@ -9,7 +9,8 @@ import { changeCollector } from '../src/cloud/changes'
  * edit reads and compares only the rows the database says were saved, whether this tab saved them or
  * another one did, and sends deletes; it reads every row the first time after the app opens, when
  * "Sync now" is pressed, and whenever it can't tell exactly what changed. A save no tab heard of is
- * found by the next sync that reads everything. With a pretend cloud (tests/lib/cloud.ts).
+ * found by the next sync that reads everything, and a reveal held back while its Undo note is up goes
+ * with the ordinary sync after the note has gone. With a pretend cloud (tests/lib/cloud.ts).
  */
 
 const DB = 'ttrpg-campaign-manager'
@@ -147,7 +148,7 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
     // A few pages already there, so reading everything and reading one row look different.
     const now = Date.now()
-    const page0 = { worldId, type: 'npc', visibility: 'gm', summary: '', body: '', tags: [], links: [], fields: [], createdAt: now, updatedAt: now }
+    const page0 = { worldId, type: 'npc', visibility: 'gm', summary: '', body: '', gmNotes: '', tags: [], fields: [], createdAt: now, updatedAt: now }
     await putRows(page, 'entities', ['Ferryman', 'Miller', 'Reeve'].map((name, i) => ({ ...page0, id: `sync-changes-${i}`, name })))
 
     // Opening the app: the first sync reads every row of the world.
@@ -195,6 +196,24 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await badge.click()
     await expect.poll(() => sent.some((r) => r.id === quiet.id), { timeout: 15_000 }).toBe(true)
     await expect.poll(() => looked(page)).toEqual({ rows: 5, whole: 1 })
+
+    // A page made public with an Undo note up waits for the note to go (so Undo takes it back before
+    // any player sees it), then goes up with the next ordinary sync.
+    await page.goto(`${w}/npcs?view=table`)
+    await expect.poll(async () => (await looked(page)).whole, { timeout: 20_000 }).toBe(1)
+    sent.length = 0
+    await page.getByRole('checkbox', { name: 'Tick Ferryman' }).check()
+    // A world with no campaign yet says "public" for what players and readers see.
+    await page.getByRole('group', { name: 'The ticked pages' }).getByRole('button', { name: 'Make public' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make them public' }).click()
+    const note = page.locator('.undo-toast')
+    await expect(note).toContainText('made public')
+    const revealed = () => sent.some((r) => r.id === 'sync-changes-0' && r.data?.visibility === 'players')
+    await page.waitForTimeout(4500)
+    if (await note.isVisible()) expect(revealed(), 'sent while Undo was still on screen').toBe(false)
+    await expect(note).toHaveCount(0, { timeout: 15_000 })
+    await expect.poll(revealed, { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => looked(page)).toEqual({ rows: 1, whole: 0 })
   } finally {
     await context.close()
   }

@@ -77,6 +77,16 @@ export function changeCollector(dbName: string, tables: readonly string[]) {
       count = 0
       return out
     },
+    /** A row to look at again next time (held back this time: a reveal waiting for its Undo note to go). */
+    again(table: string, id: string) {
+      if (all) return
+      let ids = rows.get(table)
+      if (!ids) rows.set(table, (ids = new Set()))
+      if (!ids.has(id)) {
+        ids.add(id)
+        count++
+      }
+    },
     /** The next sync reads everything. */
     everything() {
       all = true
