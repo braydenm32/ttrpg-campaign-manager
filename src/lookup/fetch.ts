@@ -101,7 +101,7 @@ const OPEN5E_KINDS: { path: string; kind: string; type: EntityType; lean?: strin
   { path: 'conditions', kind: 'Condition', type: 'lore', shared: true },
   { path: 'feats', kind: 'Feat', type: 'lore' },
   { path: 'species', kind: 'Species', type: 'lore' },
-  { path: 'classes', kind: 'Class', type: 'lore', lean: 'key,name,subclass_of' },
+  { path: 'classes', kind: 'Class', type: 'lore', lean: 'key,name,subclass_of,document' },
   { path: 'backgrounds', kind: 'Background', type: 'lore' },
   { path: 'rules', kind: 'Rule', type: 'lore' },
 ]
@@ -121,7 +121,7 @@ const docKey = (o: Obj) => {
 
 /** A shared entry with this book's own words as its text, or nothing when the book doesn't have it (Bloodied is only in Level Up). */
 function inBook(o: Obj, doc: string): Obj | undefined {
-  const words = (Array.isArray(o.descriptions) ? o.descriptions.filter(isObj) : []).find((d) => (isObj(d.document) ? str(d.document.key) : str(d.document)) === doc)
+  const words = (Array.isArray(o.descriptions) ? o.descriptions.filter(isObj) : []).find((d) => docKey({ document: d.document }) === doc)
   if (!words || !str(words.desc)) return undefined
   const { descriptions: _all, icon: _icon, ...rest } = o
   return { ...rest, desc: str(words.desc) }
@@ -326,7 +326,11 @@ function creature(o: Obj, fields: Found['fields'], parts: string[]) {
   }
   if (typeof o.initiative_bonus === 'number') add('Initiative', signed(o.initiative_bonus))
   const scores = isObj(o.ability_scores) ? o.ability_scores : {}
-  const mods = isObj(o.modifiers) ? o.modifiers : {}
+  // The modifiers as sent, else worked out from the scores, so a save is never taken for a proficient one by mistake.
+  const sent = isObj(o.modifiers) ? o.modifiers : {}
+  const mods: Obj = Object.fromEntries(
+    ABILITIES.map((a) => [a, typeof sent[a] === 'number' ? sent[a] : typeof scores[a] === 'number' ? Math.floor(((scores[a] as number) - 10) / 2) : undefined]),
+  )
   for (const a of ABILITIES)
     if (typeof scores[a] === 'number') add(cap(a.slice(0, 3)), `${scores[a]}${typeof mods[a] === 'number' ? ` (${signed(mods[a] as number)})` : ''}`)
   // Saves the creature is better at than its ability alone (the 2024 rules list all six; the 2014 ones only these).
@@ -342,7 +346,7 @@ function creature(o: Obj, fields: Found['fields'], parts: string[]) {
     'Skills',
     Object.entries(skills)
       .filter(([, v]) => typeof v === 'number')
-      .map(([k, v]) => `${human(k).replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`)} ${signed(v as number)}`)
+      .map(([k, v]) => `${human(k).replace(/ (?!of\b)(\w)/g, (_, c: string) => ` ${c.toUpperCase()}`)} ${signed(v as number)}`)
       .join(', '),
   )
   const ri = isObj(o.resistances_and_immunities) ? o.resistances_and_immunities : {}
@@ -598,7 +602,7 @@ function infoboxFields(root: Element) {
   for (const row of root.querySelectorAll('.portable-infobox .pi-data')) {
     const key = row.querySelector('.pi-data-label')?.textContent?.replace(/\s+/g, ' ').trim()
     const valueEl = row.querySelector('.pi-data-value')
-    valueEl?.querySelectorAll('sup, .reference').forEach((x) => x.remove())
+    valueEl?.querySelectorAll('sup, .reference, .error, .mw-ext-cite-error').forEach((x) => x.remove())
     valueEl?.querySelectorAll('br, li').forEach((x) => x.after(', '))
     const value = tidyValue(valueEl?.textContent ?? '')
     if (key && value && value.length <= 160) out.push({ key, value })
@@ -606,7 +610,7 @@ function infoboxFields(root: Element) {
   for (const row of root.querySelectorAll('table.infobox tr')) {
     const th = row.querySelector('th')
     const td = row.querySelector('td')
-    td?.querySelectorAll('sup, .reference').forEach((x) => x.remove())
+    td?.querySelectorAll('sup, .reference, .error, .mw-ext-cite-error').forEach((x) => x.remove())
     const key = th?.textContent?.replace(/\s+/g, ' ').trim()
     const value = tidyValue(td?.textContent ?? '')
     if (key && value && value.length <= 160) out.push({ key, value })
