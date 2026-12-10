@@ -70,7 +70,16 @@ test('the curtain: the TV shows the title card, a picture waits behind it, phone
     await expect(panel.locator('.tv-curtain-note')).toContainText(person.name)
     await expect(copy.locator('.title-card')).toBeVisible()
 
-    // Opened: the picture goes up, the fight goes back to phones.
+    // "Stop showing" on the banner clears what waits and leaves the curtain down; Undo puts it back.
+    await page.locator('.showing-banner').getByRole('button', { name: 'Stop showing' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.showing ?? null).toBeNull()
+    expect((await worldOf(page, world.id)).screen?.curtain).toBe(true)
+    await expect(toast(page)).toContainText('It stays down')
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.showing?.title).toBe(person.name)
+    expect((await worldOf(page, world.id)).screen?.curtain).toBe(true)
+
+    // Opened:the picture goes up, the fight goes back to phones.
     await panel.getByRole('button', { name: 'Open the curtain' }).click()
     await expect.poll(async () => (await worldOf(page, world.id)).showing?.title).toBe(person.name)
     const after = await worldOf(page, world.id)
