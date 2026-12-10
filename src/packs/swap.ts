@@ -7,6 +7,7 @@ import { db, newId, type PackPiece, type World, type WorldMap } from '../db'
 import { classicBlob, loadMapFonts, playersCopy, renderClassic } from '../mapArt/classic'
 import { hasSecrets, type Drawing } from '../mapDrawing'
 import { keepBeforeChange } from '../mapVersions'
+import { underlayPicture } from '../mapArt/underlay'
 import { ensurePackArt, packAssetName, packPiecesIn, parsePackAsset } from './art'
 import { fetchPieceMeta } from './store'
 
@@ -69,7 +70,7 @@ export async function swapInNewPictures(world: World, piece: PackPiece): Promise
       continue
     }
     await keepBeforeChange(map, d)
-    await redrawMap(map, next)
+    if (!(await redrawMap(map, next))) failed++
   }
   return failed
 }
@@ -78,8 +79,12 @@ export async function swapInNewPictures(world: World, piece: PackPiece): Promise
 async function redrawMap(map: WorldMap, d: Drawing) {
   const W = map.width
   const H = map.height
+  // drawn on an upload: never over the upload itself, and only with it loaded (it can be let go of while others are drawn)
+  const whole = () => !d.underlay || (d.underlay.imageId !== map.imageId && !!underlayPicture(d.underlay.imageId))
+  if (!whole()) return false
   const blob = await classicBlob(renderClassic(d, W, H))
   const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+  if (!whole()) return false
   const now = Date.now()
   await db.transaction('rw', [db.maps, db.assets], async () => {
     let playerImageId = (await db.maps.get(map.id))?.playerImageId
@@ -106,4 +111,5 @@ async function redrawMap(map: WorldMap, d: Drawing) {
     await db.maps.update(map.id, { drawing: d, playerImageId })
     await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
   })
+  return true
 }

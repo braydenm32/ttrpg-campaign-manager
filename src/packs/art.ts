@@ -11,6 +11,7 @@ import { db, type PackPiece, type PackVersion } from '../db'
 import type { Drawing } from '../mapDrawing'
 import { fetchPackFile, fetchPieceMeta } from './store'
 import { designsOf, lookOf, pictureFor, type PackLook } from './looks'
+import { loadUnderlay, underlayPicture } from '../mapArt/underlay'
 
 export { designsOf, lookOf, pictureFor, type PackLook }
 // Names and keys of pack pieces live in a small file of their own, so backups and sync don't load the art.
@@ -203,14 +204,21 @@ export const picturesToPick = (versions: PackVersion[], look: PackLook, state?: 
   picturesNeeded(versions, Array.from({ length: designsOf(versions) }, (_, variant) => ({ variant, state })), look)
 
 /**
- * Gets every pack piece a drawing uses ready to draw: in the library, with its pictures loaded.
+ * Gets every pack piece a drawing uses ready to draw: in the library, with its pictures loaded, and
+ * the uploaded picture it's drawn on, if it is.
  * Returns the names of the pieces whose pictures couldn't be had (offline, say); those draw as boxes.
  */
 export async function ensurePackArt(d: Drawing | undefined): Promise<string[]> {
-  const used = packPiecesIn(d)
-  if (!used.size) return []
-  const look = lookOf(d)
   const missing: string[] = []
+  // a map drawn on an uploaded picture needs that picture too (Drawing.underlay)
+  const under = d?.underlay?.imageId
+  if (under && !underlayPicture(under)) {
+    const file = await db.assets.get(under)
+    if (!file?.blob || !(await loadUnderlay(under, file.blob))) missing.push('your picture under the map')
+  }
+  const used = packPiecesIn(d)
+  if (!used.size) return missing
+  const look = lookOf(d)
   await Promise.all(
     [...used].map(async ([name, uses]) => {
       const ref = parsePackAsset(name)

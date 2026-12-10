@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
+import { CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
@@ -45,7 +45,8 @@ import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, 
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { ExportMap } from '../ExportMap'
-import { toClassic } from '../mapDrawing'
+import { toClassic, underlayOf } from '../mapDrawing'
+import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
 import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
@@ -55,8 +56,11 @@ import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
 import { PinTimes, TimeBar } from '../mapTimeBar'
+import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
+import { partyIcon } from '../partyIcon'
+import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 
-type Tool = 'select' | 'pin' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
+type Tool = 'select' | 'pin' | 'party' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -125,20 +129,27 @@ export default function MapView() {
 
 function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const { worldId, world } = useWorld()
-  const { isGM, canSee } = useViewMode()
+  const { isGM, canSee, previewAs } = useViewMode()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const entities = useVisibleEntities(worldId)
+  // Previewing as one player: the pins revealed to them alone are theirs to see too.
+  const asId = previewAs?.userId
+  // A worldbuilding world has no party to put on its maps.
+  const building = useWords().building
   const fog = map.fog?.on ? map.fog : undefined
   // Players never see pins under the fog (the server holds them back too).
   // Nor a date still to come in the world, or one the GM keeps Private (playersPin: the server does the same).
   const today = world?.calendar
   const stored = useLiveQuery(
     async () => {
-      const list = await db.pins.where({ mapId: map.id }).filter((p) => canSee(p.visibility) && (isGM || pinRevealed(fog, p))).toArray()
+      const list = await db.pins
+        .where({ mapId: map.id })
+        .filter((p) => (canSee(p.visibility) || (!!asId && !!p.revealedTo?.includes(asId))) && (isGM || pinRevealed(fog, p)))
+        .toArray()
       return isGM ? list : list.flatMap((p) => playersPin(p, today) ?? [])
     },
-    [map.id, isGM, fog, today],
+    [map.id, isGM, fog, today, asId],
   )
   const allPins = useMemo(() => stored ?? [], [stored])
   const allMaps = useVisibleMaps(worldId)
@@ -184,6 +195,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [showSettings, setShowSettings] = useState(false)
   const [fogBar, setFogBar] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [drawOn, setDrawOn] = useState(false)
   const [printing, setPrinting] = useState(false)
   const exportDrawing = useMemo(() => (map.drawing ? toClassic(map.drawing) : undefined), [map.drawing])
   const [fogMode, setFogMode] = useState<'reveal' | 'hide'>('reveal')
@@ -202,7 +214,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const here = useWhereWeAre(world, entities, table?.scene?.entityId)
   const drawnRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
   // a map brought in from a .dd2vtt file has its walls and doors instead
-  const hasRooms = drawnRooms || (!map.drawing && !!map.fog?.walls?.length)
+  const hasRooms = drawnRooms || ((!map.drawing || !!underlayOf(map)) && !!map.fog?.walls?.length)
   // A pin in a link from the GM (or from a player) is found the same way as the map itself.
   const selectedId = params.get('pin') ? idHere(params.get('pin')!, copyTail(world?.shared)) : null
   const select = (id?: string) =>
@@ -292,6 +304,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   )
   // The pin for where the party is: the place itself, or the nearest place it's inside.
   const herePin = here.around.map((id) => onMap.find((p) => p.entityId === id)).find(Boolean)
+  // The party marker, when the GM has put one on this map: where the party is, wherever that is.
+  const partyPin = partyPinOf(onMap)
   // The pin picked stays in view while it is open, on a hidden layer or off the map at this date (drawn faint).
   const selectedRaw = allPins.find((p) => p.id === selectedId)
   const selected = selectedRaw ? shapeAt(selectedRaw, calendar, t) : undefined
@@ -533,6 +547,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     else setEditingPin(id)
     select(id)
   }
+  const placeParty = async (pos: [number, number]) => {
+    const undo = await putParty(map, pos)
+    setTool('select')
+    toast(partyPin ? 'The party marker moved.' : `The party is on the map${map.visibility === 'players' ? ', where players see it' : ''}.`, undo)
+  }
   const finishRegion = async () => {
     if (draft.length < 3) return
     const id = newId()
@@ -577,6 +596,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
 
   // A trip starts where the party is (its pin), when the map has it.
   const startTrip = () => {
+    if (partyPin?.position) {
+      setTrip([{ at: partyPin.position }])
+      setTool('trip')
+      return
+    }
     const at = herePin ? pinSpot(herePin) : undefined
     setTrip(at && here.place ? [{ at, name: herePin!.label || here.place.name, entityId: herePin!.entityId }] : [])
     setTool('trip')
@@ -598,7 +622,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <button type="button" className={`names-toggle ${showNames ? 'on' : ''}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)} title="Show the pins’ names on the map">
             <Ico as={Tag} /> Names
           </button>
-          {herePin && (
+          {partyPin ? (
+            <button type="button" className="where-we-are" onClick={() => select(partyPin.id)} title="Where the party is on this map">
+              <Ico as={Flag} /> <span className="where-text">{isGM ? 'The party' : 'You are here'}</span>
+            </button>
+          ) : herePin && (
             <button type="button" className="where-we-are" onClick={() => select(herePin.id)} title="Where the party is now">
               <Ico as={NavigationArrow} /> <span className="where-text">{isGM ? 'The party' : 'We’re'} at {here.place!.name}</span>
             </button>
@@ -713,7 +741,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               >
                 <Ico as={LineSegments} /> Line
               </button>
+              <button hidden={building} className={tool === 'party' ? 'on' : ''} onClick={() => setTool(tool === 'party' ? 'select' : 'party')} title="Click the map where the party is: the party marker goes (or moves) there">
+                <Ico as={Flag} /> Party
+              </button>
             </div>
+            {tool === 'party' && (
+              <>
+                <span className="muted small">{partyPin ? 'Click where the party is now. (Or drag the marker.)' : 'Click the map where the party is.'}</span>
+                <Help topic="partyMarker" keep />
+              </>
+            )}
             {tool === 'line' && (
               <>
                 <select value={lineKind} onChange={(e) => setLineKind(e.target.value as LineKind)} aria-label="Kind of line">
@@ -746,6 +783,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   Undo point
                 </button>
               </>
+            )}
+            {!map.drawing && (
+              <button onClick={() => setDrawOn(true)} title="Add pieces, labels, roads, walls and secrets on top of this picture with the map builder">
+                <Ico as={PencilSimple} /> Draw on it
+              </button>
             )}
             {map.drawing && (
               <>
@@ -969,6 +1011,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </div>
         </Modal>
       )}
+      {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
       {isGM && exporting && exportDrawing && (
         <ExportMap
           mapId={map.id}
@@ -1039,7 +1082,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
-          {map.grid?.lines && !map.drawing && <GridLines grid={map.grid} width={map.width} height={map.height} />}
+          {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           <ClickHandler
             onClick={(pos) => {
@@ -1053,6 +1096,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
               } else if (tool === 'pin') addPin(pos)
+              else if (tool === 'party') void placeParty(pos)
               else if (tool === 'line') setDraft((d) => [...d, joined(pos)])
               else if (tool === 'region') setDraft((d) => [...d, pos])
               else if (!reshaping) {
@@ -1082,13 +1126,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 if (tool === 'trip') {
                   // a road or a realm isn't a stop: the click goes on to the map, and the stop lands where it was clicked
                   if (p.kind === 'line' || isRealm(p)) return
+                  if (p.party) {
+                    L.DomEvent.stopPropagation(ev)
+                    if (p.position) setTrip((t) => [...t, { at: p.position! }])
+                    return
+                  }
                   L.DomEvent.stopPropagation(ev)
                   const at = pinSpot(p)
                   if (at) setTrip((t) => [...t, { at, name: p.label || entity?.name || undefined, entityId: entity && isPlace(entity) ? entity.id : undefined }])
                   return
                 }
                 // Drawing a line: a click on a pin puts a bend there (on the pin itself, with "Join to pins" on).
-                if (tool === 'line' && (p.position || p.pieceId)) {
+                if (tool === 'line' && (p.position || p.pieceId) && !p.party) {
                   L.DomEvent.stopPropagation(ev)
                   const at = joins ? pinSpot(p) : undefined
                   setDraft((d) => [...d, at ? [at[0], at[1]] : [ev.latlng.lat, ev.latlng.lng]])
@@ -1160,6 +1209,28 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 </Polygon>
               )
             if (!p.position) return null
+            if (p.party)
+              return (
+                <Marker
+                  key={p.id}
+                  position={p.position}
+                  icon={partyIcon({ active: p.id === selectedId, gm: isGM && p.visibility === 'gm' })}
+                  title={isGM ? PARTY_LABEL : 'You are here'}
+                  alt={isGM ? PARTY_LABEL : 'You are here'}
+                  zIndexOffset={500}
+                  draggable={isGM && tool === 'select'}
+                  eventHandlers={{
+                    click: handlers.click,
+                    dragend: async (ev) => {
+                      const ll = (ev.target as L.Marker).getLatLng()
+                      const undo = await putParty(map, [ll.lat, ll.lng])
+                      toast('The party marker moved.', undo)
+                    },
+                  }}
+                >
+                  <PinName key={namesOn ? 'name' : 'hover'} label={isGM ? PARTY_LABEL : 'You are here'} on={namesOn} here />
+                </Marker>
+              )
             return (
               <Marker
                 key={p.id}
@@ -1241,6 +1312,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   setTool('grid-mark')
                 }}
               />
+            ) : selected?.party ? (
+              <PartyPanel pin={selectedRaw ?? selected} map={map} onClose={() => select()} />
             ) : selected ? (
               isGM && editingPin === selected.id ? (
                 <PinEditor
@@ -1848,6 +1921,7 @@ function PinDetails({
         </button>
       </header>
       <div className="row wrap pin-tags">
+        <PinRevealBadge pin={pin} entities={entities} />
         {pin.kind === 'line' && <span className="tag">{lineLook(pin.line).label}</span>}
         {isRealm(pin) && <span className="tag">Realm</span>}
         {pin.category && <span className="tag">{pin.category}</span>}
@@ -1949,6 +2023,82 @@ function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
 const LAYER_IDEAS = ['Places', 'Roads', 'Rivers', 'Realms', 'Borders', 'Quest sites', 'Danger', 'Shops', 'Taverns', 'Rumours', 'Treasure']
 
 /** What a pin is called in a sentence: a pin, a region, a realm or a line. */
+/** On a pin's panel: who a GM-only pin was shown to (the GM), or that it was shown to this player alone. */
+function PinRevealBadge({ pin, entities }: { pin: Pin; entities: Entity[] }) {
+  const { isGM } = useViewMode()
+  const { world } = useWorld()
+  const players = useWorldPlayers(isGM && pin.revealedTo?.length && pin.visibility === 'gm' ? world : undefined, entities)
+  if (!isGM)
+    return pin.secretForYou ? (
+      <span className="badge for-you" title="Your GM showed this to you, not the whole table">
+        <Ico as={EyeClosed} /> Only you see this
+      </span>
+    ) : null
+  if (pin.visibility !== 'gm' || !pin.revealedTo?.length) return null
+  const shown = players.filter((p) => pin.revealedTo!.includes(p.userId)).map((p) => p.name)
+  return (
+    <span className="badge reveal" title="GM only, but these players see it">
+      <Ico as={EyeClosed} /> Shown to {shown.length ? shown.join(', ') : `${pin.revealedTo.length} player${pin.revealedTo.length > 1 ? 's' : ''}`}
+    </span>
+  )
+}
+
+/** The party marker's own panel: what it is, who sees it, and taking it off the map. */
+function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: () => void }) {
+  const { isGM } = useViewMode()
+  const players = pin.visibility === 'players'
+  return (
+    <div className="pin-details party-panel">
+      <header>
+        <h2>
+          <Ico as={Flag} /> {isGM ? PARTY_LABEL : 'You are here'}
+        </h2>
+        <button className="ghost" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </header>
+      {isGM ? (
+        <>
+          <p className="muted">
+            Where the party is on this map. Drag the marker to move it, or press <b>Party</b> and click the map. A trip planned here that arrives moves it too. <Help topic="partyMarker" />
+          </p>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={players}
+              onChange={async (e) => {
+                const was = pin.visibility
+                await db.pins.update(pin.id, { visibility: e.target.checked ? 'players' : 'gm' })
+                toast(e.target.checked ? 'Players see the party marker.' : 'The party marker is GM only.', () => db.pins.update(pin.id, { visibility: was }))
+              }}
+            />{' '}
+            Players see it
+          </label>
+          {players && map.visibility !== 'players' && <p className="muted small">This map is GM only, so players see the marker once the map is revealed.</p>}
+          {players && map.fog?.on && !pinRevealed(map.fog, pin) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
+          <div className="row spread">
+            <button
+              className="danger"
+              onClick={async () => {
+                const gone = await binPin(pin.id)
+                onClose()
+                if (gone) deletedNote('The party marker is off the map.', gone.bin)
+              }}
+            >
+              Take it off the map
+            </button>
+            <button className="primary" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="muted">Your GM keeps this marker where the party is.</p>
+      )}
+    </div>
+  )
+}
+
 const thingWord = (pin: Pin) => (pin.kind === 'line' ? 'line' : isRealm(pin) ? 'realm' : pin.kind === 'region' ? 'region' : 'pin')
 
 function PinEditor({
@@ -2088,7 +2238,8 @@ function PinEditor({
           compact
           fact
           value={pin.visibility}
-          onChange={(v) => update({ visibility: v })}
+          // (shown to everyone now: who it was shown to before is let go, as a page does)
+          onChange={(v) => update({ visibility: v, ...(v === 'players' ? { revealedTo: undefined } : {}) })}
           name={`the ${word} “${pin.label || entity?.name || 'Pin'}”`}
           see={[
             pin.kind === 'line' ? 'The line and its name, the whole way it runs' : `The ${word} and its name, where it sits on the map`,
@@ -2105,6 +2256,19 @@ function PinEditor({
           ))}
         </div>
       </div>
+      {/* One player only: a GM-only pin shown to the players ticked here, as a page can be. */}
+      {pin.visibility === 'gm' && !words.building && !pin.pieceId && world && (
+        <div className="pin-reveal-to">
+          <RevealToPicker topic="pinRevealTo" world={world} entities={entities} value={pin.revealedTo ?? []} onChange={(ids) => void update({ revealedTo: ids.length ? ids : undefined })} />
+          {!!pin.revealedTo?.length && (
+            <p className="muted small">
+              {map.visibility !== 'players' ? 'This map is GM only, so they get the pin once the map is revealed. ' : ''}
+              {map.fog?.on && !pinRevealed(map.fog, pin) ? 'It is under the fog, so they get it once you uncover it. ' : ''}
+              It stays off Show players and the TV, which the whole table sees.
+            </p>
+          )}
+        </div>
+      )}
       <label>
         Linked page
         <select value={pin.entityId ?? ''} onChange={(e) => update({ entityId: e.target.value || undefined })}>
@@ -2246,7 +2410,8 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }:
         <small className="muted">Pins linked to that location will offer "Enter map".</small>
       </label>
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
-      {!map.drawing && <SquaresSetting map={map} onMark={onMarkSquare} />}
+      {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
+      <TakeDrawingOff map={map} />
       {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input

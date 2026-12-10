@@ -674,13 +674,15 @@ async function readWiki(hit: Hit, whole: boolean): Promise<Found> {
 // ---------- rules that come with the app ----------
 
 /** One entry of a rules file in public/rules/ (see scripts/build-daggerheart.mjs). */
-interface BundledEntry {
+export interface BundledEntry {
   /** Title, kind ("Adversary"), page type, Markdown, details. */
   t: string
   k: string
   y: EntityType
   b: string
   f: Found['fields']
+  /** The book it is from, when the rules file holds several (Pathfinder Monster Core). */
+  s?: string
 }
 interface BundledRules {
   name: string
@@ -689,7 +691,7 @@ interface BundledRules {
 }
 const bundled = new Map<string, Promise<BundledRules>>()
 
-function rulesFor(source: LookupSource) {
+export function rulesFor(source: LookupSource) {
   const known = bundled.get(source.id)
   if (known) return known
   const p = (getJson(`${import.meta.env.BASE_URL}${source.data}`) as Promise<BundledRules>).then((r) => {
@@ -765,7 +767,7 @@ async function readBundled(hit: Hit): Promise<Found> {
     body: e.b,
     fields: e.f,
     type: e.y,
-    credit: `*${e.k} from the ${rules.name}. ${rules.credit}*`,
+    credit: `*${e.k} from ${e.s ? `${e.s} (the ${rules.name})` : `the ${rules.name}`}. ${rules.credit}*`,
     url: hit.source.site,
   }
 }

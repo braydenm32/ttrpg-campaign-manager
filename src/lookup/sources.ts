@@ -9,8 +9,10 @@
  *    text is Creative Commons Attribution-ShareAlike; the licence is read from the wiki itself and
  *    written under the copied text with a link back to the article.
  *  - 'bundled': rules that come with the app itself (public/rules/, made by a script in scripts/), so
- *    no other site is asked: the Daggerheart SRD, under the Darrington Press Community Gaming License.
- *  - 'web': a site that has no open API, or whose rules text isn't free to copy (Archives of Nethys,
+ *    no other site is asked: the Daggerheart SRD, under the Darrington Press Community Gaming License,
+ *    and the Pathfinder 2e and Starfinder 2e core rulebooks, under the ORC License
+ *    (scripts/build-paizo.mjs; the books are named in each entry, see docs/RULES-LICENSES.md).
+ *  - 'web': a site that has no open API, or whose rules text isn't free to copy here (Archives of Nethys, for the books not built in,
  *    D&D Beyond, Shadowdark…). Search opens that site in a new tab instead.
  *
  * Every 'open5e' and 'wiki' host must also be in the connect-src of the security policy
@@ -132,6 +134,22 @@ export const SOURCES: Record<string, LookupSource> = {
     site: 'https://www.daggerheart.com',
     data: 'rules/daggerheart.json',
   },
+  pf2e: {
+    id: 'pf2e',
+    name: 'Pathfinder 2e core rules',
+    kind: 'bundled',
+    blurb: 'Creatures, spells, feats, items, actions and conditions from Player Core 1 and 2, GM Core, Monster Core 1 and 2 and NPC Core. Built into the app.',
+    site: 'https://paizo.com/pathfinder',
+    data: 'rules/pf2e.json',
+  },
+  sf2e: {
+    id: 'sf2e',
+    name: 'Starfinder 2e core rules',
+    kind: 'bundled',
+    blurb: 'Creatures, spells, feats, gear, actions and conditions from Player Core, GM Core, Alien Core and Tech Core. Built into the app.',
+    site: 'https://paizo.com/starfinder',
+    data: 'rules/sf2e.json',
+  },
   shadowdark: web(
     'shadowdark',
     'The Arcane Library',
@@ -166,9 +184,9 @@ export const SOURCES: Record<string, LookupSource> = {
 export const SYSTEM_SOURCES: Record<string, string[]> = {
   'D&D 5e (2014)': ['srd2014', 'forgottenrealms', 'dndbeyond'],
   'D&D 5e (2024)': ['srd2024', 'forgottenrealms', 'dndbeyond'],
-  'Pathfinder 2e': ['pathfinderwiki', 'aon2e'],
+  'Pathfinder 2e': ['pf2e', 'pathfinderwiki', 'aon2e'],
   'Pathfinder 1e': ['pathfinderwiki', 'aon1e', 'd20pfsrd'],
-  'Starfinder 2e': ['starfinderwiki', 'aonsf2e'],
+  'Starfinder 2e': ['sf2e', 'starfinderwiki', 'aonsf2e'],
   'Starfinder 1e': ['starfinderwiki', 'aonsf1e'],
   'Call of Cthulhu 7e': ['lovecraft', 'chaosium'],
   Daggerheart: ['daggerheart'],

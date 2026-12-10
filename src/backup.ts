@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { strFromU8, strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { BACKUP_ZIP, openZip, ZipError, type Zip as OpenZip } from './zipSafe'
 import { loadInBackground } from './worldLoading'
@@ -312,10 +313,13 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         playerImageId: opt(m.playerImageId),
         locationId: opt(m.locationId),
         fog: m.fog && { ...m.fog, imageId: opt(m.fog.imageId), renderedFrom: undefined },
+        // the uploaded picture a map is drawn on is a file of the backup too
+        ...(m.drawing ? { drawing: m.drawing.underlay ? { ...m.drawing, underlay: { imageId: id(m.drawing.underlay.imageId) } } : m.drawing } : {}),
       })),
     )
     await db.pins.bulkAdd(
-      b.pins.map((p) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
+      // Who a pin was shown to belongs to the old world's players, as with pages: a copy starts with nobody.
+      b.pins.map(({ revealedTo: _r, secretForYou: _s, ...p }) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
     )
     await db.sessions.bulkAdd(
       b.sessions.map((s) => ({
@@ -344,7 +348,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             to: s.lectern.rollCall.to.map(id),
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
-          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
+          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId), mapId: opt(s.lectern.journey.mapId) },
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
@@ -404,7 +408,7 @@ async function unpackFiles(
   entry: (name: string) => Uint8Array<ArrayBuffer> | undefined,
   b: WorldBackup,
 ) {
-  const shown = new Set([b.world.coverId, ...b.entities.map((e) => e.imageId), ...b.maps.flatMap((m) => [m.imageId, m.playerImageId])])
+  const shown = new Set([b.world.coverId, ...b.entities.map((e) => e.imageId), ...b.maps.flatMap((m) => [m.imageId, m.playerImageId, underlayOf(m)])])
   const rank = (a: WorldBackup['assets'][number]) => (shown.has(a.id) ? 0 : a.mime.startsWith('audio/') || a.mime.startsWith('video/') ? 2 : 1)
   const ordered = [...files].sort((x, y) => rank(x) - rank(y))
   const missing: string[] = []

@@ -1,3 +1,4 @@
+import { underlayOf } from '../mapDrawing'
 import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
 import { pinRevealed } from '../fog'
@@ -234,6 +235,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         note: text(p.note),
         ...(p.category ? { category: p.category } : {}),
         ...(p.number ? { number: p.number } : {}),
+        ...(p.party ? { party: true } : {}),
         ...(mine.since ? { since: mine.since } : {}),
         ...(mine.until ? { until: mine.until } : {}),
         ...(stages.length ? { stages } : {}),
@@ -323,7 +325,7 @@ export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
   const out = new Set<string>()
   for (const x of [...all.entities, ...(all.stories ?? []), ...all.maps, ...all.pins, ...all.sessions, ...all.campaigns]) if (!kept.has(x.id)) out.add(x.id)
   const pictures = new Set(open.maps.map((m) => m.imageId))
-  for (const m of all.maps) for (const id of [m.imageId, m.playerImageId, m.fog?.imageId]) if (id && !pictures.has(id)) out.add(id)
+  for (const m of all.maps) for (const id of [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]) if (id && !pictures.has(id)) out.add(id)
   out.delete('')
   return out
 }

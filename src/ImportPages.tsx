@@ -14,6 +14,13 @@ const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; 
   { id: 'markdown', label: '📝 Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
   { id: 'kanka', label: '🐉 Kanka', hint: 'In Kanka: Campaign, Export. Pick the .zip it emails you.', accept: '.zip,.json' },
   { id: 'worldanvil', label: '🌍 World Anvil', hint: 'In World Anvil: World, Export (needs a Guild plan). Pick the .zip.', accept: '.zip,.json' },
+  {
+    id: 'foundry',
+    label: '🎲 Foundry VTT',
+    hint: 'Pick your world’s folder (Foundry’s Data folder › worlds), a .zip of it, or files saved with “Export Data”. Journals, scenes with their notes, actors and roll tables.',
+    accept: '.zip,.json,.db,.ldb,.log',
+    folder: true,
+  },
 ]
 
 /**
@@ -22,6 +29,8 @@ const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; 
  */
 export function ImportPages({ worldId, system, compact }: { worldId: string; system: string; compact?: boolean }) {
   const [plan, setPlan] = useState<ImportPlan>()
+  // The files read, and from where, so pictures picked afterwards (a Foundry scene's) join them.
+  const [picked, setPicked] = useState<{ source: ImportSource; files: Map<string, Blob> }>()
   const [busy, setBusy] = useState('')
   const [done, setDone] = useState('')
   const [error, setError] = useState('')
@@ -35,7 +44,8 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
     try {
       const files = await readFiles([...list])
       const p = await planImport(source, files)
-      if (!p.pages.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label.slice(3)} export.`)
+      setPicked({ source, files })
+      if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label.slice(3)} export.`)
       else setPlan(p)
     } catch (e) {
       if (e instanceof ZipError) console.warn('Reading the import:', e.reason)
@@ -96,6 +106,19 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
             {counts.map(([t, n]) => `${n} ${(n === 1 ? ENTITY_LABELS[t].one : ENTITY_LABELS[t].many).toLowerCase()}`).join(', ')}.
             {plan.skipped > 0 && <span className="muted"> {plan.skipped} other files were skipped.</span>}
           </p>
+          {!!plan.maps?.length && <ImportedMaps plan={plan} onPictures={async (list) => {
+            if (!picked || !list?.length) return
+            setBusy('Reading pictures…')
+            try {
+              const files = new Map([...picked.files, ...(await readFiles([...list]))])
+              setPicked({ ...picked, files })
+              setPlan(await planImport(picked.source, files))
+            } catch (e) {
+              setError((e as Error).message)
+            } finally {
+              setBusy('')
+            }
+          }} />}
           <p className="muted small">Everything comes in 🔒 GM only. The type of each page is a guess; change any page’s type when you edit it.</p>
           <label className="inline-check small">
             <input type="checkbox" checked={skipExisting} onChange={(e) => setSkipExisting(e.target.checked)} />
@@ -108,10 +131,12 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               onClick={async () => {
                 setBusy('Importing…')
                 try {
-                  const n = await applyImport(worldId, plan, skipExisting)
+                  const counts = { maps: 0 }
+                  const n = await applyImport(worldId, plan, skipExisting, counts)
                   // Getting started's first step ticks on a real import.
-                  if (n > 0) markImported(worldId)
-                  setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}.`)
+                  if (n > 0 || counts.maps > 0) markImported(worldId)
+                  const maps = counts.maps
+                  setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
                   if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. They’re GM only until you reveal them.`)
                   setPlan(undefined)
@@ -127,9 +152,10 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                 }
               }}
             >
-              Import {plan.pages.length} pages
+              Import {plan.pages.length} page{plan.pages.length === 1 ? '' : 's'}
+              {plan.maps?.some((m) => m.image) ? ` and ${plan.maps.filter((m) => m.image).length} map${plan.maps.filter((m) => m.image).length === 1 ? '' : 's'}` : ''}
             </button>
-            <button onClick={() => setPlan(undefined)}>Cancel</button>
+            <button onClick={() => (setPlan(undefined), setPicked(undefined))}>Cancel</button>
           </div>
         </div>
       )}
@@ -282,6 +308,52 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
       {busy && <p className="muted small">{busy}</p>}
       {said && <p className="small">{said}</p>}
       {error && <p className="error small">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * The maps an import brings (Foundry's scenes) and their pins. Foundry keeps a scene's picture where
+ * the GM put it, often outside the world's folder, so a map whose picture wasn't among the files says
+ * which file it needs, and "Add pictures" takes them now (any number at once, or a folder).
+ */
+function ImportedMaps({ plan, onPictures }: { plan: ImportPlan; onPictures: (list: FileList | null) => void }) {
+  const maps = plan.maps ?? []
+  const ready = maps.filter((m) => m.image)
+  const waiting = maps.filter((m) => !m.image)
+  const pins = ready.reduce((n, m) => n + m.pins.length, 0)
+  return (
+    <div className="imported-maps">
+      {ready.length > 0 && (
+        <p className="small">
+          {ready.length} map{ready.length === 1 ? '' : 's'} with {pins} pin{pins === 1 ? '' : 's'} on {ready.length === 1 ? 'it' : 'them'}, each pin on the page its note opened in Foundry.
+        </p>
+      )}
+      {waiting.length > 0 && (
+        <>
+          <p className="small">
+            {waiting.length} map{waiting.length === 1 ? ' needs its' : 's need their'} picture{waiting.length === 1 ? '' : 's'}, which {waiting.length === 1 ? 'wasn’t' : 'weren’t'} in the files you picked. Add {waiting.length === 1 ? 'it' : 'them'} here, or {waiting.length === 1 ? 'that map is' : 'those maps are'} left out:
+          </p>
+          <ul className="small muted">
+            {waiting.slice(0, 8).map((m) => (
+              <li key={m.key}>
+                {m.name}: <code>{m.missing?.split('/').pop()}</code>
+              </li>
+            ))}
+            {waiting.length > 8 && <li>and {waiting.length - 8} more</li>}
+          </ul>
+          <div className="row wrap">
+            <label className="button small">
+              Add pictures
+              <input type="file" hidden multiple accept="image/*,.zip" onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+            </label>
+            <label className="button small">
+              <Ico as={Folder} /> Add a folder of pictures
+              <input type="file" hidden multiple {...({ webkitdirectory: '' } as object)} onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+            </label>
+          </div>
+        </>
+      )}
     </div>
   )
 }

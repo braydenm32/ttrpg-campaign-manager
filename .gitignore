@@ -27,3 +27,6 @@ dist-ssr
 playwright-report
 test-results
 blob-report
+
+# The Foundry test world keeps its LevelDB logs (they are data, not logs).
+!tests/data/foundry-world/**/*.log
