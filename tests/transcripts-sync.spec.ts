@@ -77,8 +77,12 @@ async function cloudWorld(context: BrowserContext) {
     route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(served) }) : route.fallback(),
   )
   const sent: Sent[] = []
+  /** Where each pull asked to start from (the cloud's updated_at), in order. */
+  const pulledFrom: string[] = []
   context.on('request', (r: Request) => {
     if (r.method() === 'POST' && r.url().includes('/rest/v1/records')) sent.push(...(r.postDataJSON() as Sent[]))
+    const from = r.method() === 'GET' && r.url().includes('/rest/v1/records') ? new URL(r.url()).searchParams.get('updated_at') : null
+    if (from) pulledFrom.push(from)
   })
   const page = await context.newPage()
   await page.goto('/')
@@ -103,7 +107,7 @@ async function cloudWorld(context: BrowserContext) {
   )
   const worldId = (state.worldId = worldRow.id as string)
   await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
-  return { page, sent, served, worldId, w }
+  return { page, sent, served, worldId, w, pulledFrom }
 }
 
 const blankSession = (worldId: string, id: string, title: string, recordings: unknown[]) => ({
@@ -303,7 +307,7 @@ test('a device that last synced with an older version takes what changed elsewhe
       [`sessions:${id}`, { id: `sessions:${id}`, key: `sessions:${id}`, worldId, hash: stable(fat), base: fat }],
     ])
     const world = await getRecord(page, 'worlds', worldId)
-    await putRows(page, 'worlds', [{ ...world!, cloud: { ...(world!.cloud as object), pullVersion: 2 } }])
+    await putRows(page, 'worlds', [{ ...world!, cloud: { ...(world!.cloud as object), transcriptRows: undefined } }])
     await putRows(page, 'sessions', [blankSession(worldId, id, 'Up', [{ ...recA, transcript: told }, { ...recB, transcript: edited }])])
     // Meanwhile, elsewhere (on an updated device): a speaker named, and a recording added.
     const at = '2026-12-10T00:00:00.000000+00:00'
@@ -336,7 +340,7 @@ test('a transcript lost to a tab still on an older version is put back, one take
   test.setTimeout(120_000)
   const context = await freshContext(browser, device)
   try {
-    const { page, sent, worldId, w } = await cloudWorld(context)
+    const { page, sent, served, worldId, w } = await cloudWorld(context)
     const told = transcript(line(0, 'Hold the line'))
     const id = 'ses-keep'
     const rec = { assetId: 'rec-keep', startedAt: 1, bookmarks: [] }
@@ -365,6 +369,13 @@ test('a transcript lost to a tab still on an older version is put back, one take
     await expect.poll(() => sent.find((r) => r.id === tid)?.deleted, { timeout: 15_000 }).toBe(true)
     await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
     expect(((await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[])[0].transcript).toBeUndefined()
+    expect((await getRecord(page, 'syncMeta', `transcripts:${tid}`))!.worldId).toBe(`transcripts:${worldId}`)
+
+    // Made again on another device: it comes here.
+    const again = transcript(line(0, 'Hold the line, again'))
+    served.push({ table_name: 'transcripts', id: tid, data: { ...again, id: tid, worldId, sessionId: id, assetId: 'rec-keep' }, deleted: false, updated_at: '2026-12-10T00:00:00.000000+00:00' })
+    await page.locator('.sync-badge').click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[])[0].transcript, { timeout: 15_000 }).toEqual(again)
   } finally {
     await context.close()
   }
@@ -436,6 +447,118 @@ test('a cloud not yet updated for transcripts: nothing of the world goes up with
     // Asked for, refused: and the session never went up without it.
     expect(sent.some((r) => r.table_name === 'transcripts')).toBe(true)
     expect(sent.filter((r) => r.table_name === 'sessions')).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('deleting a session sends its transcripts as deleted after it; one changed here keeps them when it was deleted elsewhere (a pretend cloud)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, sent, served, worldId, w } = await cloudWorld(context)
+    const told = transcript(line(0, 'Down the well'))
+    const gone = blankSession(worldId, 'ses-gone', 'Gone', [{ assetId: 'rec-gone', startedAt: 1, bookmarks: [], transcript: told }])
+    const kept = blankSession(worldId, 'ses-kept', 'Kept', [{ assetId: 'rec-kept', startedAt: 1, bookmarks: [], transcript: told }])
+    await putRows(page, 'sessions', [gone, kept])
+    await page.goto(`${w}/settings?tab=world`)
+    await expect.poll(() => sent.some((r) => r.id === 'ses-kept/rec-kept'), { timeout: 20_000 }).toBe(true)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+
+    // Deleted here: the session goes as deleted first, so another device bins it with its transcript.
+    sent.length = 0
+    await putBack(page, 'sessions', [['ses-gone', null]])
+    await heardFromAnotherTab(page, 'sessions', 'ses-gone')
+    await expect.poll(() => sent.some((r) => r.id === 'ses-gone/rec-gone' && r.deleted), { timeout: 15_000 }).toBe(true)
+    expect(sent.findIndex((r) => r.id === 'ses-gone' && r.deleted)).toBeGreaterThanOrEqual(0)
+    expect(sent.findIndex((r) => r.id === 'ses-gone' && r.deleted)).toBeLessThan(sent.findIndex((r) => r.id === 'ses-gone/rec-gone'))
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+
+    // Changed here while it was deleted on another device: this device's edit wins, transcript and all.
+    sent.length = 0
+    await putRows(page, 'sessions', [{ ...kept, notes: 'Still playing this one' }])
+    served.push(
+      { table_name: 'sessions', id: 'ses-kept', data: null, deleted: true, updated_at: '2026-12-10T00:00:00.000000+00:00' },
+      { table_name: 'transcripts', id: 'ses-kept/rec-kept', data: null, deleted: true, updated_at: '2026-12-10T00:00:01.000000+00:00' },
+    )
+    await page.locator('.sync-badge').click()
+    await expect.poll(() => sent.some((r) => r.id === 'ses-kept' && r.data?.notes === 'Still playing this one'), { timeout: 15_000 }).toBe(true)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    expect(((await getRecord(page, 'sessions', 'ses-kept'))!.recordings as { transcript?: unknown }[])[0].transcript).toEqual(told)
+    expect(sent.find((r) => r.id === 'ses-kept/rec-kept')).toMatchObject({ deleted: false, data: { ...told, id: 'ses-kept/rec-kept' } })
+  } finally {
+    await context.close()
+  }
+})
+
+test('an older copy inside a session from a device on an older version never goes over a newer transcript: kept once in Recently deleted, and “Use this version” puts back only it (a pretend cloud)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, sent, served, worldId, w } = await cloudWorld(context)
+    const before = transcript(line(0, 'Who goes there'))
+    const named = { ...before, speakers: { A: 'Brayden (GM)', B: 'Sam' } }
+    const other = transcript(line(0, 'A second recording'))
+    const id = 'ses-stale'
+    const recA = { assetId: 'rec-a', startedAt: 1, bookmarks: [] }
+    const recB = { assetId: 'rec-b', startedAt: 2, bookmarks: [] }
+    await putRows(page, 'sessions', [blankSession(worldId, id, 'Stale', [{ ...recA, transcript: named }, { ...recB, transcript: other }])])
+    await page.goto(`${w}/settings?tab=world`)
+    await expect.poll(() => sent.some((r) => r.id === `${id}/rec-a`), { timeout: 20_000 }).toBe(true)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    const up = sent.find((r) => r.id === id)!.data!
+
+    // A device still on an older version, which never had the speaker named, changes the session's notes.
+    served.push({
+      table_name: 'sessions',
+      id,
+      data: { ...up, notes: 'From the old phone', recordings: [{ ...recA, transcript: before }, { ...recB, transcript: other }] },
+      deleted: false,
+      updated_at: '2026-12-10T00:00:00.000000+00:00',
+    })
+    sent.length = 0
+    for (let i = 0; i < 2; i++) {
+      await page.locator('.sync-badge').click()
+      await expect.poll(async () => (await getRecord(page, 'sessions', id))!.notes, { timeout: 15_000 }).toBe('From the old phone')
+      await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    }
+    const recordings = (await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[]
+    expect(recordings.map((r) => r.transcript)).toEqual([named, other])
+    expect(sent.filter((r) => r.table_name === 'transcripts')).toEqual([])
+    // The session goes up again without the transcripts inside it.
+    await expect.poll(() => sent.find((r) => r.id === id)?.data?.recordings, { timeout: 15_000 }).toEqual([recA, recB])
+    const kept = (await allRows(page, 'bin')).filter((b) => b.kind === 'conflict')
+    expect(kept.map((b) => b.label)).toEqual(['#1 Stale (transcript)'])
+
+    // Using that version puts back that transcript alone, and it goes up.
+    sent.length = 0
+    await page.goto(`${w}/settings?tab=data&at=deleted`)
+    await page.getByRole('listitem').filter({ hasText: 'Stale (transcript)' }).getByRole('button', { name: 'Use this version' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[]).map((r) => r.transcript)).toEqual([before, other])
+    await expect.poll(() => sent.find((r) => r.id === `${id}/rec-a`)?.data, { timeout: 15_000 }).toEqual({ ...before, id: `${id}/rec-a`, worldId, sessionId: id, assetId: 'rec-a' })
+  } finally {
+    await context.close()
+  }
+})
+
+test('the world is read from the start once since transcripts became rows, and a tab on an older version writing its own pull mark doesn’t start that again (a pretend cloud)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, worldId, w, pulledFrom } = await cloudWorld(context)
+    await page.goto(`${w}/settings?tab=world`)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/, { timeout: 20_000 })
+    const cloud = (await getRecord(page, 'worlds', worldId))!.cloud as Record<string, unknown>
+    expect(cloud).toMatchObject({ pullVersion: 2, transcriptRows: true })
+    // As an older version writes it after a pull: its own version, and the rest of `cloud` as it was.
+    await putRows(page, 'worlds', [{ ...(await getRecord(page, 'worlds', worldId))!, cloud: { ...cloud, lastPulledAt: '2026-12-10T05:00:00.000Z', pullVersion: 2 } }])
+    pulledFrom.length = 0
+    await page.locator('.sync-badge').click()
+    await expect.poll(() => pulledFrom.length, { timeout: 15_000 }).toBeGreaterThan(0)
+    expect(pulledFrom[0]).not.toContain('1970')
   } finally {
     await context.close()
   }

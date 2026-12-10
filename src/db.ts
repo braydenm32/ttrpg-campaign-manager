@@ -310,6 +310,13 @@ export interface World {
     enabled: boolean
     lastPulledAt?: string
     pullVersion?: number
+    /**
+     * Set once this device has read the world from the start since a session's transcripts became
+     * rows of their own (src/cloud/sync.ts). Its own mark rather than a higher pullVersion, because a
+     * tab still running an older version writes its own pullVersion back, and the two would take
+     * turns reading everything; an older version keeps this as it is.
+     */
+    transcriptRows?: boolean
     /** Set when the cloud copy turned out to be gone (deleted on another device, or this GM was removed): sync stops until the GM decides. */
     gone?: boolean
     /** The account (user id) that turned sync on here: the world only syncs while that account is signed in. */
@@ -1890,6 +1897,8 @@ export interface BinItem {
   rows: { table: 'campaigns' | 'sessions' | 'assets' | 'boards' | 'sounds' | 'maps' | 'pins' | 'worlds' | 'reputation'; rows: unknown[] }[]
   /** Set for "conflict": only these parts of the rows are put back on restore (the rest stays as it is now). */
   fields?: string[]
+  /** A transcript's "conflict": only that recording's transcript (by its file id) goes back, onto the session as it is now. */
+  transcript?: string
   /**
    * Links that pointed at what was deleted and were cleared (pins on other maps that led into a map,
    * characters who played in a campaign), so restoring puts them back.
@@ -1914,6 +1923,8 @@ export interface SyncMeta {
   failed?: string
   /** The row as last synced (without files), so edits made here and elsewhere can be merged. */
   base?: Record<string, unknown>
+  /** A transcript's: the last copy that came inside an older version's session and was kept in Recently deleted, so it's kept once. */
+  seen?: string
 }
 
 export const db = new Dexie('ttrpg-campaign-manager') as Dexie & {
