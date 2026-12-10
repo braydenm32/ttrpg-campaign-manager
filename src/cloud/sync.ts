@@ -603,6 +603,7 @@ function picturesForPlayers(rows: Row[]) {
     if (table === 'worlds') {
       add(d.coverId)
       add((d.showing as { assetId?: string } | null)?.assetId)
+      add((d.sceneArt as { assetId?: string } | null)?.assetId)
       ;((d.handouts as { assetId?: string }[] | undefined) ?? []).forEach((h) => add(h.assetId))
     }
     if (table === 'maps' && d.visibility === 'players') {

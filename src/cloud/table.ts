@@ -1168,12 +1168,13 @@ export function speakerFor(
   claimed: Set<string> | undefined,
   pages: Map<string, Entity>,
 ): TableSpeaker | undefined {
-  if (!s) return undefined
+  if (!s || typeof s.entityId !== 'string') return undefined
+  const words = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '')
   const known = visible(s.entityId) ?? (claimed?.has(s.entityId) && pages.get(s.entityId)?.type === 'pc' ? pages.get(s.entityId) : undefined)
-  const line = s.line?.trim().slice(0, 400) || undefined
-  const id = `${s.at}`
+  const line = words(s.line, 400) || undefined
+  const id = `${typeof s.at === 'number' ? s.at : 0}`
   if (known) return { id, name: known.name.slice(0, 80), entityId: known.id, ...(line ? { line } : {}) }
-  return { id, name: s.calledAs?.trim().slice(0, 80) || 'Someone', ...(line ? { line } : {}) }
+  return { id, name: words(s.calledAs, 80) || 'Someone', ...(line ? { line } : {}) }
 }
 
 /** A fighter's place for players: only on a map they can see, and not under its fog. */

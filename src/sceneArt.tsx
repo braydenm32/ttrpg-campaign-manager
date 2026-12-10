@@ -39,7 +39,7 @@ async function holdArt(worldId: string, art: SceneArt | null | undefined) {
  * what was there before (for Undo), unless something else went up since; false if the picture can't be
  * shown to players at all.
  */
-export async function putUpSceneArt(worldId: string, assetId: string | null): Promise<false | (() => Promise<void>)> {
+export async function putUpSceneArt(worldId: string, assetId: string | null, toggle = false): Promise<false | (() => Promise<void>)> {
   let id = assetId
   if (id) {
     const instead = await unshowableImages(worldId)
@@ -52,15 +52,26 @@ export async function putUpSceneArt(worldId: string, assetId: string | null): Pr
       id = safe
     }
   }
-  const art: SceneArt | null = id ? { assetId: id, at: Date.now() } : null
   const before = await db.worlds.get(worldId)
   if (!before) return false
+  // Picked again (as it will be up, its stand-in counted too): taken down instead.
+  if (toggle && id && artUpNow(before)?.assetId === id) id = null
+  const art: SceneArt | null = id ? { assetId: id, at: Date.now() } : null
   if (before.screen?.curtain) {
     const was = before.gmScreen?.held?.sceneArt
     await holdArt(worldId, art)
     return async () => {
-      const now = (await db.worlds.get(worldId))?.gmScreen?.held?.sceneArt
-      if ((now?.at ?? null) === (art?.at ?? null)) await holdArt(worldId, was)
+      const w = await db.worlds.get(worldId)
+      const now = w?.gmScreen?.held
+      if (now && now.sceneArt !== undefined && (now.sceneArt?.at ?? null) === (art?.at ?? null)) return holdArt(worldId, was)
+      // The curtain has opened since: what it put up comes down again, unless something else went up.
+      if (!w?.screen?.curtain && (w?.sceneArt?.at ?? null) === (art?.at ?? null)) {
+        await db.worlds
+          .where('id')
+          .equals(worldId)
+          .modify((x) => void (x.sceneArt = before.sceneArt ?? null))
+        schedule(200)
+      }
     }
   }
   await db.worlds
@@ -81,18 +92,26 @@ export async function putUpSceneArt(worldId: string, assetId: string | null): Pr
 }
 
 /** Puts scene art up (or takes it down) with a note and Undo. */
-export async function sceneArtWithUndo(worldId: string, assetId: string | null) {
+export async function sceneArtWithUndo(worldId: string, assetId: string | null, toggle = false) {
   const curtain = !!(await db.worlds.get(worldId))?.screen?.curtain
-  const undo = await putUpSceneArt(worldId, assetId)
+  const undo = await putUpSceneArt(worldId, assetId, toggle)
   if (!undo) return
+  const w = await db.worlds.get(worldId)
+  const up = curtain ? w?.gmScreen?.held?.sceneArt : w?.sceneArt
   toast(
-    assetId
+    up
       ? curtain
         ? 'The scene art is ready behind the curtain. It goes up when you open it.'
         : 'The scene art is behind the table screen and players’ live card.'
       : 'The scene art is down.',
     undo,
   )
+}
+
+/** For the GM: the scene art that is up, or will be once the curtain opens (what waits behind it, if anything does). */
+export function artUpNow(world: Pick<World, 'sceneArt' | 'screen' | 'gmScreen'>) {
+  const held = world.gmScreen?.held?.sceneArt
+  return (world.screen?.curtain && held !== undefined ? held : world.sceneArt) ?? undefined
 }
 
 /** The scene art up now on this device's copy of the world (or waiting behind the curtain, for the GM). */

@@ -760,7 +760,8 @@ function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: 
                 className="ghost"
                 title="Remove from scene"
                 aria-label={`Remove ${e.name} from the scene`}
-                onClick={() =>
+                onClick={() => {
+                  const wasSpeaking = lectern.speaking?.entityId === e.id ? lectern.speaking : undefined
                   removeWithUndo(
                     `${e.name} left the scene.`,
                     () =>
@@ -769,9 +770,13 @@ function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: 
                         // Someone who leaves stops speaking.
                         if (l.speaking?.entityId === e.id) l.speaking = undefined
                       }),
-                    () => edit((l) => void (l.presentIds.includes(e.id) || l.presentIds.push(e.id))),
+                    () =>
+                      edit((l) => {
+                        if (!l.presentIds.includes(e.id)) l.presentIds.push(e.id)
+                        if (wasSpeaking && !l.speaking) l.speaking = wasSpeaking
+                      }),
                   )
-                }
+                }}
               >
                 ✕
               </button>

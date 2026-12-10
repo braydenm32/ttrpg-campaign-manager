@@ -115,6 +115,12 @@ test('scene art goes behind the TV and waits behind the curtain; tapping a face 
     await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.sceneArt?.assetId).toBeTruthy()
     const held = (await worldOf(page, world.id)).gmScreen!.held!.sceneArt!.assetId
     expect((await worldOf(page, world.id)).sceneArt?.assetId).toBe(known.imageId)
+    // Tapped again behind the curtain, what waits is taken down (still waiting); Undo puts it back.
+    await panel.locator('.show-pics .show-thumb.on').first().click()
+    await expect(toast(page)).toContainText('The scene art is down')
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.sceneArt === null).toBe(true)
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.sceneArt?.assetId).toBe(held)
     await panel.getByRole('button', { name: 'Open the curtain' }).click()
     await expect.poll(async () => (await worldOf(page, world.id)).sceneArt?.assetId).toBe(held)
     await expect.poll(() => lastTable(rt.sent)?.speaker?.name).toBe('the hooded woman')

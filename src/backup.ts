@@ -267,6 +267,11 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // The board for showing several at once: its pictures and pages have new ids too.
         showBoards: showBoardsOf(b.world).map((s) => ({ ...s, shown: undefined, changed: undefined, items: s.items.map((i) => ({ ...i, assetId: opt(i.assetId), entityId: opt(i.entityId) })) })),
         board: undefined,
+        // Scene art waiting behind the curtain is a file too.
+        held: b.world.gmScreen.held && {
+          ...b.world.gmScreen.held,
+          ...(b.world.gmScreen.held.sceneArt ? { sceneArt: { ...b.world.gmScreen.held.sceneArt, assetId: id(b.world.gmScreen.held.sceneArt.assetId) } } : {}),
+        },
         // A one-shot's "Past runs" page has a new id too (the starting point stays on the old device).
         oneShot: b.world.gmScreen.oneShot && { ...b.world.gmScreen.oneShot, logId: opt(b.world.gmScreen.oneShot.logId) },
         // Clocks that fill by themselves and pages that reveal on a world day point at pages too.
@@ -347,8 +352,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
           },
           journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
           // Who's speaking, and what players call the people they haven't met.
-          speaking: s.lectern.speaking && { ...s.lectern.speaking, entityId: id(s.lectern.speaking.entityId) },
-          calledAs: s.lectern.calledAs && Object.fromEntries(Object.entries(s.lectern.calledAs).map(([k, v]) => [id(k), v])),
+          speaking: typeof s.lectern.speaking?.entityId === 'string' ? { ...s.lectern.speaking, entityId: id(s.lectern.speaking.entityId) } : undefined,
+          calledAs: s.lectern.calledAs && typeof s.lectern.calledAs === 'object' ? Object.fromEntries(Object.entries(s.lectern.calledAs).flatMap(([k, v]) => (typeof v === 'string' ? [[id(k), v]] : []))) : undefined,
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {

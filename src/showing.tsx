@@ -25,7 +25,7 @@ import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
 import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
-import { SceneArtNow, sceneArtWithUndo } from './sceneArt'
+import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -484,8 +484,8 @@ export async function showWithUndo(worldId: string, what: Omit<Showing, 'id' | '
 export function onScreensNow(world: World) {
   const shown = world.showing ? `${world.showing.title.trim() || 'Untitled'}${isLiveMap(world.showing) ? ' (live map)' : ''}` : ''
   const what = world.spread ? spreadTitle(world.spread, world.spread.items.length) : shown
-  if (!world.gameTime) return what
-  return what ? `${what} and the in-game time` : 'the in-game time'
+  const parts = [what, world.gameTime ? 'the in-game time' : '', world.sceneArt ? 'scene art' : ''].filter(Boolean)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '')
 }
 
 /**
@@ -1284,8 +1284,8 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
             <PicturePicker
               pictures={pictures}
               verb="Put up behind the scene:"
-              isOn={(id) => world.sceneArt?.assetId === id}
-              onPick={(p) => void sceneArtWithUndo(world.id, world.sceneArt?.assetId === p.asset.id ? null : p.asset.id)}
+              isOn={(id) => artUpNow(world)?.assetId === id}
+              onPick={(p) => void sceneArtWithUndo(world.id, p.asset.id, true)}
               uploadTitle="Upload a picture and put it up as scene art"
               onUpload={async (f) => {
                 let id: string
