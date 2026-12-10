@@ -46,10 +46,14 @@ db -U postgres -d atlas6 -f "$here/players_shop.sql"
 db -U supabase_admin -d postgres -c 'create database atlas7 owner postgres'
 db -U supabase_admin -d atlas7 -f "$here/stubs.sql"
 db -U postgres -d atlas7 -f "$here/pin_dates.sql"
-# Scene art: its picture to joined players only, while it's up (12 December 2026).
+# A map pin shown to one player (12 December 2026).
 db -U supabase_admin -d postgres -c 'create database atlas8 owner postgres'
 db -U supabase_admin -d atlas8 -f "$here/stubs.sql"
-db -U postgres -d atlas8 -f "$here/scene_art.sql"
+db -U postgres -d atlas8 -f "$here/pin_reveals.sql"
+# Scene art: its picture to joined players only, while it's up (12 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas9 owner postgres'
+db -U supabase_admin -d atlas9 -f "$here/stubs.sql"
+db -U postgres -d atlas9 -f "$here/scene_art.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

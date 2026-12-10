@@ -15,7 +15,7 @@ import './speaking.css'
  * until the GM takes it down or puts up another, and a planned scene can bring its own (PrepScene.art).
  *
  * World.sceneArt holds only the picture's id. The server sends that one picture to joined players
- * while it's up (public.player_view, 20261212000000_scene_art.sql), never to a share link, and the
+ * while it's up (public.player_view, 20261213000000_scene_art.sql), never to a share link, and the
  * public copy of the world never has it. A map picture players mustn't see (the clean picture of a
  * fogged map, the GM's copy of a map with secrets on it) is never put up: its players' copy goes up
  * instead, or nothing. With the curtain down it waits behind it (gmScreen.held), as what's shown does.

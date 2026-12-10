@@ -1,9 +1,9 @@
--- Tests 20261212000000_scene_art.sql on a scratch database: what players receive before and after
+-- Tests 20261213000000_scene_art.sql on a scratch database: what players receive before and after
 -- (only the scene art may change), its picture only to joined players while it is up, never to a public
 -- wiki link, never a map picture players must not see, and nothing else kept with it.
 -- run.sh runs it; by hand, on an empty database owned by "postgres" with stubs.sql loaded by a
 -- superuser, as "postgres":
---   psql -U postgres -d atlas8 -f supabase/tests/scene_art.sql
+--   psql -U postgres -d atlas9 -f supabase/tests/scene_art.sql
 -- It stops with an error if any check fails, after listing them.
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -42,6 +42,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261209000000_link_details.sql
 \ir ../migrations/20261210000000_players_shop.sql
 \ir ../migrations/20261211000000_pin_dates.sql
+\ir ../migrations/20261212000000_pin_reveals.sql
 
 \ir lib.sql
 \ir seed.sql
@@ -56,10 +57,10 @@ update public.records set data = data || $${"sceneArt": {"assetId": "a1000000-00
 \o /dev/null
 \set phase before
 \ir snapshot.sql
-\ir ../migrations/20261212000000_scene_art.sql
+\ir ../migrations/20261213000000_scene_art.sql
 \set phase after
 \ir snapshot.sql
-\ir ../migrations/20261212000000_scene_art.sql
+\ir ../migrations/20261213000000_scene_art.sql
 \set phase again
 \ir snapshot.sql
 

@@ -225,6 +225,10 @@ function madeWorld(): WorldRows {
     }),
     // In the open now, but it once stood under the fog: left out whole.
     pin('p11', 'm3', { position: [10, 10], label: `${S} pin that came out of the fog`, stages: [{ at: { year: 500 }, position: [90, 90] }, { at: { year: 600 }, position: [12, 12] }] }),
+    // Shown to one player alone: a stranger never gets it, nor who it was shown to.
+    pin('p12', 'm1', { visibility: 'gm', label: `${S} pin shown to one player`, revealedTo: [`${S}-player-id`] }),
+    // The party marker: a pin like any other, that says it is the party.
+    pin('p13', 'm1', { label: 'The party', party: true, revealedTo: [`${S}-stale-player-id`] }),
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
@@ -330,7 +334,9 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
     ['m3', 'asset-fog-players', undefined],
   ])
   // Pins: with no link to a hidden page or map, and with their past but not their future.
-  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p10', 'p5', 'p7', 'p8'])
+  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p10', 'p13', 'p5', 'p7', 'p8'])
+  expect(rows.pins.find((p) => p.id === 'p13')).toMatchObject({ label: 'The party', party: true })
+  expect(rows.pins.find((p) => p.id === 'p13')).not.toHaveProperty('revealedTo')
   expect(rows.pins.find((p) => p.id === 'p7')).toMatchObject({ label: `${O}-pin-p7`, until: { year: 1 } })
   const p10 = rows.pins.find((p) => p.id === 'p10')!
   expect(p10.since).toEqual({ year: 900 })
@@ -368,9 +374,9 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
   // A private chapter or story counts as a page left out.
-  expect(left).toEqual({ pages: 9, maps: 2, pins: 4, sessions: 2 })
+  expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
   for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
 })
 

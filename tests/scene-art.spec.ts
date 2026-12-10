@@ -10,7 +10,7 @@ import { getRecord, patchRecord, putBack } from './lib/records'
  *    their name and page, someone they haven't met as the name the GM types, never their own name or
  *    page; a line goes with it, Stop takes it down, and nothing about it goes while the curtain is down;
  *  - a planned scene puts up its own scene art when it starts, and Undo takes it down again.
- * The server's side (20261212000000_scene_art.sql) is tested in supabase/tests/scene_art.sql.
+ * The server's side (20261213000000_scene_art.sql) is tested in supabase/tests/scene_art.sql.
  * Each test puts back what it changed.
  */
 

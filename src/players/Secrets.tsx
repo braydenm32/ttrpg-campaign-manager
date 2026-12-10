@@ -51,11 +51,14 @@ export function RevealToPicker({
   entities,
   value,
   onChange,
+  topic = 'revealTo',
 }: {
   world: World
   entities: Entity[]
   value: string[]
   onChange: (ids: string[]) => void
+  /** Its help tip: a page's, or a pin's. */
+  topic?: 'revealTo' | 'pinRevealTo'
 }) {
   const players = useWorldPlayers(world, entities)
   if (!world.cloud?.enabled) return null
@@ -63,7 +66,7 @@ export function RevealToPicker({
   return (
     <div className="reveal-picker">
       <span className="small">
-        <Ico as={EyeClosed} /> Reveal just to: <Help topic="revealTo" />
+        <Ico as={EyeClosed} /> {topic === 'pinRevealTo' ? 'Show just to:' : 'Reveal just to:'} <Help topic={topic} />
       </span>
       {players.length === 0 && <span className="muted small">No players have joined yet. Invite them from World settings.</span>}
       {players.map((p) => (

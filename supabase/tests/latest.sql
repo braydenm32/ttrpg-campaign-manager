@@ -41,7 +41,8 @@ set client_min_messages = warning;
 \ir ../migrations/20261209000000_link_details.sql
 \ir ../migrations/20261210000000_players_shop.sql
 \ir ../migrations/20261211000000_pin_dates.sql
-\ir ../migrations/20261212000000_scene_art.sql
+\ir ../migrations/20261212000000_pin_reveals.sql
+\ir ../migrations/20261213000000_scene_art.sql
 
 \ir lib.sql
 \ir seed.sql
@@ -83,6 +84,10 @@ insert into public.records (world_id, table_name, id, data) values
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-hush', '{"id": "pin-hush", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Ashby",
   "kind": "point", "position": [72, 72], "visibility": "players", "note": "", "since": {"year": 1100}, "until": {"year": 1390}, "untilGm": true,
   "stages": [{"at": {"year": 1380}, "position": [12, 34], "gm": true}, {"at": {"year": 1450}, "position": [56, 78]}]}');
+-- A pin shown to one player (12 December 2026): GM only, shown to Alice alone.
+insert into public.records (world_id, table_name, id, data) values
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-whisper', '{"id": "pin-whisper", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Whispering well",
+  "kind": "point", "position": [40, 60], "visibility": "gm", "revealedTo": ["00000000-0000-4000-8000-0000000000b1"], "note": ""}');
 update public.records set data = jsonb_set(data, '{gmScreen,mapLayers}', '{"map-secret": [{"name": "Cult hideouts"}, {"name": "Roads", "off": true}, {"name": "Empty vaults"}]}')
   where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
 
@@ -188,6 +193,16 @@ select t.check('a road wholly under the fog reaches nobody, nor the name of its 
 from t.views where world = 'W1';
 select t.check('the GM''s own list of a map''s layers reaches nobody (' || label || ')',
   not exists (select 1 from t.keys(t.v('latest', label)) k where k = 'mapLayers') and not t.has(t.v('latest', label), 'Empty vaults'))
+from t.views where world = 'W1';
+
+-- A pin shown to one player: to Alice alone, flagged as hers, and never with the list of who
+select t.check('a pin shown to Alice reaches her alone (' || label || ')',
+  (t.ent(t.v('latest', label), 'pin-whisper', 'pins') is not null) = (label in ('W1 p1', 'W1 member_world p1'))
+  and t.has(t.v('latest', label), 'Whispering well') = (label in ('W1 p1', 'W1 member_world p1')))
+from t.views where world = 'W1';
+select t.check('it arrives flagged as hers, and no pin says who it was shown to (' || label || ')',
+  coalesce(t.ent(t.v('latest', label), 'pin-whisper', 'pins')->'secretForYou' = 'true'::jsonb, true)
+  and not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'pins') p where p ? 'revealedTo'))
 from t.views where world = 'W1';
 
 -- Files

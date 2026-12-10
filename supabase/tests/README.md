@@ -49,7 +49,7 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   kept on a later spot; a world with no today sends its pins as before; a today that can't be read
   keeps every dated thing back; and nothing else players receive changed. `tests/pin-dates.spec.ts`
   runs the same cases through the app's own sum.
-- `scene_art.sql` loads every migration before `20261212000000_scene_art.sql`, puts scene art up in the
+- `scene_art.sql` loads every migration before `20261213000000_scene_art.sql`, puts scene art up in the
   made-up world (a GM-only picture nobody gets otherwise, with something extra kept on it), applies it
   twice and checks: joined players get the art (only its picture's id and when it went up) and its
   picture as a plain "Picture", a public wiki link gets neither, a map picture players must never see

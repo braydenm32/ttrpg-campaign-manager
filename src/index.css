@@ -397,6 +397,11 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .piece-link { border-top: 1px solid var(--border); padding-top: .6rem; display: grid; gap: .5rem; }
 .piece-link h3 { margin: 0; font-size: 1rem; }
 .map-pin.hidden-pin { border-style: dashed; opacity: .85; }
+.party-marker { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #4fc3f7; color: #06202c; border: 3px solid #06202c; box-shadow: 0 0 0 4px rgb(79 195 247 / .35), 0 2px 6px rgba(0,0,0,.5); cursor: grab; }
+.party-marker.active { outline: 3px solid var(--text); outline-offset: 2px; }
+.party-marker.hidden-pin { border-style: dashed; opacity: .85; }
+.pin-reveal-to { display: grid; gap: .3em; }
+.pin-reveal-to p { margin: 0; }
 /* Pin names kept showing on the map (the Show names switch). */
 .leaflet-tooltip.pin-name { padding: 1px 6px; font-size: .78rem; font-weight: 600; pointer-events: none; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .swatches { display: flex; gap: 4px; }

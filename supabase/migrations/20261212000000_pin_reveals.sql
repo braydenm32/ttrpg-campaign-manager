@@ -1,17 +1,14 @@
--- Scene art (12 December 2026). Tested by supabase/tests/scene_art.sql and latest.sql (run.sh).
--- No table or index changes, nothing is deleted, and it is safe to run more than once. Run it after
--- 20261211000000_pin_dates.sql: player_view below is that one with two parts changed.
+-- A map pin shown to one player (12 December 2026). Tested by supabase/tests/pin_reveals.sql and latest.sql (run.sh).
 --
--- The GM can put a picture up as scene art (World.sceneArt, src/sceneArt.tsx): it sits behind the table
--- screen and the live card in players' Common Room. Until now the world went out with every field but a
--- few, so the picture's id would have gone to everyone (a public wiki link too) but the picture itself to
--- no one (it is usually a GM-only file). From here on:
---  - joined players get that one picture while it is up (not a public wiki link), unless it is a map
---    picture players must never see (the "fogged" list, as for everything else);
---  - "sceneArt" goes only to joined players, and only when they get its picture; a public wiki link
---    never gets it. Only its picture's id and when it went up are sent.
--- Who's speaking (src/speaking.tsx) goes through the GM's live link, filtered on the GM's device, and
--- needs nothing here.
+-- Pages could already be shown to some players only (revealedTo, their user ids). Now a pin can too:
+--  - a GM-only pin whose revealedTo holds a signed-in viewer's user id goes to that viewer, by the same
+--    rules as every pin players get (its map revealed, not under the fog, its dates as player_pin keeps
+--    them); a public wiki link (no viewer) never gets it;
+--  - revealedTo never goes out, on any pin, and secretForYou is the server's alone: a pin sent to this
+--    viewer only arrives with visibility 'players' and secretForYou true, so the app shows it to them and
+--    keeps it off the screens the whole table sees (Show players, the TV), even on their own device.
+-- Nothing else changes. player_view is as in 20261211000000_pin_dates.sql apart from the lines marked
+-- 20261212000000. Applying it again changes nothing.
 
 create or replace function public.player_view(wid uuid, viewer uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -96,14 +93,21 @@ begin
   ),
   -- >>> 20261211000000: a pin goes out as players may know it (player_pin): nothing dated after today
   -- in the world, and no date or later spot the GM marked Private. One not on the map yet stays back.
+  -- >>> 20261212000000: a GM-only pin the GM showed to some players (revealedTo, their user ids) goes to
+  -- them too, and only to a signed-in viewer on that list: never to a public wiki link. `mine` says so.
   pins as (
-    select id, data from (
-      select p.id, public.player_pin(p.data, (select data->'calendar' from wrow)) as data
+    select id, data, mine from (
+      select p.id, public.player_pin(p.data, (select data->'calendar' from wrow)) as data,
+        coalesce(p.data->>'visibility', '') <> 'players' as mine
       from live p join maps m on m.id = p.data->>'mapId'
-      where p.table_name = 'pins' and p.data->>'visibility' = 'players' and public.fog_pin_revealed(m.data->'fog', p.data)
+      where p.table_name = 'pins'
+        and (p.data->>'visibility' = 'players'
+          or (viewer is not null and jsonb_typeof(p.data->'revealedTo') = 'array' and p.data->'revealedTo' ? viewer::text))
+        and public.fog_pin_revealed(m.data->'fog', p.data)
     ) dated
     where data is not null
   ),
+  -- <<< 20261212000000
   -- <<< 20261211000000
   -- Pictures placed in the text ("![…](asset:<id>)"), counted only from what players actually receive,
   -- including a map pin's note. Only text the GM writes counts: a player's own write-up (playerBody)
@@ -126,9 +130,6 @@ begin
       or a.id = (select img from shown)
       or a.id in (select img from handimg)
       or a.id in (select img from inline)
-      -- >>> 20261212000000: the scene art up now, for joined players only (never a public wiki link).
-      or (viewer is not null and a.id = (select data->'sceneArt'->>'assetId' from wrow))
-      -- <<< 20261212000000
     ) and a.id not in (select img from fogged)
   )
   -- >>> 20261107000000 (VIS-1): every text players read goes through player_links(…, (select page_names from pagenames)).
@@ -139,11 +140,7 @@ begin
     -- >>> 20261130000000 (GAP-4): the party table's columns are the GM's own (they can name GM-only
     -- details), and only the page types of pages this viewer gets go out (a type's name can be a secret).
     -- >>> 20261203000000 (SRV-5): the spread goes only to joined players, with only the handouts they get.
-    'world', (select (data - 'gmNotes' - 'gmScreen' - 'showing' - 'showingFor' - 'handouts' - 'ages' - 'partyFields' - 'customTypes' - 'spread' - 'sceneArt' - case when viewer is null then 'safety' else '' end)
-        -- >>> 20261212000000: the scene art up now, to joined players only, and only when they get its picture.
-        || case when viewer is not null and jsonb_typeof(data->'sceneArt') = 'object' and data->'sceneArt'->>'assetId' in (select id from assets)
-            then jsonb_build_object('sceneArt', jsonb_build_object('assetId', data->'sceneArt'->'assetId', 'at', data->'sceneArt'->'at')) else '{}'::jsonb end
-        -- <<< 20261212000000
+    'world', (select (data - 'gmNotes' - 'gmScreen' - 'showing' - 'showingFor' - 'handouts' - 'ages' - 'partyFields' - 'customTypes' - 'spread' - case when viewer is null then 'safety' else '' end)
         || case when viewer is not null and jsonb_typeof(data->'spread') = 'object' then coalesce((
             select jsonb_build_object('spread', (data->'spread') || jsonb_build_object('items', jsonb_agg(i order by k)))
             from jsonb_array_elements(case when jsonb_typeof(data->'spread'->'items') = 'array' then data->'spread'->'items' else '[]'::jsonb end) with ordinality as il(i, k)
@@ -283,7 +280,12 @@ begin
           'locationId', case when data->>'locationId' in (select id from ents) then data->'locationId' else 'null'::jsonb end
         )) from maps), '[]'::jsonb),
     'pins', coalesce((select jsonb_agg(
-        data || jsonb_build_object(
+        -- >>> 20261212000000: who a pin was shown to never goes out; one shown to this viewer alone arrives
+        -- as an ordinary pin players see, flagged secretForYou so their app keeps it off the table's screens.
+        (data - 'revealedTo' - 'secretForYou')
+        || case when mine then jsonb_build_object('visibility', 'players', 'secretForYou', true) else '{}'::jsonb end
+        -- <<< 20261212000000
+        || jsonb_build_object(
           'note', public.player_links(public.player_text(data->>'note', names), (select page_names from pagenames)),
           'entityId', case when data->>'entityId' in (select id from ents) then data->'entityId' else 'null'::jsonb end,
           'childMapId', case when data->>'childMapId' in (select id from maps) then data->'childMapId' else 'null'::jsonb end

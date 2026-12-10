@@ -565,7 +565,8 @@ function playerPart(table: string, data: Record<string, unknown> | null | undefi
     case 'maps':
       return data.visibility === 'players' ? without('drawing', 'updatedAt') : undefined
     case 'pins':
-      return data.visibility === 'players' ? data : undefined
+      // A GM-only pin shown to some players counts too, so ticking them (or a change to it) reaches them.
+      return data.visibility === 'players' || (data.revealedTo as unknown[] | undefined)?.length ? data : undefined
     case 'reputation': {
       // Keep in step with what player_view sends of it (20261103000003_reputation.sql).
       const known = (list: unknown) => ((list as { known?: boolean }[] | undefined) ?? []).filter((x) => x.known)
@@ -617,7 +618,7 @@ function picturesForPlayers(rows: Row[]) {
       inText(d.playerBody)
     }
     if (table === 'sessions' && d.visibility === 'players') inText(d.recap)
-    if (table === 'pins' && d.visibility === 'players') inText(d.note)
+    if (table === 'pins' && playerPart(table, d)) inText(d.note)
   }
   return ids
 }
