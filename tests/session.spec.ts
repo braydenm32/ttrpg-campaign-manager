@@ -625,7 +625,8 @@ test('AssemblyAI’s copies go once nothing waits on them, “not found” count
     await ask.getByRole('button', { name: 'Delete session' }).click()
     await expect.poll(() => deleted.includes('job-waiting')).toBe(true)
     await expect.poll(noted).not.toContain('job-waiting')
-    const binned = await page.evaluate(
+    // The bin is written just after the job is stopped: wait for it.
+    const binned = () => page.evaluate(
       (id) =>
         new Promise<unknown[]>((resolve) => {
           const req = indexedDB.open('ttrpg-campaign-manager')
@@ -640,7 +641,7 @@ test('AssemblyAI’s copies go once nothing waits on them, “not found” count
         }),
       id,
     )
-    expect(binned).toEqual([expect.not.objectContaining({ transcript: expect.anything() })])
+    await expect.poll(binned).toEqual([expect.not.objectContaining({ transcript: expect.anything() })])
   } finally {
     await putBack(page, 'sessions', [[id, null]])
     await page.evaluate((id) => {
@@ -664,6 +665,34 @@ test('AssemblyAI’s copies go once nothing waits on them, “not found” count
         }
       })
     }, id)
+  }
+})
+
+test('Redo on a transcript marks it taken off on purpose, so sync sends it up as deleted rather than putting it back', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'not about the screen')
+  const w = `/w/${world.slug}`
+  const copy = await (async () => {
+    await open(page, w)
+    return getRecord(page, 'sessions', world.session(1).id)
+  })()
+  const id = 'transcript-redo'
+  const lines = [{ start: 0, end: 3, text: 'We go at dawn', speaker: 'A' }]
+  try {
+    await putBack(page, 'sessions', [
+      [id, { ...copy!, id, number: 97, title: 'Redo test', recordings: [{ assetId: 'rec-redo', startedAt: Date.now(), bookmarks: [], transcript: { engine: 'cloud', lines, createdAt: Date.now() } }] }],
+    ])
+    await open(page, `${w}/s/${id}?tab=notes`)
+    const panel = page.getByRole('group').filter({ hasText: 'Transcript (1 lines' })
+    await panel.locator('summary').click()
+    await expect(panel.getByText('We go at dawn')).toBeVisible()
+    page.once('dialog', (d) => d.accept())
+    await panel.getByRole('button', { name: 'Redo', exact: true }).click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[])[0].transcript).toBeUndefined()
+    // The mark sync reads (src/cloud/transcriptRows.ts): without it, a transcript missing from its recording is put back.
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.transcriptsGone') ?? '[]'))).toContain(`${id}/rec-redo`)
+  } finally {
+    await putBack(page, 'sessions', [[id, null]])
+    await page.evaluate(() => localStorage.removeItem('atlas.transcriptsGone'))
   }
 })
 

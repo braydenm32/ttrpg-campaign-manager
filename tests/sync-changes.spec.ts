@@ -84,6 +84,20 @@ async function looked(page: Page) {
   return { rows, whole }
 }
 
+/**
+ * That the last sync read only the rows just changed (`rows` of them), not the whole world. A pull
+ * that brought something writes the world's own sync bookkeeping, and the next ordinary sync reads
+ * the world row too (found unchanged): on a busy machine that can be this one, so one more is allowed.
+ */
+async function readOnly(page: Page, rows: number) {
+  await expect
+    .poll(async () => {
+      const l = await looked(page)
+      return l.whole === 0 && l.rows >= rows && l.rows <= rows + 1
+    })
+    .toBe(true)
+}
+
 /** Says a row was saved, as Dexie in another tab of the app says it. */
 function heardFromAnotherTab(page: Page, table: string, id: string, deleted = false) {
   return page.evaluate(
@@ -166,7 +180,7 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await page.getByLabel('Name').first().blur()
     await expect.poll(() => sent.some((r) => r.table_name === 'worlds' && r.data?.name === 'The Lantern Road, retold'), { timeout: 15_000 }).toBe(true)
     await expect(badge).toHaveText(/Synced/)
-    await expect.poll(() => looked(page)).toEqual({ rows: 1, whole: 0 })
+    await readOnly(page, 1)
 
     // A page saved by another tab of the app: heard of, read, and sent.
     sent.length = 0
@@ -174,14 +188,14 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await putRows(page, 'entities', [person])
     await heardFromAnotherTab(page, 'entities', person.id)
     await expect.poll(() => sent.some((r) => r.id === person.id && !r.deleted), { timeout: 15_000 }).toBe(true)
-    await expect.poll(() => looked(page)).toEqual({ rows: 1, whole: 0 })
+    await readOnly(page, 1)
 
     // Deleted in another tab: the cloud is told, though there is no row left to read.
     sent.length = 0
     await deleteRow(page, 'entities', person.id)
     await heardFromAnotherTab(page, 'entities', person.id, true)
     await expect.poll(() => sent.find((r) => r.id === person.id)?.deleted, { timeout: 15_000 }).toBe(true)
-    await expect.poll(() => looked(page)).toEqual({ rows: 0, whole: 0 })
+    await readOnly(page, 0)
 
     // A save no tab heard of (written behind the app's back): an ordinary sync doesn't see it...
     sent.length = 0
@@ -190,7 +204,7 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await page.getByLabel('Name').first().fill('The Lantern Road')
     await page.getByLabel('Name').first().blur()
     await expect.poll(() => sent.some((r) => r.table_name === 'worlds' && r.data?.name === 'The Lantern Road'), { timeout: 15_000 }).toBe(true)
-    await expect.poll(() => looked(page)).toEqual({ rows: 1, whole: 0 })
+    await readOnly(page, 1)
     expect(sent.some((r) => r.id === quiet.id)).toBe(false)
     // ...and Sync now, which reads everything, sends it.
     await badge.click()
@@ -213,7 +227,7 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     if (await note.isVisible()) expect(revealed(), 'sent while Undo was still on screen').toBe(false)
     await expect(note).toHaveCount(0, { timeout: 15_000 })
     await expect.poll(revealed, { timeout: 15_000 }).toBe(true)
-    await expect.poll(() => looked(page)).toEqual({ rows: 1, whole: 0 })
+    await readOnly(page, 1)
   } finally {
     await context.close()
   }

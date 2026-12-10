@@ -1,8 +1,11 @@
 import { db, type Transcript, type TranscriptLine } from '../db'
 import { formatTime } from '../recorder'
+import { markTranscriptGone, transcriptId } from '../cloud/transcriptRows'
 
 /** Saves (or clears) one recording's transcript without touching anything else on the session. */
 export function saveTranscript(sessionId: string, assetId: string, transcript: Transcript | undefined) {
+  // Taken off on purpose: sync sends it up as deleted (see src/cloud/transcriptRows.ts).
+  markTranscriptGone(transcriptId(sessionId, assetId), !transcript)
   return db.sessions
     .where('id')
     .equals(sessionId)

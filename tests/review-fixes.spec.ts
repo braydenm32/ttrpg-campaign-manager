@@ -38,13 +38,15 @@ test('a file whose upload fails is tried again on the next sync, and its note go
   try {
     const state = emptyCloud()
     await fakeCloud(context, state)
-    // The first upload fails, as when the connection drops half way; the ones after go through.
+    // Uploads fail, as when the connection drops half way, until the connection is back. (A sync
+    // can follow the first by itself, so it fails until then too.)
     const uploads: string[] = []
+    let connected = false
     await context.route(/\/storage\/v1\/object\/assets\//, async (route) => {
       const method = route.request().method()
       if (method !== 'POST' && method !== 'PUT') return route.fallback()
       uploads.push(route.request().url())
-      if (uploads.length > 1) return route.fallback()
+      if (connected) return route.fallback()
       await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ statusCode: '500', error: 'Internal Server Error', message: 'The connection was reset' }) })
     })
     const page = await context.newPage()
@@ -95,8 +97,10 @@ test('a file whose upload fails is tried again on the next sync, and its note go
     expect(uploads.length).toBeGreaterThanOrEqual(1)
 
     // The next one tries it again (it used to count as sent and never go up), and the note goes.
+    connected = true
+    const tried = uploads.length
     await page.getByRole('button', { name: 'Sync now' }).click()
-    await expect.poll(() => uploads.length).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => uploads.length).toBeGreaterThan(tried)
     await expect(page.locator('.sync-badge')).toHaveText('☁️ Synced')
     await expect(note).toHaveCount(0)
 

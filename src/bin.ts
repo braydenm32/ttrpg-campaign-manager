@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
 import { toast } from './undo'
-import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Session, type Sound, type WorldMap } from './db'
+import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
  * The recently deleted bin: sessions, campaigns, files, maps, map pins, boards and sounds deleted on this
@@ -190,6 +190,7 @@ export async function restoreFromBin(id: string): Promise<'no map' | 'map gone' 
           const now = await table.get(row.id as string)
           if (!now) continue
           const back = Object.fromEntries(item.fields.map((k) => [k, row[k]]))
+          if (r.table === 'sessions' && Array.isArray(back.recordings)) back.recordings = recordingsBack(now.recordings as Recording[], back.recordings as Recording[], item.transcript)
           await table.put({ ...now, ...back, updatedAt: Date.now() })
         }
     else for (const r of item.rows) await (db[r.table] as unknown as { bulkPut: (rows: unknown[]) => Promise<unknown> }).bulkPut(r.rows)
@@ -202,6 +203,21 @@ export async function restoreFromBin(id: string): Promise<'no map' | 'map gone' 
         .modify({ [l.field]: l.value })
     await db.bin.delete(id)
   })
+}
+
+/**
+ * A session's recordings put back from another device's version. Transcripts travel apart from
+ * their session (src/cloud/transcriptRows.ts), so that version may hold none: each recording keeps
+ * the transcript it has now unless the version kept holds its own. A transcript's own clash puts
+ * back only that one transcript, on the recordings as they are now.
+ */
+function recordingsBack(now: Recording[] = [], kept: Recording[], only?: string): Recording[] {
+  if (only) {
+    const t = kept.find((r) => r.assetId === only)?.transcript
+    return t ? now.map((r) => (r.assetId === only ? { ...r, transcript: t } : r)) : now
+  }
+  const have = new Map(now.map((r) => [r.assetId, r.transcript]))
+  return kept.map((r) => (r.transcript || !have.get(r.assetId) ? r : { ...r, transcript: have.get(r.assetId) }))
 }
 
 /** Removes something from the bin for good. */
