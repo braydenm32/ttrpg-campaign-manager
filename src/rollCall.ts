@@ -82,8 +82,11 @@ export function bonusFor(e: Entity | undefined, label: string) {
   const m = value.match(/\(\s*([+-]\s*\d+)\s*\)/) ?? value.match(/[+-]\s*\d+/) ?? value.match(/^\s*(\d{1,2})\s*$/)
   if (!m) return 0
   const n = Number((m[1] ?? m[0]).replace(/\s/g, ''))
+  const signed = /^[+-]/.test((m[1] ?? m[0]).trim())
+  // Dex for initiative (Shadowdark's d20 + Dex, src/initiativeRules.ts): a bare 3 to 20 is the score, and its modifier is the bonus.
+  if (!signed && /^dex(terity)?$/.test(want) && n >= 3 && n <= 20) return Math.floor((n - 10) / 2)
   // A bare number of 10 or more is a score (Wisdom 14), not a bonus.
-  return /^[+-]/.test((m[1] ?? m[0]).trim()) || n < 10 ? n : 0
+  return signed || n < 10 ? n : 0
 }
 
 /** Dice with a bonus added: "d20" and 5 make "d20+5". */

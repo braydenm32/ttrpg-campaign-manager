@@ -14,8 +14,8 @@ import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { ENTITY_LABELS, LIFE_STATUS, blankEntity, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
-import { modifierFrom, roll, rollDie } from '../dice'
-import { addCombatants, fieldOf, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
+import { roll } from '../dice'
+import { addCombatants, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { GeneratorsPanel } from '../lecternGenerators'
@@ -31,7 +31,7 @@ import { TvControls } from '../tvScreen'
 import { ClocksPanel } from '../clocks'
 import { DateTimePanel } from '../gameClock'
 import { Ico, TypeIcon } from '../icons'
-import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
+import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, ListNumbers, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
@@ -49,8 +49,10 @@ import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { useOneHp } from '../oneHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
+import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
+import { AddFromRules, StatBlock } from '../statBlocks'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
-import { addNoteLine, editLectern, noteDraftKey, rollOnLectern, stepTurn, type Edit } from '../playing'
+import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
 
 /**
  * The Lectern (Session › Play): one screen for running a session at the table. A strip across the
@@ -66,6 +68,8 @@ export default function Lectern() {
   const navigate = useNavigate()
   const session = useLiveQuery(async () => (await db.sessions.get(sessionId)) ?? null, [sessionId])
   const entities = useVisibleEntities(worldId)
+  // The campaign's game: how a fight's turn order works (src/initiativeRules.ts).
+  const system = useGameSystem(world, session?.campaignId)
   // Opening the Lectern sends nothing: players see this session only once the GM goes live with it.
   const live = useLiveSession(worldId) === sessionId
   const stage = useSessionStage(session)
@@ -135,10 +139,10 @@ export default function Lectern() {
 
   return (
     <div className="page wide lectern-page">
-      <FightBar lectern={lectern} edit={edit} />
+      <FightBar lectern={lectern} edit={edit} system={system} />
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
       <OneHp lectern={lectern} edit={edit} entities={entities} />
-      <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} />
+      <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
       <section className="session-strip lectern-strip" aria-label="This session">
         <div className="strip-title">
           {stage && <StageChip stage={stage} help />}
@@ -863,7 +867,6 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
   )
 }
 
-const field = fieldOf
 
 /** Dice for a fighter's hit points, rolled; nothing if they can't be read. */
 const safeRoll = (dice: string) => {
@@ -901,8 +904,12 @@ function Initiative({
   }
   const thresholdsFor = (c?: Combatant) => (gameOf(system) === 'daggerheart' && c?.entityId ? thresholdsOf(entities.find((x) => x.id === c.entityId)) : undefined)
   const { round, activeId } = lectern.combat
-  const list = ordered(lectern.combat.combatants)
+  // How this fight's turn order works: the game's own way, or the one the GM switched it to.
+  const rule = fightRule(lectern.combat, system)
+  const list = ordered(lectern.combat.combatants, foesWinTies(lectern.combat, system))
   const up = list.filter((c) => !c.defeated)
+  const withNumbers = numbered(rule)
+
   const down = list.filter((c) => c.defeated)
   // Which fighters have their details open; the rest stay on one line.
   const [opened, setOpened] = useState<Set<string>>(new Set())
@@ -925,11 +932,10 @@ function Initiative({
   const parsed = parseFighters(line)
   // Tonight's party (the "At the table tonight" ticks), not yet in the fight.
   const pcs = tonight.filter((e) => !lectern.combat.combatants.some((c) => c.entityId === e.id))
-  const initMod = (c: Combatant) => {
-    const e = entities.find((x) => x.id === c.entityId)
-    return e ? modifierFrom(field(e, /^(init|initiative)/i)) : 0
-  }
-  const step = (dir: 1 | -1) => stepTurn(edit, dir)
+  const pageOf = (c: Combatant) => (c.entityId ? entities.find((x) => x.id === c.entityId) : undefined)
+  const initMod = (c: Combatant) => (rule.how === 'roll' ? initFrom(rule, pageOf(c)) ?? 0 : 0)
+  // Starting the fight keeps its way on it, so the players' phones and the battle map order it the same.
+  const step = (dir: 1 | -1) => stepTurn(edit, dir, system)
   // "Ask for initiative": who has answered so far.
   const asking = lectern.rollCall?.initiative ? lectern.rollCall : undefined
   const waiting = asking ? tonight.filter((e) => asking.to.includes(e.id) && !asking.answers.some((a) => a.entityId === e.id)) : []
@@ -960,24 +966,68 @@ function Initiative({
         <button className="primary" onClick={() => step(1)} disabled={!up.length}>
           {activeId ? 'Next turn ▶' : 'Start combat ▶'}
         </button>
-        {live && tonight.length > 0 && !activeId && !asking && (
+        {live && tonight.length > 0 && !activeId && !asking && rule.how === 'roll' && (
           <button
             title="Players at the table tonight get a Roll initiative button on their phone (or type in what their real dice showed). Their numbers land here."
-            onClick={() => edit((l) => askForInitiative(l, tonight, fromEntity, addCombatants))}
+            onClick={() => edit((l) => askForInitiative(l, tonight, fromEntity, addCombatants, { label: rule.fromWord ?? 'Initiative', dice: `d${rule.die ?? 20}` }))}
           >
             <Ico as={DeviceMobile} /> Ask for initiative
           </button>
         )}
-        <button
-          title="Roll for everyone without a number yet (not player characters)"
-          onClick={() =>
-            edit((l) => {
-              for (const c of l.combat.combatants) if (c.init === null && c.side !== 'pc') c.init = rollDie(20) + initMod(c)
-            })
-          }
-        >
-          <Ico as={DiceFive} /> Roll for NPCs
-        </button>
+        {rule.how === 'roll' && (
+          <button
+            title={`Roll ${rollWords(rule, 0)} + ${rule.fromWord} for everyone without a number yet (not player characters)`}
+            onClick={() =>
+              edit((l) => {
+                for (const c of l.combat.combatants) if (c.init === null && c.side !== 'pc') c.init = initFor(rule, pageOf(c))
+              })
+            }
+          >
+            <Ico as={DiceFive} /> Roll for NPCs
+          </button>
+        )}
+        {rule.how === 'stat' && (
+          <button
+            title={`Everyone without a number yet gets their ${rule.fromWord} from their page`}
+            onClick={() =>
+              edit((l) => {
+                for (const c of l.combat.combatants) if (c.init === null) c.init = initFor(rule, pageOf(c))
+              })
+            }
+          >
+            <Ico as={ListNumbers} /> Order by {rule.fromWord}
+          </button>
+        )}
+        {rule.how === 'spotlight' && activeId && up.some((c) => c.side === 'foe') && (
+          <button
+            title="The foes act: the spotlight goes to the next foe still up"
+            onClick={() => void passSpotlight(edit, 'foes')}
+          >
+            <Ico as={Sword} /> GM’s turn
+          </button>
+        )}
+      </div>
+      <div className="row wrap small init-rule">
+        <label className="row muted">
+          Turn order
+          <select
+            value={rule.id}
+            aria-label="How initiative works in this fight"
+            onChange={(e) => {
+              const id = e.target.value
+              void edit((l) => void (l.combat.rule = id))
+            }}
+          >
+            {INIT_RULES.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+                {r.id === gameRule(system).id ? ' (this game’s)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Help topic="initiativeRule" keep />
+        {round === 0 && <span className="muted init-rule-note">{rule.note}</span>}
       </div>
 
       {asking && (
@@ -996,7 +1046,11 @@ function Initiative({
           <Help topic="askInitiative" />
         </p>
       )}
-      {list.length === 0 && <p className="muted small">Add the party and the opposition, type or roll initiative, then start.</p>}
+      {list.length === 0 && (
+        <p className="muted small">
+          {withNumbers ? 'Add the party and the opposition, type or roll initiative, then start.' : 'Add the party and the opposition, then start: hand the turn to whoever acts.'}
+        </p>
+      )}
       {/* The fights planned on Prepare, right here when the list is empty: the Fight layout leaves "Clues and fights" out (UX-1). */}
       {list.length === 0 && session && (session.prep?.encounters ?? []).some((enc) => enc.foes.length) && (
         <div className="row wrap small planned-fights">
@@ -1034,6 +1088,10 @@ function Initiative({
             change={change}
             edit={edit}
             initMod={initMod(c)}
+            initDie={rule.how === 'roll' ? rule.die ?? 20 : 0}
+            numbered={withNumbers}
+            onSpotlight={withNumbers ? undefined : () => void passSpotlight(edit, c.id)}
+            statBlock={world && <StatBlock page={pageOf(c)} entities={entities} worldId={world.id} />}
             conditionOptions={[...conditions, ...customConditions]}
             line={lineOf(c)}
             thresholds={thresholdsFor(c)}
@@ -1084,6 +1142,7 @@ function Initiative({
         <Help topic="smartAdd" keep />
       </form>
       {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
+      {world && <AddFromRules worldId={world.id} system={system} edit={edit} />}
       {pcs.length > 0 && (
         <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
           <Ico as={Shield} /> Add the party ({pcs.length})
@@ -1412,7 +1471,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
 const SHOW_KEYS = 'lectern-show-keys'
 
 /** Shown to the GM on phones while a fight is on: the round, whose turn, and the buttons, always in reach. */
-function FightBar({ lectern, edit }: PanelProps) {
+function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   const { round, activeId } = lectern.combat
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
   if (!turn) return null
@@ -1422,7 +1481,7 @@ function FightBar({ lectern, edit }: PanelProps) {
   }
   return (
     <div className="fight-bar" role="toolbar" aria-label="Combat">
-      <button className="ghost" onClick={() => stepTurn(edit, -1)} aria-label="Back a turn" title="Back a turn">
+      <button className="ghost" onClick={() => stepTurn(edit, -1, system)} aria-label="Back a turn" title="Back a turn">
         ◀
       </button>
       <button className="link fight-bar-turn" onClick={jump} title="Show them in the initiative list">
@@ -1432,7 +1491,7 @@ function FightBar({ lectern, edit }: PanelProps) {
         </span>
       </button>
       <Help topic="fightBar" />
-      <button className="primary" onClick={() => stepTurn(edit, 1)}>
+      <button className="primary" onClick={() => stepTurn(edit, 1, system)}>
         Next ▶
       </button>
     </div>
@@ -1452,12 +1511,12 @@ const KEYS: [string, string][] = [
  * (and show it to players). Rolls made from the keyboard pop up briefly, since the dice may be
  * off screen.
  */
-function LecternKeys({ lectern, edit, shareTo }: PanelProps & { shareTo?: string }) {
+function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?: string; system: string }) {
   const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState<{ text: string; crit?: string; at: number }>()
-  const latest = useRef({ lectern, edit, shareTo })
+  const latest = useRef({ lectern, edit, shareTo, system })
   useEffect(() => {
-    latest.current = { lectern, edit, shareTo }
+    latest.current = { lectern, edit, shareTo, system }
   })
   useEffect(() => {
     const show = (text: string, crit?: string) => setToast({ text, crit, at: Date.now() })
@@ -1465,7 +1524,7 @@ function LecternKeys({ lectern, edit, shareTo }: PanelProps & { shareTo?: string
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return
       const el = e.target as HTMLElement | null
       if (el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
-      const { lectern: l, edit: change, shareTo: to } = latest.current
+      const { lectern: l, edit: change, shareTo: to, system: game } = latest.current
       const key = e.key
       if (key === '?') {
         e.preventDefault()
@@ -1477,7 +1536,7 @@ function LecternKeys({ lectern, edit, shareTo }: PanelProps & { shareTo?: string
       if (next || key === 'b' || key === 'B' || key === 'ArrowLeft') {
         e.preventDefault()
         if (!l.combat.activeId) return show('No fight running yet. Press “Start combat” first.')
-        void stepTurn(change, next ? 1 : -1)
+        void stepTurn(change, next ? 1 : -1, game)
       } else if (key === 'd' || key === 'D') {
         e.preventDefault()
         const r = rollOnLectern(change, 'd20', to)

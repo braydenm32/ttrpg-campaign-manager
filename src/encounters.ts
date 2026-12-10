@@ -79,8 +79,14 @@ export function foeFromEntity(e: Entity): EncounterFoe {
   return { id: newId(), name: e.name, count: 1, hp: hpOf(e), ac: acOf(e), side: e.type === 'pc' ? 'pc' : 'foe', entityId: e.id }
 }
 
-/** Initiative order: highest first, unrolled at the bottom, ties keep the order they were added. */
-export const initiativeOrder = (cs: Combatant[]) => [...cs].sort((a, b) => (b.init ?? -Infinity) - (a.init ?? -Infinity))
+/**
+ * Initiative order: highest first, unrolled at the bottom, ties keep the order they were added. With
+ * `foesFirst` (Pathfinder 2e's rule, see src/initiativeRules.ts) a foe goes before an ally, and an
+ * ally before a player character, on the same number.
+ */
+export const initiativeOrder = (cs: Combatant[], foesFirst = false) =>
+  [...cs].sort((a, b) => (b.init ?? -Infinity) - (a.init ?? -Infinity) || (foesFirst && a.init !== null ? sideRank(a) - sideRank(b) : 0))
+const sideRank = (c: Pick<Combatant, 'side'>) => (c.side === 'foe' ? 0 : c.side === 'ally' ? 1 : 2)
 
 /** Adds combatants to the Lectern; two goblins become "Goblin" and "Goblin 2". */
 export function addCombatants(l: LecternState, cs: Omit<Combatant, 'id'>[]) {

@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { DraftText } from './components'
 import { Ico } from './icons'
 import { rollDie } from './dice'
 import { removeWithUndo, toast } from './undo'
-import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing } from '@phosphor-icons/react'
+import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing, Flashlight } from '@phosphor-icons/react'
 import type { Combatant, LecternState } from './db'
 import { marksFor } from './sheetSetup'
+import { initiativeOrder } from './encounters'
+import { foesWinTies } from './initiativeRules'
 
 /**
  * One fighter in the Lectern's Initiative list: a single line (name, initiative, HP bar, quick
@@ -223,7 +225,7 @@ export interface TurnBefore {
 /** Takes a fighter out of the order (removed, or just marked down), passing the turn on if it was theirs. */
 export function removeFighter(l: LecternState, id: string, mode: 'remove' | 'down'): TurnBefore {
   const before: TurnBefore = { activeId: l.combat.activeId, round: l.combat.round }
-  const live = l.combat.combatants.filter((x) => !x.defeated).sort((a, b) => (b.init ?? -Infinity) - (a.init ?? -Infinity))
+  const live = initiativeOrder(l.combat.combatants, foesWinTies(l.combat)).filter((x) => !x.defeated)
   if (l.combat.activeId === id) {
     const i = live.findIndex((x) => x.id === id)
     const rest = live.filter((x) => x.id !== id)
@@ -257,6 +259,10 @@ export function Fighter({
   change,
   edit,
   initMod,
+  initDie = 20,
+  numbered = true,
+  onSpotlight,
+  statBlock,
   conditionOptions,
   pick,
   line,
@@ -269,6 +275,14 @@ export function Fighter({
   change: Change
   edit: EditL
   initMod: number
+  /** The fight's initiative die (d20, Cyberpunk's d10); 0 = no roll (Call of Cthulhu orders by DEX). */
+  initDie?: number
+  /** Whether this fight's turn order goes by numbers at all (Daggerheart's spotlight and free order don't). */
+  numbered?: boolean
+  /** Spotlight and free order: hand them the turn now. */
+  onSpotlight?: () => void
+  /** Their page's stat block, a tap away (see src/statBlocks.tsx). */
+  statBlock?: ReactNode
   conditionOptions: string[]
   /** "Hit several": a tick on the line, to hit everyone ticked at once. */
   pick?: { on: boolean; toggle: () => void }
@@ -321,13 +335,18 @@ export function Fighter({
           </label>
         )}
         <button className="fighter-name" aria-expanded={open} onClick={onToggle} title={open ? 'Hide the details' : 'Show the details: initiative, side, conditions…'}>
-          <span className="init-chip" title={c.initFrom === 'phone' ? 'Initiative, rolled on their phone' : c.initFrom === 'real' ? 'Initiative, from real dice typed in' : 'Initiative'}>
+          {numbered && <span className="init-chip" title={c.initFrom === 'phone' ? 'Initiative, rolled on their phone' : c.initFrom === 'real' ? 'Initiative, from real dice typed in' : 'Initiative'}>
             {c.init ?? '–'}
             {c.initFrom && <Ico as={c.initFrom === 'phone' ? DeviceMobile : HandPointing} />}
-          </span>
+          </span>}
           <strong className="combatant-name">{c.name}</strong>
           <Ico as={CaretDown} />
         </button>
+        {onSpotlight && !active && (
+          <button className="ghost small spotlight-button" title={`Give ${c.name} the spotlight: it's their turn now`} onClick={onSpotlight}>
+            <Ico as={Flashlight} /> Their turn
+          </button>
+        )}
         {c.ac && (
           <span className="field-chip" title="Armour class / defence">
             <Ico as={Shield} /> {c.ac}
@@ -377,7 +396,7 @@ export function Fighter({
             </span>
           )}
           <div className="row wrap">
-            <label className="row small muted">
+            {numbered && <label className="row small muted">
               Initiative
               <DraftText
                 className="init-input"
@@ -393,20 +412,20 @@ export function Fighter({
                   })
                 }
               />
-            </label>
-            <button
+            </label>}
+            {numbered && initDie > 0 && <button
               className="ghost"
-              title={`Roll d20${initMod ? ` ${initMod > 0 ? '+' : ''}${initMod}` : ''}`}
+              title={`Roll d${initDie}${initMod ? ` ${initMod > 0 ? '+' : ''}${initMod}` : ''}`}
               aria-label={`Roll initiative for ${c.name}`}
               onClick={() =>
                 change(c.id, (x) => {
-                  x.init = rollDie(20) + initMod
+                  x.init = rollDie(initDie) + initMod
                   x.initFrom = undefined
                 })
               }
             >
               <Ico as={DiceFive} />
-            </button>
+            </button>}
             <select
               className="side-select"
               value={c.side}
@@ -467,6 +486,7 @@ export function Fighter({
           <div className="row wrap">
             <HpControl c={c} thresholds={thresholds} onChange={(fn) => void changeHp(fn)} />
           </div>
+          {statBlock}
           <div className="row wrap">
             <span className="tags">
               {c.conditions.map((k) => (

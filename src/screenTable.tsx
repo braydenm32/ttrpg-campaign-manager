@@ -61,7 +61,7 @@ export function useOwnTable(world: World) {
     if (session.lectern!.speaking) ids.push(session.lectern!.speaking.entityId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
-    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session), claimed: claimedCharacters(world.id) })
+    const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session), claimed: claimedCharacters(world.id), system: systemOf(world, campaign) })
     if (!state) return null
     return { ...state, campaign: state.session.campaignId && campaign ? campaign.name : undefined }
   }, [world.id, !!world.shared, liveId, (world.gmScreen?.conditions ?? []).join('|'), world.system])

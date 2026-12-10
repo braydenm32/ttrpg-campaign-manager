@@ -41,6 +41,7 @@ import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, use
 import { FightersLayer, fighterSpot, initials, tokenSize, type MapFighter } from '../mapFighters'
 import { editLectern, stepTurn } from '../playing'
 import { initiativeOrder } from '../encounters'
+import { fightRule } from '../initiativeRules'
 import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, snapShape } from '../mapShapes'
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
@@ -403,14 +404,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const liveId = useLiveSession(worldId)
   const fightSession = useLiveQuery(async () => (isGM && (liveId ?? frame?.inHandId) ? ((await db.sessions.get((liveId ?? frame?.inHandId)!)) ?? null) : null), [isGM, liveId, frame?.inHandId])
   const fight = isGM && !world?.shared && fightSession?.worldId === worldId ? fightSession.lectern?.combat : undefined
-  const fightOrder = useMemo(() => (fight ? initiativeOrder(fight.combatants) : []), [fight])
+  const system = useGameSystem(world, fightSession?.campaignId)
+  const foesFirst = !!(fight && fightRule(fight, system).foesWinTies)
+  const fightOrder = useMemo(() => (fight ? initiativeOrder(fight.combatants, foesFirst) : []), [fight, foesFirst])
   const [picked, setPicked] = useState<string>()
   const fighters: MapFighter[] = fight
     ? fightOrder.flatMap((c) => (c.spot?.mapId === map.id ? [{ id: c.id, name: c.name, side: c.side, at: c.spot.at, active: fight.activeId === c.id, down: c.defeated }] : []))
     : (table?.combat?.order ?? []).flatMap((t) => (t.spot?.mapId === gmMapId ? [{ id: t.id, name: t.name, side: t.side, at: t.spot.at, active: table?.combat?.turnId === t.id }] : []))
   const editFight = fight && fightSession ? editLectern(fightSession.id) : undefined
   const pickedFighter = picked ? fight?.combatants.find((c) => c.id === picked) : undefined
-  const system = useGameSystem(world, fightSession?.campaignId)
   const putFighter = (id: string, pos: [number, number] | undefined) =>
     editFight?.((l) => {
       const c = l.combat.combatants.find((x) => x.id === id)
@@ -974,10 +976,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {editFight && (
             <>
-              <button type="button" className="small" onClick={() => void stepTurn(editFight, -1)} disabled={!fight.activeId} aria-label="Back a turn">
+              <button type="button" className="small" onClick={() => void stepTurn(editFight, -1, system)} disabled={!fight.activeId} aria-label="Back a turn">
                 ← Back
               </button>
-              <button type="button" className="small primary" onClick={() => void stepTurn(editFight, 1)}>
+              <button type="button" className="small primary" onClick={() => void stepTurn(editFight, 1, system)}>
                 {fight.activeId ? 'Next turn →' : 'Start the fight'}
               </button>
               {fight.activeId && <span className="small">Round {fight.round}</span>}

@@ -1604,7 +1604,11 @@ export interface LecternState {
   presentIds: string[]
   /** The planned scene (from the prep) being played now, so "Next scene" knows where it is. */
   planSceneId?: string
-  combat: { round: number; activeId?: string; combatants: Combatant[] }
+  /**
+   * The fight. `rule`: how initiative works in it (an id from src/initiativeRules.ts), once the GM has
+   * picked one or started it; until then the campaign's game decides.
+   */
+  combat: { round: number; activeId?: string; combatants: Combatant[]; rule?: string }
   /** The GM's rolls at the Lectern, newest first. `typed`: typed in from real dice. */
   rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; outcome?: string; typed?: boolean; at: number }[]
   /** Player characters' hit points stay on the tracker only (a scratch copy) instead of following their pages. */

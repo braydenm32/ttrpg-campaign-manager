@@ -41,14 +41,12 @@ The order of these items is a starting point and will change as we see what matt
   - Stage 7 (built): bird's-eye town maps, a per-map switch under Map settings ("Buildings: From above / Bird's-eye"). The plan stays exactly where it was drawn; houses, manors, guildhalls, castles, churches, town walls with their towers and gatehouses, trees, wells, fences, garden walls, hedges, market stalls, tents and carts stand up off it, the way old engraved town views do. Each piece draws its flat ground first and then its standing parts far to near; the whole map sorts pieces the same way. The harbour and farmland stand too (December 2026): a pier's deck is raised on its piles with its cargo on top, a ship shows the side of its hull, its castles, masts and sails, a boat its near side, and hedges, dry-stone walls, fences, gates, trees, ricks and the farmstead stand on the fields (the fields themselves, and a wreck, stay flat). Not yet standing: battle-map pieces other than trees placed on a town map, which stay flat.
   - Stage 8 (built, December 2026): picking several things at once and a map's own colours. With Select, Shift+click adds a thing and Shift+drag picks everything in a box (or tick "Pick several"); what is picked moves, turns (R), copies (Duplicate, Ctrl+D) and deletes together, each as one Undo step. "Save as a group…" keeps the picked pieces, lines and labels as a named group, the GM's own, to drop onto any map of the same kind in the world. "Your own colours" under Drawing settings changes the grass, trees, water, earth, sand, stone, roofs and snow of one map's coloured look, and a label can take a colour of its own.
   - Later: editing on phones.
-- **Lectern extras:** system-specific initiative rules once game systems arrive.
 - **Mobile apps:** an Android app is built with every release (installed from a link, docs/APPS.md); the Play Store, the App Store and an iPhone app wait for paid developer accounts.
 
 ## Parked (from the October review)
 
 Ideas we looked at and chose to leave for later:
 
-- **Lectern and sessions:** stat blocks in the combat list (with the game-system packs).
 - **Bigger choices:** pages that belong to a campaign (we filter the party instead), merging quests and loose threads. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
 - **Behind the scenes:** transcripts in their own table, smarter sync that only looks at changed rows, and storage limits per user before anyone pays.
 
@@ -69,7 +67,7 @@ Checked in the November review and still unbuilt. None of them should jump the q
 
 ## Game systems (later)
 
-The core stays system-agnostic: stats are free-form "Details" fields. Later we'll add system packs (D&D 5e, PF2e, Starfinder, Call of Cthulhu 7e, Daggerheart) with stat block templates, character sheets and initiative rules.
+The core stays system-agnostic: stats are free-form "Details" fields, and each game's sheet setup says which matter. Built (December 2026): each game's own way of doing initiative on the Lectern (`src/initiativeRules.ts`: D&D d20 + Initiative, Pathfinder and Starfinder 2e Perception with foes winning ties, Shadowdark d20 + Dex, Cyberpunk RED d10 + REF, Call of Cthulhu highest DEX with no roll, Daggerheart's spotlight, free order for Blades and Vampire), switchable per fight; "Add from the rules" puts monsters from the game's open rules into the fight as GM-only pages with their stat block a tap away (`src/statBlocks.tsx`); starter sheets for each game's creatures. Later: open rules for more games (Shadowdark, Cyberpunk RED and Call of Cthulhu have no open monster lists to build in).
 
 ## AI features
 
