@@ -515,10 +515,10 @@ export async function clearPlayersScreens(worldId: string) {
   }
 }
 
-/** "Stop showing": clears players' screens, the in-game clock too, with Undo. */
-export async function stopShowingAll(worldId: string) {
+/** "Stop showing": clears players' screens, the in-game clock too, and what waits behind the curtain, with Undo. The curtain stays as it is. */
+export async function stopShowingAll(worldId: string, curtain = false) {
   const undo = await clearPlayersScreens(worldId)
-  if (undo) toast('Players’ screens are clear.', undo)
+  if (undo) toast(curtain ? 'Players’ screens are clear and nothing waits behind the curtain. It stays down.' : 'Players’ screens are clear.', undo)
 }
 
 /** "“A”, “B” and “C”", for a note about several handouts. */
@@ -809,32 +809,53 @@ function ShowingModal({ title, close, children }: { title: string; close: () => 
   )
 }
 
-/** For the GM: a reminder of what players can see right now, with a way to stop. */
+/**
+ * For the GM: a reminder of what players can see right now, with a way to stop. "Stop showing" is
+ * always in the same spot, curtain or not, so a quick tap to end a showing never opens the curtain:
+ * behind it, Stop showing clears what waits there (and anything still on phones) and the curtain
+ * stays down. Opening it is its own button, set apart.
+ */
 export function ShowingBanner({ world }: { world: World }) {
   const what = onScreensNow(world)
   const curtain = !!world.screen?.curtain
   if (!what && !curtain) return null
   const held = curtain ? heldInWords(world) : ''
+  const anything = !!what || !!held || !!world.showingFor || !!world.gmScreen?.held
   return (
     <div className="player-banner showing-banner">
       <Ico as={Television} />{' '}
       {curtain ? (
         <span>
           The curtain is down on the table screen{held ? <>: <strong>{held}</strong> waits behind it</> : ''}.
+          {what && (
+            <>
+              {' '}Still on players’ phones: <strong>{what}</strong>.
+            </>
+          )}
         </span>
       ) : (
         <span>
           Showing players: <strong>{what}</strong>
         </span>
       )}
+      {curtain && (
+        <button className="ghost" onClick={() => openCurtain(world.id)} title="Take the curtain off the table screen: what waits behind it goes up on players’ screens">
+          Open the curtain
+        </button>
+      )}
       <Link className="button" to={screenPath(world.id)} target="_blank">
         Table screen
       </Link>
-      {curtain ? (
-        <button onClick={() => openCurtain(world.id)}>Open the curtain</button>
-      ) : (
-        <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>
+      {anything && (
+        <button
+          className="primary"
+          onClick={() => stopShowingAll(world.id, curtain)}
+          title={curtain ? 'Take it all down and clear what waits behind the curtain. The curtain stays down.' : 'Take it all off players’ screens'}
+        >
+          Stop showing
+        </button>
       )}
+      <Help topic="stopShowing" />
     </div>
   )
 }
