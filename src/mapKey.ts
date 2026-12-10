@@ -31,8 +31,8 @@ function reading(pins: Pin[], H: number) {
  * numbers every pin afresh): what players can see first, then the GM's own, each in reading order.
  */
 export async function numberPins(mapId: string, H: number, again = false) {
-  // a road or a river isn't a numbered spot
-  const pins = (await db.pins.where({ mapId }).toArray()).filter((p) => p.kind !== 'line')
+  // a road or a river isn't a numbered spot, nor is the party marker
+  const pins = (await db.pins.where({ mapId }).toArray()).filter((p) => p.kind !== 'line' && !p.party)
   const todo = again ? pins : pins.filter((p) => !p.number)
   if (!todo.length) return
   let next = again ? 1 : Math.max(0, ...pins.map((p) => p.number ?? 0)) + 1

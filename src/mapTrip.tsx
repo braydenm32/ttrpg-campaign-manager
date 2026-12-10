@@ -16,7 +16,8 @@ import { worldPath } from './paths'
  *  - "Set out" keeps the trip with the session (session.prep.trip) and opens the Lectern's Travel
  *    fold with the journey filled in, to run day by day with encounters and rations;
  *  - "Skip to arrival" runs every day at once: the date, each day's weather, and the party arrives,
- *    so its marker moves on every map. One Undo takes it back.
+ *    so its marker moves on every map (the party marker on this one goes to where the trip ends).
+ *    One Undo takes it back.
  */
 
 export type TripStop = PlannedTrip['stops'][number]
@@ -71,7 +72,7 @@ export function TripBar({
   const skip = async () => {
     if (!ready) return
     const t = trip()
-    const j: Journey = { to: t.to, toId: t.toId, distance: t.distance, unit: t.unit, pace: t.pace, travelled: 0, days: [] }
+    const j: Journey = { to: t.to, toId: t.toId, mapId: t.mapId, toAt: t.stops[t.stops.length - 1].at, distance: t.distance, unit: t.unit, pace: t.pace, travelled: 0, days: [] }
     await skipToArrival(world, session!.id, j, [], presentCharacters(session!, entities).length)
     onDone()
   }

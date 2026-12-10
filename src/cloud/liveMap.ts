@@ -38,6 +38,8 @@ export interface LivePin {
   number?: number
   /** A linked piece of a drawn map: only its outline is drawn. */
   piece?: boolean
+  /** The party marker (Pin.party). */
+  party?: boolean
 }
 
 /** A piece of the players' copy: where it sits (fractions of the picture, from its top left) and the piece itself. */
@@ -75,7 +77,9 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
   const calendar = (await db.worlds.get(map.worldId))?.calendar
   const now = nowDay(calendar)
   const pins = (await db.pins.where({ mapId: map.id }).toArray())
-    .filter((p) => p.visibility === 'players' && pinRevealed(fog, p))
+    // (a pin shown to one player alone never goes on a screen the whole table sees: not the GM's GM-only
+    // one with its list, nor the copy on that player's own device, which the server marks secretForYou)
+    .filter((p) => p.visibility === 'players' && !p.secretForYou && pinRevealed(fog, p))
     .flatMap((p) => {
       // As players have it: nothing still to come, nothing the GM marked Private (so one gone on a Private day is still there for them).
       const theirs = playersPin(p, calendar)
@@ -94,6 +98,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
     width: p.width,
     number: map.numbers ? p.number : undefined,
     piece: !!p.pieceId || undefined,
+    party: (p.party && !!p.position) || undefined,
   }))
 }
 
@@ -137,6 +142,7 @@ function readPin(p: Record<string, unknown>): LivePin | undefined {
     width: num(p.width),
     number: num(p.number),
     piece: p.piece === true || undefined,
+    party: (p.party === true && !!position) || undefined,
   }
 }
 
