@@ -54,8 +54,13 @@ db -U postgres -d atlas8 -f "$here/pin_reveals.sql"
 db -U supabase_admin -d postgres -c 'create database atlas9 owner postgres'
 db -U supabase_admin -d atlas9 -f "$here/stubs.sql"
 db -U postgres -d atlas9 -f "$here/scene_art.sql"
+# Players ask the Archivist on the GM's Claude key, up to a monthly cap (14 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas10 owner postgres'
+db -U supabase_admin -d atlas10 -f "$here/stubs.sql"
+db -U postgres -d atlas10 -f "$here/players_archivist.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
 db -U postgres -d atlas3 -v example="$tmp/example-world.sql" -f "$here/latest.sql"
 node --disable-warning=ExperimentalWarning "$here/shared-asset.test.mjs"
+node --disable-warning=ExperimentalWarning "$here/ask-archivist.test.mjs"

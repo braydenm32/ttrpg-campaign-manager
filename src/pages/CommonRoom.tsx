@@ -32,6 +32,7 @@ import { JourneyLine, RollableFacts, SharedTableRoller, SignalButtons, TableDice
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
 import { characterNames, useViewMode } from '../viewMode'
 import { systemOf } from '../gameSystem'
+import { AskArchivistCard } from '../ai/playersAsk'
 import { Ico } from '../icons'
 import {
   Backpack,
@@ -1164,6 +1165,7 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
         <h2 className="journal-title" id="journal-ask">
           <Ico as={Question} /> Ask your GM
         </h2>
+        <AskArchivistCard world={world} memberOf={memberOf} entities={entities} />
         <section className="card room-card" id="questions">
           <h3 className="room-card-title">
             Questions for your GM <Help topic="questions" />

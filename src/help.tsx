@@ -529,6 +529,8 @@ export const HELP = {
   worldQuestion: 'One question about the world as a whole, a new one each day. “Answer on a new page” starts a legend with the question as its heading; “Another” offers a different one.',
   hideAi:
     'Some tables want no AI at all. Tick “Hide AI tools” and this world shows none of them, for you or your players: the Archivist, Claude’s help with prep, recaps, highlights and imports, transcripts and “Open in Claude” all go. Dice, tables, generators, Spotlight and Read aloud aren’t AI and stay. Nothing is deleted, and unticking it brings everything back.',
+  playersAsk:
+    'Players can ask the Archivist about the world from their Common Room (Journal). The server reads the world as that player sees it, exactly what their own app gets, so an answer can only come from what they can already read: never your secrets, a page you haven’t shown them, or another player’s private passages. Claude answers on the Anthropic key saved to your account, so you pay: set the most it may spend a month and how many questions each player gets a day. Answers can be wrong, and players are told you have the last word. Turn it off, or tick Hide AI tools, and the box goes.',
   aiTools: 'Keys for transcription, recaps and the Claude tools, and the voice for reading recaps aloud. They stay on this device and are never in worlds or backups, unless you save the keys to your account.',
   archivist:
     'Claude, reading your own world. Ask it anything (“who would want the party dead?”) and it looks up the pages it needs, then answers with links, saying when something is secret. Or have it check your notes for contradictions. Uses your Anthropic API key, or “Open in Claude” or “Open in ChatGPT” for free with your own account there.',
@@ -730,6 +732,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  playersAsk:
+    'People who joined this world can ask the Archivist about it from their Common Room. The server reads the world as that person sees it, exactly what their own app gets, so an answer only ever comes from Public pages and what you showed them: never anything Private. Claude answers on the Anthropic key saved to your account, so you pay: set the most it may spend a month and how many questions each person gets a day. Turn it off, or tick Hide AI tools, and the box goes.',
   drawOnPicture:
     'Use the map builder on a picture you uploaded: your picture stays underneath, untouched, and you add pieces, labels, roads and walls on top. Anything you tick Private is left off the copy readers get. Pick the kind of map so you get the right pieces: a world map for kingdoms, a town for streets and houses, a battle map for buildings and rooms. Land and ground brushes aren’t offered, since your picture is the land. To go back to the picture alone, use “Take the drawing off” in Map settings.',
   mapHexes:
