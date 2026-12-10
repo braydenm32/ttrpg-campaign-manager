@@ -625,7 +625,8 @@ test('AssemblyAI’s copies go once nothing waits on them, “not found” count
     await ask.getByRole('button', { name: 'Delete session' }).click()
     await expect.poll(() => deleted.includes('job-waiting')).toBe(true)
     await expect.poll(noted).not.toContain('job-waiting')
-    const binned = await page.evaluate(
+    // The bin is written just after the job is stopped: wait for it.
+    const binned = () => page.evaluate(
       (id) =>
         new Promise<unknown[]>((resolve) => {
           const req = indexedDB.open('ttrpg-campaign-manager')
@@ -640,7 +641,7 @@ test('AssemblyAI’s copies go once nothing waits on them, “not found” count
         }),
       id,
     )
-    expect(binned).toEqual([expect.not.objectContaining({ transcript: expect.anything() })])
+    await expect.poll(binned).toEqual([expect.not.objectContaining({ transcript: expect.anything() })])
   } finally {
     await putBack(page, 'sessions', [[id, null]])
     await page.evaluate((id) => {

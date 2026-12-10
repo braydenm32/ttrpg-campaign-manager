@@ -1,0 +1,243 @@
+import type { Browser, BrowserContext, Page, Request } from '@playwright/test'
+import { expect, test, type Device } from './fixtures'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { getRecord } from './lib/records'
+import { PORT } from './lib/server'
+import { cleanTranscript, sessionWithoutTranscripts, transcriptRowOk, transcriptRows, transcriptsIn } from '../src/cloud/transcriptRows'
+
+/**
+ * A session's transcripts in the cloud are rows of their own (src/cloud/transcriptRows.ts,
+ * supabase/migrations/20261214100000_transcripts.sql), while on the device each stays in its session:
+ * the session goes up without them, a change to a session's notes doesn't send its transcript again,
+ * a change to a transcript doesn't send its session, and one taken off goes up as deleted. Coming
+ * down, a transcript finds its recording (even when it comes before its session), and a session
+ * saved by an older version with its transcript inside keeps it and sends it up the new way. With a
+ * pretend cloud (tests/lib/cloud.ts).
+ */
+
+const DB = 'ttrpg-campaign-manager'
+const line = (start: number, text: string, speaker = 'A') => ({ start, end: start + 3, text, speaker })
+const transcript = (...lines: ReturnType<typeof line>[]) => ({ engine: 'cloud', createdAt: 1765400000000, lines, speakers: { A: 'Brayden (GM)' } })
+
+test.describe('transcripts as rows of their own (no browser)', () => {
+  const session = {
+    id: 's1',
+    worldId: 'w1',
+    notes: 'Plan',
+    recordings: [
+      { assetId: 'r1', startedAt: 1, bookmarks: [], transcript: transcript(line(0, 'Hello')) },
+      { assetId: 'r2', startedAt: 2, bookmarks: [] },
+    ],
+  }
+  test('a session goes up without its transcripts, and each transcript as a row with its own id', () => {
+    const up = sessionWithoutTranscripts(session)
+    expect(JSON.stringify(up)).not.toContain('Hello')
+    expect(up.recordings).toEqual([
+      { assetId: 'r1', startedAt: 1, bookmarks: [] },
+      { assetId: 'r2', startedAt: 2, bookmarks: [] },
+    ])
+    // Nothing to take out: the same row, not a copy.
+    expect(sessionWithoutTranscripts(up)).toBe(up)
+    const rows = transcriptRows(session)
+    expect(rows).toEqual([{ id: 's1/r1', data: { ...transcript(line(0, 'Hello')), id: 's1/r1', worldId: 'w1', sessionId: 's1', assetId: 'r1' } }])
+    expect(transcriptRowOk('s1/r1', 'w1', rows[0].data)).toBe(true)
+    // A row that says it is another session's, or another world's, is not taken.
+    expect(transcriptRowOk('s1/r1', 'w2', rows[0].data)).toBe(false)
+    expect(transcriptRowOk('s1/r9', 'w1', rows[0].data)).toBe(false)
+    expect(transcriptRowOk('s1/r1', 'w1', { ...rows[0].data, sessionId: 's2' })).toBe(false)
+  })
+  test('a transcript that is fine comes out the same; a broken one is mended, never thrown on the floor', () => {
+    const fine = transcript(line(0, 'Hello'))
+    expect(cleanTranscript(fine)).toBe(fine)
+    const broken = { engine: 'cloud', createdAt: 1, lines: [line(0, 'Kept'), { text: 7 }, null, 'words'], speakers: { A: 'Brayden', B: 12 } }
+    expect(cleanTranscript(broken as never)).toEqual({ engine: 'cloud', createdAt: 1, lines: [line(0, 'Kept')], speakers: { A: 'Brayden' } })
+    expect(cleanTranscript({ engine: 'device', createdAt: 1 } as never)).toEqual({ engine: 'device', createdAt: 1, lines: [] })
+    expect(transcriptsIn({ recordings: [{ assetId: 'r1', transcript: 'nonsense' }, 'nothing', { assetId: 'r2', transcript: fine }] }).get('r2')).toBe(fine)
+  })
+})
+
+type Sent = { table_name: string; id: string; data: Record<string, unknown> | null; deleted: boolean }
+
+async function freshContext(browser: Browser, device: Device) {
+  const context = await browser.newContext({
+    baseURL: `http://localhost:${PORT}`,
+    serviceWorkers: 'block',
+    viewport: device === 'phone' ? { width: 390, height: 844 } : { width: 1366, height: 860 },
+  })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  return context
+}
+
+/** A new world, synced with a pretend cloud that serves `served` when asked for rows. */
+async function cloudWorld(context: BrowserContext) {
+  const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+  await fakeCloud(context, state)
+  const served: Record<string, unknown>[] = []
+  await context.route(/\/rest\/v1\/records/, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(served) }) : route.fallback(),
+  )
+  const sent: Sent[] = []
+  context.on('request', (r: Request) => {
+    if (r.method() === 'POST' && r.url().includes('/rest/v1/records')) sent.push(...(r.postDataJSON() as Sent[]))
+  })
+  const page = await context.newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/\/w\/[^/]+/)
+  const w = new URL(page.url()).pathname.split('/').slice(0, 3).join('/')
+  const worldRow = await page.evaluate(
+    (db) =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        const req = indexedDB.open(db)
+        req.onsuccess = () => {
+          const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+          get.onsuccess = () => {
+            req.result.close()
+            resolve(get.result[0])
+          }
+        }
+      }),
+    DB,
+  )
+  const worldId = (state.worldId = worldRow.id as string)
+  await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+  return { page, sent, served, worldId, w }
+}
+
+const blankSession = (worldId: string, id: string, title: string, recordings: unknown[]) => ({
+  id,
+  worldId,
+  campaignId: 'campaign-1',
+  number: 1,
+  title,
+  date: '',
+  notes: '',
+  recap: '',
+  visibility: 'gm',
+  entityIds: [],
+  recordings,
+})
+
+/** Says a row was saved, as Dexie in another tab of the app says it. */
+function heardFromAnotherTab(page: Page, table: string, id: string) {
+  return page.evaluate(
+    ({ db, table, id }) => {
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      bc.postMessage({ [`idb://${db}/${table}/`]: { from: id, to: id, d: 1, l: null, r: null } })
+      bc.close()
+    },
+    { db: DB, table, id },
+  )
+}
+
+test('a session goes up without its transcript, and each changes alone (a pretend cloud)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, sent, worldId, w } = await cloudWorld(context)
+    const told = transcript(line(0, 'The ford is watched'), line(4, 'By whom?', 'B'))
+    const session = blankSession(worldId, 'ses-ford', 'The Ford', [{ assetId: 'rec-ford', startedAt: 1, bookmarks: [], transcript: told }])
+    await putRows(page, 'sessions', [session])
+
+    // The first sync: the session without its transcript, and the transcript as a row of its own.
+    await page.goto(`${w}/settings?tab=world`)
+    const id = 'ses-ford/rec-ford'
+    await expect.poll(() => sent.some((r) => r.id === id), { timeout: 20_000 }).toBe(true)
+    const up = sent.find((r) => r.table_name === 'sessions' && r.id === session.id)!
+    expect(up.data!.recordings).toEqual([{ assetId: 'rec-ford', startedAt: 1, bookmarks: [] }])
+    const row = sent.find((r) => r.id === id)!
+    expect(row.table_name).toBe('transcripts')
+    expect(row.data).toEqual({ ...told, id, worldId, sessionId: session.id, assetId: 'rec-ford' })
+    // On the device it stays in its session.
+    expect(((await getRecord(page, 'sessions', session.id))!.recordings as { transcript?: unknown }[])[0].transcript).toEqual(told)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+
+    // A change to the session's notes sends the session alone.
+    sent.length = 0
+    await putRows(page, 'sessions', [{ ...session, notes: 'Bring rope' }])
+    await heardFromAnotherTab(page, 'sessions', session.id)
+    await expect.poll(() => sent.some((r) => r.id === session.id && r.data?.notes === 'Bring rope'), { timeout: 15_000 }).toBe(true)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    expect(sent.filter((r) => r.table_name === 'transcripts')).toEqual([])
+
+    // Naming a speaker sends the transcript alone.
+    sent.length = 0
+    const named = { ...told, speakers: { A: 'Brayden (GM)', B: 'Sam' } }
+    await putRows(page, 'sessions', [{ ...session, notes: 'Bring rope', recordings: [{ ...session.recordings[0], transcript: named }] }])
+    await heardFromAnotherTab(page, 'sessions', session.id)
+    await expect.poll(() => sent.some((r) => r.id === id && (r.data?.speakers as Record<string, string>)?.B === 'Sam'), { timeout: 15_000 }).toBe(true)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    expect(sent.filter((r) => r.table_name === 'sessions')).toEqual([])
+
+    // Taking the recording off the session: the transcript goes up as deleted.
+    sent.length = 0
+    await putRows(page, 'sessions', [{ ...session, notes: 'Bring rope', recordings: [] }])
+    await heardFromAnotherTab(page, 'sessions', session.id)
+    await expect.poll(() => sent.find((r) => r.id === id)?.deleted, { timeout: 15_000 }).toBe(true)
+    expect(sent.find((r) => r.id === session.id)?.data?.recordings).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a transcript from the cloud finds its recording, and an older session with one inside keeps it (a pretend cloud)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, sent, served, worldId, w } = await cloudWorld(context)
+    const at = '2026-12-10T00:00:00.000000+00:00'
+    const said = transcript(line(0, 'We cross at dawn'))
+    const theirs = transcript(line(0, 'Not this world'))
+    const recordingOf = (s: string) => (async () => ((await getRecord(page, 'sessions', s))?.recordings as { assetId: string; transcript?: unknown }[] | undefined) ?? [])
+    // Here already: a session whose recording has no transcript yet.
+    await putRows(page, 'sessions', [blankSession(worldId, 'ses-here', 'Here', [{ assetId: 'rec-here', startedAt: 1, bookmarks: [] }])])
+    const rowOf = (sessionId: string, assetId: string, t: object) => ({
+      table_name: 'transcripts',
+      id: `${sessionId}/${assetId}`,
+      data: { ...t, id: `${sessionId}/${assetId}`, worldId, sessionId, assetId },
+      deleted: false,
+      updated_at: at,
+    })
+    served.push(
+      rowOf('ses-here', 'rec-here', said),
+      // Comes before its session.
+      rowOf('ses-later', 'rec-later', transcript(line(0, 'Wait for me'))),
+      // Saved by an older version: the transcript inside the session.
+      {
+        table_name: 'sessions',
+        id: 'ses-old',
+        data: blankSession(worldId, 'ses-old', 'Old', [{ assetId: 'rec-old', startedAt: 1, bookmarks: [], transcript: transcript(line(0, 'From long ago')) }]),
+        deleted: false,
+        updated_at: at,
+      },
+      // Says it is another world's, though filed under this one: left alone.
+      { ...rowOf('ses-here', 'rec-here', theirs), data: { ...rowOf('ses-here', 'rec-here', theirs).data, worldId: 'another-world' } },
+    )
+    await page.goto(`${w}/settings?tab=world`)
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/, { timeout: 20_000 })
+    await expect.poll(async () => (await recordingOf('ses-here')())[0]?.transcript).toEqual(said)
+    // The older session kept its transcript here, and sends both up the new way.
+    expect((await recordingOf('ses-old')())[0].transcript).toEqual(transcript(line(0, 'From long ago')))
+    await expect.poll(() => sent.some((r) => r.id === 'ses-old/rec-old' && r.table_name === 'transcripts'), { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => sent.find((r) => r.id === 'ses-old')?.data?.recordings).toEqual([{ assetId: 'rec-old', startedAt: 1, bookmarks: [] }])
+    // What came from the cloud isn't sent back.
+    expect(sent.some((r) => r.id === 'ses-here/rec-here')).toBe(false)
+    // Its session isn't here yet: nothing to put it on, and nothing goes up as deleted.
+    expect(await getRecord(page, 'sessions', 'ses-later')).toBeUndefined()
+    expect(sent.some((r) => r.id === 'ses-later/rec-later')).toBe(false)
+
+    // The session comes: its transcript, which came first, goes on its recording.
+    served.push({ table_name: 'sessions', id: 'ses-later', data: blankSession(worldId, 'ses-later', 'Later', [{ assetId: 'rec-later', startedAt: 1, bookmarks: [] }]), deleted: false, updated_at: at })
+    sent.length = 0
+    await page.locator('.sync-badge').click()
+    await expect.poll(async () => (await recordingOf('ses-later')())[0]?.transcript, { timeout: 15_000 }).toEqual(transcript(line(0, 'Wait for me')))
+    await expect(page.locator('.sync-badge')).toHaveText(/Synced/)
+    expect(sent.some((r) => r.id.startsWith('ses-later'))).toBe(false)
+  } finally {
+    await context.close()
+  }
+})

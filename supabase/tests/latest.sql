@@ -43,6 +43,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261211000000_pin_dates.sql
 \ir ../migrations/20261212000000_pin_reveals.sql
 \ir ../migrations/20261213000000_scene_art.sql
+\ir ../migrations/20261214100000_transcripts.sql
 
 \ir lib.sql
 \ir seed.sql
@@ -88,6 +89,11 @@ insert into public.records (world_id, table_name, id, data) values
 insert into public.records (world_id, table_name, id, data) values
 ('10000000-0000-4000-8000-000000000001', 'pins', 'pin-whisper', '{"id": "pin-whisper", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Whispering well",
   "kind": "point", "position": [40, 60], "visibility": "gm", "revealedTo": ["00000000-0000-4000-8000-0000000000b1"], "note": ""}');
+-- A session's transcript as a row of its own (14 December 2026): only ever the GM's.
+insert into public.records (world_id, table_name, id, data) values
+('10000000-0000-4000-8000-000000000001', 'transcripts', 'ses-transcribed/rec-transcribed', '{"id": "ses-transcribed/rec-transcribed", "worldId": "10000000-0000-4000-8000-000000000001",
+  "sessionId": "ses-transcribed", "assetId": "rec-transcribed", "engine": "cloud", "createdAt": 1765400000000, "speakers": {"A": "Brayden (GM)"},
+  "lines": [{"start": 0, "end": 4, "text": "The duke is the lich, keep that quiet", "speaker": "A"}]}');
 update public.records set data = jsonb_set(data, '{gmScreen,mapLayers}', '{"map-secret": [{"name": "Cult hideouts"}, {"name": "Roads", "off": true}, {"name": "Empty vaults"}]}')
   where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
 
@@ -213,6 +219,20 @@ from t.views where world = 'W1';
 select t.check('a session recording never goes out (' || label || ')',
   not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'assets') a where a->>'id' = 'a1000000-0000-4000-8000-00000000000a'))
 from t.views where world = 'W1';
+
+-- Transcripts: rows of their own, and never anyone's but the GM's
+select t.check('a transcript reaches nobody, nor its words or speakers (' || label || ')',
+  not t.has(t.v('latest', label), 'keep that quiet') and not t.has(t.v('latest', label), 'Brayden (GM)') and not t.has(t.v('latest', label), 'ses-transcribed/'))
+from t.views where world = 'W1';
+create function t.refused(kind text) returns boolean language plpgsql as $$
+begin
+  insert into public.records (world_id, table_name, id, data) values ('10000000-0000-4000-8000-000000000001', kind, 'refused-' || kind, null);
+  delete from public.records where table_name = kind and id = 'refused-' || kind;
+  return false;
+exception when check_violation then
+  return true;
+end $$;
+select t.check('the cloud takes transcripts, and still refuses a kind of row it doesn''t know', not t.refused('transcripts') and t.refused('scribbles'));
 
 -- Passages for one player
 select t.is(':::for: a passage for the viewer''s character arrives', t.ent(t.v('latest', 'W1 p1'), 'ent-wren')->>'body',
