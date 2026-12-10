@@ -27,7 +27,7 @@ export type LightKind = keyof typeof LIGHT_KINDS
 export const isLightKind = (k: unknown): k is LightKind => typeof k === 'string' && k in LIGHT_KINDS
 
 /** How dark the map is outside the lights, as how much of the picture is hidden (0 = none). */
-export const DARKNESS = { dim: 0.5, dark: 0.94 } as const
+export const DARKNESS = { dim: 0.5, dark: 1 } as const
 /** How much a dim ring hides, in the dark. */
 const DIM_RING = 0.5
 
