@@ -82,13 +82,13 @@ test('a trip on the map: stops, distance and arrival date; Set out fills in the 
     await expect(fold.locator('.trip-note')).toHaveCount(0)
     expect((await sessionOf(page, sid)).prep?.trip).toBeUndefined()
 
-    // Skip to arrival, straight from the map.
+    // Skip to arrival, straight from the map, with the party marker where they set out: the trip starts at it.
     const today = await todayOf(page, world.id)
     const sceneBefore = (await sessionOf(page, sid)).lectern?.sceneId
+    await putBack(page, 'pins', [[PARTY, { id: PARTY, worldId: world.id, mapId: map.id, label: 'The party', kind: 'point', position: a.position, color: '#4fc3f7', visibility: 'players', note: '', party: true }]])
     await open(page, `${w}/maps/${map.id}`)
     await page.getByRole('button', { name: 'Trip', exact: true }).click()
-    if (await clear.isEnabled()) await clear.click()
-    await page.locator(`.leaflet-marker-icon[title$="${nameOf(a)}"]`).first().click({ force: true })
+    await expect(bar).toContainText('tap each stop along the way')
     await page.locator(`.leaflet-marker-icon[title$="${nameOf(b)}"]`).first().click({ force: true })
     await bar.getByRole('button', { name: 'Skip to arrival' }).click()
     const note = page.locator('.undo-toast').filter({ hasText: `Arrived at ${nameOf(b)}` }).first()
@@ -99,18 +99,24 @@ test('a trip on the map: stops, distance and arrival date; Set out fills in the 
     expect(j.travelled).toBeCloseTo(j.distance)
     expect(j.days.length).toBeGreaterThan(0)
     expect(await todayOf(page, world.id)).not.toEqual(today)
+    // The party marker went where the trip ended.
+    await expect.poll(async () => (await getRecord(page, 'pins', PARTY))?.position).toEqual(b.position)
 
-    // One Undo: the date, the journey and the scene go back.
+    // One Undo: the date, the journey, the scene and the marker go back.
     await note.getByRole('button', { name: 'Undo' }).click()
     await expect.poll(() => todayOf(page, world.id)).toEqual(today)
+    await expect.poll(async () => (await getRecord(page, 'pins', PARTY))?.position).toEqual(a.position)
     await expect.poll(async () => (await sessionOf(page, sid)).lectern?.journey).toBeUndefined()
     expect((await sessionOf(page, sid)).lectern?.sceneId).toBe(sceneBefore)
   } finally {
     await putBack(page, 'maps', [[map.id, mapBefore]])
     await putBack(page, 'worlds', [[world.id, worldBefore]])
     await putBack(page, 'sessions', sessions)
+    await putBack(page, 'pins', [[PARTY, null]])
   }
 })
+
+const PARTY = 'test-trip-party'
 
 /** The last live table the GM's app sent. */
 const lastTable = (sent: Sent[]) => [...sent].reverse().find((m) => m.event === 'table')?.payload as { journey?: { day: number; progress: number; daysLeft?: number; to?: string } } | undefined

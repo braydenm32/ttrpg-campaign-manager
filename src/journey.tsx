@@ -4,6 +4,7 @@ import { rollDie } from './dice'
 import { Markdown } from './Markdown'
 import { addDays, cleanCalendar, formatDate } from './calendar'
 import { moveScene } from './sceneCards'
+import { moveParty } from './partyMarker'
 import { toast } from './undo'
 import { Help } from './help'
 import { rollOnTable } from './tables'
@@ -76,13 +77,16 @@ export async function skipToArrival(world: World, sessionId: string, j: Journey,
       s.lectern.journey = { ...j, travelled: j.distance, rations: plan.rations, days: [...j.days, ...plan.days] }
       if (j.toId) moveScene(s, j.toId)
     })
+  // The party marker goes where the trip ended, on its map (or onto the place's pin on any map).
+  const unmove = await moveParty(world.id, j)
   const n = plan.days.length
   const met = plan.days.filter((d) => d.encounter).length
   const when = plan.days[n - 1].date
   toast(
-    `Arrived at ${j.to} after ${n} day${n === 1 ? '' : 's'}${when ? `, on ${when}` : ''}.${met ? ` ${met} encounter${met === 1 ? '' : 's'} on the way: see the Travel log.` : ''}${j.toId ? ` The party is at ${j.to} now (the scene too), so its marker moved on the map.` : ''}`,
+    `Arrived at ${j.to} after ${n} day${n === 1 ? '' : 's'}${when ? `, on ${when}` : ''}.${met ? ` ${met} encounter${met === 1 ? '' : 's'} on the way: see the Travel log.` : ''}${j.toId ? ` The party is at ${j.to} now (the scene too).` : ''}${unmove ? ' The party marker moved there on the map.' : ''}`,
     async () => {
       await db.sessions.update(sessionId, { lectern: before })
+      await unmove?.()
       await moved?.undo?.()
     },
   )
@@ -132,6 +136,8 @@ function PlanJourney({ world, session, edit, tables }: { world: World; session: 
             void (l.journey = {
               to: to.trim() || 'the road ahead',
               toId: place,
+              // a trip from a map ends on a spot of it: arriving moves the party marker there
+              ...(trip?.stops.length && to.trim() === trip.to ? { mapId: trip.mapId, toAt: trip.stops[trip.stops.length - 1].at } : {}),
               distance: d,
               unit,
               pace,
@@ -269,10 +275,17 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
     const news = moved ? await dayNews(moved.step.reveals, moved.step.fills) : ''
     if (news) toast(`On the road: ${news}`, undo, 'Undo the day')
     // The last day: the party is there, and its marker moves on the map.
-    if (moving && j.toId && j.travelled + went >= j.distance - 1e-6) {
+    if (moving && (j.toId || j.toAt) && j.travelled + went >= j.distance - 1e-6) {
       const before = structuredClone((await db.sessions.get(session.id))?.lectern)
       await arriveThere(session.id, j)
-      toast(`Arrived at ${j.to}. The party is there now (the scene too), so its marker moved on the map.`, () => db.sessions.update(session.id, { lectern: before }))
+      const unmove = await moveParty(world.id, j)
+      toast(
+        `Arrived at ${j.to}.${j.toId ? ' The party is there now (the scene too).' : ''}${unmove ? ' The party marker moved there on the map.' : ''}`,
+        async () => {
+          await db.sessions.update(session.id, { lectern: before })
+          await unmove?.()
+        },
+      )
     }
   }
 

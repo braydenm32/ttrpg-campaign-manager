@@ -315,7 +315,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
       })),
     )
     await db.pins.bulkAdd(
-      b.pins.map((p) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
+      // Who a pin was shown to belongs to the old world's players, as with pages: a copy starts with nobody.
+      b.pins.map(({ revealedTo: _r, secretForYou: _s, ...p }) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
     )
     await db.sessions.bulkAdd(
       b.sessions.map((s) => ({
@@ -344,7 +345,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             to: s.lectern.rollCall.to.map(id),
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
-          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
+          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId), mapId: opt(s.lectern.journey.mapId) },
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
