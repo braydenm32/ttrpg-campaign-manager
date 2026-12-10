@@ -8,7 +8,8 @@ import { Help } from './help'
 import { PagePicker } from './PagePicker'
 import { TypeIcon } from './icons'
 import { addCombatants, encounterCombatants, encounterLoaded } from './encounters'
-import { play } from './sound/player'
+import { play, stopMusicExcept } from './sound/player'
+import { putUpSceneArt } from './sceneArt'
 import { schedule } from './cloud/sync'
 import { askToReveal, type Review } from './reveal'
 import { A_PICTURE, curtainDown, holdReveals, pictureTitleOf, pictureTitles, showToPlayers, unholdShown } from './showing'
@@ -24,7 +25,7 @@ import { byName } from './text'
 
 /** Whether a scene has anything for "Start" to do. */
 export const hasCard = (s: PrepScene) =>
-  !!(s.placeId || s.readAloud?.trim() || s.presentIds?.length || s.soundIds?.length || s.encounterId || s.show || s.revealIds?.length || s.layoutId)
+  !!(s.placeId || s.readAloud?.trim() || s.presentIds?.length || s.soundIds?.length || s.encounterId || s.show || s.revealIds?.length || s.layoutId || s.art || s.moodId)
 
 /** What starting a scene will do, in a few words, for its button's tooltip. */
 export function cardSummary(s: PrepScene, entities: Entity[], session: Session) {
@@ -43,6 +44,8 @@ export function cardSummary(s: PrepScene, entities: Entity[], session: Session) 
     s.show && 'show players',
     reveal && `reveal ${reveal}`,
     s.layoutId && 'table screen layout',
+    s.art && 'scene art',
+    s.moodId && 'music',
   ].filter(Boolean)
   return bits.join(' · ')
 }
@@ -151,6 +154,8 @@ export async function startScene(world: World, session: Session, scene: PrepScen
         l.presentIds = [...new Set(scene.presentIds ?? [])]
       }
       l.planSceneId = scene.id
+      // A new scene: nobody is speaking yet.
+      l.speaking = undefined
       const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
       if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
       // Its fight once only: not again if it's already in the turn order (a look ahead from
@@ -174,8 +179,16 @@ export async function startScene(world: World, session: Session, scene: PrepScen
       const now = await db.entities.get(e.id)
       if (now) await saveEntity({ ...now, visibility: 'players', updatedAt: Date.now() })
     }
+  // Its music takes over from the last scene's (other looping sounds and moods stop), then its other sounds play.
+  const mood = scene.moodId ? await db.sounds.get(scene.moodId) : undefined
+  if (mood) {
+    await stopMusicExcept(mood.id).catch(() => undefined)
+    await play(mood).catch(() => undefined)
+  }
   const sounds = (await db.sounds.bulkGet(scene.soundIds ?? [])).filter((x) => !!x)
   for (const s of sounds) await play(s).catch(() => undefined)
+  // Its scene art (behind the curtain, if it's down).
+  const art = scene.art && (await db.assets.get(scene.art)) ? await putUpSceneArt(world.id, scene.art) : undefined
   let shown = false
   if (scene.show?.kind === 'page' && shownPage) shown = await showToPlayers(world.id, { kind: 'page', title: shownPage.name, entityId: shownPage.id })
   else if (scene.show?.kind === 'image') {
@@ -191,6 +204,7 @@ export async function startScene(world: World, session: Session, scene: PrepScen
   if (layout) await putUpLayout(world.id, layout)
   const undo = async () => {
     await backToPlanning?.()
+    if (art) await art()
     // The layout that was up before, unless the GM has changed it since (the curtain stays as it is now).
     if (layout)
       await db.worlds
@@ -224,7 +238,7 @@ export async function startScene(world: World, session: Session, scene: PrepScen
             w.spread = worldBefore?.spread ?? null
           }
         })
-    if (toReveal.length || shownId || layout) schedule(200)
+    if (toReveal.length || shownId || layout || art) schedule(200)
   }
   return Object.assign(undo, { fightAlready })
 }
@@ -277,6 +291,7 @@ export function moveScene(s: Session, placeId: string | undefined) {
   l.sceneText = planned?.readAloud?.trim() ? planned.readAloud : ''
   l.presentIds = [...new Set(planned?.presentIds ?? [])]
   l.planSceneId = planned?.id ?? l.planSceneId
+  l.speaking = undefined
   const fresh = l.presentIds.filter((id) => !s.entityIds.includes(id))
   if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
 }
@@ -299,6 +314,8 @@ export async function changePlace(session: Session, placeId: string | undefined,
 /** The extra parts of a scene, on the session's Prep tab. */
 export function SceneCardEditor({ scene, session, entities, onChange }: { scene: PrepScene; session: Session; entities: Entity[]; onChange: (fn: (s: PrepScene) => void) => void }) {
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: session.worldId }).toArray(), [session.worldId]) ?? []
+  // Music for the scene: a looping sound or a Syrinscape mood.
+  const music = sounds.filter((x) => x.loop || x.syrinscape?.kind === 'mood')
   const pictures = useLiveQuery(() => db.assets.where({ worldId: session.worldId }).filter((a) => a.mime.startsWith('image/')).toArray(), [session.worldId]) ?? []
   // Pins, by map, for "On the map": the pin's popup then offers to start this scene.
   const mapPins =
@@ -376,6 +393,29 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
           )}</span>
         <PagePicker entities={people.filter((e) => !scene.presentIds?.includes(e.id))} placeholder="+ Someone in this scene" onPick={(id) => id && onChange((s) => void (s.presentIds = [...(s.presentIds ?? []), id]))} />
       </div>
+      {(music.length > 0 || scene.moodId) && (
+        <label>
+          <span>
+            Music <Help topic="sceneMusic" />
+          </span>
+          <select
+            value={scene.moodId ?? ''}
+            onChange={(e) => {
+              const v = e.target.value || undefined
+              onChange((s) => void (s.moodId = v))
+            }}
+          >
+            <option value="">Leave the music as it is</option>
+            {music.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+                {m.syrinscape ? ' (Syrinscape mood)' : ''}
+              </option>
+            ))}
+            {scene.moodId && !music.some((m) => m.id === scene.moodId) && <option value={scene.moodId}>A sound since deleted</option>}
+          </select>
+        </label>
+      )}
       {sounds.length > 0 && (
         <div>
           <span className="small muted">Sounds to play</span>
@@ -491,6 +531,27 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
           </label>
         )}
       </div>
+      <label>
+        <span>
+          Scene art <Help topic="sceneArt" />
+        </span>
+        <select
+          value={scene.art ?? ''}
+          onChange={(e) => {
+            const v = e.target.value || undefined
+            onChange((s) => void (s.art = v))
+          }}
+          aria-label="Scene art"
+        >
+          <option value="">{pictures.length ? 'No scene art (leave what’s up)' : 'No pictures in this world yet'}</option>
+          {pictures.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+          {scene.art && !pictures.some((a) => a.id === scene.art) && <option value={scene.art}>A picture since deleted</option>}
+        </select>
+      </label>
       <div>
         <span className="small muted">Reveal to everyone</span>
         <span className="tags">{chips(

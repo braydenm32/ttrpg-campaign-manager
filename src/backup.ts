@@ -259,6 +259,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
       coverId: opt(b.world.coverId),
       showing: showing ? { ...showing, assetId: opt(showing.assetId), entityId: opt(showing.entityId), mapId: opt(showing.mapId) } : undefined,
       handouts: b.world.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), mapId: opt(h.mapId) })),
+      sceneArt: b.world.sceneArt?.assetId ? { ...b.world.sceneArt, assetId: id(b.world.sceneArt.assetId) } : null,
       // The GM screen's pinned pages.
       gmScreen: b.world.gmScreen && {
         ...b.world.gmScreen,
@@ -345,6 +346,9 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
           journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
+          // Who's speaking, and what players call the people they haven't met.
+          speaking: s.lectern.speaking && { ...s.lectern.speaking, entityId: id(s.lectern.speaking.entityId) },
+          calledAs: s.lectern.calledAs && Object.fromEntries(Object.entries(s.lectern.calledAs).map(([k, v]) => [id(k), v])),
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
@@ -356,6 +360,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             presentIds: sc.presentIds?.map(id),
             soundIds: sc.soundIds?.map(id),
             revealIds: sc.revealIds?.map(id),
+            art: opt(sc.art),
+            moodId: opt(sc.moodId),
             show: !sc.show ? undefined : sc.show.kind === 'page' ? { ...sc.show, entityId: id(sc.show.entityId) } : { ...sc.show, assetId: id(sc.show.assetId) },
           })),
           encounters: s.prep.encounters.map((enc) => ({ ...enc, foes: enc.foes.map((f) => ({ ...f, entityId: opt(f.entityId) })) })),

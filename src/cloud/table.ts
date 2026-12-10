@@ -80,6 +80,21 @@ export interface TableState {
    * Never the encounter table, the encounters or the rations.
    */
   journey?: { day: number; progress: number; daysLeft?: number; to?: string }
+  /**
+   * Who's speaking (src/speaking.tsx): their name, a line they say, and, only for a page everyone can
+   * see (or a character a player has claimed), that page's id for its portrait. Anyone else is a
+   * shadow under the name the GM typed: their page's id and name are never sent.
+   */
+  speaker?: TableSpeaker
+}
+
+export interface TableSpeaker {
+  /** For telling one turn of speaking from the next. */
+  id: string
+  name: string
+  line?: string
+  /** The GM's id of their page, only when players may see it (its picture is the portrait). */
+  entityId?: string
 }
 
 export interface TableRoll {
@@ -504,7 +519,12 @@ function readTable(p: Record<string, unknown>): TableState | null {
     : undefined
   const call = p.call as Record<string, unknown> | undefined
   const jr = p.journey as Record<string, unknown> | undefined
+  const sp = p.speaker as Record<string, unknown> | undefined
   return {
+    speaker:
+      sp && typeof sp === 'object' && text(sp.name, 80)
+        ? { id: text(sp.id) || 'speaker', name: text(sp.name, 80), line: text(sp.line, 400) || undefined, entityId: text(sp.entityId) || undefined }
+        : undefined,
     journey:
       jr && typeof jr === 'object'
         ? {
@@ -1080,9 +1100,10 @@ export function tableStateFor(
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
   if (share.off) return null
-  // Behind the curtain (World.screen.curtain) the fight and the timers wait too, as what's shown does.
+  // Behind the curtain (World.screen.curtain) the fight, the timers and who's speaking wait too, as what's shown does.
   if (opts.curtain) l.combat = { round: 0, combatants: [] }
   if (opts.curtain) l.timers = []
+  if (opts.curtain) l.speaking = undefined
   const visible = (id?: string) => {
     const e = id ? pages.get(id) : undefined
     return e && e.visibility === 'players' && !e.template ? e : undefined
@@ -1108,6 +1129,7 @@ export function tableStateFor(
     timers: l.timers?.some((t) => !t.hidden) ? l.timers.filter((t) => !t.hidden).map(({ id, label, endsAt, left }) => ({ id, label, endsAt, left })) : undefined,
     music: music.length ? music : undefined,
     journey: share.journey && l.journey && l.journey.distance > 0 ? journeyFor(l.journey, visible(l.journey.toId)?.name) : undefined,
+    speaker: speakerFor(l.speaking, visible, opts.claimed, pages),
     // Nothing about a fight until the GM starts it, so setting one up gives nothing away.
     combat:
       l.combat.activeId && order.length
@@ -1133,6 +1155,25 @@ export function tableStateFor(
           }
         : undefined,
   }
+}
+
+/**
+ * Who's speaking, as players may know them: a page everyone can see (or a character a player has
+ * claimed) by its own name and picture; anyone else as a shadow under the name the GM typed
+ * ("Someone" if none), so a page players haven't met is never named or pointed at.
+ */
+export function speakerFor(
+  s: LecternState['speaking'],
+  visible: (id?: string) => Entity | undefined,
+  claimed: Set<string> | undefined,
+  pages: Map<string, Entity>,
+): TableSpeaker | undefined {
+  if (!s) return undefined
+  const known = visible(s.entityId) ?? (claimed?.has(s.entityId) && pages.get(s.entityId)?.type === 'pc' ? pages.get(s.entityId) : undefined)
+  const line = s.line?.trim().slice(0, 400) || undefined
+  const id = `${s.at}`
+  if (known) return { id, name: known.name.slice(0, 80), entityId: known.id, ...(line ? { line } : {}) }
+  return { id, name: s.calledAs?.trim().slice(0, 80) || 'Someone', ...(line ? { line } : {}) }
 }
 
 /** A fighter's place for players: only on a map they can see, and not under its fog. */

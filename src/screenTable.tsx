@@ -31,6 +31,8 @@ export interface ScreenInfo {
   timers?: TableState['timers']
   /** How the journey is going, when the GM shows it. */
   journey?: TableState['journey']
+  /** Who's speaking, as players may know them. */
+  speaker?: TableState['speaker']
   /** Rolls the whole table sees, newest first. */
   rolls: TableRoll[]
 }
@@ -56,6 +58,7 @@ export function useOwnTable(world: World) {
     const ids = (session.lectern!.combat?.combatants ?? []).flatMap((c) => (c.entityId ? [c.entityId] : []))
     if (session.lectern!.sceneId) ids.push(session.lectern!.sceneId)
     if (session.lectern!.journey?.toId) ids.push(session.lectern!.journey.toId)
+    if (session.lectern!.speaking) ids.push(session.lectern!.speaking.entityId)
     const pages = new Map((await db.entities.bulkGet(ids)).filter((e): e is Entity => !!e).map((e) => [e.id, e]))
     const campaign = await db.campaigns.get(session.campaignId)
     const state = tableStateFor(session, pages, [], [], campaign, { conditions: conditionsFor(world, systemOf(world, campaign)), maps: await fightMaps(session), claimed: claimedCharacters(world.id) })
@@ -86,6 +89,7 @@ export function useScreenInfo(world: World): ScreenInfo {
     combat: from?.combat,
     timers: running.length ? running : undefined,
     journey: from?.journey,
+    speaker: from?.speaker,
     rolls,
   }
 }
