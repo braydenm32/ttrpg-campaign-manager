@@ -4,6 +4,7 @@ import { renderPlayerFog } from '../fog'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
 import { buildWiki } from './wiki'
 import { fontFaces, WIKI_CSS, WIKI_SCRIPT } from './wikiShell'
+import { saveFile } from '../saveFile'
 
 /**
  * A world as one web page: a single .html file with every page, the lists, the timeline and the
@@ -186,10 +187,7 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
 /** Makes the file and hands it to the browser to save. */
 export async function saveOneFile(worldId: string, options: OneFileOptions = {}) {
   const made = await makeOneFile(worldId, options)
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(made.file)
-  link.download = made.name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-  return made
+  // In the desktop or phone app the GM picks where it goes, and can close that without saving.
+  const saved = await saveFile(made.file, made.name)
+  return { ...made, saved }
 }

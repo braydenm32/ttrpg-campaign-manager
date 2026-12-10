@@ -13,6 +13,7 @@ import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
 import { BookOpenText, Eye, File, Folder, Lock } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
+import { saveOnClick } from '../saveFile'
 
 export default function Assets() {
   const { worldId } = useWorld()
@@ -211,7 +212,7 @@ function AssetCard({
         <div className="row">
           {isPdf(asset) && <OpenPdf asset={asset} />}
           {url && (
-            <a className="button" href={url} download={asset.name} aria-label={`Download ${asset.name}`} title="Download">
+            <a className="button" href={url} download={asset.name} onClick={saveOnClick(() => asset.blob, asset.name)} aria-label={`Download ${asset.name}`} title="Download">
               ⬇
             </a>
           )}

@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.campaign_codex" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- The app's own dark page colour, so opening it never flashes white, and behind the phone's status bar. -->
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    </style>
+</resources>

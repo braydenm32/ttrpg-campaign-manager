@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "phone",
+  "description": "An Android phone's web view hands a file to the app as text, so a big one is written a piece at a time (src/saveFile.ts).",
+  "platforms": ["android"],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "fs:allow-open",
+    "fs:allow-write"
+  ]
+}

@@ -1,11 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "What the app's own page may ask of the computer or phone: saving a file where the person picks (src/saveFile.ts), opening links to other sites in the browser (src/appShell.ts) and restarting after an update.",
   "windows": [
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "dialog:allow-save",
+    "fs:allow-write-file",
+    "opener:allow-open-url",
+    "opener:allow-default-urls",
+    "process:allow-restart"
   ]
 }

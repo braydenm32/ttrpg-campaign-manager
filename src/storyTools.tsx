@@ -20,6 +20,7 @@ import { authorOf, deleteStory, patchPage, withAuthor } from './storyActions'
 import { saveBook } from './storyFiles'
 import { TextArea } from './stretch'
 import { saveFailed, toast } from './undo'
+import { inApp } from './saveFile'
 
 /**
  * The story writer's side tools, each a small box of its own: about the story (its name, who reads
@@ -203,8 +204,12 @@ export function ExportMenu({ world, story, chapters }: { world: World; story: En
   const save = async (kind: 'docx' | 'epub') => {
     menu.setOpen(false)
     try {
-      if (!(await saveBook(kind, story, chapters))) return toast('There are no chapters in this story to export yet.')
-      toast(kind === 'docx' ? 'Saved as a Word file. Look in your downloads.' : 'Saved as an ebook. Look in your downloads.')
+      const saved = await saveBook(kind, story, chapters)
+      if (saved === undefined) return toast('There are no chapters in this story to export yet.')
+      // Closed the desktop or phone app's save box without saving.
+      if (!saved) return
+      const look = inApp() ? '' : ' Look in your downloads.'
+      toast(kind === 'docx' ? `Saved as a Word file.${look}` : `Saved as an ebook.${look}`)
     } catch (err) {
       console.warn('Export failed', err)
       toast('That export didn’t work. Try again, or use PDF.')
