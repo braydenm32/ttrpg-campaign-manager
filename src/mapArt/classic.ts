@@ -8,6 +8,7 @@ import { hashId, loopArea, makeNoise, roughen, scaleOf, smoothLine, traceLoops }
 import { drawTiles, groundsReady } from '../packs/tiles'
 import { buildGround, drawGround, freeGroundSheet, groundColour, type GroundMap } from './ground'
 import { buildRooms, doorGaps, drawRock, type RoomMap } from './rooms'
+import { underlayPicture } from './underlay'
 import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
 
 export const LOOKS: Record<Look, { label: string; mode: 'ink' | 'colour'; paper?: string; ink?: string }> = {
@@ -1327,6 +1328,8 @@ function groundFor(d: Drawing, W: number, H: number): GroundMap {
 
 /** Whether a point is on land, so the scatter brush can keep trees ashore and ships at sea. */
 export const landTest = (d: Drawing, W: number, H: number): ((x: number, y: number) => boolean) => {
+  // on an uploaded picture there's no telling land from sea: everything can go anywhere
+  if (d.underlay) return () => true
   if (fromAbove(d)) {
     const gm = groundFor(d, W, H)
     // a town's coast is painted like a world map's
@@ -1439,10 +1442,17 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   const top = fromAbove(d)
   const u = drawUnit(d)
   // the ground, or sea then land with its coast: the slow part, so it's kept until it or the look changes
-  const land = top ? undefined : landFor(d, W, H)
+  // drawn on an uploaded picture: the picture is the ground, so there's no land, sea or ground of its own
+  const under = d.underlay ? underlayPicture(d.underlay.imageId) : undefined
+  const land = top || d.underlay ? undefined : landFor(d, W, H)
   let shore: Path2D | undefined
-  let base: HTMLCanvasElement
-  if (land) {
+  let base: HTMLCanvasElement | undefined
+  if (d.underlay) {
+    // a plain sheet while the picture is still on its way (it's drawn again once it's here)
+    ctx.fillStyle = '#d8cfb8'
+    ctx.fillRect(0, 0, W, H)
+    if (under) ctx.drawImage(under, 0, 0, W, H)
+  } else if (land) {
     const baseKey = `${land.key}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}`
     base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: drawBase(d, W, H, scale, st, land, landPaper, r) })).canvas
   } else {
@@ -1452,10 +1462,12 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
     const baseKey = `${gm.key}|${coast?.key ?? ''}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}|${groundsReady(d)}`
     base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: coast ? drawCityBase(gm, coast, d, W, H, scale, st, r) : drawGround(gm, d, W, H, scale, st, r) })).canvas
   }
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(base, 0, 0)
-  ctx.restore()
+  if (base) {
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.drawImage(base, 0, 0)
+    ctx.restore()
+  }
 
   const visible = (s: Shape) => !hidden.has(layerOf(s))
   // rooms: underground, the rock round them and the grid on their floors, then their walls
@@ -1541,7 +1553,8 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   if (!hidden.has('labels')) for (const s of d.shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && colour ? '#efe6cc' : landPaper, k)
 
   // battle maps in colour stay clean for the table and virtual tabletops; ink ones get the old paper
-  if (!battle || !colour) agePaper(ctx, W, H, look, Atlas.rng((d.seed ?? 1) + 99), battle ? u : k)
+  // (an uploaded picture is left as it is)
+  if ((!battle || !colour) && !d.underlay) agePaper(ctx, W, H, look, Atlas.rng((d.seed ?? 1) + 99), battle ? u : k)
   // what only the GM sees: secret rooms washed red, other GM-only things ringed in red, then the GM's marks
   drawSecretHints(ctx, d, W, H, st, k, battle && !hidden.has('paths') ? rooms : undefined, visible)
   marks.forEach((p) => drawPiece(ctx, p, stLand))

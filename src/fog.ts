@@ -1,4 +1,5 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
+import { underlayOf } from './mapDrawing'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -125,8 +126,9 @@ export async function fogKey(map: WorldMap) {
 /** The picture players get of a map right now: the fogged copy when fog is on (nothing until it's been made), else as playersImageId. */
 export const playersCopyId = (map: WorldMap) => (map.fog?.on ? map.fog.imageId : playersImageId(map))
 
-/** Every picture of a map: the GM's, the players' copy of a drawn map with secrets, and the fogged copy. */
-export const mapPictureIds = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog'>) => [m.imageId, m.playerImageId, m.fog?.imageId].filter((x): x is string => !!x)
+/** Every picture of a map: the GM's, the players' copy of a drawn map with secrets, the fogged copy, and the uploaded picture it's drawn on. */
+export const mapPictureIds = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog' | 'drawing'>) =>
+  [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)].filter((x): x is string => !!x)
 
 // ---------- which device keeps a shown map live ----------
 //

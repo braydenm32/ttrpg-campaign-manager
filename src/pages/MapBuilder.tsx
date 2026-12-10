@@ -357,7 +357,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const battle = drawing.scene === 'battle'
   const city = drawing.scene === 'city'
   const top = fromAbove(drawing)
-  const TOOLS = battle ? BATTLE_TOOLS : city ? CITY_TOOLS : WORLD_TOOLS
+  // drawn on an uploaded picture: the picture is the land and the ground, so there are no brushes for them
+  const under = !!drawing.underlay
+  const TOOLS = useMemo(() => (battle ? BATTLE_TOOLS : city ? CITY_TOOLS : WORLD_TOOLS).filter((t) => !under || (t.id !== 'land' && t.id !== 'coast')), [battle, city, under])
   // Undo outlasts Done: the last few steps are kept for this tab, and come back if the map is reopened unchanged.
   const [kept] = useState(() => readUndo(map.id, drawing))
   const [past, setPast] = useState<Drawing[]>(kept.past)
@@ -386,7 +388,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     }
   }, [map.id])
   // a fresh dungeon is all rock, so it starts on Rooms; a town starts on Place (houses)
-  const [tool, setTool] = useState<Tool>(() => (battle && drawing.outside === 'rock' ? 'room' : city ? 'stamp' : 'land'))
+  const [tool, setTool] = useState<Tool>(() => (battle && drawing.outside === 'rock' ? 'room' : city || drawing.underlay ? 'stamp' : 'land'))
   const [lineStyle, setLineStyle] = useState<LineStyle>(battle ? 'fence' : city ? 'street' : 'river')
   const [lineOpts, setLineOpts] = useState<LineOpts>({ ft: { street: 20, river: 50 }, towers: 0 })
   const [brush, setBrush] = useState<{ mode: 'land' | 'water'; size: number }>(() => ({ mode: 'land', size: Math.round(Math.max(W, H) / 16) }))
@@ -1808,6 +1810,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           <details className="map-settings" open>
             <summary>Drawing settings</summary>
             <div className="form">
+              {under && (
+                <p className="muted small">
+                  Drawn on your picture: it stays underneath as it is, and everything here goes on top. <Help topic="drawOnPicture" />
+                </p>
+              )}
               <label>
                 <span>
                   Kind of map <Help topic="mapScene" />
@@ -1824,14 +1831,18 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                     ].filter(Boolean)
                     const kind = scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world map'
                     if (lost.length && !confirm(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or Undo) brings them back. Change the kind of map?`)) return
+                    // on an uploaded picture the squares are the picture's own (Map settings › Squares), and there's no border
+                    const own = map.grid?.size && map.grid.size > 0 ? map.grid.size : 70
                     commit(
-                      scene === 'battle'
-                        ? { groundBase: 'grass', ...drawing, scene, grid: 'square', gridSize: 70, frame: false }
-                        : scene === 'city'
-                          ? { groundBase: 'grass', ...drawing, scene, grid: 'none', gridSize: CITY_GRID, frame: true }
-                          : { ...drawing, scene, gridSize: drawing.scene === 'city' ? 70 : drawing.gridSize },
+                      under
+                        ? { ...drawing, scene, grid: 'none', gridSize: scene === 'battle' ? own : scene === 'city' ? CITY_GRID : 70 }
+                        : scene === 'battle'
+                          ? { groundBase: 'grass', ...drawing, scene, grid: 'square', gridSize: 70, frame: false }
+                          : scene === 'city'
+                            ? { groundBase: 'grass', ...drawing, scene, grid: 'none', gridSize: CITY_GRID, frame: true }
+                            : { ...drawing, scene, gridSize: drawing.scene === 'city' ? 70 : drawing.gridSize },
                     )
-                    setTool('land')
+                    setTool(under ? 'stamp' : 'land')
                     setLineStyle(scene === 'battle' ? 'fence' : scene === 'city' ? 'street' : 'river')
                     setPiece(choose(firstPiece({ ...drawing, scene }), W, H, { scene, gridSize: scene === 'battle' ? 70 : scene === 'city' ? CITY_GRID : drawing.gridSize }))
                   }}
@@ -1873,7 +1884,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   </select>
                 </label>
               )}
-              {top && (
+              {top && !under && (
                 <label>
                   Ground to start on
                   <select
@@ -1903,7 +1914,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   </select>
                 </label>
               )}
-              {!battle && (
+              {!battle && !under && (
                 <label>
                   Start from
                   <select value={drawing.background === 'sea' ? 'sea' : 'land'} onChange={(e) => commit({ ...drawing, background: e.target.value === 'sea' ? 'sea' : 'parchment' })}>
@@ -1918,9 +1929,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               <label className="check">
                 <input type="checkbox" checked={drawing.frame !== false} onChange={(e) => commit({ ...drawing, frame: e.target.checked })} /> Border around the map
               </label>
-              <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
-                {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
-              </button>
+              {(!under || battle) && (
+                <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
+                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
+                </button>
+              )}
               {!city && (
                 <label>
                   Grid

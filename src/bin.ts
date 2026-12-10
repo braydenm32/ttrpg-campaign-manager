@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
@@ -93,7 +94,14 @@ export async function binMap(id: string) {
   const usedElsewhere =
     (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && x.imageId === m.imageId).count()) +
     (await db.entities.where({ worldId: m.worldId }).filter((e) => e.imageId === m.imageId).count())
-  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId].filter((x): x is string => !!x)))
+  // the uploaded picture a map is drawn on goes with it too, unless something else uses it
+  const under = underlayOf(m)
+  const underElsewhere =
+    !!under &&
+    (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && (x.imageId === under || underlayOf(x) === under)).count()) +
+      (await db.entities.where({ worldId: m.worldId }).filter((e) => e.imageId === under).count()) >
+      0
+  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under].filter((x): x is string => !!x)))
   // Pins on other maps that led into this one stop leading anywhere; restoring it puts them back.
   const ways = await db.pins.where({ worldId: m.worldId }).filter((p) => p.childMapId === id && p.mapId !== id).primaryKeys()
   return moveToBin(
@@ -136,7 +144,7 @@ type Removed = { table: BinItem['rows'][number]['table']; row: Record<string, un
 export async function binRemovedElsewhere(worldId: string, removed: Removed[]) {
   const maps = removed.filter((r) => r.table === 'maps').map((r) => r.row as unknown as WorldMap)
   const mapIds = new Set(maps.map((m) => m.id))
-  const mapPictures = new Set(maps.flatMap((m) => [m.imageId, m.playerImageId, m.fog?.imageId]))
+  const mapPictures = new Set(maps.flatMap((m) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]))
   // The players' copies of a map's picture are remade by the map, so on their own they aren't worth keeping.
   const remade = (a: Asset) => !mapPictures.has(a.id) && (a.tags.includes('fog') || (a.tags.includes('drawn') && a.tags.includes('players')))
   const kept = removed.filter((r) => (r.table === 'pins' ? mapIds.has(r.row.mapId as string) : r.table !== 'assets' || !remade(r.row as unknown as Asset)))
