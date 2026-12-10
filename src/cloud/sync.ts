@@ -586,9 +586,10 @@ async function applyRemote(worldId: string, table: CloudTable, id: string, data:
   // A session saved by an older version of the app has its transcripts inside: the session is taken
   // without them, and each is taken as if it had come as a row of its own (still to go up as one).
   const inside = deleted || !data ? [] : transcriptRows(data)
+  const wasHere = inside.length > 0 && !!(await db.sessions.get(id))
   const ok = await applyRow(worldId, table, id, inside.length ? toData('sessions', data!) : data, deleted, removed)
   await afterSession(worldId, id, deleted || !data)
-  for (const t of inside) await applyTranscript(worldId, t.id, withoutNul(t.data), false, true)
+  for (const t of inside) await applyTranscript(worldId, t.id, withoutNul(t.data), false, wasHere ? 'session here' : 'session back')
   if (inside.length) {
     // And the cloud's copy of the session goes up again without them.
     const key = metaKey('sessions', id)
@@ -667,9 +668,9 @@ async function afterSession(worldId: string, sessionId: string, gone: boolean) {
 
 /** Another device's version of a transcript, when both changed it: kept in Recently deleted, as a session's clashing part is. */
 async function keepTheirTranscript(worldId: string, session: Session, assetId: string, theirs: Record<string, unknown>) {
-  // Only that recording's transcript goes back on restore (`transcript`, src/bin.ts).
-  const recording = session.recordings.find((r) => r.assetId === assetId)
-  const copy = { id: session.id, worldId, number: session.number, title: session.title, recordings: [{ ...recording, assetId, transcript: transcriptOf(theirs) }] }
+  // Only that recording's transcript goes back on restore (`transcript`, src/bin.ts). The whole list
+  // is kept all the same: a tab still on an older version puts back the whole list it finds.
+  const copy = { ...session, recordings: session.recordings.map((r) => (r.assetId === assetId ? { ...r, transcript: transcriptOf(theirs) } : r)) }
   const label = `${clashName('sessions', copy as unknown as Record<string, unknown>)} (transcript)`
   await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table: 'sessions', rows: [copy] }], fields: ['recordings'], transcript: assetId })
   keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), label])
@@ -680,7 +681,13 @@ async function keepTheirTranscript(worldId: string, session: Session, assetId: s
  * src/cloud/transcriptRows.ts). With `inside`, it came inside a session saved by an older version:
  * the cloud has no row of it yet, so whatever this device keeps of it still goes up as one.
  */
-async function applyTranscript(worldId: string, id: string, data: Record<string, unknown> | null, deleted: boolean, inside = false): Promise<boolean> {
+async function applyTranscript(
+  worldId: string,
+  id: string,
+  data: Record<string, unknown> | null,
+  deleted: boolean,
+  inside?: 'session here' | 'session back',
+): Promise<boolean> {
   const gone = deleted || !data
   if (!transcriptRowOk(id, worldId, gone ? null : data)) return leftOut(TRANSCRIPTS, id)
   const key = metaKey(TRANSCRIPTS, id)
@@ -707,8 +714,9 @@ async function applyTranscript(worldId: string, id: string, data: Record<string,
   // The cloud has this one as a row (or has it as deleted): a copy inside a session from a device
   // still on an older version is no news of it, only what that device last had, so it never goes
   // over a newer edit or brings back one deleted on purpose. If it differs, it's kept once in
-  // Recently deleted, in case it was an edit made there.
-  if (inside && meta && !meta.failed && meta.hash !== UNSENT) {
+  // Recently deleted, in case it was an edit made there. Unless the session itself has just come back
+  // (deleted, then brought back on that device): then its transcripts come back with it.
+  if (inside && meta && !meta.failed && meta.hash !== UNSENT && !(meta.deleted && inside === 'session back')) {
     if (theirs && session && remoteHash !== localHash && remoteHash !== syncedHash && remoteHash !== meta.seen) {
       await keepTheirTranscript(worldId, session as Session, assetId, theirs)
       await db.syncMeta.put({ ...meta, seen: remoteHash })
@@ -719,6 +727,12 @@ async function applyTranscript(worldId: string, id: string, data: Record<string,
   // The same here as there.
   if (remoteHash && remoteHash === localHash) {
     if (syncedHash !== remoteHash || (!inside && meta!.hash !== remoteHash)) await db.syncMeta.put(noteOf(theirs!, remoteHash))
+    markTranscriptGone(id, false)
+    return true
+  }
+  // Deleted there, and not here either: nothing left to send.
+  if (!theirs && !mine) {
+    if (!meta?.deleted || meta.failed) await db.syncMeta.put({ key, worldId: TW(worldId), hash: '', deleted: true })
     markTranscriptGone(id, false)
     return true
   }
@@ -1189,7 +1203,8 @@ async function sendTranscripts(worldId: string, records: Send[]) {
   try {
     await sendRecords(worldId, records)
   } catch (e) {
-    if (!refusedKind(e)) throw e
+    // (Sent with other rows too: only the cloud refusing the kind of row is this.)
+    if (!refusedKind(e) || !/records_table_name_check/.test(String((e as Error)?.message))) throw e
     throw new Error('The cloud isn’t ready for transcripts yet (its server update 20261214100000_transcripts is missing), so this world’s changes are waiting on this device.')
   }
 }
@@ -1223,11 +1238,14 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   // Transcripts before sessions: a session goes up without its transcripts only once the cloud has
   // taken them. Transcripts deleted go last, after their session if it was deleted too, so another
   // device puts the session in its Recently deleted with its transcripts still on it.
+  // (In the same request, so they share the cloud's time, and every device reads sessions first.)
   const transcripts = plan.records.filter((r) => r.upsert.table_name === TRANSCRIPTS)
   await sendTranscripts(worldId, transcripts.filter((r) => !r.upsert.deleted))
-  await sendRecords(worldId, plan.records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS))
+  await sendTranscripts(worldId, [
+    ...plan.records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS),
+    ...transcripts.filter((r) => r.upsert.deleted),
+  ])
   for (const kind of NEWER) await sendNewer(worldId, plan.records.filter((r) => r.upsert.table_name === kind))
-  await sendTranscripts(worldId, transcripts.filter((r) => r.upsert.deleted))
   const later = plan.files.filter((f) => !f.first)
   for (const [k, v] of await sendFiles(worldId, later)) failures.set(k, v)
   sent += plan.records.length + later.length
