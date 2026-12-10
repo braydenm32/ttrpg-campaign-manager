@@ -14,3 +14,4 @@
 .hex-bar .hp-input { width: 4.5em; flex: none; }
 .leaflet-map.tool-hex { cursor: pointer; }
 .hex-bar select { width: auto; max-width: 16em; flex: none; }
+.hexes-setting .hex-warn, .hex-bar .hex-warn { color: var(--accent); }

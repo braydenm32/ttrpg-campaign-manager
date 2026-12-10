@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { SVGOverlay } from 'react-leaflet'
 import { Footprints, Eye, EyeSlash, Flag, NotePencil, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type FogShape, type Hexcrawl, type MapFog, type MapHexes, type Pin, type World, type WorldMap } from './db'
 import { fogChangedHere, pointRevealed } from './fog'
+import { useWords, wordsFor } from './building'
 import { passTime } from './gameClock'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -47,13 +48,18 @@ import './hexcrawl.css'
 
 export const HEX_KEY_LAYER = 'Hex key'
 
-/** The hexes of a map, worked out once per change. */
+/**
+ * The hexes of a map, numbered. Worked out again only when the hexes themselves move (not when a hex is
+ * explored or the fog changes); nothing when there are none, or too many to draw.
+ */
 export function useHexes(map: Pick<WorldMap, 'hexes' | 'width' | 'height'>) {
   const raw = map.hexes
-  return useMemo(() => {
-    const h = readHexes(raw)
-    return h ? { h, ...hexIndex(h, map.width, map.height) } : undefined
-  }, [raw, map.width, map.height])
+  const h = useMemo(() => readHexes(raw), [raw])
+  const geo = h ? `${h.size}|${h.x}|${h.y}|${!!h.pointy}` : ''
+  const { width, height } = map
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const index = useMemo(() => (h ? hexIndex(h, width, height) : undefined), [geo, width, height])
+  return useMemo(() => (h && index?.list.length ? { h, ...index } : undefined), [h, index])
 }
 export type HexesOn = NonNullable<ReturnType<typeof useHexes>>
 
@@ -71,15 +77,19 @@ export const hexPoint = (hx: HexesOn, hex: Hex, height: number) => toPoint(hexMi
 export const hexSeen = (fog: MapFog | undefined, hx: HexesOn, hex: Hex, height: number) => !fog?.on || pointRevealed(fog.shapes, hexPoint(hx, hex, height))
 
 /**
- * The hex lines and numbers over the picture, for everyone. Explored hexes are shaded (for players
- * only the ones they can see, so a hex under the fog gives nothing away). The GM also gets the
+ * The hex lines and numbers over the picture, for everyone. Explored hexes are shaded
+ * (in the GM's view as a player only the uncovered ones; a player's own device has no fog to check, so
+ * the Hexes tool keeps explored to uncovered hexes: Explored needs the hex uncovered, Cover clears it). The GM also gets the
  * ground's colours when they ask for them, and the picked hex outlined.
  */
-export function HexLines({ map, hx, gm, crawl, picked }: { map: Pick<WorldMap, 'width' | 'height' | 'fog'>; hx: HexesOn; gm?: boolean; crawl?: Hexcrawl; picked?: string }) {
+export const HexLines = memo(function HexLines({ map, hx, gm, crawl, picked }: { map: Pick<WorldMap, 'width' | 'height' | 'fog'>; hx: HexesOn; gm?: boolean; crawl?: Hexcrawl; picked?: string }) {
   const { h, list } = hx
   const fog = map.fog?.on ? map.fog : undefined
   const explored = h.explored
-  const lines = useMemo(() => (h.lines ? hexPath(h, list) : ''), [h, list])
+  const showLines = h.lines
+  // (the hexes' shapes change only with the list, which changes only when they move)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => (showLines ? hexPath(h, list) : ''), [list, showLines])
   const shaded = useMemo(() => {
     const ids = new Set(explored ?? [])
     return hexPath(
@@ -96,10 +106,26 @@ export function HexLines({ map, hx, gm, crawl, picked }: { map: Pick<WorldMap, '
     }
     return [...by].map(([colour, xs]) => ({ colour, d: hexPath(h, xs) }))
   }, [gm, crawl, list, h])
-  const numbers = h.numbers && list.length <= 4000
+  const showNumbers = h.numbers && list.length <= 4000
+  const font = h.size * 0.32
+  const numbers = useMemo(
+    () =>
+      showNumbers
+        ? list.map(({ hex, id }) => {
+            const [cx, cy] = hexMiddle(h, hex)
+            const top = h.pointy ? h.size : (Math.sqrt(3) / 2) * h.size
+            return (
+              <text key={id} className="hex-number" x={cx} y={cy - top + font * 1.15} fontSize={font} textAnchor="middle">
+                {id}
+              </text>
+            )
+          })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, showNumbers],
+  )
   const pickedHex = picked ? hx.byId.get(picked) : undefined
   if (!lines && !shaded && !numbers && !tints.length && !pickedHex) return null
-  const font = h.size * 0.32
   return (
     <SVGOverlay
       bounds={[
@@ -114,24 +140,19 @@ export function HexLines({ map, hx, gm, crawl, picked }: { map: Pick<WorldMap, '
       ))}
       {shaded && <path className="hex-explored" d={shaded} />}
       {lines && <path className="hex-line" d={lines} />}
-      {numbers &&
-        list.map(({ hex, id }) => {
-          const [cx, cy] = hexMiddle(h, hex)
-          const top = h.pointy ? h.size : (Math.sqrt(3) / 2) * h.size
-          return (
-            <text key={id} className="hex-number" x={cx} y={cy - top + font * 1.15} fontSize={font} textAnchor="middle">
-              {id}
-            </text>
-          )
-        })}
+      {numbers}
       {pickedHex && <path className="hex-picked" d={hexPath(h, [{ hex: pickedHex }])} />}
     </SVGOverlay>
   )
-}
+})
 
 /** Map settings › Hexes: on or off, how many across, flat or pointy, nudge them into line, lines and numbers, miles. */
-export function HexesSetting({ map }: { map: WorldMap }) {
+export function HexesSetting({ map, crawl }: { map: WorldMap; /** The GM's hexcrawl on this map, to warn before the hexes are renumbered. */ crawl?: Hexcrawl }) {
+  const words = useWords()
   const h = readHexes(map.hexes)
+  const hx = useHexes(map)
+  // Ground, explored hexes and key notes are kept by number: moving the hexes gives them other numbers.
+  const keyed = !!h?.explored?.length || Object.keys(crawl?.terrain ?? {}).length > 0
   const set = (hexes: MapHexes | undefined) => db.maps.update(map.id, { hexes })
   const change = (patch: Partial<MapHexes>) => h && set({ ...h, ...patch })
   const across = h ? Math.round(acrossFor(h.size, map.width, !!h.pointy) * 10) / 10 : 0
@@ -204,9 +225,14 @@ export function HexesSetting({ map }: { map: WorldMap }) {
               ↓
             </button>
           </span>
-          <small className="muted">Line them up before you start: the numbers come from where the hexes sit.</small>
+          <small className={keyed ? 'hex-warn' : 'muted'}>
+            {keyed
+              ? 'Careful: these hexes already have ground or explored marks, kept by number. Moving or resizing them gives every hex a new number, and those stay with the old numbers.'
+              : 'Line them up before you start: the numbers come from where the hexes sit.'}
+          </small>
+          {!hx && <small className="hex-warn">Too many hexes to draw: make them fewer across.</small>}
           <label className="inline-check small">
-            <input type="checkbox" checked={h.lines} onChange={(e) => change({ lines: e.target.checked })} /> Show the lines (players see them too)
+            <input type="checkbox" checked={h.lines} onChange={(e) => change({ lines: e.target.checked })} /> Show the lines ({words.them} see them too)
           </label>
           <label className="inline-check small">
             <input type="checkbox" checked={h.numbers} onChange={(e) => change({ numbers: e.target.checked })} /> Show the numbers
@@ -304,33 +330,58 @@ const hoursText = (secs: number) => {
  * Moves the party into a hex: marker, fog (the hex and the six around it), explored, the clock, the
  * encounter roll. Says what happened in one note with one Undo. Returns the encounter, if one came.
  */
-export async function stepInto(o: { map: WorldMap; world: World; hx: HexesOn; hex: Hex; id: string; tables: Entity[]; pins: Pin[] }) {
-  const { map, world, hx, hex, id, tables } = o
-  const crawl = world.gmScreen?.hexcrawl?.[map.id] ?? {}
-  const party = partyPinOf(o.pins)
-  const from = party?.position ? hexOfPoint(hx, map.height, party.position) : undefined
-  const steps = from ? hexDistance(hx.h, from.hex, hex) : 0
+export async function stepInto(o: { map: WorldMap; world: World; hx: HexesOn; hex: Hex; id: string; tables: Entity[] }) {
+  const { world, hx, hex, id, tables } = o
+  // The map and its pins as they are now (not as the screen last drew them), so two quick taps can't step from the same place.
+  const map = (await db.maps.get(o.map.id)) ?? o.map
+  const crawl = (await db.worlds.get(world.id))?.gmScreen?.hexcrawl?.[map.id] ?? world.gmScreen?.hexcrawl?.[map.id] ?? {}
+  const party = partyPinOf(await db.pins.where({ mapId: map.id }).toArray())
+  // (a marker on a sliver at the edge, with no number of its own, still counts from where it stands)
+  const from = party?.position ? hexAt(hx.h, toPicture(party.position, map.height)) : undefined
+  const steps = from ? hexDistance(hx.h, from, hex) : 0
+  if (from && steps === 0) return undefined
   const ground = terrainOf(crawl.terrain?.[id])
   const secs = travelSecs(crawl.hours ?? hoursFor(hx.h.miles), steps, ground)
   const undo: (() => unknown)[] = []
-  undo.push(await putParty(map, hexPoint(hx, hex, map.height)))
-  if (map.fog?.on) {
-    const around = [hex, ...hexNeighbours(hx.h, hex)].filter((x) => hx.id(x) && !hexSeen(map.fog, hx, x, map.height))
-    if (around.length) undo.push(await fogHexes(map, hx, around, 'reveal'))
+  const takeBack = async () => {
+    for (const u of [...undo].reverse()) {
+      try {
+        await u()
+      } catch (e) {
+        console.error(e)
+      }
+    }
   }
-  undo.push(await setExplored(map.id, id, true))
-  if (secs > 0) undo.push(await passTime(world.id, secs))
+  let midnight: string | undefined
+  try {
+    undo.push(await putParty(map, hexPoint(hx, hex, map.height)))
+    if (map.fog?.on) {
+      const around = [hex, ...hexNeighbours(hx.h, hex)].filter((x) => hx.id(x) && !hexSeen(map.fog, hx, x, map.height))
+      if (around.length) undo.push(await fogHexes(map, hx, around, 'reveal'))
+    }
+    undo.push(await setExplored(map.id, id, true))
+    if (secs > 0) {
+      const passed = await passTime(world.id, secs)
+      undo.push(passed.undo)
+      midnight = passed.text
+    }
+  } catch (e) {
+    // Half a step is worse than none: what was done is taken back, and the GM is told.
+    await takeBack()
+    toast('The party couldn’t move there just now; nothing was changed. Try again.')
+    console.error(e)
+    return undefined
+  }
   const table = tables.find((t) => t.id === crawl.tableId)
   const chance = Math.max(1, crawl.chance ?? 6)
   const met = steps > 0 && table && rollDie(chance) === 1 ? rollOnTable(table, tables) : undefined
   const parts = [
     `The party is in hex ${id}${ground ? ` (${ground.label.toLowerCase()})` : ''}.`,
     secs > 0 ? `${hoursText(secs)} passed${steps > 1 ? ` over ${steps} hexes` : ''}.` : !from ? 'No time passed: that’s where they start.' : '',
+    midnight ?? '',
     met ? `Encounter: ${met}` : table && steps > 0 ? 'No encounter.' : '',
   ]
-  toast(parts.filter(Boolean).join(' '), async () => {
-    for (const u of undo.reverse()) await u()
-  })
+  toast(parts.filter(Boolean).join(' '), takeBack)
   return met
 }
 
@@ -361,9 +412,12 @@ export function HexBar({
   setUncoverOnTap: (on: boolean) => void
   onOpenPin: (id: string) => void
 }) {
+  const words = wordsFor(building)
   const crawl = world.gmScreen?.hexcrawl?.[map.id] ?? {}
   const [met, setMet] = useState<{ id: string; text: string }>()
   const [more, setMore] = useState(false)
+  // A step under way: a second tap waits for it (on a phone a double tap would be two steps).
+  const [busy, setBusy] = useState(false)
   if (!hx)
     return (
       <div className="map-toolbar measure-bar hex-bar">
@@ -384,18 +438,31 @@ export function HexBar({
     if (keyPin) return onOpenPin(keyPin.id)
     const id = newId()
     await db.pins.add({ id, worldId: map.worldId, mapId: map.id, label: picked, kind: 'point', position: hexPoint(hx, hex, map.height), color: '#c9a34a', visibility: 'gm', note: '', category: HEX_KEY_LAYER })
-    toast(`Hex ${picked} has a key note now (GM only).`, () => db.pins.delete(id))
+    toast(`Hex ${picked} has a key note now (${words.hidden}).`, () => db.pins.delete(id))
     onOpenPin(id)
   }
   const fogIt = async (mode: FogShape['mode']) => {
     if (!hex) return
-    const undo = await fogHexes(map, hx, [hex], mode)
-    toast(mode === 'reveal' ? `Hex ${picked} is uncovered: players see it.` : `Hex ${picked} is covered again.`, undo)
+    const undoFog = await fogHexes(map, hx, [hex], mode)
+    // A hex covered again isn't shown explored either: players' devices have no fog to check it against.
+    const wasExplored = mode === 'hide' && explored
+    const undoExplored = wasExplored ? await setExplored(map.id, picked!, false) : undefined
+    const undo = async () => {
+      await undoExplored?.()
+      await undoFog()
+    }
+    toast(mode === 'reveal' ? `Hex ${picked} is uncovered.` : `Hex ${picked} is covered again${wasExplored ? ', and isn’t marked explored now' : ''}.`, undo)
   }
   const step = async () => {
     if (!hex || !picked) return
-    const text = await stepInto({ map, world, hx, hex, id: picked, tables, pins })
-    setMet(text ? { id: picked, text } : undefined)
+    if (busy) return
+    setBusy(true)
+    try {
+      const text = await stepInto({ map, world, hx, hex, id: picked, tables })
+      setMet(text ? { id: picked, text } : undefined)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -425,7 +492,7 @@ export function HexBar({
               </option>
             ))}
           </select>
-          <span className={`hex-state small ${seen ? 'seen' : ''}`}>{!fog ? 'No fog on this map' : seen ? 'Players see it' : 'Under the fog'}</span>
+          <span className={`hex-state small ${seen ? 'seen' : ''}`}>{!fog ? 'No fog on this map' : seen ? 'Uncovered' : 'Under the fog'}</span>
           {fog && (seen ? (
             <button type="button" className="small" onClick={() => fogIt('hide')}>
               <Ico as={EyeSlash} /> Cover
@@ -435,10 +502,11 @@ export function HexBar({
               <Ico as={Eye} /> Uncover
             </button>
           ))}
-          <label className="inline-check small" title="Explored: the party has been through it. Players see explored hexes shaded.">
+          <label className="inline-check small" title={fog && !seen && !explored ? 'Uncover it first: an explored hex is shaded for everyone' : 'Explored: the party has been through it. It is shaded for everyone.'}>
             <input
               type="checkbox"
               checked={explored}
+              disabled={!!fog && !seen && !explored}
               onChange={async (e) => {
                 const on = e.target.checked
                 const undo = await setExplored(map.id, picked!, on)
@@ -447,11 +515,11 @@ export function HexBar({
             />{' '}
             Explored
           </label>
-          <button type="button" className="small" onClick={keyNote} title={keyPin?.note ? keyPin.note.slice(0, 200) : 'A note for this hex: what is here (GM only)'}>
+          <button type="button" className="small" onClick={keyNote} title={keyPin?.note ? keyPin.note.slice(0, 200) : `A note for this hex: what is here (${words.hidden})`}>
             <Ico as={NotePencil} /> {keyPin ? 'Key note' : 'Add a key note'}
           </button>
           {!building && (
-            <button type="button" className="small primary" disabled={partyHere} onClick={step} title="The party goes into this hex: the marker moves, the fog lifts around it, the clock moves on, and the encounter roll is made">
+            <button type="button" className="small primary" disabled={partyHere || busy} onClick={step} title="The party goes into this hex: the marker moves, the fog lifts around it, the clock moves on, and the encounter roll is made">
               <Ico as={Footprints} /> {partyHere ? 'The party is here' : 'Move the party here'}
             </button>
           )}

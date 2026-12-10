@@ -128,7 +128,7 @@ export function hexNeighbours(h: MapHexes, hex: Hex): Hex[] {
   return AROUND.map(([dq, dr]) => fromCube(h, { q: c.q + dq, r: c.r + dr, s: -(c.q + dq) - (c.r + dr) }))
 }
 
-/** The columns and rows that touch the picture, and how many digits their numbers take. */
+/** The columns and rows that may have a hex on the picture. */
 export function hexSpan(h: MapHexes, width: number, height: number) {
   const { dx, dy } = steps(h)
   // a hex counts when any of it is on the picture: its middle less than a radius beyond an edge
@@ -136,8 +136,7 @@ export function hexSpan(h: MapHexes, width: number, height: number) {
   const last = (o: number, d: number, side: number) => Math.floor((side + h.size - o) / d + 1e-9) + 1
   const cols = { from: first(h.x, dx), to: last(h.x, dx, width) }
   const rows = { from: first(h.y, dy), to: last(h.y, dy, height) }
-  const digits = Math.max(2, String(Math.max(cols.to - cols.from + 1, rows.to - rows.from + 1)).length)
-  return { cols, rows, digits }
+  return { cols, rows }
 }
 
 /** Whether a hex counts: its middle is on the picture (a sliver at the edge is no hex of its own). */
@@ -152,12 +151,17 @@ function onPicture(h: MapHexes, hex: Hex, width: number, height: number) {
  */
 export function hexesOn(h: MapHexes, width: number, height: number): { hex: Hex; id: string }[] {
   const span = hexSpan(h, width, height)
+  // (counted before anything is built: tiny hexes on a big picture would be millions)
+  if ((span.cols.to - span.cols.from + 1) * (span.rows.to - span.rows.from + 1) > MOST_HEXES * 1.3) return []
   const all: Hex[] = []
   for (let col = span.cols.from; col <= span.cols.to; col++) for (let row = span.rows.from; row <= span.rows.to; row++) if (onPicture(h, { col, row }, width, height)) all.push({ col, row })
   if (!all.length || all.length > MOST_HEXES) return []
   const c0 = Math.min(...all.map((x) => x.col))
   const r0 = Math.min(...all.map((x) => x.row))
-  return all.map((hex) => ({ hex, id: hexName(hex.col - c0, hex.row - r0, span.digits) }))
+  // two digits each ("0304"), three past 99 columns or rows
+  const most = Math.max(Math.max(...all.map((x) => x.col)) - c0 + 1, Math.max(...all.map((x) => x.row)) - r0 + 1)
+  const digits = Math.max(2, String(most).length)
+  return all.map((hex) => ({ hex, id: hexName(hex.col - c0, hex.row - r0, digits) }))
 }
 
 const hexName = (c: number, r: number, digits: number) => `${String(c + 1).padStart(digits, '0')}${String(r + 1).padStart(digits, '0')}`

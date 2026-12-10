@@ -558,7 +558,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const got = hexOfPoint(hx, map.height, pos)
     setHexPicked(got?.id)
     if (got && uncoverOnTap && fog && !hexSeen(fog, hx, got.hex, map.height)) {
-      void fogHexes(map, hx, [got.hex], 'reveal').then((undo) => toast(`Hex ${got.id} is uncovered: players see it.`, undo))
+      void fogHexes(map, hx, [got.hex], 'reveal').then((undo) => toast(`Hex ${got.id} is uncovered.`, undo))
     }
   }
   const placeParty = async (pos: [number, number]) => {
@@ -2451,7 +2451,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }:
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
       {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
       <TakeDrawingOff map={map} />
-      <HexesSetting map={map} />
+      <HexesSetting map={map} crawl={world?.gmScreen?.hexcrawl?.[map.id]} />
       {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input
