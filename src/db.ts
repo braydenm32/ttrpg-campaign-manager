@@ -230,6 +230,11 @@ export interface World {
    * transcripts, Add flavour…). Players' apps get it too (it's only a yes or no) and hide theirs.
    */
   hideAi?: boolean
+  /**
+   * The GM let players ask the Archivist (src/ai/playersAsk.tsx). Only tells players' apps to show the
+   * box: the server's own switch (archivist_settings) decides, and it reads the world as each player.
+   */
+  playersAsk?: boolean
   /** "Hide game tools" (src/building.tsx): the world shows its worldbuilding face even with a campaign in it. Nothing is deleted. */
   hideGame?: boolean
   /**

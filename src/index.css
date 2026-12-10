@@ -1521,6 +1521,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .ask-q { align-self: flex-end; max-width: 80%; margin: 0; padding: .5em .85em; border-radius: var(--radius) var(--radius) 2px var(--radius); background: var(--panel-2); border: 1px solid var(--border); white-space: pre-wrap; }
 .ask-a { margin: 0; }
 .ask-a .markdown > :first-child { margin-top: 0; }
+.players-ask { display: flex; flex-direction: column; gap: .6em; }
 .ask-box { display: flex; flex-direction: column; gap: .5em; position: sticky; bottom: 0; background: var(--bg); padding: .5em 0; }
 .ask-box textarea { width: 100%; resize: vertical; }
 .continuity { display: flex; flex-direction: column; gap: .75em; margin-top: 1em; max-width: 52em; }
