@@ -351,14 +351,10 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
             to: s.lectern.rollCall.to.map(id),
             answers: s.lectern.rollCall.answers.map((a) => ({ ...a, entityId: opt(a.entityId) })),
           },
-<<<<<<< HEAD
-          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId) },
+          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId), mapId: opt(s.lectern.journey.mapId) },
           // Who's speaking, and what players call the people they haven't met.
           speaking: typeof s.lectern.speaking?.entityId === 'string' ? { ...s.lectern.speaking, entityId: id(s.lectern.speaking.entityId) } : undefined,
           calledAs: s.lectern.calledAs && typeof s.lectern.calledAs === 'object' ? Object.fromEntries(Object.entries(s.lectern.calledAs).flatMap(([k, v]) => (typeof v === 'string' ? [[id(k), v]] : []))) : undefined,
-=======
-          journey: s.lectern.journey && { ...s.lectern.journey, encounterTableId: opt(s.lectern.journey.encounterTableId), toId: opt(s.lectern.journey.toId), mapId: opt(s.lectern.journey.mapId) },
->>>>>>> origin/main
         },
         // Prepared scenes point at pages, map pins, sounds and pictures; their encounters keep their ids (they live in the session).
         prep: s.prep && {
