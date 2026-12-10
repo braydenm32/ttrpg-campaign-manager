@@ -265,7 +265,16 @@ export interface Drawing {
   birdsEye?: boolean
   hidden?: LayerId[]
   locked?: LayerId[]
+  /**
+   * Drawn on top of an uploaded picture ("Draw on this map"): that picture (a file id) is drawn
+   * first, in place of the land, sea or ground, and the drawing goes over it. It stays the GM's own:
+   * players get the map's picture (or the players' copy) with it inside, never the file itself.
+   */
+  underlay?: { imageId: string }
 }
+
+/** The uploaded picture a map is drawn on, if it is (Drawing.underlay). */
+export const underlayOf = (m: { drawing?: Pick<Drawing, 'underlay'> }) => m.drawing?.underlay?.imageId || undefined
 
 export const LAYERS: { id: LayerId; label: string }[] = [
   { id: 'land', label: 'Land & sea' },
@@ -286,6 +295,23 @@ export const emptyDrawing = (background: Background, scene: Scene = 'world', gro
   if (scene === 'city')
     return { background, grid: 'none', gridSize: CITY_GRID, shapes: [], style, scene, look: 'parchment', biome: 'temperate', shadows: true, frame: true, seed, groundBase, ground: [], land: [] }
   return { background, grid: 'none', gridSize: 70, shapes: [], style, look: 'parchment', biome: 'temperate', shadows: true, frame: true, seed, land: [] }
+}
+
+/** The kind a picture most likely is: a battle map if it has squares, else a world map. */
+export const likelyScene = (map: { grid?: { size: number } }): Scene => (map.grid && map.grid.size > 0 ? 'battle' : 'world')
+
+/** The drawing an uploaded picture starts with: nothing on it yet, the picture underneath, no border or grid of its own. */
+export function drawingOn(map: { imageId: string; grid?: { size: number } }, scene: Scene): Drawing {
+  const squares = map.grid && map.grid.size > 0 ? map.grid.size : 70
+  return {
+    ...emptyDrawing('parchment', scene, 'grass'),
+    // the picture has its own squares (or Map settings draws them), so the drawing draws none
+    grid: 'none',
+    gridSize: scene === 'battle' ? squares : scene === 'city' ? CITY_GRID : 70,
+    look: scene === 'world' ? 'parchment' : 'colour',
+    frame: false,
+    underlay: { imageId: map.imageId },
+  }
 }
 
 /**
@@ -376,6 +402,11 @@ export function cleanDrawing(d: unknown): Drawing | undefined {
   }
   if (d.groundBase !== undefined && typeof d.groundBase !== 'string') delete out.groundBase
   if (d.tiles !== undefined) out.tiles = isLoose(d.tiles) ? Object.fromEntries(Object.entries(d.tiles).filter(([, v]) => typeof v === 'string')) : {}
+  if (d.underlay !== undefined) {
+    const id = isLoose(d.underlay) ? d.underlay.imageId : undefined
+    if (typeof id === 'string' && SAFE_ID.test(id)) out.underlay = { imageId: id }
+    else delete out.underlay
+  }
   return out as unknown as Drawing
 }
 

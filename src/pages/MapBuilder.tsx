@@ -43,6 +43,8 @@ import {
 } from '../mapDrawing'
 import { ASSET_GROUPS, Atlas, assetNamesIn, BATTLE_GROUPS, CITY_GROUPS } from '../mapArt/atlas'
 import { ensurePackArt, isPackAsset } from '../packs/art'
+import { underlayPicture } from '../mapArt/underlay'
+import { drawsOverItself } from '../drawOnPicture'
 import { ConditionPicker, PackPicker } from '../packs/PackPicker'
 import { groundName, KitPicker, loadKit, useKits } from '../packs/Kits'
 import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileMark } from '../packs/tiles'
@@ -339,6 +341,8 @@ const isBehind = (mapId: string) => {
     return false
   }
 }
+/** Whether the picture a drawing is drawn on (if it is) is loaded, so the map can be drawn whole. */
+const wholeArt = (d: Drawing) => !d.underlay || !!underlayPicture(d.underlay.imageId)
 function markBehind(mapId: string, on: boolean) {
   try {
     if (on) localStorage.setItem(BEHIND + mapId, '1')
@@ -353,11 +357,18 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const W = map.width
   const H = map.height
   // an old flat-colour drawing is redrawn by hand the first time it's opened (and saved that way)
-  const [drawing, setDrawing] = useState<Drawing>(() => toClassic(map.drawing))
+  const [drawing, setDrawing] = useState<Drawing>(() => {
+    const d = toClassic(map.drawing)
+    // drawn on an uploaded battle map: its squares are the picture's (Map settings › Squares), which may have changed since
+    const own = map.grid?.size
+    return d.underlay && d.scene === 'battle' && own && own > 0 && own !== d.gridSize ? { ...d, gridSize: own } : d
+  })
   const battle = drawing.scene === 'battle'
   const city = drawing.scene === 'city'
   const top = fromAbove(drawing)
-  const TOOLS = battle ? BATTLE_TOOLS : city ? CITY_TOOLS : WORLD_TOOLS
+  // drawn on an uploaded picture: the picture is the land and the ground, so there are no brushes for them
+  const under = !!drawing.underlay
+  const TOOLS = useMemo(() => (battle ? BATTLE_TOOLS : city ? CITY_TOOLS : WORLD_TOOLS).filter((t) => !under || (t.id !== 'land' && t.id !== 'coast')), [battle, city, under])
   // Undo outlasts Done: the last few steps are kept for this tab, and come back if the map is reopened unchanged.
   const [kept] = useState(() => readUndo(map.id, drawing))
   const [past, setPast] = useState<Drawing[]>(kept.past)
@@ -386,7 +397,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     }
   }, [map.id])
   // a fresh dungeon is all rock, so it starts on Rooms; a town starts on Place (houses)
-  const [tool, setTool] = useState<Tool>(() => (battle && drawing.outside === 'rock' ? 'room' : city ? 'stamp' : 'land'))
+  const [tool, setTool] = useState<Tool>(() => (battle && drawing.outside === 'rock' ? 'room' : city || drawing.underlay ? 'stamp' : 'land'))
   const [lineStyle, setLineStyle] = useState<LineStyle>(battle ? 'fence' : city ? 'street' : 'river')
   const [lineOpts, setLineOpts] = useState<LineOpts>({ ft: { street: 20, river: 50 }, towers: 0 })
   const [brush, setBrush] = useState<{ mode: 'land' | 'water'; size: number }>(() => ({ mode: 'land', size: Math.round(Math.max(W, H) / 16) }))
@@ -545,7 +556,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
 
   // Classic maps are painted on a canvas under the editor. It's redrawn shortly after each change,
   // and at a steady pace while changes keep coming (the scatter brush), always with the latest drawing.
-  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean }>(undefined)
+  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean; whole: boolean }>(undefined)
+  // the picture under a map drawn on an upload can reach this device after the map does: drawn again once it's here
+  const underId = drawing.underlay?.imageId
+  const underHere = useLiveQuery(async () => (underId ? !!(await db.assets.get(underId)) : true), [underId])
   const nextArt = useRef<Drawing>(undefined)
   const artTimer = useRef<number>(undefined)
   useEffect(() => {
@@ -554,7 +568,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     artTimer.current = window.setTimeout(async () => {
       await loadMapFonts()
       // the GM's own pack pieces need their pictures before they can be drawn
-      await ensurePackArt(nextArt.current)
+      const missing = await ensurePackArt(nextArt.current)
       artTimer.current = undefined
       const d = nextArt.current
       const el = artRef.current
@@ -563,12 +577,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       const players = playersView.current
       const art = renderClassic(players ? playersCopy(d, W, H) : d, W, H)
       if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
-      lastArt.current = { drawing: d, canvas: art, players }
+      // drawn with everything it needs (the save only reuses a picture that was)
+      lastArt.current = { drawing: d, canvas: art, players, whole: !missing.length && wholeArt(d) }
       el.width = art.width
       el.height = art.height
       el.getContext('2d')!.drawImage(art, 0, 0)
     }, 40)
-  }, [drawing, W, H, seePlayers])
+  }, [drawing, W, H, seePlayers, underHere])
   useEffect(
     () => () => {
       window.clearTimeout(artTimer.current)
@@ -656,6 +671,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       await loadMapFonts()
       // A pack piece whose picture can't be had (offline) would be a dashed box on the map's picture:
       // the drawing is saved, and the picture waits until it can be drawn properly.
+      // never draw over the upload itself (a drawing from an odd backup, or one taken off elsewhere meanwhile)
+      if (drawsOverItself((await db.maps.get(map.id)) ?? map, d)) {
+        setSaveError('This drawing points at the map’s own picture, so it can’t be saved. Close the builder and open the map again.')
+        return
+      }
       if ((await ensurePackArt(d)).length) {
         ours.current = [...ours.current.slice(-30), fingerprint(d)]
         await db.maps.update(map.id, { drawing: d })
@@ -665,10 +685,21 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBehind(true)
         return
       }
-      const art = lastArt.current?.drawing === d && !lastArt.current.players ? lastArt.current.canvas : renderClassic(d, W, H)
+      const art = lastArt.current?.drawing === d && !lastArt.current.players && lastArt.current.whole ? lastArt.current.canvas : renderClassic(d, W, H)
+      const whole = wholeArt(d)
       const blob = await classicBlob(art)
       // with secrets on it, the players get a picture of their own without them
       const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+      // the picture under the drawing was let go of meanwhile: drawn without it, so not saved (it waits, as for a missing pack piece)
+      if (!whole || !wholeArt(d)) {
+        ours.current = [...ours.current.slice(-30), fingerprint(d)]
+        await db.maps.update(map.id, { drawing: d })
+        lastSaved.current = d
+        await syncPiecePins(d)
+        markBehind(map.id, true)
+        setBehind(true)
+        return
+      }
       const now = Date.now()
       // The drawing as it was before this spell of drawing is kept as a version (Versions › Restore).
       await keepBeforeChange({ id: map.id, worldId }, lastSaved.current)
@@ -1808,6 +1839,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           <details className="map-settings" open>
             <summary>Drawing settings</summary>
             <div className="form">
+              {under && (
+                <p className="muted small">
+                  Drawn on your picture: it stays underneath as it is, and everything here goes on top. <Help topic="drawOnPicture" />
+                </p>
+              )}
               <label>
                 <span>
                   Kind of map <Help topic="mapScene" />
@@ -1824,14 +1860,18 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                     ].filter(Boolean)
                     const kind = scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world map'
                     if (lost.length && !confirm(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or Undo) brings them back. Change the kind of map?`)) return
+                    // on an uploaded picture the squares are the picture's own (Map settings › Squares), and there's no border
+                    const own = map.grid?.size && map.grid.size > 0 ? map.grid.size : 70
                     commit(
-                      scene === 'battle'
-                        ? { groundBase: 'grass', ...drawing, scene, grid: 'square', gridSize: 70, frame: false }
-                        : scene === 'city'
-                          ? { groundBase: 'grass', ...drawing, scene, grid: 'none', gridSize: CITY_GRID, frame: true }
-                          : { ...drawing, scene, gridSize: drawing.scene === 'city' ? 70 : drawing.gridSize },
+                      under
+                        ? { ...drawing, scene, grid: 'none', gridSize: scene === 'battle' ? own : scene === 'city' ? CITY_GRID : 70 }
+                        : scene === 'battle'
+                          ? { groundBase: 'grass', ...drawing, scene, grid: 'square', gridSize: 70, frame: false }
+                          : scene === 'city'
+                            ? { groundBase: 'grass', ...drawing, scene, grid: 'none', gridSize: CITY_GRID, frame: true }
+                            : { ...drawing, scene, gridSize: drawing.scene === 'city' ? 70 : drawing.gridSize },
                     )
-                    setTool('land')
+                    setTool(under ? 'stamp' : 'land')
                     setLineStyle(scene === 'battle' ? 'fence' : scene === 'city' ? 'street' : 'river')
                     setPiece(choose(firstPiece({ ...drawing, scene }), W, H, { scene, gridSize: scene === 'battle' ? 70 : scene === 'city' ? CITY_GRID : drawing.gridSize }))
                   }}
@@ -1873,7 +1913,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   </select>
                 </label>
               )}
-              {top && (
+              {top && !under && (
                 <label>
                   Ground to start on
                   <select
@@ -1903,7 +1943,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   </select>
                 </label>
               )}
-              {!battle && (
+              {!battle && !under && (
                 <label>
                   Start from
                   <select value={drawing.background === 'sea' ? 'sea' : 'land'} onChange={(e) => commit({ ...drawing, background: e.target.value === 'sea' ? 'sea' : 'parchment' })}>
@@ -1918,9 +1958,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               <label className="check">
                 <input type="checkbox" checked={drawing.frame !== false} onChange={(e) => commit({ ...drawing, frame: e.target.checked })} /> Border around the map
               </label>
-              <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
-                {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
-              </button>
+              {(!under || battle) && (
+                <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
+                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
+                </button>
+              )}
               {!city && (
                 <label>
                   Grid

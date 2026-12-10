@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -41,6 +42,7 @@ export async function assetUses(worldId: string) {
     add(m.imageId, `Map: ${m.name}`)
     add(m.playerImageId, `Map: ${m.name} (players’ copy)`)
     add(m.fog?.imageId, `Map: ${m.name} (with fog)`)
+    add(underlayOf(m), `Map: ${m.name} (the picture it’s drawn on)`)
   }
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
   // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused

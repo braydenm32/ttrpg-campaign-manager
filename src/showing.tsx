@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -69,6 +70,9 @@ function unshowableIn(maps: WorldMap[]) {
       instead.set(m.imageId, m.fog.imageId)
       if (m.playerImageId) instead.set(m.playerImageId, m.fog.imageId)
     } else if (m.playerImageId) instead.set(m.imageId, m.playerImageId)
+    // the uploaded picture a map is drawn on can show what the drawing covers (rock over a secret room): players get the map as they see it
+    const under = underlayOf(m)
+    if (under && under !== m.imageId) instead.set(under, m.fog?.on ? m.fog.imageId : m.playerImageId || m.imageId)
   }
   return instead
 }
@@ -84,7 +88,7 @@ export interface PictureTitle {
   byFile?: boolean
 }
 
-const mapPictures = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog'>) => [m.imageId, m.playerImageId, m.fog?.imageId]
+const mapPictures = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog' | 'drawing'>) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]
 const seenByPlayers = (e: Entity) => e.visibility === 'players' && !e.template
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A name's words, any case, whatever is between them ("sister-vey_2.png": sister, vey, 2, png). */

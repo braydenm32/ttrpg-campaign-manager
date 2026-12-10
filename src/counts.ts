@@ -1,3 +1,4 @@
+import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
 import { useViewMode } from './viewMode'
@@ -130,6 +131,8 @@ export function visibleHandouts(world: Pick<World, 'handouts'> | null | undefine
   const hiddenImages = new Set(
     maps.flatMap((m) => [
       ...(m.fog?.on || m.playerImageId ? [m.imageId] : []),
+      // the uploaded picture a map is drawn on is never a map's clean picture
+      ...(underlayOf(m) ? [underlayOf(m)!] : []),
       ...(m.fog?.on && m.playerImageId ? [m.playerImageId] : []),
     ]),
   )

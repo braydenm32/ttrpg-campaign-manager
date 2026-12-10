@@ -188,6 +188,8 @@ export const HELP = {
     'Pick what you are drawing. “World or region (side view)” is for continents and kingdoms: start with open sea or all land. “Town or city (from above)” is a town seen from above. “Battle map or dungeon (5 ft squares)” is on a grid for fights: start with solid rock to dig a dungeon, or with grass, dirt or paving for an outdoor fight. Small, Medium or Large sets how much room you get: pick the size you’ll need, since it can’t be changed afterwards.',
   mapScene:
     'A world or region map is a side view, the old fantasy-map way: mountains, forests and towns drawn as little pictures. A town or city map is seen from above, like a bird flying over: paint the ground, draw streets and town walls, and place houses, a castle, docks and fields. A battle map is also seen from above, on a grid for fights: paint the ground, add fences and walls, and place trees, rocks, tents and buildings. Dungeons are battle maps too: dig rooms out of the rock with the Rooms tool. Changing the kind of a map you have drawn on asks first if something on it (a coast, painted ground, rooms) won’t show on the new kind; it stays in the drawing for when you switch back.',
+  drawOnPicture:
+    'Use the map builder on a picture you uploaded: your picture stays underneath, untouched, and you add pieces, labels, roads, walls and rooms on top. Anything you tick GM only (a secret door, a trap, a hidden room) is left off the players’ copy, so they never see it. Pick the kind of map so you get the right pieces: a world map for kingdoms, a town for streets and houses, a battle map for fights (its squares are the ones set in Map settings). Land and ground brushes aren’t offered, since your picture is the land. To go back to the picture alone, use “Take the drawing off” in Map settings.',
   coastBrush:
     'Paint land to push the shore out, or Sea to bring the water in. The coastline draws itself with an inked edge and stippled shallows, and your ground painting stays on the land side.',
   cityLines:
@@ -708,6 +710,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  drawOnPicture:
+    'Use the map builder on a picture you uploaded: your picture stays underneath, untouched, and you add pieces, labels, roads and walls on top. Anything you tick Private is left off the copy readers get. Pick the kind of map so you get the right pieces: a world map for kingdoms, a town for streets and houses, a battle map for buildings and rooms. Land and ground brushes aren’t offered, since your picture is the land. To go back to the picture alone, use “Take the drawing off” in Map settings.',
   quickAdd: 'Make a new page of any type. It starts Private, so nobody else reads it until you make it Public. You can also press Ctrl+K and type “new place”.',
   visibility:
     '🔒 Private means just you. 👁 Public means anyone you share the world with can read it: readers of your wiki link, or of the world saved as one web page. Click to switch. Pins and maps work the same way. A file goes wherever what uses it goes (Files says which).',
