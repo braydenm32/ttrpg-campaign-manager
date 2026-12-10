@@ -29,9 +29,10 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { Lightbulb, CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise } from '@phosphor-icons/react'
+import { Lightbulb, CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
+import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
 import { pinSpot, TripBar, type TripStop } from '../mapTrip'
 import { isPlace } from '../nesting'
 import { PlacePrompt } from '../placePrompt'
@@ -63,7 +64,7 @@ import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 
-type Tool = 'select' | 'light' | 'pin' | 'party' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
+type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -200,6 +201,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [lightBar, setLightBar] = useState(false)
   const [lightKind, setLightKind] = useState<LightKind>('torch')
   const [pickedLight, setPickedLight] = useState<string>()
+  // The Hexes tool: the hex picked (by its number), and whether a tap uncovers it too.
+  const hx = useHexes(map)
+  const [hexPicked, setHexPicked] = useState<string>()
+  const [uncoverOnTap, setUncoverOnTap] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [drawOn, setDrawOn] = useState(false)
   const [printing, setPrinting] = useState(false)
@@ -556,6 +561,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     else setEditingPin(id)
     select(id)
   }
+  // The Hexes tool: a tap picks the hex (and uncovers it, when the GM asked for that).
+  const hexClick = (pos: [number, number]) => {
+    if (!hx) return
+    const got = hexOfPoint(hx, map.height, pos)
+    setHexPicked(got?.id)
+    if (got && uncoverOnTap && fog && !hexSeen(fog, hx, got.hex, map.height)) {
+      void fogHexes(map, hx, [got.hex], 'reveal').then((undo) => toast(`Hex ${got.id} is uncovered.`, undo))
+    }
+  }
   const placeParty = async (pos: [number, number]) => {
     const undo = await putParty(map, pos)
     setTool('select')
@@ -808,6 +822,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 </button>
               </>
             )}
+            {hx && ownWorld && (
+              <button className={tool === 'hex' ? 'on' : ''} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
+                <Ico as={Hexagon} /> Hexes
+              </button>
+            )}
             <button
               className={fogBar ? 'on' : ''}
               onClick={() => {
@@ -1047,6 +1066,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           onClose={() => setExporting(false)}
         />
       )}
+      {tool === 'hex' && ownWorld && (
+        <HexBar
+          map={map}
+          world={ownWorld}
+          hx={hx}
+          picked={hexPicked}
+          onPick={setHexPicked}
+          pins={allPins}
+          tables={entities.filter((e) => e.type === 'table')}
+          building={building}
+          uncoverOnTap={uncoverOnTap}
+          setUncoverOnTap={setUncoverOnTap}
+          onOpenPin={(id) => {
+            setEditingPin(id)
+            select(id)
+          }}
+        />
+      )}
       {isGM && fogBar && (
         <FogBar
           map={map}
@@ -1116,6 +1153,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
           {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
+          {hx && <HexLines map={map} hx={hx} gm={isGM} crawl={isGM ? ownWorld?.gmScreen?.hexcrawl?.[map.id] : undefined} picked={tool === 'hex' ? hexPicked : undefined} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
           {isGM && lightBar && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
@@ -1133,6 +1171,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
               } else if (tool === 'pin') addPin(pos)
               else if (tool === 'party') void placeParty(pos)
+              else if (tool === 'hex') hexClick(pos)
               else if (tool === 'line') setDraft((d) => [...d, joined(pos)])
               else if (tool === 'region') setDraft((d) => [...d, pos])
               else if (!reshaping) {
@@ -2456,6 +2495,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }:
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
       {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
       <TakeDrawingOff map={map} />
+      <HexesSetting map={map} crawl={world?.gmScreen?.hexcrawl?.[map.id]} />
       {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input

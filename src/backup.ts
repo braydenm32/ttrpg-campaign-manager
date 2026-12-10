@@ -284,6 +284,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // Each map's layers and earlier pictures are kept by the map's id (and the pictures are files), a chapter's notes by the chapter's.
         mapLayers: b.world.gmScreen.mapLayers && Object.fromEntries(Object.entries(b.world.gmScreen.mapLayers).map(([k, list]) => [id(k), list])),
         mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, imageId: id(a.imageId) }))])),
+        // Each hex map's hexcrawl: by its map, with its encounter table (the hexes are named by their numbers, which stay).
+        hexcrawl: b.world.gmScreen.hexcrawl && Object.fromEntries(Object.entries(b.world.gmScreen.hexcrawl).map(([k, c]) => [id(k), { ...c, tableId: opt(c?.tableId) }])),
         storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),
       },
     })

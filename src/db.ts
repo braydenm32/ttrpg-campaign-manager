@@ -442,6 +442,11 @@ export interface GmScreen {
    */
   mapAges?: Record<string, MapAge[]>
   /**
+   * Each hex map's hexcrawl, by map id (src/hexcrawl.tsx): the ground in each hex, how long a hex
+   * takes, and the encounter roll. The GM's own: terrain can give away what the fog still hides.
+   */
+  hexcrawl?: Record<string, Hexcrawl>
+  /**
    * Groups of map pieces the GM saved in the map builder to drop onto other maps (src/mapPicks.ts).
    * The GM's own: a group may hold GM-only marks, and public.player_view never sends gmScreen.
    */
@@ -1052,7 +1057,43 @@ export interface WorldMap {
    * the ruler counts them and spell shapes snap to them. Players get it too, to see the lines.
    */
   grid?: MapGrid
+  /**
+   * Hexes for a hexcrawl (Map settings › Hexes; sums in src/hexGrid.ts, read through readHexes).
+   * Players get it too, to see the lines, the numbers and the hexes they have explored. The GM's
+   * terrain and encounter roll are gmScreen.hexcrawl, never here.
+   */
+  hexes?: MapHexes
   createdAt: number
+}
+
+export interface MapHexes {
+  /** A hex's radius, middle to corner, in image pixels. */
+  size: number
+  /** The middle of the first hex, in image pixels from the left and from the top. */
+  x: number
+  y: number
+  /** Pointy-topped hexes in rows (else flat-topped, in columns). */
+  pointy?: boolean
+  /** Draw the lines, and the numbers, over the picture. */
+  lines: boolean
+  numbers: boolean
+  /** How far across one hex is, in miles (6 unless the GM says otherwise). */
+  miles?: number
+  /** The hexes the party has been through (by number, "0304"): players see these marked. */
+  explored?: string[]
+}
+
+/** A hex map's hexcrawl, the GM's own (GmScreen.hexcrawl). */
+export interface Hexcrawl {
+  /** The ground in each hex, by its number (a key of TERRAINS in src/hexGrid.ts). */
+  terrain?: Record<string, string>
+  /** Hours to cross one hex of open ground (else worked out from the hex's miles at 3 miles an hour). */
+  hours?: number
+  /** The random table rolled for an encounter on entering a hex, and the chance: 1 in this many. */
+  tableId?: string
+  chance?: number
+  /** Show the terrain's colours on the GM's map. */
+  tint?: boolean
 }
 
 export interface MapGrid {

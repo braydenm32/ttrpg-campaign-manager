@@ -408,7 +408,7 @@ export function LiveMap({ showing, worldId, big }: { showing: Showing; worldId: 
   return (
     <div className={`live-map-wrap ${big ? 'big' : ''}`}>
       <Suspense fallback={<p className="muted">Loading the map…</p>}>
-        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} fighters={fighters} square={map ? tokenSize(map) : 0} />
+        <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} fighters={fighters} square={map ? tokenSize(map) : 0} hexMap={map?.hexes ? map : undefined} />
       </Suspense>
       {!big && (
         <p className="live-map-foot muted small">
