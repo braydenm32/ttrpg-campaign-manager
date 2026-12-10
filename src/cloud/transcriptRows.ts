@@ -16,6 +16,46 @@ export const TRANSCRIPTS = 'transcripts'
 
 export const transcriptId = (sessionId: string, assetId: string) => `${sessionId}/${assetId}`
 
+/**
+ * The `worldId` a transcript's sync note is filed under (`syncMeta`). Not the world's own: a tab
+ * still running a version from before transcripts were rows of their own reads every note filed
+ * under the world, takes a note with no row of its own behind it for a row deleted on this device,
+ * and would send each transcript up as deleted. Notes filed here it never sees.
+ */
+export const transcriptWorld = (worldId: string) => `transcripts:${worldId}`
+
+/**
+ * Transcripts taken off a recording on this device on purpose (Start over, say), by their id
+ * (`transcriptId`), kept where every tab of this browser reads them. Sync sends such a transcript
+ * up as deleted. One missing from a recording that is still there without this mark was lost some
+ * other way (a tab still running an older version put an older copy of the session over it): sync
+ * puts back the copy it last synced, rather than deleting it everywhere.
+ */
+const GONE = 'atlas.transcriptsGone'
+const goneList = (): string[] => {
+  try {
+    const v = JSON.parse(globalThis.localStorage?.getItem(GONE) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+const saveGone = (ids: string[]) => {
+  try {
+    if (ids.length) globalThis.localStorage?.setItem(GONE, JSON.stringify(ids.slice(-1000)))
+    else globalThis.localStorage?.removeItem(GONE)
+  } catch {
+    // No room, or no storage: the transcript is put back from the cloud's copy, never lost.
+  }
+}
+export const transcriptGone = (id: string) => goneList().includes(id)
+export function markTranscriptGone(id: string, gone = true) {
+  const ids = goneList().filter((x) => x !== id)
+  if (gone) ids.push(id)
+  else if (ids.length === goneList().length) return
+  saveGone(ids)
+}
+
 type Data = Record<string, unknown>
 const recordingsOf = (session: Data) => (Array.isArray(session.recordings) ? (session.recordings as Data[]) : [])
 const isTranscript = (t: unknown): t is Transcript => !!t && typeof t === 'object' && !Array.isArray(t)

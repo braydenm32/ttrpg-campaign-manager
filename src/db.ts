@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
 import { above, newHome } from './nesting'
+import { transcriptWorld } from './cloud/transcriptRows'
 
 /** Who can see a piece of content. GM-only content never appears in the player view. */
 export type Visibility = 'gm' | 'players'
@@ -2188,7 +2189,8 @@ export async function deleteWorld(worldId: string) {
     await db.sounds.where({ worldId }).delete()
     await db.sessions.where({ worldId }).delete()
     await db.pins.where({ worldId }).delete()
-    await db.syncMeta.where({ worldId }).delete()
+    // Transcripts' sync notes are filed apart (src/cloud/transcriptRows.ts).
+    await db.syncMeta.where('worldId').anyOf(worldId, transcriptWorld(worldId)).delete()
     await db.maps.where({ worldId }).delete()
     await db.campaigns.where({ worldId }).delete()
     await db.entities.where({ worldId }).delete()

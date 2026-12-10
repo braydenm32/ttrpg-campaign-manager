@@ -10,7 +10,19 @@ import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 import { changeCollector, type Changes } from './changes'
-import { TRANSCRIPTS, cleanTranscript, sessionWithoutTranscripts, transcriptOf, transcriptRowOk, transcriptRows, transcriptsIn } from './transcriptRows'
+import {
+  TRANSCRIPTS,
+  cleanTranscript,
+  markTranscriptGone,
+  sessionWithoutTranscripts,
+  transcriptGone,
+  transcriptId,
+  transcriptOf,
+  transcriptRowOk,
+  transcriptRows,
+  transcriptWorld,
+  transcriptsIn,
+} from './transcriptRows'
 
 /**
  * Cloud sync for worlds the GM has opted in.
@@ -146,12 +158,60 @@ function toData(table: SyncedTable, row: Record<string, unknown>): Record<string
 
 /** A session's transcripts as cloud rows. */
 const transcriptsOf = (session: Record<string, unknown>): Row[] => transcriptRows(session).map(({ id, data }) => ({ table: TRANSCRIPTS, id, data: withoutNul(data) }))
+/** Where a world's transcripts' sync notes are filed (see transcriptWorld). */
+const TW = transcriptWorld
 /** The sync notes of a session's transcripts, whatever their recordings (a transcript gone since is among them). */
-const transcriptMetas = (sessionId: string) =>
-  db.syncMeta
-    .where('key')
-    .between(`${TRANSCRIPTS}:${sessionId}/`, `${TRANSCRIPTS}:${sessionId}/\uffff`)
+const transcriptMetas = async (worldId: string, sessionId: string) =>
+  (
+    await db.syncMeta
+      .where('key')
+      .between(`${TRANSCRIPTS}:${sessionId}/`, `${TRANSCRIPTS}:${sessionId}/\uffff`)
+      .toArray()
+  ).filter((m) => m.worldId === TW(worldId))
+
+/**
+ * A session's sync note as this version keeps it. One written by an older version (or by a tab
+ * still running one) holds the session as it was last synced with its transcripts inside. They
+ * become notes of their own, each starting from what was last synced of it (so an edit made here
+ * since still counts as one, and one made elsewhere since isn't taken for one here), and still to go
+ * up as rows; the session's note keeps the session without them, so the rest of it is compared and
+ * merged as before. One taken off here since that sync is marked to go up as deleted.
+ */
+async function newStyleSessionMeta(worldId: string, meta: SyncMeta | undefined): Promise<{ meta: SyncMeta | undefined; made: SyncMeta[] }> {
+  if (!meta?.base || meta.deleted || meta.worldId !== worldId || !meta.key.startsWith('sessions:')) return { meta, made: [] }
+  const base = sessionWithoutTranscripts(meta.base)
+  if (base === meta.base) return { meta, made: [] }
+  const sessionId = meta.key.slice('sessions:'.length)
+  const next: SyncMeta = { ...meta, base, hash: meta.hash === fingerprint(meta.base) ? fingerprint(base) : meta.hash }
+  const made: SyncMeta[] = []
+  await db.transaction('rw', db.sessions, db.syncMeta, async () => {
+    const have = new Set((await transcriptMetas(worldId, sessionId)).map((m) => m.key))
+    const local = await db.sessions.get(sessionId)
+    const recordings = local?.worldId === worldId ? local.recordings : []
+    for (const { id, data } of transcriptRows({ ...meta.base!, id: sessionId, worldId })) {
+      const key = metaKey(TRANSCRIPTS, id)
+      if (have.has(key)) continue
+      made.push({ key, worldId: TW(worldId), hash: UNSENT, base: withoutNul(data) })
+      if (recordings.some((r) => r.assetId === data.assetId && !r.transcript)) markTranscriptGone(id)
+    }
+    await db.syncMeta.bulkPut([...made, next])
+  })
+  return { meta: next, made }
+}
+
+/** Every session's note of a world as this version keeps it (newStyleSessionMeta), with the notes it made. */
+async function newStyleSessionMetas(worldId: string) {
+  const old = await db.syncMeta
+    .where({ worldId })
+    .filter((m) => m.key.startsWith('sessions:') && !!m.base && !m.deleted && sessionWithoutTranscripts(m.base) !== m.base)
     .toArray()
+  const out: SyncMeta[] = []
+  for (const m of old) {
+    const { meta, made } = await newStyleSessionMeta(worldId, m)
+    out.push(...(meta ? [meta] : []), ...made)
+  }
+  return out
+}
 
 const tableOf = (t: SyncedTable) => db[t] as unknown as Dexie.Table<Record<string, unknown>, string>
 
@@ -228,6 +288,10 @@ const TOO_BIG = 'too big: the free plan allows 50 MB per file'
 const uploadFailed = (meta: SyncMeta | undefined) => !!meta?.failed && meta.failed !== DOWNLOAD_FAILED && meta.failed !== WAITING
 /** A transcript that came before its session (or its recording) reached this device: kept in its sync note until they come. */
 const WAITING = 'waiting for its session'
+/** A sync note's hash for a transcript the cloud has only inside its session's row (an older version's): still to go up as a row. */
+const UNSENT = 'not a row in the cloud yet'
+/** A session's sync note's hash once its row in the cloud is found to hold transcripts: sent again without them. */
+const INSIDE = 'transcripts inside'
 
 /** Things deleted on another device that a pull removed here, so they can go in the bin. */
 type Removed = Parameters<typeof binRemovedElsewhere>[1]
@@ -246,6 +310,8 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
   const removed: Removed = []
   const world = await db.worlds.get(worldId)
   const last = (world?.cloud?.pullVersion ?? 1) >= PULL_VERSION ? world?.cloud?.lastPulledAt : undefined
+  // The first pull since transcripts became rows of their own: what was last synced of each moves into its own note first.
+  if ((world?.cloud?.pullVersion ?? 1) < 3) await newStyleSessionMetas(worldId)
   // The cloud gives times to the microsecond, which some browsers can't read: keep milliseconds.
   const lastMs = last ? Date.parse(last.replace(/(\.\d{3})\d+/, '$1')) : NaN
   const since = Number.isNaN(lastMs) ? '1970-01-01T00:00:00Z' : new Date(lastMs - OVERLAP_MS).toISOString()
@@ -514,16 +580,23 @@ async function applyRemote(worldId: string, table: CloudTable, id: string, data:
   if (table === TRANSCRIPTS) return applyTranscript(worldId, id, data, deleted)
   // A kind of row this version of the app doesn't know about: skip it rather than fail the whole sync.
   if (!SYNCED_TABLES.includes(table)) return true
-  if (table !== 'sessions' || deleted || !data) return applyRow(worldId, table, id, data, deleted, removed)
-  // A session saved by an older version of the app has its transcripts inside: they're taken out
-  // (and kept here), and the session is sent up again without them, with them as rows of their own.
-  const inside = transcriptsIn(data)
-  const ok = await applyRow(worldId, table, id, inside.size ? toData('sessions', data) : data, deleted, removed)
-  await attachTranscripts(worldId, id, inside)
-  if (inside.size) {
+  if (table !== 'sessions') return applyRow(worldId, table, id, data, deleted, removed)
+  // A session saved by an older version of the app has its transcripts inside: the session is taken
+  // without them, and each is taken as if it had come as a row of its own (still to go up as one).
+  const inside = deleted || !data ? [] : transcriptRows(data)
+  const ok = await applyRow(worldId, table, id, inside.length ? toData('sessions', data!) : data, deleted, removed)
+  await afterSession(worldId, id, deleted || !data)
+  for (const t of inside) await applyTranscript(worldId, t.id, withoutNul(t.data), false, true)
+  if (inside.length) {
+    // And the cloud's copy of the session goes up again without them.
     const key = metaKey('sessions', id)
     const meta = await db.syncMeta.get(key)
-    if (meta && !meta.deleted && meta.worldId === worldId) await db.syncMeta.put({ ...meta, hash: 'transcripts inside' })
+    if (meta && !meta.deleted && meta.worldId === worldId && (await db.sessions.get(id))?.worldId === worldId) {
+      await db.syncMeta.put({ ...meta, hash: INSIDE })
+      // Looked at by the sync that follows this one, even if nothing here changed.
+      changes.again('sessions', id)
+      heardWhileQuiet = true
+    }
   }
   return ok
 }
@@ -551,76 +624,107 @@ async function setTranscript(worldId: string, sessionId: string, assetId: string
 }
 
 /**
- * After a session arrives: transcripts that came before it (or before its recording) go on its
- * recordings, and so do those an older version kept inside its row (`inside`), where this device
- * has none of its own.
+ * After a session's row from the cloud: transcripts that came before it (or before their recording)
+ * go on its recordings. A session deleted elsewhere takes its transcripts' notes with it, so they
+ * aren't sent up as deleted from here too: if it's brought back elsewhere they come back with it.
  */
-async function attachTranscripts(worldId: string, sessionId: string, inside: Map<string, Transcript>) {
-  const waiting = (await transcriptMetas(sessionId)).filter((m) => m.worldId === worldId && m.failed === WAITING && m.base)
-  if (!inside.size && !waiting.length) return
+async function afterSession(worldId: string, sessionId: string, gone: boolean) {
+  const metas = await transcriptMetas(worldId, sessionId)
+  if (!metas.length) return
+  if (gone) {
+    if (await db.sessions.get(sessionId)) return
+    const live = metas.filter((m) => !m.deleted || m.failed)
+    if (live.length) await db.syncMeta.bulkPut(live.map((m) => ({ key: m.key, worldId: m.worldId, hash: '', deleted: true })))
+    return
+  }
+  const waiting = metas.filter((m) => m.failed === WAITING && m.base)
+  if (!waiting.length) return
   await db.transaction('rw', db.sessions, db.syncMeta, async () => {
-    const s = (await db.sessions.get(sessionId)) as Session | undefined
+    const s = await db.sessions.get(sessionId)
     if (!s || s.worldId !== worldId) return
-    const add = new Map(inside)
-    const here = new Set(s.recordings.map((r) => r.assetId))
+    const add = new Map<string, Transcript>()
     const arrived: SyncMeta[] = []
     for (const m of waiting) {
       const assetId = m.base!.assetId as string
-      if (!here.has(assetId)) continue
-      add.set(assetId, transcriptOf(m.base!))
-      arrived.push(m)
+      const r = s.recordings.find((x) => x.assetId === assetId)
+      if (!r) continue
+      if (!r.transcript && !transcriptGone(transcriptId(sessionId, assetId))) add.set(assetId, transcriptOf(m.base!))
+      // What the cloud has of it, so a transcript this device had of its own (which it keeps) goes up over it.
+      arrived.push({ key: m.key, worldId: m.worldId, hash: fingerprint(m.base), base: m.base })
     }
-    let changed = false
-    const recordings = s.recordings.map((r) => {
-      const t = !r.transcript && add.get(r.assetId)
-      if (!t) return r
-      changed = true
-      return { ...r, transcript: t }
-    })
-    if (changed) await db.sessions.put({ ...s, recordings })
-    // What the cloud has of each, so a transcript this device had of its own (which it keeps) goes up over it.
-    for (const m of arrived) await db.syncMeta.put({ key: m.key, worldId, hash: fingerprint(m.base), base: m.base })
+    if (add.size) await db.sessions.put({ ...s, recordings: s.recordings.map((r) => (add.has(r.assetId) ? { ...r, transcript: add.get(r.assetId) } : r)) })
+    if (arrived.length) await db.syncMeta.bulkPut(arrived)
   })
 }
 
-/** Applies one transcript from the cloud to its session's recording on this device (see src/cloud/transcriptRows.ts). */
-async function applyTranscript(worldId: string, id: string, data: Record<string, unknown> | null, deleted: boolean): Promise<boolean> {
+/** Another device's version of a transcript, when both changed it: kept in Recently deleted, as a session's clashing part is. */
+async function keepTheirTranscript(worldId: string, session: Session, assetId: string, theirs: Record<string, unknown>) {
+  const copy = { ...session, recordings: session.recordings.map((r) => (r.assetId === assetId ? { ...r, transcript: transcriptOf(theirs) } : r)) }
+  const label = `${clashName('sessions', copy as unknown as Record<string, unknown>)} (transcript)`
+  await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table: 'sessions', rows: [copy] }], fields: ['recordings'] })
+  keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), label])
+}
+
+/**
+ * Applies one transcript from the cloud to its session's recording on this device (see
+ * src/cloud/transcriptRows.ts). With `inside`, it came inside a session saved by an older version:
+ * the cloud has no row of it yet, so whatever this device keeps of it still goes up as one.
+ */
+async function applyTranscript(worldId: string, id: string, data: Record<string, unknown> | null, deleted: boolean, inside = false): Promise<boolean> {
   const gone = deleted || !data
   if (!transcriptRowOk(id, worldId, gone ? null : data)) return leftOut(TRANSCRIPTS, id)
   const key = metaKey(TRANSCRIPTS, id)
-  const meta = await db.syncMeta.get(key)
-  if (meta && meta.worldId !== worldId) return leftOut(TRANSCRIPTS, id)
   const sessionId = id.slice(0, id.indexOf('/'))
   const assetId = id.slice(id.indexOf('/') + 1)
   const session = await db.sessions.get(sessionId)
   if (session && session.worldId !== worldId) return leftOut(TRANSCRIPTS, id)
+  // The session's note may still be an older version's, holding what was last synced of this one.
+  if (session) await newStyleSessionMeta(worldId, await db.syncMeta.get(metaKey('sessions', sessionId)))
+  const meta = await db.syncMeta.get(key)
+  if (meta && meta.worldId !== TW(worldId)) return leftOut(TRANSCRIPTS, id)
   const theirs = gone ? undefined : cleanTranscript(withoutNul(data!))
   if (!gone && !theirs) return leftOut(TRANSCRIPTS, id)
   const recording = session?.recordings.find((r) => r.assetId === assetId)
   const mine = recording?.transcript && session ? transcriptsOf(session as unknown as Record<string, unknown>).find((r) => r.id === id)?.data : undefined
   const localHash = mine ? fingerprint(mine) : undefined
   const remoteHash = theirs ? fingerprint(theirs) : undefined
-  // Nothing new for this device.
+  /** What this device last synced of it (the starting point for "changed here" and "changed there"). */
+  const synced = meta && !meta.deleted && !meta.failed ? meta.base : undefined
+  const syncedHash = synced ? fingerprint(synced) : undefined
+  /** The note for a copy of the cloud's: one that came inside a session isn't a row there yet. */
+  const noteOf = (t: Record<string, unknown>, hash: string): SyncMeta => ({ key, worldId: TW(worldId), hash: inside && meta?.hash !== hash ? UNSENT : hash, base: t })
+
+  // The same here as there.
   if (remoteHash && remoteHash === localHash) {
-    if (meta?.hash !== remoteHash || meta.failed) await db.syncMeta.put({ key, worldId, hash: remoteHash, base: theirs! })
+    if (syncedHash !== remoteHash || (!inside && meta!.hash !== remoteHash)) await db.syncMeta.put(noteOf(theirs!, remoteHash))
+    markTranscriptGone(id, false)
     return true
   }
-  // Already seen (pulls overlap a little).
-  if (meta && !meta.failed && (remoteHash ? meta.hash === remoteHash : meta.deleted)) return true
-  // Changed (or taken off) here since the last sync: this device's copy wins and goes up next. A transcript isn't merged.
-  const dirty = mine ? !meta || meta.deleted || meta.hash !== localHash : !!meta && !meta.deleted && !meta.failed
-  if (dirty) return true
+  // Changed here since the last sync, this device's copy goes up next and wins: taken off here (its
+  // session or recording deleted, or the transcript itself on purpose), or edited. One missing from a
+  // recording that is still here without being taken off on purpose was lost some other way, and isn't a change.
+  const changedHere = mine ? !syncedHash || syncedHash !== localHash : !!synced && (!session || !recording || transcriptGone(id))
+  if (changedHere) {
+    // Changed there too: theirs is kept in Recently deleted, and becomes the starting point, so it's kept only once.
+    if (mine && theirs && session && syncedHash !== remoteHash) {
+      await keepTheirTranscript(worldId, session as Session, assetId, theirs)
+      await db.syncMeta.put(noteOf(theirs, remoteHash!))
+    }
+    return true
+  }
   if (!theirs) {
     if (recording?.transcript) await setTranscript(worldId, sessionId, assetId, undefined)
-    await db.syncMeta.put({ key, worldId, hash: '', deleted: true })
+    await db.syncMeta.put({ key, worldId: TW(worldId), hash: '', deleted: true })
+    markTranscriptGone(id, false)
     return true
   }
   if (!recording) {
-    await db.syncMeta.put({ key, worldId, hash: '', deleted: true, failed: WAITING, base: theirs })
+    await db.syncMeta.put({ key, worldId: TW(worldId), hash: '', deleted: true, failed: WAITING, base: theirs })
     return true
   }
   await setTranscript(worldId, sessionId, assetId, transcriptOf(theirs))
-  await db.syncMeta.put({ key, worldId, hash: remoteHash!, base: theirs })
+  await db.syncMeta.put(noteOf(theirs, remoteHash!))
+  markTranscriptGone(id, false)
   return true
 }
 
@@ -634,11 +738,13 @@ async function applyRow(
   removed?: Removed,
 ): Promise<boolean> {
   const key = metaKey(table, id)
-  const meta = await db.syncMeta.get(key)
+  let meta = await db.syncMeta.get(key)
   const local = await tableOf(table).get(id)
   // A row that isn't the one it came as, or that has the id of another world's row on this device,
   // could replace or delete that world's pages (or the world itself): it's left alone.
   if (!rowOf(worldId, table, id, data) || (meta && meta.worldId !== worldId) || (local && table !== 'worlds' && local.worldId !== worldId)) return leftOut(table, id)
+  // An older version's note on a session holds its transcripts: compared with it, every session with one would look edited here.
+  if (table === 'sessions') meta = (await newStyleSessionMeta(worldId, meta)).meta
   // Made safe before it's compared or kept, so a row in an odd shape can't stop a world opening.
   if (data && !deleted) data = cleanRow(table, data)
   const localHash = local ? fingerprint(toData(table, local)) : undefined
@@ -863,13 +969,22 @@ async function planPush(worldId: string, look?: Changes) {
   let metas: Map<string, SyncMeta>
   let rows: Row[]
   if (look) {
+    const sessionIds = [...(look.rows.get('sessions') ?? [])]
+    for (const id of sessionIds) await newStyleSessionMeta(worldId, await db.syncMeta.get(metaKey('sessions', id)))
     const keys = [...look.rows].flatMap(([table, ids]) => [...ids].map((id) => metaKey(table, id)))
     // A changed session's transcripts too: one taken off since the last sync goes up as deleted.
-    const transcripts = (await Promise.all([...(look.rows.get('sessions') ?? [])].map(transcriptMetas))).flat()
-    metas = new Map([...(await db.syncMeta.bulkGet(keys)), ...transcripts].filter((m): m is SyncMeta => !!m && m.worldId === worldId).map((m) => [m.key, m]))
+    const transcripts = (await Promise.all(sessionIds.map((id) => transcriptMetas(worldId, id)))).flat()
+    metas = new Map([...(await db.syncMeta.bulkGet(keys)).filter((m): m is SyncMeta => !!m && m.worldId === worldId), ...transcripts].map((m) => [m.key, m]))
     rows = await changedRows(worldId, look)
   } else {
-    metas = new Map((await db.syncMeta.where({ worldId }).toArray()).map((m) => [m.key, m]))
+    // Transcripts' notes are filed apart (see transcriptWorld).
+    const all = await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).toArray()
+    metas = new Map(all.map((m) => [m.key, m]))
+    for (const m of all) {
+      if (m.worldId !== worldId || !m.key.startsWith('sessions:') || !m.base || m.deleted || sessionWithoutTranscripts(m.base) === m.base) continue
+      const { meta, made } = await newStyleSessionMeta(worldId, m)
+      for (const x of [meta!, ...made]) metas.set(x.key, x)
+    }
     rows = await localRows(worldId)
   }
   const records: Send[] = []
@@ -889,6 +1004,10 @@ async function planPush(worldId: string, look?: Changes) {
   // gets it; it goes once the note has gone. A page put on players' screens goes at once: the table is waiting.
   const holding = undoShowing()
   const onScreen = holding ? pagesOnScreen(await db.worlds.get(worldId)) : undefined
+  /** The sessions read, as they go up (without transcripts), by id. */
+  const sessionsHere = new Map(rows.filter((r) => r.table === 'sessions').map((r) => [r.id, r.data]))
+  /** Transcripts missing here though their recording isn't, and not taken off on purpose: put back, not deleted everywhere. */
+  const putBack: SyncMeta[] = []
 
   for (const r of rows) {
     const key = metaKey(r.table, r.id)
@@ -911,8 +1030,8 @@ async function planPush(worldId: string, look?: Changes) {
     }
     const send: Send = {
       upsert: { world_id: worldId, table_name: r.table, id: r.id, data: r.data, deleted: false },
-      meta: { key, worldId, hash, base: r.data },
-      label: labelOf(r.table, r.data, r.id),
+      meta: { key, worldId: r.table === TRANSCRIPTS ? TW(worldId) : worldId, hash, base: r.data },
+      label: r.table === TRANSCRIPTS ? `the transcript of ${labelOf('sessions', sessionsHere.get(r.data.sessionId as string), r.id)}` : labelOf(r.table, r.data, r.id),
     }
     // A row synced before this device kept its last version can't be compared, so count it.
     if (!forPlayers)
@@ -935,6 +1054,14 @@ async function planPush(worldId: string, look?: Changes) {
     if (meta.deleted) continue
     const [table, ...rest] = meta.key.split(':')
     const id = rest.join(':')
+    if (table === TRANSCRIPTS && meta.base) {
+      const recordings = sessionsHere.get(id.slice(0, id.indexOf('/')))?.recordings
+      const assetId = id.slice(id.indexOf('/') + 1)
+      if (Array.isArray(recordings) && recordings.some((r) => (r as { assetId?: unknown })?.assetId === assetId) && !transcriptGone(id)) {
+        putBack.push(meta)
+        continue
+      }
+    }
     records.push({
       upsert: { world_id: worldId, table_name: table, id, data: null, deleted: true },
       meta: { key: meta.key, worldId, hash: '', deleted: true },
@@ -942,6 +1069,10 @@ async function planPush(worldId: string, look?: Changes) {
     })
     if (!forPlayers) forPlayers = !meta.base || (table === 'assets' ? meta.base.visibility === 'players' : playersCare(table, meta.base, undefined))
   }
+  if (putBack.length)
+    await quietly(async () => {
+      for (const m of putBack) await setTranscript(worldId, m.base!.sessionId as string, m.base!.assetId as string, transcriptOf(m.base!))
+    })
   return { records, files, failed, missing, forPlayers, looked: rows.length }
 }
 
@@ -1006,19 +1137,37 @@ async function sendRecords(worldId: string, records: Send[]) {
   }
 }
 
+/** The cloud refusing a kind of row it doesn't know yet. */
+const refusedKind = (e: unknown) => !(e instanceof Stopped) && /records_table_name_check|violates check constraint/i.test(String((e as Error)?.message))
+
 /**
  * Kinds of row the cloud only takes once a newer server update is in (the reputation table, from
- * 20261103000003_reputation.sql; transcripts, from 20261214100000_transcripts.sql). Until then the
- * cloud refuses them: they stay on this device and are tried again on the next sync, and the rest of
- * the world syncs as usual.
+ * 20261103000003_reputation.sql). Until then the cloud refuses them: they stay on this device and
+ * are tried again on the next sync, and the rest of the world syncs as usual. Each kind is sent on its own.
  */
-const NEWER = new Set(['reputation', TRANSCRIPTS])
+const NEWER = new Set(['reputation'])
 async function sendNewer(worldId: string, records: Send[]) {
   if (!records.length) return
   try {
     await sendRecords(worldId, records)
   } catch (e) {
-    if (e instanceof Stopped || !/records_table_name_check|violates check constraint/i.test(String((e as Error)?.message))) throw e
+    if (!refusedKind(e)) throw e
+  }
+}
+
+/**
+ * Transcripts go up before anything else of the world. A cloud without the server update that
+ * takes them (20261214100000_transcripts.sql) refuses them: then nothing more of the world is sent,
+ * because its sessions would go up without their transcripts and the cloud's only copy (inside the
+ * sessions) would be lost. The sync says so, and everything waits on this device.
+ */
+async function sendTranscripts(worldId: string, records: Send[]) {
+  if (!records.length) return
+  try {
+    await sendRecords(worldId, records)
+  } catch (e) {
+    if (!refusedKind(e)) throw e
+    throw new Error('The cloud isn’t ready for transcripts yet (its server update 20261214100000_transcripts is missing), so this world’s changes are waiting on this device.')
   }
 }
 
@@ -1048,8 +1197,10 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
     for (const [k, v] of await sendFiles(worldId, more)) failures.set(k, v)
     sent += more.length
   }
-  await sendRecords(worldId, plan.records.filter((r) => !NEWER.has(r.upsert.table_name)))
-  await sendNewer(worldId, plan.records.filter((r) => NEWER.has(r.upsert.table_name)))
+  // Transcripts before sessions: a session goes up without its transcripts only once the cloud has taken them.
+  await sendTranscripts(worldId, plan.records.filter((r) => r.upsert.table_name === TRANSCRIPTS))
+  await sendRecords(worldId, plan.records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS))
+  for (const kind of NEWER) await sendNewer(worldId, plan.records.filter((r) => r.upsert.table_name === kind))
   const later = plan.files.filter((f) => !f.first)
   for (const [k, v] of await sendFiles(worldId, later)) failures.set(k, v)
   sent += plan.records.length + later.length
@@ -1515,7 +1666,7 @@ export async function enableCloud(worldId: string) {
   // (A failed count is not an empty copy: forgetting what was synced would send this device's old rows over newer ones.)
   const { count, error: countError } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
   if (countError) throw countError
-  if (!count) await db.syncMeta.where({ worldId }).delete()
+  if (!count) await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).delete()
   await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id } })
   confirmed.add(worldId)
   await syncNow()
@@ -1547,7 +1698,7 @@ export async function disableCloud(worldId: string, forget = false) {
   try {
     await db.worlds.update(worldId, { cloud: undefined })
     await idle()
-    if (forget) await db.syncMeta.where({ worldId }).delete()
+    if (forget) await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).delete()
     const ch = channels.get(worldId)
     if (ch) {
       supabase.removeChannel(ch)
