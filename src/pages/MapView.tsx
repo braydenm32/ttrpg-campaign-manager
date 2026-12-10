@@ -1213,9 +1213,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   draggable={isGM && tool === 'select'}
                   eventHandlers={{
                     click: handlers.click,
-                    dragend: (ev) => {
+                    dragend: async (ev) => {
                       const ll = (ev.target as L.Marker).getLatLng()
-                      void db.pins.update(p.id, { position: [ll.lat, ll.lng] })
+                      const undo = await putParty(map, [ll.lat, ll.lng])
+                      toast('The party marker moved.', undo)
                     },
                   }}
                 >
@@ -2229,7 +2230,8 @@ function PinEditor({
           compact
           fact
           value={pin.visibility}
-          onChange={(v) => update({ visibility: v })}
+          // (shown to everyone now: who it was shown to before is let go, as a page does)
+          onChange={(v) => update({ visibility: v, ...(v === 'players' ? { revealedTo: undefined } : {}) })}
           name={`the ${word} “${pin.label || entity?.name || 'Pin'}”`}
           see={[
             pin.kind === 'line' ? 'The line and its name, the whole way it runs' : `The ${word} and its name, where it sits on the map`,

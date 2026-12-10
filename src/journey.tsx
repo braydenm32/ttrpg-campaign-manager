@@ -83,7 +83,7 @@ export async function skipToArrival(world: World, sessionId: string, j: Journey,
   const met = plan.days.filter((d) => d.encounter).length
   const when = plan.days[n - 1].date
   toast(
-    `Arrived at ${j.to} after ${n} day${n === 1 ? '' : 's'}${when ? `, on ${when}` : ''}.${met ? ` ${met} encounter${met === 1 ? '' : 's'} on the way: see the Travel log.` : ''}${j.toId ? ` The party is at ${j.to} now (the scene too), so its marker moved on the map.` : unmove ? ' The party marker moved there on the map.' : ''}`,
+    `Arrived at ${j.to} after ${n} day${n === 1 ? '' : 's'}${when ? `, on ${when}` : ''}.${met ? ` ${met} encounter${met === 1 ? '' : 's'} on the way: see the Travel log.` : ''}${j.toId ? ` The party is at ${j.to} now (the scene too).` : ''}${unmove ? ' The party marker moved there on the map.' : ''}`,
     async () => {
       await db.sessions.update(sessionId, { lectern: before })
       await unmove?.()
@@ -137,7 +137,7 @@ function PlanJourney({ world, session, edit, tables }: { world: World; session: 
               to: to.trim() || 'the road ahead',
               toId: place,
               // a trip from a map ends on a spot of it: arriving moves the party marker there
-              ...(trip?.stops.length ? { mapId: trip.mapId, toAt: trip.stops[trip.stops.length - 1].at } : {}),
+              ...(trip?.stops.length && to.trim() === trip.to ? { mapId: trip.mapId, toAt: trip.stops[trip.stops.length - 1].at } : {}),
               distance: d,
               unit,
               pace,
@@ -280,7 +280,7 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
       await arriveThere(session.id, j)
       const unmove = await moveParty(world.id, j)
       toast(
-        j.toId ? `Arrived at ${j.to}. The party is there now (the scene too), so its marker moved on the map.` : `Arrived at ${j.to}. The party marker moved there on the map.`,
+        `Arrived at ${j.to}.${j.toId ? ' The party is there now (the scene too).' : ''}${unmove ? ' The party marker moved there on the map.' : ''}`,
         async () => {
           await db.sessions.update(session.id, { lectern: before })
           await unmove?.()

@@ -16,7 +16,7 @@ export const partyPinOf = (pins: Pin[]) => pins.find((p) => p.party && p.positio
 
 /** Puts the party on the map at a spot: moves its marker there, or puts one down. Returns how to undo it. */
 export async function putParty(map: Pick<WorldMap, 'id' | 'worldId' | 'visibility'>, at: [number, number]): Promise<() => Promise<unknown>> {
-  const had = (await db.pins.where({ mapId: map.id }).toArray()).find((p) => p.party)
+  const had = partyPinOf(await db.pins.where({ mapId: map.id }).toArray())
   if (had) {
     const was = had.position
     await db.pins.update(had.id, { position: at })
