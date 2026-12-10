@@ -126,6 +126,159 @@ test('Look it up finds a spell in the D&D SRD and keeps it as a page with its cr
   }
 })
 
+test('Look it up keeps a monster as a stat block, and finds conditions and classes the way Open5e keeps them', async ({ page, world }) => {
+  const asked: string[] = []
+  const goblin = {
+    key: 'srd_goblin',
+    name: 'Goblin',
+    document: { key: 'srd-2014', name: 'System Reference Document 5.1' },
+    type: { name: 'Humanoid', key: 'humanoid' },
+    size: { name: 'Small', key: 'small' },
+    challenge_rating: 0.25,
+    proficiency_bonus: null,
+    speed: { walk: 30, unit: 'feet' },
+    // Open5e's sums for every way of moving, which a stat block never shows.
+    speed_all: { unit: 'feet', walk: 30, crawl: 15, hover: false, fly: 0, burrow: 0, climb: 15, swim: 15 },
+    alignment: 'neutral evil',
+    languages: { as_string: 'Common, Goblin', data: [{ name: 'Common', key: 'common' }] },
+    armor_class: 15,
+    armor_detail: 'leather armor, shield',
+    hit_points: 7,
+    hit_dice: '2d6',
+    experience_points: 50,
+    ability_scores: { strength: 8, dexterity: 14, constitution: 10, intelligence: 10, wisdom: 8, charisma: 8 },
+    modifiers: { strength: -1, dexterity: 2, constitution: 0, intelligence: 0, wisdom: -1, charisma: -1 },
+    initiative_bonus: 2,
+    saving_throws: {},
+    saving_throws_all: { strength: -1, dexterity: 2, constitution: 0, intelligence: 0, wisdom: -1, charisma: -1 },
+    skill_bonuses: { stealth: 6 },
+    passive_perception: 9,
+    resistances_and_immunities: { damage_immunities_display: '', damage_resistances_display: '' },
+    normal_sight_range: 10560,
+    darkvision_range: 60,
+    blindsight_range: null,
+    actions: [
+      { name: 'Shortbow', desc: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft.', action_type: 'ACTION', order_in_statblock: 1 },
+      { name: 'Scimitar', desc: 'Melee Weapon Attack: +4 to hit, reach 5 ft.', action_type: 'ACTION', order_in_statblock: 0 },
+      { name: 'Sneaky Breath', desc: 'A puff of smoke.', action_type: 'ACTION', order_in_statblock: 2, usage_limits: { type: 'RECHARGE_ON_ROLL', param: 5 } },
+    ],
+    traits: [{ name: 'Nimble Escape', desc: 'The goblin can take the Disengage or Hide action as a bonus action.' }],
+    environments: [{ name: 'Caves' }, { name: 'Forest or Jungle' }],
+  }
+  await page.route('https://api.open5e.com/**', (route) => {
+    const url = new URL(route.request().url())
+    asked.push(url.pathname + url.search)
+    const q = url.searchParams.get('name__icontains') ?? ''
+    if (url.pathname === '/v2/creatures/' && q === 'goblin') return route.fulfill(json({ count: 1, results: [goblin] }))
+    if (url.pathname === '/v2/conditions/')
+      // Kept once for every book, in "core", whatever the name asked: each book's words are under descriptions.
+      return route.fulfill(
+        json({
+          count: 2,
+          results: [
+            { key: 'a5e-ag_bloodied', name: 'Bloodied', document: 'a5e-ag', descriptions: [{ desc: 'Half its hit points.', document: 'a5e-ag' }] },
+            {
+              key: 'grappled',
+              name: 'Grappled',
+              document: 'core',
+              descriptions: [
+                { desc: 'Level Up words.', document: 'a5e-ag' },
+                { desc: 'A grappled creature’s speed becomes 0.', document: 'srd-2014' },
+              ],
+            },
+          ],
+        }),
+      )
+    if (url.pathname === '/v2/classes/')
+      // Every class comes whatever the name, so only names are asked for.
+      return route.fulfill(
+        json({
+          count: 2,
+          results: [
+            { key: 'srd_bard', name: 'Bard', subclass_of: null },
+            { key: 'srd_wizard', name: 'Wizard', subclass_of: null },
+            { key: 'srd_evoker', name: 'School of Evocation', subclass_of: { name: 'Wizard', key: 'srd_wizard' } },
+          ],
+        }),
+      )
+    if (url.pathname === '/v2/classes/srd_wizard/')
+      return route.fulfill(
+        json({
+          key: 'srd_wizard',
+          name: 'Wizard',
+          desc: '',
+          hit_points: { hit_dice: 'D6', hit_points_at_1st_level: '6 + your Constitution modifier' },
+          saving_throws: [{ name: 'Intelligence' }, { name: 'Wisdom' }],
+          caster_type: 'FULL',
+          features: [
+            { name: 'Spell Mastery', desc: 'Cast two spells at will.', feature_type: 'CLASS_LEVEL_FEATURE', gained_at: [{ level: 18 }] },
+            { name: 'Arcane Recovery', desc: 'Regain spell slots on a short rest.', feature_type: 'CLASS_LEVEL_FEATURE', gained_at: [{ level: 1 }] },
+            { name: 'Cantrips', desc: '[Column data]', feature_type: 'CLASS_TABLE_DATA', gained_at: [] },
+          ],
+        }),
+      )
+    return route.fulfill(json({ count: 0, results: [] }))
+  })
+  await open(page, `/w/${world.slug}/lookup`)
+  const before = await pagesNow(page)
+  const lookFor = async (words: string) => {
+    await page.getByRole('searchbox', { name: 'Look up' }).fill(words)
+    await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
+  }
+  try {
+    await page.getByRole('combobox', { name: 'Game' }).selectOption('D&D 5e (2014)')
+    await lookFor('goblin')
+    const results = page.getByRole('list', { name: 'Results' })
+    await expect(results).toContainText('Small Humanoid, CR 1/4')
+    await results.getByRole('button', { name: 'Goblin', exact: true }).click()
+    const result = page.locator('.lookup-result')
+    await expect(result).toContainText('Nimble Escape')
+    for (const junk of ['10560', 'Climb', 'As string', '0.25']) await expect(result).not.toContainText(junk)
+    await page.getByRole('button', { name: 'Make the page' }).click()
+    await expect(page.getByRole('heading', { name: 'Goblin', level: 1 })).toBeVisible()
+    const [made1] = await made(page, world.id, before, 'Goblin')
+    expect(made1.type).toBe('npc')
+    // Named as the NPC sheet names them, so the combat list reads AC and HP.
+    expect(made1.fields).toEqual(
+      expect.arrayContaining([
+        { key: 'AC', value: '15 (leather armor, shield)' },
+        { key: 'HP', value: '7 (2d6)' },
+        { key: 'Speed', value: '30 ft.' },
+        { key: 'Dex', value: '14 (+2)' },
+        { key: 'Skills', value: 'Stealth +6' },
+        { key: 'Senses', value: 'darkvision 60 ft.' },
+        { key: 'Passive Perception', value: '9' },
+        { key: 'Languages', value: 'Common, Goblin' },
+        { key: 'CR', value: '1/4' },
+      ]),
+    )
+    expect(made1.fields!.some((f) => f.key === 'Saving throws')).toBe(false)
+    // Actions in the stat block's order, with their recharge.
+    expect(made1.body!.indexOf('**Scimitar.**')).toBeLessThan(made1.body!.indexOf('**Shortbow.**'))
+    expect(made1.body).toContain('**Sneaky Breath (Recharge 5–6).**')
+
+    await open(page, `/w/${world.slug}/lookup`)
+    await lookFor('grappled')
+    await expect(results.getByRole('button', { name: 'Grappled', exact: true })).toBeVisible()
+    await expect(results).not.toContainText('Bloodied')
+    await results.getByRole('button', { name: 'Grappled', exact: true }).click()
+    await expect(result).toContainText('speed becomes 0')
+    await expect(result).not.toContainText('Level Up words')
+
+    await page.getByRole('button', { name: /Back to the results/ }).click()
+    await lookFor('wizard')
+    await expect(results.getByRole('button', { name: 'Wizard', exact: true })).toBeVisible()
+    await expect(results).not.toContainText('Bard')
+    expect(asked.some((a) => a.startsWith('/v2/classes/?') && a.includes('fields=key'))).toBe(true)
+    await results.getByRole('button', { name: 'Wizard', exact: true }).click()
+    await expect(result).toContainText('Arcane Recovery (level 1)')
+    await expect(result).not.toContainText('Column data')
+    expect(asked.some((a) => a.startsWith('/v2/classes/srd_wizard/'))).toBe(true)
+  } finally {
+    await forget(page, world.id, before)
+  }
+})
+
 test('Look it up reads a wiki article, its infobox and licence, and says when a site can’t be reached', async ({ page, world }) => {
   await page.route('https://forgottenrealms.fandom.com/api.php**', (route) => {
     const p = new URL(route.request().url()).searchParams
@@ -145,15 +298,14 @@ test('Look it up reads a wiki article, its infobox and licence, and says when a 
           },
         }),
       )
-    if (p.get('list') === 'search')
+    if (p.get('generator') === 'search')
       return route.fulfill(
         json({
+          // Fandom sends the results in any order with their place in `index`, and its own line about each.
           query: {
-            search: [
-              {
-                title: 'Phandalin',
-                snippet: 'A <span class="searchmatch">town</span> on the Triboar Trail.',
-              },
+            pages: [
+              { index: 2, title: 'Phandalin Chapel', pageprops: { fandomdescription: 'This article is about the chapel.\nA shrine to Tymora in Phandalin.[3]' } },
+              { index: 1, title: 'Phandalin', pageprops: { fandomdescription: 'A town on the Triboar Trail.[1][note 2]' } },
             ],
           },
         }),
@@ -164,7 +316,7 @@ test('Look it up reads a wiki article, its infobox and licence, and says when a 
           parse: {
             title: 'Phandalin',
             displaytitle: 'Phandalin',
-            text: `<div class="mw-parser-output"><aside class="portable-infobox"><div class="pi-data"><h3 class="pi-data-label">Region</h3><div class="pi-data-value">Sword Coast North</div></div><div class="pi-data"><h3 class="pi-data-label">Population</h3><div class="pi-data-value">500<sup class="reference">[1]</sup></div></div></aside><p><b>Phandalin</b> was a frontier town in the foothills of the Sword Mountains.<sup class="reference">[2]</sup></p><table><tr><td>a table</td></tr></table><div class="mw-heading mw-heading2"><h2>History</h2></div><p>It was rebuilt by settlers.</p><div class="mw-heading mw-heading2"><h2>References</h2></div><ol><li>A book</li></ol></div>`,
+            text: `<div class="mw-parser-output"><aside class="portable-infobox"><div class="pi-data"><h3 class="pi-data-label">Region</h3><div class="pi-data-value">Sword Coast North</div></div><div class="pi-data"><h3 class="pi-data-label">Population</h3><div class="pi-data-value">500<sup class="reference">[1]</sup></div></div><div class="pi-data"><h3 class="pi-data-label">Demonym</h3><div class="pi-data-value">Phandalinite,<br>Phandaliner</div></div></aside><p><b>Phandalin</b> (pronounced FAN-da-lin)\u2060 was a frontier town in the foothills of the Sword Mountains.<sup class="reference">[2]</sup></p><span class="error mw-ext-cite-error">Cite error: tags exist for a group named "note"</span><table><tr><td>a table</td></tr></table><div class="mw-heading mw-heading2"><h2>History</h2></div><p>It was rebuilt by settlers.</p><div class="mw-heading mw-heading2"><h2>References</h2></div><ol><li>A book</li></ol></div>`,
           },
         }),
       )
@@ -179,13 +331,19 @@ test('Look it up reads a wiki article, its infobox and licence, and says when a 
     await expect(page.locator('.lookup-links').getByRole('link', { name: /D&D Beyond/ })).toHaveAttribute('target', '_blank')
     await page.getByRole('searchbox', { name: 'Look up' }).fill('phandalin')
     await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
-    await expect(page.getByRole('list', { name: 'Results' })).toContainText('A town on the Triboar Trail.')
+    const found = page.getByRole('list', { name: 'Results' })
+    await expect(found).toContainText('A town on the Triboar Trail.')
+    await expect(found).not.toContainText('[1]')
+    // Best first, and the "This article is about…" line skipped.
+    await expect(found.getByRole('listitem').first()).toContainText('Phandalin')
+    await expect(found.getByRole('listitem').nth(1)).toContainText('A shrine to Tymora in Phandalin.')
     await page.getByRole('button', { name: 'Phandalin', exact: true }).click()
     const result = page.locator('.lookup-result')
     await expect(result).toContainText('frontier town in the foothills')
     await expect(result).toContainText('Sword Coast North')
     await expect(result).not.toContainText('a table')
     await expect(result).not.toContainText('A book')
+    await expect(result).not.toContainText('Cite error')
     await expect(result.getByRole('link', { name: 'CC-BY-SA' })).toHaveAttribute('href', 'https://www.fandom.com/licensing')
     await page.getByRole('button', { name: 'Make the page' }).click()
     await expect(page.getByRole('heading', { name: 'Phandalin', level: 1 })).toBeVisible()
@@ -195,7 +353,10 @@ test('Look it up reads a wiki article, its infobox and licence, and says when a 
     expect(town.fields).toEqual([
       { key: 'Region', value: 'Sword Coast North' },
       { key: 'Population', value: '500' },
+      // A comma and a line break between two names make one comma, never two.
+      { key: 'Demonym', value: 'Phandalinite, Phandaliner' },
     ])
+    expect(town.body).toContain('(pronounced FAN-da-lin) was')
     expect(town.body).toContain('https://forgottenrealms.fandom.com/wiki/Phandalin')
 
     // A wiki that can't be reached says so plainly (this test answers for no other site).

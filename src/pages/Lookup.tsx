@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
 import { blankEntity, db, ENTITY_LABELS, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
@@ -46,10 +46,14 @@ export default function Lookup() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Hit>()
+  /** Which search is the latest, so a slow answer to an older one never replaces it. */
+  const asked = useRef(0)
 
   /** A different game or source starts a fresh list. */
   const fresh = () => {
+    asked.current++
     setHits(undefined)
+    setBusy(false)
     setOpen(undefined)
     setError('')
   }
@@ -59,16 +63,21 @@ export default function Lookup() {
   const go = async () => {
     const w = words.trim()
     if (!w || !source) return
+    const mine = ++asked.current
     setBusy(true)
     setError('')
     setOpen(undefined)
+    setHits(undefined)
     try {
-      setHits(await search(source, w))
+      // The quick kinds of thing show while the slow ones are still coming.
+      const all = await search(source, w, (some) => mine === asked.current && setHits(some))
+      if (mine === asked.current) setHits(all)
     } catch (e) {
+      if (mine !== asked.current) return
       setHits(undefined)
       setError(unreachable(source.name, e))
     } finally {
-      setBusy(false)
+      if (mine === asked.current) setBusy(false)
     }
   }
 
@@ -154,9 +163,9 @@ export default function Lookup() {
         )}
       </div>
 
-      {busy && <p className="muted">Searching {source?.name}…</p>}
+      {busy && !open && <p className="muted">{hits?.length ? 'Still looking…' : `Searching ${source?.name}…`}</p>}
       {error && <p className="error">{error}</p>}
-      {hits && !busy && !open && (
+      {hits && (hits.length > 0 || !busy) && !open && (
         <section>
           {hits.length ? (
             <ul className="recent-list lookup-hits" aria-label="Results">
