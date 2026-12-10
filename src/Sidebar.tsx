@@ -354,6 +354,8 @@ function SyncBadge({ world }: { world: World }) {
   return (
     <button
       className="sync-badge ghost"
+      // What the last sync read to find changes (rows, worlds read whole): for the tests in tests/sync-changes.spec.ts.
+      data-looked={s.looked ? `${s.looked.rows} ${s.looked.whole}` : undefined}
       title={s.waiting ? 'Another Warded Atlas tab on this device is syncing. This one goes ahead when it finishes, or by itself in a minute or two if that tab has stopped.' : (s.message ?? 'Sync now')}
       onClick={() => syncNow()}
     >
