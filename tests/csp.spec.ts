@@ -101,12 +101,13 @@ test('the test server sends the headers in public/_headers', async ({ request })
 test("the desktop app's policy matches the web one, plus its own messaging", () => {
   const web = webPolicy()
   const desktop = desktopPolicy()
-  const ipc = ['http://ipc.localhost', 'ipc:']
+  // The app's own messaging, and GitHub's list of releases, where the phone app looks for a newer version (src/appUpdate.tsx).
+  const own = ['http://ipc.localhost', 'ipc:', 'https://api.github.com']
   expect(Object.keys(web).length).toBeGreaterThan(5)
   expect(
     desktop,
-    'src-tauri/tauri.conf.json (app > security > csp) must say what public/_headers says, plus "ipc:" and "http://ipc.localhost" in connect-src',
-  ).toEqual({ ...web, 'connect-src': [...web['connect-src'], ...ipc].sort() })
+    'src-tauri/tauri.conf.json (app > security > csp) must say what public/_headers says, plus "ipc:", "http://ipc.localhost" and "https://api.github.com" in connect-src',
+  ).toEqual({ ...web, 'connect-src': [...web['connect-src'], ...own].sort() })
 })
 
 test("the speech engine's download folder names the version the app uses", () => {

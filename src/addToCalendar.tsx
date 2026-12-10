@@ -3,6 +3,7 @@ import type { DateOption } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { useMenu } from './components'
+import { saveFile } from './saveFile'
 
 /**
  * Add to calendar: the booked date of the next session, as a calendar file (Apple Calendar, Outlook,
@@ -64,11 +65,7 @@ export function googleCalendarLink({ title, at, details, link }: { title: string
 }
 
 function download(name: string, text: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }))
-  a.download = `${name.trim().replace(/[^\w-]+/g, '_') || 'game-night'}.ics`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  void saveFile(new Blob([text], { type: 'text/calendar;charset=utf-8' }), `${name.trim().replace(/[^\w-]+/g, '_') || 'game-night'}.ics`)
 }
 
 /** The small "Add to calendar" button by a booked date, with its two choices. */

@@ -5,6 +5,7 @@ import { showBoardsOf } from './showBoards'
 import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
+import { saveFile } from './saveFile'
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -146,14 +147,13 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   await finished
   onProgress?.(assets.length, assets.length)
   const file = new Blob(parts, { type: 'application/zip' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(file)
   // Any letters (Zoë, Ægir, 龍) stay in the name; only characters file systems refuse are swapped.
-  link.download = `${world.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[._]+|_+$/g, '') || 'world'}-${backup.exportedAt.slice(0, 10)}.warded-atlas.zip`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  const name = `${world.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[._]+|_+$/g, '') || 'world'}-${backup.exportedAt.slice(0, 10)}.warded-atlas.zip`
+  // In the desktop or phone app the GM picks where it goes, and can close that without saving.
+  if (!(await saveFile(file, name))) return false
   backupStore.write(worldId, 'last', Date.now())
   if (recordings) backupStore.writeAudio(worldId, [...recorded])
+  return true
 }
 
 /** The ids of the files that are session recordings (audio), which are by far the biggest. */

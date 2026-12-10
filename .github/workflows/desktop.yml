@@ -1,17 +1,63 @@
-# Builds desktop installers (Windows, macOS, Linux) and attaches them to a draft GitHub release.
-# Run it from the Actions tab ("Run workflow"), or push a tag like v0.1.0.
-name: Desktop
+# The desktop app (Windows, macOS, Linux) and the Android app.
+#
+# "Run workflow" on the Actions tab makes a new version, 1.0.<run number>: it builds every app and
+# publishes them as one GitHub release, marked Latest. Desktop apps already installed find it
+# themselves (the updater in src/appUpdate.tsx reads latest.json from the Latest release) and offer
+# to restart into it; the Android app says a newer one is out and links to it.
+#
+# A pull request that touches the apps builds them all too, to check they still build, but
+# publishes nothing.
+#
+# Secrets (Settings › Secrets and variables › Actions), see docs/APPS.md:
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  signs updates (without them the
+#     apps build, but installed apps can't update themselves to this version)
+#   ANDROID_KEYSTORE (the keystore file in base64), ANDROID_KEYSTORE_PASSWORD  signs the Android
+#     app (without them it builds, but there is no app to install, and nothing is published)
+name: Desktop and phone apps
 
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+  pull_request:
+    paths:
+      - 'src-tauri/**'
+      - '.github/workflows/desktop.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'src/saveFile.ts'
+      - 'src/appShell.ts'
+      - 'src/appUpdate.tsx'
 
 permissions:
   contents: write
 
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+  PUBLISH: ${{ github.event_name == 'workflow_dispatch' }}
+
 jobs:
-  build:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      # A draft first, so every app is uploaded to one release; it is published once they all are.
+      - id: draft
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "The Warded Atlas $VERSION" \
+            --notes "Download the app for your computer or Android phone below. Installed desktop apps update themselves to this version."
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq ".[] | select(.tag_name == \"v$VERSION\") | .id")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -42,12 +88,78 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      # This version's number, and no update files when there is no key to sign them with.
+      - name: Version
+        shell: bash
+        env:
+          SIGNED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: node scripts/app-version.mjs "$VERSION" "$SIGNED"
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
-          releaseName: 'The Warded Atlas v__VERSION__'
-          releaseBody: 'Download the installer for your computer below.'
-          releaseDraft: true
+          releaseId: ${{ needs.release.outputs.id }}
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
+
+  android:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Version
+        run: node scripts/app-version.mjs "$VERSION" false
+      # The key the Android app is always signed with (see src-tauri/gen/android/app/build.gradle.kts).
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "No ANDROID_KEYSTORE secret: the app builds unsigned, to check it builds."; exit 0; fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "keyAlias=warded-atlas"
+            echo "password=$PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+          } > src-tauri/gen/android/keystore.properties
+      - name: Build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android build --apk --target aarch64 armv7
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec ls -la {} \;
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release.apk' | head -n 1)
+          if [ "$PUBLISH" != "true" ]; then exit 0; fi
+          if [ -z "$apk" ]; then echo "::error::No signed Android app: add the ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD secrets (docs/APPS.md)."; exit 1; fi
+          cp "$apk" "The-Warded-Atlas-$VERSION.apk"
+          gh release upload "v$VERSION" "The-Warded-Atlas-$VERSION.apk" --repo "$GITHUB_REPOSITORY"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" src-tauri/gen/android/keystore.properties
+
+  publish:
+    needs: [release, desktop, android]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest

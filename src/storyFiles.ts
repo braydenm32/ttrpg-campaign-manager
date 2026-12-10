@@ -51,7 +51,7 @@ export async function coverOf(imageId: string | undefined): Promise<Cover | unde
 export async function saveBook(kind: 'docx' | 'epub', story: Entity, chapters: Entity[]) {
   const book = bookOf(story, chapters, authorOf(story), await coverOf(story.imageId))
   if (!hasChapters(book)) return false
-  if (kind === 'docx') saveFile(toDocx(book), `${fileName(book.title)}.docx`, DOCX_MIME)
-  else saveFile(toEpub(book), `${fileName(book.title)}.epub`, EPUB_MIME)
+  if (kind === 'docx') await saveFile(toDocx(book), `${fileName(book.title)}.docx`, DOCX_MIME)
+  else await saveFile(toEpub(book), `${fileName(book.title)}.epub`, EPUB_MIME)
   return true
 }

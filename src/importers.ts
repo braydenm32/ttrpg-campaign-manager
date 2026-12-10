@@ -4,6 +4,7 @@ import { saveFileAsAsset } from './hooks'
 import { above, canHold, isPartOf, isPlace, sameKind } from './nesting'
 import { stripSecrets } from './Markdown'
 import { IMPORT_ZIP, openZip } from './zipSafe'
+import { saveFile } from './saveFile'
 
 /**
  * Bringing pages in from other tools, and out again as Markdown.
@@ -932,9 +933,5 @@ export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity)
     files[file] = strToU8(parts.join(''))
   }
   const zip = zipSync(files, { level: 6 })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }))
-  a.download = `${safeFile(world.name)}-${opts.name ?? 'markdown'}.zip`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${safeFile(world.name)}-${opts.name ?? 'markdown'}.zip`)
 }

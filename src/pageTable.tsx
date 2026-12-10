@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Funnel, Lock } from '@phosphor-icons/react'
 import type { Detail, Entity, SheetField, WorldCalendar } from './db'
 import { columnKindOf, compareSort, guessColumnKind, isTicked, linkedPage, pickColour, sortValue, type ColumnKind } from './details'
+import { saveFile } from './saveFile'
 import { detailKey } from './encounters'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -236,12 +237,9 @@ export function PageTable({
   const allTicked = rows.length > 0 && tickedRows.length === rows.length
   const download = () => {
     const lines = [['Name', ...shown.map((c) => c.label)], ...groups.flatMap((g) => g.rows.map((p) => [p.name, ...shown.map((c) => text(p, c))]))]
-    const a = document.createElement('a')
     // The mark at the start tells spreadsheet programs the file is UTF-8, so accents and dashes survive.
-    a.href = URL.createObjectURL(new Blob(['﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    a.download = `${many.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Pages'}.csv`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    const csv = new Blob(['﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    void saveFile(csv, `${many.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Pages'}.csv`)
   }
 
   const head = (id: string, label: string) => (

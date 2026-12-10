@@ -5,6 +5,7 @@ import { db, type World } from './db'
 import { formatBytes } from './hooks'
 import { Help } from './help'
 import { toast } from './undo'
+import { inApp } from './saveFile'
 
 /**
  * A nudge on the Desk to download a backup now and then. A world kept only on this device is
@@ -97,10 +98,12 @@ export function BackupButton({
     setError('')
     setProgress('Preparing…')
     try {
-      await exportWorld(worldId, (done, total) => setProgress(total > 1 ? `Preparing… ${done} of ${total} files` : 'Preparing…'), { recordings: withAudio })
+      const saved = await exportWorld(worldId, (done, total) => setProgress(total > 1 ? `Preparing… ${done} of ${total} files` : 'Preparing…'), { recordings: withAudio })
+      // Closed the desktop or phone app's save box without saving.
+      if (!saved) return
       // The browser can't tell the app whether the file really landed (a cancelled save, a phone
-      // that ignores downloads), so the first time it asks the GM to look.
-      toast(firstBackup() ? 'Backup downloaded — check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
+      // that ignores downloads), so the first time it asks the GM to look. The app saved it where the GM chose.
+      toast(inApp() ? 'Backup saved.' : firstBackup() ? 'Backup downloaded — check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
       onDone?.()
     } catch (e) {
       setError(`The backup couldn’t be made (${(e as Error).message || 'something went wrong'}). If this device is short of space, free some up and try again.`)

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { db, newId, type Bookmark, type RecordingChunk, type Session } from './db'
 import { saveFileAsAsset } from './hooks'
 import { startRecording, type ActiveRecording, type RecordingTrouble, type RecordSource } from './recorder'
+import { saveFile } from './saveFile'
 
 /**
  * The recording in progress, kept outside any one screen so it carries on while the GM moves
@@ -107,13 +108,13 @@ export async function endRecording() {
       await attach(cur.sessionId, cur.worldId, cur.sessionNumber, cur.rec.startedAt, blob, cur.bookmarks)
     } catch (err) {
       const name = fileName(cur.sessionNumber, cur.rec.startedAt, blob.type)
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = name.replace(/[\\/:*?"<>|]+/g, '-')
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+      const why = (err as Error).message || 'this device may be full'
+      // In the desktop or phone app this asks where to put it; closing that loses the recording, so it asks again once.
+      const saved = (await saveFile(blob, name).catch(() => false)) || (await saveFile(blob, name).catch(() => false))
       throw new Error(
-        `The recording couldn’t be saved in the app (${(err as Error).message || 'this device may be full'}), so it has been downloaded as a file instead: ${name}. Keep that file somewhere safe.`,
+        saved
+          ? `The recording couldn’t be saved in the app (${why}), so it has been saved as a file instead: ${name}. Keep that file somewhere safe.`
+          : `The recording couldn’t be saved in the app (${why}), and it wasn’t saved as a file either.`,
       )
     }
     await db.recordingChunks.where({ recordingId: cur.recordingId }).delete()

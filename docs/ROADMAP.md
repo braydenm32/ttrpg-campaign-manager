@@ -39,7 +39,7 @@ The order of these items is a starting point and will change as we see what matt
   - Stage 8 (built, December 2026): picking several things at once and a map's own colours. With Select, Shift+click adds a thing and Shift+drag picks everything in a box (or tick "Pick several"); what is picked moves, turns (R), copies (Duplicate, Ctrl+D) and deletes together, each as one Undo step. "Save as a group…" keeps the picked pieces, lines and labels as a named group, the GM's own, to drop onto any map of the same kind in the world. "Your own colours" under Drawing settings changes the grass, trees, water, earth, sand, stone, roofs and snow of one map's coloured look, and a label can take a colour of its own.
   - Later: lighting, editing on phones, drawing on top of an uploaded map.
 - **Lectern extras:** system-specific initiative rules once game systems arrive.
-- **Mobile apps** (iOS and Android) built from the Tauri project.
+- **Mobile apps:** an Android app is built with every release (installed from a link, docs/APPS.md); the Play Store, the App Store and an iPhone app wait for paid developer accounts.
 - **Imports and exports:** Foundry VTT journals and pins (Obsidian, Kanka and World Anvil imports are built).
 
 ## Parked (from the October review)
@@ -47,7 +47,7 @@ The order of these items is a starting point and will change as we see what matt
 Ideas we looked at and chose to leave for later:
 
 - **Lectern and sessions:** stat blocks in the combat list (with the game-system packs), a "party is here" marker on maps.
-- **Bigger choices:** pages that belong to a campaign (we filter the party instead), merging quests and loose threads, desktop polish (saving files on a Mac, auto-updates) and the phone apps.
+- **Bigger choices:** pages that belong to a campaign (we filter the party instead), merging quests and loose threads. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
 - **Behind the scenes:** transcripts in their own table, smarter sync that only looks at changed rows, and storage limits per user before anyone pays.
 
 ## The old address

@@ -3,6 +3,7 @@ import { useWords } from '../building'
 import type { World } from '../db'
 import { Help } from '../help'
 import { formatBytes } from '../hooks'
+import { inApp } from '../saveFile'
 import { toast } from '../undo'
 import type { OneFile } from './oneFile'
 
@@ -29,7 +30,8 @@ export function OneFilePanel({ world }: { world: World }) {
       const { saveOneFile } = await import('./oneFile')
       const file = await saveOneFile(world.id, { whole, pictures, onProgress: setBusy })
       setMade(file)
-      toast(`Saved “${file.name}”. Look in your Downloads (or Files) folder.`)
+      // The desktop or phone app asked where to save it (and the GM may have closed that without saving).
+      if (file.saved) toast(inApp() ? `Saved “${file.name}”.` : `Saved “${file.name}”. Look in your Downloads (or Files) folder.`)
     } catch (e) {
       setError(`The file couldn’t be made: ${(e as Error).message || 'something went wrong'}.`)
     } finally {

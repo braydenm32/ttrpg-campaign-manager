@@ -8,6 +8,7 @@ import { vttFile } from './vtt'
 import type { Drawing } from '../mapDrawing'
 import type { KeyEntry } from '../mapKey'
 import { drawLines, type DrawnLine } from './lines'
+import { saveFile } from '../saveFile'
 
 export interface ExportChoice {
   format: 'png' | 'vtt'
@@ -106,9 +107,5 @@ export async function exportMap(name: string, d: Drawing, W: number, H: number, 
   drawnArt.width = drawnArt.height = 0
   if (!png || png.size < 100) throw new Error('This device could not make a picture that big. Try a smaller size.')
   const file = c.format === 'vtt' ? await vttFile(d, W, H, png, Math.round((d.gridSize || 70) * c.scale)) : png
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(file)
-  a.download = `${name.trim().replace(/[^\w-]+/g, '_') || 'map'}.${c.format === 'vtt' ? 'dd2vtt' : 'png'}`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  await saveFile(file, `${name.trim().replace(/[^\w-]+/g, '_') || 'map'}.${c.format === 'vtt' ? 'dd2vtt' : 'png'}`)
 }
