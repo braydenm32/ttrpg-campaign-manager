@@ -1,6 +1,6 @@
 # Server tests
 
-Tests for the database rules and the `shared-asset` file function, run on a throwaway copy of
+Tests for the database rules and the `shared-asset` and `ask-archivist` functions, run on a throwaway copy of
 Postgres on your own computer. Nothing here touches the real database.
 
 Run them all from the repo folder (needs Postgres 16 or newer and Node 22.18 or newer, after
@@ -55,6 +55,11 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   picture as a plain "Picture", a public wiki link gets neither, a map picture players must never see
   (a fogged map's clean picture, the GM's copy of a map with secrets) never goes out, art taken down
   sends nothing, and nothing else players receive changed.
+- `players_archivist.sql` checks `20261214000000_players_archivist.sql`: only a world's owner reads or
+  changes its Archivist settings and spend, only the edge function's key books and settles a
+  question, a question is refused when it's switched off, the asker isn't a player of that world, the
+  month's cap would be passed (counting what's set aside) or the player asked their share today, and
+  nothing players receive or any function that was there before changed.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
@@ -62,5 +67,9 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   something under `supabase/` (`.github/workflows/server-tests.yml`).
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
+- `ask-archivist.test.mjs` runs `supabase/functions/ask-archivist/handler.ts` against a pretend Supabase
+  and a pretend Claude: the world is read only through `member_world` as the player, the GM's key never
+  comes back or goes into what Claude reads, players' words stay inside their tags, every refusal
+  happens before Claude is asked, and what each question cost is settled even when Claude fails.
 
 To add a check, add a `t.check(...)` line to `checks.sql` (the helpers are in `lib.sql`).

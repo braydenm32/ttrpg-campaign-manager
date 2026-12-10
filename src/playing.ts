@@ -2,6 +2,7 @@ import { blankLectern, db, newId, type LecternState } from './db'
 import { roll, type Roll } from './dice'
 import { tickConditions } from './fighters'
 import { initiativeOrder } from './encounters'
+import { fightRule, foesWinTies } from './initiativeRules'
 import { addHappened } from './sessions'
 import { shareRoll } from './cloud/table'
 import { toast } from './undo'
@@ -39,10 +40,12 @@ export const editLectern =
 /** The conditions the last "Next turn" counted down, so "Back" can give them back (PLAY-5). */
 let lastTick: { fighterId: string; conditions: string[]; after?: string; round: number } | undefined
 
-export async function stepTurn(edit: Edit, dir: 1 | -1) {
+export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game: the fight keeps its way of doing initiative (src/initiativeRules.ts) once the turn moves. */ system?: string) {
   const ended: string[] = []
   await edit((l) => {
-    const order = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
+    // Nothing is kept while the game is still loading (''), so a fight is never fixed to the wrong way.
+    if (system) l.combat.rule ??= fightRule(l.combat, system).id
+    const order = initiativeOrder(l.combat.combatants, foesWinTies(l.combat, system)).filter((c) => !c.defeated)
     if (!order.length) return
     const i = order.findIndex((c) => c.id === l.combat.activeId)
     if (i < 0) {
@@ -74,8 +77,8 @@ export async function stepTurn(edit: Edit, dir: 1 | -1) {
 }
 
 /** Whose turn it is, and who comes after them (skipping anyone down), in a running fight. */
-export function turnNow(l: LecternState) {
-  const order = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
+export function turnNow(l: LecternState, system?: string) {
+  const order = initiativeOrder(l.combat.combatants, foesWinTies(l.combat, system)).filter((c) => !c.defeated)
   const i = order.findIndex((c) => c.id === l.combat.activeId)
   if (i < 0) return undefined
   return { round: l.combat.round, order, at: i, now: order[i], next: order.length > 1 ? order[(i + 1) % order.length] : undefined }
@@ -119,4 +122,29 @@ export function lastNoteLines(happened: string | undefined, n: number) {
     .filter(Boolean)
     .slice(-n)
     .reverse()
+}
+
+/**
+ * Spotlight and free order (src/initiativeRules.ts): hands the turn to one fighter, or with no one
+ * named to the next foe still up after whoever has it (the GM's turn). Whoever had the turn has their
+ * conditions counted down, as Next turn does.
+ */
+export async function passSpotlight(edit: Edit, to: string | 'foes') {
+  const ended: string[] = []
+  await edit((l) => {
+    const up = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
+    const now = up.find((c) => c.id === l.combat.activeId)
+    let next = to === 'foes' ? undefined : up.find((c) => c.id === to)
+    if (to === 'foes') {
+      const foes = up.filter((c) => c.side === 'foe')
+      const at = now ? foes.findIndex((c) => c.id === now.id) : -1
+      next = foes[(at + 1) % Math.max(1, foes.length)]
+    }
+    if (!next || next.id === now?.id) return
+    if (now) for (const k of tickConditions(now)) ended.push(`${k} on ${now.name}`)
+    l.combat.activeId = next.id
+    l.combat.round = Math.max(1, l.combat.round)
+    if (l.rollCall?.initiative) l.rollCall = undefined
+  })
+  if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
 }

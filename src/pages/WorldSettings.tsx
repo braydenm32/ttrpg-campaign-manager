@@ -7,6 +7,7 @@ import { ThemePicker } from '../theme'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { HideAiSettings } from '../ai/hidden'
+import { PlayersAskSettings } from '../ai/playersAsk'
 import { GameToolsSettings } from '../building'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
@@ -193,6 +194,7 @@ export default function WorldSettings() {
           <OneShotSettings world={world} />
           <GameToolsSettings world={world} update={update} />
           <HideAiSettings world={world} update={update} />
+          {!world.hideAi && <PlayersAskSettings world={world} update={update} />}
           <WorldPacks world={world} />
         </>
       )}

@@ -243,17 +243,20 @@ export async function finishStep(
   step: DateStep,
   was: WorldBefore | undefined,
   /** `also`: more to put back with the same Undo (the in-game clock, after a jump). */
-  opts: { quiet?: boolean; lead?: string; undo?: boolean; also?: () => unknown } = {},
-) {
+  /** `tell`: no note of its own, but its words handed back (`text`) for the caller's note, with the Undo. */
+  opts: { quiet?: boolean; tell?: boolean; lead?: string; undo?: boolean; also?: () => unknown } = {},
+): Promise<{ pages: Awaited<ReturnType<typeof carryOut>>['before']; undo?: () => Promise<unknown>; text?: string }> {
   const pages = await carryOut(step)
   const back = was ? async () => (await takeBack(worldId, was, pages.before), await opts.also?.()) : undefined
   if (opts.quiet) return { pages: pages.before, undo: back }
   const w = await db.worlds.get(worldId)
   const c = cleanCalendar(w?.calendar)
-  if (!c) return { pages: pages.before }
+  if (!c) return { pages: pages.before, undo: opts.tell ? back : undefined }
   const came = await cameUp(worldId, c, step)
+  const text = sayStep(c, step, { ...pages, came }, opts.lead)
+  if (opts.tell) return { pages: pages.before, undo: back, text }
   const undo = opts.undo !== false ? back : undefined
-  toast(sayStep(c, step, { ...pages, came }, opts.lead), undo)
+  toast(text, undo)
   return { pages: pages.before, undo }
 }
 

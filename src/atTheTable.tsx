@@ -76,7 +76,7 @@ export function TableHost({ world }: { world: World }) {
   const claimedKey = approved.length ? approved.sort().join(',') : [...claimedCharacters(world.id)].sort().join(',')
   const claimed = useMemo(() => new Set(claimedKey ? claimedKey.split(',') : []), [claimedKey])
   const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && maps !== undefined
-  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), maps, claimed }) : null
+  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), maps, claimed, system: systemOf(world, campaign) }) : null
   const json = ready ? JSON.stringify(state) : ''
   const latest = useRef<TableState | null>(null)
   useEffect(() => {

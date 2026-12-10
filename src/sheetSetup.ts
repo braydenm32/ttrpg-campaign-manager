@@ -29,7 +29,7 @@ const f = (name: string, kind: SheetField['kind'], more: Partial<SheetField> = {
 /** A game, as the starter sets know it, from whatever the world or campaign says it plays. */
 export function gameOf(system: string | undefined) {
   const s = (system ?? '').toLowerCase()
-  if (/d&d|dnd|dungeons|5e|5\.5/.test(s)) return 'dnd'
+  if (/d&d|dnd|dungeons/.test(s)) return 'dnd'
   if (/pathfinder\s*2|pf2|starfinder\s*2|sf2/.test(s)) return 'pf2'
   if (/pathfinder|pf1|starfinder|sf1/.test(s)) return 'pf1'
   if (/cthulhu|coc/.test(s)) return 'coc'
@@ -38,6 +38,8 @@ export function gameOf(system: string | undefined) {
   if (/cyberpunk/.test(s)) return 'cyberpunk'
   if (/vampire|vtm/.test(s)) return 'vampire'
   if (/blades/.test(s)) return 'blades'
+  // A bare "5e" last: "Vampire: The Masquerade 5e" is not D&D.
+  if (/5e|5\.5/.test(s)) return 'dnd'
   return ''
 }
 
@@ -90,6 +92,7 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Sanity', 'track', { aka: ['SAN'], party: true, phone: true }),
     f('Magic Points', 'track', { aka: ['MP'], phone: true }),
     f('Luck', 'number', { phone: true }),
+    f('DEX', 'number', { aka: ['Dexterity'] }),
     f('Move', 'number'),
     f('Damage bonus', 'text', { aka: ['DB'] }),
   ],
@@ -102,9 +105,10 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Hope', 'ticks', { boxes: 6, party: true, phone: true }),
     LEVEL,
   ],
-  shadowdark: [AC, HP, LEVEL, f('Luck token', 'ticks', { boxes: 1, phone: true })],
+  shadowdark: [AC, HP, LEVEL, f('Dex', 'text', { group: 'Fighting', aka: ['Dexterity'] }), f('Luck token', 'ticks', { boxes: 1, phone: true })],
   cyberpunk: [
     f('HP', 'track', { aka: ['Hit Points'], party: true, phone: true }),
+    f('REF', 'number', { aka: ['Reflexes'] }),
     f('SP head', 'number', { group: 'Armour', aka: ['Head SP'], phone: true }),
     f('SP body', 'number', { group: 'Armour', aka: ['Body SP'], phone: true }),
     f('Humanity', 'track', { party: true }),
@@ -128,17 +132,27 @@ const PC_SHEETS: Record<string, SheetField[]> = {
 /** NPC and creature sheets for each game: what a GM wants on the initiative line and in a stat block. */
 const NPC_SHEETS: Record<string, SheetField[]> = {
   dnd: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, SPEED, f('Passive Perception', 'number', { aka: ['PP'], turn: true }), f('CR', 'text', { aka: ['Challenge'] })],
-  pf2: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), f('Perception', 'text', { turn: true }), f('Level', 'number')],
+  pf2: [
+    f('AC', 'number', { aka: AC.aka }),
+    f('HP', 'track', { aka: HP.aka }),
+    f('Perception', 'text', { turn: true }),
+    f('Level', 'number'),
+    f('Fort', 'text', { aka: ['Fortitude'] }),
+    f('Ref', 'text', { aka: ['Reflex'] }),
+    f('Will', 'text'),
+    SPEED,
+  ],
   pf1: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
   daggerheart: [
     f('Difficulty', 'number', { turn: true }),
     f('Thresholds', 'text', { turn: true }),
     f('HP', 'track', { aka: HP.aka }),
     f('Stress', 'ticks', { boxes: 3 }),
-    f('Attack', 'text'),
+    f('Attack', 'text', { aka: ['ATK'] }),
   ],
-  shadowdark: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), f('Level', 'number', { aka: ['LV'] })],
-  coc: [f('HP', 'track', { aka: HP.aka }), f('Damage bonus', 'text', { aka: ['DB'] }), f('Armour', 'text', { aka: ['Armor'] })],
+  shadowdark: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), f('Level', 'number', { aka: ['LV'] }), f('Dex', 'text', { aka: ['Dexterity', 'DEX'] })],
+  coc: [f('HP', 'track', { aka: HP.aka }), f('DEX', 'number', { aka: ['Dexterity'], turn: true }), f('Damage bonus', 'text', { aka: ['DB'] }), f('Armour', 'text', { aka: ['Armor'] })],
+  cyberpunk: [f('HP', 'track', { aka: HP.aka }), f('REF', 'number', { aka: ['Reflexes'], turn: true }), f('SP', 'text', { aka: ['Armor', 'Armour'] })],
 }
 
 /** The starter set for a kind of page in a game ([] for the world's own types, and for games it doesn't know). */

@@ -61,7 +61,14 @@ export function fillInitiative(l: LecternState) {
  * "Ask for initiative": a roll call for the characters at the table tonight, who are put in the
  * fight if they aren't yet, with their numbers cleared so the answers fill them in.
  */
-export function askForInitiative(l: LecternState, party: Entity[], fromEntity: (e: Entity) => Omit<Combatant, 'id'>, add: (l: LecternState, cs: Omit<Combatant, 'id'>[]) => void) {
+export function askForInitiative(
+  l: LecternState,
+  party: Entity[],
+  fromEntity: (e: Entity) => Omit<Combatant, 'id'>,
+  add: (l: LecternState, cs: Omit<Combatant, 'id'>[]) => void,
+  /** The fight's way (src/initiativeRules.ts): what the phone adds ("Perception") and the die ("d10"). */
+  how: { label: string; dice: string } = { label: 'Initiative', dice: 'd20' },
+) {
   const missing = party.filter((e) => !l.combat.combatants.some((c) => c.entityId === e.id))
   if (missing.length) add(l, missing.map(fromEntity))
   for (const c of l.combat.combatants)
@@ -70,7 +77,7 @@ export function askForInitiative(l: LecternState, party: Entity[], fromEntity: (
       c.initAnswer = undefined
       c.initFrom = undefined
     }
-  l.rollCall = { id: newId(), label: 'Initiative', dice: 'd20', to: party.map((e) => e.id), at: Date.now(), answers: [], initiative: true }
+  l.rollCall = { id: newId(), label: how.label, dice: how.dice, to: party.map((e) => e.id), at: Date.now(), answers: [], initiative: true }
 }
 
 /**

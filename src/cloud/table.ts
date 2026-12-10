@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { blankLectern, db, newId, type Campaign, type Combatant, type Entity, type LecternState, type Session, type Sound, type WorldMap } from '../db'
 import { pointRevealed } from '../fog'
 import { initiativeOrder, sayableConditions } from '../encounters'
+import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
 import { recordingStore } from '../recordingStore'
 import { supabase } from './client'
@@ -1095,7 +1096,7 @@ export function tableStateFor(
    * conditions: the world's list for its game (src/sheetSetup.ts conditionsFor), the only ones players are told.
    * maps: the maps fighters stand on, to tell which spots players may know (a map they can see, outside the fog).
    */
-  opts: { curtain?: boolean; conditions?: string[]; maps?: Map<string, WorldMap>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string> } = {},
+  opts: { curtain?: boolean; conditions?: string[]; maps?: Map<string, WorldMap>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string>; /** The campaign's game, for the turn order's ties (src/initiativeRules.ts). */ system?: string } = {},
 ): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
@@ -1110,7 +1111,7 @@ export function tableStateFor(
   }
   const hiddenCampaign = campaign?.visibility === 'gm'
   const place = visible(l.sceneId)
-  const order = initiativeOrder(l.combat.combatants.filter((c) => !c.defeated))
+  const order = initiativeOrder(l.combat.combatants.filter((c) => !c.defeated), foesWinTies(l.combat, opts.system))
   const counts = { pc: 0, ally: 0, foe: 0 }
   const music = share.noMusic
     ? []
