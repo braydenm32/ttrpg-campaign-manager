@@ -395,6 +395,44 @@ test('the Daggerheart rules come with the app: found, read and kept without aski
   }
 })
 
+test('the Pathfinder 2e and Starfinder 2e core rules come with the app, with their licence and the book each is from', async ({ page, world }) => {
+  const elsewhere: string[] = []
+  page.on('request', (r) => {
+    if (!r.url().startsWith('http://localhost')) elsewhere.push(r.url())
+  })
+  await open(page, `/w/${world.slug}/lookup`)
+  const before = await pagesNow(page)
+  try {
+    await page.getByRole('combobox', { name: 'Game' }).selectOption('Pathfinder 2e')
+    await page.getByRole('searchbox', { name: 'Look up' }).fill('goblin warrior')
+    await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
+    const results = page.getByRole('list', { name: 'Results' })
+    await results.getByRole('button', { name: 'Goblin Warrior', exact: true }).click()
+    const result = page.locator('.lookup-result')
+    await expect(result).toContainText('Dogslicer +7')
+    await expect(result).toContainText('Pathfinder Monster Core')
+    await expect(result).toContainText('ORC License')
+    await page.getByRole('button', { name: 'Make the page' }).click()
+    await expect(page.getByRole('heading', { name: 'Goblin Warrior', level: 1 })).toBeVisible()
+    const [goblin] = await made(page, world.id, before, 'Goblin Warrior')
+    expect(goblin.type).toBe('npc')
+    expect(goblin.fields).toEqual(expect.arrayContaining([{ key: 'AC', value: '16' }, { key: 'HP', value: '6' }, { key: 'Perception', value: '+2' }]))
+    // Starfinder 2e: its own creatures, and the conditions it shares with Pathfinder.
+    await open(page, `/w/${world.slug}/lookup`)
+    await page.getByRole('combobox', { name: 'Game' }).selectOption('Starfinder 2e')
+    await page.getByRole('searchbox', { name: 'Look up' }).fill('aeon guard trooper')
+    await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
+    await page.getByRole('list', { name: 'Results' }).getByRole('button', { name: 'Aeon Guard Trooper', exact: true }).click()
+    await expect(page.locator('.lookup-result')).toContainText('Starfinder')
+    await page.getByRole('searchbox', { name: 'Look up' }).fill('frightened')
+    await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
+    await expect(page.getByRole('list', { name: 'Results' }).getByRole('button', { name: 'Frightened', exact: true })).toBeVisible()
+    expect(elsewhere).toEqual([])
+  } finally {
+    await forget(page, world.id, before)
+  }
+})
+
 test.describe('players', () => {
   test.use({ view: 'player' })
   test('players can look up the rules, but nothing they find is kept', async ({ page, world }) => {

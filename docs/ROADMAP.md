@@ -62,7 +62,7 @@ Checked in the November review and still unbuilt. None of them should jump the q
 - **Hexcrawl mode** on maps. Large.
 - **Layers on uploaded maps.** Medium.
 - **Faster drawing on huge maps.**
-- **Pathfinder and Starfinder rules built into Look it up** (parked by Brayden, November 2026). Archives of Nethys has no open API, so today Look it up links to it. Paizo's remastered rules text is free under the ORC licence and Foundry's pf2e and sf2e systems publish it as data, so it could come with the app the way the Daggerheart SRD does (`scripts/build-daggerheart.mjs` is the pattern). Large: tens of megabytes to trim and a lot of formats.
+- **Pathfinder 1e and Starfinder 1e rules built into Look it up.** The 2e core rulebooks are built in (`scripts/build-paizo.mjs`, ORC); the 1e core rules are open under the OGL and could follow the same way (Foundry's pf1 and sfrpg systems keep them as data), with the OGL's text and Section 15 shipped beside them.
 
 ## Game systems (later)
 
