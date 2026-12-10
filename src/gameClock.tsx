@@ -160,6 +160,34 @@ export async function editClock(worldId: string, fn: (c: GameClock) => GameClock
   return n
 }
 
+/**
+ * Moves the clock on by so many game seconds with no note of its own (the caller writes one, as a
+ * hexcrawl step does), the date with it past midnight. Returns how to put the clock and the date back,
+ * so the caller's one Undo takes it all.
+ */
+export async function passTime(worldId: string, secs: number): Promise<() => Promise<unknown>> {
+  let moved: ReturnType<typeof settle> | undefined
+  let clockWas: GameClock | undefined
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const now = Date.now()
+      const before = fromNow(readClock(w.gmScreen?.gameClock) ?? fresh(), now)
+      clockWas = before
+      moved = settle(w, tidy({ ...before, secs: before.secs + secs, until: before.until !== undefined && before.secs + secs >= before.until ? undefined : before.until }))
+      const c = moved.clock
+      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, gameClock: c }
+      w.gameTime = c.shown ? forPlayers(c) : null
+      w.updatedAt = now
+    })
+  const was = clockWas
+  const putClock = async () => (was ? editClock(worldId, (x) => ({ ...was, at: Date.now(), shown: x.shown, look: x.look, place: x.place })) : undefined)
+  if (!moved?.step) return putClock
+  const done = await finishStep(worldId, moved.step, moved.was, { quiet: true, also: putClock })
+  return async () => (done.undo ? done.undo() : putClock())
+}
+
 /** The next time the clock shows hh:mm (in game seconds, the same count as the clock). */
 function nextAt(from: number, hours: number, minutes: number) {
   const day = Math.floor(from / DAY) * DAY

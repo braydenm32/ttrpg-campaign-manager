@@ -6,8 +6,9 @@ import 'leaflet/dist/leaflet.css'
 import { Fragment, useEffect, useMemo } from 'react'
 import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
-import type { MapGrid } from './db'
+import type { MapGrid, WorldMap } from './db'
 import { GridLines } from './mapGrid'
+import { HexLines, useHexes } from './hexcrawl'
 import type { MapPing, MapShape } from './cloud/table'
 import { Pings, ShapesLayer } from './mapShapes'
 import { FightersLayer, type MapFighter } from './mapFighters'
@@ -29,6 +30,7 @@ export default function LiveMapView({
   pings = [],
   fighters = [],
   square = 0,
+  hexMap,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -46,8 +48,11 @@ export default function LiveMapView({
   /** Fighters standing on this map, and a token's width in map pixels. */
   fighters?: MapFighter[]
   square?: number
+  /** The map, when it has hexes: their lines, numbers and the hexes explored. */
+  hexMap?: Pick<WorldMap, 'hexes' | 'width' | 'height' | 'fog'>
 }) {
   const [h, w] = size
+  const hx = useHexes(hexMap ?? { width: w, height: h })
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
   // a realm's name is written clear of the pins inside it
   const spots = useMemo(() => {
@@ -94,6 +99,7 @@ export default function LiveMapView({
         />
       ))}
       {grid && <GridLines grid={grid} width={w} height={h} />}
+      {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
       <ShapesLayer shapes={shapes} />
       {fighters.length > 0 && square > 0 && <FightersLayer fighters={fighters} square={square} />}
       <Pings pings={pings} />
