@@ -26,11 +26,13 @@ import { useKept } from '../ai/kept'
 import { Markdown } from '../Markdown'
 import { TableRoller } from '../tableRoller'
 import { Ico } from '../icons'
-import { Coins, DiceFive, DownloadSimple, IdentificationCard, Table } from '@phosphor-icons/react'
+import { Coins, DiceFive, DownloadSimple, IdentificationCard, MapTrifold, Table } from '@phosphor-icons/react'
 import { exportMarkdown } from '../importers'
 import { NameGenerator, StarterTables, TreasureGenerator } from '../moreGenerators'
 import { pagePath } from '../paths'
 import { NewPageButton } from '../NewPage'
+import { SiteGenerators } from '../siteGeneratorsPanel'
+import { useGameSystem } from '../gameSystem'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
@@ -39,6 +41,7 @@ export default function Generators() {
   const navigate = useNavigate()
   const entities = useVisibleEntities(worldId)
   const { isGM } = useViewMode()
+  const system = useGameSystem(world)
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
@@ -114,6 +117,15 @@ export default function Generators() {
         )}
         {world && <StarterTables world={world} tables={tables} />}
       </section>
+
+      {world && (
+        <section className="gen-section" id="sites">
+          <h2>
+            <Ico as={MapTrifold} /> A dungeon or a village <Help topic="siteGenerators" />
+          </h2>
+          <SiteGenerators world={world} system={system} />
+        </section>
+      )}
 
       <section className="gen-section">
         <h2>Roll something new</h2>
