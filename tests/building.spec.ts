@@ -78,12 +78,13 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
     await expect(page.getByRole('menuitem', { name: /NPC/ })).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // The switch in World settings tucks the game away without deleting anything.
-    await open(page, `${w}/settings?tab=advanced`)
-    const box = page.locator('#settings-game').getByRole('checkbox')
-    // The tick is saved first and shows a moment later.
+    // The switch in World settings › Features tucks the game away without deleting anything.
+    await open(page, `${w}/settings?tab=features`)
+    const box = page.locator('#settings-game').getByRole('switch', { name: 'Game tools' })
+    await expect(box).toHaveAttribute('aria-checked', 'true')
+    // The change is saved first and shows a moment later.
     await box.click()
-    await expect(box).toBeChecked()
+    await expect(box).toHaveAttribute('aria-checked', 'false')
     await expect(areas(page, device).getByRole('link', { name: /Session/ })).toHaveCount(0)
     await open(page, w)
     await expect(page.locator('.world-so-far')).toBeVisible()

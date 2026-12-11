@@ -76,7 +76,7 @@ export function DiscordSettings({ worldId }: { worldId: string }) {
   const [state, setState] = useState('')
   const valid = !url || WEBHOOK.test(url.trim())
   return (
-    <section>
+    <section id="settings-discord">
       <h2>
         <Ico as={ChatCircleDots} /> Discord <Help topic="discord" />
       </h2>

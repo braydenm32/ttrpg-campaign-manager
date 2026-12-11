@@ -214,6 +214,9 @@ export const ROUTES: RouteEntry[] = [
     kind: 'screen',
     samples: [
       { url: `${W}/settings` },
+      { url: `${W}/settings?tab=features`, label: 'features' },
+      { url: `${W}/settings?tab=account`, label: 'account' },
+      { url: `${W}/settings?tab=about`, label: 'about' },
       { url: `${W}/settings?tab=players`, label: 'players and sharing' },
       { url: `${W}/settings?tab=device`, label: 'this device' },
       { url: `${W}/settings?tab=data`, label: 'data and backup' },

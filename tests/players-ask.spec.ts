@@ -42,7 +42,8 @@ test.describe('the GM', () => {
     const worldRow = await worldOf(page)
     state.worldId = worldRow.id as string
     await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
-    await open(page, `${new URL(page.url()).pathname.replace(/\/$/, '')}/settings?tab=advanced`)
+    // ?at=players-ask opens World settings › Features with the Archivist's settings opened out.
+    await open(page, `${new URL(page.url()).pathname.replace(/\/$/, '')}/settings?at=players-ask`)
 
     const box = page.locator('#settings-players-ask')
     await expect(box).toContainText('Players ask the Archivist')
@@ -58,8 +59,8 @@ test.describe('the GM', () => {
     // Off again: the world says so too.
     await box.getByText('Let players ask the Archivist').click()
     await expect.poll(async () => (await worldOf(page)).playersAsk).toBeUndefined()
-    // Hiding AI tools hides the section.
-    await page.getByRole('checkbox', { name: /^Hide AI tools/ }).click()
+    // Switching AI tools off hides the section.
+    await page.getByRole('switch', { name: 'AI tools' }).click()
     await expect(box).toHaveCount(0)
   })
 })
