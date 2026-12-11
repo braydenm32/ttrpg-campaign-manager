@@ -92,6 +92,24 @@ test.describe('GM view', () => {
       else await expect.poll(() => at(here(page))).toMatch(path)
     })
 
+  // December 2026: search knows the tools inside screens and every setting, each saying where it lives.
+  const INSIDE: [string, string, string | RegExp][] = [
+    ['hexcrawl', 'Hexcrawl', '/maps'],
+    ['scene art', 'Scene art', /^\/s\/[^/]+\/lectern\?at=lectern-show$/],
+    ['dungeon', 'Dungeon and village generator', '/generators?at=sites'],
+    ['dark', 'Dark or light look', '/settings?tab=device&at=theme'],
+    ['discord', 'Discord posts', '/settings?tab=device&at=discord'],
+    ['sign out', 'Your account', '/settings?tab=account&at=account'],
+  ]
+  for (const [query, title, path] of INSIDE)
+    test(`“${query}” finds ${title}, inside a screen`, async ({ page, world, device }) => {
+      const hit = await find(page, device, world, query, title, 'Go to .+')
+      await hit.click()
+      const at = (url: string) => url.replace(`/w/${world.slug}`, '')
+      if (typeof path === 'string') await expect.poll(() => at(here(page))).toBe(path)
+      else await expect.poll(() => at(here(page))).toMatch(path)
+    })
+
   test('“play” finds Play: the Lectern', async ({ page, world, device }) => {
     await (await find(page, device, world, 'play', 'Play: the Lectern', 'Go to')).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern$`))

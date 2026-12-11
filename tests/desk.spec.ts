@@ -231,7 +231,7 @@ test.describe('with players (a pretend cloud)', () => {
     const w = here(page)
     await open(page, w)
     const badge = device === 'phone' ? page.locator('.bottom-bar a', { hasText: 'Desk' }).locator('i') : page.locator('.areas .area', { hasText: 'Desk' }).locator('.count')
-    const tabCount = page.locator('.area-tabs a', { hasText: 'Inbox' }).locator('.count')
+    const tabCount = page.locator(':is(.area-tabs, .area-subtabs) a:visible', { hasText: 'Inbox' }).locator('.count')
     await expect(badge).toHaveText('4')
     await expect(tabCount).toHaveText('4')
     await expect(needs(page)).toHaveAttribute('data-inbox-total', '4')
@@ -241,7 +241,7 @@ test.describe('with players (a pretend cloud)', () => {
     await shot(page, `today-with-players-${device}`)
 
     // The Inbox: the same four, oldest first, each answered in place.
-    await page.locator('.area-tabs a', { hasText: 'Inbox' }).click()
+    await page.locator(':is(.area-tabs, .area-subtabs) a:visible', { hasText: 'Inbox' }).click()
     const items = page.locator('.inbox-list .inbox-item')
     await expect(items).toHaveCount(4)
     expect(await items.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))).toEqual(['question', 'downtime', 'claim', 'character'])
@@ -318,7 +318,7 @@ test.describe('with players (a pretend cloud)', () => {
     await expect(empty.getByRole('link', { name: 'Players and sharing' })).toBeVisible()
     await shot(page, `inbox-empty-${device}`)
     // A brand-new world gets first steps on Today, which can be put away.
-    await page.locator('.area-tabs a', { hasText: 'Today' }).click()
+    await page.locator(':is(.area-tabs, .area-subtabs) a:visible', { hasText: 'Today' }).click()
     const start = page.locator('.getting-started')
     await expect(start).toBeVisible()
     await shot(page, `today-new-world-${device}`)

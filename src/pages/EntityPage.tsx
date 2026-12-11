@@ -55,6 +55,7 @@ import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
 import { JumpRow, useKeepScroll } from '../jump'
 import { DuplicateButton, NewPageButton } from '../NewPage'
+import { BookmarkButton } from '../sidebarParts'
 import { CopyToWorldButton } from '../copyPagesDialog'
 import { useNoteOpened } from '../recent'
 import { PagePrompts } from '../prompts'
@@ -287,6 +288,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             )}
             {isGM && e.type === 'pc' && !e.template && world && <ImportSheetButton worldId={worldId} system={world.system} into={e} label="Update from sheet" />}
             {isGM && <HistoryButton entity={e} />}
+            {isGM && !e.template && world && !world.shared && <BookmarkButton world={world} pageId={e.id} />}
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />

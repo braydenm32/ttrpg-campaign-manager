@@ -24,20 +24,34 @@ const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'File
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
 const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
-test.describe('the More page', () => {
-  test('the GM’s lists their tools in three groups, with counts, and no Print, templates, import or bin (search finds those)', async ({ page, world, device }) => {
+test.describe('the More page (the GM’s Toolbox)', () => {
+  test('the GM’s Toolbox lists their tools in groups, with counts, where each tool inside a screen lives, and stars', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}/more`)
-    for (const g of ['At the table', 'Workshop', 'Keeping the world']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
-    for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
+    for (const g of ['Starred', 'At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
+    // Below the starred few, each tool once.
+    const listed = page.locator('.more-group:not(.toolbox-starred)')
+    for (const t of GM_TOOLS) await expect(listed.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
     for (const id of SEARCH_ONLY) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
     // Counts where they help: the corkboard, and the files with their size.
-    await expect(page.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
-    await expect(page.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
-    await expect(page.getByRole('link', { name: /Print/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Print/ })).toHaveCount(0)
-    // Print is a button on every page and session, so the More page no longer gives it a line.
+    await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
+    await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
+    // A tool inside another screen says where it is, and goes there.
+    const hexes = listed.locator('.more-item[data-id="hexcrawl"]')
+    await expect(hexes).toContainText('In Maps (open a map › Tools › Map settings › Hexes)')
+    // “Find a tool” narrows the list.
+    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('scene art')
+    await expect(page.locator('.more-item')).toHaveCount(1)
+    await expect(page.locator('.more-item')).toContainText('Scene art')
+    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('')
+    // A star keeps a tool in the sidebar (a laptop's), and it stays starred.
+    await page.getByRole('button', { name: 'Star Hexcrawl' }).click()
+    await expect(page.getByRole('button', { name: 'Unstar Hexcrawl' }).first()).toBeVisible()
+    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(1)
+    if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
+    await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
+    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
     await shot(page, `more-gm-${device}`)
   })
 

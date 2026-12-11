@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarBlank, CaretLeft, Shield, SlidersHorizontal } from '@phosphor-icons/react'
-import logo from './assets/logo.svg'
+import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
 import { Help, HELP } from './help'
@@ -11,7 +10,7 @@ import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
 import { useBuilding } from './building'
-import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
+import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
 import { useCharacterOwners } from './players/owners'
@@ -26,6 +25,8 @@ import { syncNow, syncStore, type SyncState } from './cloud/sync'
 import { leaveWorld } from './cloud/players'
 import { useAuthSession } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
+import { SidebarStarred } from './toolbox'
+import { SidebarBookmarks, SidebarNew, WorldSwitcher } from './sidebarParts'
 
 /**
  * The world's frame: areas in the sidebar (or the bar along the bottom of a phone), the open
@@ -150,29 +151,131 @@ export interface FrameLinks {
   barHref: (b: BarItem) => string | undefined
 }
 
-/** The sidebar on a computer: the areas, then the world's settings, sync and who you're viewing as. */
+/** Areas whose tabs the GM folded away in the sidebar (kept on this device). */
+const FOLD_KEY = 'sidebar.folded'
+const foldStore = (() => {
+  const read = (): string[] => {
+    try {
+      const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]')
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  }
+  let now = read()
+  const subs = new Set<() => void>()
+  return {
+    get: () => now,
+    subscribe: (fn: () => void) => (subs.add(fn), () => void subs.delete(fn)),
+    toggle: (id: string) => {
+      now = now.includes(id) ? now.filter((x) => x !== id) : [...now, id]
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(now))
+      } catch {
+        /* private mode: folding lasts until reload */
+      }
+      subs.forEach((f) => f())
+    },
+  }
+})()
+
+/**
+ * The sidebar on a computer (Brayden's 1a, December 2026): New at the top, then each area with its
+ * tabs listed under it, so nothing waits behind an area; then the GM's bookmarks, and the foot
+ * (World settings, sync, who you're viewing as). An area's tabs can be folded away. On a phone the
+ * bottom bar and the row of tabs do this instead.
+ */
 export function AreaSidebar({ world, frame, links }: { world: World; frame: Frame; links: FrameLinks }) {
   const { facts, spot } = frame
+  const { pathname, search } = useLocation()
+  const folded = useSyncExternalStore(foldStore.subscribe, foldStore.get)
+  const here = pathname + search
   const areas = areasFor(facts.viewer).filter((a) => a.id === spot?.area.id || (a.tabs.some((t) => showsTab(t, facts)) && links.areaHref(a)))
+  const own = facts.viewer === 'gm' && !world.shared
   return (
     <aside className="sidebar">
-      <nav className="areas" aria-label="Areas">
-        {areas.map((a) => {
-          const on = spot?.area.id === a.id
-          const n = a.count?.(facts)
-          return (
-            <Link key={a.id} className={`area ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`} aria-current={on ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
-              <Ico as={a.icon} size="1.2em" /> <span>{labelOf(a, facts)}</span>
-              {n ? <span className="count alert">{n}</span> : null}
-            </Link>
-          )
-        })}
-      </nav>
-      <p className="areas-help small muted">
-        How the menus work <Help topic="areas" keep />
-      </p>
+      {own && <SidebarNew world={world} facts={facts} />}
+      <div className="sidebar-scroll">
+        <nav className="areas" aria-label="Areas">
+          {areas.map((a) => {
+            const on = spot?.area.id === a.id
+            const n = a.count?.(facts)
+            // An area of one tab is that tab: nothing to list under it (More lists the item that's open).
+            const tabs = topTabs(a, facts, on ? spot?.tab : undefined)
+            const list = tabs.length > 1 ? tabs : []
+            const shut = list.length > 0 && folded.includes(a.id) && !on
+            const label = labelOf(a, facts)
+            return (
+              <div key={a.id} className={`area-group ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`}>
+                <div className="area-row">
+                  <Link className={`area ${on ? 'on' : ''}`} aria-current={on && !spot?.tab ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
+                    <Ico as={a.icon} size="1.2em" /> <span>{label}</span>
+                    {n ? <span className="count alert">{n}</span> : null}
+                  </Link>
+                  {list.length > 0 && !on && (
+                    <button className="area-fold" aria-expanded={!shut} aria-label={shut ? `Show ${label}’s tabs` : `Fold away ${label}’s tabs`} title={shut ? 'Show its tabs' : 'Fold its tabs away'} onClick={() => foldStore.toggle(a.id)}>
+                      <Ico as={shut ? CaretRight : CaretDown} size=".9em" />
+                    </button>
+                  )}
+                </div>
+                {list.length > 0 && !shut && (
+                  <nav className="area-subtabs" aria-label={label}>
+                    {list.map((t) => {
+                      const to = t.to(facts)!
+                      const lit = on && spot?.tab?.id === t.id
+                      const c = t.count?.(facts)
+                      return (
+                        <Link
+                          key={t.id}
+                          to={to}
+                          replace={to === here}
+                          className={lit ? 'on' : undefined}
+                          aria-current={lit ? 'page' : undefined}
+                          {...(t.external ? { target: '_blank', rel: 'noopener' } : {})}
+                        >
+                          {labelOf(t, facts)}
+                          {c ? <span className={`count ${t.alert ? 'alert' : ''}`}>{c}</span> : null}
+                        </Link>
+                      )
+                    })}
+                  </nav>
+                )}
+                {a.id === 'more' && own && <SidebarStarred world={world} facts={facts} here={here} />}
+              </div>
+            )
+          })}
+        </nav>
+        {own && <SidebarBookmarks world={world} />}
+        <p className="areas-help small muted">
+          How the menus work <Help topic="areas" keep />
+        </p>
+      </div>
       <ShellFoot world={world} />
     </aside>
+  )
+}
+
+/** An area's name on a phone: for the GM, its name on the bottom bar (Story for Campaign and History, More for the Toolbox). */
+export function phoneAreaLabel(area: NavArea, facts: NavFacts) {
+  const item = facts.viewer === 'gm' ? PHONE_BAR.gm.find((b) => !b.tabs && (b.area === area.id || b.also?.includes(area.id))) : undefined
+  return item ? labelOf(item, facts) : labelOf(area, facts)
+}
+
+/** Where you are, in the laptop's top bar (the sidebar has the tabs there): "Atlas › Places". */
+export function WhereYouAre({ frame }: { frame: Frame }) {
+  const { spot, facts } = frame
+  if (!spot) return <span className="where-you-are" />
+  const area = labelOf(spot.area, facts)
+  const tab = spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''
+  return (
+    <span className="where-you-are not-phone" aria-hidden="true">
+      {area}
+      {tab && (
+        <>
+          <Ico as={CaretRight} size=".8em" /> <b>{tab}</b>
+        </>
+      )}
+    </span>
   )
 }
 
@@ -203,11 +306,12 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
     }
   }, [lit, spot?.area.id, facts.viewer])
   if (!spot) return <nav className="area-tabs" aria-label="Tabs" />
-  const tabs = topTabs(spot.area, facts, spot.tab)
+  // Only a phone shows this row now (a laptop has the tabs in its sidebar): Campaign and History share a row there.
+  const tabs = phoneTopTabs(spot.area, facts, spot.tab)
   const here = pathname + search
   return (
     <>
-    <nav className="area-tabs" aria-label={labelOf(spot.area, facts)} ref={strip} data-more={more || undefined}>
+    <nav className="area-tabs" aria-label={phoneAreaLabel(spot.area, facts)} ref={strip} data-more={more || undefined}>
       {tabs.map((t) => {
         const to = t.to(facts)!
         const on = spot.tab?.id === t.id
@@ -237,7 +341,7 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
 export function phoneTabIds(frame: Frame): Set<string> {
   const { facts, spot } = frame
   if (!spot) return new Set()
-  const tabs = topTabs(spot.area, facts, spot.tab).map((t) => t.id)
+  const tabs = phoneTopTabs(spot.area, facts, spot.tab).map((t) => t.id)
   if (facts.viewer !== 'player') return new Set(tabs)
   const item = PHONE_BAR.player.find((b) => b.area === spot.area.id && (!b.tabs || (spot.tab && b.tabs.includes(spot.tab.id))))
   if (!item) return new Set()
@@ -254,13 +358,13 @@ export function BottomBar({ frame, links }: { frame: Frame; links: FrameLinks })
   // A worldbuilding world has no Session area, so its bar has four things, not five.
   const items = PHONE_BAR[facts.viewer].filter((b) => {
     if (!facts.building || b.tabs) return true
-    const area = areasFor(facts.viewer).find((a) => a.id === b.area)
-    return !area || area.id === spot?.area.id || area.tabs.some((t) => showsTab(t, facts))
+    const all = [b.area, ...(b.also ?? [])].map((id) => areasFor(facts.viewer).find((a) => a.id === id)).filter((a): a is NavArea => !!a)
+    return !all.length || all.some((area) => area.id === spot?.area.id || area.tabs.some((t) => showsTab(t, facts)))
   })
   return (
     <nav className="bottom-bar" aria-label="Areas" style={items.length === 5 ? undefined : { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((b) => {
-        const on = !!spot && spot.area.id === b.area && (!b.tabs || (!!spot.tab && b.tabs.includes(spot.tab.id)))
+        const on = !!spot && (spot.area.id === b.area || !!b.also?.includes(spot.area.id)) && (!b.tabs || (!!spot.tab && b.tabs.includes(spot.tab.id)))
         const area = areasFor(facts.viewer).find((a) => a.id === b.area)
         const n = !b.tabs ? area?.count?.(facts) : undefined
         return (
@@ -271,7 +375,7 @@ export function BottomBar({ frame, links }: { frame: Frame; links: FrameLinks })
               {!n && b.id === 'more' && syncTrouble ? <i className="bar-dot" title="Sync problem: open More to see it" /> : null}
             </span>
             {b.id === 'more' && syncTrouble && <span className="sr-only">(sync problem)</span>}
-            {area && !b.tabs ? labelOf({ label: b.label, buildLabel: area.buildLabel }, facts) : b.label}
+            {area && !b.tabs ? labelOf({ label: b.label, buildLabel: b.buildLabel ?? area.buildLabel }, facts) : b.label}
           </Link>
         )
       })}
@@ -287,7 +391,7 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
   const navigate = useNavigate()
   const { spot, facts } = frame
   const campaign = facts.campaigns?.find((c) => c.id === facts.campaignId)
-  const where = spot ? [labelOf(spot.area, facts), spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''].filter(Boolean).join(' · ') : ''
+  const where = spot ? [phoneAreaLabel(spot.area, facts), spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''].filter(Boolean).join(' · ') : ''
   const back = () => {
     // Back within the app if there's somewhere to go back to; otherwise up to the area's start.
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
@@ -300,14 +404,17 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
           <Ico as={CaretLeft} size="1.3em" />
         </button>
       )}
-      <button className={`world-tile ${deep ? 'deep' : ''}`} onClick={() => navigate('/')} title="All your worlds">
-        <img src={logo} alt="" />
-        <span>
-          <b>{world.name}</b>
-          <small className="not-phone">{facts.viewer === 'gm' && campaign ? campaign.name : 'The Warded Atlas'}</small>
-          {where && <small className="phone-only">{where}</small>}
-        </span>
-      </button>
+      <WorldSwitcher
+          deep={deep}
+          world={world}
+          facts={facts}
+          sub={
+            <>
+              <small className="not-phone">{facts.viewer === 'gm' && campaign ? campaign.name : 'The Warded Atlas'}</small>
+              {where && <small className="phone-only">{where}</small>}
+            </>
+          }
+        />
     </>
   )
 }
@@ -447,7 +554,9 @@ export function frameLinks(frame: Frame, memory: Partial<Record<AreaId, string>>
     return last ?? home
   }
   const barHref = (b: BarItem) => {
-    const area = areasFor(facts.viewer).find((a) => a.id === b.area)
+    const all = [b.area, ...(b.also ?? [])].map((id) => areasFor(facts.viewer).find((a) => a.id === id)).filter((a): a is NavArea => !!a)
+    // A place that stands for two areas goes back to the one you were in, else the first with anything in it.
+    const area = all.find((a) => spot?.area.id === a.id) ?? all.find((a) => memory[a.id]) ?? all.find((a) => a.tabs.some((t) => showsTab(t, facts)))
     if (!area) return undefined
     if (!b.tabs) return areaHref(area)
     const tab = area.tabs.find((t) => t.id === b.tabs![0]) as NavTab

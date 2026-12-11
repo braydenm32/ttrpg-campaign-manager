@@ -11,7 +11,7 @@ import { parseExampleFiles } from '../src/example/parse'
  * ticks (and says so when a link names no page).
  *
  * In the browser: its book on the shelf opens it at its Start Here tour as a worldbuilding world (no
- * Session area, Lore instead of Story, Public and Private on the page itself), beside Vael Ardith
+ * Session area, History but no Campaign, Public and Private on the page itself), beside Vael Ardith
  * rather than instead of it; the table of places has the sheet's columns with a link in one; the
  * timeline draws its lasting events as bars; the vale's map has its layers and its time bar, and
  * going back in time changes who rules; and as a reader, the Private page, the Private passage, the
@@ -138,11 +138,12 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     expect(meridew.maps.map((m) => m.name).sort()).toEqual(['Combe', 'The Vale of Meridew'])
     const w = '/w/meridew'
 
-    // A worldbuilding world: no Session area, Lore for Story, and the page says Public, not Players.
+    // A worldbuilding world: no Session or Campaign area, History, and the page says Public, not Players.
     const areas = page.locator('.areas')
     await expect(areas.getByRole('link', { name: /Session/ })).toHaveCount(0)
     await expect(areas.getByRole('link', { name: /Story/ })).toHaveCount(0)
-    await expect(areas.getByRole('link', { name: /Lore/ })).toBeVisible()
+    await expect(areas.getByRole('link', { name: 'History', exact: true })).toBeVisible()
+    await expect(areas.getByRole('link', { name: 'Campaign', exact: true })).toHaveCount(0)
     await expect(page.locator('.vis-control')).toContainText('Public')
     await open(page, `${w}/p/the-beeless-hill`)
     await expect(page.locator('.vis-control')).toContainText('Public')
