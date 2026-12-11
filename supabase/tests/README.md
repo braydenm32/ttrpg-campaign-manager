@@ -60,6 +60,12 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   question, a question is refused when it's switched off, the asker isn't a player of that world, the
   month's cap would be passed (counting what's set aside) or the player asked their share today, and
   nothing players receive or any function that was there before changed.
+- `storage_limits.sql` checks `20261215000000_storage_limits.sql`: each account keeps 300 MB of files
+  (its worlds' files and its own pack pictures), once full its GMs and co-GMs can't add files to its
+  worlds (an upsert over a file there included) nor it pack pictures while other accounts and players'
+  portraits carry on, deleting a file makes room, a row in `storage_limits` gives a bigger limit, none
+  or nothing at all, the numbers reach only their own account and the world's GMs (nobody reads the
+  limits table or asks after someone else's use), and nothing players receive changed.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

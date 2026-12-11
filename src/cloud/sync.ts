@@ -23,6 +23,7 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
+import { fullWhy, isFull, waitsForRoom, worldStorage, type Space } from './storageSpace'
 
 /**
  * Cloud sync for worlds the GM has opted in.
@@ -1120,6 +1121,10 @@ function pushed(upserts: Upsert[]) {
   for (const u of upserts) justPushed.set(metaKey(u.table_name, u.id), { at: now, sig: signature(u.data, u.deleted) })
 }
 
+/** The cloud's rules refused a file (not a dropped connection or a file too big). */
+const refusedFile = (error: { message?: string; status?: number; statusCode?: string | number }) =>
+  error.status === 403 || String(error.statusCode ?? '') === '403' || /row[- ]level security|unauthori[sz]ed/i.test(error.message ?? '')
+
 /** A file upload error in plain words. */
 const uploadProblem = (message: string) =>
   /maximum allowed size|too large|payload|413/i.test(message) ? TOO_BIG : cloudErrorMessage(new Error(message), { reader: 'gm', doing: 'refreshing' })
@@ -1131,13 +1136,36 @@ const uploadProblem = (message: string) =>
 async function sendFiles(worldId: string, files: FileSend[]) {
   /** By sync key. */
   const failures = new Map<string, string>()
+  if (!files.length) return failures
+  // A full account's files aren't even tried (one question, not an upload each). Not knowing (a cloud
+  // without the update) means trying as before.
+  let space = await worldStorage(worldId)
+  const waitForRoom = async (f: FileSend, s: Space) => {
+    const why = fullWhy(s)
+    failures.set(f.meta.key, `${f.label} (${why})`)
+    // Not a failed try: it's looked at again whenever the world is read whole, and goes once there's room.
+    uploadTries.delete(f.meta.key)
+    await db.syncMeta.put({ key: f.meta.key, worldId, hash: f.meta.hash, failed: why })
+  }
   for (const f of files) {
     await stillSyncing(worldId)
     gotSomewhere()
+    if (space && isFull(space)) {
+      await waitForRoom(f, space)
+      continue
+    }
     const { error } = await supabase.storage
       .from('assets')
       .upload(storagePath(worldId, f.upsert.id), f.blob, { upsert: true, contentType: (f.upsert.data as Asset).mime || 'application/octet-stream' })
     if (error) {
+      // The cloud refusing a file it would have taken before: the account may have just filled up.
+      if (refusedFile(error)) {
+        space = await worldStorage(worldId)
+        if (space && isFull(space)) {
+          await waitForRoom(f, space)
+          continue
+        }
+      }
       const why = uploadProblem(error.message)
       failures.set(f.meta.key, `${f.label} (${why})`)
       uploadTries.set(f.meta.key, (uploadTries.get(f.meta.key) ?? 0) + 1)
@@ -1542,7 +1570,8 @@ async function syncAll() {
         gotSomewhere()
         const readAt = Date.now()
         // A file that couldn't upload is tried again on the next few syncs, and files are only found by reading everything.
-        const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
+        // (One waiting for room in the cloud is looked at again on the next whole read, not every sync.)
+        const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && !waitsForRoom(text) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
         const look = whole || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
         const { forPlayers, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
@@ -1551,10 +1580,19 @@ async function syncAll() {
         gotSomewhere()
         // Players only refresh when something they can see changed. Telling them doesn't hold up the next world.
         if (forPlayers) void notifyShareViewers(id).catch(() => {})
-        if (failed.length) {
-          notes.push(`“${name}”: some files couldn’t upload, so other devices and players don’t get them: ${failed.join('; ')}.`)
-          unsent.push(name)
+        const waiting = failed.filter(waitsForRoom)
+        const others = failed.filter((f) => !waitsForRoom(f))
+        if (waiting.length) {
+          // "Harbour sketch (your 300 MB of cloud space is full)": the names, and the reason once.
+          const why = /\(([^()]*cloud space is full)\)$/.exec(waiting[0])?.[1] ?? 'the cloud space is full'
+          const names = waiting.map((f) => f.replace(/ \([^()]*cloud space is full\)$/, ''))
+          const one = names.length === 1
+          notes.push(
+            `“${name}”: ${why}, so ${one ? 'a new file stays' : `${names.length} new files stay`} on this device for now: ${names.join('; ')}. Other devices and players get ${one ? 'it' : 'them'} once there’s room: deleting files you no longer need makes some (Your account shows how much is used). Everything else still syncs.`,
+          )
         }
+        if (others.length) notes.push(`“${name}”: some files couldn’t upload, so other devices and players don’t get them: ${others.join('; ')}.`)
+        if (failed.length) unsent.push(name)
         const clashes = keptTheirs.get(id)
         keptTheirs.delete(id)
         if (clashes?.length)
