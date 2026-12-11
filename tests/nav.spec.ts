@@ -34,7 +34,7 @@ test('no orphans: every route in App.tsx is an area tab, a More item or a contex
 })
 
 const W = '/w/vael-ardith'
-const types: Record<string, string> = { ford: 'location', gerda: 'npc', varra: 'pc', lantern: 'faction', vesh: 'lore', tharos: 'deity', wagon: 'thread', drowned: 'quest', sayings: 'table', jars: 'item', guide: 'custom' }
+const types: Record<string, string> = { ford: 'location', gerda: 'npc', varra: 'pc', lantern: 'faction', vesh: 'lore', tharos: 'deity', wagon: 'quest', drowned: 'quest', sayings: 'table', jars: 'item', guide: 'custom' }
 const help = (viewer: Viewer, played = false): LocateHelp => ({
   viewer,
   pageType: (p) => types[p] as never,
@@ -78,9 +78,10 @@ test('each address lights the right area and tab, GM view', () => {
     [`${W}/p/guide`, 'atlas/everything'],
     [`${W}/other/ward-notes`, 'atlas/everything'],
     [`${W}/everything`, 'atlas/everything'],
-    [`${W}/threads`, 'story/threads'],
-    [`${W}/loose-threads`, 'story/threads'],
-    [`${W}/p/wagon`, 'story/threads'],
+    // Loose threads are quests now: the old board and list light Quests.
+    [`${W}/threads`, 'story/quests'],
+    [`${W}/loose-threads`, 'story/quests'],
+    [`${W}/p/wagon`, 'story/quests'],
     [`${W}/quests`, 'story/quests'],
     [`${W}/p/drowned`, 'story/quests'],
     [`${W}/clocks`, 'story/clocks'],

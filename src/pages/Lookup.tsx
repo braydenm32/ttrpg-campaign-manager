@@ -315,7 +315,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                 <label>
                   Type
                   <select value={pickedType} onChange={(e) => setType(e.target.value)}>
-                    {PICKER_TYPES.filter((t) => t !== 'pc' && t !== 'thread' && t !== 'table').map((t) => (
+                    {PICKER_TYPES.filter((t) => t !== 'pc' && t !== 'table').map((t) => (
                       <option key={t} value={t}>
                         {ENTITY_LABELS[t].icon} {ENTITY_LABELS[t].one}
                       </option>

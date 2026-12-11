@@ -47,7 +47,7 @@ The order of these items is a starting point and will change as we see what matt
 
 Ideas we looked at and chose to leave for later:
 
-- **Bigger choices:** pages that belong to a campaign (we filter the party instead), merging quests and loose threads. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
+- **Bigger choices:** pages that belong to a campaign (we filter the party instead). Quests and loose threads became one kind, Quests, in December 2026. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
 - **Behind the scenes:** storage limits per user before anyone pays. (Sync that sends only the rows that changed, and transcripts in the cloud as rows of their own instead of inside their session, were built in December 2026.)
 
 ## The old address

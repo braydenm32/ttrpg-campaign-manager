@@ -154,7 +154,7 @@ function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: E
       return false
     }
   })
-  const candidates = entities.filter((x) => x.id !== entity.id && x.type !== 'table' && x.type !== 'thread')
+  const candidates = entities.filter((x) => x.id !== entity.id && x.type !== 'table')
   return (
     <form
       className="row wrap add-relation"

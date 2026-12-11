@@ -179,7 +179,7 @@ export const ROUTES: RouteEntry[] = [
     ],
   },
   { path: '/w/:worldId/chronicle', screen: 'Chronicle', who: 'gm', kind: 'screen', samples: [{ url: `${W}/chronicle` }] },
-  { path: '/w/:worldId/threads', screen: 'Loose threads / Leads', who: 'both', kind: 'screen', samples: [{ url: `${W}/threads` }] },
+  { path: '/w/:worldId/threads', screen: 'Old loose threads address: Quests board (GM) / Leads (players)', who: 'both', kind: 'screen', samples: [{ url: `${W}/threads` }] },
   { path: '/w/:worldId/scratchpad', screen: "Players' scratchpad", who: 'both', kind: 'screen', samples: [{ url: `${W}/scratchpad` }], note: 'Needs cloud sync; offline it explains that.' },
   { path: '/w/:worldId/c/:campaignId', screen: 'Campaign', who: 'both', kind: 'screen', samples: [{ url: `${W}/c/{campaign}` }] },
   {

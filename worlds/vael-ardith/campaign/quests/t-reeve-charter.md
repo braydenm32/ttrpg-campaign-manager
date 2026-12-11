@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: What has the Reeve signed?
 summary: Odile Fairweather keeps a locked letter-case and visits the counting-house after dark.
 tags: [ npc thread ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 3
 relations:

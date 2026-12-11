@@ -32,7 +32,6 @@ import {
   PushPin,
   Ruler,
   SlidersHorizontal,
-  Spiral,
   SquaresFour,
   Stack,
   Sun,
@@ -94,7 +93,7 @@ export interface NavFacts {
   inbox?: number
   /** Whether players' questions can arrive at all (cloud sync on and signed in). */
   questions?: boolean
-  /** Open loose threads (GM) or leads and quests (players). */
+  /** Open quests: hooks and ones in play (the GM's own count). */
   threads?: number
   leads?: number
   /** Old corkboards the world still has (corkboards are retired; More lists them only while some are left). */
@@ -324,18 +323,18 @@ export const AREAS: NavArea[] = [
     who: own,
     tabs: [
       {
-        id: 'threads',
+        id: 'quests',
         game: true,
-        label: 'Threads',
-        icon: Spiral,
-        to: (f) => w(f, 'threads'),
-        paths: ['threads'],
-        types: ['thread'],
+        label: 'Quests',
+        icon: Compass,
+        to: (f) => w(f, 'quests'),
+        // The loose threads board was folded into Quests: its old address lands here.
+        paths: ['threads', 'loose-threads'],
+        types: ['quest'],
         who: own,
         count: (f) => f.threads || undefined,
-        keywords: 'loose threads leads hooks',
+        keywords: 'loose threads leads hooks objectives rewards board stages hook in play done failed dropped',
       },
-      { id: 'quests', label: 'Quests', icon: Compass, to: (f) => w(f, 'quests'), types: ['quest'], who: own, game: true, keywords: 'objectives rewards' },
       { id: 'clocks', label: 'Progress clocks', icon: ChartPieSlice, to: (f) => w(f, 'clocks'), paths: ['clocks'], who: own, game: true, count: (f) => f.clocks || undefined, keywords: 'clocks countdown progress' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
       {
@@ -398,7 +397,7 @@ export const AREAS: NavArea[] = [
         to: (f) => `${w(f)}?tab=journal`,
         // Its parts had their own tabs and pages before; those addresses still open them, and light the Journal.
         paths: ['?tab=journal', '?tab=leads', '?tab=notes', 'threads', 'clocks', 'questions', 'scratchpad', 'handouts'],
-        types: ['thread', 'quest'],
+        types: ['quest'],
         who: players,
         count: (f) => f.leads || undefined,
         keywords: 'leads loose threads quests rumours clocks notes scratchpad group notes my notes handouts questions for the gm ask your gm downtime',

@@ -13,13 +13,13 @@ export const HELP = {
   // Getting around
   overview: 'Your Desk: the session in hand with the one button for what comes next, everything waiting on you before it, ticking clocks, the party, the next sessions and what changed lately. “New page” makes a page of any type.',
   areas:
-    'The world is split into areas, down the side on a computer and along the bottom on a phone. Desk is what needs you now. Session is the session in hand: prepare it, play it (the Lectern) and wrap it up. Atlas is the world itself (maps, places, people), Story is what’s moving (threads, quests, clocks, timeline), and More has the tools you need now and then. The tabs along the top belong to the area you’re in, and each area remembers where you were. Players get the Common Room and The World instead. On a phone the top bar slides out of the way while you scroll down a page and comes back as soon as you scroll up.',
+    'The world is split into areas, down the side on a computer and along the bottom on a phone. Desk is what needs you now. Session is the session in hand: prepare it, play it (the Lectern) and wrap it up. Atlas is the world itself (maps, places, people), Story is what’s moving (quests, clocks, timeline), and More has the tools you need now and then. The tabs along the top belong to the area you’re in, and each area remembers where you were. Players get the Common Room and The World instead. On a phone the top bar slides out of the way while you scroll down a page and comes back as soon as you scroll up.',
   more: 'Things used now and then, in one place: what you reach for at the table (handouts, sounds, table rules, the Table screen for a TV), the workshop (generators and tables, files, the Archivist) and keeping the world (World settings, which also holds sharing and backups). Templates, importing and Recently deleted live in World settings, and every page and session has its own Print; search (Ctrl+K) still finds them, and every item here, by name. The numbers say how many there are (and how much space files take).',
   settings:
     'Everything about this world, in six short screens: the world itself (name, description, cover, game system), sheets and pages (what a sheet holds, conditions, your own page types, templates), players and sharing (sync, invite links, the wiki link, co-GMs), this device (look, help tips, Discord, AI keys), data and backups (backups, importing, recently deleted) and advanced (one-shot reset, hiding AI tools, your own map pieces). Each card on World settings opens one, and Back comes back to the cards. The calendar is set up on Date and time.',
   everything:
     'Every kind of page in this world with how many there are, your own kinds included. Maps, places (shops and taverns too), people, factions and lore (deities too) have tabs of their own; items, events and your own kinds are only here.',
-  needsYou: 'Everything waiting on you before the next session, each with one button: what players sent (questions, downtime, claims, new characters, the same as the Inbox), a session with no date or no plan yet, a recap for the session you just played, a session whose date went by without being played (“Did you play it?”), a backup that’s due and characters nobody plays yet. Under “Keep in mind” come reminders that aren’t counted in the red number: a few pressing threads and pages you’ve linked but not written. When nothing is waiting you’re all caught up.',
+  needsYou: 'Everything waiting on you before the next session, each with one button: what players sent (questions, downtime, claims, new characters, the same as the Inbox), a session with no date or no plan yet, a recap for the session you just played, a session whose date went by without being played (“Did you play it?”), a backup that’s due and characters nobody plays yet. Under “Keep in mind” come reminders that aren’t counted in the red number: a few pressing quests and pages you’ve linked but not written. When nothing is waiting you’re all caught up.',
   sampleWorld:
     'A small, simple world for a first look: a coast, a town, a handful of people and two drawn maps with pins. Good for learning the basics in a few minutes. It has no tour: Vael Ardith is the full example, with a campaign ready to run and a Start here tour.',
   exampleWorld:
@@ -42,7 +42,11 @@ export const HELP = {
     'Every page in your world, grouped by type. Places (with shops and taverns), People, Factions and Lore (with deities) have tabs of their own in the Atlas, and this list shows every type with how many pages it has. Pages of no particular type are under Other pages. Pages can sit inside places (a tavern inside a town), and any page can be part of a page of its own kind (a faction under a faction); a list with pages under others shows them as a tree you can fold.',
   partOf:
     'A page can be part of another page of its own kind: a smaller faction under a bigger one, a chapter of lore under its subject, a quest’s side quests under it, an item under a set. Pick it in Edit, under “Part of” (places use “Inside” the same way). It then sits where that page is, its trail at the top shows the way up, and its list shows it folded under it. A page can’t go under one of its own pages. Delete a page, or change its kind, and the pages under it move up a level (Undo puts them back). Players see the nesting only between pages they can see.',
-  questList: 'Quests are grouped by where they stand: Active (the party is on it now), Open (waiting to be taken up) and Done (finished or failed). Change a quest’s status on its page with Edit.',
+  questList:
+    'Every quest, hook, mystery, promise and grudge, on one board. The columns are the stages: Hook (set up, not taken up yet) and In play, and with “Show finished” also Done, Failed and Dropped. Pressing, normal and slow burn say how soon a quest bites and order each column. “Next session” marks quests that touch your plan for the next session, and they come first. One that hasn’t moved in three sessions gets flagged so nothing is forgotten. Moving a quest offers Undo. Switch to Table for a quest per row, with a column for each detail. Loose threads used to be a kind of their own: they are quests now, at the same stage (a dangling thread is a hook, a tied-off one is done).',
+  questStages:
+    'Where the quest stands with the players. Hook: set up, but not taken up yet. In play: they’re on it. Done: finished, paid off or answered. Failed: it went wrong or time ran out. Dropped: left behind, or no longer matters. Done, failed and dropped note the session it ended in. Players see the stage of a quest you’ve revealed; dropped ones leave their Leads.',
+  questsFromSession: 'Quests this session raised (a hook added during or after it) or ended. Add a hook here and it’s marked as raised in this session. It starts GM only, like any new quest.',
   quickAdd: 'Make a new page of any type. It starts as GM only, so nothing is revealed until you choose. You can also press Ctrl+K and type “new npc”.',
   visibility:
     '🔒 GM only means just you. 👁 Players can see this means every player can see it. Click to switch. Pins, maps and sessions work the same way. A file goes wherever what uses it goes (Files says which).',
@@ -267,10 +271,8 @@ export const HELP = {
   eventEnd:
     'For something that lasted: a war, a reign, a plague, a voyage. Pick the day it ended and the timeline’s Line view draws it as a bar from its first day to its last, and its page says both dates. Leave it empty for something that happened on one day.',
   ages: 'Split your history into named ages, like “The Age of Kings” or “The Long Peace”. Each age gets its own section on the timeline (a band on the Line), in order, and each event can belong to one. Write its years in “When” like “940 to 1740 AW” and the Line’s ruler follows them. Players see the ages of any events you have revealed.',
-  threads:
-    'Every hook, mystery, promise and grudge you’ve left dangling. The columns say where a thread stands with the players (dangling, in play, tied off); pressing, normal and slow burn say how soon it bites. “Next session” marks threads that touch your plan for the next session, and they come first. One that hasn’t moved in three sessions gets flagged so nothing is forgotten. Moving a thread offers Undo.',
   leads:
-    'The quests, rumours, hooks and mysteries your GM has shared with the party that are still open, the ones under way first, and the clocks that are ticking. Done and tied-off ones are folded away at the bottom.',
+    'The quests, rumours, hooks and mysteries your GM has shared with the party that are still open, the ones under way first, and the clocks that are ticking. Done and failed ones are folded away at the bottom.',
   calendar:
     'Your world’s own calendar: month and day names, the year’s name (like DR) moons, leap years, festivals and holidays. Pick a ready-made one (Forgotten Realms, Golarion, Eberron, Greyhawk, Exandria) or make your own. Events can then have real dates.',
   worldToday:
@@ -338,7 +340,7 @@ export const HELP = {
   recap:
     'Claude drafts a GM summary, a player recap and updates for your pages from the transcript. "Open in Claude" (or ChatGPT) is free with your own account there; "Write it now" uses your own API key. You review both before saving.',
   worldUpdates:
-    'Claude compares the session with your pages and suggests what to change: new NPCs, places and shops that came up, quests moving on, new relationships, timeline events, deaths and captures, loot changing hands, threads and the party’s reputation. Tick the ones you want and add them in one go. New pages start GM only, and lines on existing pages go in a “Session log” at the bottom of the page. Every change is listed under “What changed” in this session’s Wrap up and can be undone from the page’s history.',
+    'Claude compares the session with your pages and suggests what to change: new NPCs, places and shops that came up, quests moving on, new relationships, timeline events, deaths and captures, loot changing hands, new hooks and the party’s reputation. Tick the ones you want and add them in one go. New pages start GM only, and lines on existing pages go in a “Session log” at the bottom of the page. Every change is listed under “What changed” in this session’s Wrap up and can be undone from the page’s history.',
   whatChanged:
     'In a session’s Wrap up: every change its write-up made to your world (pages made, lines added, quests and fates that changed). Click a line to open the page. It used to be the Chronicle tab under Story; old Chronicle links open the newest one here. It’s GM only.',
   heardIn:
@@ -471,7 +473,6 @@ export const HELP = {
   partyNotPlaying:
     'The Lectern’s party is who’s at the table tonight: untick someone in “At the table tonight” at the top and they step out of The party, “Add the party”, Call for a roll and the journey’s rations. Characters marked dead, missing or captured on their page stay out too. Tap “Show” to see them for a moment. Their pages, the Atlas and what players see are unchanged.',
   partyCampaign: 'When a world has more than one group, pick which campaign this character plays in. The campaign page and the Lectern’s “Add the party” then only show that group.',
-  trackAsThread: 'Quests are what the players know they’re doing. A thread is your own tracker for it: how pressing it is, and a warning when it goes cold.',
   claimRequests: 'A player asked to play one of your characters. Approve it and they can edit that character’s sheet and read passages written for them. Until you do, they don’t get its turns or roll calls at the table.',
   gettingStarted: 'Seven first steps for a new world, each with a button to the place where it’s done. Each one ticks itself when it’s done (the two optional ones can be skipped; bringing in notes ticks the first, pages you type yourself don’t), and the card stays on the Desk until all seven are ticked or you press Hide. More › Getting started brings it back, in any world. It’s remembered on this device. The example worlds don’t show it unless you bring it back.',
   inbox:
@@ -520,11 +521,11 @@ export const HELP = {
   tableSignals:
     'A quiet word to your GM without interrupting: they get a pop-up with your character’s name, and you see when they’ve noticed. For something you’d rather not say out loud, use the X-card instead.',
   building:
-    'A world with no campaign yet is a worldbuilding world: the Desk, the menus and search show only what you need to build it (Atlas, Lore, More), and pages say Private and Public. Start a campaign and the Session area, quests, threads, clocks, players and the table tools all appear, with every Private page already GM only. To build in peace in a world that has a campaign, tick “Hide game tools” in World settings › Advanced.',
+    'A world with no campaign yet is a worldbuilding world: the Desk, the menus and search show only what you need to build it (Atlas, Lore, More), and pages say Private and Public. Start a campaign and the Session area, quests, clocks, players and the table tools all appear, with every Private page already GM only. To build in peace in a world that has a campaign, tick “Hide game tools” in World settings › Advanced.',
   textBoxes:
     'Every text box has a grip along its bottom edge. Drag it to make the box as tall as you like; double-click it to fit the text. The height is remembered for that box on this device. “Write full screen” gives the box the whole window for a long sitting: press Done or Esc to come back.',
   hideGame:
-    'For building the world without the game in the way. Tick it and this world shows no Session area, Inbox, quests, threads, clocks, reputation, handouts, soundboard or table screen, and pages say Private and Public instead of GM only and Players can see this. Nothing is deleted and your players see no difference: untick it and everything is back. A world with no campaign yet looks like this already.',
+    'For building the world without the game in the way. Tick it and this world shows no Session area, Inbox, quests, clocks, reputation, handouts, soundboard or table screen, and pages say Private and Public instead of GM only and Players can see this. Nothing is deleted and your players see no difference: untick it and everything is back. A world with no campaign yet looks like this already.',
   worldSoFar: 'How many pages of each kind this world has; each number opens its list. “Only a name so far” counts pages with no summary and no description yet.',
   worldQuestion: 'One question about the world as a whole, a new one each day. “Answer on a new page” starts a legend with the question as its heading; “Another” offers a different one.',
   hideAi:
@@ -537,9 +538,9 @@ export const HELP = {
   continuity:
     'Claude reads your pages and sessions and lists where they disagree: someone dead on one page and alive on another, dates that don’t add up, names spelled two ways. Each comes with a suggested fix. Tick “Done” once you’ve dealt with one. Checking the whole world reads everything, so it costs more than checking one page and its neighbours.',
   prepHelper:
-    'Claude reads the last two sessions, the party (with their wants and hooks), open threads and running clocks, and suggests a strong start, likely scenes, secrets and clues, and who to have ready. Untick what you don’t want; the rest goes onto your prep sheet, and the people to have ready are linked to the session so they’re at hand in the Lectern.',
+    'Claude reads the last two sessions, the party (with their wants and hooks), open quests and running clocks, and suggests a strong start, likely scenes, secrets and clues, and who to have ready. Untick what you don’t want; the rest goes onto your prep sheet, and the people to have ready are linked to the session so they’re at hand in the Lectern.',
   prepIdeas:
-    'Your own plans, before Claude’s: where the party is heading next, and any new threads, quests, clues or people you want in. Claude builds its suggestions around them instead of guessing. They’re saved with this session (GM only, never shown to players), so they’re still here next time you ask.',
+    'Your own plans, before Claude’s: where the party is heading next, and any new hooks, quests, clues or people you want in. Claude builds its suggestions around them instead of guessing. They’re saved with this session (GM only, never shown to players), so they’re still here next time you ask.',
   prepFeedback:
     'Players’ stars and wishes about the last two sessions are their own words, so they go to Claude only when you tick this. It starts unticked for each session, and stays as you left it until you close this tab. Players are told on the form that their GM may share them with Claude.',
   flavour:
@@ -766,6 +767,8 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
  * previewing as one) gets these; a topic not listed here reads the same for both.
  */
 export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
+  questList: 'The quests your GM has shared, by where they stand: In play (the party is on it), Hooks (set up, not taken up yet) and Over (done, failed or dropped). Open one for its steps and what it’s worth.',
+  questStages: 'Where the quest stands: a hook not taken up yet, in play, or over (done, failed or dropped).',
   suggestEdit:
     'See something wrong on a page, or something your character knows that isn’t there? Suggest an edit (on the page) or a new page (here in the Journal) and send it to your GM. Only your GM sees it. Nothing changes until they take it; you’ll see here whether they did, with any note they wrote.',
   aheadInWorld: 'What’s coming up in the game world in the next ten days: holidays, and dated events you know about.',

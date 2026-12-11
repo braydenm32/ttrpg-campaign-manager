@@ -12,7 +12,7 @@ import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
 import { useBuilding } from './building'
 import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
-import { hasSafety, isOpenThread, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
+import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
 import { useCharacterOwners } from './players/owners'
 import { nextSessions, useCampaigns, useWorldSessions } from './threads'
@@ -100,7 +100,7 @@ export function useFrame(world: World | null | undefined): Frame {
     safety: viewer !== 'wiki' && (viewer === 'gm' || hasSafety(world)),
     inbox: inbox.total,
     questions: inbox.available,
-    threads: entities.filter(isOpenThread).length,
+    threads: entities.filter(isOpenQuest).length,
     leads: openLeads(entities).length,
     boards,
     oneShot: viewer === 'gm' && !!oneShotOf(world),

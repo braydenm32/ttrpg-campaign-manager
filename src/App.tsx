@@ -29,6 +29,7 @@ import { PreviewAsPicker } from './players/Secrets'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
 import EntityList from './pages/EntityList'
+import OldThreads from './pages/QuestBoard'
 import EntityPage from './pages/EntityPage'
 import MapList from './pages/MapList'
 const MapView = lazy(() => import('./pages/MapView'))
@@ -40,7 +41,6 @@ const Chronicle = lazy(() => import('./pages/Chronicle'))
 import CampaignPage from './pages/CampaignPage'
 import SessionPage from './pages/SessionPage'
 const Lectern = lazy(() => import('./pages/Lectern'))
-import Threads from './pages/Threads'
 import Scratchpad from './pages/Scratchpad'
 import Assets from './pages/Assets'
 const Generators = lazy(() => import('./pages/Generators'))
@@ -122,7 +122,7 @@ export default function App() {
             <Route path="stories" element={<Stories />} />
             <Route path="stories/:storyId" element={<StoryScreen />} />
             <Route path="chronicle" element={<Chronicle />} />
-            <Route path="threads" element={<Threads />} />
+            <Route path="threads" element={<OldThreads />} />
             <Route path="scratchpad" element={<Scratchpad />} />
             <Route path="c/:campaignId" element={<CampaignPage />} />
             <Route path="s/:sessionId" element={<SessionPage />} />
@@ -547,3 +547,4 @@ function WorldShell() {
     </FrameProvider>
   )
 }
+

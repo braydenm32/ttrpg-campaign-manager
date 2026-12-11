@@ -1,4 +1,4 @@
-import { db, PARTY, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
+import { db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
 import { worldLoading } from '../worldLoading'
 import { appLink, supabase, SUPABASE_URL } from './client'
 import { JOINED, joinRoom, sendOnce } from './live'
@@ -320,8 +320,7 @@ function whatChanged(was: Entity, now: Entity): string[] {
   if (was.body !== now.body || (was.playerBody ?? '') !== (now.playerBody ?? '') || was.summary !== now.summary) out.push('new writing')
   if (JSON.stringify(was.fields) !== JSON.stringify(now.fields)) out.push('details')
   if ((was.status ?? '') !== (now.status ?? '') && now.status) out.push(now.status)
-  if (was.questStatus !== now.questStatus && now.questStatus) out.push(`quest ${now.questStatus}`)
-  if (was.threadStatus !== now.threadStatus && now.threadStatus) out.push(now.threadStatus)
+  if (was.questStatus !== now.questStatus && now.questStatus) out.push(QUEST_STAGE[stageOf(now)].label.toLowerCase())
   const filled = (e: Entity) => (e.clocks ?? []).map((c) => `${c.id}:${c.filled}`).join()
   if (filled(was) !== filled(now)) out.push('clock moved')
   const insp = (now.inspiration ?? 0) - (was.inspiration ?? 0)

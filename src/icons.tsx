@@ -11,7 +11,6 @@ import {
   Scroll,
   Shield,
   Sparkle,
-  Spiral,
   User,
 } from '@phosphor-icons/react'
 import type { CustomType, EntityType } from './db'
@@ -31,7 +30,6 @@ export const TYPE_ICONS: Record<EntityType, PhosphorIcon> = {
   shop: BeerStein,
   deity: Sparkle,
   lore: Books,
-  thread: Spiral,
   table: DiceFive,
   custom: File,
 }

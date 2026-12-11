@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
 import { VisibilityBadge } from './components'
-import { db, THREAD_STATUS, type Entity, type Session, type ThreadStatus } from './db'
-import { COLD_AFTER, sessionsSinceTouched, setThreadStatus, threadLinks, URGENCY } from './threads'
-import { isOpenThread } from './counts'
+import { db, QUEST_STAGE, stageOf, type Entity, type QuestStage, type Session } from './db'
+import { COLD_AFTER, questLinks, sessionsSinceTouched, setStage, URGENCY } from './threads'
+import { isOpenQuest } from './counts'
+import { questProgress } from './quests'
 import { plainLinks } from './text'
 import { useViewMode } from './viewMode'
 import { Ico, TypeIcon } from './icons'
@@ -15,41 +16,42 @@ const sessionName = (sessions: Session[], id?: string) => {
   return s ? `#${s.number} ${s.title}` : ''
 }
 
-/** One loose thread: what it is, who and where it involves, and (for the GM) buttons to move it along. */
-export function ThreadCard({
-  thread: t,
+/** One quest on the board or at the Lectern: what it is, who and where it involves, and (for the GM) buttons to move it along. */
+export function QuestCard({
+  quest: t,
   entities,
   sessions,
   worldId,
   currentSessionId,
   highlight,
 }: {
-  thread: Entity
+  quest: Entity
   entities: Entity[]
   sessions: Session[]
   worldId: string
-  /** The session to record when tying the thread off (defaults to none). */
+  /** The session to record when the quest ends (defaults to none). */
   currentSessionId?: string
   /** Shown as a small note, e.g. "here" in the Lectern. */
   highlight?: string
 }) {
   const { isGM } = useViewMode()
-  const status = t.threadStatus ?? 'open'
-  const links = threadLinks(t, entities, isGM)
+  const stage = stageOf(t)
+  const links = questLinks(t, entities, isGM)
   const idle = sessionsSinceTouched(t, sessions)
-  const unresolved = isOpenThread(t)
+  const open = isOpenQuest(t)
   const urgency = URGENCY[t.threadUrgency ?? 'normal']
   const raised = sessionName(sessions, t.raisedIn)
-  const tied = sessionName(sessions, t.tiedOffIn)
+  const ended = sessionName(sessions, t.tiedOffIn)
+  const progress = questProgress(t)
   // One tap moves it; the note at the bottom offers Undo, since the buttons sit side by side.
-  const move = async (to: ThreadStatus, sessionId?: string) => {
-    const was = { threadStatus: t.threadStatus, tiedOffIn: t.tiedOffIn, updatedAt: t.updatedAt }
-    await setThreadStatus(t, to, sessionId)
-    toast(`“${t.name}”: ${THREAD_STATUS[to].label.toLowerCase()}.`, () => db.entities.update(t.id, was))
+  const move = async (to: QuestStage, sessionId?: string) => {
+    const was = { questStatus: t.questStatus, tiedOffIn: t.tiedOffIn, updatedAt: t.updatedAt }
+    await setStage(t, to, sessionId)
+    toast(`“${t.name}”: ${QUEST_STAGE[to].label.toLowerCase()}.`, () => db.entities.update(t.id, was))
   }
 
   return (
-    <div className={`thread-card status-${status} urgency-${t.threadUrgency ?? 'normal'}`}>
+    <div className={`thread-card status-${stage} urgency-${t.threadUrgency ?? 'normal'}`}>
       <div className="row spread">
         <Link to={`${pagePath(worldId, t.id)}`} className="thread-name">
           {urgency.icon && <span title={urgency.label}>{urgency.icon} </span>}
@@ -69,37 +71,43 @@ export function ThreadCard({
       )}
       <div className="muted small">
         {highlight && <span className="thread-highlight">{highlight} · </span>}
-        {raised && <>Raised in {raised}</>}
-        {tied && <>{raised ? ' · ' : ''}Tied off in {tied}</>}
-        {isGM && unresolved && idle >= COLD_AFTER && (
-          <span className="thread-cold" title="No change to this thread for a while. Bring it back, or drop it.">
-            {raised || tied ? ' · ' : ''}<Ico as={Graph} /> untouched for {idle} sessions
+        {progress && <>{progress}</>}
+        {raised && <>{progress ? ' · ' : ''}Raised in {raised}</>}
+        {ended && <>{progress || raised ? ' · ' : ''}Ended in {ended}</>}
+        {isGM && open && idle >= COLD_AFTER && (
+          <span className="thread-cold" title="No change to this quest for a while. Bring it back, or drop it.">
+            {progress || raised || ended ? ' · ' : ''}<Ico as={Graph} /> untouched for {idle} sessions
           </span>
         )}
       </div>
       {isGM && (
         <div className="row wrap thread-actions">
-          {status !== 'active' && unresolved && (
-            <button className="ghost small" onClick={() => move('active')} title={THREAD_STATUS.active.hint}>
+          {stage === 'open' && (
+            <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint}>
               ▶ In play
             </button>
           )}
-          {unresolved && (
-            <button className="ghost small" onClick={() => move('resolved', currentSessionId)} title={THREAD_STATUS.resolved.hint}>
-              ✓ Tie off
+          {open && (
+            <button className="ghost small" onClick={() => move('done', currentSessionId)} title={QUEST_STAGE.done.hint}>
+              ✓ Done
             </button>
           )}
-          {unresolved && (
-            <button className="ghost small" onClick={() => move('dropped')} title={THREAD_STATUS.dropped.hint}>
+          {stage === 'active' && (
+            <button className="ghost small" onClick={() => move('failed', currentSessionId)} title={QUEST_STAGE.failed.hint}>
+              ✗ Failed
+            </button>
+          )}
+          {open && (
+            <button className="ghost small" onClick={() => move('dropped', currentSessionId)} title={QUEST_STAGE.dropped.hint}>
               ✕ Drop
             </button>
           )}
-          {!unresolved && (
+          {!open && (
             <button className="ghost small" onClick={() => move('open')}>
               ↺ Reopen
             </button>
           )}
-          {unresolved && idle >= COLD_AFTER && (
+          {open && idle >= COLD_AFTER && (
             <button className="ghost small" title="Mark it as still alive" onClick={() => db.entities.update(t.id, { updatedAt: Date.now() })}>
               Still alive
             </button>

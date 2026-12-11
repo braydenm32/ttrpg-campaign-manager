@@ -19,7 +19,7 @@ const PLACES: [string, string, string, [string, string] | null][] = [
   ['Maps', 'Maps', '/maps', ['Maps', '/maps']],
   ['Timeline', 'Timeline', '/timeline', ['Timeline', '/timeline']],
   ['Relationships', 'Relationships', '/web', ['Relationships', '/web']],
-  ['Loose threads', 'Threads', '/threads', ['Journal', '?tab=journal']],
+  ['Loose threads', 'Quests', '/quests', ['Journal', '?tab=journal']],
   ['Clocks', 'Progress clocks', '/clocks', ['Journal', '?tab=journal']],
   ['Party loot', 'Party loot', '/loot', ['Party', '?tab=party']],
   // Players find handouts in the Journal (a wiki reader gets Handouts once the GM has shown something).

@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why does Borrin's shadow lag?
 summary: Borrin casts no shadow. Except, now and then, he does, and it is a beat behind him.
 tags: [ pc thread ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 1
 relations:

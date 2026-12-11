@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why does the Returned smith forge the same key?
 summary: "A Returned dwarf at Hollowhall forges one key over and over and melts each down. Its pattern matches a door at the bottom of the Glass Barrow he has never seen, and the door the Eighth Ward sealed from below. Borrin's shadow knows."
 tags: [ hook, post-campaign, mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 1
 relations:

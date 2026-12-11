@@ -5,7 +5,7 @@ import { useWorld } from './hooks'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
- * settings) makes any world one: the things for running a game (sessions, players, quests, threads,
+ * settings) makes any world one: the things for running a game (sessions, players, quests,
  * the table tools) leave the menus, the Desk and search, and pages say Private and Public instead
  * of GM only and Players can see this. Nothing is deleted and nothing about a page changes
  * underneath: Private is `visibility: 'gm'`, so starting a campaign brings every game tool back
@@ -67,7 +67,7 @@ export function GameToolsSettings({ world, update }: { world: World; update: (ch
           Hide game tools
           <br />
           <span className="muted small">
-            For building the world in peace: no Session area, quests, threads, clocks, handouts or table tools in the menus, and pages say Private and Public. Nothing is deleted: untick it and they’re back.
+            For building the world in peace: no Session area, quests, clocks, handouts or table tools in the menus, and pages say Private and Public. Nothing is deleted: untick it and they’re back.
           </span>
         </span>
       </label>

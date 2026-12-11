@@ -1,4 +1,4 @@
-import { blankEntity, db, isStoryPage, ENTITY_LABELS, ENTITY_TYPES, LIFE_STATUS, newId, newWord, saveEntity, THREAD_STATUS, type Entity, type EntityType, type LedgerEntry, type LifeStatus, type Session, type World, type WorldUpdate } from '../db'
+import { blankEntity, db, isStoryPage, ENTITY_LABELS, ENTITY_TYPES, LIFE_STATUS, newId, newWord, saveEntity, isOver, QUEST_STAGE, type Entity, type EntityType, type LedgerEntry, type LifeStatus, type Session, type World, type WorldUpdate } from '../db'
 import { nameIndex } from '../links'
 import { gmBlock } from '../Markdown'
 import { RELATION_KINDS } from '../relations'
@@ -22,16 +22,19 @@ export function updatesInstructions() {
   return `For the GM's world notes. Compare what happened at the table with the list of known pages below, and list the changes the notes need so they stay up to date, including anything the GM improvised on the spot (a new name, shop, place or rumour). Only list what actually happened or was said at the table, not guesses. Write a single JSON code block (\`\`\`json … \`\`\`) holding an array of objects, each one of these:
 - {"kind":"new","type":"${NEW_TYPES.join('|')}","name":"…","summary":"one line","details":"what the players saw, learned or did with it, a few sentences","in":"known place it is in (optional)","sameAs":"a known page this might really be, if the name sounds like a misheard name or nickname (optional)"}
 - {"kind":"note","page":"known page","note":"one sentence on what happened with it this session"}
-- {"kind":"quest","page":"known quest","status":"open|active|done|failed","note":"…"}
+- {"kind":"quest","page":"known quest","status":"open|active|done|failed|dropped","note":"…"} when a quest (a hook, mystery or loose end is a quest too) was taken up (active), finished (done), failed or dropped
 - {"kind":"relation","from":"name","to":"name","relation":"${RELATION_KINDS.map((k) => k.kind).join('|')}","note":"…"}
 - {"kind":"event","name":"short title","summary":"what happened","involves":["names"],"where":"known place (optional)"} for moments big enough for the world's timeline
 - {"kind":"status","page":"character","status":"alive|dead|missing|captured","note":"…"}
 - {"kind":"item","item":"name","to":"character name, or party","quantity":1}
-- {"kind":"thread","action":"raised|moved|resolved|dropped","page":"known loose thread (not for raised)","name":"new loose thread (for raised)","note":"…"}
+- {"kind":"thread","action":"raised","name":"a new hook or loose end left hanging: a question, promise, grudge or rumour","note":"…"}
 - {"kind":"reputation","who":"party, or a player character's name","reach":"up|down (optional)","lean":"fame|infamy (optional)","reason":"what they did, in a few words"} when the party (or one player character) did something people will talk about: word of them spreads further (up) or fades (down), or people come to see them more as heroes (fame) or as villains (infamy). At most one for the party and one per character, and only for deeds others would hear of
 - {"kind":"conflict","page":"known page","note":"what was said at the table, and what the notes say instead"}
 Names can be known pages or pages you list as new. Leave out the player characters' everyday actions unless something changed for them. Write [] if nothing changed.`
 }
+
+/** A loose thread's move, as older suggestions (and saved drafts) put it, and the quest stage it means now. */
+const THREAD_MOVES = { raised: 'open', moved: 'active', resolved: 'done', dropped: 'dropped' } as const
 
 const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
 
@@ -101,7 +104,7 @@ function toUpdates(raw: unknown[]): WorldUpdate[] {
         if (str(r.page) && note) out.push({ ...base, kind: 'note', page: str(r.page), note })
         break
       case 'quest':
-        if (str(r.page) && ['open', 'active', 'done', 'failed'].includes(low(r.status)))
+        if (str(r.page) && ['open', 'active', 'done', 'failed', 'dropped'].includes(low(r.status)))
           out.push({ ...base, kind: 'quest', page: str(r.page), status: low(r.status) as 'open', note })
         break
       case 'relation':
@@ -204,7 +207,7 @@ export function describe(u: WorldUpdate): string {
     case 'note':
       return `${u.page}: ${u.note}`
     case 'quest':
-      return `Quest ${u.page} is now ${u.status}${u.note ? `: ${u.note}` : ''}`
+      return `Quest ${u.page} is now ${(QUEST_STAGE[u.status]?.label ?? u.status).toLowerCase()}${u.note ? `: ${u.note}` : ''}`
     case 'relation':
       return `${u.from}: ${u.relation} ${u.to}${u.note ? ` (${u.note})` : ''}`
     case 'event':
@@ -215,8 +218,8 @@ export function describe(u: WorldUpdate): string {
       return `${u.quantity && u.quantity !== 1 ? `${u.quantity} × ` : ''}${u.item} now with ${u.to}`
     case 'thread':
       return u.action === 'raised'
-        ? `New thread: ${u.name}${u.note ? `, ${u.note}` : ''}`
-        : `Thread ${u.page}: ${u.action === 'moved' ? 'in play' : THREAD_STATUS[u.action].label.toLowerCase()}${u.note ? `, ${u.note}` : ''}`
+        ? `New hook: ${u.name}${u.note ? `, ${u.note}` : ''}`
+        : `Quest ${u.page}: ${QUEST_STAGE[THREAD_MOVES[u.action]].label.toLowerCase()}${u.note ? `, ${u.note}` : ''}`
     case 'conflict':
       return `${u.page}: ${u.note}`
     case 'reputation': {
@@ -332,9 +335,13 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
       case 'quest': {
         const e = lookup(u.page)
         if (!e) break
-        if (e.type === 'quest') e.questStatus = u.status
+        const stage = QUEST_STAGE[u.status]?.label.toLowerCase() ?? u.status
+        if (e.type === 'quest') {
+          e.questStatus = u.status
+          if (isOver(e)) e.tiedOffIn = session.id
+        }
         seen.add(e.id)
-        log(e, u.note ? `${u.note} (now ${u.status})` : `Now ${u.status}.`)
+        log(e, u.note ? `${u.note} (now ${stage})` : `Now ${stage}.`)
         record(describe({ ...u, page: e.name }), e)
         if (u.timeline) timelineEvent(`${e.name} ${u.status === 'done' ? 'completed' : u.status}`, u.note ?? '', [e.name])
         break
@@ -378,16 +385,16 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
       }
       case 'thread': {
         if (u.action === 'raised') {
-          const t = create('thread', u.name!)
+          const t = create('quest', u.name!)
           t.raisedIn = session.id
           t.summary = u.note ?? ''
           record(describe(u), t, true)
           break
         }
         const t = lookup(u.page)
-        if (!t || t.type !== 'thread') break
-        t.threadStatus = u.action === 'moved' ? 'active' : u.action
-        if (u.action === 'resolved') t.tiedOffIn = session.id
+        if (!t || t.type !== 'quest') break
+        t.questStatus = THREAD_MOVES[u.action]
+        if (isOver(t)) t.tiedOffIn = session.id
         if (u.note) log(t, u.note)
         record(describe({ ...u, page: t.name }), t)
         break
@@ -426,7 +433,7 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
     e.updatedAt = Math.max(e.updatedAt, now)
     if (made.has(e.id)) await db.entities.add(e)
     else await saveEntity(e)
-    if (e.type !== 'event' && e.type !== 'thread' && (made.has(e.id) || seen.has(e.id))) touched.push(e.id)
+    if (e.type !== 'event' && (made.has(e.id) || seen.has(e.id))) touched.push(e.id)
   }
   for (const f of fame) await moveReputation(world.id, f.of, f.move)
   // Everyone and everywhere that came up was "in" this session, which also sets their "last seen".

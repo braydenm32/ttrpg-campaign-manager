@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: What is the sealed cargo for Frostcall?
 summary: A factor in Cowl wants quotes for a man-sized, sealed cargo from the ash country, to be delivered by Frostcall. The Brindlewakes refused.
 tags: [ mystery, post-session-8 ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 8
 relations:

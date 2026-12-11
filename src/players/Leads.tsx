@@ -4,22 +4,21 @@ import { closedLeads, isActiveLead, openLeads, tickingClocks } from '../counts'
 import { ClockFace } from '../clocks'
 import { PagePicker } from '../PagePicker'
 import { questProgress } from '../quests'
-import { threadLinks } from '../threads'
+import { questLinks } from '../threads'
 import { plainLinks } from '../text'
 import { pagePath, worldPath } from '../paths'
 
 /**
- * The party's leads, one list everywhere: the open quests and loose threads the players know about
- * (the ones under way first), then the clocks that are ticking. The Common Room's Leads tab and the
- * players' /threads page both show this, so "Leads" means one thing and one number.
+ * The party's leads, one list everywhere: the open quests (hooks and ones in play) the players know about
+ * (the ones in play first), then the clocks that are ticking. The Common Room's Journal and the
+ * sidebar's count both go by this, so "Leads" means one thing and one number.
  */
 
 /** The marks beside a lead: under way, a quest, pressing. */
 export function LeadChips({ e }: { e: Entity }) {
   return (
     <>
-      {isActiveLead(e) && <span className="lead-chip on">{e.type === 'quest' ? 'Active' : 'In play'}</span>}
-      {e.type === 'quest' && !isActiveLead(e) && <span className="lead-chip">Quest</span>}
+      {isActiveLead(e) && <span className="lead-chip on">In play</span>}
       {e.threadUrgency === 'high' && <span className="lead-chip warn">Pressing</span>}
     </>
   )
@@ -27,7 +26,7 @@ export function LeadChips({ e }: { e: Entity }) {
 
 /** One lead on a line: its marks, its name and (with `full`) its summary and progress. */
 export function LeadRow({ e, worldId, full }: { e: Entity; worldId: string; full?: boolean }) {
-  const progress = e.type === 'quest' ? questProgress(e) : ''
+  const progress = questProgress(e)
   return (
     <li className="lead-row">
       <div className="lead-chips">
@@ -87,9 +86,9 @@ export function LeadsView({ worldId, entities }: { worldId: string; entities: En
   const all = openLeads(entities)
   const done = closedLeads(entities)
   const match = (e: Entity) =>
-    (!q || e.name.toLowerCase().includes(q) || e.summary.toLowerCase().includes(q)) && (!involving || threadLinks(e, entities, false).some((x) => x.id === involving))
+    (!q || e.name.toLowerCase().includes(q) || e.summary.toLowerCase().includes(q)) && (!involving || questLinks(e, entities, false).some((x) => x.id === involving))
   const shown = all.filter(match)
-  const others = entities.filter((e) => e.type !== 'thread' && e.type !== 'quest')
+  const others = entities.filter((e) => e.type !== 'quest')
   const clocks = tickingClocks(entities)
 
   return (
@@ -122,12 +121,12 @@ export function LeadsView({ worldId, entities }: { worldId: string; entities: En
       )}
       {done.length > 0 && (
         <details className="leads-done">
-          <summary>Done and tied off ({done.length})</summary>
+          <summary>Done and failed ({done.length})</summary>
           <ul className="lead-list">
             {done.map((e) => (
               <li key={e.id} className="lead-row">
                 <div className="lead-chips">
-                  <span className="lead-chip">{e.type === 'quest' ? (e.questStatus === 'failed' ? 'Failed' : 'Done') : 'Tied off'}</span>
+                  <span className="lead-chip">{e.questStatus === 'failed' ? 'Failed' : 'Done'}</span>
                 </div>
                 <div className="lead-text">
                   <Link className="lead-name" to={pagePath(worldId, e.id)}>

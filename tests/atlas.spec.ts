@@ -5,7 +5,7 @@ import { getRecord, putBack } from './lib/records'
  * The Atlas and Story screens, on a laptop and a phone: a page says in one control who can see it,
  * reveals only after a short review and hides with Undo; the breadcrumb starts at the list (never
  * the world's name) and folds on a phone; players get none of the GM's bits of a page; map pins
- * carry their names and, on a phone, open in a sheet over the map; Threads keeps its search when
+ * carry their names and, on a phone, open in a sheet over the map; the Quests board keeps its search when
  * you come Back, and Timeline keeps Line, List or Month in the address; a page's picture can be one
  * already in the world ("Use an existing image").
  *
@@ -166,14 +166,14 @@ test('map pins carry their names, and on a phone a pin opens in a sheet over the
   }
 })
 
-test('Threads keeps its search when you come Back from a thread', async ({ page, world, device }) => {
+test('The Quests board keeps its search when you come Back from a quest', async ({ page, world, device }) => {
   test.skip(device === 'phone', 'The address is the same on a phone.')
   const w = `/w/${world.slug}`
-  await open(page, `${w}/threads`)
+  await open(page, `${w}/quests`)
   // The card's name may start with how pressing it is (an icon); search by the words.
   const name = (await page.locator('.thread-name').first().innerText()).replace(/^[^\p{L}\p{N}]+/u, '').trim()
   const words = name.slice(0, 12).trim()
-  const search = page.getByRole('searchbox', { name: 'Search threads' })
+  const search = page.getByRole('searchbox', { name: 'Filter quests' })
   await search.fill(words)
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(words)
   await page.locator('.thread-name', { hasText: name }).first().click()
@@ -223,10 +223,12 @@ test('Places, People and Legends each switch between their two kinds, and headin
   await open(page, `${w}/locations`)
   await page.locator('.people-switch').getByRole('link', { name: 'Shops' }).click()
   await expect(page.locator('.kicker').first()).toContainText('Shops')
-  // Threads has one name everywhere.
-  await open(page, `${w}/threads`)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Threads')
-  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Loose')
+  // Loose threads are quests now: the old board's address opens the Quests board, with what it was searching for.
+  await open(page, `${w}/threads?q=shadow`)
+  await expect.poll(() => here(page)).toBe(`${w}/quests?q=shadow`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Quests')
+  await expect(page.locator('.thread-board')).toBeVisible()
+  await expect(page.locator('.thread-name', { hasText: 'Borrin' }).first()).toBeVisible()
 })
 
 test('for players, People also switches to Factions; the GM keeps a Factions tab of its own', async ({ page, world }) => {

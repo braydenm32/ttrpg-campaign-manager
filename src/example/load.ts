@@ -177,7 +177,6 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
         ? { eventEra: p.age === 'campaign' ? ('campaign' as const) : ('pre' as const), eventAge: age, eventWhen: date(p.when), eventEnd: date(p.until), eventDate: p.date, eventOrder: p.order ?? i }
         : {}),
       questStatus: p.questStatus ?? e.questStatus,
-      threadStatus: p.threadStatus ?? e.threadStatus,
       threadUrgency: p.threadUrgency ?? e.threadUrgency,
       entries: p.entries ?? e.entries,
       heldBy: p.heldBy === 'party' ? 'party' : ref(p.heldBy),
@@ -191,7 +190,7 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
   // A setting with no campaign has no sessions either (the checker says so), and opens as a worldbuilding world.
   const campaignId = newId()
   const sessionIds = new Map(content.sessions.map((s) => [s.number, newId()]))
-  // Loose threads point at the session that raised or tied them off.
+  // Quests point at the session that raised them and the one they ended in.
   for (const [i, p] of content.pages.entries()) {
     if (p.raisedIn) entities[i].raisedIn = sessionIds.get(p.raisedIn)
     if (p.tiedOffIn) entities[i].tiedOffIn = sessionIds.get(p.tiedOffIn)

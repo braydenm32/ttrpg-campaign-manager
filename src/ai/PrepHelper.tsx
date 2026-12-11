@@ -9,7 +9,7 @@ import { Markdown } from '../Markdown'
 import { DraftText } from '../components'
 import { editPrep } from '../prep'
 import { partyOf, sessionsBefore } from '../sessions'
-import { isOpenQuest, isOpenThread, tickingClocks } from '../counts'
+import { isOpenQuest, tickingClocks } from '../counts'
 import { MODEL } from './claude'
 import { ClaudeJob } from './ClaudeJob'
 import { useKept } from './kept'
@@ -84,7 +84,7 @@ function PrepHelperWithAi({ world, session, entities }: { world: World; session:
   const build = () => {
     const party = partyOf(entities, session.campaignId, { activeOnly: true })
     const asked = withFeedback ? feedbackLines(said, earlier, nameOf) : ''
-    const open = entities.filter((e) => isOpenThread(e) || isOpenQuest(e))
+    const open = entities.filter(isOpenQuest)
     const clocks = tickingClocks(entities).map(({ clock: c, owner: e }) => `- ${c.name} (on [[${e.name}]]): ${c.filled} of ${c.segments}`)
     const prep = { ...blankPrep(), ...session.prep }
     const planned = [

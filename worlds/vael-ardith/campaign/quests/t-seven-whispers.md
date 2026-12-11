@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: What are the dying whispering to Quorl?
 summary: Seven dying soldiers have whispered the same sentence to the company’s undertaker.
 tags: [ pc thread, mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 relations:

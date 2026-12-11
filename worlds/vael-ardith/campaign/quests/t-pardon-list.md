@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Who is on the Crownfast pardon list?
 summary: "After the campaign a Lector of Aurelan arrives with a list of pardons for the deserters of 3002. One of the names never deserted anything. One of them was never a soldier. The list is not what it says it is."
 tags: [ hook, post-campaign, regency ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 8
 relations:

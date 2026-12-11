@@ -150,7 +150,7 @@ export default function CampaignPage() {
               {quests.map((e) => (
                 <li key={e.id}>
                   <Link to={`${pagePath(worldId, e.id)}`}><Ico as={Compass} /> {e.name}</Link>
-                  {isActiveQuest(e) && <span className="muted"> · active</span>}
+                  {isActiveQuest(e) && <span className="muted"> · in play</span>}
                   {questProgress(e) && <span className="muted"> · {questProgress(e)}</span>}
                 </li>
               ))}

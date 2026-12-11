@@ -11,13 +11,17 @@
     "problems": [],
     "smallTargets": 5
   },
+  "phone gm /w/:worldId/:section (loose threads (list))": {
+    "problems": [],
+    "smallTargets": 270
+  },
   "phone gm /w/:worldId/boards/:boardId": {
     "problems": [],
     "smallTargets": 2
   },
   "phone gm /w/:worldId/c/:campaignId": {
     "problems": [],
-    "smallTargets": 28
+    "smallTargets": 46
   },
   "phone gm /w/:worldId/clocks": {
     "problems": [],
@@ -73,7 +77,7 @@
   },
   "phone gm /w/:worldId/p/:entityId (loose thread (GM only))": {
     "problems": [],
-    "smallTargets": 2
+    "smallTargets": 5
   },
   "phone gm /w/:worldId/p/:entityId (lore)": {
     "problems": [],
@@ -129,7 +133,7 @@
   },
   "phone gm /w/:worldId/threads": {
     "problems": [],
-    "smallTargets": 108
+    "smallTargets": 270
   },
   "phone gm /w/:worldId/timeline": {
     "problems": [],

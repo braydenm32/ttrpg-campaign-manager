@@ -14,7 +14,7 @@ const GROUPS: { title: string; kinds: WorldUpdate['kind'][] }[] = [
   { title: 'Changes to pages', kinds: ['note', 'quest', 'status', 'item'] },
   { title: 'Relationships', kinds: ['relation'] },
   { title: 'Timeline', kinds: ['event'] },
-  { title: 'Threads', kinds: ['thread'] },
+  { title: 'New hooks', kinds: ['thread'] },
   { title: 'Reputation', kinds: ['reputation'] },
   { title: 'Doesn’t match your notes', kinds: ['conflict'] },
 ]
@@ -263,7 +263,7 @@ function UpdateEditor({ update: u, onChange }: { update: WorldUpdate; onChange: 
       )}
       {u.kind === 'thread' && (
         <>
-          {u.action === 'raised' ? field('name', 'Thread', u.name) : field('page', 'Thread', u.page)}
+          {u.action === 'raised' ? field('name', 'Hook', u.name) : field('page', 'Quest', u.page)}
           {field('note', 'Note', u.note, 2)}
         </>
       )}

@@ -69,7 +69,6 @@ const blankEntity = (type, name) => ({
   updatedAt: now,
   ...(type === 'event' ? { eventEra: 'pre', eventOrder: now } : {}),
   ...(type === 'quest' ? { questStatus: 'open' } : {}),
-  ...(type === 'thread' ? { threadStatus: 'open', threadUrgency: 'normal' } : {}),
   ...(type === 'table' ? { entries: [] } : {}),
 })
 
@@ -98,7 +97,6 @@ const entities = content.pages.map((p, i) => {
       ? { eventEra: p.age === 'campaign' ? 'campaign' : 'pre', eventAge: age, eventWhen: date(p.when), eventEnd: date(p.until), eventDate: p.date, eventOrder: p.order ?? i }
       : {}),
     questStatus: p.questStatus ?? e.questStatus,
-    threadStatus: p.threadStatus ?? e.threadStatus,
     threadUrgency: p.threadUrgency ?? e.threadUrgency,
     entries: p.entries ?? e.entries,
     heldBy: p.heldBy === 'party' ? 'party' : ref(p.heldBy),

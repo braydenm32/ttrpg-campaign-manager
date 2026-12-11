@@ -1,5 +1,5 @@
 import type { LineKind } from '../db'
-import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, SheetField, ThreadStatus, WorldCalendar } from '../db'
+import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, SheetField, WorldCalendar } from '../db'
 import type { Drawing } from '../mapDrawing'
 
 /**
@@ -48,10 +48,10 @@ export interface ExPage {
   date?: string
   /** Events: order within their section, smallest first. Defaults to the order written. */
   order?: number
+  /** Quests: the stage (open is a hook). */
   questStatus?: Entity['questStatus']
-  threadStatus?: ThreadStatus
   threadUrgency?: Entity['threadUrgency']
-  /** Loose threads: the session number that raised or tied it off. */
+  /** Quests: the session number that raised it, and the one it ended in. */
   raisedIn?: number
   tiedOffIn?: number
   /** Random tables: one entry per line. */

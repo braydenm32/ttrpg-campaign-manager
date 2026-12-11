@@ -32,11 +32,10 @@ export const PROMPTS: Partial<Record<EntityType, string[]>> = {
   shop: ['Who keeps the shop, and what are they like?', 'What’s the best thing for sale, and what does it cost?', 'What can’t you buy here, and who can get it?', 'What does the shopkeeper want to hear about?', 'What’s for sale that shouldn’t be?'],
   faction: ['What is their goal?', 'How do they get what they want?', 'Who leads them, and who wants to?', 'What is their weakness?', 'Who are their enemies?', 'What do they offer someone who joins?', 'What happens if no one stops them?'],
   item: ['What does it look like, and how does it feel to hold?', 'Who made it, and why?', 'What does it do?', 'Who else wants it?', 'What’s the catch?'],
-  quest: ['Who asked, and what do they really want?', 'What happens if the party says no?', 'Where does it start?', 'What stands in the way?', 'What’s the twist?', 'What is it worth?'],
+  quest: ['Who asked, and what do they really want?', 'What started it?', 'What happens if the party says no, or it’s left alone?', 'Where does it start?', 'What stands in the way?', 'What’s the twist?', 'What is it worth?'],
   event: ['What happened, in one sentence?', 'Who was there?', 'Who won, and who lost?', 'What changed because of it?', 'What do people get wrong about it?'],
   deity: ['What do they ask of their faithful?', 'What are they the god of?', 'How do they show their favour, or their anger?', 'Who are their enemies in heaven?', 'Where is their greatest temple?'],
   lore: ['What is it, in one sentence?', 'Who knows about it?', 'What do most people believe, and what is the truth?', 'How could the party find out more?', 'How could it matter to the party?'],
-  thread: ['What started it?', 'Who is it waiting on?', 'What happens if it’s left alone?', 'How could it come back?'],
 }
 
 /** Questions whose answer is a secret: answers go into GM notes, never into the description players read. */

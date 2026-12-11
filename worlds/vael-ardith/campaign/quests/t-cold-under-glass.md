@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why did the drowned man say it's cold under the glass?
 summary: Dannic Rook's last words. They aren't about the river.
 tags: [ mystery, sleeper ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 ---

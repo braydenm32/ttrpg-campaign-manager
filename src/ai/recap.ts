@@ -1,6 +1,6 @@
-import { ENTITY_LABELS, type Entity, type Session, type World } from '../db'
+import { ENTITY_LABELS, QUEST_STAGE, stageOf, type Entity, type Session, type World } from '../db'
 import { formatDate, formatSpan } from '../calendar'
-import { isOpenThread } from '../counts'
+import { isOpenQuest } from '../counts'
 import { transcriptText } from './transcript'
 import { UNTRUSTED_NOTE, untrusted } from './worldText'
 import { readUpdates, UPDATES_HEADING, updatesInstructions } from './worldUpdates'
@@ -28,12 +28,12 @@ export function buildRecapPrompt(world: World, session: Session, entities: Entit
   // Every page with its nicknames and one-line summary, so Claude can match misheard names and
   // tell what's new. Secret pages are marked so the player recap leaves them alone.
   const names = entities
-    .filter((e) => e.type !== 'thread' && e.type !== 'table' && !e.template)
+    .filter((e) => e.type !== 'table' && !e.template)
     .map((e) => {
       const about = [
         e.type === 'custom' ? 'page' : ENTITY_LABELS[e.type].one.toLowerCase(),
         e.aliases?.length ? `also called ${e.aliases.map((a) => `"${a}"`).join(', ')}` : '',
-        e.questStatus ? `quest ${e.questStatus}` : '',
+        e.type === 'quest' ? `quest, ${QUEST_STAGE[stageOf(e)].label.toLowerCase()}` : '',
         e.status && e.status !== 'alive' ? e.status : '',
         e.type === 'event' ? formatSpan(world.calendar, e.eventWhen, e.eventEnd) || e.eventDate || '' : '',
         e.visibility === 'gm' ? 'secret' : '',
@@ -52,7 +52,7 @@ export function buildRecapPrompt(world: World, session: Session, entities: Entit
       ]
     : []
   const threads = entities
-    .filter(isOpenThread)
+    .filter(isOpenQuest)
     .map((e) => `- ${e.name}`)
   // The GM's two notes boxes, kept apart so a plan is never taken for what happened.
   const plan = planNotes(session).trim()
@@ -80,7 +80,7 @@ ${UPDATES_HEADING}
 ${updatesInstructions()}
 
 When you mention a person, place, faction or thing from the list of known pages in the GM summary or the player recap, write it exactly as listed inside double square brackets, like [[Name]], so it links to its page. Only link names from the list. Use Markdown. Pages marked "secret" are hidden from the players: leave them out of the player recap unless the players actually met or learned about them at the table.
-${names.length ? `\nKnown pages in the world (name, kind, other names, summary):\n${names.join('\n')}\n` : ''}${threads.length ? `\nLoose threads the GM is tracking (mention any that moved):\n${threads.join('\n')}\n` : ''}${bookmarks.length ? `\nMoments the GM bookmarked while recording:\n${bookmarks.join('\n')}\n` : ''}${planned.length ? `\nThe GM's prep for this session (secret, for the GM summary only; say which unfound clues are still in play):\n<gm_prep>\n${planned.join('\n')}\n</gm_prep>\n` : ''}${plan ? `\nThe GM's plan notes, written before the game (secret, for the GM summary only; they say what was planned, not what happened):\n<gm_plan_notes>\n${plan}\n</gm_plan_notes>\n` : ''}${happened ? `\nThe GM's own notes on what happened, written during and after the game (secret, for the GM summary only):\n<gm_notes>\n${happened}\n</gm_notes>\n` : ''}
+${names.length ? `\nKnown pages in the world (name, kind, other names, summary):\n${names.join('\n')}\n` : ''}${threads.length ? `\nOpen quests and loose threads the GM is tracking (mention any that moved):\n${threads.join('\n')}\n` : ''}${bookmarks.length ? `\nMoments the GM bookmarked while recording:\n${bookmarks.join('\n')}\n` : ''}${planned.length ? `\nThe GM's prep for this session (secret, for the GM summary only; say which unfound clues are still in play):\n<gm_prep>\n${planned.join('\n')}\n</gm_prep>\n` : ''}${plan ? `\nThe GM's plan notes, written before the game (secret, for the GM summary only; they say what was planned, not what happened):\n<gm_plan_notes>\n${plan}\n</gm_plan_notes>\n` : ''}${happened ? `\nThe GM's own notes on what happened, written during and after the game (secret, for the GM summary only):\n<gm_notes>\n${happened}\n</gm_notes>\n` : ''}
 ${untrusted('transcript', transcripts.join('\n\n') || '(No transcript. Work from the GM’s notes on what happened.)')}`
 }
 

@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: How has Captain Marrow been feeding the company?
 summary: There has been bread on the tables for a year with no pay. Somebody has been paying for it.
 tags: [ npc thread ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 relations:
