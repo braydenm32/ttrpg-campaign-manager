@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "The Warded Atlas",
   "version": "1.0.0",
-  "identifier": "io.github.braydenm32.campaigncodex",
+  "identifier": "com.wardedatlas.atlas",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -82,6 +82,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "entitlements": "Entitlements.plist"
+    },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

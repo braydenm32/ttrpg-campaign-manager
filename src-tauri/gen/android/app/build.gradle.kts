@@ -14,10 +14,9 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// The key the app is signed with. The Desktop workflow (.github/workflows/desktop.yml) writes
-// keystore.properties from the repository's secrets; it is never in the repository. An app signed
-// with another key can't be installed over this one, and taking it off a phone first takes the
-// worlds on it too, so it is always the same key.
+// The key the app is signed with: Google Play's upload key (Play signs the app people install with
+// its own key). The "Desktop and phone apps" workflow (.github/workflows/desktop.yml) writes
+// keystore.properties from the repository's secrets; it is never in the repository.
 val keystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
     if (propFile.exists()) {
@@ -27,10 +26,10 @@ val keystoreProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "io.github.braydenm32.campaigncodex"
+    namespace = "com.wardedatlas.atlas"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "io.github.braydenm32.campaigncodex"
+        applicationId = "com.wardedatlas.atlas"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

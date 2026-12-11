@@ -1,9 +1,11 @@
-# The desktop app (Windows, macOS, Linux) and the Android app.
+# The desktop app (Windows, macOS, Linux), the Android app (for Google Play) and the iPhone and iPad
+# app (for the App Store).
 #
 # "Run workflow" on the Actions tab makes a new version, 1.0.<run number>: it builds every app and
-# publishes them as one GitHub release, marked Latest. Desktop apps already installed find it
-# themselves (the updater in src/appUpdate.tsx reads latest.json from the Latest release) and offer
-# to restart into it; the Android app says a newer one is out and links to it.
+# publishes the desktop ones as one GitHub release, marked Latest, with the Android app bundle (.aab)
+# for Google Play beside them. Desktop apps already installed find it themselves (the updater in
+# src/appUpdate.tsx reads latest.json from the Latest release) and offer to restart into it. The
+# iPhone app goes to App Store Connect (TestFlight) by itself; phones update from their store.
 #
 # A pull request that touches the apps builds them all too, to check they still build, but
 # publishes nothing.
@@ -12,9 +14,15 @@
 #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  signs updates (without them the
 #     apps build, but installed apps can't update themselves to this version)
 #   ANDROID_KEYSTORE (the keystore file in base64, its key named warded-atlas),
-#     ANDROID_KEYSTORE_PASSWORD  signs the Android app (without them it builds, but there is no
-#     app to install, and nothing is published)
-# Only "Run workflow" is given them: a pull request's builds run without any key.
+#     ANDROID_KEYSTORE_PASSWORD  signs the Android app bundle as Google Play's upload key (without
+#     them it builds, but nothing is published)
+#   APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8 (an App Store Connect API key: its issuer id,
+#     key id and the .p8 file's text), APPLE_DEVELOPMENT_TEAM  sign the iPhone app and send it to
+#     App Store Connect, and notarize the Mac app
+#   APPLE_CERTIFICATE (a Developer ID Application certificate as a .p12 file in base64),
+#     APPLE_CERTIFICATE_PASSWORD  sign the Mac app, so a Mac opens it without a warning
+# Each Apple part is skipped while its secrets are missing. Only "Run workflow" is given any of them:
+# a pull request's builds run without any key.
 name: Desktop and phone apps
 
 on:
@@ -56,7 +64,7 @@ jobs:
           id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="v$VERSION" -f target_commitish="$GITHUB_SHA" -F draft=true \
             -f name="The Warded Atlas $VERSION" \
-            -f body="Download the app for your computer or Android phone below. Installed desktop apps update themselves to this version." \
+            -f body="Download the app for your computer below. Installed desktop apps update themselves to this version; phones get it from Google Play and the App Store." \
             --jq .id)
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -99,6 +107,31 @@ jobs:
         env:
           SIGNED: ${{ github.event_name == 'workflow_dispatch' && secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: node scripts/app-version.mjs "$VERSION" "$SIGNED"
+      # Signing and notarizing the Mac app, when the Apple secrets are there (never empty variables:
+      # Tauri would try to sign with nothing). The key file is deleted at the end.
+      - name: Apple signing
+        if: matrix.platform == 'macos-latest' && github.event_name == 'workflow_dispatch'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -n "$CERTIFICATE" ]; then
+            echo "APPLE_CERTIFICATE=$CERTIFICATE" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD" >> "$GITHUB_ENV"
+            echo "Signing the Mac app with the Developer ID certificate."
+          else
+            echo "No APPLE_CERTIFICATE secret: the Mac app is not signed (a Mac asks before opening it)."
+          fi
+          if [ -n "$CERTIFICATE" ] && [ -n "$API_KEY_P8" ]; then
+            printf '%s\n' "$API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_ISSUER=$API_ISSUER" >> "$GITHUB_ENV"
+            echo "APPLE_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+            echo "Notarizing it with the App Store Connect key."
+          fi
       # latest.json is written once, by the publish job, after every computer's app is in.
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
@@ -109,6 +142,9 @@ jobs:
           releaseId: ${{ needs.release.outputs.id }}
           includeUpdaterJson: false
           args: ${{ matrix.args }}
+      - name: Forget the Apple key
+        if: always() && matrix.platform == 'macos-latest'
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
   android:
     needs: release
@@ -122,14 +158,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-          targets: aarch64-linux-android,armv7-linux-androideabi
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
       - run: npm ci
       - name: Version
         run: node scripts/app-version.mjs "$VERSION" false
-      # The key the Android app is always signed with (see src-tauri/gen/android/app/build.gradle.kts).
+      # The key the Android app is always signed with (see src-tauri/gen/android/app/build.gradle.kts):
+      # Google Play's upload key. Play signs the app people install with its own key.
       - name: Signing key
         if: env.PUBLISH == 'true'
         env:
@@ -147,24 +184,95 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npx tauri android build --apk --target aarch64 armv7
+          npx tauri android build --aab --target aarch64 armv7 x86_64
+      # The app bundle Google Play takes (Play Console › Test and release › a track › Create new release),
+      # beside the desktop apps in the release. It can't be installed on a phone as it is.
       - name: Upload
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.release.outputs.id }}
         run: |
-          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec ls -la {} \;
-          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release.apk' | head -n 1)
+          find src-tauri/gen/android/app/build/outputs/bundle -name '*.aab' -exec ls -la {} \;
+          aab=$(find src-tauri/gen/android/app/build/outputs/bundle -name '*-release.aab' | head -n 1)
           if [ "$PUBLISH" != "true" ]; then exit 0; fi
-          if [ -z "$apk" ]; then echo "::error::No signed Android app: add the ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD secrets (docs/APPS.md)."; exit 1; fi
-          name="The-Warded-Atlas-$VERSION.apk"
+          if [ -z "$aab" ] || [ ! -f src-tauri/gen/android/keystore.properties ]; then echo "::error::No signed Android app: add the ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD secrets (docs/APPS.md)."; exit 1; fi
+          name="The-Warded-Atlas-$VERSION-for-Google-Play.aab"
           curl --fail-with-body -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary @"$apk" \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$aab" \
             "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" > /dev/null
       - name: Forget the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks" src-tauri/gen/android/keystore.properties
+
+  # The iPhone and iPad app. Its Xcode project is made fresh each time (src-tauri/gen/apple is not kept:
+  # it can only be made on a Mac), with src-tauri/Info.ios.plist and the icons in src-tauri/icons/ios.
+  # With the Apple secrets, "Run workflow" signs it (Xcode makes the certificate and profile it needs
+  # through the App Store Connect key) and sends it to App Store Connect, where it shows in TestFlight
+  # and can be put up for review. Without them, it is built for the iPhone simulator, which needs no
+  # signing, to check it builds. It isn't part of the GitHub release, so a problem here never holds
+  # back the desktop apps.
+  ios:
+    runs-on: macos-latest
+    env:
+      API_KEY_P8: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_API_KEY_P8 || '' }}
+      TEAM: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_DEVELOPMENT_TEAM || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Version
+        run: node scripts/app-version.mjs "$VERSION" false
+      - name: Signed or not
+        id: signing
+        env:
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ "$PUBLISH" = "true" ] && [ -n "$API_KEY_P8" ] && [ -n "$TEAM" ]; then
+            mkdir -p "$HOME/.appstoreconnect/private_keys"
+            printf '%s\n' "$API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY.p8"
+            {
+              echo "APPLE_DEVELOPMENT_TEAM=$TEAM"
+              echo "APPLE_API_ISSUER=$API_ISSUER"
+              echo "APPLE_API_KEY=$API_KEY"
+              echo "APPLE_API_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY.p8"
+            } >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Apple secrets (or not Run workflow): built for the simulator only, to check it builds."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Xcode project
+        run: |
+          npx tauri ios init --ci
+          cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+      - name: Build for the simulator
+        if: steps.signing.outputs.signed != 'true'
+        run: npx tauri ios build --target aarch64-sim --no-sign --ci
+      - name: Build for the App Store
+        if: steps.signing.outputs.signed == 'true'
+        run: npx tauri ios build --export-method app-store-connect --ci
+      - name: Send to App Store Connect
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -n 1)
+          if [ -z "$ipa" ]; then echo "::error::No iPhone app was made."; exit 1; fi
+          ls -la "$ipa"
+          xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect/private_keys"
 
   # Once every app is in: the file installed desktop apps read, then the release goes out as Latest.
   publish:

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Added to the iPhone and iPad app's own Info.plist when it is built (Tauri reads this file by its name).
+     The words an iPhone shows before the app may use the microphone or the camera, and the answer to
+     App Store Connect's question about encryption: the app uses only the encryption built into iOS
+     (HTTPS), so there is nothing to declare. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>The Warded Atlas records your game sessions when you press Record, so they can be transcribed.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>The Warded Atlas uses the camera when you choose to take a photo for a page, a map or a handout.</string>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+</dict>
+</plist>
