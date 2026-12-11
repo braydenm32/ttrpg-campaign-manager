@@ -1,6 +1,7 @@
 import type { Browser, BrowserContext, Page, Route } from '@playwright/test'
 import { expect, go, here, open, test } from './fixtures'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
+import { png } from './lib/png'
 import { PORT } from './lib/server'
 
 /**
@@ -11,7 +12,9 @@ import { PORT } from './lib/server'
  *  - a file the cloud refuses because the account has just filled up is named as waiting for room
  *    (a co-GM's note says it's the world owner's space), not as an upload that failed;
  *  - Your account shows how much is used, of how much, and says when it's full; a cloud that can't say
- *    shows nothing.
+ *    shows nothing;
+ *  - a map pack's new pieces wait on the device when the space is full (the packs page says so), and
+ *    go up once there's room.
  */
 
 const MB = 1024 * 1024
@@ -210,6 +213,58 @@ test('Your account shows the cloud space used, and says when it’s full (a pret
     await openAccount()
     await expect(account.getByText('Delete my account')).toBeVisible()
     await expect(account.getByText('Files in the cloud')).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a map pack’s new pieces wait on this device while the cloud space is full, and go up once there’s room (a pretend cloud)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    await fakeCloud(context, emptyCloud())
+    let full = true
+    await context.route('**/rest/v1/rpc/my_storage', (route) => json(route, { used: full ? 300 * MB : 10 * MB, limit: 300 * MB }))
+    const uploads: string[] = []
+    await context.route(/\/storage\/v1\/object\/map-packs\//, async (route) => {
+      const method = route.request().method()
+      if (method !== 'POST' && method !== 'PUT') return route.fallback()
+      uploads.push(route.request().url())
+      if (!full) return route.fallback()
+      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' }) })
+    })
+    const sent: string[] = []
+    await context.route('**/rest/v1/map_pack_pieces**', (route) => {
+      if (route.request().method() === 'POST') sent.push(String((route.request().postDataJSON() as { id?: string })?.id))
+      return route.fallback()
+    })
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const w = here(page).split('?')[0].split('/').slice(0, 3).join('/')
+    await open(page, `${w}/packs`)
+    await page.locator('input[type=file]').first().setInputFiles([
+      { name: 'tent.png', mimeType: 'image/png', buffer: png(64, 64, [180, 120, 60]) },
+      { name: 'cart.png', mimeType: 'image/png', buffer: png(64, 64, [90, 70, 50]) },
+    ])
+    await page.getByLabel('Name of the new pack').fill('Camp (cloud space)')
+    await page.getByRole('button', { name: 'Save the pack' }).click()
+
+    // The first piece's pictures are refused and the space is full: the other piece isn't even tried
+    // (each push tries only the first), neither goes up, and the page says so.
+    const note = page.locator('.notice', { hasText: 'Your cloud space is full' })
+    await expect(note).toContainText('2 new pieces stay on this device for now')
+    expect(new Set(uploads.map((u) => u.split('/').slice(-2)[0])).size).toBe(1)
+    expect(sent).toEqual([])
+
+    // Room again: the next push (the page opened again) sends both, and the note goes.
+    full = false
+    await open(page, `${w}/packs`)
+    await expect.poll(() => sent.length).toBe(2)
+    await expect(note).toHaveCount(0)
   } finally {
     await context.close()
   }

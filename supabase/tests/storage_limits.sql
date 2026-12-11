@@ -107,6 +107,28 @@ select t.check('so does the co-GM', t.upload('assets', :'w1' || '/new-2', 'cogm'
 select t.check('a stranger still can''t', t.upload('assets', :'w1' || '/new-3', 'stranger') like '%row-level security%');
 select t.check('nor a player', t.upload('assets', :'w1' || '/new-4', 'alice') like '%row-level security%');
 
+-- ============ a world's folder spelt another way ============
+select t.check('a world''s folder without its hyphens is refused', t.upload('assets', replace(:'w1', '-', '') || '/new-odd-1', 'gm') like '%row-level security%');
+-- (The made-up worlds' ids are all digits, so capitals are checked on the rule's own test.)
+select t.check('in capitals too', not public.world_folder_ok('ABCDEF00-0000-4000-8000-000000000001/x') and public.world_folder_ok('abcdef00-0000-4000-8000-000000000001/x')
+  and not public.world_folder_ok('abcdef00-0000-4000-8000-000000000001') and not public.world_folder_ok('{abcdef00-0000-4000-8000-000000000001}/x'));
+select t.check('a folder that isn''t a world id at all is just refused', t.upload('assets', 'not-a-world/new-odd-3', 'gm') like '%row-level security%');
+select t.check('a file can''t be moved to an odd spelling', t.fails(format($q$update storage.objects set name = %L where bucket_id = 'assets' and name = %L$q$,
+  replace(:'w1', '-', '') || '/a-map', :'w1' || '/a-map'), t.who('gm')) like '%row-level security%');
+select t.check('but can be moved within its world', t.fails(format($q$update storage.objects set name = %L where bucket_id = 'assets' and name = %L$q$,
+  :'w1' || '/a-map-renamed', :'w1' || '/a-map'), t.who('gm')) is null);
+select t.check('nor a portrait put under an odd spelling', t.upload('assets', replace(:'w1', '-', '') || '/portrait-' || t.who('alice') || '-' || gen_random_uuid(), 'alice') like '%row-level security%');
+
+-- ============ portraits: 3 MB each at most ============
+create function t.portrait(mb numeric) returns text language sql as $$
+  select t.fails(format($q$insert into storage.objects (bucket_id, name, metadata) values ('assets', %L, %L::jsonb)$q$,
+    '10000000-0000-4000-8000-000000000001/portrait-' || t.who('alice') || '-' || gen_random_uuid(), jsonb_build_object('size', (mb * 1024 * 1024)::bigint)), t.who('alice'))
+$$;
+select t.check('a portrait of 3 MB goes in', t.portrait(3) is null);
+select t.check('one of 50 MB doesn''t', t.portrait(50) like '%row-level security%');
+select t.check('one whose size isn''t known yet passes (Storage''s first check)', t.fails(format($q$insert into storage.objects (bucket_id, name) values ('assets', %L)$q$,
+  :'w1' || '/portrait-' || t.who('alice') || '-' || gen_random_uuid()), t.who('alice')) is null);
+
 -- ============ full ============
 select t.file('assets', :'w1' || '/a-big-map', 80.5);
 select t.is('my_storage: past 300 MB', t.mb(t.ask('public.my_storage()', t.who('gm')), 'used')::text, '300.5');

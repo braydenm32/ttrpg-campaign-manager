@@ -10,8 +10,14 @@
 -- already, so the last file in can take an account past 300 MB by up to one file (50 MB at most).
 -- A full account can't upload a new copy of a file it has either (the app uploads with upsert, and
 -- Postgres checks the insert rule on that too), or replacing small files with big ones would get round
--- the limit; deleting a file makes room. Players' portraits are not refused: there are at most 20 per
--- player in a world, small pictures (20261203000000_review_server_fixes.sql).
+-- the limit; deleting a file makes room. Moving a file (an update) adds nothing, so it isn't held back.
+-- Players' portraits are not refused: there are at most 20 per player in a world, and from here on at
+-- most 3 MB each, as set_my_portrait already wanted (20261210000000_players_shop.sql).
+--
+-- A world's folder must be spelt as the app spells a world id (lower case, with hyphens): the rules
+-- read the folder as a uuid, which takes other spellings too, and files under one of those would be
+-- counted against nobody (nor would they count towards a player's 20 portraits). Every file live had
+-- the usual spelling when this went in.
 --
 -- An account with a row in storage_limits has that limit instead; a row with no bytes has none. The
 -- owner's own account got such a row when this went live (not written here: the repository is public).
@@ -90,12 +96,40 @@ $$;
 revoke execute on function public.my_storage(), public.world_storage(uuid) from public, anon;
 grant execute on function public.my_storage(), public.world_storage(uuid) to authenticated;
 
--- The upload rules, as in 20261022000000_cloud_sync_and_sharing.sql and 20261105000000_map_packs.sql,
--- plus: only while there is room.
+-- Whether a file's world folder is spelt as the app spells a world id.
+create or replace function public.world_folder_ok(name text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce((storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', false)
+$$;
+revoke execute on function public.world_folder_ok(text) from public, anon;
+grant execute on function public.world_folder_ok(text) to authenticated;
+
+-- The rules for world files, as in 20261022000000_cloud_sync_and_sharing.sql (and the portraits' as in
+-- 20261203000000_review_server_fixes.sql), plus: a new file only while there is room, a portrait of
+-- 3 MB at most (Storage's first check of an upload has no size yet, so an unknown size passes there;
+-- the file itself is checked when it is saved), and the world's folder spelt as the app spells it,
+-- moved files included.
 drop policy if exists "gms upload world files" on storage.objects;
 create policy "gms upload world files" on storage.objects for insert to authenticated
-  with check (bucket_id = 'assets' and public.is_world_gm(((storage.foldername(name))[1])::uuid)
+  with check (bucket_id = 'assets' and public.world_folder_ok(name) and public.is_world_gm(((storage.foldername(name))[1])::uuid)
     and public.world_has_room(((storage.foldername(name))[1])::uuid));
+drop policy if exists "gms replace world files" on storage.objects;
+create policy "gms replace world files" on storage.objects for update to authenticated
+  using (bucket_id = 'assets' and public.is_world_gm(((storage.foldername(name))[1])::uuid))
+  with check (bucket_id = 'assets' and public.world_folder_ok(name) and public.is_world_gm(((storage.foldername(name))[1])::uuid));
+drop policy if exists "players upload their portraits" on storage.objects;
+create policy "players upload their portraits" on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'assets'
+    and array_length(storage.foldername(name), 1) = 1
+    and public.world_folder_ok(name)
+    and public.is_world_member(((storage.foldername(name))[1])::uuid)
+    and storage.filename(name) ~ ('^portrait-' || (select auth.uid())::text || '-[0-9a-f-]{36}$')
+    and public.portraits_kept(((storage.foldername(name))[1])::uuid) < 20
+    and coalesce((metadata->>'size')::bigint, 0) <= 3 * 1024 * 1024
+  );
+
+-- The pack rules, as in 20261105000000_map_packs.sql, plus: a new picture only while there is room.
 drop policy if exists "pack owners upload pack pictures" on storage.objects;
 create policy "pack owners upload pack pictures" on storage.objects for insert to authenticated
   with check (bucket_id = 'map-packs' and (storage.foldername(name))[1] = (select auth.uid())::text

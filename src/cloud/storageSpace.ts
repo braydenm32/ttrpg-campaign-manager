@@ -47,6 +47,12 @@ export async function worldStorage(worldId: string): Promise<Space | undefined> 
   }
 }
 
+/** The cloud's rules refused an upload (not a dropped connection or a file too big): the space may be full. */
+export function refusedUpload(error: unknown) {
+  const e = (error ?? {}) as { message?: unknown; status?: unknown; statusCode?: unknown }
+  return e.status === 403 || String(e.statusCode ?? '') === '403' || /row[- ]level security|unauthori[sz]ed/i.test(String(e.message ?? ''))
+}
+
 /** Whether no more files fit, as the server decides it: what is kept already has reached the limit. */
 export const isFull = (s: Space | undefined) => !!s && s.limit !== null && s.used >= s.limit
 

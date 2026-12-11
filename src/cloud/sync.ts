@@ -23,7 +23,7 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
-import { fullWhy, isFull, waitsForRoom, worldStorage, type Space } from './storageSpace'
+import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space } from './storageSpace'
 
 /**
  * Cloud sync for worlds the GM has opted in.
@@ -1121,10 +1121,6 @@ function pushed(upserts: Upsert[]) {
   for (const u of upserts) justPushed.set(metaKey(u.table_name, u.id), { at: now, sig: signature(u.data, u.deleted) })
 }
 
-/** The cloud's rules refused a file (not a dropped connection or a file too big). */
-const refusedFile = (error: { message?: string; status?: number; statusCode?: string | number }) =>
-  error.status === 403 || String(error.statusCode ?? '') === '403' || /row[- ]level security|unauthori[sz]ed/i.test(error.message ?? '')
-
 /** A file upload error in plain words. */
 const uploadProblem = (message: string) =>
   /maximum allowed size|too large|payload|413/i.test(message) ? TOO_BIG : cloudErrorMessage(new Error(message), { reader: 'gm', doing: 'refreshing' })
@@ -1159,7 +1155,7 @@ async function sendFiles(worldId: string, files: FileSend[]) {
       .upload(storagePath(worldId, f.upsert.id), f.blob, { upsert: true, contentType: (f.upsert.data as Asset).mime || 'application/octet-stream' })
     if (error) {
       // The cloud refusing a file it would have taken before: the account may have just filled up.
-      if (refusedFile(error)) {
+      if (refusedUpload(error)) {
         space = await worldStorage(worldId)
         if (space && isFull(space)) {
           await waitForRoom(f, space)

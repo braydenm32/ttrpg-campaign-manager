@@ -63,7 +63,8 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
 - `storage_limits.sql` checks `20261215000000_storage_limits.sql`: each account keeps 300 MB of files
   (its worlds' files and its own pack pictures), once full its GMs and co-GMs can't add files to its
   worlds (an upsert over a file there included) nor it pack pictures while other accounts and players'
-  portraits carry on, deleting a file makes room, a row in `storage_limits` gives a bigger limit, none
+  portraits carry on, a world's folder spelt another way (no hyphens, capitals) is refused for uploads,
+  moves and portraits, a portrait is 3 MB at most, deleting a file makes room, a row in `storage_limits` gives a bigger limit, none
   or nothing at all, the numbers reach only their own account and the world's GMs (nobody reads the
   limits table or asks after someone else's use), and nothing players receive changed.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks

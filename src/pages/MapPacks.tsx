@@ -6,7 +6,7 @@
  */
 import { Stack } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSession } from '../cloud/auth'
 import { Empty } from '../components'
@@ -18,7 +18,7 @@ import '../more.css'
 import { designsOf, forgetPictures, pictureFor } from '../packs/art'
 import { draftFromIndex, draftPieces, finishPiece, makePictures, picturesIn, type PictureFile, type PieceDraft } from '../packs/parse'
 import { PackThumb } from '../packs/PackPicker'
-import { addPieces, bytesOnDevice, createPack, pullPacks, removePack, renamePack, replacePictures, setWorldPack, updatePiece, worldPacks } from '../packs/store'
+import { addPieces, bytesOnDevice, createPack, packsWaiting, pullPacks, removePack, renamePack, replacePictures, setWorldPack, updatePiece, worldPacks } from '../packs/store'
 import { worldPath } from '../paths'
 import { toast } from '../undo'
 import { useViewMode } from '../viewMode'
@@ -45,6 +45,7 @@ export default function MapPacks() {
   const pieces = useLiveQuery(() => db.packPieces.toArray(), []) ?? []
   const [into, setInto] = useState<string>('new')
   const uploadRef = useRef<HTMLElement>(null)
+  const waiting = useSyncExternalStore(packsWaiting.subscribe, packsWaiting.get)
 
   useEffect(() => void pullPacks().catch(() => {}), [user?.id])
   if (!isGM) return <Empty>Map packs are a GM tool. Switch back to the GM view to use them.</Empty>
@@ -67,6 +68,13 @@ export default function MapPacks() {
       {!user && (
         <p className="notice small">
           You’re not signed in, so your packs stay on this device. Sign in (Account, on the home page) to keep them in your account and use them on your other devices and with co-GMs.
+        </p>
+      )}
+
+      {user && waiting > 0 && (
+        <p className="notice small">
+          Your cloud space is full, so {waiting === 1 ? 'a new piece stays' : `${waiting} new pieces stay`} on this device for now. Your other devices and co-GMs get{' '}
+          {waiting === 1 ? 'it' : 'them'} once there’s room: deleting files you no longer need makes some (Your account shows how much is used).
         </p>
       )}
 
