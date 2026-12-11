@@ -46,8 +46,8 @@ export function startOffline() {
 
 /** How often an app left open looks again. */
 const LOOK_EVERY = 6 * 60 * 60_000
-/** A phone or tablet: its store updates the app. */
-const onPhone = () => /android|iphone|ipad/i.test(navigator.userAgent)
+/** A phone or tablet: its store updates the app. (An iPad says it is a Mac, but a Mac has no touch screen.) */
+const onPhone = () => /android|iphone|ipad/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
 /** The desktop app: a newer version is fetched in the background, then a restart puts it in. */
 async function lookOnDesktop() {

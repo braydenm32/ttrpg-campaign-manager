@@ -18,7 +18,7 @@ Then:
 
 - **Desktop apps update themselves.** About 20 seconds after opening (and every 6 hours while open) the app looks for a newer version, downloads it quietly, and shows "Version … of the Warded Atlas app is ready" with **Restart now**.
 - **Android:** download the `.aab` from the release, and in the [Play Console](https://play.google.com/console) open the app › **Test and release** › a track (Internal testing, Closed testing or Production) › **Create new release** › upload it › **Next** › **Save and publish**. Phones get it from Google Play like any other app.
-- **iPhone and iPad:** the workflow sends the new version to [App Store Connect](https://appstoreconnect.apple.com) by itself. After 15–30 minutes it shows under the app's **TestFlight** tab (testers get it there at once). To put it in the App Store: the app › the **+** beside iOS App › a new version number › under **Build**, pick it › **Add for Review**.
+- **iPhone and iPad:** the workflow sends the new version to [App Store Connect](https://appstoreconnect.apple.com) by itself. After 15–30 minutes it shows under the app's **TestFlight** tab, where testers in your own team get it at once (testers outside it after a short check by Apple). To put it in the App Store, open the app's version under **iOS App** on the left: the first time it is the one already there, called 1.0; after that, the **+** beside iOS App adds one. Its number has to be exactly the build's, such as `1.0.57` (the number of the run), or the build isn't offered. Under **Build**, pick it, then **Add for Review**.
 
 The web app (wardedatlas.com) needs none of this: it updates whenever a change is merged.
 
@@ -51,7 +51,7 @@ Keep a copy of every key somewhere safe, like a password manager. **If one is lo
 
 1. Make a Google Play developer account at [play.google.com/console/signup](https://play.google.com/console/signup): **Yourself** (a personal account), US$25 once. Google checks your ID, and asks you to confirm you have an Android phone with the Play Console app.
 2. **Create app**: name "The Warded Atlas", default language, **App**, **Free**.
-3. Work through **Set up your app** on the app's Dashboard. The answers for the store listing, privacy policy, data safety, content rating and target audience are in `store-listing` in the project files.
+3. Work through **Set up your app** on the app's Dashboard: the store listing (words, icon, pictures), the privacy policy (`https://wardedatlas.com/privacy.html`), data safety, content rating and target audience.
 4. **Test and release › Testing › Internal testing › Create new release** › upload the `.aab` from the latest release. The first one has to be uploaded by hand. When asked about app signing, keep **Google-managed key** (the key in the secrets is then the "upload key").
 5. A new personal account has to run a **closed test** before the app can be public: **Closed testing › Create track**, add at least **12 testers** (their Google account emails), and they have to stay opted in for **14 days in a row**. Then **Apply for production** from the Dashboard; Google answers within about a week.
 
@@ -61,15 +61,15 @@ Keep a copy of every key somewhere safe, like a password manager. **If one is lo
 2. Your **Team ID** is under [Membership details](https://developer.apple.com/account#MembershipDetailsCard): that is `APPLE_DEVELOPMENT_TEAM`.
 3. Register the app's id: [Identifiers](https://developer.apple.com/account/resources/identifiers/list) › **+** › **App IDs** › **App** › Description "The Warded Atlas", **Explicit** Bundle ID `com.wardedatlas.atlas` › **Continue › Register**.
 4. In [App Store Connect](https://appstoreconnect.apple.com) › **Apps** › **+** › **New App**: iOS, name "The Warded Atlas", the Bundle ID from step 3, SKU `warded-atlas`, **Full Access**.
-5. The API key: App Store Connect › **Users and Access › Integrations › App Store Connect API › Team Keys** › **+** › name "GitHub", access **Admin** (it has to be able to make the signing certificates). The page shows the **Issuer ID** (`APPLE_API_ISSUER`) and the key's **Key ID** (`APPLE_API_KEY`); **Download** the `.p8` once (it can't be downloaded again) and paste its text as `APPLE_API_KEY_P8`.
-6. The Mac certificate: [Certificates](https://developer.apple.com/account/resources/certificates/list) › **+** › **Developer ID Application** › **Continue** › upload the certificate signing request (`apple/warded-atlas.certSigningRequest` in the `app-signing` project files, or one made on a Mac with Keychain Access › Certificate Assistant) › **Download** the `.cer` file. `apple/make-p12.sh` in the same folder turns it into the `.p12` and its base64 text for `APPLE_CERTIFICATE`, with a password for `APPLE_CERTIFICATE_PASSWORD`.
+5. The API key: App Store Connect › **Users and Access › Integrations › App Store Connect API** (the first time, press **Request Access** and agree) › **Team Keys** › **+** › name "GitHub", access **Admin** (it has to be able to make the signing certificates). The page shows the **Issuer ID** (`APPLE_API_ISSUER`) and the key's **Key ID** (`APPLE_API_KEY`); **Download** the `.p8` once (it can't be downloaded again) and paste its text as `APPLE_API_KEY_P8`.
+6. The Mac certificate: [Certificates](https://developer.apple.com/account/resources/certificates/list) › **+** › **Developer ID Application** › **Continue** › upload the certificate signing request `apple/warded-atlas.certSigningRequest` from the `app-signing` project files › **Download** the `.cer` file. `apple/make-p12.sh` in the same folder pairs it with the private key kept there and writes the base64 text for `APPLE_CERTIFICATE` and a password for `APPLE_CERTIFICATE_PASSWORD`. (A request made anywhere else won't pair with that key.)
 
 The iPhone app itself needs no certificate of yours: with the API key, Xcode makes the App Store one in the cloud as it builds.
 
 ## Installing the desktop app
 
 - **Windows:** download the `.exe` (or `.msi`). It isn't signed by a paid certificate, so Windows may say "Windows protected your PC": choose **More info › Run anyway**.
-- **Mac:** download the `.dmg` and drag the app into Applications. Until the Apple certificate is in the secrets, the first time you open it, **right-click (or Control-click) the app › Open › Open**.
+- **Mac:** download the `.dmg` and drag the app into Applications. Until the Apple certificate is in the secrets, a Mac refuses to open it the first time: open **System Settings › Privacy & Security**, scroll down to the note about The Warded Atlas, and press **Open Anyway** (on macOS 14 and older, right-click the app › **Open › Open** does it too).
 - **Linux:** the `.AppImage` (mark it as runnable) or the `.deb`.
 
 ## What is different in the apps
@@ -83,7 +83,7 @@ The iPhone app itself needs no certificate of yours: with the API key, Xcode mak
 ## How the store builds are made
 
 - **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key. Its version code grows with every run (1.0.<number>), which Play needs.
-- **iPhone and iPad:** the Xcode project can only be made on a Mac, so it isn't kept: the workflow makes it fresh (`tauri ios init`) on a Mac runner each time, with the icons from `src-tauri/icons/ios` (no see-through corners: the App Store refuses them). With the Apple secrets it builds for the App Store and sends it with `altool`; without them, for the iPhone simulator, only to check it builds. It isn't part of the GitHub release, so a problem there never holds back the desktop apps.
+- **iPhone and iPad:** the Xcode project can only be made on a Mac, so it isn't kept: the workflow makes it fresh (`tauri ios init`) on a Mac runner each time, with the icons from `src-tauri/icons/ios` (no see-through corners: the App Store refuses them) and the privacy manifest `src-tauri/PrivacyInfo.xcprivacy` (no tracking, and why the app reads its own files' dates, times things and keeps settings). With the Apple secrets it builds for the App Store and sends it with `altool`; without them, for the iPhone simulator, only to check it builds. It isn't part of the GitHub release, so a problem there never holds back the desktop apps.
 - **Mac:** signed with the Developer ID certificate and notarized with the API key when both are there (`src-tauri/Entitlements.plist` lets the signed app use the microphone).
 
 ## Not done yet
