@@ -784,6 +784,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* Transcripts and recaps */
 .transcript-start, .transcript-job { margin-top: .5em; display: flex; flex-direction: column; gap: .4em; }
 .transcript-job progress, .recap-writing progress { width: 100%; }
+/* Your account: how much of the cloud space its files use. */
+.cloud-space p { margin: 0 0 .2em; }
+.cloud-space progress { width: 100%; }
 .transcript { margin-top: .5em; }
 .transcript summary { cursor: pointer; }
 .transcript-tools { margin: .5em 0; }

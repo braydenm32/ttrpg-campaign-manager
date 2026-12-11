@@ -58,6 +58,10 @@ db -U postgres -d atlas9 -f "$here/scene_art.sql"
 db -U supabase_admin -d postgres -c 'create database atlas10 owner postgres'
 db -U supabase_admin -d atlas10 -f "$here/stubs.sql"
 db -U postgres -d atlas10 -f "$here/players_archivist.sql"
+# Cloud space per account: 300 MB of files each unless the owner of the project says otherwise (15 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas11 owner postgres'
+db -U supabase_admin -d atlas11 -f "$here/stubs.sql"
+db -U postgres -d atlas11 -f "$here/storage_limits.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

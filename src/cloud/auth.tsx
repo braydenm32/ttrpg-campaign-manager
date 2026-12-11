@@ -9,6 +9,7 @@ import { recordingsOnlyHere } from '../backup'
 import { getAiSettings } from '../ai/settings'
 import { appLink, appUrl, cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, signInAbandoned, signInStarting, SUPABASE_KEY, SUPABASE_URL, supabase } from './client'
 import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
+import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 
 type Provider = 'google' | 'facebook'
@@ -349,6 +350,40 @@ function SignOutEverything({ userId, onCancel }: { userId: string; onCancel: () 
   )
 }
 
+/** How much of the account's cloud space its files use (src/cloud/storageSpace.ts); nothing if the cloud can't say. */
+function CloudSpace() {
+  const [space, setSpace] = useState<Space>()
+  useEffect(() => {
+    let live = true
+    void myStorage().then((s) => live && setSpace(s))
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!space) return null
+  const full = isFull(space)
+  return (
+    <div className="cloud-space">
+      <p className="row spread small">
+        <span>
+          Files in the cloud <Help topic="cloudSpace" />
+        </span>
+        <span data-testid="cloud-space-used">
+          {megabytes(space.used)}
+          {space.limit === null ? ' (no limit on your account)' : ` of ${megabytes(space.limit)}`}
+        </span>
+      </p>
+      {space.limit !== null && <progress max={Math.max(space.limit, 1)} value={Math.min(space.used, space.limit)} aria-label="Cloud space used" />}
+      {full && (
+        <p className="notice small">
+          Your cloud space is full. New pictures and other files stay on the device you add them on until there’s room: delete files you no longer need, and the ones waiting go up by
+          themselves.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function useAuthSession() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
@@ -395,6 +430,7 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
             Signed in as <strong>{user.email || user.user_metadata?.full_name || 'you'}</strong>. Worlds you turn sync on for are backed up to the cloud and kept in step
             across your devices.
           </p>
+          <CloudSpace />
           {error && <p className="error">{error}</p>}
           <div className="row spread">
             <span className="row small">
