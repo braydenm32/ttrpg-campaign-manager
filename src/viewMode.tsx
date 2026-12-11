@@ -14,6 +14,8 @@ export interface PreviewAs {
   userId: string
   name: string
   characterNames: string[]
+  /** The ids of those characters, for the campaigns they play in (pages of another campaign don't reach them). */
+  characterIds?: string[]
 }
 
 interface ViewModeValue {

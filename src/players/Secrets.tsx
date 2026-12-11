@@ -40,7 +40,7 @@ export function useWorldPlayers(world: World | null | undefined, entities: Entit
     }
   }, [cloudId])
   const names = new Map(entities.map((e) => [e.id, e.name]))
-  return (players ?? []).map((p) => ({ ...p, plays: p.plays.flatMap((id) => (names.has(id) ? [names.get(id)!] : [])) }))
+  return (players ?? []).map((p) => ({ ...p, playsIds: p.plays.filter((id) => names.has(id)), plays: p.plays.flatMap((id) => (names.has(id) ? [names.get(id)!] : [])) }))
 }
 
 export const playerLabel = (p: PlayerChoice) => (p.plays.length ? `${p.name} (${p.plays.join(', ')})` : p.name)
@@ -112,16 +112,19 @@ export function PreviewAsPicker({ world }: { world: World }) {
   const players = useWorldPlayers(world, pcs)
   const joined = !!world.cloud?.enabled && players.length > 0
   const choices = joined
-    ? players.map((p) => ({ id: p.userId, label: playerLabel(p), as: { userId: p.userId, name: p.name, characterNames: p.plays } }))
+    ? players.map((p) => ({ id: p.userId, label: playerLabel(p), as: { userId: p.userId, name: p.name, characterNames: p.plays, characterIds: p.playsIds } }))
     : pcs
         .filter((e) => e.visibility === 'players' && !e.template)
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map((e) => ({ id: `character:${e.id}`, label: e.name, as: { userId: `character:${e.id}`, name: e.name, characterNames: [e.name] } }))
+        .map((e) => ({ id: `character:${e.id}`, label: e.name, as: { userId: `character:${e.id}`, name: e.name, characterNames: [e.name], characterIds: [e.id] } }))
   // The preview opens as a real player (the one picked last in this world, else the first), so the GM
   // sees what a player actually gets; "Every player" stays a choice, and is remembered too.
   const key = `previewAs.${world.id}`
-  const ids = choices.map((c) => c.id).join('\n')
+  // The characters each plays count too: they decide which campaigns' pages the preview shows.
+  const ids = choices.map((c) => `${c.id}:${c.as.characterIds?.join(',') ?? ''}`).join('\n')
   useEffect(() => {
+    const again = previewAs && choices.find((c) => c.id === previewAs.userId)
+    if (again && again.as.characterIds?.join(',') !== previewAs?.characterIds?.join(',')) return setPreviewAs(again.as)
     if (previewAs || !choices.length) return
     let stored: string | null = null
     try {

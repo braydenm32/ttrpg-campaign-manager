@@ -67,6 +67,16 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   moves and portraits, a portrait is 3 MB at most, deleting a file makes room, a row in `storage_limits` gives a bigger limit, none
   or nothing at all, the numbers reach only their own account and the world's GMs (nobody reads the
   limits table or asks after someone else's use), and nothing players receive changed.
+- `campaign_pages.sql` checks `20261216000000_campaign_pages.sql`: nothing players receive changes
+  while characters play in any campaign, and once pages, characters and sessions belong to campaigns
+  (in a world with two campaigns players can see) each player gets only the pages, sessions and
+  campaigns of the ones their characters play in, plus the shared world's pages, every player
+  character and a page shown to them by name; a player with no character approved gets only the shared
+  world and the bare names of the campaigns they could join; a page of a campaign the GM keeps hidden
+  reaches only a player with a character in it; a character in no campaign or in one that is gone plays
+  in all the others; a public wiki link and co-GMs hold nothing back; `member_world` leaves out group
+  notes on another campaign's pages and sessions. The app's own sum for the GM's view as one player is
+  `src/campaignRule.ts` (`tests/campaign-pages.spec.ts`).
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

@@ -1,4 +1,5 @@
 import { BUILDING_HELP, Help, HELP } from '../help'
+import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -6,7 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
 import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
-import { formatBytes, useAssetUrl, useVisibleEntities, useWorld } from '../hooks'
+import { formatBytes, stillReading, useAssetUrl, useVisibleEntities, useWorld } from '../hooks'
 import { initials, showDay } from '../text'
 import { useFinish } from '../EndSession'
 import { campaignsOnDesk, isRunning, nextSessions, useCampaigns, useWorldSessions } from '../threads'
@@ -90,10 +91,17 @@ type InHand = ReturnType<typeof nextSessions>[number]
 function Today({ world }: { world: World }) {
   const worldId = world.id
   const navigate = useNavigate()
-  const entities = useVisibleEntities(worldId)
-  const campaigns = useCampaigns(worldId)
-  const sessions = useWorldSessions(worldId)
+  const every = useVisibleEntities(worldId)
+  const allCampaigns = useCampaigns(worldId)
+  const allSessions = useWorldSessions(worldId)
+  // The GM narrowed to one campaign (the Campaign box): its pages, sessions and next session, and the shared world's pages.
+  const camp = useCampaignFilter(worldId)
+  const entities = stillReading(every) ? every : camp.pick(every)
   const playing = usePlayingNow(worldId)
+  // A session being played now stays on the Desk whatever the box says, with its campaign.
+  const live = new Set(allSessions.filter((x) => playing.includes(x.id)).map((x) => x.campaignId))
+  const campaigns = camp.campaignId ? allCampaigns.filter((c) => c.id === camp.campaignId || live.has(c.id)) : allCampaigns
+  const sessions = camp.campaignId ? allSessions.filter((x) => x.campaignId === camp.campaignId || playing.includes(x.id)) : allSessions
   const [newCampaign, setNewCampaign] = useState(false)
   const cards = nextSessions(campaigns, sessions, playing)
   const inHand = cards[0]
@@ -106,13 +114,15 @@ function Today({ world }: { world: World }) {
         <NewPageMenu world={world} />
       </WorldCover>
       <ExampleStartHere world={world} entities={entities} />
+      <CampaignFilter worldId={worldId} />
       <SessionStrip world={world} inHand={inHand} stage={stage} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
       {/* With nothing on the Desk, the finished ones are offered too, so there's always a way back. */}
       <PausedCampaigns world={world} campaigns={campaigns} finishedToo={!inHand && !campaigns.some(isRunning)} />
       <OneShotDesk world={world} />
       <RecentlyOpenedRow world={world} entities={entities} />
       <div className="desk-cols">
-        <NeedsYou world={world} entities={entities} sessions={sessions} inHand={inHand} stage={stage} />
+        {/* What waits for you (claims, questions…) is about every campaign. */}
+        <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
         <DeskClocks world={world} entities={entities} />
       </div>
       {/* After what's waiting: a new world can already have players writing in. */}

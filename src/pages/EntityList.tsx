@@ -1,4 +1,5 @@
 import { useWords } from '../building'
+import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { Help } from '../help'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -45,6 +46,7 @@ export default function EntityList() {
   const words = useWords()
   const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
+  const camp = useCampaignFilter(worldId)
   // The filter and tag live in the address, so Back from a page comes back to the same list.
   const [search, setSearch] = useSearchParams()
   const query = search.get('q') ?? ''
@@ -64,7 +66,9 @@ export default function EntityList() {
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />
   const label = typeLabel({ type: t, customType: kind }, world)
   // With no custom type named, the custom section is "Other pages": custom pages with no type of their own.
-  const ofType = pagesIn(all, world, t !== 'custom' ? t : kind ? `custom:${kind}` : 'other')
+  // Narrowed to one campaign (the Campaign box), its pages and the shared world's, in every view.
+  const ofKind = pagesIn(all, world, t !== 'custom' ? t : kind ? `custom:${kind}` : 'other')
+  const ofType = stillReading(all) ? ofKind : camp.pick(ofKind)
   const tags = [...new Set(ofType.flatMap((e) => e.tags))].sort()
   const q = fold(query.trim())
   // Cards (or the tree), or a table with a column for each detail. The switch is remembered on this device for each kind.
@@ -152,6 +156,7 @@ export default function EntityList() {
           </select>
         )}
         {ownPages && tags.length > 0 && <TagManagerButton worldId={worldId} />}
+        <CampaignFilter worldId={worldId} />
         {canTable && (
           <nav className="segmented list-view" aria-label="How the list is shown">
             <Link to={viewLink(false)} replace className={asTable ? '' : 'on'} aria-current={asTable ? undefined : 'page'} onClick={() => rememberTable(false)}>
@@ -185,7 +190,7 @@ export default function EntityList() {
       ) : asBoard ? (
         <QuestBoard worldId={worldId} quests={filtered} entities={all} />
       ) : filtered.length === 0 ? (
-        <Empty>{ofType.length === 0 ? `No ${/^[A-Z]{2}/.test(label.many) ? label.many : label.many.toLowerCase()} yet.` : 'Nothing matches.'}</Empty>
+        <Empty>{ofKind.length === 0 ? `No ${/^[A-Z]{2}/.test(label.many) ? label.many : label.many.toLowerCase()} yet.` : 'Nothing matches.'}</Empty>
       ) : showTree ? (
         <PageTree worldId={worldId} entities={filtered} isGM={isGM} />
       ) : t === 'quest' ? (

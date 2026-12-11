@@ -62,6 +62,10 @@ db -U postgres -d atlas10 -f "$here/players_archivist.sql"
 db -U supabase_admin -d postgres -c 'create database atlas11 owner postgres'
 db -U supabase_admin -d atlas11 -f "$here/stubs.sql"
 db -U postgres -d atlas11 -f "$here/storage_limits.sql"
+# Pages that belong to a campaign: players get only their own campaign's (16 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas12 owner postgres'
+db -U supabase_admin -d atlas12 -f "$here/stubs.sql"
+db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

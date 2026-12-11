@@ -8,6 +8,7 @@ import { useViewMode } from './viewMode'
 import { revealDue } from './revealDue'
 import { outOfRoom } from './undo'
 import { byName } from './text'
+import { previewedCampaigns, reachesPlayer } from './campaignRule'
 
 /** Object URL for a stored asset, revoked automatically. */
 export function useAssetUrl(assetId: string | undefined) {
@@ -124,14 +125,18 @@ function useSharedLiveQuery<T>(key: string, query: () => Promise<T>): T | undefi
 export function useVisibleEntities(worldId: string) {
   const { isGM, previewAs } = useViewMode()
   const as = previewAs?.userId
+  const playing = isGM ? undefined : previewAs?.characterIds
   return (
     useSharedLiveQuery(
-      `pages/${worldId}/${isGM ? 'gm' : 'player'}/${as ?? ''}`,
+      `pages/${worldId}/${isGM ? 'gm' : 'player'}/${as ?? ''}/${playing?.join(',') ?? ''}`,
       async () => {
+        // As one player: a campaign's pages only if one of their characters plays in it (like the server).
+        const camps = await previewedCampaigns(worldId, playing)
         const list = await db.entities
           .where({ worldId })
           // Stories and their chapters are pages too, but they live on the Stories screen (useStoryPages).
           .filter((e) => !e.template && !isStoryPage(e) && (isGM || e.visibility === 'players' || (!!as && !!e.revealedTo?.includes(as)) || revealDue(e)))
+          .filter((e) => !camps || reachesPlayer(e, camps.withheld, !!as && !!e.revealedTo?.includes(as)))
           .toArray().then(byName)
         if (isGM) return list
         // Like the server’s copy: a page it sits in or under, or a carrier, that the player can’t see isn’t named (for every kind of page).

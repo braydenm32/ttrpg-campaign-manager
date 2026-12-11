@@ -1,4 +1,5 @@
 import { PagePicker } from '../PagePicker'
+import { CampaignOfPage } from '../campaignPages'
 import { above, isPartOf, isPlace, placeAbove, sameKind, withBelow, afterKindChange } from '../nesting'
 import { ParentFields, UnderIt } from '../nestingUi'
 import { ImagePicker } from '../ImagePicker'
@@ -1054,21 +1055,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               <input type="number" min={0} value={d.inspiration ?? 0} onChange={(ev) => set('inspiration', Math.max(0, Number(ev.target.value) || 0) || undefined)} />
             </label>
           )}
-          {d.type === 'pc' && campaigns.length > 1 && (
-            <label>
-              <span>
-                Plays in <Help topic="partyCampaign" />
-              </span>
-              <select value={d.campaignId ?? ''} onChange={(ev) => set('campaignId', ev.target.value || undefined)}>
-                <option value="">Any campaign</option>
-                {campaigns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <CampaignOfPage page={d} campaigns={campaigns} onChange={(id) => set('campaignId', id)} />
         </div>
         {d.type === 'table' && (
           <label>

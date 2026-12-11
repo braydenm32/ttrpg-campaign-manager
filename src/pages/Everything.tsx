@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom'
+import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { ENTITY_LABELS, kindLabel, ENTITY_TYPES, typeLabel } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
@@ -18,7 +19,10 @@ import { Empty, Skeleton } from '../components'
 export default function Everything() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
-  const entities = useVisibleEntities(worldId)
+  const every = useVisibleEntities(worldId)
+  // The GM narrowed to one campaign (the Campaign box): its pages and the shared world's.
+  const camp = useCampaignFilter(worldId)
+  const entities = stillReading(every) ? every : camp.pick(every)
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const counts = countByType(entities, world)
@@ -49,6 +53,7 @@ export default function Everything() {
           <p className="muted small">
             Quick links: <Link to={typePath(worldId, 'item')}>Items</Link> · <Link to={typePath(worldId, 'event')}>Events</Link>
           </p>
+          <CampaignFilter worldId={worldId} />
         </div>
       </header>
       <input
