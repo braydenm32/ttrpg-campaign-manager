@@ -179,6 +179,24 @@ to change with them, so say so in the chat.
 People who already have a weaker password can still sign in; they're asked for a stronger one only
 when they next pick a new password. Google sign-in isn't affected.
 
+## 7. Cloud space per account (Supabase)
+
+Everyone shares the free plan's 1 GB of files, so each account may keep **300 MB** of files in the
+cloud: pictures, maps, sounds and other files of the worlds it owns, and its own map-piece packs.
+Pages, notes and sessions don't count. Your own account has no limit. Anyone can see how much they
+use under **Your account**, and once they're full their new files stay on their device (the sync
+note says so) until they delete some.
+
+To give someone a different limit, find their user id under Supabase → **Authentication → Users**,
+then in the **SQL Editor** (500 MB here; `null` instead of the sum means no limit):
+
+```sql
+insert into public.storage_limits (user_id, bytes) values ('their-user-id', 500 * 1024 * 1024)
+on conflict (user_id) do update set bytes = excluded.bytes;
+```
+
+To put them back to 300 MB: `delete from public.storage_limits where user_id = 'their-user-id';`
+
 ## What still says Supabase
 
 Google's sign-in screen shows "to continue to ysrxumagiiaoihlhofqt.supabase.co", and Facebook shows

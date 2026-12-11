@@ -7,6 +7,7 @@
  * call quietly fails and packs simply stay on this device.
  */
 import { supabase } from '../cloud/client'
+import { isFull, myStorage, refusedUpload } from '../cloud/storageSpace'
 import { BUILTIN_PACK, builtinFileUrl } from './builtin'
 import { designsOf, pictureFor, type PackLook } from './looks'
 import { db, newId, type MapPack, type PackFile, type PackPiece, type PackScene, type PackVersion, type World } from '../db'
@@ -159,6 +160,26 @@ let pushing: Promise<void> | undefined
 let again = false
 
 /**
+ * New pieces whose pictures stay on this device because the account's cloud space is full
+ * (src/cloud/storageSpace.ts), as the last push found: the packs page says so. They go up by
+ * themselves on a later push once there's room, and every other piece carries on meanwhile.
+ */
+let waitingForRoom = 0
+const roomHeard = new Set<() => void>()
+export const packsWaiting = {
+  get: () => waitingForRoom,
+  subscribe(f: () => void) {
+    roomHeard.add(f)
+    return () => void roomHeard.delete(f)
+  },
+}
+function setWaiting(n: number) {
+  if (n === waitingForRoom) return
+  waitingForRoom = n
+  for (const f of roomHeard) f()
+}
+
+/**
  * Sends everything made or changed on this device to the cloud, when signed in. Packs made while
  * signed out become the signed-in account's. Failures leave things marked to try again next time.
  */
@@ -180,25 +201,42 @@ export function pushPacks(): Promise<void> {
       }
       const mine = new Set((await db.packs.toArray()).filter((p) => !p.borrowed && p.owner === me).map((p) => p.id))
       const pieces = (await db.packPieces.toArray()).filter((x) => x.pending && mine.has(x.packId))
+      /** The cloud space is full (found on the first picture it refused): pieces with pictures still to go wait. */
+      let full = false
+      let waiting = 0
       for (const x of pieces) {
         // the pictures first, so a piece is never online without them
         const files = await db.packFiles.where({ pieceId: x.id }).filter((f) => !!f.unsent).toArray()
-        await inBatches(files, 6, async (f) => {
-          const [, rest] = f.key.split('@')
-          const [rev, version, kind] = rest.split('/')
-          const vers = Number(rev) === x.rev ? x.versions : (x.older?.[Number(rev)] ?? x.versions)
-          const ext = vers[Number(version)]?.ext ?? 'png'
-          const { error } = await supabase.storage
-            .from(BUCKET)
-            .upload(pathOf(me, x.id, Number(rev), Number(version), kind as 'full' | 'thumb', ext), f.blob, { upsert: true, contentType: f.blob.type || `image/${ext}` })
-          if (error) throw error
-          await db.packFiles.update(f.key, { unsent: false })
-        })
+        if (full && files.length) {
+          waiting++
+          continue
+        }
+        try {
+          await inBatches(files, 6, async (f) => {
+            const [, rest] = f.key.split('@')
+            const [rev, version, kind] = rest.split('/')
+            const vers = Number(rev) === x.rev ? x.versions : (x.older?.[Number(rev)] ?? x.versions)
+            const ext = vers[Number(version)]?.ext ?? 'png'
+            const { error } = await supabase.storage
+              .from(BUCKET)
+              .upload(pathOf(me, x.id, Number(rev), Number(version), kind as 'full' | 'thumb', ext), f.blob, { upsert: true, contentType: f.blob.type || `image/${ext}` })
+            if (error) throw error
+            await db.packFiles.update(f.key, { unsent: false })
+          })
+        } catch (e) {
+          // Refused because the space is full: this piece waits, the rest carry on. Anything else stops
+          // the push, to be tried again next time.
+          if (!refusedUpload(e) || !isFull(await myStorage())) throw e
+          full = true
+          waiting++
+          continue
+        }
         const { id, packId, rev, updatedAt, pending: _p, owner: _o, ...data } = x
         const { error } = await supabase.from('map_pack_pieces').upsert({ id, pack_id: packId, owner: me, rev, data, updated_at: new Date(updatedAt).toISOString() })
         if (error) throw error
         await db.packPieces.update(id, { owner: me, pending: false })
       }
+      setWaiting(waiting)
     } catch (e) {
       console.info('Map packs stay on this device for now', e)
     } finally {
