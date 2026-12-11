@@ -109,7 +109,7 @@ export function typeLabel(e: { type: EntityType; customType?: string }, world?: 
     if (c) return c
   }
   if (e.type === 'npc' && world?.id && buildingWorlds.has(world.id)) return PERSON
-  return ENTITY_LABELS[e.type]
+  return ENTITY_LABELS[e.type] ?? ((e.type as string) === OLD_THREAD ? ENTITY_LABELS.quest : ENTITY_LABELS.custom)
 }
 
 /** The name of a built-in kind of page in this world: "Person" for NPC in a worldbuilding world, the usual name otherwise. */
@@ -150,7 +150,7 @@ export const QUEST_STAGE: Record<QuestStage, { label: string; hint: string }> = 
   dropped: { label: 'Dropped', hint: 'Left behind, or no longer matters' },
 }
 /** A quest's stage (one with none yet is a hook). */
-export const stageOf = (e: Pick<Entity, 'questStatus'>): QuestStage => (e.questStatus && e.questStatus in QUEST_STAGE ? e.questStatus : 'open')
+export const stageOf = (e: Pick<Entity, 'questStatus'>): QuestStage => (typeof e.questStatus === 'string' && Object.hasOwn(QUEST_STAGE, e.questStatus) ? e.questStatus : 'open')
 /** A quest that is over: done, failed or dropped. */
 export const isOver = (e: Pick<Entity, 'questStatus'>) => ['done', 'failed', 'dropped'].includes(stageOf(e))
 
@@ -167,11 +167,24 @@ const THREAD_TO_STAGE: Record<string, QuestStage> = { open: 'open', active: 'act
  * before anything reads it.
  */
 export function asQuest(e: { type: string; threadStatus?: string; questStatus?: string; threadUrgency?: string }) {
-  if (e.type !== OLD_THREAD) return false
+  // A quest still carrying a thread's stage: an older device changed a thread's stage after a newer
+  // one had already made it a quest, and sync put the two together. The older device's change is the
+  // newer news, so it wins.
+  const leftover = e.type === 'quest' && e.threadStatus !== undefined
+  if (e.type !== OLD_THREAD && !leftover) return false
   e.type = 'quest'
-  e.questStatus = THREAD_TO_STAGE[e.threadStatus ?? 'open'] ?? 'open'
+  const was: unknown = e.threadStatus ?? 'open'
+  const stage = typeof was === 'string' && Object.hasOwn(THREAD_TO_STAGE, was) ? THREAD_TO_STAGE[was] : undefined
+  e.questStatus = stage ?? (leftover ? stageOf(e as Pick<Entity, 'questStatus'>) : 'open')
   delete e.threadStatus
   return true
+}
+
+/** Whether a stored page (or anything else) is a loose thread asQuest would still turn over. */
+export const needsQuest = (v: unknown) => {
+  if (!v || typeof v !== 'object') return false
+  const t = (v as { type?: unknown }).type
+  return t === OLD_THREAD || (t === 'quest' && (v as { threadStatus?: unknown }).threadStatus !== undefined)
 }
 
 export interface CharacterClaim {
@@ -2179,7 +2192,20 @@ db.on('ready', (vip) => {
 // as an ordinary save (it finds nothing the second time). No new version: see version 11 above.
 // A middleware rather than a table hook: declaring version 11 (settleDbVersion) makes the tables
 // again, and a hook on the old ones would be lost with them.
-const isThread = (v: unknown) => !!v && typeof v === 'object' && (v as { type?: unknown }).type === OLD_THREAD
+// Reads are turned over too, so a thread written by a tab still on an older version (it shares this
+// database and has no such middleware) or left behind by a ready pass that failed is a quest to every
+// screen. The history of a page (deleted pages included) keeps a whole copy of it, so that is turned
+// over the same way.
+const turned = (v: unknown) => {
+  if (!needsQuest(v)) return v
+  const e = { ...(v as Parameters<typeof asQuest>[0]) }
+  asQuest(e)
+  return e
+}
+const turnedVersion = (v: unknown) => {
+  const e = v && typeof v === 'object' ? (v as { entity?: unknown }).entity : undefined
+  return needsQuest(e) ? { ...(v as object), entity: turned(e) } : v
+}
 db.use({
   stack: 'dbcore',
   name: 'ThreadsAreQuests',
@@ -2187,19 +2213,17 @@ db.use({
     ...down,
     table: (name) => {
       const table = down.table(name)
-      if (name !== 'entities') return table
+      const fix = name === 'entities' ? turned : name === 'history' ? turnedVersion : undefined
+      if (!fix) return table
       return {
         ...table,
         mutate: (req) => {
-          if ((req.type !== 'add' && req.type !== 'put') || !req.values.some(isThread)) return table.mutate(req)
-          const values = req.values.map((v) => {
-            if (!isThread(v)) return v
-            const e = { ...(v as Parameters<typeof asQuest>[0]) }
-            asQuest(e)
-            return e
-          })
-          return table.mutate({ ...req, values })
+          if (name !== 'entities' || (req.type !== 'add' && req.type !== 'put') || !req.values.some(needsQuest)) return table.mutate(req)
+          return table.mutate({ ...req, values: req.values.map(turned) })
         },
+        get: (req) => table.get(req).then(fix),
+        getMany: (req) => table.getMany(req).then((rows) => rows.map(fix)),
+        query: (req) => table.query(req).then((res) => (req.values ? { ...res, result: res.result.map(fix) } : res)),
       }
     },
   }),
@@ -2209,7 +2233,7 @@ db.on('ready', (vip) => {
   return d.worlds
     .toCollection()
     .primaryKeys()
-    .then((ids) => (ids.length ? d.entities.where('[worldId+type]').anyOf(ids.map((id) => [id, OLD_THREAD])).modify((e) => void asQuest(e as Parameters<typeof asQuest>[0])) : 0))
+    .then((ids) => (ids.length ? d.entities.where('[worldId+type]').anyOf(ids.flatMap((id) => [[id, OLD_THREAD], [id, 'quest']])).filter(needsQuest).modify((e) => void asQuest(e as Parameters<typeof asQuest>[0])) : 0))
     .then(
       () => {},
       () => {},

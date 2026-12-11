@@ -1,7 +1,7 @@
 import { expect, here, open, test, type Page } from './fixtures'
 import { readDatabase } from './lib/world'
 import { getRecord, putBack, type Row } from './lib/records'
-import { asQuest } from '../src/db'
+import { asQuest, stageOf } from '../src/db'
 
 /**
  * Quests and loose threads are one kind of page, Quests (December 2026): a stage (Hook, In play,
@@ -54,6 +54,21 @@ test.describe('a loose thread becomes a quest (no browser)', () => {
     expect(asQuest(q)).toBe(false)
     expect(q).toEqual({ type: 'quest', questStatus: 'failed' })
   })
+
+  test('a quest that still carries a thread’s stage takes it, and odd values do no harm', () => {
+    // An older device moved a thread on after a newer one had made it a quest: sync puts the two together.
+    const q: Record<string, unknown> = { type: 'quest', questStatus: 'open', threadStatus: 'resolved' }
+    expect(asQuest(q as never)).toBe(true)
+    expect(q).toEqual({ type: 'quest', questStatus: 'done' })
+    const k: Record<string, unknown> = { type: 'quest', questStatus: 'active', threadStatus: 'constructor' }
+    asQuest(k as never)
+    expect(k).toEqual({ type: 'quest', questStatus: 'active' })
+    const t: Record<string, unknown> = { type: 'thread', threadStatus: 'toString' }
+    asQuest(t as never)
+    expect(t).toEqual({ type: 'quest', questStatus: 'open' })
+    expect(stageOf({ questStatus: 'constructor' as never })).toBe('open')
+    expect(stageOf({ questStatus: 'failed' })).toBe('failed')
+  })
 })
 
 test.describe('on a laptop', () => {
@@ -79,6 +94,36 @@ test.describe('on a laptop', () => {
       expect((await readDatabase(page)).entities.filter((e) => (e.type as string) === 'thread')).toEqual([])
     } finally {
       await putBack(page, 'entities', rows.map((r) => [r.id, null]))
+    }
+  })
+
+  test('a thread written behind the app’s back (an older tab) reads as a quest, in lists and in Recently deleted', async ({ page, world }) => {
+    const w = `/w/${world.slug}`
+    await open(page, `${w}/quests`)
+    const live = thread(world.id, 'Test thread from an older tab', { threadStatus: 'active' })
+    const gone = thread(world.id, 'Test deleted thread', { threadStatus: 'resolved' })
+    const version = { id: crypto.randomUUID(), entityId: gone.id, worldId: world.id, at: Date.now(), reason: 'deleted', entity: gone }
+    await putBack(page, 'entities', [[live.id, live]])
+    await putBack(page, 'history', [[version.id, version]])
+    // Moving inside the app (no reopening, so the pass when the database opens doesn't run).
+    const go = (to: string) =>
+      page.evaluate((to) => {
+        history.pushState({}, '', to)
+        dispatchEvent(new PopStateEvent('popstate'))
+      }, to)
+    try {
+      await go(`${w}/settings?tab=data&at=deleted`)
+      await expect(page.locator('.entity-list li', { hasText: 'Test deleted thread' })).toBeVisible()
+      // Its own page opens as a quest in play (the lists hear of a write from another tab through Dexie,
+      // which a write straight into the database here can't imitate).
+      await go(`${w}/p/${live.id}`)
+      await expect(page.getByRole('heading', { name: 'Test thread from an older tab' })).toBeVisible()
+      await expect(page.locator('.kicker').first()).toContainText('Quest · In play')
+      // Reading turned nothing over in the database: only a save does.
+      expect((await getRecord(page, 'entities', live.id))?.type).toBe('thread')
+    } finally {
+      await putBack(page, 'entities', [[live.id, null]])
+      await putBack(page, 'history', [[version.id, null]])
     }
   })
 

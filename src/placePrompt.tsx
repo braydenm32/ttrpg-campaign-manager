@@ -147,7 +147,7 @@ export function PlacePrompt({
               return (
                 <li key={e?.id ?? p.map!.id}>
                   <button type="button" className="place-pick" onClick={() => done(p)}>
-                    <span aria-hidden="true">{e ? ENTITY_LABELS[e.type].icon : '🗺️'}</span>
+                    <span aria-hidden="true">{e ? (ENTITY_LABELS[e.type]?.icon ?? '📄') : '🗺️'}</span>
                     <span className="place-name">{e?.name ?? p.map!.name}</span>
                     <small className="muted">{what}</small>
                   </button>

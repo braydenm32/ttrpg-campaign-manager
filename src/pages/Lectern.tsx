@@ -672,7 +672,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
             .filter((e) => e.type === 'location' || e.type === 'shop')
             .map((e) => (
               <option key={e.id} value={e.id}>
-                {ENTITY_LABELS[e.type].icon} {e.name}
+                {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
               </option>
             ))}
         </select>

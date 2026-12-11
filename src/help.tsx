@@ -272,7 +272,7 @@ export const HELP = {
     'For something that lasted: a war, a reign, a plague, a voyage. Pick the day it ended and the timeline’s Line view draws it as a bar from its first day to its last, and its page says both dates. Leave it empty for something that happened on one day.',
   ages: 'Split your history into named ages, like “The Age of Kings” or “The Long Peace”. Each age gets its own section on the timeline (a band on the Line), in order, and each event can belong to one. Write its years in “When” like “940 to 1740 AW” and the Line’s ruler follows them. Players see the ages of any events you have revealed.',
   leads:
-    'The quests, rumours, hooks and mysteries your GM has shared with the party that are still open, the ones under way first, and the clocks that are ticking. Done and failed ones are folded away at the bottom.',
+    'The quests, rumours, hooks and mysteries your GM has shared with the party that are still open, the ones under way first, and the clocks that are ticking. Ones that are over (done, failed or dropped) are folded away at the bottom.',
   calendar:
     'Your world’s own calendar: month and day names, the year’s name (like DR) moons, leap years, festivals and holidays. Pick a ready-made one (Forgotten Realms, Golarion, Eberron, Greyhawk, Exandria) or make your own. Events can then have real dates.',
   worldToday:

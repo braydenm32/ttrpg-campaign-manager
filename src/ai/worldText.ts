@@ -12,7 +12,7 @@ import { hooksText } from '../wants'
  */
 
 const kindOf = (e: Entity, world?: World) =>
-  e.type === 'custom' ? (world?.customTypes?.find((c) => c.id === e.customType)?.one ?? 'page').toLowerCase() : ENTITY_LABELS[e.type].one.toLowerCase()
+  e.type === 'custom' ? (world?.customTypes?.find((c) => c.id === e.customType)?.one ?? 'page').toLowerCase() : (ENTITY_LABELS[e.type]?.one ?? 'page').toLowerCase()
 
 /** Pages worth showing Claude: no templates or random tables. */
 export const aiPages = (entities: Entity[]) => entities.filter((e) => !e.template && e.type !== 'table' && !isStoryPage(e))

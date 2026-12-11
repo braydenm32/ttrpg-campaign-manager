@@ -37,7 +37,8 @@ export const TYPE_ICONS: Record<EntityType, PhosphorIcon> = {
 /** The icon for a page type: a line icon for built-in types, the GM's own emoji for custom ones. */
 export function TypeIcon({ type, custom, size = '1.1em' }: { type: EntityType; custom?: CustomType; size?: number | string }) {
   if (type === 'custom' && custom?.icon) return <span className="emoji-icon" aria-hidden="true">{custom.icon}</span>
-  const I = TYPE_ICONS[type]
+  // A kind of page this version doesn't know (one from a newer version, or an old copy) still gets an icon.
+  const I = TYPE_ICONS[type] ?? File
   return <I className="icon" size={size} aria-hidden="true" />
 }
 

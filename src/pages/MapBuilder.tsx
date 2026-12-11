@@ -2803,7 +2803,7 @@ function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind
               <option value="">(none)</option>
               {entities.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {ENTITY_LABELS[e.type].icon} {e.name}
+                  {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
                 </option>
               ))}
             </select>
@@ -2863,7 +2863,7 @@ function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind
               <option value="">(none)</option>
               {entities.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {ENTITY_LABELS[e.type].icon} {e.name}
+                  {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
                 </option>
               ))}
             </select>

@@ -121,7 +121,7 @@ export function LeadsView({ worldId, entities }: { worldId: string; entities: En
       )}
       {done.length > 0 && (
         <details className="leads-done">
-          <summary>Done and failed ({done.length})</summary>
+          <summary>Over ({done.length})</summary>
           <ul className="lead-list">
             {done.map((e) => (
               <li key={e.id} className="lead-row">

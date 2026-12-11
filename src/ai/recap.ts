@@ -31,7 +31,7 @@ export function buildRecapPrompt(world: World, session: Session, entities: Entit
     .filter((e) => e.type !== 'table' && !e.template)
     .map((e) => {
       const about = [
-        e.type === 'custom' ? 'page' : ENTITY_LABELS[e.type].one.toLowerCase(),
+        e.type === 'custom' ? 'page' : (ENTITY_LABELS[e.type]?.one ?? 'page').toLowerCase(),
         e.aliases?.length ? `also called ${e.aliases.map((a) => `"${a}"`).join(', ')}` : '',
         e.type === 'quest' ? `quest, ${QUEST_STAGE[stageOf(e)].label.toLowerCase()}` : '',
         e.status && e.status !== 'alive' ? e.status : '',

@@ -1,4 +1,4 @@
-import { db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
+import { asQuest, db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
 import { worldLoading } from '../worldLoading'
 import { appLink, supabase, SUPABASE_URL } from './client'
 import { JOINED, joinRoom, sendOnce } from './live'
@@ -146,6 +146,9 @@ export async function storePlayerCopy(
     const have = unchanged(a)
     return have ? [{ ...a, id: id(a.id), worldId, blob: have.blob } as Asset] : []
   })
+  // A GM whose device is still on an older version sends loose threads: they are quests here, and
+  // compared as quests with the copy already kept, or every refresh would call them changed.
+  for (const e of p.entities) asQuest(e as Parameters<typeof asQuest>[0])
   const now = Date.now()
   const claims = info.claims?.map((c) => ({ ...c, entityId: id(c.entityId) }))
   const notes = info.notes?.map((n) => ({ ...n, entityId: n.entityId ? id(n.entityId) : '' }))

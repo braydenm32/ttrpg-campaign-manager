@@ -339,6 +339,7 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
         if (e.type === 'quest') {
           e.questStatus = u.status
           if (isOver(e)) e.tiedOffIn = session.id
+          else delete e.tiedOffIn
         }
         seen.add(e.id)
         log(e, u.note ? `${u.note} (now ${stage})` : `Now ${stage}.`)
@@ -395,6 +396,7 @@ export async function applyUpdates(world: World, session: Session, updates: Worl
         if (!t || t.type !== 'quest') break
         t.questStatus = THREAD_MOVES[u.action]
         if (isOver(t)) t.tiedOffIn = session.id
+        else delete t.tiedOffIn
         if (u.note) log(t, u.note)
         record(describe({ ...u, page: t.name }), t)
         break

@@ -35,7 +35,7 @@ test('Now answers next session, last time and what we’re doing first, and chan
   await expect(answers(page)).toContainText('Nothing yet')
   // What we're doing: the leads under way first, three of them, and a way to the rest.
   await expect(doing(page).locator('.lead-row')).toHaveCount(3)
-  await expect(doing(page).locator('.lead-row').first()).toContainText('Active')
+  await expect(doing(page).locator('.lead-row').first()).toContainText('In play')
   await expect(doing(page).getByRole('link', { name: /^All \d+ leads$/ })).toBeVisible()
   // In that order, and on a phone all on the first screen (above the bottom bar).
   const a = (await answers(page).boundingBox())!

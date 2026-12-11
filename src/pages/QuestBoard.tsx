@@ -152,7 +152,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
       </p>
 
       {quests.length === 0 ? (
-        <Empty>No quests yet. Add a hook above, or from the Lectern during a game.</Empty>
+        <Empty>{entities.some((e) => e.type === 'quest') ? 'No quest matches.' : 'No quests yet. Add a hook above, or from the Lectern during a game.'}</Empty>
       ) : (
         <div className="thread-board" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
           {columns.map((stage) => {

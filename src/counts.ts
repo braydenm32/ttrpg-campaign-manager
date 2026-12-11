@@ -1,6 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, stageOf, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
+import { db, isOver, stageOf, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
 import { useViewMode } from './viewMode'
 import { tidyPurse } from './purse'
 import { byName } from './text'
@@ -39,7 +39,8 @@ export const isActiveLead = isActiveQuest
 export const openLeads = openQuests
 
 /** Leads the party has finished with: quests done or failed. (Dropped ones are left out.) */
-export const closedLeads = (entities: Entity[]) => entities.filter((e) => e.type === 'quest' && (e.questStatus === 'done' || e.questStatus === 'failed'))
+/** Quests that are over (done, failed or dropped), as the players' Quests list groups them too. */
+export const closedLeads = (entities: Entity[]) => entities.filter((e) => e.type === 'quest' && isOver(e))
 
 /** A clock's number of slices (a clock always has at least one). */
 export const clockSize = (c: Clock) => Math.max(1, c.segments)
