@@ -58,15 +58,15 @@ test('a relationship’s type and “Who?”, and the editor’s “Inside” fi
   await expect.poll(() => here(page)).toContain('/p/')
 })
 
-test('Quests are grouped Active, Open, Done', async ({ page, world }) => {
-  await open(page, `/w/${world.slug}/quests`)
-  const groups = page.locator('.quest-group > h2')
-  const titles = (await groups.allTextContents()).map((t) => t.split(' ')[0])
-  expect(titles.length).toBeGreaterThan(0)
-  const order = ['Active', 'Open', 'Done']
-  expect(titles).toEqual(order.filter((o) => titles.includes(o)))
+test('Quests are a board, a column for each stage in order, and quests in play are in that column', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/quests?closed=1`)
+  const heads = page.locator('.thread-column h2, .thread-column h3')
+  await expect(heads.first()).toBeVisible()
+  const titles = (await heads.allTextContents()).map((t) => t.trim())
+  expect(titles.map((t) => ['Hook', 'In play', 'Done', 'Failed', 'Dropped'].find((s) => t.startsWith(s)))).toEqual(['Hook', 'In play', 'Done', 'Failed', 'Dropped'])
+  const inPlay = page.locator('.thread-column', { has: page.getByRole('heading', { name: /^In play/ }) })
   for (const q of world.dump.entities.filter((e) => e.type === 'quest' && !e.template && (e as { questStatus?: string }).questStatus === 'active'))
-    await expect(page.getByRole('region', { name: 'Active quests' })).toContainText(q.name)
+    await expect(inPlay).toContainText(q.name)
 })
 
 test('search finds every word in any order, and says what kind of page each result is', async ({ page, world }) => {
