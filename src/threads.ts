@@ -4,6 +4,7 @@ import { blankEntity, db, type Campaign, type Entity, type QuestStage, type Sess
 import { stripSecrets } from './Markdown'
 import { useViewMode } from './viewMode'
 import { inHand, isPlayed, localDate } from './sessions'
+import { previewedCampaigns, reachesPlayer } from './campaignRule'
 
 /** The pages a quest involves: anything it [[links]] to, plus where it's located (or the quest it's part of). */
 export function questLinks(thread: Entity, entities: Entity[], showSecrets: boolean) {
@@ -21,8 +22,23 @@ export function questLinks(thread: Entity, entities: Entity[], showSecrets: bool
 
 /** Campaigns the viewer may see: a campaign the GM keeps hidden never shows in the player view. */
 export function useCampaigns(worldId: string) {
-  const { isGM } = useViewMode()
-  return useLiveQuery(() => db.campaigns.where({ worldId }).filter((c) => isGM || c.visibility !== 'gm').toArray(), [worldId, isGM]) ?? []
+  const { isGM, previewAs } = useViewMode()
+  const playing = isGM ? undefined : previewAs?.characterIds
+  const key = playing?.join(',') ?? ''
+  return (
+    useLiveQuery(
+      async () => {
+        // As one player: only the campaigns their characters play in, like the server (one with no character yet gets those players can see).
+        const camps = await previewedCampaigns(worldId, playing)
+        return db.campaigns
+          .where({ worldId })
+          .filter((c) => (isGM || c.visibility !== 'gm') && (!camps || camps.bare || reachesPlayer({ campaignId: c.id }, camps.withheld)))
+          .toArray()
+      },
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [worldId, isGM, key],
+    ) ?? []
+  )
 }
 
 /** Whether a session reaches the viewer: players get it once it's revealed, and never from a campaign the GM keeps hidden. */
@@ -34,16 +50,21 @@ export const bySessionOrder = (a: Pick<Session, 'date' | 'number'>, b: Pick<Sess
 
 /** All sessions in a world the viewer may see, oldest first (none from a hidden campaign, for players). */
 export function useWorldSessions(worldId: string) {
-  const { isGM } = useViewMode()
+  const { isGM, previewAs } = useViewMode()
+  const playing = isGM ? undefined : previewAs?.characterIds
+  const key = playing?.join(',') ?? ''
   return (
     useLiveQuery(async () => {
       const campaigns = new Map((await db.campaigns.where({ worldId }).toArray()).map((c) => [c.id, c]))
+      // As one player: a campaign's sessions only if one of their characters plays in it (like the server).
+      const camps = await previewedCampaigns(worldId, playing)
       const list = await db.sessions
         .where({ worldId })
-        .filter((s) => canSeeSession(s, campaigns.get(s.campaignId), isGM))
+        .filter((s) => canSeeSession(s, campaigns.get(s.campaignId), isGM) && (!camps || reachesPlayer(s, camps.withheld)))
         .toArray()
       return list.sort(bySessionOrder)
-    }, [worldId, isGM]) ?? []
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [worldId, isGM, key]) ?? []
   )
 }
 

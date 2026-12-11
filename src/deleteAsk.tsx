@@ -68,7 +68,9 @@ export function DeleteCampaignButton({ campaign, recording, onDeleted }: { campa
   const { ask, dialog } = useDeleteCheck()
   const go = async () => {
     const sessions = await db.sessions.where({ campaignId: campaign.id }).toArray()
-    const characters = await db.entities.where({ worldId: campaign.worldId }).filter((e) => e.campaignId === campaign.id).count()
+    const own = await db.entities.where({ worldId: campaign.worldId }).filter((e) => e.campaignId === campaign.id).toArray()
+    const characters = own.filter((e) => e.type === 'pc').length
+    const pages = own.length - characters
     const n = sessions.length
     const yes = await ask({
       title: `Delete the campaign “${campaign.name}”?`,
@@ -76,6 +78,7 @@ export function DeleteCampaignButton({ campaign, recording, onDeleted }: { campa
       stays: [
         'Every page, map and file of the world',
         characters ? `Its ${plural(characters, 'character')}: ${characters === 1 ? 'the page stays' : 'their pages stay'}, in no campaign until you restore it` : '',
+        pages ? `Its other ${plural(pages, 'page')}: they stay, as the shared world’s until you restore it, so players of every campaign get the ones you revealed` : '',
       ].filter(Boolean),
       back: back(await transcriptsBeingMade(sessions)),
       restorable: true,

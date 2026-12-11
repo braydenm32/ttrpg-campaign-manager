@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { inCampaign } from '../campaignPages'
+import { useCampaigns } from '../threads'
 import { withoutAi } from './hidden'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sparkle } from '@phosphor-icons/react'
@@ -60,6 +62,8 @@ export function parsePrep(text: string): Suggestion {
 }
 
 function PrepHelperWithAi({ world, session, entities }: { world: World; session: Session; entities: Entity[] }) {
+  const every = entities
+  const campaignIds = new Set(useCampaigns(world.id).map((c) => c.id))
   const sessions = useLiveQuery(() => db.sessions.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   // Stars and wishes players sent about the last sessions: what to keep doing, and what they'd like more of.
   // They're the players' own words, so they only go to Claude when the GM ticks "Include players' feedback".
@@ -82,6 +86,8 @@ function PrepHelperWithAi({ world, session, entities }: { world: World; session:
   const senders = new Set(said.map((f) => f.userId)).size
 
   const build = () => {
+    // Pages of another campaign stay out of this one's prep (the shared world's pages are in).
+    const entities = every.filter((e) => inCampaign(e, session.campaignId, campaignIds))
     const party = partyOf(entities, session.campaignId, { activeOnly: true })
     const asked = withFeedback ? feedbackLines(said, earlier, nameOf) : ''
     const open = entities.filter(isOpenQuest)

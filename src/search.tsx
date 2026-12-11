@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { CampaignFilter, useCampaignFilter } from './campaignPages'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
 import { db, kindLabel, newWord, PICKER_TYPES, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
@@ -7,7 +8,7 @@ import { Ico, TypeIcon } from './icons'
 import { BookOpen, Lock, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Eye, Timer } from '@phosphor-icons/react'
 import { useCreatePage } from './NewPage'
 import { useDialog } from './components'
-import { useVisibleEntities } from './hooks'
+import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
 import { fold, plainLinks } from './text'
@@ -194,9 +195,13 @@ function commandHits(
 /** Everything the search looks through, for the current viewer. */
 export function useSearchable(worldId: string) {
   const { isGM, canSee } = useViewMode()
-  const entities = useVisibleEntities(worldId)
-  const sessions = useWorldSessions(worldId)
+  const all = useVisibleEntities(worldId)
+  const allSessions = useWorldSessions(worldId)
   const maps = useLiveQuery(() => db.maps.where({ worldId }).toArray(), [worldId]) ?? []
+  // The GM narrowed to one campaign (the Campaign box): its pages and sessions, and the shared world's.
+  const camp = useCampaignFilter(worldId)
+  const entities = useMemo(() => (stillReading(all) ? all : camp.pick(all)), [all, camp.campaignId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sessions = camp.campaignId ? allSessions.filter((x) => x.campaignId === camp.campaignId) : allSessions
   return { entities, sessions, maps: maps.filter((m) => canSee(m.visibility)), isGM }
 }
 
@@ -253,6 +258,7 @@ export function QuickSearch({ worldId, world, onClose }: { worldId: string; worl
           />
           <Help topic="search" keep />
         </div>
+        <CampaignFilter worldId={worldId} help={false} />
         {!typed && hits.length > 0 && <h3 className="search-recent-head small muted">Recently opened</h3>}
         {(typed || hits.length > 0) && (
           <ul className="search-results" id="search-results" role="listbox" aria-label={typed ? 'Results' : 'Recently opened'}>

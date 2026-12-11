@@ -46,6 +46,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261214000000_players_archivist.sql
 \ir ../migrations/20261214100000_transcripts.sql
 \ir ../migrations/20261215000000_storage_limits.sql
+\ir ../migrations/20261216000000_campaign_pages.sql
 
 \ir lib.sql
 \ir seed.sql
