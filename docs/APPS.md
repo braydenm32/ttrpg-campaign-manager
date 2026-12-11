@@ -2,62 +2,91 @@
 
 The Warded Atlas is a web app first (wardedatlas.com). The same app also comes as:
 
-- **A desktop app** for Windows, macOS and Linux.
-- **An Android app**, installed from a link (it is not in the Play Store yet).
+- **A desktop app** for Windows, macOS and Linux, from the repository's GitHub releases.
+- **An Android app**, from Google Play.
+- **An iPhone and iPad app**, from the App Store.
 
-iPhones and iPads use the web app with **Share › Add to Home Screen**, which works offline like an app.
-
-All of them keep worlds on the device itself and sync through your account the same way. The apps are built from the `src-tauri` folder (Tauri 2) by the **Desktop and phone apps** workflow on GitHub (`.github/workflows/desktop.yml`).
+All of them keep worlds on the device itself and sync through your account the same way. The apps are built from the `src-tauri` folder (Tauri 2) by the **Desktop and phone apps** workflow on GitHub (`.github/workflows/desktop.yml`). In both stores the app's id is **com.wardedatlas.atlas** (it can never change once the app is in a store; an id ending in `.app` clashes with how a Mac names programs, so it isn't that).
 
 ## Making a new version
 
 1. On GitHub, open **Actions › Desktop and phone apps**.
 2. Press **Run workflow**, then the green **Run workflow** button.
-3. About 20 minutes later a new release appears under **Releases**, named "The Warded Atlas 1.0.<number>". It holds the installers for each computer and the Android app (`.apk`).
+3. About 20 minutes later a new release appears under **Releases**, named "The Warded Atlas 1.0.<number>". It holds the installers for each computer and the Android app bundle for Google Play (`The-Warded-Atlas-1.0.<number>-for-Google-Play.aab`).
 
-Once a version is published:
+Then:
 
 - **Desktop apps update themselves.** About 20 seconds after opening (and every 6 hours while open) the app looks for a newer version, downloads it quietly, and shows "Version … of the Warded Atlas app is ready" with **Restart now**.
-- **The Android app says when a newer one is out**, with **Get it**, which downloads the new `.apk`. Open it to install it over the old one. Your worlds stay.
+- **Android:** download the `.aab` from the release, and in the [Play Console](https://play.google.com/console) open the app › **Test and release** › a track (Internal testing, Closed testing or Production) › **Create new release** › upload it › **Next** › **Save and publish**. Phones get it from Google Play like any other app.
+- **iPhone and iPad:** the workflow sends the new version to [App Store Connect](https://appstoreconnect.apple.com) by itself. After 15–30 minutes it shows under the app's **TestFlight** tab, where testers in your own team get it at once (testers outside it after a short check by Apple). To put it in the App Store, open the app's version under **iOS App** on the left: the first time it is the one already there, called 1.0; after that, the **+** beside iOS App adds one. Its number has to be exactly the build's, such as `1.0.57` (the number of the run), or the build isn't offered. Under **Build**, pick it, then **Add for Review**.
 
 The web app (wardedatlas.com) needs none of this: it updates whenever a change is merged.
 
-## The keys (one-time setup)
+## The keys and accounts (one-time setup)
 
-Two keys sign the apps. They live in the repository's secrets, never in its files (the repository is public). Add them under **Settings › Secrets and variables › Actions › New repository secret**:
+Everything that signs the apps lives in the repository's secrets, never in its files (the repository is public). Add each under **Settings › Secrets and variables › Actions › New repository secret**:
 
-| Secret | What it is |
-| --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | Signs desktop updates. Installed apps only accept an update signed with it. |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password. |
-| `ANDROID_KEYSTORE` | Signs the Android app (the keystore file, as base64 text). |
-| `ANDROID_KEYSTORE_PASSWORD` | Its password (the same one opens the file and the key in it). |
+| Secret | What it is | Without it |
+| --- | --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Signs desktop updates. Installed apps only accept an update signed with it. | Nothing is published |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password. | |
+| `ANDROID_KEYSTORE` | Google Play's upload key (the keystore file, as base64 text). | Nothing is published |
+| `ANDROID_KEYSTORE_PASSWORD` | Its password (the same one opens the file and the key in it). | |
+| `APPLE_DEVELOPMENT_TEAM` | Your Apple Team ID (10 letters and digits). | No iPhone app is sent |
+| `APPLE_API_ISSUER` | The App Store Connect API key's Issuer ID. | No iPhone app is sent, and the Mac app isn't notarized |
+| `APPLE_API_KEY` | That key's Key ID. | |
+| `APPLE_API_KEY_P8` | The text of that key's `.p8` file (all of it, BEGIN and END lines too). | |
+| `APPLE_CERTIFICATE` | The Developer ID Application certificate, as a `.p12` file in base64. | The Mac app isn't signed, so a Mac warns before opening it |
+| `APPLE_CERTIFICATE_PASSWORD` | Its password. | |
 
-The key inside the Android keystore must be named `warded-atlas` (the workflow asks for it by that name). A new keystore made by hand: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias warded-atlas -keyalg RSA -keysize 4096 -validity 10000`, then `base64 -w0 upload.jks` for the secret. Only **Run workflow** is given the secrets; the builds a pull request starts never see them.
+The key inside the Android keystore must be named `warded-atlas` (the workflow asks for it by that name). A new keystore made by hand: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias warded-atlas -keyalg RSA -keysize 4096 -validity 10000`, then `base64 -w0 upload.jks` for the secret. Only **Run workflow** is given the secrets; the builds a pull request starts never see them. Each Apple part waits until its secrets are there, so the desktop and Android apps can be published before the Apple account is ready.
 
-Keep a copy of all four somewhere safe, like a password manager. **If they are lost:**
+Keep a copy of every key somewhere safe, like a password manager. **If one is lost:**
 
 - Without the update key, installed desktop apps can't update themselves any more: everyone has to download and install the next version by hand once (a new key goes into the secrets and its public half into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
-- Without the Android key, a new Android app can't be installed over the old one. Taking the old one off the phone first **deletes the worlds on that phone**, so sync or back up first.
+- Without the Android upload key, Google can reset it: Play Console › the app › **Test and release › App integrity › App signing** › **Request upload key reset**. (Google signs the app people install with its own key, which is never lost.)
+- The Apple key and certificate can be made again in your Apple account at any time.
 
-Without the secrets the workflow still builds every app (pull requests use this to check the apps still build), but it can't publish a version.
+### Google Play
 
-## Installing
+1. Make a Google Play developer account at [play.google.com/console/signup](https://play.google.com/console/signup): **Yourself** (a personal account), US$25 once. Google checks your ID, and asks you to confirm you have an Android phone with the Play Console app.
+2. **Create app**: name "The Warded Atlas", default language, **App**, **Free**.
+3. Work through **Set up your app** on the app's Dashboard: the store listing (words, icon, pictures), the privacy policy (`https://wardedatlas.com/privacy.html`), data safety, content rating and target audience.
+4. **Test and release › Testing › Internal testing › Create new release** › upload the `.aab` from the latest release. The first one has to be uploaded by hand. When asked about app signing, keep **Google-managed key** (the key in the secrets is then the "upload key").
+5. A new personal account has to run a **closed test** before the app can be public: **Closed testing › Create track**, add at least **12 testers** (their Google account emails), and they have to stay opted in for **14 days in a row**. Then **Apply for production** from the Dashboard; Google answers within about a week.
 
-- **Windows:** download the `.exe` (or `.msi`). The app isn't signed by a paid certificate yet, so Windows may say "Windows protected your PC": choose **More info › Run anyway**.
-- **Mac:** download the `.dmg`, drag the app into Applications. The first time, **right-click (or Control-click) the app › Open › Open**, because it isn't signed with an Apple developer account yet.
+### The App Store
+
+1. Join the Apple Developer Program at [developer.apple.com/programs/enroll](https://developer.apple.com/programs/enroll) as an **individual** (about A$149 a year; the App Store shows your own name as the seller). Approval can take a day or two.
+2. Your **Team ID** is under [Membership details](https://developer.apple.com/account#MembershipDetailsCard): that is `APPLE_DEVELOPMENT_TEAM`.
+3. Register the app's id: [Identifiers](https://developer.apple.com/account/resources/identifiers/list) › **+** › **App IDs** › **App** › Description "The Warded Atlas", **Explicit** Bundle ID `com.wardedatlas.atlas` › **Continue › Register**.
+4. In [App Store Connect](https://appstoreconnect.apple.com) › **Apps** › **+** › **New App**: iOS, name "The Warded Atlas", the Bundle ID from step 3, SKU `warded-atlas`, **Full Access**.
+5. The API key: App Store Connect › **Users and Access › Integrations › App Store Connect API** (the first time, press **Request Access** and agree) › **Team Keys** › **+** › name "GitHub", access **Admin** (it has to be able to make the signing certificates). The page shows the **Issuer ID** (`APPLE_API_ISSUER`) and the key's **Key ID** (`APPLE_API_KEY`); **Download** the `.p8` once (it can't be downloaded again) and paste its text as `APPLE_API_KEY_P8`.
+6. The Mac certificate: [Certificates](https://developer.apple.com/account/resources/certificates/list) › **+** › **Developer ID Application** › **Continue** › upload the certificate signing request `apple/warded-atlas.certSigningRequest` from the `app-signing` project files › **Download** the `.cer` file. `apple/make-p12.sh` in the same folder pairs it with the private key kept there and writes the base64 text for `APPLE_CERTIFICATE` and a password for `APPLE_CERTIFICATE_PASSWORD`. (A request made anywhere else won't pair with that key.)
+
+The iPhone app itself needs no certificate of yours: with the API key, Xcode makes the App Store one in the cloud as it builds.
+
+## Installing the desktop app
+
+- **Windows:** download the `.exe` (or `.msi`). It isn't signed by a paid certificate, so Windows may say "Windows protected your PC": choose **More info › Run anyway**.
+- **Mac:** download the `.dmg` and drag the app into Applications. Until the Apple certificate is in the secrets, a Mac refuses to open it the first time: open **System Settings › Privacy & Security**, scroll down to the note about The Warded Atlas, and press **Open Anyway** (on macOS 14 and older, right-click the app › **Open › Open** does it too).
 - **Linux:** the `.AppImage` (mark it as runnable) or the `.deb`.
-- **Android:** open the release on the phone, tap the `.apk`, and allow your browser to install apps when asked.
 
 ## What is different in the apps
 
 - **Saving files** (backups, exports, map pictures, stories, spreadsheets) asks where to save, as any program does. A browser downloads them instead. (`src/saveFile.ts`)
 - **Links to other websites** open in your own browser, and email links in your mail program. (`src/appShell.ts`)
-- **Signing in** is with email and password; Google sign-in only works in the browser for now.
-- **Recording** asks for the microphone the first time, like a browser does.
+- **Signing in** is with email and password; Google sign-in only works in the browser for now. (So the App Store's rule that an app with Google sign-in must offer Sign in with Apple doesn't apply.)
+- **Recording** asks for the microphone the first time, like a browser does. The words it shows are in `src-tauri/Info.plist` (Mac) and `src-tauri/Info.ios.plist` (iPhone and iPad).
+- **Updates:** the desktop app updates itself from GitHub (`src/appUpdate.tsx`); the phone apps leave it to their store (Apple allows no other way).
+
+## How the store builds are made
+
+- **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key. Its version code grows with every run (1.0.<number>), which Play needs.
+- **iPhone and iPad:** the Xcode project can only be made on a Mac, so it isn't kept: the workflow makes it fresh (`tauri ios init`) on a Mac runner each time, with the icons from `src-tauri/icons/ios` (no see-through corners: the App Store refuses them) and the privacy manifest `src-tauri/PrivacyInfo.xcprivacy` (no tracking, and why the app reads its own files' dates, times things and keeps settings). With the Apple secrets it builds for the App Store and sends it with `altool`; without them, for the iPhone simulator, only to check it builds. It isn't part of the GitHub release, so a problem there never holds back the desktop apps.
+- **Mac:** signed with the Developer ID certificate and notarized with the API key when both are there (`src-tauri/Entitlements.plist` lets the signed app use the microphone).
 
 ## Not done yet
 
-- The Play Store and the App Store: both need a paid developer account (Google US$25 once, Apple US$99 a year). Google also asks new personal accounts to test an app with 12 people for 14 days before it can go public.
-- An iPhone app: the project can be made on a Mac once there is an Apple developer account.
-- Paid signing for the Windows and Mac installers (it removes the warnings above).
+- Paid signing for the Windows installer (it removes the warning above).
+- Sending each Android version to Google Play by itself (it needs a Google Cloud service account given access in the Play Console; the first upload is by hand either way).

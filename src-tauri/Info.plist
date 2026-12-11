@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Added to the Mac app's own Info.plist when it is built (Tauri reads this file by its name).
+     A Mac asks before the app may use the microphone, with these words (recording a session). -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>The Warded Atlas records your game sessions when you press Record, so they can be transcribed.</string>
+</dict>
+</plist>

@@ -1,4 +1,4 @@
-package io.github.braydenm32.campaigncodex
+package com.wardedatlas.atlas
 
 import android.graphics.Color
 import android.os.Bundle
