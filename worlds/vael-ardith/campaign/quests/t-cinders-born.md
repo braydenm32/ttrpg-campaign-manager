@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why did the Cinders-born grow up so fast?
 summary: Tick is nine years old and looks twenty. So do the five others born in Cinderford the night of the battle. Nobody knows why.
 tags: [ pc thread, mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 1
 relations:

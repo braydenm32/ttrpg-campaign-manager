@@ -1832,7 +1832,7 @@ function FogBar({
 }
 
 function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number, away = false) {
-  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? ENTITY_LABELS[entity.type].icon : p.childMapId ? '🗺️' : '📍'
+  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? (ENTITY_LABELS[entity.type]?.icon ?? '📄') : p.childMapId ? '🗺️' : '📍'
   // The colour goes into HTML, so only a plain colour code is used (a synced or imported pin could hold anything).
   const c = /^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : COLORS[0]
   return L.divIcon({
@@ -2358,7 +2358,7 @@ function PinEditor({
           <option value="">(none)</option>
           {entities.map((e) => (
             <option key={e.id} value={e.id}>
-              {ENTITY_LABELS[e.type].icon} {e.name}
+              {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
             </option>
           ))}
         </select>

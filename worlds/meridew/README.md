@@ -25,7 +25,7 @@ The folders are only for tidiness: a page works in any folder. The file name is 
 
 ## What is different from Vael Ardith
 
-- **No `campaign:` in `world.md`.** That is what makes it a worldbuilding world: the app tucks the game tools away and says **Private** and **Public**. So there is no `sessions/` folder, and no quests or threads. (`npm run check` complains if a session file turns up here.)
+- **No `campaign:` in `world.md`.** That is what makes it a worldbuilding world: the app tucks the game tools away and says **Private** and **Public**. So there is no `sessions/` folder, and no quests. (`npm run check` complains if a session file turns up here.)
 - **Private and Public** are written the same way as GM only and revealed: a page is Private unless it says `players: true`; a `:::gm` passage and anything under `== GM notes ==` are Private.
 - **Sheets.** `world.md` has a `sheets:` block: for each kind of page, the details it has, in order. That is what makes a detail a link, a date, a pick-list or a tick box, and gives the table of pages its columns.
 

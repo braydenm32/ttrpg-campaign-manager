@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Where is Lieutenant Sallow getting his money?
 summary: Nobody has been paid in months, and Sallow is buying rounds.
 tags: [ npc thread ]
-threadStatus: open
+questStatus: open
 threadUrgency: high
 raisedIn: 1
 relations:

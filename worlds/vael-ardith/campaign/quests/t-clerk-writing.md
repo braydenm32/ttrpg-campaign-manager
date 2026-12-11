@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: What is the Assessor's clerk really writing?
 summary: Ansel Mote writes all day, and none of it is tax.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 2
 relations:

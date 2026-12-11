@@ -1,12 +1,12 @@
 import { nameIndex } from './links'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { blankEntity, db, type Campaign, type Entity, type Session, type ThreadStatus } from './db'
+import { blankEntity, db, type Campaign, type Entity, type QuestStage, type Session } from './db'
 import { stripSecrets } from './Markdown'
 import { useViewMode } from './viewMode'
 import { inHand, isPlayed, localDate } from './sessions'
 
-/** The pages a thread involves: anything it [[links]] to, plus where it's located. */
-export function threadLinks(thread: Entity, entities: Entity[], showSecrets: boolean) {
+/** The pages a quest involves: anything it [[links]] to, plus where it's located (or the quest it's part of). */
+export function questLinks(thread: Entity, entities: Entity[], showSecrets: boolean) {
   const byName = nameIndex(entities)
   const text = `${thread.summary}\n${showSecrets ? thread.body : stripSecrets(thread.body)}`
   const found = new Map<string, Entity>()
@@ -117,7 +117,7 @@ export function sessionInHand(campaigns: Campaign[], sessions: Session[], playin
 }
 
 /**
- * How many sessions have been played since the thread was last touched. A thread raised in one
+ * How many sessions have been played since the quest was last touched. A quest raised in one
  * campaign only counts that campaign's sessions, so a second group's games don't make it go cold.
  */
 export function sessionsSinceTouched(thread: Entity, sessions: Session[]) {
@@ -127,11 +127,12 @@ export function sessionsSinceTouched(thread: Entity, sessions: Session[]) {
   return sessions.filter((s) => s.date && s.date > touched && s.date <= today && (!campaignId || s.campaignId === campaignId)).length
 }
 
-/** Unresolved threads untouched for this many sessions get a "going cold" warning. */
+/** Open quests untouched for this many sessions get a "going cold" warning. */
 export const COLD_AFTER = 3
 
-export function newThread(worldId: string, name: string, raisedIn?: string): Entity {
-  return { ...blankEntity(worldId, 'thread', name), raisedIn }
+/** A new quest, a hook to start with, raised in the session given (the one in hand, usually). */
+export function newQuest(worldId: string, name: string, raisedIn?: string): Entity {
+  return { ...blankEntity(worldId, 'quest', name), raisedIn }
 }
 
 export const URGENCY = {
@@ -140,11 +141,15 @@ export const URGENCY = {
   low: { label: 'Slow burn', icon: '🕯️' },
 } as const
 
-/** Moves a thread along. Tying it off records which session it was resolved in. */
-export function setThreadStatus(thread: Entity, status: ThreadStatus, sessionId?: string) {
-  return db.entities.update(thread.id, {
-    threadStatus: status,
-    tiedOffIn: status === 'resolved' ? (sessionId ?? thread.tiedOffIn) : status === 'dropped' ? thread.tiedOffIn : undefined,
+/**
+ * Moves a quest to another stage. Ending it (done, failed or dropped) records the session it ended
+ * in, when one is given; taking it back up clears that.
+ */
+export function setStage(quest: Entity, stage: QuestStage, sessionId?: string) {
+  const ends = stage === 'done' || stage === 'failed' || stage === 'dropped'
+  return db.entities.update(quest.id, {
+    questStatus: stage,
+    tiedOffIn: ends ? (sessionId ?? quest.tiedOffIn) : undefined,
     updatedAt: Date.now(),
   })
 }

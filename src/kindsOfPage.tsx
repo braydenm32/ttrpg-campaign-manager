@@ -27,7 +27,7 @@ export const FIELD_KINDS: { kind: SheetField['kind']; label: string }[] = [
 
 /** Kinds of page that are only for a game: a worldbuilding world doesn't list them. */
 const GAME_KINDS: EntityType[] = ['pc', 'shop', 'quest']
-/** Every built-in kind of page that can have a sheet, in the order they're offered. Loose threads and random tables have none. */
+/** Every built-in kind of page that can have a sheet, in the order they're offered. Random tables have none. */
 const SHEET_TYPES: EntityType[] = ['pc', 'npc', 'location', 'shop', 'faction', 'item', 'event', 'deity', 'lore', 'quest']
 
 /** The kinds of page that can have a sheet in this world: its built-in kinds and the world's own types. */
@@ -43,7 +43,7 @@ export function sheetKinds(world: World, building = false) {
 
 /** Which kinds a link can be kept to: any page, or one kind of page. */
 const linkKinds = (world: World) => [
-  ...PICKER_TYPES.filter((t) => t !== 'table' && t !== 'thread').map((t) => ({ key: t as string, label: kindLabel(t, world.id).many })),
+  ...PICKER_TYPES.filter((t) => t !== 'table').map((t) => ({ key: t as string, label: kindLabel(t, world.id).many })),
   ...(world.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, label: c.many })),
 ]
 

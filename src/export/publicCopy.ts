@@ -127,7 +127,6 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
             .map((r) => ({ id: r.id, text: text(r.text), known: true, ...(r.coins ? { coins: r.coins } : {}), ...(seen(r.itemId) ? { itemId: r.itemId } : {}), ...(r.given ? { given: true } : {}) })),
         }
       : {}),
-    ...(e.threadStatus ? { threadStatus: e.threadStatus } : {}),
     ...(e.type === 'table'
       ? {
           // No "#" notes, no secret passages, no names of tables the reader doesn't get, no line left empty by them.

@@ -16,7 +16,7 @@ test.describe('GM view', () => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/maps`)
     await areas(page).getByRole('link', { name: 'Story' }).click()
-    await expect.poll(() => here(page)).toBe(`${w}/threads`)
+    await expect.poll(() => here(page)).toBe(`${w}/quests`)
     await areas(page).getByRole('link', { name: 'More' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/more`)
     await areas(page).getByRole('link', { name: /^Desk/ }).click()
@@ -65,7 +65,7 @@ test.describe('GM view', () => {
     await expect.poll(() => here(page)).toBe(`${w}/clocks`)
     // Pressing the area you're in goes to its start.
     await areas(page).getByRole('link', { name: 'Story' }).click()
-    await expect.poll(() => here(page)).toBe(`${w}/threads`)
+    await expect.poll(() => here(page)).toBe(`${w}/quests`)
   })
 
   test('the More page lists its three groups, and each item opens', async ({ page, world }) => {

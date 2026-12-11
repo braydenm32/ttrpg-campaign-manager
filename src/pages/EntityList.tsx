@@ -5,7 +5,7 @@ import { Empty, Skeleton } from '../components'
 import { NothingHere } from '../NothingHere'
 import { SeenMark } from '../reveal'
 import { StatusBadge } from '../status'
-import { ENTITY_TYPES, typeLabel, type Entity, type EntityType } from '../db'
+import { ENTITY_TYPES, isOver, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
@@ -22,6 +22,7 @@ import { choicesFor, keepAsTable } from '../tableChoices'
 import { TagManagerButton } from '../tagManager'
 import { sheetFor } from '../sheetSetup'
 import { useGameSystem } from '../gameSystem'
+import { QuestBoard } from './QuestBoard'
 
 /**
  * Kinds that share one tab, with the switch between them. The heading is the tab's name; the kind sits above it in small type.
@@ -68,15 +69,18 @@ export default function EntityList() {
   const q = fold(query.trim())
   // Cards (or the tree), or a table with a column for each detail. The switch is remembered on this device for each kind.
   const sheetKind = t !== 'custom' ? t : kind ? `custom:${kind}` : 'other'
+  // The GM's quests are a board, a column for each stage, unless the table is chosen.
+  const boardKind = t === 'quest' && isGM
   const canTable = t !== 'table' && ofType.length > 0
   const ownPages = isGM && !!world && !world.shared
   // The owner's choices go with the world (so they follow them to another device); a player's stay on theirs.
   const choices = choicesFor(ownPages ? world : undefined, worldId, sheetKind)
   const asTable = canTable && (search.get('view') ? search.get('view') === 'table' : !!choices.on)
+  const asBoard = boardKind && !asTable
   const rememberTable = (on: boolean) => void keepAsTable(worldId, sheetKind, on, ownPages)
   const viewLink = (table: boolean) => {
     const next = new URLSearchParams(search)
-    next.set('view', table ? 'table' : 'cards')
+    next.set('view', table ? 'table' : boardKind ? 'board' : 'cards')
     return `?${next}`
   }
   const filtered = ofType.filter(
@@ -151,7 +155,7 @@ export default function EntityList() {
         {canTable && (
           <nav className="segmented list-view" aria-label="How the list is shown">
             <Link to={viewLink(false)} replace className={asTable ? '' : 'on'} aria-current={asTable ? undefined : 'page'} onClick={() => rememberTable(false)}>
-              {treeKind ? 'Tree' : 'Cards'}
+              {boardKind ? 'Board' : treeKind ? 'Tree' : 'Cards'}
             </Link>
             <Link to={viewLink(true)} replace className={asTable ? 'on' : ''} aria-current={asTable ? 'page' : undefined} onClick={() => rememberTable(true)}>
               Table
@@ -178,6 +182,8 @@ export default function EntityList() {
           ownPages={ownPages}
           filter={(text) => !q || fold(text).includes(q)}
         />
+      ) : asBoard ? (
+        <QuestBoard worldId={worldId} quests={filtered} entities={all} />
       ) : filtered.length === 0 ? (
         <Empty>{ofType.length === 0 ? `No ${/^[A-Z]{2}/.test(label.many) ? label.many : label.many.toLowerCase()} yet.` : 'Nothing matches.'}</Empty>
       ) : showTree ? (
@@ -204,7 +210,7 @@ function EntityCard({ worldId, entity: e, isGM, byId }: { worldId: string; entit
       <PartOfLine entity={e} byId={byId} />
       {e.summary && <p>{e.summary}</p>}
       <div className="tags">
-        {e.questStatus && <span className={`tag status-${e.questStatus}`}>{e.questStatus}</span>}
+        {e.type === 'quest' && <span className={`tag status-${stageOf(e)}`}>{QUEST_STAGE[stageOf(e)].label}</span>}
         <StatusBadge entity={e} />
         {e.type === 'table' && <span className="tag">{listedEntries(e, isGM).length} entries</span>}
         {e.tags.map((t) => (
@@ -217,11 +223,11 @@ function EntityCard({ worldId, entity: e, isGM, byId }: { worldId: string; entit
   )
 }
 
-/** Quests by where they stand: what the party is on now, then what's open to take up, then what's over. */
+/** Quests by where they stand (as players see the list): what the party is on now, then the hooks, then what's over. */
 const QUEST_GROUPS: { title: string; blurb: string; has: (e: Entity) => boolean }[] = [
-  { title: 'Active', blurb: 'The party is on these now.', has: (e) => e.questStatus === 'active' },
-  { title: 'Open', blurb: 'Waiting to be taken up.', has: (e) => !e.questStatus || e.questStatus === 'open' },
-  { title: 'Done', blurb: 'Finished or failed.', has: (e) => e.questStatus === 'done' || e.questStatus === 'failed' },
+  { title: 'In play', blurb: 'The party is on these now.', has: (e) => stageOf(e) === 'active' },
+  { title: 'Hooks', blurb: 'Waiting to be taken up.', has: (e) => stageOf(e) === 'open' },
+  { title: 'Over', blurb: 'Done, failed or dropped.', has: (e) => isOver(e) },
 ]
 
 /** Each group is a tree when quests sit under others in it; a side quest whose main quest is in another group starts its own branch, saying what it's part of. */

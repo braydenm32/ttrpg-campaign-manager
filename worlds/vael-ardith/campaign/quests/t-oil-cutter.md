@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Who is cutting the lantern oil?
 summary: Ash in the lantern oil. The single most important question in the campaign.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: high
 raisedIn: 1
 relations:

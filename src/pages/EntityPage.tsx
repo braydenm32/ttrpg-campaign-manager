@@ -12,12 +12,12 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, THREAD_STATUS, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type ThreadStatus, type World, type Detail } from '../db'
+import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
 import { SharedTableRoller } from '../atTheTable'
-import { newThread, threadLinks, URGENCY, useCampaigns, useWorldSessions } from '../threads'
+import { URGENCY, useCampaigns, useWorldSessions } from '../threads'
 import { asPlayerSees, saveFileAsAsset, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { findBacklinks, Markdown } from '../Markdown'
 import { TextEditor } from '../TextEditor'
@@ -45,7 +45,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, Spiral, UserCircle } from '@phosphor-icons/react'
+import { Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -222,10 +222,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
               [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
               ` · ${e.eventEra === 'campaign' ? 'during the campaign' : (world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign')}`}
-            {e.questStatus && ` · ${e.questStatus}`}
+            {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
-            {e.type === 'thread' && ` · ${THREAD_STATUS[e.threadStatus ?? 'open'].label}`}
-            {e.type === 'thread' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
+            {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
           </div>
           <h1>
             {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
@@ -501,7 +500,6 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
           </div>
           {e.type === 'pc' && world && <CharacterOwnerBox entity={e} world={world} />}
           {e.type === 'pc' && world && <WantsBox entity={e} world={world} isGM={isGM} sessions={sessions} />}
-          {e.type === 'quest' && isGM && <QuestThreads quest={e} entities={entities} worldId={worldId} />}
           {(e.tags.length > 0 || (isGM && !!e.gmTags?.length)) && (
             <div className="tags">
               {e.tags.map((t) => (
@@ -914,12 +912,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               value={d.type === 'custom' ? `custom:${d.customType}` : d.type}
               onChange={(ev) => {
                 const v = ev.target.value
-                // A page that becomes a quest or a thread starts open, as a new one does.
+                // A page that becomes a quest starts as a hook, as a new one does.
                 setD((x) => {
                   const next: Entity = {
                     ...(v.startsWith('custom:') ? { ...x, type: 'custom', customType: v.slice(7) } : { ...x, type: v as EntityType, customType: undefined }),
                     ...(v === 'quest' && !x.questStatus ? { questStatus: 'open' as const } : {}),
-                    ...(v === 'thread' && !x.threadStatus ? { threadStatus: 'open' as const, threadUrgency: x.threadUrgency ?? ('normal' as const) } : {}),
                   }
                   // Part of a page of the old kind: it moves up to the nearest page that can hold it.
                   const self = afterKindChange(next, entities).find((m) => m.id === x.id)
@@ -992,7 +989,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               )}
             </>
           )}
-          {d.type === 'thread' && <ThreadFields d={d} set={set} />}
+          {d.type === 'quest' && <QuestFields d={d} set={set} />}
           {d.type === 'item' && (
             <>
               <label>
@@ -1069,17 +1066,6 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                     {c.name}
                   </option>
                 ))}
-              </select>
-            </label>
-          )}
-          {d.type === 'quest' && (
-            <label>
-              Status
-              <select value={d.questStatus ?? 'open'} onChange={(ev) => set('questStatus', ev.target.value as Entity['questStatus'])}>
-                <option value="open">Open (not taken)</option>
-                <option value="active">Active</option>
-                <option value="done">Done</option>
-                <option value="failed">Failed</option>
               </select>
             </label>
           )}
@@ -1291,7 +1277,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   )
 }
 
-function ThreadFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: K, v: Entity[K]) => void }) {
+/** A quest's stage, how pressing it is, and the sessions it was raised and ended in. */
+function QuestFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: K, v: Entity[K]) => void }) {
   const sessions = useWorldSessions(d.worldId)
   const sessionSelect = (key: 'raisedIn' | 'tiedOffIn', label: string) => (
     <label>
@@ -1309,11 +1296,13 @@ function ThreadFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: 
   return (
     <>
       <label>
-        Status
-        <select value={d.threadStatus ?? 'open'} onChange={(ev) => set('threadStatus', ev.target.value as ThreadStatus)}>
-          {(Object.keys(THREAD_STATUS) as ThreadStatus[]).map((k) => (
+        <span>
+          Stage <Help topic="questStages" />
+        </span>
+        <select value={stageOf(d)} onChange={(ev) => set('questStatus', ev.target.value as QuestStage)}>
+          {QUEST_STAGES.map((k) => (
             <option key={k} value={k}>
-              {THREAD_STATUS[k].label}: {THREAD_STATUS[k].hint.toLowerCase()}
+              {QUEST_STAGE[k].label}: {QUEST_STAGE[k].hint.toLowerCase()}
             </option>
           ))}
         </select>
@@ -1329,7 +1318,7 @@ function ThreadFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: 
         </select>
       </label>
       {sessionSelect('raisedIn', 'Raised in session')}
-      {sessionSelect('tiedOffIn', 'Tied off in session')}
+      {sessionSelect('tiedOffIn', 'Ended in session')}
     </>
   )
 }
@@ -1356,30 +1345,3 @@ function AddInside({ parent }: { parent: Entity }) {
   )
 }
 
-/** On a quest: the loose threads that follow it, and a button to start one (for urgency and "going cold"). */
-function QuestThreads({ quest, entities, worldId }: { quest: Entity; entities: Entity[]; worldId: string }) {
-  const navigate = useNavigate()
-  const following = entities.filter((t) => t.type === 'thread' && threadLinks(t, entities, true).some((x) => x.id === quest.id))
-  return (
-    <div className="side-box">
-      <h3>
-        <Ico as={Spiral} /> Threads <Help topic="trackAsThread" />
-      </h3>
-      {following.map((t) => (
-        <Link key={t.id} className="block" to={`${pagePath(worldId, t.id)}`}>
-          {t.name} <span className="muted small">· {t.threadStatus ?? 'open'}</span>
-        </Link>
-      ))}
-      <button
-        className="block"
-        onClick={async () => {
-          const t = { ...newThread(worldId, quest.name), summary: quest.summary, body: `Follows the quest [[${quest.name}]].` }
-          await db.entities.add(t)
-          navigate(`${pagePath(worldId, t.id)}`)
-        }}
-      >
-        + Track as thread
-      </button>
-    </div>
-  )
-}

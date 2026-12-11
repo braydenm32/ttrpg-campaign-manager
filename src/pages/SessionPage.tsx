@@ -11,7 +11,7 @@ import { SpotlightPanel } from '../ai/Spotlight'
 import { TranscriptPanel } from '../ai/TranscriptPanel'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
-import { db, ENTITY_LABELS, THREAD_STATUS, type Campaign, type Entity, type Recording, type Session, type World } from '../db'
+import { db, ENTITY_LABELS, QUEST_STAGE, stageOf, type Campaign, type Entity, type Recording, type Session, type World } from '../db'
 import { formatBytes, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { TextEditor } from '../TextEditor'
@@ -19,7 +19,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { formatTime, recordingSupported, systemAudioSupported, type RecordSource } from '../recorder'
 import { RecordingSaveWarning, RecordingTroubleNote } from '../RecordingBar'
 import { addBookmark, beginRecording, discardRecording, endRecording, recordedFor, recoverRecording, unsavedRecordings, useLiveRecording } from '../recordingStore'
-import { canSeeSession, newThread } from '../threads'
+import { canSeeSession, newQuest } from '../threads'
 import { useViewMode } from '../viewMode'
 import { PrepSheet } from '../prep'
 import { LastTime } from '../lastTime'
@@ -29,8 +29,8 @@ import { CalDateInput, formatDate } from '../calendar'
 import { DiscordButton, forDiscord } from '../discord'
 import { ShowToPlayers, useFinish, useNextSession, WrapProgress, WrapUpChecklist } from '../EndSession'
 import { Ico, TypeIcon } from '../icons'
-import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ListChecks, Lock, Microphone, PencilSimple, Play, Spiral, UsersThree, Warning, X } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ListChecks, Lock, Microphone, PencilSimple, Play, Compass, UsersThree, Warning, X } from '@phosphor-icons/react'
+import { pagePath, typePath, worldPath } from '../paths'
 import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { prepCounts } from '../counts'
@@ -764,18 +764,18 @@ function Playback({ sessionId, recording }: { sessionId: string; recording: Reco
   )
 }
 
-/** Threads this session raised or tied off, one line each, plus a quick way to add one. */
+/** Quests this session raised or ended, one line each, plus a quick way to add a hook. */
 function SessionThreads({ session, entities, worldId }: { session: Session; entities: Entity[]; worldId: string }) {
   const [name, setName] = useState('')
-  const threads = entities.filter((e) => e.type === 'thread' && (e.raisedIn === session.id || e.tiedOffIn === session.id))
+  const threads = entities.filter((e) => e.type === 'quest' && (e.raisedIn === session.id || e.tiedOffIn === session.id))
   return (
     <section className="card wrap-card" id="threads">
       <div className="plan-head">
         <h2>
-          <Ico as={Spiral} /> Threads from this session
+          <Ico as={Compass} /> Quests from this session <Help topic="questsFromSession" />
         </h2>
-        <Link className="small" to={`${worldPath(worldId)}/threads`}>
-          All threads
+        <Link className="small" to={typePath(worldId, 'quest')}>
+          All quests
         </Link>
       </div>
       {threads.length > 0 ? (
@@ -784,24 +784,24 @@ function SessionThreads({ session, entities, worldId }: { session: Session; enti
             <li key={t.id}>
               <Link to={pagePath(worldId, t.id)}>{t.name}</Link>{' '}
               <span className="muted small">
-                · {t.tiedOffIn === session.id ? 'tied off here' : THREAD_STATUS[t.threadStatus ?? 'open'].label.toLowerCase()}
+                · {t.tiedOffIn === session.id ? `${QUEST_STAGE[stageOf(t)].label.toLowerCase()} here` : QUEST_STAGE[stageOf(t)].label.toLowerCase()}
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="muted small">None raised or tied off in this session yet.</p>
+        <p className="muted small">None raised or ended in this session yet.</p>
       )}
       <form
         className="row plan-add"
         onSubmit={async (e) => {
           e.preventDefault()
           if (!name.trim()) return
-          await db.entities.add(newThread(worldId, name.trim(), session.id))
+          await db.entities.add(newQuest(worldId, name.trim(), session.id))
           setName('')
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a thread this session left hanging" aria-label="New thread" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a hook this session left hanging" aria-label="New quest" />
         <button disabled={!name.trim()}>Add</button>
       </form>
     </section>

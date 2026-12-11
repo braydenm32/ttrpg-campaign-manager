@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Where did the pay wagon go?
 summary: A wagon set out with the quarter’s pay and never reached Cinderford.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: high
 raisedIn: 1
 relations:

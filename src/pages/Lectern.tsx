@@ -19,9 +19,9 @@ import { addCombatants, fighterLineWords, foeCount, fromEntity, initiativeOrder,
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { GeneratorsPanel } from '../lecternGenerators'
-import { ThreadCard } from '../ThreadCard'
-import { newThread, threadLinks, useWorldSessions } from '../threads'
-import { isOpenThread } from '../counts'
+import { QuestCard } from '../QuestCard'
+import { newQuest, questLinks, useWorldSessions } from '../threads'
+import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
@@ -31,8 +31,8 @@ import { TvControls } from '../tvScreen'
 import { ClocksPanel } from '../clocks'
 import { DateTimePanel } from '../gameClock'
 import { Ico, TypeIcon } from '../icons'
-import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, ListNumbers, SkipForward, Sparkle, Spiral, Sword, Timer, User } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { Armchair, CastleTurret, CloudFog, Coins, DeviceMobile, Lock, DiceFive, FlagCheckered, Keyboard, MapTrifold, Microphone, NotePencil, Eye, EyeSlash, Prohibit, Shield, ListNumbers, SkipForward, Sparkle, Compass, Sword, Timer, User } from '@phosphor-icons/react'
+import { pagePath, typePath, worldPath } from '../paths'
 import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
 import { useLiveSession, useTable } from '../cloud/table'
@@ -672,7 +672,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
             .filter((e) => e.type === 'location' || e.type === 'shop')
             .map((e) => (
               <option key={e.id} value={e.id}>
-                {ENTITY_LABELS[e.type].icon} {e.name}
+                {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
               </option>
             ))}
         </select>
@@ -817,27 +817,27 @@ function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: 
   )
 }
 
-/** Open threads, with the ones touching this scene first, and a quick way to note a new one. */
+/** Open quests, with the ones touching this scene first, and a quick way to note a new hook. */
 function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: LecternState; entities: Entity[]; worldId: string; sessionId: string }) {
   const sessions = useWorldSessions(worldId)
   const [name, setName] = useState('')
   const inScene = new Set([lectern.sceneId, ...lectern.presentIds].filter(Boolean))
-  const open = entities.filter(isOpenThread)
-  const touching = (t: Entity) => threadLinks(t, entities, true).filter((e) => inScene.has(e.id))
+  const open = openQuests(entities)
+  const touching = (t: Entity) => questLinks(t, entities, true).filter((e) => inScene.has(e.id))
   const here = open.filter((t) => touching(t).length > 0)
   const rest = open.filter((t) => touching(t).length === 0)
   const card = (t: Entity, highlight?: string) => (
-    <ThreadCard key={t.id} thread={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={sessionId} highlight={highlight} />
+    <QuestCard key={t.id} quest={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={sessionId} highlight={highlight} />
   )
   return (
     <LecternPanel
       id="threads"
-      name="Threads"
+      name="Quests"
       keywords="loose threads hooks mysteries leads quests"
-      title={<><Ico as={Spiral} /> Threads</>}
+      title={<><Ico as={Compass} /> Quests</>}
       extra={
-        <Link className="small" to={`${worldPath(worldId)}/threads`}>
-          All threads
+        <Link className="small" to={typePath(worldId, 'quest')}>
+          All quests
         </Link>
       }
     >
@@ -846,7 +846,7 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
         onSubmit={async (e) => {
           e.preventDefault()
           if (!name.trim()) return
-          await db.entities.add(newThread(worldId, name.trim(), sessionId))
+          await db.entities.add(newQuest(worldId, name.trim(), sessionId))
           setName('')
         }}
       >
@@ -854,11 +854,11 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
         <button disabled={!name.trim()}>Add</button>
       </form>
       {here.map((t) => card(t, `Here: ${touching(t).map((e) => e.name).join(', ')}`))}
-      {open.length === 0 && <p className="muted small">No open threads. Add one when the players leave something unresolved.</p>}
+      {open.length === 0 && <p className="muted small">No open quests. Add a hook when the players leave something unresolved.</p>}
       {rest.length > 0 && (
         <details open={here.length === 0}>
           <summary className="small">
-            {here.length ? 'Other open threads' : 'Open threads'} ({rest.length})
+            {here.length ? 'Other open quests' : 'Open quests'} ({rest.length})
           </summary>
           {rest.map((t) => card(t))}
         </details>

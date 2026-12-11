@@ -15,7 +15,7 @@ The full step-by-step guide is [docs/EDITING.md](../../docs/EDITING.md).
 | History on the timeline | `history/` |
 | Items | `items/` |
 | Random tables | `tables/` |
-| Quests, threads, handouts, endings, campaign events | `campaign/` |
+| Quests (hooks and loose threads too), handouts, endings, campaign events | `campaign/` |
 | The eight sessions (the plan, what happened, recap, prep, fights (`encounters`), Lectern) | `sessions/` |
 | The GM's guides (Start Here, Running The Lantern Gutters, The Clocks) and the Player's Guide | `guides/` |
 | Page templates | `templates/` |
@@ -52,7 +52,7 @@ Notes players never see.
 - Pages are **GM only** unless they say `players: true`.
 - Secrets go in a `:::gm` block (closed with `:::`) or under `== GM notes ==`. **Rumour lists are player-visible**: write the rumours plain and put the truth key in a `:::gm` block straight after the list ("Which are true: 1. … 2. …").
 - A link from player text to a GM-only page shows players a locked name. Use it only for places they will find; otherwise write the name as plain text.
-- `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, thread, table, custom.
+- `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, table, custom.
 
 ## The faction sheet
 

@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Whose voice is in Ysse's dreams?
 summary: The flame has started speaking to Ysse in her sleep. It may not be one voice.
 tags: [ pc thread, sleeper ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 relations:

@@ -302,7 +302,7 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .tag { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: .1em .65em; font-size: .82em; display: inline-flex; align-items: center; gap: .3em; }
 .tag button { background: none; border: none; padding: 0; color: var(--muted); }
 .tag.status-active { border-color: var(--accent); color: var(--link); }
-.tag.status-done { opacity: .7; }
+.tag.status-done, .tag.status-failed, .tag.status-dropped { opacity: .7; }
 .tag-input { display: flex; flex-wrap: wrap; gap: .35em; align-items: center; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: .3em; }
 .tag-input input { border: none; background: transparent; flex: 1; min-width: 100px; padding: .2em; }
 .badge.gm { font-size: .7em; vertical-align: middle; opacity: .8; }
@@ -767,7 +767,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .thread-card { background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 8px; padding: .55em .7em; display: flex; flex-direction: column; gap: .25em; margin-top: .4em; }
 .thread-card.status-active { border-left-color: var(--accent); }
 .thread-card.urgency-high { border-left-color: var(--danger); }
-.thread-card.status-resolved, .thread-card.status-dropped { opacity: .75; border-left-color: var(--border); }
+.thread-card.status-done, .thread-card.status-failed, .thread-card.status-dropped { opacity: .75; border-left-color: var(--border); }
 .thread-card.status-dropped .thread-name { text-decoration: line-through; }
 .thread-card .tags { margin: .1em 0; }
 .thread-card .tag { color: var(--text); }

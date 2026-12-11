@@ -143,8 +143,7 @@ Everything is in the folder **`worlds/vael-ardith/`**. Each page in the app is o
 | Timeline events before the campaign | `history/` |
 | Items, treasure, clues | `items/` |
 | Random tables | `tables/` |
-| Quests | `campaign/quests/` |
-| Threads | `campaign/threads/` |
+| Quests, hooks and loose threads | `campaign/quests/` |
 | Handouts | `campaign/handouts/` |
 | The three endings | `campaign/endings/` |
 | Events that happen during play | `campaign/events/` |
@@ -162,7 +161,7 @@ The folders are only for tidiness. The app reads every `.md` file in `worlds/vae
 
 **`worlds/meridew/`** is a second, much smaller example: one valley and four hundred years of its history, with no campaign. Its pages are files exactly like Vael Ardith's, so everything in this guide works there too (use `worlds/meridew/` wherever the guide says `worlds/vael-ardith/`). Three things differ:
 
-- **`world.md` has no `campaign:`.** A world with no campaign is a worldbuilding world: the app tucks the game tools away and says **Private** and **Public** where Vael Ardith says GM only and Players can see this. In the files they are written the same way (`players: true`, `:::gm`, `== GM notes ==`). There are no sessions, quests or threads, and the checker complains if a session file appears.
+- **`world.md` has no `campaign:`.** A world with no campaign is a worldbuilding world: the app tucks the game tools away and says **Private** and **Public** where Vael Ardith says GM only and Players can see this. In the files they are written the same way (`players: true`, `:::gm`, `== GM notes ==`). There are no sessions or quests, and the checker complains if a session file appears.
 - **`world.md` has `sheets:`**: for each kind of page, the list of details it has and what each one is (a link to a page, a date, a pick-list, a tick box, a heading). On the page you still write details plainly under `fields:`; the sheet turns `Realm: The Moot of Free Towns` into a link and `Founded: 1 Blossom 1` into a date the table of pages can sort by. The table is in [worlds/meridew/README.md](../worlds/meridew/README.md#details-and-the-sheet).
 - **Its maps and its cover** are in `src/example/meridew/` (`maps/vale.ts`, `maps/combe.ts`, `cover.ts`).
 
@@ -218,7 +217,7 @@ Only `type` and `name` are required. Leave out anything you don't need.
 
 | Setting | What it does | Example |
 | --- | --- | --- |
-| `type` | What kind of page: `location`, `npc`, `pc`, `faction`, `item`, `event`, `quest`, `shop`, `deity`, `lore`, `thread`, `table`, `custom` | `type: shop` |
+| `type` | What kind of page: `location`, `npc`, `pc`, `faction`, `item`, `event`, `quest`, `shop`, `deity`, `lore`, `table`, `custom` | `type: shop` |
 | `name` | The page's title | `name: The Last Candle` |
 | `players` | `true` reveals it to every player. Without it, the page is GM only | `players: true` |
 | `summary` | The one-line description under the title | `summary: A tavern with one candle.` |
@@ -238,10 +237,9 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `until` | Events that lasted a while: the day they ended (needs a `when`). The timeline draws these as bars | `until: 7 Frostcall 2994` |
 | `date` | Events: the date in words, shown as written | `date: The night of the Battle of Cinders` |
 | `order` | Events: the order within their age, smallest first | `order: 120` |
-| `questStatus` | Quests: `open`, `active`, `done` or `failed` | `questStatus: active` |
-| `threadStatus` | Threads: `open` (dangling), `active`, `resolved` or `dropped` | `threadStatus: open` |
-| `threadUrgency` | Threads: `low`, `normal` or `high` | `threadUrgency: high` |
-| `raisedIn` / `tiedOffIn` | Threads: the session number that raised or resolved it | `raisedIn: 1` |
+| `questStatus` | Quests: the stage, `open` (a hook), `active` (in play), `done`, `failed` or `dropped` | `questStatus: active` |
+| `threadUrgency` | Quests: how pressing it is, `low`, `normal` or `high` | `threadUrgency: high` |
+| `raisedIn` / `tiedOffIn` | Quests: the session number that raised it, and the one it ended in | `raisedIn: 1` |
 | `heldBy` | Items: who has it, by key, or `party` | `heldBy: party` |
 | `quantity` | Items: how many | `quantity: 3` |
 | `template` | `true` makes it a page template rather than a page | `template: true` |
@@ -464,7 +462,7 @@ The session's plan (its main text) follows one pattern, so a GM always knows whe
 - One `### Scene` heading per scene. Each scene ends with **Development** (what happens next, with "if they do this, then that", and which scene comes next) and, when there's something to find, **Treasure**.
 - Each fight's `notes` end with the party it was built for, like "Built for five level-2 PCs: medium".
 
-**Quests** (`campaign/quests/`) are pages with `type: quest` and a `questStatus`. **Threads** (`campaign/threads/`) are pages with `type: thread`, a `threadStatus`, a `threadUrgency`, and `raisedIn` (the session number). Link them to the NPCs and places involved with `relations`.
+**Quests** (`campaign/quests/`) are pages with `type: quest` and a `questStatus` (the stage). Hooks, mysteries and loose threads are quests too (the files starting `t-`): they usually add a `threadUrgency`, and `raisedIn` (the session number). Link them to the NPCs and places involved with `relations`. Loose threads used to be `type: thread` with a `threadStatus`; a file written that way still works (as a quest, with a warning from the checker), but write it the new way.
 
 **Handouts** (`campaign/handouts/`) are ordinary pages tagged `handout`. They show under More › At the table › Handouts, ready to show players.
 

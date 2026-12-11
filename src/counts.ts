@@ -1,6 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
+import { db, isOver, stageOf, type CheckItem, type Clock, type Entity, type SessionPrep, type Showing, type World, type WorldMap } from './db'
 import { useViewMode } from './viewMode'
 import { tidyPurse } from './purse'
 import { byName } from './text'
@@ -11,38 +11,36 @@ import { byName } from './text'
  * include anything GM-only.
  */
 
-/** A loose thread still open: dangling or in play. A thread with no status yet counts as dangling. */
-export const isOpenThread = (e: Entity) => e.type === 'thread' && ((e.threadStatus ?? 'open') === 'open' || e.threadStatus === 'active')
-
-/** A quest still to do: open or under way. A quest with no status yet counts as open. */
-export const isOpenQuest = (e: Entity) => e.type === 'quest' && ((e.questStatus ?? 'open') === 'open' || e.questStatus === 'active')
+/** A quest still to do: a hook or in play. A quest with no stage yet is a hook. */
+export const isOpenQuest = (e: Entity) => e.type === 'quest' && (stageOf(e) === 'open' || stageOf(e) === 'active')
 
 export const isActiveQuest = (e: Entity) => e.type === 'quest' && e.questStatus === 'active'
 
 const URGENCY_RANK = { high: 0, normal: 1, low: 2 }
 
-/** Open threads, most pressing first, then the most recently touched. */
-export const openThreads = (entities: Entity[]) =>
+/** Open quests, in play first, then the most pressing, then the most recently touched. */
+export const openQuests = (entities: Entity[]) =>
   entities
-    .filter(isOpenThread)
-    .sort((a, b) => URGENCY_RANK[a.threadUrgency ?? 'normal'] - URGENCY_RANK[b.threadUrgency ?? 'normal'] || b.updatedAt - a.updatedAt)
+    .filter(isOpenQuest)
+    .sort(
+      (a, b) =>
+        Number(isActiveQuest(b)) - Number(isActiveQuest(a)) ||
+        URGENCY_RANK[a.threadUrgency ?? 'normal'] - URGENCY_RANK[b.threadUrgency ?? 'normal'] ||
+        b.updatedAt - a.updatedAt,
+    )
 
-/** A lead the party is working on now: a quest under way or a thread in play. */
-export const isActiveLead = (e: Entity) => isActiveQuest(e) || (e.type === 'thread' && e.threadStatus === 'active')
+/** A lead the party is working on now: a quest in play. */
+export const isActiveLead = isActiveQuest
 
 /**
- * A player's leads: the open quests and open threads they can see, the ones under way first, then
- * the pressing ones. The sidebar badge, the Common Room and the Leads page all list these.
+ * A player's leads: the open quests they can see, the ones in play first, then the pressing ones.
+ * The sidebar badge, the Common Room and the Leads page all list these.
  */
-export const openLeads = (entities: Entity[]) => {
-  const all = [...entities.filter(isOpenQuest), ...openThreads(entities)]
-  const rank = (e: Entity) => (isActiveLead(e) ? 0 : e.threadUrgency === 'high' ? 1 : 2)
-  return all.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map(({ e }) => e)
-}
+export const openLeads = openQuests
 
-/** Leads the party has finished with: quests done or failed, threads tied off. (Dropped threads are left out.) */
-export const closedLeads = (entities: Entity[]) =>
-  entities.filter((e) => (e.type === 'quest' && (e.questStatus === 'done' || e.questStatus === 'failed')) || (e.type === 'thread' && e.threadStatus === 'resolved'))
+/** Leads the party has finished with: quests done or failed. (Dropped ones are left out.) */
+/** Quests that are over (done, failed or dropped), as the players' Quests list groups them too. */
+export const closedLeads = (entities: Entity[]) => entities.filter((e) => e.type === 'quest' && isOver(e))
 
 /** A clock's number of slices (a clock always has at least one). */
 export const clockSize = (c: Clock) => Math.max(1, c.segments)

@@ -141,7 +141,7 @@ const TYPE_WORDS: [RegExp, EntityType][] = [
   [/\b(quests?|missions?|plots?|adventures?)\b/i, 'quest'],
   [/\b(shops?|taverns?|inns?|stores?|markets?)\b/i, 'shop'],
   [/\b(deit(?:y|ies)|gods?|religions?|pantheons?)\b/i, 'deity'],
-  [/\b(threads?|hooks?|rumou?rs?)\b/i, 'thread'],
+  [/\b(threads?|hooks?|rumou?rs?)\b/i, 'quest'],
 ]
 
 /** A best guess at the page type from a type name, folder or template. Unknown things become lore. */

@@ -1,5 +1,5 @@
 import { formatDate, formatSpan } from '../calendar'
-import { ENTITY_LABELS, isStoryPage, type Entity, type Session, type World } from '../db'
+import { ENTITY_LABELS, isStoryPage, QUEST_STAGE, stageOf, type Entity, type Session, type World } from '../db'
 import { transcriptText } from './transcript'
 import { isPartOf } from '../nesting'
 import { notesFromPlay, planNotes } from '../sessions'
@@ -12,7 +12,7 @@ import { hooksText } from '../wants'
  */
 
 const kindOf = (e: Entity, world?: World) =>
-  e.type === 'custom' ? (world?.customTypes?.find((c) => c.id === e.customType)?.one ?? 'page').toLowerCase() : ENTITY_LABELS[e.type].one.toLowerCase()
+  e.type === 'custom' ? (world?.customTypes?.find((c) => c.id === e.customType)?.one ?? 'page').toLowerCase() : (ENTITY_LABELS[e.type]?.one ?? 'page').toLowerCase()
 
 /** Pages worth showing Claude: no templates or random tables. */
 export const aiPages = (entities: Entity[]) => entities.filter((e) => !e.template && e.type !== 'table' && !isStoryPage(e))
@@ -23,8 +23,7 @@ export function indexLine(e: Entity, world?: World, byId?: Map<string, Entity>) 
     kindOf(e, world),
     e.aliases?.length ? `also called ${e.aliases.map((a) => `"${a}"`).join(', ')}` : '',
     e.parentId && byId?.get(e.parentId) ? `${isPartOf(byId.get(e.parentId)!, e) ? 'part of' : 'in'} ${byId.get(e.parentId)!.name}` : '',
-    e.questStatus ? `quest ${e.questStatus}` : '',
-    e.threadStatus ? `thread ${e.threadStatus}` : '',
+    e.type === 'quest' ? `quest, ${QUEST_STAGE[stageOf(e)].label.toLowerCase()}` : '',
     e.status && e.status !== 'alive' ? e.status : '',
     e.visibility === 'gm' ? 'secret' : '',
   ].filter(Boolean)
@@ -51,8 +50,7 @@ export function pageText(e: Entity, world: World, entities: Entity[], { secrets 
   // "Players know" is stored as ticked or not there at all: anything not ticked is a secret.
   const hush = (known?: boolean) => (secrets && !known ? ' (players don’t know)' : '')
   if (e.status && (secrets || e.statusKnown)) lines.push(`Status: ${e.status}${hush(e.statusKnown)}`)
-  if (e.questStatus) lines.push(`Quest: ${e.questStatus}`)
-  if (e.threadStatus) lines.push(`Loose thread: ${e.threadStatus}`)
+  if (e.type === 'quest') lines.push(`Stage: ${QUEST_STAGE[stageOf(e)].label}${e.threadUrgency && e.threadUrgency !== 'normal' ? ` (${e.threadUrgency === 'high' ? 'pressing' : 'slow burn'})` : ''}`)
   if (e.heldBy) lines.push(`Held by: ${name(e.heldBy)}${e.quantity && e.quantity > 1 ? ` (×${e.quantity})` : ''}`)
   if (e.type === 'event') {
     const when = formatSpan(world.calendar, e.eventWhen, e.eventEnd) || e.eventDate

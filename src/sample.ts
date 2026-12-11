@@ -163,18 +163,18 @@ export async function loadSampleWorld(): Promise<string> {
   })
 
   const sessionId = newId()
-  const ring = E('thread', 'Corvin’s coral ring', {
+  const ring = E('quest', 'Corvin’s coral ring', {
     raisedIn: sessionId,
-    threadStatus: 'active',
+    questStatus: 'active',
     threadUrgency: 'high',
     summary: 'Wren spotted [[Corvin Vane]] wearing a ring of living coral.',
     body: 'The players are suspicious and want to know where it came from.\n\n:::gm\nIt marks him as a member of [[Choir of the Deep]]. If they press him, he’ll lie and say it was a gift from [[Thalassa]]’s temple.\n:::',
   })
-  const brother = E('thread', 'Wren’s missing brother', {
+  const brother = E('quest', 'Wren’s missing brother', {
     threadUrgency: 'low',
     summary: '[[Wren Thistle]] is looking for her brother, last seen near [[Whisperwood]].',
   })
-  const tremors = E('thread', 'Why are the tremors getting worse?', {
+  const tremors = E('quest', 'Why are the tremors getting worse?', {
     visibility: 'players',
     raisedIn: sessionId,
     summary: 'Townsfolk in [[Saltmere]] keep mentioning small earthquakes.',

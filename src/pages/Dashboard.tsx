@@ -23,7 +23,7 @@ import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useInbox } from '../Sidebar'
 import { syncNow, syncStore } from '../cloud/sync'
-import { clockSize, isOpenQuest, isOpenThread, prepCounts, tickingClocks } from '../counts'
+import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
 import { Ico, TypeIcon } from '../icons'
 import {
   CalendarBlank,
@@ -584,7 +584,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
     })
   const recapNeed = recapRow(world, sessions, inHand, skipRecap)
   if (recapNeed) needs.push(recapNeed)
-  const pressing = entities.filter((e) => isOpenThread(e) && e.threadUrgency === 'high')
+  const pressing = entities.filter((e) => isOpenQuest(e) && e.threadUrgency === 'high')
   for (const t of pressing.slice(0, PRESSING_ROWS))
     needs.push({
       key: t.id,
@@ -607,8 +607,8 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
       tone: 'quiet',
       text: <span className="muted">…and {pressing.length - PRESSING_ROWS} more pressing</span>,
       action: (
-        <Link className="button small ghost" to={`${w}/threads`}>
-          Threads
+        <Link className="button small ghost" to={`${w}/quests`}>
+          Quests
         </Link>
       ),
     })
@@ -1025,7 +1025,7 @@ function RecentlyChanged({ world, entities }: { world: World; entities: Entity[]
   // Only what was changed since the world came to this device: a freshly opened example world would
   // otherwise list pages that all carry the same time, in no real order.
   const recent = [...entities]
-    .filter((e) => e.type !== 'thread' && !e.template && e.updatedAt > world.createdAt + 5_000)
+    .filter((e) => !e.template && e.updatedAt > world.createdAt + 5_000)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 6)
   if (!recent.length) return null
@@ -1052,7 +1052,6 @@ function RecentlyChanged({ world, entities }: { world: World; entities: Entity[]
 function StatLine({ world, entities, sessions }: { world: World; entities: Entity[]; sessions: Session[] }) {
   const w = worldPath(world.id)
   const maps = useLiveQuery(() => db.maps.where({ worldId: world.id }).count(), [world.id]) ?? 0
-  const threads = entities.filter(isOpenThread).length
   const quests = entities.filter(isOpenQuest).length
   const planned = sessions.filter((s) => !isPlayed(s)).length
   const pages = entities.filter((e) => !e.template).length
@@ -1063,9 +1062,6 @@ function StatLine({ world, entities, sessions }: { world: World; entities: Entit
       </Link>
       <Link to={`${w}/maps`}>
         <b>{maps}</b> map{maps === 1 ? '' : 's'}
-      </Link>
-      <Link to={`${w}/threads`}>
-        <b>{threads}</b> open thread{threads === 1 ? '' : 's'}
       </Link>
       <Link to={`${w}/quests`}>
         <b>{quests}</b> open quest{quests === 1 ? '' : 's'}

@@ -88,7 +88,7 @@ function slugs<T extends { id: string; createdAt: number }>(items: T[], name: (x
 const kindKey = (e: Pick<Entity, 'type' | 'customType'>, world: World) =>
   e.type === 'custom' && world.customTypes?.some((c) => c.id === e.customType) ? `custom:${e.customType}` : e.type
 
-const QUEST: Record<string, string> = { open: 'Not started', active: 'Under way', done: 'Done', failed: 'Failed' }
+const QUEST: Record<string, string> = { open: 'Hook', active: 'In play', done: 'Done', failed: 'Failed', dropped: 'Dropped' }
 const LINE_WORD: Record<string, string> = { road: 'Road', trail: 'Trail', river: 'River', border: 'Border', route: 'Route', wall: 'Wall' }
 
 export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Wiki {

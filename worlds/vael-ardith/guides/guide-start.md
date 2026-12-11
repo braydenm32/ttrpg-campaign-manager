@@ -18,7 +18,7 @@ It's grim and funny in about equal parts: real stakes and hard choices, soldiers
 3. Hand out the five characters: [[Varra Nine-Knuckles]], [[Ysse Lampwright]], [[Borrin Halt]], [[Tibbet Marlowe]] and [[Quorl Many-Words]]. Point everyone at the [[Player's Guide]]; players making their own characters pick a tie to the Ninth from it.
 4. Open **Session › Play** (the Lectern) and read the opening aloud. You're playing.
 
-Between sessions, **Story › Quests** has side quests that grow out of the town ([[The Wager on Never]], [[The Baker's Hoard]], [[The Unmarked Barrel]] and others), and the threads that run past session 8 if you want a second campaign.
+Between sessions, **Story › Quests** has side quests that grow out of the town ([[The Wager on Never]], [[The Baker's Hoard]], [[The Unmarked Barrel]] and others), and the hooks that run past session 8 if you want a second campaign.
 
 ### A tour of the app, using this world
 Each stop below is a real page or screen you can open now. The little **?** buttons next to headings explain any feature in a sentence or two.
@@ -35,7 +35,7 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **Clocks.** [[The Ninth Lantern]] has a Mutiny clock; most factions have one. The big one is on [[The Sleeper Below]]: twelve slices, three filled, ticked at each full Ember. **Story › Progress clocks** shows them all, and [[The Clocks]] is the GM's crib: what ticks each one, what rolls it back and what happens when it fills.
 
-**Threads.** **Story › Threads** holds every mystery you've left dangling, like "Who is cutting the lantern oil?" and "Why does Borrin's shadow lag?". Each says what you know and when it pays off, and a thread that goes cold gets flagged.
+**Hooks and mysteries.** **Story › Quests** is a board of every quest and every mystery you've left dangling, like "Who is cutting the lantern oil?" and "Why does Borrin's shadow lag?", in columns by stage (Hook, In play, and Done, Failed and Dropped once you tick Show finished). Each says what you know and when it pays off, and one that goes cold gets flagged.
 
 **Random tables.** **More › Generators and tables** has tables for this world, like [[Ashenreach Encounters]], [[Sleeper Dreams]] and [[Last Words]]. There are tables for the road ([[Travellers on the Ash Road]]), the street ([[Street Events in Cinderford]]), the shelf ([[What the Shop Has Today]]), the tavern ([[Company Gossip]]), people's mouths ([[Sayings, Oaths and Curses of the March]]) and their names ([[Soldier Names]], plus two Names tables for the other peoples). Tables can roll dice and call other tables.
 

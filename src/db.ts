@@ -17,7 +17,6 @@ export const ENTITY_TYPES = [
   'shop',
   'deity',
   'lore',
-  'thread',
   'table',
   'custom',
 ] as const
@@ -34,7 +33,6 @@ export const ENTITY_LABELS: Record<EntityType, { one: string; many: string; icon
   shop: { one: 'Shop', many: 'Shops', icon: '🍺' },
   deity: { one: 'Deity', many: 'Deities', icon: '✨' },
   lore: { one: 'Legend', many: 'Legends', icon: '📚' },
-  thread: { one: 'Thread', many: 'Threads', icon: '🧵' },
   table: { one: 'Random table', many: 'Random tables', icon: '🎲' },
   custom: { one: 'Page', many: 'Other pages', icon: '📄' },
 }
@@ -111,7 +109,7 @@ export function typeLabel(e: { type: EntityType; customType?: string }, world?: 
     if (c) return c
   }
   if (e.type === 'npc' && world?.id && buildingWorlds.has(world.id)) return PERSON
-  return ENTITY_LABELS[e.type]
+  return ENTITY_LABELS[e.type] ?? ((e.type as string) === OLD_THREAD ? ENTITY_LABELS.quest : ENTITY_LABELS.custom)
 }
 
 /** The name of a built-in kind of page in this world: "Person" for NPC in a worldbuilding world, the usual name otherwise. */
@@ -137,12 +135,56 @@ export const GAME_SYSTEMS = [
   'Other',
 ]
 
-export type ThreadStatus = 'open' | 'active' | 'resolved' | 'dropped'
-export const THREAD_STATUS: Record<ThreadStatus, { label: string; hint: string }> = {
-  open: { label: 'Dangling', hint: 'Set up, but the players haven’t picked it up yet' },
-  active: { label: 'In play', hint: 'The players are pulling on it' },
-  resolved: { label: 'Tied off', hint: 'Paid off or answered' },
-  dropped: { label: 'Dropped', hint: 'Abandoned or no longer relevant' },
+/**
+ * Where a quest stands. Quests and loose threads used to be two kinds of page; since December 2026
+ * they are one (a thread became a quest at its own stage: see asQuest below). The stored names are
+ * the old quest ones, so a page saved by an older version still reads right.
+ */
+export type QuestStage = 'open' | 'active' | 'done' | 'failed' | 'dropped'
+export const QUEST_STAGES: QuestStage[] = ['open', 'active', 'done', 'failed', 'dropped']
+export const QUEST_STAGE: Record<QuestStage, { label: string; hint: string }> = {
+  open: { label: 'Hook', hint: 'Set up, but the players haven’t taken it up yet' },
+  active: { label: 'In play', hint: 'The players are on it' },
+  done: { label: 'Done', hint: 'Finished, paid off or answered' },
+  failed: { label: 'Failed', hint: 'It went wrong, or time ran out' },
+  dropped: { label: 'Dropped', hint: 'Left behind, or no longer matters' },
+}
+/** A quest's stage (one with none yet is a hook). */
+export const stageOf = (e: Pick<Entity, 'questStatus'>): QuestStage => (typeof e.questStatus === 'string' && Object.hasOwn(QUEST_STAGE, e.questStatus) ? e.questStatus : 'open')
+/** A quest that is over: done, failed or dropped. */
+export const isOver = (e: Pick<Entity, 'questStatus'>) => ['done', 'failed', 'dropped'].includes(stageOf(e))
+
+/** The kind of page loose threads were before they became quests. Only asQuest knows it. */
+const OLD_THREAD = 'thread'
+const THREAD_TO_STAGE: Record<string, QuestStage> = { open: 'open', active: 'active', resolved: 'done', dropped: 'dropped' }
+
+/**
+ * Turns a loose thread, as an older version of the app saved it, into a quest at the same stage
+ * (Dangling → Hook, In play, Tied off → Done, Dropped), keeping its urgency and the sessions that
+ * raised and tied it off. Changes the page in place and says whether there was anything to do. Every
+ * page saved on this device goes through it (the hooks below), so a thread that arrives from a backup,
+ * an import, another device still on an older version or a player's copy of a world becomes a quest
+ * before anything reads it.
+ */
+export function asQuest(e: { type: string; threadStatus?: string; questStatus?: string; threadUrgency?: string }) {
+  // A quest still carrying a thread's stage: an older device changed a thread's stage after a newer
+  // one had already made it a quest, and sync put the two together. The older device's change is the
+  // newer news, so it wins.
+  const leftover = e.type === 'quest' && e.threadStatus !== undefined
+  if (e.type !== OLD_THREAD && !leftover) return false
+  e.type = 'quest'
+  const was: unknown = e.threadStatus ?? 'open'
+  const stage = typeof was === 'string' && Object.hasOwn(THREAD_TO_STAGE, was) ? THREAD_TO_STAGE[was] : undefined
+  e.questStatus = stage ?? (leftover ? stageOf(e as Pick<Entity, 'questStatus'>) : 'open')
+  delete e.threadStatus
+  return true
+}
+
+/** Whether a stored page (or anything else) is a loose thread asQuest would still turn over. */
+export const needsQuest = (v: unknown) => {
+  if (!v || typeof v !== 'object') return false
+  const t = (v as { type?: unknown }).type
+  return t === OLD_THREAD || (t === 'quest' && (v as { threadStatus?: unknown }).threadStatus !== undefined)
 }
 
 export interface CharacterClaim {
@@ -895,14 +937,16 @@ export interface Entity {
   eventAge?: string
   /** Ordering key for the timeline (lower = earlier). */
   eventOrder?: number
-  /** Quests: status. */
-  questStatus?: 'open' | 'active' | 'done' | 'failed'
+  /** Quests: where it stands (QUEST_STAGE: Hook, In play, Done, Failed, Dropped). */
+  questStatus?: QuestStage
   /** Quests: the steps to finish it. Ones players don't know about yet stay GM-only. */
   objectives?: QuestObjective[]
   /** Quests: what finishing it is worth. Ones players don't know about yet stay GM-only. */
   rewards?: QuestReward[]
-  /** Loose threads: where the thread stands, how pressing it is, and the sessions that raised and tied it off. */
-  threadStatus?: ThreadStatus
+  /**
+   * Quests: how pressing it is, the session that raised it and the one it ended in (done, failed or
+   * dropped). Named for the loose threads they came from, which are quests now.
+   */
   threadUrgency?: 'low' | 'normal' | 'high'
   raisedIn?: string
   tiedOffIn?: string
@@ -1369,11 +1413,12 @@ export interface RecapDraft {
 export type WorldUpdate = { id: string; on: boolean; /** Also put this on the timeline. */ timeline?: boolean } & (
   | { kind: 'new'; type: EntityType; name: string; summary: string; details: string; in?: string; sameAs?: string; useSameAs?: boolean }
   | { kind: 'note'; page: string; note: string; players?: boolean }
-  | { kind: 'quest'; page: string; status: 'open' | 'active' | 'done' | 'failed'; note?: string }
+  | { kind: 'quest'; page: string; status: QuestStage; note?: string }
   | { kind: 'relation'; from: string; to: string; relation: string; note?: string }
   | { kind: 'event'; name: string; summary: string; involves?: string[]; where?: string }
   | { kind: 'status'; page: string; status: LifeStatus; note?: string }
   | { kind: 'item'; item: string; to: string; quantity?: number }
+  /** A new hook ("raised", which makes a quest). Moving a known one was asked for this way before quests and threads were one; saved drafts still can. */
   | { kind: 'thread'; action: 'raised' | 'moved' | 'resolved' | 'dropped'; page?: string; name?: string; note?: string }
   | { kind: 'conflict'; page: string; note: string }
   | {
@@ -2142,6 +2187,59 @@ db.on('ready', (vip) => {
     )
 })
 
+// Loose threads became quests (December 2026). Every page saved on this device is turned into one on
+// the way in (asQuest), and any still here from before are turned over each time the database opens,
+// as an ordinary save (it finds nothing the second time). No new version: see version 11 above.
+// A middleware rather than a table hook: declaring version 11 (settleDbVersion) makes the tables
+// again, and a hook on the old ones would be lost with them.
+// Reads are turned over too, so a thread written by a tab still on an older version (it shares this
+// database and has no such middleware) or left behind by a ready pass that failed is a quest to every
+// screen. The history of a page (deleted pages included) keeps a whole copy of it, so that is turned
+// over the same way.
+const turned = (v: unknown) => {
+  if (!needsQuest(v)) return v
+  const e = { ...(v as Parameters<typeof asQuest>[0]) }
+  asQuest(e)
+  return e
+}
+const turnedVersion = (v: unknown) => {
+  const e = v && typeof v === 'object' ? (v as { entity?: unknown }).entity : undefined
+  return needsQuest(e) ? { ...(v as object), entity: turned(e) } : v
+}
+db.use({
+  stack: 'dbcore',
+  name: 'ThreadsAreQuests',
+  create: (down) => ({
+    ...down,
+    table: (name) => {
+      const table = down.table(name)
+      const fix = name === 'entities' ? turned : name === 'history' ? turnedVersion : undefined
+      if (!fix) return table
+      return {
+        ...table,
+        mutate: (req) => {
+          if (name !== 'entities' || (req.type !== 'add' && req.type !== 'put') || !req.values.some(needsQuest)) return table.mutate(req)
+          return table.mutate({ ...req, values: req.values.map(turned) })
+        },
+        get: (req) => table.get(req).then(fix),
+        getMany: (req) => table.getMany(req).then((rows) => rows.map(fix)),
+        query: (req) => table.query(req).then((res) => (req.values ? { ...res, result: res.result.map(fix) } : res)),
+      }
+    },
+  }),
+})
+db.on('ready', (vip) => {
+  const d = vip as typeof db
+  return d.worlds
+    .toCollection()
+    .primaryKeys()
+    .then((ids) => (ids.length ? d.entities.where('[worldId+type]').anyOf(ids.flatMap((id) => [[id, OLD_THREAD], [id, 'quest']])).filter(needsQuest).modify((e) => void asQuest(e as Parameters<typeof asQuest>[0])) : 0))
+    .then(
+      () => {},
+      () => {},
+    )
+})
+
 // A tab that is put to sleep lets go of the database first, so it can never hold up a newer tab's
 // update of it. The next read after waking opens it again.
 if (typeof document !== 'undefined') {
@@ -2213,7 +2311,6 @@ export function blankEntity(worldId: string, type: EntityType, name = ''): Entit
     updatedAt: now,
     ...(type === 'event' ? { eventEra: 'pre' as const, eventOrder: now } : {}),
     ...(type === 'quest' ? { questStatus: 'open' as const } : {}),
-    ...(type === 'thread' ? { threadStatus: 'open' as const, threadUrgency: 'normal' as const } : {}),
     ...(type === 'table' ? { entries: [] } : {}),
   }
 }

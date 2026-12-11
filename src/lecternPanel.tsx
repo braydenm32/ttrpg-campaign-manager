@@ -95,7 +95,7 @@ export const PANEL_NAMES: Record<string, string> = {
   present: 'In this scene',
   prep: 'Clues and fights',
   notes: 'What happened',
-  threads: 'Threads',
+  threads: 'Quests',
   initiative: 'Initiative',
   party: 'The party',
   callroll: 'Call for a roll',

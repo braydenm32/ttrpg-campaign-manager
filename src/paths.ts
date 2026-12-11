@@ -33,7 +33,7 @@ export function slugify(name: string) {
   return s || 'untitled'
 }
 
-/** Section words for each kind of page. "thread" can't be "threads": that's the loose threads board. */
+/** Section words for each kind of page. */
 const TYPE_SLUGS: Record<EntityType, string> = {
   location: 'locations',
   npc: 'npcs',
@@ -45,11 +45,12 @@ const TYPE_SLUGS: Record<EntityType, string> = {
   shop: 'shops',
   deity: 'deities',
   lore: 'lore',
-  thread: 'loose-threads',
   table: 'tables',
   custom: 'other',
 }
 const SLUG_TYPES = new Map(Object.entries(TYPE_SLUGS).map(([t, s]) => [s, t as EntityType]))
+// Loose threads became quests: their old list (and an old address naming the type itself) opens the quests.
+SLUG_TYPES.set('loose-threads', 'quest').set('thread', 'quest')
 
 /** The page type a section word stands for (old addresses used the type itself, so that works too). */
 export function sectionType(section: string): EntityType | undefined {

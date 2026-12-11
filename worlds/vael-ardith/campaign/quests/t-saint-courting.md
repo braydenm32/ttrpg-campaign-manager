@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why is the Saint’s envoy courting the party?
 summary: Sister Seraphine has taken a warm and very personal interest in five unimportant recruits.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 2
 relations:

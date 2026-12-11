@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Why is Dannic's wanted poster dated after his death?
 summary: The poster says he was seen alive on the 12th. He drowned on the night of the 7th.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 relations:

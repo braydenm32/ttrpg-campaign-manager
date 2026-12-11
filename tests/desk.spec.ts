@@ -112,11 +112,12 @@ test('Needs you: one action each, the same count as the badge, and a date set in
     await expect(section.locator('[data-inbox-item]')).toHaveCount(0)
     await expect(page.locator('.areas .area .count, .bottom-bar i')).toHaveCount(0)
     await expect(section).toContainText('Nobody invited yet')
-    // Pressing threads are listed here, and only here on the Desk.
+    // Pressing quests are listed here, and only here on the Desk.
     const pressing = world.dump.entities.filter((e) => {
-      const t = e as typeof e & { threadUrgency?: string; threadStatus?: string }
-      return t.type === 'thread' && t.threadUrgency === 'high' && ['open', 'active'].includes(t.threadStatus ?? 'open')
+      const t = e as typeof e & { threadUrgency?: string; questStatus?: string }
+      return t.type === 'quest' && t.threadUrgency === 'high' && ['open', 'active'].includes(t.questStatus ?? 'open')
     })
+    expect(pressing.length).toBeGreaterThan(0)
     for (const t of pressing) await expect(section.getByText(t.name)).toHaveCount(1)
     for (const row of await section.locator('.need').all()) expect(await row.locator('.need-action').count()).toBeLessThanOrEqual(1)
 
@@ -142,8 +143,8 @@ test('the Desk is short, keeps the date in one fold, and every old card has a ho
   await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden()
   await page.locator('.world-cover .world-today-fold > summary').click()
   await expect(page.getByRole('button', { name: '+1 day' })).toBeVisible()
-  // The old Dashboard's cards: the numbers lead to the threads, quests and sessions; Campaign is in Coming up.
-  for (const name of [/open threads?/, /open quests?/, /sessions? to play/, /pages?$/, /maps?$/]) await expect(page.locator('.desk-statline').getByRole('link', { name })).toBeVisible()
+  // The old Dashboard's cards: the numbers lead to the quests and sessions; Campaign is in Coming up.
+  for (const name of [/open quests?/, /sessions? to play/, /pages?$/, /maps?$/]) await expect(page.locator('.desk-statline').getByRole('link', { name })).toBeVisible()
   await expect(page.locator('.coming-up').getByRole('button', { name: 'Campaign' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New page' })).toBeVisible()
   if (device === 'laptop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1500)
@@ -326,15 +327,15 @@ test.describe('with players (a pretend cloud)', () => {
   })
 })
 
-test('Needs you asks for the last played session’s recap, and keeps pressing threads to three', async ({ page, world }) => {
+test('Needs you asks for the last played session’s recap, and keeps pressing quests to three', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
   await open(page, w)
   const before = await getRecord(page, 'sessions', s1.id)
-  // Two more pressing threads, copied from one that is already there, so there are more than three.
+  // Two more pressing quests, copied from one that is already there, so there are more than three.
   const thread = world.dump.entities.find((e) => {
-    const t = e as typeof e & { threadUrgency?: string }
-    return e.type === 'thread' && t.threadUrgency === 'high'
+    const t = e as typeof e & { threadUrgency?: string; questStatus?: string }
+    return e.type === 'quest' && t.threadUrgency === 'high' && (t.questStatus ?? 'open') === 'open'
   })!
   const copies = [1, 2].map((n) => ({ ...(thread as unknown as Record<string, unknown>), id: `test-pressing-${n}`, name: `Extra pressing ${n}` }))
   await putBack(page, 'entities', copies.map((c) => [c.id as string, c as never]))
@@ -343,10 +344,10 @@ test('Needs you asks for the last played session’s recap, and keeps pressing t
     await open(page, w)
     const section = needs(page)
 
-    // Three pressing threads, then “and N more” that goes to Threads, and none of it in the red number.
+    // Three pressing quests, then “and N more” that goes to Quests, and none of it in the red number.
     await expect(section.locator('.need-chip.bad')).toHaveCount(3)
     await expect(section.getByText(/…and \d+ more pressing/)).toBeVisible()
-    await expect(section.getByRole('link', { name: 'Threads' })).toBeVisible()
+    await expect(section.getByRole('link', { name: 'Quests' })).toBeVisible()
     await expect(section.locator('.count.alert')).toHaveText(String(await section.locator('.need:not(.quiet):not(.bad)').count()))
 
     // No recap yet: “Write it” goes to the recap box.

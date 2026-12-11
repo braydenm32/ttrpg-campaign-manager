@@ -1,5 +1,5 @@
 import { parse as parseYaml, YAMLParseError } from 'yaml'
-import type { CalDate, EntityType, LifeStatus, SheetField, ThreadStatus, WorldCalendar } from '../db.ts'
+import type { CalDate, EntityType, LifeStatus, SheetField, WorldCalendar } from '../db.ts'
 import type { ExAge, ExampleContent, ExFoe, ExPage, ExScene, ExSession, ExWorld } from './types.ts'
 
 /**
@@ -27,11 +27,12 @@ export interface Problem {
 
 // Written as records so TypeScript complains if the app gains a value these don't list.
 const TYPES = Object.keys({
-  location: 1, npc: 1, pc: 1, faction: 1, item: 1, event: 1, quest: 1, shop: 1, deity: 1, lore: 1, thread: 1, table: 1, custom: 1,
+  location: 1, npc: 1, pc: 1, faction: 1, item: 1, event: 1, quest: 1, shop: 1, deity: 1, lore: 1, table: 1, custom: 1,
 } satisfies Record<EntityType, 1>)
 const STATUS = Object.keys({ alive: 1, dead: 1, missing: 1, captured: 1 } satisfies Record<LifeStatus, 1>)
-const QUEST = Object.keys({ open: 1, active: 1, done: 1, failed: 1 } satisfies Record<NonNullable<ExPage['questStatus']>, 1>)
-const THREAD = Object.keys({ open: 1, active: 1, resolved: 1, dropped: 1 } satisfies Record<ThreadStatus, 1>)
+const QUEST = Object.keys({ open: 1, active: 1, done: 1, failed: 1, dropped: 1 } satisfies Record<NonNullable<ExPage['questStatus']>, 1>)
+/** Loose threads were a kind of their own until they became quests; a file written then still reads, as a quest at the same stage. */
+const THREAD_STAGE: Record<string, NonNullable<ExPage['questStatus']>> = { open: 'open', active: 'active', resolved: 'done', dropped: 'dropped' }
 const URGENCY = Object.keys({ low: 1, normal: 1, high: 1 } satisfies Record<NonNullable<ExPage['threadUrgency']>, 1>)
 const SIDES: readonly ExFoe['side'][] = ['pc', 'ally', 'foe']
 const ART = ['sil', 'crest', 'holy', 'item', 'handout', 'cover']
@@ -379,7 +380,9 @@ function checkParts(split: Split, report: Report, allowed: string[]) {
 function readPage(key: string, split: Split, report: Report, months: string[]): ExPage | undefined {
   const r = reader(split, report, PAGE_SETTINGS)
   checkParts(split, report, ['gm notes', 'entries'])
-  const type = r.text('type', true)
+  const written = r.text('type', true)
+  if (written === 'thread') report('Loose threads are quests now: write "type: quest" (and "questStatus" for "threadStatus"). It is read as a quest.', 'type', 'warning')
+  const type = written === 'thread' ? 'quest' : written
   if (type && !TYPES.includes(type)) report(`"type" can be ${TYPES.join(', ')}, not "${type}".`, 'type')
   const name = r.text('name', true)
   if (!type || !TYPES.includes(type) || !name) return undefined
@@ -433,8 +436,7 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     until: readDate(r.s.until, months, 'until', report),
     date: r.text('date'),
     order: r.num('order'),
-    questStatus: r.oneOf('questStatus', QUEST as NonNullable<ExPage['questStatus']>[]),
-    threadStatus: r.oneOf('threadStatus', THREAD as ThreadStatus[]),
+    questStatus: r.oneOf('questStatus', QUEST as NonNullable<ExPage['questStatus']>[]) ?? THREAD_STAGE[r.oneOf('threadStatus', Object.keys(THREAD_STAGE)) ?? ''],
     threadUrgency: r.oneOf('threadUrgency', URGENCY as NonNullable<ExPage['threadUrgency']>[]),
     raisedIn: r.num('raisedIn'),
     tiedOffIn: r.num('tiedOffIn'),

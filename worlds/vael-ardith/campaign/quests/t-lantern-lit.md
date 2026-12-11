@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: Where was the ninth lantern really lit?
 summary: Every soldier tells the story of the ninth lantern. None of them agree on where its flame came from.
 tags: [ mystery ]
-threadStatus: open
+questStatus: open
 threadUrgency: low
 raisedIn: 1
 relations:

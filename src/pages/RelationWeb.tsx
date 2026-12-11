@@ -282,7 +282,7 @@ function NodeBox({ e, x, y, focus, ui = 1, onPointerDown }: { e: Entity; x: numb
     <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-NODE_W / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown}>
       <rect width={NODE_W} height={NODE_H} rx={8} />
       <text x={NODE_W / 2} y={NODE_H / 2 + 5} textAnchor="middle">
-        {ENTITY_LABELS[e.type].icon} {name}
+        {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {name}
       </text>
       <title>{e.name}</title>
     </g>

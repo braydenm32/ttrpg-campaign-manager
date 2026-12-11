@@ -1,9 +1,9 @@
 ---
-type: thread
+type: quest
 name: What do Tick's mother's warnings mean?
 summary: Marla Marlowe walks beside her son and keeps pointing at the red moon.
 tags: [ pc thread ]
-threadStatus: open
+questStatus: open
 threadUrgency: normal
 raisedIn: 1
 relations:
