@@ -158,7 +158,7 @@ export function newQuest(worldId: string, name: string, raisedIn?: string): Enti
 
 export const URGENCY = {
   high: { label: 'Pressing', icon: '🔥' },
-  normal: { label: 'Normal', icon: '' },
+  normal: { label: 'Normal', icon: '⏳' },
   low: { label: 'Slow burn', icon: '🕯️' },
 } as const
 

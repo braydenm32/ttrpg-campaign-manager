@@ -54,7 +54,8 @@ export function QuestCard({
     <div className={`thread-card status-${stage} urgency-${t.threadUrgency ?? 'normal'}`}>
       <div className="row spread">
         <Link to={`${pagePath(worldId, t.id)}`} className="thread-name">
-          {urgency.icon && <span title={urgency.label}>{urgency.icon} </span>}
+          {/* Only pressing and slow burn are marked on a card, so they stand out; the pickers show all three. */}
+          {t.threadUrgency && t.threadUrgency !== 'normal' && <span title={urgency.label}>{urgency.icon} </span>}
           {t.name}
         </Link>
         {isGM && <VisibilityBadge value={t.visibility} />}

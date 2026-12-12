@@ -95,7 +95,7 @@ export default function Lookup() {
       </header>
 
       <div className="form lookup-search">
-        <div className="row wrap">
+        <div className="row wrap bottom">
           <label>
             Game
             <select value={game} onChange={(e) => (setSystem(e.target.value), setSourceId(''), fresh())}>

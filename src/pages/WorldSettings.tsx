@@ -312,7 +312,7 @@ export default function WorldSettings() {
                 Your changes to it are lost, so make a backup first if you want to keep them.
               </p>
               <div className="row wrap">
-                <BackupButton worldId={worldId} label="⬇ Back it up first" />
+                <BackupButton worldId={worldId} label="Back it up first" />
               </div>
               <button
                 className="danger"

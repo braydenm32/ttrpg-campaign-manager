@@ -132,18 +132,34 @@ export function StarButton({ label, on, onClick }: { label: string; on: boolean;
   )
 }
 
-/** The starred tools, under Toolbox in the laptop's sidebar. */
-export function SidebarStarred({ world, facts, here }: { world: World; facts: NavFacts; here: string }) {
+/** Whether the screen open in the Toolbox (`tab`, a More item) is one of the GM's starred tools. */
+export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
+  const stars = world.gmScreen?.tools ?? DEFAULT_STARS
+  return stars.includes(`m:${tab.id}`) && !!toolByKey(facts, `m:${tab.id}`)?.to
+}
+
+/** The starred tools, under Toolbox in the laptop's sidebar. The one open is lit (it isn't listed again above). */
+export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
   const { stars } = useToolStars(world)
   const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to)
   if (!list.length) return null
   return (
     <nav className="area-subtabs sidebar-starred" aria-label="Starred tools" title={HELP.toolStars}>
-      {list.map((e) => (
-        <Link key={e.key} to={e.to!} replace={e.to === here} {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}>
-          <Ico as={Star} weight="fill" size=".8em" /> {e.item.label}
-        </Link>
-      ))}
+      {list.map((e) => {
+        const lit = !!open && e.key === `m:${open.id}`
+        return (
+          <Link
+            key={e.key}
+            to={e.to!}
+            replace={e.to === here}
+            className={lit ? 'on' : undefined}
+            aria-current={lit ? 'page' : undefined}
+            {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}
+          >
+            <Ico as={Star} weight="fill" size=".8em" /> {e.item.label}
+          </Link>
+        )
+      })}
     </nav>
   )
 }

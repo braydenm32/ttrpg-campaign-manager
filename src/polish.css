@@ -1,0 +1,61 @@
+/*
+ * Polish (December 2026): Brayden asked for every tile in a grid to be the same size, button rows
+ * that don't crowd, and things lined up. Kept apart from index.css so it's easy to see in one place.
+ */
+
+/* ——— Tiles in a grid are all one size ———
+   grid-auto-rows: 1fr makes every row as tall as the tallest tile, so no tile is taller than its
+   neighbours (a long name like “Player characters” used to make one tile stand out). */
+.everything-grid, .tiles, .wiki-cards, .stories-grid { grid-auto-rows: 1fr; }
+.everything-grid > li { display: flex; }
+.everything-grid > li > .everything-card { flex: 1; align-content: center; }
+/* The Toolbox and World settings' cards, unless a list has a wide note in it (that row would stretch too). */
+.more-list:not(:has(> .more-wide)) { grid-auto-rows: 1fr; }
+.more-list > li > .more-item { height: 100%; }
+@media (min-width: 801px) {
+  /* Page cards (People, Items…): a long description is cut at four lines and the tags sit at the foot,
+     so every card in the list is the same size. The page has the rest. */
+  .entity-cards { grid-auto-rows: 1fr; }
+  .entity-cards > .card > p { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .entity-cards > .card > .tags { margin-top: auto; }
+  /* Files: the buttons along the foot of each card line up across the row. */
+  .asset-grid { grid-auto-rows: 1fr; }
+  .asset-card > .row.spread:last-child { margin-top: auto; }
+  /* The Desk's side-by-side panels end level with each other. */
+  .desk-cols { align-items: stretch; }
+}
+
+/* ——— Progress clocks: each clock is a card, the same size as the rest ——— */
+.clocks-page .add-extra, .clocks-page .new-clock { margin-bottom: 1em; }
+.clock-list.clock-grid { grid-auto-rows: 1fr; gap: .75em; }
+.clock-grid > .clock-row { position: relative; align-items: flex-start; padding: .8em 2.4em .8em .9em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.clock-grid > .clock-row .clock-remove { position: absolute; top: .35em; right: .35em; }
+
+/* ——— World settings › Features: the switches and links line up in columns down the page ——— */
+@media (min-width: 701px) {
+  .feature-line > .feature-tools { display: grid; grid-template-columns: 6.2em 4.8em 4.8em; gap: .6em; align-items: center; justify-items: start; }
+  .feature-line > .feature-tools > .feature-kept { grid-column: 1; justify-self: end; }
+  .feature-tools > :is(.feature-switch, .feature-status) { grid-column: 2; }
+  .feature-line > .feature-tools > .feature-setup { grid-column: 3; justify-self: end; }
+}
+
+/* ——— A label over its box, with a button beside it: the button sits level with the box, not the label ——— */
+.row.bottom { align-items: flex-end; }
+
+/* ——— Handouts ——— */
+/* The Show players panel, as at the Lectern: the table screen's copy on the left, what to show on the right. */
+.handouts-show { margin: 0 0 1.4em; }
+.show-wide { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.4em; align-items: start; }
+.show-wide-tv > .tv-controls { margin: 0; padding: 0; border: 0; }
+.show-wide-side { display: flex; flex-direction: column; gap: .6em; min-width: 0; }
+@media (max-width: 900px) {
+  .show-wide { grid-template-columns: minmax(0, 1fr); }
+  .show-wide-tv > .tv-controls { padding-bottom: .7em; border-bottom: 1px solid var(--border); }
+}
+/* Each handout: its name and words on the left, its buttons on the right, the same on every line. */
+.handout-row { display: flex; align-items: center; gap: .5em 1em; }
+.handout-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25em .6em; }
+.handout-row > button, .handout-actions { flex: none; }
+@media (max-width: 700px) {
+  .handout-row { flex-wrap: wrap; }
+}

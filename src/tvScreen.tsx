@@ -1,6 +1,6 @@
 import logo from './assets/logo.svg'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowsOutSimple, CornersOut, Eye, EyeSlash, FloppyDisk, X } from '@phosphor-icons/react'
+import { ArrowsOutSimple, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
 import { useAssetUrl, useVisibleEntities } from './hooks'
 import { ForcePlayerView } from './viewMode'
@@ -349,17 +349,21 @@ export function TvControls({ world }: { world: World }) {
 
   return (
     <div className="tv-controls">
-      <div className="row wrap tv-buttons">
-        <button type="button" className={screen.curtain ? 'primary' : ''} onClick={curtain} aria-pressed={!!screen.curtain} title={screen.curtain ? 'Open the curtain: what waited behind it goes up' : 'Cover the table screen with the title card while you set up. What you show waits behind it.'}>
+      <div className="tv-head">
+        <span className="tv-label">
+          Table screen <Help topic="tvScreen" keep />
+        </span>
+      </div>
+      <div className="tv-buttons">
+        <button type="button" className={`tv-curtain-button ${screen.curtain ? 'primary' : ''}`} onClick={curtain} aria-pressed={!!screen.curtain} title={screen.curtain ? 'Open the curtain: what waited behind it goes up' : 'Cover the table screen with the title card while you set up. What you show waits behind it.'}>
           <Ico as={screen.curtain ? Eye : EyeSlash} /> {screen.curtain ? 'Open the curtain' : 'Curtain'}
         </button>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? 'Hide the copy' : 'Peek at the TV'}
+          <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the TV'}
         </button>
         <button type="button" onClick={arrange} aria-pressed={arranging} title="Drag and resize the pieces of the table screen on its copy">
           <Ico as={CornersOut} /> {arranging ? 'Done arranging' : 'Arrange'}
         </button>
-        <Help topic="tvScreen" keep />
       </div>
       {screen.curtain && (
         <p className="small tv-curtain-note" role="status">

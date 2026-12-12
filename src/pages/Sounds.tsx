@@ -11,7 +11,7 @@ import { SyrinscapeSets } from '../sound/SyrinscapeSets'
 import { parseSyrinscape, syrinscape, useSyrinscapeToken } from '../sound/syrinscape'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { MusicNotes, SpeakerHigh } from '@phosphor-icons/react'
+import { MusicNotes, SpeakerHigh, UploadSimple } from '@phosphor-icons/react'
 import { saveFailed, toast } from '../undo'
 
 const GROUPS = ['Ambience', 'Music', 'Effects']
@@ -54,7 +54,7 @@ export default function Sounds() {
 
       <section>
         <h2>Add sounds</h2>
-        <div className="row wrap">
+        <div className="row wrap bottom">
           <label>
             Group{' '}
             <input list="sound-groups" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Ambience" />
@@ -65,7 +65,11 @@ export default function Sounds() {
             </datalist>
           </label>
           <label className="button primary">
-            {busy ? 'Adding…' : '⬆ Upload audio files'}
+            {busy ? 'Adding…' : (
+              <>
+                <Ico as={UploadSimple} /> Upload audio files
+              </>
+            )}
             <input
               type="file"
               accept="audio/*"
