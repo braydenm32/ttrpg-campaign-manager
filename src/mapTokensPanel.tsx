@@ -183,6 +183,21 @@ function TokenLending({ token, name, movers }: { token: Pin; name: string; mover
   )
 }
 
+/**
+ * The short note by a party member's token in the list (the card says it in full): who moves it ("moved
+ * by Sam"), else who it is lent to ("lent to Kit"), else its size ("Large"), else that it is on the map.
+ */
+function partyNote(t: Pin, pageId: string, movers: TokenMovers | undefined) {
+  const nameOf = (uid: string) => movers?.people.find((p) => p.userId === uid)?.name ?? 'a player'
+  const own = [...(movers?.players.get(pageId) ?? [])]
+  const lent = lentTo(movers?.loans, t.id).filter((u) => !own.includes(u))
+  const size = sizeOf(t.token?.size)
+  if (own.length) return `moved by ${own.map(nameOf).join(', ')}`
+  if (lent.length) return `lent to ${lent.map(nameOf).join(', ')}`
+  if (size) return TOKEN_SIZES[size].label
+  return 'on the map'
+}
+
 /** A token's face in a list: the page's picture, or initials, in its ring. */
 function TokenDot({ name, colour, side, page, hidden }: { name: string; colour?: string; side: TokenSide; page?: Entity; hidden?: boolean }) {
   const url = useAssetUrl(page?.imageId)
@@ -299,7 +314,13 @@ export function TokensPanel({
                       <button type="button" className="link" onClick={() => select(t.id)}>
                         <TokenDot name={pc.name} colour={t.color} side="pc" page={pc} hidden={t.visibility === 'gm'} />
                         <span className="token-row-name">{pc.name}</span>
-                        <span className="token-row-note">on the map</span>
+                        {t.visibility === 'gm' ? (
+                          <span className="token-row-note">
+                            <Ico as={EyeSlash} /> Hidden
+                          </span>
+                        ) : (
+                          <span className="token-row-note">{partyNote(t, pc.id, movers)}</span>
+                        )}
                       </button>
                     ) : (
                       <>
@@ -440,6 +461,7 @@ export function TokensPanel({
           fighter={fighterOf(selected, fighters)}
           hitBox={hitBox}
           health={liveHealth(selected, seenFight, false).health}
+          seen={seenFight?.length ? fighterOf(selected, seenFight) : undefined}
           movers={movers}
           onClose={() => select()}
         />
@@ -460,6 +482,7 @@ function TokenCard({
   fighter,
   hitBox,
   health,
+  seen,
   movers,
   onClose,
 }: {
@@ -471,6 +494,8 @@ function TokenCard({
   hitBox?: (c: Combatant) => ReactNode
   /** The rough word players see under this foe in the fight they are told about. */
   health?: Health
+  /** This token's combatant in that fight: its hit points, for the GM alone. */
+  seen?: Combatant
   movers?: TokenMovers
   onClose: () => void
 }) {
@@ -528,7 +553,9 @@ function TokenCard({
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
       {health && !hidden && (
         <p className="muted small token-health-note">
-          Players see: <b>{HEALTH_WORDS[health]}</b>
+          {/* (the numbers are the GM's own: only on this screen, never on the live link) */}
+          {seen && typeof seen.hp === 'number' && typeof seen.maxHp === 'number' ? `${seen.hp} of ${seen.maxHp} · players see ` : 'Players see '}
+          <b>{HEALTH_WORDS[health]}</b>
         </p>
       )}
       {fighter && !fighter.defeated && hitBox?.(fighter)}

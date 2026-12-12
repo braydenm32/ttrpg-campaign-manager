@@ -810,7 +810,12 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     const panel = page.locator('.tokens-panel')
     const card = panel.locator('.token-card')
     await panel.locator('.token-row').filter({ hasText: /Bandit|Enemy 1/ }).getByRole('button').first().click()
-    await expect(card.locator('.token-health-note')).toHaveText('Players see: Unhurt')
+    // (with its hit points, which are the GM's own: only on this screen)
+    await expect(card.locator('.token-health-note')).toHaveText('20 of 20 · players see Unhurt')
+    // The GM's own map says it under the foe, as players see it.
+    await expect(page.locator('.map-token.side-foe .map-token-health')).toHaveText('Unhurt')
+    // The party list's short note: who moves Wren.
+    await expect(panel.locator('.token-row').filter({ hasText: 'Wren' }).locator('.token-row-note')).toHaveText('moved by Sam')
 
     // Lending: Wren's card says who moves her, and lets the GM lend her to Ash too (never on the pin).
     // (the offer to post a link for the group sits over the foot of the card: put away)

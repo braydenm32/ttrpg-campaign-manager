@@ -86,7 +86,8 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', t.mine && 'mine', t.waiting && 'waiting', url && 'has-picture'].filter(Boolean).join(' ')
   // (a foe's rough health word under its name: one of four fixed words, never anything that came over the wire)
   const health = healthIn(t.health)
-  const word = health ? `<span class="map-token-health health-${health}">${HEALTH_WORDS[health]}</span>` : ''
+  // (on the GM's own map: "hidden" under a token players can't see, where a foe's health word would go)
+  const word = health ? `<span class="map-token-health health-${health}">${HEALTH_WORDS[health]}</span>` : t.hidden ? '<span class="map-token-health health-hidden">hidden</span>' : ''
   return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}${health ? ` (${HEALTH_WORDS[health]})` : ''}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span>${word}</div>`
 }
 

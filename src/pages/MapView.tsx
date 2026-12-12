@@ -64,6 +64,7 @@ import {
   tokensToMarker,
   turnKey,
   lentTo,
+  liveHealth,
   type TokenPlace,
   type TurnTally,
 } from '../mapTokens.ts'
@@ -549,6 +550,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       // (only a page this viewer has: a player's own copy, or the pages a preview shows)
       pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
       hidden: isGM && p.visibility === 'gm',
+      // (the GM sees a foe's health word as players see it, in the fight they are told about)
+      health: isGM && p.visibility !== 'gm' ? liveHealth(p, seenFight?.combatants, false).health : undefined,
       active: fight ? !!c && c.id === fight.activeId : isTurnOf(p, table?.combat),
       down: !!c?.defeated,
     })
