@@ -1,7 +1,7 @@
 import type { LineKind, WorldMap } from '../db'
 import { lightOn, pinRevealed } from '../fog'
 import { doorEntry, doorsOf } from '../mapDoors'
-import { lit, litAt } from '../mapLight'
+import { inside, lit, litAt } from '../mapLight'
 import { healthIn, hpIn, sideOf, sizeOf, type Health, type TokenHp, type TokenSide, type TokenSize } from '../mapTokens.ts'
 
 /**
@@ -32,7 +32,8 @@ const tenth = (n: number) => Math.round(n * 10) / 10
  * so two spots are looked at, a tenth of a square either side of it across its wall: the badge goes when
  * either is uncovered (pinRevealed with the map's fog, as tokens are) and, on a dark map, lit for
  * players too (inside what a light reaches, walls stopping it: the lights and walls players' picture is
- * painted with, `lightNow`, lightOn in src/fog.ts; a dim map hides nothing). None of a map players can't
+ * painted with, `lightNow`, lightOn in src/fog.ts, or within what the party sees in the dark in Party's
+ * view, which their picture shows dim; a dim map hides nothing). None of a map players can't
  * see, as no pins go with one. Never a door nobody clicked (a secret door stays a wall), never one under
  * the fog or in the dark, never its key.
  */
@@ -52,7 +53,10 @@ export async function doorsForPlayers(
   if (clicked.length && lit(map.fog) && map.fog.light.level === 'dark') {
     // (a map point is [y up from the bottom, x]; light is worked out in picture pixels)
     const on = await lightNow(map)
-    const lightThere = on ? litAt(on.lights, on.walls) : () => false
+    // (lit, or where the party sees in the dark in Party's view: their picture shows it dim)
+    const litThere = on ? litAt(on.lights, on.walls) : () => false
+    const dim = on?.dim ?? []
+    const lightThere = (x: number, y: number) => litThere(x, y) || dim.some((p) => p.length >= 3 && inside(p, x, y))
     const uncovered = seen
     seen = (spot) => uncovered(spot) && lightThere(spot[1], map.height - spot[0])
   }

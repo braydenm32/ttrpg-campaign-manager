@@ -32,6 +32,8 @@ import {
 } from './mapTokens.ts'
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
+import { outOfSight, partyView, setFoeHidden } from './partySight'
+import { SeesInTheDark, UncoverChoice } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
 
@@ -61,7 +63,7 @@ export function TokensBar({
   fight,
   doors,
 }: {
-  map: Pick<WorldMap, 'visibility'>
+  map: WorldMap
   hint: string
   startHidden: boolean
   setStartHidden: (on: boolean) => void
@@ -83,6 +85,7 @@ export function TokensBar({
           {players}
         </span>
       )}
+      <UncoverChoice map={map} />
       {fight}
       {doors}
       {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
@@ -367,7 +370,7 @@ export function TokensPanel({
                       <span className="token-row-name">{name}</span>
                       {t.visibility === 'gm' ? (
                         <span className="token-row-note">
-                          <Ico as={EyeSlash} /> Hidden
+                          <Ico as={EyeSlash} /> {outOfSight(map, t) ? 'Out of sight' : 'Hidden'}
                         </span>
                       ) : t.label !== name ? (
                         <span className="token-row-note">players see “{t.label}”</span>
@@ -505,6 +508,8 @@ function TokenCard({
 }) {
   const side = token.token?.side ?? 'foe'
   const hidden = token.visibility === 'gm'
+  // hidden by Party's view because no character sees it, not by the GM (its Hidden box stays unticked)
+  const unseen = outOfSight(map, token)
   const size = sizeOf(token.token?.size)
   // On a map with squares a Large token covers 2 × 2 of them, a Huge one 3 × 3, a Gargantuan one 4 × 4; elsewhere it is only drawn bigger.
   const squares = !!gridOf(map)
@@ -545,16 +550,25 @@ function TokenCard({
       <label className="inline-check">
         <input
           type="checkbox"
-          checked={hidden}
+          checked={hidden && !unseen}
           onChange={async (e) => {
+            const on = e.target.checked
+            // In Party's view a foe's Hidden is the GM's own choice; unticked, the rule decides again at once.
+            if (partyView(map) && sideOf(side) === 'foe') {
+              const undo = await setFoeHidden(map.id, token.id, on)
+              toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” when a character does.`, undo)
+              return
+            }
             const was = token.visibility
-            await db.pins.update(token.id, tokenPatch(token, { visibility: e.target.checked ? 'gm' : 'players' }))
-            toast(e.target.checked ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => db.pins.update(token.id, { visibility: was }))
+            await db.pins.update(token.id, tokenPatch(token, { visibility: on ? 'gm' : 'players' }))
+            toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => db.pins.update(token.id, { visibility: was }))
           }}
         />{' '}
         Hidden from players
       </label>
+      {unseen && <p className="muted small token-out-of-sight">Out of sight: players see it when a character does.</p>}
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
+      {sideOf(side) === 'pc' && <SeesInTheDark map={map} token={token} page={page} />}
       {health && !hidden && (
         <p className="muted small token-health-note">
           {/* (the numbers are the GM's own: only on this screen, never on the live link) */}

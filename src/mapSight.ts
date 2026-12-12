@@ -572,6 +572,9 @@ export const foesBack = (pins: FoePin[], fog: Pick<MapFog, 'unseen'> | undefined
 
 // ---------- switching it on and off ----------
 
+/** Whether a map is in Party's view: the choice made and its fog on. */
+export const partyView = (map: Pick<WorldMap, 'fog'> | undefined) => !!map?.fog?.on && map.fog.uncover === 'party'
+
 /** The id of the fog shape that uncovers the whole map when the fog is on only for the lighting (src/mapLightBar.tsx). */
 const LIGHT_ALL = 'light:all'
 

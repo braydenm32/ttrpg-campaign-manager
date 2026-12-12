@@ -186,7 +186,9 @@ export function litAt(lights: { x: number; y: number; bright: number; dim: numbe
 /**
  * Paints the dark onto a canvas the size of the picture (scaled): `level`'s darkness everywhere,
  * cleared where each light reaches (bright light clear, its dim ring half dark in the dark).
- * `strength` scales the darkness (the GM sees it lighter, to work under it).
+ * `strength` scales the darkness (the GM sees it lighter, to work under it). `dim`: on a dark map,
+ * outlines (picture pixels) where the map is shown as the dim level shows it, lights and all (what the
+ * party sees in the dark in Party's view, src/mapSight.ts).
  */
 export function paintDark(
   ctx: CanvasRenderingContext2D,
@@ -195,6 +197,35 @@ export function paintDark(
   walls: Segment[],
   scale: number,
   strength = 1,
+  dim: XY[][] = [],
+) {
+  paintLevel(ctx, level, lights, walls, scale, strength)
+  const patches = dim.filter((p) => p.length >= 3)
+  if (level !== 'dark' || !patches.length) return
+  const { width: w, height: h } = ctx.canvas
+  const off = document.createElement('canvas')
+  off.width = w
+  off.height = h
+  paintLevel(off.getContext('2d')!, 'dim', lights, walls, scale, strength)
+  ctx.save()
+  ctx.beginPath()
+  for (const p of patches) {
+    p.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)))
+    ctx.closePath()
+  }
+  ctx.clip()
+  ctx.clearRect(0, 0, w, h)
+  ctx.drawImage(off, 0, 0)
+  ctx.restore()
+}
+
+function paintLevel(
+  ctx: CanvasRenderingContext2D,
+  level: 'dim' | 'dark',
+  lights: { x: number; y: number; bright: number; dim: number }[],
+  walls: Segment[],
+  scale: number,
+  strength: number,
 ) {
   const { width: w, height: h } = ctx.canvas
   const dark = DARKNESS[level] * strength

@@ -286,6 +286,45 @@ const noRoom = new Map<string, number>()
  */
 const uploadTries = new Map<string, number>()
 const UPLOAD_TRIES = 5
+
+/**
+ * The players' picture of a map in Party's view (src/partySight.ts) is made again every time the party
+ * sees more: a party walking down a corridor would upload it every few seconds. Players on the live link
+ * get each change as a piece of it at once (src/liveMap.tsx) and the GM's own screens read the copy on
+ * this device, so the cloud's copy (one file, replaced each time) goes up at most this often while
+ * changes go on, and once more when they stop. By sync key: when this tab last sent it.
+ */
+const PICTURE_EVERY = 10_000
+const pictureSent = new Map<string, number>()
+let pictureLater: { at: number; timer: ReturnType<typeof setTimeout> } | undefined
+
+/** The players' pictures of maps in Party's view among a world's rows. */
+const partyPictures = (rows: Row[]) =>
+  new Set(
+    rows.flatMap((r) => {
+      const fog = r.table === 'maps' ? (r.data.fog as { on?: unknown; uncover?: unknown; imageId?: unknown } | undefined) : undefined
+      return fog?.on && fog.uncover === 'party' && typeof fog.imageId === 'string' ? [fog.imageId] : []
+    }),
+  )
+
+/** Whether a changed picture waits (sent less than PICTURE_EVERY ago): if so, a sync is set for when it may go. */
+function pictureWaits(key: string) {
+  const sent = pictureSent.get(key)
+  const now = Date.now()
+  if (sent === undefined || now - sent >= PICTURE_EVERY) return false
+  const at = sent + PICTURE_EVERY
+  if (!pictureLater || pictureLater.at > at) {
+    if (pictureLater) clearTimeout(pictureLater.timer)
+    pictureLater = {
+      at,
+      timer: setTimeout(() => {
+        pictureLater = undefined
+        schedule(0)
+      }, at - now),
+    }
+  }
+  return true
+}
 const TOO_BIG = 'too big: the free plan allows 50 MB per file'
 /** An upload that failed (not a download): its newer copy is still to go up. */
 const uploadFailed = (meta: SyncMeta | undefined) => !!meta?.failed && meta.failed !== DOWNLOAD_FAILED && meta.failed !== WAITING
@@ -1037,6 +1076,7 @@ async function planPush(worldId: string, look?: Changes) {
   let recordingIds: Set<string> | undefined
   const isRecording = async (id: string) =>
     (recordingIds ??= new Set((await db.sessions.where({ worldId }).toArray()).flatMap((x) => x.recordings.map((r) => r.assetId)))).has(id)
+  let held: Set<string> | undefined
   // A page just revealed waits while an Undo note is up, so Undo takes it back before any player
   // gets it; it goes once the note has gone. A page put on players' screens goes at once: the table is waiting.
   const holding = undoShowing()
@@ -1080,9 +1120,14 @@ async function planPush(worldId: string, look?: Changes) {
             : playersCare(r.table, meta?.deleted ? undefined : meta?.base, r.data)
     // The file itself goes up only when it's new or changed: renaming or tagging it just sends its details.
     const base = meta && !meta.deleted && !meta.failed ? meta.base : undefined
-    if (r.table === 'assets' && r.blob && (!base || base.size !== r.data.size || base.updatedAt !== r.data.updatedAt))
+    if (r.table === 'assets' && r.blob && (!base || base.size !== r.data.size || base.updatedAt !== r.data.updatedAt)) {
+      // The players' picture of a map in Party's view, sent a moment ago: it goes again a little later (see PICTURE_EVERY).
+      if (base && (held ??= partyPictures(rows)).has(r.id) && pictureWaits(key)) {
+        changes.again(r.table, r.id)
+        continue
+      }
       files.push({ ...send, blob: r.blob, first: faces.has(r.id) })
-    else records.push(send)
+    } else records.push(send)
   }
   // Anything synced before but gone now was deleted on this device.
   let missing = 0
@@ -1169,6 +1214,7 @@ async function sendFiles(worldId: string, files: FileSend[]) {
       continue
     }
     uploadTries.delete(f.meta.key)
+    pictureSent.set(f.meta.key, Date.now())
     const { error: rowError } = await supabase.from('records').upsert(f.upsert, { onConflict: 'table_name,id' })
     if (rowError) throw new Error(`“${f.label}” couldn’t be saved to the cloud: ${cloudErrorMessage(rowError, { reader: 'gm', doing: 'refreshing' })}`)
     await db.syncMeta.put(f.meta)

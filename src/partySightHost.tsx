@@ -1,0 +1,71 @@
+/**
+ * What the party sees, worked out whenever it may have changed (Party's view, src/partySight.ts): for
+ * the GM, mounted once per tab with the world (App.tsx, beside LiveMapHost). Draws nothing.
+ */
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useSyncExternalStore } from 'react'
+import { db, type World } from './db'
+import { fogHereSince, onFogHostChange } from './fog'
+import { isLiveMap, useShownMap } from './liveMap'
+import { eyesOf } from './mapSight'
+import { isOpenHere, onOpenChange, watched, workOutSight } from './partySight'
+
+/** Bumps when a map is opened or closed here, or the device keeping a map live changes. */
+let version = 0
+const listen = (fn: () => void) => {
+  const heard = () => {
+    version++
+    fn()
+  }
+  const a = onOpenChange(heard)
+  const b = onFogHostChange(heard)
+  return () => {
+    a()
+    b()
+  }
+}
+
+/**
+ * Works out what the party sees on each map in Party's view that this device looks after: one kept live
+ * on players' screens from here (see fogChangedHere in src/fog.ts), or one open here that isn't shown
+ * from another device. Once per change across this device's tabs (workOutSight sees to that), and
+ * nothing is written when nothing new is seen.
+ */
+export function PartySightHost({ world }: { world: World }) {
+  const showing = isLiveMap(world.showing) && !world.spread ? world.showing : undefined
+  const shown = useShownMap(world.id, showing)
+  const shownId = shown?.id
+  useSyncExternalStore(listen, () => version)
+  // (only the maps' ids: a quick read, however big the maps are)
+  const ids = useLiveQuery(() => db.maps.where({ worldId: world.id }).primaryKeys(), [world.id])
+  const mine = (ids ?? []).filter((id) => isOpenHere(id) || (fogHereSince(id) ?? 0) > 0)
+  return (
+    <>
+      {mine.map((id) => (
+        <PartySight key={id} mapId={id} shown={id === shownId} />
+      ))}
+    </>
+  )
+}
+
+/** One map: a moment after anything the party's sight depends on changes, it is worked out (if this device looks after it). */
+function PartySight({ mapId, shown }: { mapId: string; shown: boolean }) {
+  // Read here so a change to any of them is heard: the map, its pins, the GM's numbers and the characters' pages.
+  const heard = useLiveQuery(async () => {
+    const map = await db.maps.get(mapId)
+    if (!map || !watched(map)) return undefined
+    const pins = await db.pins.where({ mapId }).toArray()
+    const world = await db.worlds.get(map.worldId)
+    const pages = await db.entities.bulkGet(eyesOf(pins).flatMap((p) => (p.entityId ? [p.entityId] : [])))
+    return { at: Date.now(), n: pins.length + pages.length + (world ? 1 : 0) }
+  }, [mapId])
+  useEffect(() => {
+    if (!heard) return
+    const t = setTimeout(() => {
+      // kept live from here, or open here and not shown from somewhere else
+      if ((fogHereSince(mapId) ?? 0) > 0 || (isOpenHere(mapId) && !shown)) void workOutSight(mapId)
+    }, 120)
+    return () => clearTimeout(t)
+  }, [heard, mapId, shown])
+  return null
+}

@@ -1,4 +1,10 @@
-import { expect, test } from './fixtures'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { expect, open, test } from './fixtures'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { offline } from './lib/playerCopy'
+import { fakeRealtime } from './lib/realtime'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { PORT } from './lib/server'
 import type { FogShape, MapFog, Pin, WorldMap } from '../src/db'
 import { pointRevealed } from '../src/fog'
 import { readVtt } from '../src/mapArt/vttImport'
@@ -321,4 +327,405 @@ test('“Sees in the dark” starts from the first number in a Darkvision detail
   expect(withDark({ p: 30, gone: 10 }, 'p', undefined, elf, alive)).toEqual({ p: 0 })
   expect(withDark({ q: 10, gone: 10 }, 'p', undefined, undefined, alive)).toEqual({ q: 10 })
   expect(withDark({ q: 'x' as never }, 'p', 45.4, undefined, alive)).toEqual({ p: 45 })
+})
+
+// ---------- in the app ----------
+
+/**
+ * A battle map drawn here, 10 × 10 squares of 70 px: a wall across picture y 280 with a door drawn shut
+ * in it at x 175 (the next room above it), and a short wall down x 350 from y 280 to y 490, in the
+ * party's room.
+ */
+const ROOMS = {
+  background: 'stone',
+  grid: 'square',
+  gridSize: 70,
+  scene: 'battle',
+  style: 'classic',
+  outside: 'ground',
+  groundBase: 'stone',
+  ground: [],
+  shapes: [
+    { id: 'test-wall-across', kind: 'line', style: 'wall', points: [[0, 280], [700, 280]], smooth: false },
+    { id: 'test-wall-down', kind: 'line', style: 'wall', points: [[350, 280], [350, 490]], smooth: false },
+    { id: 'test-door', kind: 'asset', asset: 'dg-door', variant: 0, at: [175, 280], size: 70, seed: 1, turn: 0 },
+  ],
+}
+
+/** A plain picture w × h with squares drawn on, made in the page, as a PNG. */
+const plainPicture = (p: Page, w: number, h: number) =>
+  p.evaluate(
+    ([w, h]) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#b8a888'
+      ctx.fillRect(0, 0, w, h)
+      ctx.strokeStyle = '#3a3026'
+      for (let x = 0; x <= w; x += 70) ctx.strokeRect(x, 0, 70, h)
+      for (let y = 0; y <= h; y += 70) ctx.strokeRect(0, y, w, 70)
+      return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+    },
+    [w, h],
+  )
+
+/** Everything in a store of the app's database, read in the page. */
+const readAll = <T,>(p: Page, store: string) =>
+  p.evaluate(
+    (store) =>
+      new Promise<unknown[]>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const all = req.result.transaction(store, 'readonly').objectStore(store).getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve(all.result)
+          }
+        }
+      }),
+    store,
+  ) as Promise<T[]>
+
+/** How bright a spot of a file's picture is on average (0 to 255), the 16 px round picture pixel (x, y) of a 700-wide map. */
+function brightness(page: Page, id: string, [x, y]: XY) {
+  return page.evaluate(
+    ({ id, x, y }) =>
+      new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const get = idb.transaction('assets', 'readonly').objectStore('assets').get(id)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = async () => {
+            idb.close()
+            if (!get.result) return resolve(-1)
+            const bmp = await createImageBitmap((get.result as { blob: Blob }).blob)
+            const k = bmp.width / 700
+            const c = document.createElement('canvas')
+            c.width = c.height = 16
+            const ctx = c.getContext('2d')!
+            ctx.drawImage(bmp, (x - 8) * k, (y - 8) * k, 16 * k, 16 * k, 0, 0, 16, 16)
+            const d = ctx.getImageData(0, 0, 16, 16).data
+            let sum = 0
+            for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 3
+            resolve(Math.round(sum / 256))
+          }
+        }
+      }),
+    { id, x, y },
+  )
+}
+
+/**
+ * The GM's side, in a browser of its own: a new world (pretend cloud and live rooms) where Sam has
+ * joined and plays Wren, these pages, a 700 × 700 map drawn as ROOMS with these tokens on it, open on
+ * the map's page (shown to players when `show`).
+ */
+async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[], show: boolean) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+  await fakeCloud(context, state)
+  const page = await context.newPage()
+  const gm = await fakeRealtime(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill(name)
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/\/w\/[^/]+/)
+  const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
+  const worldRow = (await readAll<Row>(page, 'worlds'))[0]
+  const wid = worldRow.id as string
+  state.worldId = wid
+  const now = Date.now()
+  await putRows(page, 'entities', pages.map((x) => ({ worldId: wid, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now, ...x })))
+  await putRows(page, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: now }])
+  await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+  state.world_members.push({ world_id: wid, user_id: 'u-sam', display_name: 'Sam', role: 'player', created_at: '2026-12-01T10:00:00Z' })
+  state.character_claims.push({ world_id: wid, entity_id: 'test-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
+  await open(page, `${w}/maps`)
+  await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(await plainPicture(page, 700, 700), 'base64') })
+  await page.waitForURL(/\/maps\/[^/]+$/)
+  const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === name)!
+  await patchRecord(page, 'maps', map.id, { visibility: 'players', drawing: ROOMS })
+  await putRows(page, 'pins', tokens.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
+  await open(page, `${w}/maps/${map.id}`)
+  const mapId = map.id as string
+  const fog = async () => (await getRecord(page, 'maps', mapId))!.fog as MapFog | undefined
+  const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
+  const sent = () => lastMap()?.pins as { id: string; label: string }[] | undefined
+  if (show) {
+    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.length)
+  }
+  return { context, page, gm, wid, mapId, fog, sent }
+}
+
+const CLOUD = 'feedc0de-4444-4444-8444-444444444444'
+const TAIL = '@mfeedc0de'
+const COPY = 'member-partysight'
+
+/** A joined player's copy of a world with the map up, as Sam (who plays Wren) has it. */
+async function playerCopy(page: Page, base: Row) {
+  const { cloud: _c, showing: _s, handouts: _h, spread: _p, gmScreen: _g, ...rest } = base
+  const show = { id: 'test-show-sight', kind: 'image', title: 'Test sight', assetId: `ps-picture${TAIL}`, mapId: `ps-map${TAIL}`, live: true, at: Date.now() }
+  const shared = { memberOf: CLOUD, fetchedAt: Date.now(), me: 'u-sam', members: [{ userId: 'u-sam', name: 'Sam', role: 'player' }], claims: [{ entityId: `ps-wren${TAIL}`, userId: 'u-sam', notes: '', approved: true }], notes: [], questions: [] }
+  const now = Date.now()
+  await putBack(page, 'worlds', [[COPY, { ...rest, id: COPY, shared, showing: show, handouts: [show] } as Row]])
+  await putBack(page, 'maps', [[`ps-map${TAIL}`, { id: `ps-map${TAIL}`, worldId: COPY, name: 'Test sight', imageId: `ps-picture${TAIL}`, width: 700, height: 700, visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true }, createdAt: now }]])
+  await putBack(page, 'entities', [[`ps-wren${TAIL}`, { id: `ps-wren${TAIL}`, worldId: COPY, type: 'pc', name: 'Wren', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }]])
+  await page.evaluate(
+    async ({ id, worldId, png }) => {
+      const blob = await (await fetch(`data:image/png;base64,${png}`)).blob()
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const tx = req.result.transaction('assets', 'readwrite')
+          tx.objectStore('assets').put({ id, worldId, name: 'Test sight.png', mime: 'image/png', size: blob.size, blob, tags: [], visibility: 'players', createdAt: 1 })
+          tx.oncomplete = () => {
+            req.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+    },
+    { id: `ps-picture${TAIL}`, worldId: COPY, png: await plainPicture(page, 700, 700) },
+  )
+  return async () => {
+    await putBack(page, 'worlds', [[COPY, null]])
+    await putBack(page, 'maps', [[`ps-map${TAIL}`, null]])
+    await putBack(page, 'entities', [[`ps-wren${TAIL}`, null]])
+    await putBack(page, 'assets', [[`ps-picture${TAIL}`, null]])
+  }
+}
+
+/** Whether a picture point is uncovered by the fog as stored. */
+const open_ = (fog: MapFog | undefined, at: XY) => !!fog?.on && pointRevealed(fog.shapes, pt(at))
+
+test('in the app: Party’s view uncovers what the characters see, a player’s move and an opened door uncover more, a foe no one sees is really hidden, and Undo puts the fog back', async ({ browser, page, world }) => {
+  test.setTimeout(240_000)
+  // The player's side: their copy, pretend live rooms.
+  await offline(page)
+  const rt = await fakeRealtime(page)
+  await page.route(/\/realtime\/v1\/api\/broadcast\//, (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{}' }))
+  await page.goto('/')
+  const remove = await playerCopy(page, world.world as Row)
+  let context: BrowserContext | undefined
+  let relay: ReturnType<typeof setInterval> | undefined
+  try {
+    // Wren in the party's room, left of the short wall; a foe in the next room, in line with the door.
+    const WREN: XY = [105, 455]
+    const FOE: XY = [245, 105]
+    const it = await gmMap(
+      browser,
+      'Test sight',
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-foe', label: 'Enemy 1', position: pt(FOE), color: '#e57373', token: { side: 'foe' } },
+      ],
+      true,
+    )
+    context = it.context
+    const { page: host, gm, wid, fog, sent } = it
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    const bar = host.locator('.tokens-bar')
+    const byHand = bar.getByRole('radio', { name: 'By hand' })
+    const partys = bar.getByRole('radio', { name: 'Party’s view' })
+    await expect(byHand).toHaveAttribute('aria-checked', 'true')
+    expect(await fog()).toBeUndefined()
+
+    // Party's view on a map with no fog: everything covered but what Wren sees, in one go.
+    await partys.click()
+    await expect(partys).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => (await fog())?.uncover).toBe('party')
+    const first = (await fog())!
+    expect(first.on).toBe(true)
+    expect(first.shapes.length).toBeGreaterThan(0)
+    expect(first.shapes.every((s) => s.id.startsWith('seen:') && s.mode === 'reveal')).toBe(true)
+    // her room (and round the short wall's end) uncovered; the next room, and behind the short wall, not
+    expect([WREN, [245, 630], [595, 595], [175, 175], FOE, [525, 385]].map((at) => open_(first, at as XY))).toEqual([true, true, true, false, false, false])
+    // Undo: the fog as it was (none at all), and the picture made for it gone
+    const madeFor = await expect.poll(async () => (await fog())?.imageId ?? '', { timeout: 20_000 }).not.toBe('').then(async () => (await fog())!.imageId!)
+    await host.locator('.undo-toast').filter({ hasText: 'Party’s view' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(fog).toBeUndefined()
+    await expect(byHand).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => !!(await getRecord(host, 'assets', madeFor))).toBe(false)
+    // On again.
+    await partys.click()
+    await expect.poll(async () => (await fog())?.uncover).toBe('party')
+
+    // The players' picture: made on this device with the fog painted on, her room light, the next room dark.
+    const picture = async () => {
+      await expect.poll(async () => { const f = await fog(); return (f?.renderedFrom && f.imageId) || '' }, { timeout: 20_000 }).not.toBe('')
+      return (await fog())!.imageId!
+    }
+    let pic = await picture()
+    await expect.poll(() => brightness(host, pic, [245, 630]), { timeout: 20_000 }).toBeGreaterThan(100)
+    expect(await brightness(host, pic, [175, 175])).toBeLessThan(40)
+    // The foe stands in covered map: the fog keeps it back already, so it is left as it was, and not sent.
+    expect((await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('players')
+    await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
+
+    // The player's app hears the live map (the GM's messages passed on, as the server would).
+    await open(page, `/w/${COPY}`)
+    const layer = page.locator('.live-map-layer')
+    await expect(layer).toBeVisible()
+    await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${CLOUD}`)
+    let passed = 0
+    relay = setInterval(() => {
+      for (; passed < gm.sent.length; passed++) {
+        const x = gm.sent[passed]
+        if (x.topic === `realtime:table:${wid}` && x.event === 'map' && Array.isArray(x.payload.pins)) rt.say(`table:${CLOUD}`, 'map', { ...x.payload, asset: 'ps-picture' })
+      }
+    }, 50)
+    const theirTokens = layer.locator('.map-token')
+    await expect(theirTokens).toHaveCount(1)
+
+    // The GM opens the door: the next room is seen through it, and so is the foe.
+    const door = async () => {
+      const box = (await host.locator('.leaflet-image-layer').first().boundingBox())!
+      const all = host.locator('.leaflet-marker-icon:has(.door-badge)')
+      await expect(all).toHaveCount(1)
+      const b = (await all.first().boundingBox())!
+      expect(Math.abs(b.x + b.width / 2 - (box.x + (175 / 700) * box.width))).toBeLessThan(8)
+      return all.first()
+    }
+    await (await door()).click()
+    await expect.poll(async () => open_(await fog(), [175, 175])).toBe(true)
+    expect(open_(await fog(), FOE)).toBe(true)
+    await expect.poll(() => sent()?.map((x) => x.id).sort()).toEqual(['test-t-foe', 'test-t-wren'])
+    await expect(theirTokens).toHaveCount(2)
+    expect((await fog())!.unseen).toBeUndefined()
+
+    // Shut again: what was seen stays uncovered, but no one sees the foe now: it is really hidden,
+    // listed as out of sight, gone from what players get, and "out of sight" under it on the GM's map.
+    await (await door()).click()
+    await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-foe'])
+    expect(open_(await fog(), [175, 175])).toBe(true)
+    await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
+    await expect(theirTokens).toHaveCount(1)
+    await expect(host.locator('.map-token.hidden .map-token-health')).toHaveText('out of sight')
+    // (nothing of it in any list of pins players were sent since, nor the fog's lists)
+    const since = gm.sent.filter((x) => x.event === 'map').at(-1)!
+    expect(JSON.stringify(since.payload)).not.toMatch(/test-t-foe|seen:|unseen|uncover/)
+    // and nothing of it, nor of the fog's lists, kept anywhere in the player's app
+    for (const store of ['worlds', 'maps', 'pins', 'assets']) expect(JSON.stringify(await readAll(page, store))).not.toMatch(/test-t-foe|Enemy 1|seen:|unseen|uncover|tokenDark/)
+    // its card says why, and its Hidden box is the GM's own choice (not ticked)
+    await host.locator('.token-row').filter({ hasText: 'Enemy 1' }).getByRole('button').click()
+    const card = host.locator('.token-card')
+    await expect(card).toContainText('Out of sight: players see it when a character does.')
+    await expect(card.getByRole('checkbox', { name: 'Hidden from players' })).not.toBeChecked()
+    await card.getByRole('button', { name: 'Close the token’s card' }).click()
+    if (process.env.SHOTS_DIR) {
+      await host.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-gm.png` })
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-player.png` })
+    }
+
+    // Sam moves Wren past the short wall's end, through the GM's app (the referee): behind it is seen
+    // now, and the players' picture follows (made again here, a piece of it sent at once).
+    pic = await picture()
+    expect(await brightness(host, pic, [525, 385])).toBeLessThan(40)
+    const patches = gm.sent.filter((x) => x.event === 'map' && typeof x.payload.img === 'string').length
+    await gm.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: pt([245, 595]), uid: 'u-sam', n: 'test-sight-1' })
+    await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-wren'))!.position).toEqual(pt([245, 595]))
+    await expect.poll(async () => open_(await fog(), [525, 385])).toBe(true)
+    await expect.poll(() => brightness(host, pic, [525, 385]), { timeout: 20_000 }).toBeGreaterThan(100)
+    await expect.poll(() => gm.sent.filter((x) => x.event === 'map' && typeof x.payload.img === 'string').length).toBeGreaterThan(patches)
+    // the foe stays out of sight (Wren can't see it from there either)
+    expect((await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('gm')
+
+    // Back to By hand: everything uncovered stays, the foe is shown again and the list goes; Undo hides it again.
+    const shapes = (await fog())!.shapes
+    await byHand.click()
+    await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('players')
+    const now = (await fog())!
+    expect(now.uncover).toBeUndefined()
+    expect(now.unseen).toBeUndefined()
+    expect(now.shapes).toEqual(shapes)
+    await expect.poll(() => sent()?.map((x) => x.id).sort()).toEqual(['test-t-foe', 'test-t-wren'])
+    await host.locator('.undo-toast').filter({ hasText: 'By hand' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('gm')
+    expect((await fog())!.uncover).toBe('party')
+    expect((await fog())!.unseen).toEqual(['test-t-foe'])
+
+    // The GM covers everything by hand: it stays covered, though the party still stands there, until
+    // a character sees again (here: the door opened, and Wren sees her room and through the door).
+    await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    await host.getByRole('button', { name: 'Cover all', exact: true }).click()
+    await expect.poll(async () => (await fog())!.shapes.length).toBe(0)
+    await host.waitForTimeout(1500)
+    expect((await fog())!.shapes).toEqual([])
+    await (await door()).click()
+    await expect.poll(async () => open_(await fog(), [245, 595])).toBe(true)
+    expect(open_(await fog(), [175, 175])).toBe(true)
+    expect((await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('gm')
+
+    // Nothing new was ever kept on a pin.
+    for (const p of await readAll<Row>(host, 'pins')) expect(Object.keys(p).sort()).toEqual(['color', 'entityId', 'id', 'kind', 'label', 'mapId', 'note', 'position', 'token', 'visibility', 'worldId'].filter((k) => k in p).sort())
+  } finally {
+    if (relay) clearInterval(relay)
+    await context?.close()
+    await remove()
+  }
+})
+
+test('in the app: on a dark map a character sees only as far as “Sees in the dark”, and players’ picture shows that reach dim while the token stands there', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let context: BrowserContext | undefined
+  try {
+    const WREN: XY = [105, 455]
+    // Wren's page says she sees 60 ft in the dark (420 px is 30 ft here: 70 px a 5 ft square).
+    const it = await gmMap(browser, 'Test dark sight', [{ id: 'test-wren', type: 'pc', name: 'Wren', fields: [{ key: 'Darkvision', value: '60 ft.' }] }], [{ id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' }], false)
+    context = it.context
+    const { page: host, mapId, fog } = it
+    // Dark, the fog on only for the dark (as the Light bar does it), no lights.
+    await patchRecord(host, 'maps', mapId, { fog: { on: true, shapes: [{ id: 'light:all', mode: 'reveal', points: [[0, 0], [0, 700], [700, 700], [700, 0]] }], light: { level: 'dark', lights: [], fogForLight: true } } })
+    await open(host, new URL(host.url()).pathname)
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await host.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    await expect.poll(async () => (await fog())?.uncover).toBe('party')
+    // within 30 ft and within 60 ft of her, both in view; the next room is past 60 ft and behind the wall
+    const NEAR: XY = [245, 455]
+    const MID: XY = [595, 630]
+    await expect.poll(async () => { const f = await fog(); return [NEAR, MID].map((at) => open_(f, at)) }).toEqual([true, true])
+    expect(open_(await fog(), [595, 105])).toBe(false)
+    const pic = async (after = 0) => {
+      await expect.poll(async () => { const f = await fog(); if (!f?.imageId || !f.renderedFrom) return 0; const a = (await getRecord(host, 'assets', f.imageId)) as (Row & { updatedAt?: number }) | undefined; return (a?.updatedAt ?? 0) > after ? 1 : 0 }, { timeout: 20_000 }).toBe(1)
+      const f = (await fog())!
+      return { id: f.imageId!, v: ((await getRecord(host, 'assets', f.imageId!)) as Row & { updatedAt?: number }).updatedAt ?? 0 }
+    }
+    // Within her reach the players' picture is dim, not lit and not dark; out of it, covered.
+    let p = await pic()
+    await expect.poll(() => brightness(host, p.id, NEAR), { timeout: 20_000 }).toBeGreaterThan(40)
+    expect(await brightness(host, p.id, NEAR)).toBeLessThan(130)
+    expect(await brightness(host, p.id, MID)).toBeGreaterThan(40)
+    expect(await brightness(host, p.id, [595, 105])).toBeLessThan(25)
+
+    // The GM says 30 ft on her card: kept as the GM's own number (never on the pin), and what lies
+    // between 30 and 60 ft stays uncovered (seen once) but is dark now; within 30 ft, still dim.
+    await host.locator('.token-row').filter({ hasText: 'Wren' }).first().getByRole('button').click()
+    const card = host.locator('.token-card')
+    const box = card.getByRole('spinbutton', { name: /Sees in the dark/ })
+    await expect(box).toHaveValue('60')
+    await box.fill('30')
+    await box.press('Enter')
+    await expect.poll(async () => ((await getRecord(host, 'worlds', it.wid)) as Row & { gmScreen?: { tokenDark?: unknown } }).gmScreen?.tokenDark).toEqual({ 'test-t-wren': 30 })
+    expect(Object.keys((await getRecord(host, 'pins', 'test-t-wren'))!)).not.toContain('dark')
+    p = await pic(p.v)
+    await expect.poll(() => brightness(host, p.id, MID), { timeout: 20_000 }).toBeLessThan(25)
+    expect(open_(await fog(), MID)).toBe(true)
+    expect(await brightness(host, p.id, NEAR)).toBeGreaterThan(40)
+    if (process.env.SHOTS_DIR) await host.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-dark.png` })
+  } finally {
+    await context?.close()
+  }
 })

@@ -62,6 +62,7 @@ import SafetyPage, { XCardAlert } from './pages/Safety'
 import { ShowingBanner, ShowingPopup } from './showing'
 import { PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
+import { PartySightHost } from './partySightHost'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
 import { DowntimeToast } from './players/Downtime'
@@ -490,6 +491,12 @@ function WorldShell() {
           {!shared && (
             <Part>
               <LiveMapHost world={world} />
+            </Part>
+          )}
+          {/* Party's view: what the characters' tokens see uncovers the map, worked out on the GM's device (src/partySight.ts). */}
+          {!shared && (
+            <Part>
+              <PartySightHost world={world} />
             </Part>
           )}
           {isGM && !shared && world.cloud?.enabled && (
