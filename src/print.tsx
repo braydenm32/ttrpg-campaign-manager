@@ -320,7 +320,8 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const { isGM } = useViewMode()
   const [params] = useSearchParams()
   const map = useLiveQuery(async () => (await db.maps.get(id)) ?? null, [id])
-  const pins = useLiveQuery(() => db.pins.where({ mapId: id }).toArray(), [id])
+  // (tokens are table play, never on a printed map: src/mapTokens.ts)
+  const pins = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
   const entities = useVisibleEntities(world.id)
   const fog = map?.fog?.on ? map.fog : undefined
   // The players' copy of a fogged map is made now if it hasn't been: never the picture without its fog.

@@ -612,18 +612,20 @@ test('a fight carried on to a session not started yet stays off the TV, and its 
   }
 })
 
-test('damage and healing from the map’s Combatants bar, with Undo', async ({ page, world }) => {
+test('damage and healing from a token’s card on the map, with Undo', async ({ page, world }) => {
   const s1 = world.session(1)
   const cinderford = world.map('Cinderford')
   await open(page, `/w/${world.slug}`)
   const was = (await getRecord(page, 'sessions', s1.id))!
+  // (standing on the map the old way: opening it turns them into tokens)
+  const spot = (y: number) => ({ spot: { mapId: cinderford.id, at: [y, 100] } })
   const fight = {
     round: 1,
     activeId: 'm-gob',
     combatants: [
-      { id: 'm-gob', name: 'ZZGoblin', init: 12, hp: 7, maxHp: 7, side: 'foe', conditions: [], spot: { mapId: cinderford.id, at: [100, 100] } },
-      { id: 'm-ogre', name: 'ZZOgre', init: 8, side: 'foe', conditions: [] },
-      { id: 'm-buff', name: 'ZZBuffed', init: 6, hp: 10, maxHp: 7, side: 'foe', conditions: [] },
+      { id: 'm-gob', name: 'ZZGoblin', init: 12, hp: 7, maxHp: 7, side: 'foe', conditions: [], ...spot(100) },
+      { id: 'm-ogre', name: 'ZZOgre', init: 8, side: 'foe', conditions: [], ...spot(200) },
+      { id: 'm-buff', name: 'ZZBuffed', init: 6, hp: 10, maxHp: 7, side: 'foe', conditions: [], ...spot(300) },
     ],
   }
   await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
@@ -631,10 +633,12 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
   const hpOf = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as { combat: { combatants: { id: string; hp?: number }[] } }).combat.combatants.find((c) => c.id === 'm-gob')?.hp
   try {
     await open(page, `/w/${world.slug}/maps/${cinderford.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Combatants' }).click()
-    const bar = page.locator('.fighters-bar')
-    await bar.getByRole('button', { name: /ZZGoblin/ }).click()
-    const box = bar.getByRole('group', { name: 'Hit points of ZZGoblin' })
+    await expect(page.locator('.map-token')).toHaveCount(3)
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    const panel = page.locator('.tokens-panel')
+    const card = (name: string) => panel.locator('.token-row').filter({ hasText: name }).getByRole('button').click()
+    await card('ZZGoblin')
+    const box = panel.getByRole('group', { name: 'Hit points of ZZGoblin' })
     await expect(box).toContainText('HP 7 / 7')
     await box.getByRole('textbox', { name: 'Damage or healing for ZZGoblin' }).fill('5')
     await box.getByRole('button', { name: 'Damage' }).click()
@@ -646,11 +650,11 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(hpOf).toBe(2)
     // One whose hit points are kept on paper: nothing to change here, and it says so.
-    await bar.getByRole('button', { name: /ZZOgre/ }).click()
-    await expect(bar).toContainText('ZZOgre’s hit points aren’t kept here.')
+    await card('ZZOgre')
+    await expect(panel.locator('.token-card')).toContainText('ZZOgre’s hit points aren’t kept here.')
     // Healing one already over their most never takes hit points away.
-    await bar.getByRole('button', { name: /ZZBuffed/ }).click()
-    const buffed = bar.getByRole('group', { name: 'Hit points of ZZBuffed' })
+    await card('ZZBuffed')
+    const buffed = panel.getByRole('group', { name: 'Hit points of ZZBuffed' })
     await buffed.getByRole('textbox', { name: 'Damage or healing for ZZBuffed' }).fill('1')
     await buffed.getByRole('button', { name: 'Heal' }).click()
     await expect(buffed).toContainText('HP 10 / 7')
@@ -659,8 +663,34 @@ test('damage and healing from the map’s Combatants bar, with Undo', async ({ p
   } finally {
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
     await putBack(page, 'sessions', [[s1.id, was]])
+    await removeTokens(page, cinderford.id)
   }
 })
+
+/** Takes every token off a map (straight in the database). */
+async function removeTokens(page: Page, mapId: string) {
+  await page.evaluate(
+    (mapId) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const tx = req.result.transaction('pins', 'readwrite')
+          const pins = tx.objectStore('pins')
+          const all = pins.getAll()
+          all.onsuccess = () => {
+            for (const p of all.result as { id: string; mapId: string; token?: object }[]) if (p.mapId === mapId && p.token) pins.delete(p.id)
+          }
+          tx.oncomplete = () => {
+            req.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    mapId,
+  )
+}
 
 test('a player’s note that couldn’t be sent is kept on the phone, and goes once the connection is back', async ({ page, world }) => {
   await offline(page)
@@ -719,22 +749,28 @@ test('renaming one of two pages with the same name leaves [[links]] to that name
   }
 })
 
-test('a fighter’s side from a backup or another device never becomes part of the map’s page', async ({ page, world }) => {
+test('a token’s side, colour and name from a backup or another device never become part of the map’s page', async ({ page, world }) => {
   const s1 = world.session(1)
   const cinderford = world.map('Cinderford')
   await open(page, `/w/${world.slug}`)
   const was = (await getRecord(page, 'sessions', s1.id))!
+  // A combatant standing on the map the old way, with an odd side: its token is a foe like any other.
   const fight = { round: 1, activeId: 'x-1', combatants: [{ id: 'x-1', name: 'ZZOdd', init: 12, side: 'foe"><b class="zz-injected">x</b><i x="', conditions: [], spot: { mapId: cinderford.id, at: [100, 100] } }] }
   await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...(was.lectern as object), combat: fight } })
   await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: s1.id })
+  // And a token synced in with an odd side, colour and name.
+  const odd = { id: 'zz-odd-token', worldId: world.id, mapId: cinderford.id, label: 'ZZ<b class="zz-injected">x</b>', kind: 'point', position: [200, 200], color: 'red;background:url(x)"><b class="zz-injected">', visibility: 'players', note: '', token: { side: '"><b class="zz-injected">' } }
+  await putBack(page, 'pins', [[odd.id, odd]])
   try {
     await open(page, `/w/${world.slug}/maps/${cinderford.id}`)
-    await expect(page.locator('.map-fighter')).toHaveCount(1)
-    await expect(page.locator('.map-fighter')).toHaveClass(/side-foe/)
+    await expect(page.locator('.map-token')).toHaveCount(2)
+    await expect(page.locator('.map-token.side-foe')).toHaveCount(2)
     await expect(page.locator('.zz-injected')).toHaveCount(0)
+    await expect(page.locator('.map-token-name').filter({ hasText: 'ZZ<b' })).toHaveCount(1)
   } finally {
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
     await putBack(page, 'sessions', [[s1.id, was]])
+    await removeTokens(page, cinderford.id)
   }
 })
 

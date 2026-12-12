@@ -70,8 +70,9 @@ export function PlacePrompt({
   const here = useMemo(
     () => ({
       mapId: map.id,
-      taken: new Set(pins.map((p) => p.entityId).filter((id): id is string => !!id)),
-      takenMaps: new Set(pins.map((p) => p.childMapId).filter((id): id is string => !!id)),
+      // (a token's page isn't a place on this map: src/mapTokens.ts)
+      taken: new Set(pins.flatMap((p) => (p.entityId && !p.token ? [p.entityId] : []))),
+      takenMaps: new Set(pins.flatMap((p) => (p.childMapId && !p.token ? [p.childMapId] : []))),
       ...(makeAs !== 'location' ? { first: (e: Entity) => e.type === makeAs } : {}),
     }),
     [map.id, pins, makeAs],

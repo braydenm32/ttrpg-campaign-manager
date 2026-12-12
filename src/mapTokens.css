@@ -1,0 +1,63 @@
+/*
+ * Tokens on a map (src/mapTokens.tsx): a round token in its coloured ring (--c), the page's picture or
+ * initials inside, the name under it with a dark outline so it reads on any map, a gold ring pulsing
+ * round whoever's turn it is, and (the GM's screen) a dashed, dimmed ring for one players can't see.
+ */
+.map-token-icon { background: none; border: none; }
+.map-token { position: relative; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--c); background: color-mix(in srgb, var(--c) 35%, #1a1612); color: #fff; font-weight: 700; line-height: 1; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.map-token-face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; text-shadow: 0 1px 2px #000; }
+/* (Leaflet sets every marker picture to its own width, so this has to outweigh it.) */
+.leaflet-container .leaflet-marker-pane .map-token-face img, .map-token-face img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }
+.map-token-name {
+  position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
+  /* (no wider than its token and a little more, so a party standing side by side stays readable) */
+  max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
+}
+.map-token.down { opacity: .45; filter: grayscale(1); }
+.map-token.hidden { border-style: dashed; opacity: .7; background: color-mix(in srgb, var(--c) 18%, #1a1612); }
+.map-token.hidden .map-token-face { opacity: .65; }
+.map-token-hidden { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #1a1612; color: #9fd8cf; border: 1px solid #9fd8cf; }
+.map-token-hidden svg { width: 12px; height: 12px; }
+.map-token.picked { outline: 3px solid #fff; outline-offset: 3px; }
+/* A player's own token on the map shown to them, and one moved and waiting for the GM's app to say so. */
+.map-token.mine { outline: 3px solid #fff; outline-offset: 1px; }
+.map-token.waiting { opacity: .55; }
+.leaflet-marker-draggable .map-token { cursor: grab; }
+.map-token.active { box-shadow: 0 0 0 3px #ffd36b, 0 0 14px 4px rgba(255, 211, 107, .8); animation: token-turn 1.6s ease-in-out infinite; }
+@keyframes token-turn { 50% { box-shadow: 0 0 0 5px #ffd36b, 0 0 22px 8px rgba(255, 211, 107, .45); } }
+@media (prefers-reduced-motion: reduce) { .map-token.active { animation: none; } }
+.players-screen .live-map.big .map-token-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); }
+
+/* The GM's Tokens bar and panel (src/mapTokensPanel.tsx). */
+.tokens-bar .tokens-players { display: inline-flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
+.tokens-bar .tokens-players-word { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.token-switch { display: inline-flex; align-items: center; gap: .5em; padding: .3em .7em .3em .4em; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text); font-size: .88rem; font-weight: normal; box-shadow: none; }
+.token-switch:hover { border-color: var(--muted); }
+.token-switch .switch-knob { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--border); transition: background .15s; }
+.token-switch .switch-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: left .15s; }
+.token-switch[aria-checked='true'] .switch-knob { background: var(--accent); }
+.token-switch[aria-checked='true'] .switch-knob::after { left: 17px; background: var(--accent-ink); }
+.tokens-panel h3 { margin: .9em 0 .35em; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tokens-panel h3:first-of-type { margin-top: .2em; }
+.token-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15em; }
+.token-row { display: flex; align-items: center; gap: .55em; padding: .25em .35em; border-radius: 8px; border: 1px solid transparent; }
+.token-row.on { border-color: var(--accent, #e0b354); background: color-mix(in srgb, var(--accent, #e0b354) 10%, transparent); }
+.token-row > button.link { flex: 1 1 auto; min-width: 0; text-align: left; display: flex; align-items: center; gap: .55em; background: none; border: none; box-shadow: none; padding: .2em 0; color: var(--text); font-weight: normal; justify-content: flex-start; }
+.token-row-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .55em; }
+.token-row .token-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-row .token-row-note { margin-left: auto; flex: none; font-size: .82em; color: var(--muted); display: inline-flex; align-items: center; gap: .25em; }
+.token-dot { flex: none; box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: .68em; font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.token-dot img { width: 100%; height: 100%; object-fit: cover; }
+.token-dot.hidden { border-style: dashed; }
+.token-card { margin-top: 1em; padding: .8em; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: .6em; }
+.token-card header { display: flex; align-items: center; gap: .6em; }
+.token-card header h3 { margin: 0; font-size: 1.05rem; text-transform: none; letter-spacing: 0; color: var(--text); flex: 1; }
+.token-card .token-dot { width: 2.6em; height: 2.6em; font-size: .85em; }
+.token-add { margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
+.token-add .fighter-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.token-add .row { gap: .4em; }
+@media (pointer: coarse), (max-width: 600px) {
+  .token-row > button.link, .token-row button, .token-switch { min-height: 44px; }
+}

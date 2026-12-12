@@ -111,7 +111,10 @@ export function DeleteCampaignButton({ campaign, recording, onDeleted }: { campa
 export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: () => void }) {
   const { ask, dialog } = useDeleteCheck()
   const go = async () => {
-    const pins = await db.pins.where({ mapId: map.id }).toArray()
+    const all = await db.pins.where({ mapId: map.id }).toArray()
+    // Tokens (src/mapTokens.ts) are counted apart: they're who stands on the map, not its pins.
+    const pins = all.filter((p) => !p.token)
+    const tokens = all.length - pins.length
     const linked = new Set(pins.map((p) => p.entityId).filter(Boolean)).size
     // As binMap works it out: the picture stays when another map or a page uses it too.
     const shared =
@@ -123,6 +126,7 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
       goes: [
         shared ? 'The map (its picture stays, as something else uses it)' : 'The map and its picture',
         pins.length ? plural(pins.length, 'pin') : '',
+        tokens ? plural(tokens, 'token') : '',
         map.fog?.on ? 'Its fog of war' : '',
       ].filter(Boolean),
       affects: ways ? { title: 'Changed until you restore it', lines: [`${plural(ways, 'pin')} on other maps ${ways === 1 ? 'stops' : 'stop'} opening this one`] } : undefined,

@@ -19,7 +19,8 @@ import { TEST_STORY, type World as ExampleWorld } from './lib/world'
  * status, link, clock, step or reward players don't know, a name behind a link's label, a "#" line
  * and a hidden table's name in a random table, a GM-only map and pin, a pin under the fog or that
  * ever stood under it, a pin that isn't on the map yet, the day a pin will be gone and where it will
- * move, a map's clean picture, drawing and fog, a hidden campaign and its sessions, a session's plan
+ * move, a token standing on a map players see (table play, never in the file), a map's clean
+ * picture, drawing and fog, a hidden campaign and its sessions, a session's plan
  * and notes, a private story, a private chapter and one of a private story, the writer's notes on a
  * chapter, the GM screen, an unused page kind and age, and a field this copy has never heard of),
  * and none of the markers may come out the other side, while every public marker must (a pin's
@@ -229,6 +230,9 @@ function madeWorld(): WorldRows {
     pin('p12', 'm1', { visibility: 'gm', label: `${S} pin shown to one player`, revealedTo: [`${S}-player-id`] }),
     // The party marker: a pin like any other, that says it is the party.
     pin('p13', 'm1', { label: 'The party', party: true, revealedTo: [`${S}-stale-player-id`] }),
+    // A token (src/mapTokens.ts), shown to players on a map they can see: table play, never in the file
+    // (nor who could move it, which an early test build kept on the token).
+    pin('p14', 'm1', { label: `${S} token`, entityId: 'friend', color: '#e57373', token: { side: 'foe', fighter: `${S}-fighter`, movers: [`${S}-mover`] } as Pin['token'] }),
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
@@ -278,12 +282,12 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   const text = JSON.stringify(rows)
   // Not one marker from a private place, and none of the private ids.
   expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
-  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
+  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 'p14', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
   for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden']) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
   // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
   expect(text).not.toMatch(/5000|6000|777/)
@@ -373,7 +377,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // A story is never listed as a page, even if it turns up among them.
   expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
-  // A private chapter or story counts as a page left out.
+  // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
   for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)

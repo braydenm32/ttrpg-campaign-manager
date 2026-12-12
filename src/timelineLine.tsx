@@ -797,7 +797,8 @@ function EventCard({ world, x, byId, entities, canEdit, onClose }: { world: Worl
     for (const id of [e.id, e.parentId]) {
       if (!id) continue
       // As the viewer has them: for a player, nothing that isn't on its map yet and no date they don't get (playersPin).
-      const theirs = (list: Pin[]) => list.filter((p) => canSee(p.visibility)).flatMap((p) => (isGM ? p : (playersPin(p, world.calendar) ?? [])))
+      // (a token stands where someone is now, not where the event was: src/mapTokens.ts)
+      const theirs = (list: Pin[]) => list.filter((p) => canSee(p.visibility) && !p.token).flatMap((p) => (isGM ? p : (playersPin(p, world.calendar) ?? [])))
       const pins = theirs(await db.pins.where({ entityId: id }).toArray())
       const maps = await db.maps.bulkGet(pins.map((p) => p.mapId))
       const i = pins.findIndex((p, n) => maps[n] && canSeeMap(maps[n]!, isGM) && (isGM || pinRevealed(maps[n]!.fog, p)))

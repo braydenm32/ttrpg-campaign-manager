@@ -131,7 +131,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   const pins =
     useLiveQuery(
       async () => {
-        const ps = (await db.pins.where({ entityId: e.id }).toArray()).filter((p) => canSee(p.visibility))
+        // (a token is someone standing on a map for the table, not where the page is on it)
+        const ps = (await db.pins.where({ entityId: e.id }).toArray()).filter((p) => !p.token && canSee(p.visibility))
         const maps = await db.maps.bulkGet(ps.map((p) => p.mapId))
         // Like the map itself: players don't get a pin still under the fog.
         // Nor one that isn't on its map yet (playersPin).

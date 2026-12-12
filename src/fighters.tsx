@@ -639,7 +639,7 @@ export function DownList({ down, change, edit }: { down: Combatant[]; change: Ch
 }
 
 /**
- * Damage and healing for one fighter, right on the battle map's Combatants bar (no trip back to the
+ * Damage and healing for one fighter, right on its token's card on the map (no trip back to the
  * Lectern): the same as one tick in "Hit several", with its note and Undo. A player character's
  * page gets the new number too, as at the Lectern (unless the GM keeps the tracker as a scratch copy).
  */

@@ -1,7 +1,6 @@
 import { liveQuery } from 'dexie'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { blankLectern, db, newId, type Campaign, type Combatant, type Entity, type LecternState, type Session, type Sound, type WorldMap } from '../db'
-import { pointRevealed } from '../fog'
+import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
 import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
@@ -60,10 +59,11 @@ export interface TableTurn {
    */
   conditions?: string[]
   /**
-   * Where the fighter stands on a battle map (the GM's map id, a map point), once the GM has put them
-   * on one: only on a map players can see, and never under the fog.
+   * The tokens that stand for this combatant on a map (src/mapTokens.ts), by the GM's pin ids, so
+   * players' screens ring whoever's turn it is: only tokens players get anyway (marked for them, on a
+   * map they can see, outside the fog), never one they can't see.
    */
-  spot?: { mapId: string; at: [number, number] }
+  tokens?: string[]
 }
 
 export interface TableState {
@@ -562,18 +562,11 @@ function readTable(p: Record<string, unknown>): TableState | null {
               side: SIDES.includes(t?.side as 'pc') ? (t.side as TableTurn['side']) : 'foe',
               entityId: text(t?.entityId) || undefined,
               conditions: Array.isArray(t?.conditions) ? (t.conditions as unknown[]).slice(0, 12).map((k) => text(k, 40)).filter(Boolean) : undefined,
-              ...readSpot(t?.spot),
+              tokens: Array.isArray(t?.tokens) ? (t.tokens as unknown[]).slice(0, 8).map((k) => text(k, 80)).filter(Boolean) : undefined,
             })),
           }
         : undefined,
   }
-}
-
-/** A fighter's place on a map, as sent: the map's id and a point on it. */
-function readSpot(x: unknown): { spot?: TableTurn['spot'] } {
-  const o = x as Record<string, unknown> | undefined
-  const at = o && typeof o === 'object' ? spot(o.at) : undefined
-  return at && text(o!.mapId) ? { spot: { mapId: text(o!.mapId), at } } : {}
 }
 
 /** Who sent something to the members' room, as it says (only the user id is looked up). */
@@ -1094,9 +1087,9 @@ export function tableStateFor(
   campaign?: Campaign,
   /**
    * conditions: the world's list for its game (src/sheetSetup.ts conditionsFor), the only ones players are told.
-   * maps: the maps fighters stand on, to tell which spots players may know (a map they can see, outside the fog).
+   * tokens: the tokens players get that stand for each combatant (fightTokens in src/mapTokens.ts), for the turn ring on their maps.
    */
-  opts: { curtain?: boolean; conditions?: string[]; maps?: Map<string, WorldMap>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string>; /** The campaign's game, for the turn order's ties (src/initiativeRules.ts). */ system?: string } = {},
+  opts: { curtain?: boolean; conditions?: string[]; tokens?: Map<string, string[]>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string>; /** The campaign's game, for the turn order's ties (src/initiativeRules.ts). */ system?: string } = {},
 ): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
@@ -1151,7 +1144,8 @@ export function tableStateFor(
               const name = pc?.name ?? (unnamed ? `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}` : c.name)
               // Only a player character's own (ready-made) conditions, for its player's phone.
               const conditions = pc && !share.noConditions ? sayableConditions(c.conditions ?? [], opts.conditions) : []
-              return { id: c.id, name, side: c.side, entityId: pc?.id, ...(conditions.length ? { conditions } : {}), ...spotFor(c, opts.maps) }
+              const tokens = opts.tokens?.get(c.id)
+              return { id: c.id, name, side: c.side, entityId: pc?.id, ...(conditions.length ? { conditions } : {}), ...(tokens?.length ? { tokens } : {}) }
             }),
           }
         : undefined,
@@ -1176,20 +1170,6 @@ export function speakerFor(
   const id = `${typeof s.at === 'number' ? s.at : 0}`
   if (known) return { id, name: known.name.slice(0, 80), entityId: known.id, ...(line ? { line } : {}) }
   return { id, name: words(s.calledAs, 80) || 'Someone', ...(line ? { line } : {}) }
-}
-
-/** A fighter's place for players: only on a map they can see, and not under its fog. */
-function spotFor(c: Combatant, maps: Map<string, WorldMap> | undefined): { spot?: TableTurn['spot'] } {
-  const m = c.spot ? maps?.get(c.spot.mapId) : undefined
-  if (!c.spot || !m || m.visibility !== 'players') return {}
-  if (m.fog?.on && !pointRevealed(m.fog.shapes, c.spot.at)) return {}
-  return { spot: { mapId: m.id, at: c.spot.at } }
-}
-
-/** The maps a session's fighters stand on, for tableStateFor. */
-export async function fightMaps(session: Session | undefined | null) {
-  const ids = [...new Set((session?.lectern?.combat?.combatants ?? []).flatMap((c) => (c.spot ? [c.spot.mapId] : [])))]
-  return new Map((await db.maps.bulkGet(ids)).filter((m): m is WorldMap => !!m).map((m) => [m.id, m]))
 }
 
 // ---------- which session the GM is running ----------
