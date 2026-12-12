@@ -8,12 +8,12 @@
  */
 export const PICTURE_EVERY = 10_000
 
-/** The players' pictures of maps in Party's view (Each their own too) among a world's rows (as sync reads them). */
+/** The players' pictures of maps in Party's view (Each their own too: it is Party's view with `each`) among a world's rows (as sync reads them). */
 export const partyPictures = (rows: { table: string; data: Record<string, unknown> }[]) =>
   new Set(
     rows.flatMap((r) => {
       const fog = r.table === 'maps' ? (r.data.fog as { on?: unknown; uncover?: unknown; imageId?: unknown } | undefined) : undefined
-      return fog?.on && (fog.uncover === 'party' || fog.uncover === 'own') && typeof fog.imageId === 'string' ? [fog.imageId] : []
+      return fog?.on && fog.uncover === 'party' && typeof fog.imageId === 'string' ? [fog.imageId] : []
     }),
   )
 

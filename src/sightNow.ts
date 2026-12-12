@@ -55,14 +55,16 @@ export function hashOf(s: string) {
 
 /**
  * What the party's sight depends on besides the walls, as a fingerprint: the map's size, squares, hexes
- * and scale (feet to pixels, for sight in the dark), the fog on or off, the choice, the doors and the
- * light, the party marker (it can carry a light), and each eye's spot, size and sight in the dark (feet).
+ * and scale (feet to pixels, for sight in the dark), the fog on or off, the choice (Each their own
+ * too: its sight keeps each eye's own test), the doors and the light, the party marker (it can carry a
+ * light), and each eye's spot, size and sight in the dark (feet).
  */
 export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyes = eyesOf(pins).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
-  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes]))
+  // (Each their own adds its own word at the end, so the fingerprint of any other map is the one the version before made)
+  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...(ownView(map) ? ['each'] : [])]))
 }
 
 /** The walls' fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */

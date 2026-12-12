@@ -17,7 +17,7 @@ import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
 import { db, newId, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { isBuilding } from './building'
-import { ownView, partyView } from './mapSight'
+import { ownView } from './mapSight'
 import { coverFor, eyesOfPlayer, latticeFits, ownSender, playsOf, seenOnPhone } from './ownView'
 import { useAuthSession } from './cloud/auth'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, type FogRendered } from './fog'
@@ -81,6 +81,9 @@ async function liveMore(worldId: string, sessionId = liveSessionOf(worldId)) {
   const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
   return { loans: w?.gmScreen?.tokenLoans, fight }
 }
+
+/** Whether a shown map is in Each their own as players' apps are told (src/ownView.ts): a map players can see, in it, and not in a worldbuilding world. */
+const eachHere = (map: WorldMap | null | undefined, building: boolean) => !building && !!map && map.visibility === 'players' && ownView(map)
 
 /** A picture's version: when its file last changed (how a player's app and the GM's tell which copy each has). */
 const versionOf = (a: Pick<Asset, 'createdAt' | 'updatedAt'> | undefined) => a?.updatedAt ?? a?.createdAt ?? 0
@@ -217,13 +220,17 @@ export function LiveMapHost({ world }: { world: World }) {
   // the turn order names them: TableHost): as the cloud said, else as this device last heard.
   const claimedKey = players.size ? [...players.keys()].sort().join(',') : [...claimedCharacters(world.id)].sort().join(',')
   const claimed = useMemo(() => new Set(claimedKey ? claimedKey.split(',') : []), [claimedKey])
-  // The GM's switches, as players' apps need them: they go with every list of pins.
+  // The GM's switches, as players' apps need them: they go with every list of pins, and so does whether
+  // the map is in Each their own (src/ownView.ts; never in a worldbuilding world, where Party's view
+  // isn't worked out either).
   const tokenRules = world.gmScreen?.tokenRules
-  const rulesKey = JSON.stringify(rulesOut(tokenRules))
+  const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
+  const building = campaigns === undefined || isBuilding(world, campaigns)
+  const rulesKey = JSON.stringify(rulesOut(tokenRules, eachHere(map, building)))
   // What the referee reads when a player's try arrives (kept fresh without opening the rooms again).
-  const now = useRef({ players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, asked: 0, map })
+  const now = useRef({ players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, asked: 0, map, building })
   useEffect(() => {
-    now.current = { ...now.current, players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, map }
+    now.current = { ...now.current, players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, map, building }
   })
   // Who plays whom is asked again each time a map goes up (a claim approved, or a player who joined,
   // since the last time), and every minute while it's up, so they can move their token without a reload.
@@ -242,10 +249,9 @@ export function LiveMapHost({ world }: { world: World }) {
   const last = useRef<{ mapId: string; version: number; shapes: FogShape[]; base: string }>(undefined)
   const host = useRef<ReturnType<typeof hostLiveMap>>(undefined)
   // Each their own (src/ownView.ts): what each character has seen goes out as it changes (ownSender),
-  // the latest kept here for a host opened later; `party` says whether the map is in Party's view at
-  // all (a player's app that asks is then told "off" too, in case it missed it).
+  // the latest kept here for a host opened later.
   const own = useRef<ReturnType<typeof ownSender>>(undefined)
-  const ownLatest = useRef<{ key: string; asset: string; show: string; party: boolean }>(undefined)
+  const ownLatest = useRef<{ key: string; asset: string; show: string }>(undefined)
   useEffect(() => {
     if (!cloud || !mapId || !here) return
     let sentWhole = 0
@@ -254,7 +260,7 @@ export function LiveMapHost({ world }: { world: World }) {
     // Closed (the map taken down, or another shown): a judgement still under way writes and says nothing.
     let closed = false
     const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed, await liveMore(world.id))
-    const rulesNow = () => rulesOut(now.current.tokenRules)
+    const rulesNow = (m: WorldMap | undefined) => rulesOut(now.current.tokenRules, eachHere(m, now.current.building))
     // The doors the GM opened or shut that players see a badge for (they go with every list of pins).
     const doorsNow = async () => doorsForPlayers(await db.maps.get(mapId))
     const sendWhole = async () => {
@@ -266,7 +272,7 @@ export function LiveMapHost({ world }: { world: World }) {
       const bitmap = await createImageBitmap(asset.blob)
       try {
         const piece = cutPiece(bitmap, bitmap.width, bitmap.height, [0, 0, bitmap.width, bitmap.height])
-        if (piece) await host.current?.send({ asset: asset.id, v: versionOf(asset), prev: 0, ...piece, whole: true, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() })
+        if (piece) await host.current?.send({ asset: asset.id, v: versionOf(asset), prev: 0, ...piece, whole: true, pins: await pinsNow(), rules: rulesNow(m), doors: await doorsNow() })
       } finally {
         bitmap.close()
       }
@@ -277,9 +283,9 @@ export function LiveMapHost({ world }: { world: World }) {
       // Another picture: they get the one shown now with the world, like anything else shown.
       if (!id || id !== askedFor) return
       // (and what each character has seen, once more, for an app that has just opened or woken)
-      sayOwn.again(!!ownLatest.current?.party)
+      sayOwn.again()
       const v = versionOf(await db.assets.get(id))
-      if (have >= v) return void h.send({ asset: id, v, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() })
+      if (have >= v) return void h.send({ asset: id, v, pins: await pinsNow(), rules: rulesNow(m), doors: await doorsNow() })
       // Behind: the whole picture, small. Several players asking at once get one answer between them.
       // (One that asked a moment before the last answer went out has it already: everyone hears each answer.)
       if (waiting || (v === sentVersion && Date.now() - sentWhole < 1500)) return
@@ -330,7 +336,7 @@ export function LiveMapHost({ world }: { world: World }) {
         const v = versionOf(await db.assets.get(id))
         const pins = await pinsNow()
         const doors = await doorsNow()
-        if (!gone()) void h.send({ asset: id, v, pins, rules: rulesNow(), doors })
+        if (!gone()) void h.send({ asset: id, v, pins, rules: rulesNow(m), doors })
         return
       }
       if (gone()) return
@@ -346,7 +352,7 @@ export function LiveMapHost({ world }: { world: World }) {
           const pins = await pinsNow()
           const doors = await doorsNow()
           if (gone()) return
-          await h.send({ asset: id, v, pins, rules: rulesNow(), doors })
+          await h.send({ asset: id, v, pins, rules: rulesNow(await db.maps.get(mapId)), doors })
         }
         if (!gone()) void h.stopped(move.n, verdict.stopped)
       }
@@ -355,7 +361,7 @@ export function LiveMapHost({ world }: { world: World }) {
     const sayOwn = ownSender((part) => h.own(part), newId)
     own.current = sayOwn
     const latest = ownLatest.current
-    if (latest) sayOwn.set(latest.key === 'off' ? undefined : JSON.parse(latest.key), latest.key, { asset: latest.asset, show: latest.show })
+    if (latest && latest.key !== 'off') sayOwn.set(JSON.parse(latest.key), latest.key, { asset: latest.asset, show: latest.show })
     const stop = onPlayerFogRendered((r) => {
       if (r.mapId !== mapId) return
       // Only when the copy before this one is the very one whose shapes are remembered here (another tab may have made one since).
@@ -369,7 +375,7 @@ export function LiveMapHost({ world }: { world: World }) {
       const px = box && (box[2] - box[0]) * (box[3] - box[1]) <= 0.9 * width * height ? box : undefined
       const piece = cutPiece(r.canvas, width, height, px ?? [0, 0, width, height])
       void (async () => {
-        const ok = piece && (await h.send({ asset: r.imageId, v: r.version, prev: px ? r.prev : 0, ...piece, whole: !px || undefined, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() }))
+        const ok = piece && (await h.send({ asset: r.imageId, v: r.version, prev: px ? r.prev : 0, ...piece, whole: !px || undefined, pins: await pinsNow(), rules: rulesNow(await db.maps.get(mapId)), doors: await doorsNow() }))
         // A soft piece (or none that arrived) is put right by the copy itself, so that goes up now.
         if (!ok || piece?.soft) schedule(200)
       })()
@@ -378,7 +384,8 @@ export function LiveMapHost({ world }: { world: World }) {
       closed = true
       stop()
       clearTimeout(waiting)
-      // (players' apps take the cover off: the map is no longer shown from here)
+      // (nothing is said to players' apps: what they heard belongs to this showing, and whether the map is
+      // in Each their own goes with every list of pins, from whichever device keeps it live next)
       sayOwn.stop()
       own.current = undefined
       h.close()
@@ -411,8 +418,9 @@ export function LiveMapHost({ world }: { world: World }) {
   const liveId = useLiveSession(world.id)
   const pins = useLiveQuery(
     async () =>
-      cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: await doorsForPlayers(map) }) : '',
-    [cloud, here, map, players, claimed, rulesKey, liveId, world.id],
+      // (not before it is known whether this is a worldbuilding world: the rules say whether the map is in Each their own)
+      cloud && here && map && campaigns !== undefined ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: await doorsForPlayers(map) }) : '',
+    [cloud, here, map, players, claimed, rulesKey, liveId, world.id, campaigns],
   )
   useEffect(() => {
     if (!pins || !map) return
@@ -425,22 +433,19 @@ export function LiveMapHost({ world }: { world: World }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pins])
 
-  // Each their own (src/ownView.ts): who has seen what of the uncovered map, and who sees each foe now,
-  // worked out from exactly the pins players get (so every id in it is one they have) and the sight kept
-  // on this device. Nothing in a worldbuilding world, where Party's view isn't worked out either.
-  const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
-  const building = campaigns === undefined || isBuilding(world, campaigns)
+  // Each their own (src/ownView.ts): who has seen what of the uncovered map, who plays each character,
+  // and who sees each foe now, worked out from exactly the pins players get (so every pin id in it is
+  // one they have) and the sight kept on this device. Nothing in a worldbuilding world.
   const ownWant = useLiveQuery(async () => {
-    if (!pins || !map || building || !ownView(map)) return 'off'
-    const out = await ownForPlayers(map, (JSON.parse(pins) as { pins: LivePin[] }).pins)
+    if (!pins || !map || !eachHere(map, building)) return 'off'
+    const out = await ownForPlayers(map, (JSON.parse(pins) as { pins: LivePin[] }).pins, players)
     return out ? JSON.stringify(out) : 'off'
-  }, [pins, map, building])
-  const party = !building && partyView(map ?? undefined)
+  }, [pins, map, building, players])
   useEffect(() => {
     if (!ownWant || !want || !showingId) return
-    ownLatest.current = { key: ownWant, asset: want, show: showingId, party }
+    ownLatest.current = { key: ownWant, asset: want, show: showingId }
     own.current?.set(ownWant === 'off' ? undefined : JSON.parse(ownWant), ownWant, { asset: want, show: showingId })
-  }, [ownWant, want, showingId, party])
+  }, [ownWant, want, showingId])
   return null
 }
 
@@ -497,6 +502,9 @@ function useImageSize(url: string | undefined) {
 
 const EMPTY: MapPatch[] = []
 
+/** When a phone asks the GM's app again for what each character has seen, when the map is in Each their own and nothing came for this showing. */
+const OWN_ASK_AFTER = [2000, 6000]
+
 /**
  * A shown map as players see it: their copy of the picture with the pins they may see. On a phone
  * it can be dragged and pinched; `big` (the players' TV screen) keeps the whole map in view.
@@ -549,7 +557,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const heard = memberOf && !big && size && live?.own?.show === showing.id && latticeFits(live.own.lat, size) ? live.own : undefined
   const claims = world?.shared?.claims
   const plays = useMemo(() => playsOf({ claims }, uid), [claims, uid])
-  const mineKey = heard ? eyesOfPlayer(allPins, { uid, plays }).join('\n') : ''
+  const mineKey = heard ? eyesOfPlayer(allPins, { uid, plays }, heard.by).join('\n') : ''
   const cover = useMemo(() => coverFor(heard, mineKey ? mineKey.split('\n') : []), [heard, mineKey])
   const seen = useMemo(() => seenOnPhone(heard, allPins, allDoors, mineKey ? mineKey.split('\n') : [], cover, uid), [heard, allPins, allDoors, mineKey, cover, uid])
   const pins = seen.pins
@@ -605,6 +613,16 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     const again = setInterval(() => void askForMap(memberOf, gmAsset, have.current), 4000)
     return () => clearInterval(again)
   }, [memberOf, gmAsset, gap])
+  // Each their own (src/ownView.ts): the map is in it, as the last list of pins said, and nothing was
+  // heard for this showing yet (opened late, a lost message, a device that has just taken over keeping
+  // the map live still working the sight out): the party's view meanwhile, and the GM's app is asked
+  // again, a little later and once more after that.
+  const ownMissing = !!memberOf && !big && !!gmAsset && isNow && !!live?.rules?.each && live.own?.show !== showing.id
+  useEffect(() => {
+    if (!ownMissing || !memberOf || !gmAsset) return
+    const asks = OWN_ASK_AFTER.map((ms) => setTimeout(() => void askForMap(memberOf, gmAsset, have.current), ms))
+    return () => asks.forEach(clearTimeout)
+  }, [ownMissing, memberOf, gmAsset])
   // A soft piece is up: once the GM's app says the cloud has changed, the sharp copy is fetched straight away.
   const soft = use.some((p) => p.soft)
   useEffect(() => {
@@ -633,9 +651,11 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).
+  // (which "own" message this screen goes by, if any: for the tests, which wait for a message to be heard)
+  const ownMark = heard ? heard.id : undefined
   if (play)
     return (
-      <div className="live-map-wrap fill">
+      <div className="live-map-wrap fill" data-own={ownMark}>
         {memberOf && world && !big ? (
           <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground} draw={gmMap && map && drawn ? { mapId: gmMap, size: [map.height, map.width], tokens: markTokens } : undefined}>
             {(moves, tools) => view({ play: moves, fill: true, ...tools })}
@@ -646,7 +666,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
       </div>
     )
   return (
-    <div className={`live-map-wrap ${big ? 'big' : ''}`}>
+    <div className={`live-map-wrap ${big ? 'big' : ''}`} data-own={ownMark}>
       {view()}
       {!big && (
         <p className="live-map-foot muted small">

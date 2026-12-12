@@ -74,23 +74,25 @@ export interface TokenMove {
 
 /**
  * The rules as players' apps hear them with the live map ("map" message): "Hold still", "only on their
- * own turn" in a fight, and "Can draw" switched off (`noDraw`: players' drawings and rulers are left
- * out everywhere, src/tableMarks.ts).
+ * own turn" in a fight, "Can draw" switched off (`noDraw`: players' drawings and rulers are left out
+ * everywhere, src/tableMarks.ts), and whether the map shown is in Each their own (`each`, src/ownView.ts:
+ * a phone keeps a cover only while the last list of pins says so).
  */
 export interface LiveRules {
   hold?: boolean
   turns?: boolean
   noDraw?: boolean
+  each?: boolean
 }
 
-/** The GM's switches as they go out: "In a fight, only on their own turn" is on unless the GM turned it off, and so is "Can draw". */
-export const rulesOut = (r: TokenRules | undefined): LiveRules => ({ ...(r?.hold ? { hold: true } : {}), ...(r?.anyTurn ? {} : { turns: true }), ...(r?.noDraw ? { noDraw: true } : {}) })
+/** The GM's switches as they go out: "In a fight, only on their own turn" is on unless the GM turned it off, and so is "Can draw"; `each`: the map shown is in Each their own. */
+export const rulesOut = (r: TokenRules | undefined, each = false): LiveRules => ({ ...(r?.hold ? { hold: true } : {}), ...(r?.anyTurn ? {} : { turns: true }), ...(r?.noDraw ? { noDraw: true } : {}), ...(each ? { each: true } : {}) })
 
-/** The rules as they arrive: only three yes-or-no answers, anything else is no. */
+/** The rules as they arrive: only four yes-or-no answers, anything else is no. */
 export function readRules(x: unknown): LiveRules | undefined {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined
   const o = x as Record<string, unknown>
-  return { ...(o.hold === true ? { hold: true } : {}), ...(o.turns === true ? { turns: true } : {}), ...(o.noDraw === true ? { noDraw: true } : {}) }
+  return { ...(o.hold === true ? { hold: true } : {}), ...(o.turns === true ? { turns: true } : {}), ...(o.noDraw === true ? { noDraw: true } : {}), ...(o.each === true ? { each: true } : {}) }
 }
 
 const text = (x: unknown, max: number) => (typeof x === 'string' && x.length <= max ? x : '')

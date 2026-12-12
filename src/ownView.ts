@@ -13,24 +13,30 @@
  * not seen. A player who tampered with their app could see what the rest of the party saw, never more.
  *
  *  - What each has seen (`lookOwn`, worked out on the GM's device in the same write as the party's seen
- *    cells): per eye (eyesOf), the cells it has seen since the switch that are not everyone's. Everyone's:
- *    whatever was uncovered when "Each their own" was switched on, and whatever the GM uncovers by hand
- *    (handOpenIn), before or after. A hand cover (and Cover all) forgets the cells it meets for everyone,
- *    as it forgets the seen cells. So the only cells a phone ever covers are ones another character saw
- *    since the switch and its own did not. Kept compact in MapFog.own: rows of runs in the map's cells
- *    (latticeOf), with the fingerprint of those cells (`latticeKey`: other cells count for nothing).
+ *    cells): per player character's token, the cells it has seen since the switch that are not
+ *    everyone's. Everyone's: whatever was uncovered when "Each their own" was switched on, and whatever
+ *    the GM uncovers by hand (handOpenIn), before or after. A hand cover (and Cover all) forgets the
+ *    cells it meets for everyone, as it forgets the seen cells. So the only cells a phone ever covers
+ *    are ones another character saw since the switch and its own did not. A token keeps its own while it
+ *    is on the map, hidden for a while or not (only an eye grows it). Kept compact in MapFog.own: rows
+ *    of runs in the map's cells (latticeOf), with the fingerprint of those cells (`latticeKey`; squares
+ *    moved or resized carry each one's cells over by their middles).
  *  - To the phones (`ownMessage`, `ownParts`, `readOwnPart`, `gatherOwn`): the cells' shape, each eye's
- *    cells (only eyes players get, only cells the party has uncovered), and for each foe players get,
- *    which of those eyes see it now. Never a user id, a hidden token, a foe out of sight or covered ground.
+ *    cells (only eyes players get, only cells the party has uncovered), the cells of characters' tokens
+ *    players don't get now, all together under OTHERS (never whose or how many), who plays each eye (the
+ *    user ids of its approved players, as the token's movers already carry them), and for each foe
+ *    players get, which of those eyes see it now. Never a hidden token, a foe out of sight or covered
+ *    ground. Whether the map is in Each their own at all goes with every list of pins (`each` in the
+ *    rules, src/tokenMoves.ts), so a phone drops its cover the moment a map message says otherwise.
  *  - On a player's phone (`eyesOfPlayer`, `coverOf`, `forPhone`): their own eyes are the player
  *    characters' tokens of characters they play themselves (never one only lent to them); with none on
- *    the map nothing is covered (question 35, answer a); otherwise every cell some other eye saw and none
- *    of theirs did is covered, and nothing standing on it is drawn but the other characters' tokens and
- *    allies (question 36, answer a) and the table's own marks.
+ *    the map nothing is covered (question 35, answer a); otherwise every cell some other character saw
+ *    and none of theirs did is covered, and nothing standing on it is drawn but the other characters'
+ *    tokens and allies (question 36, answer a) and the table's own marks.
  */
 import type { FogShape, MapFog, MapHexes, OwnSeen, Pin } from './db'
 import { hexAt, hexCorners } from './hexGrid'
-import { cellsOf, handOpenIn, isSeen, seenCells, seenShapes, type Lattice } from './mapSight'
+import { cellsOf, handOpenIn, isSeen, ownView, seenCells, seenShapes, type Lattice } from './mapSight'
 import { inParts, PART_MOST } from './tableMarks'
 
 type XY = [number, number]
@@ -63,6 +69,15 @@ export const MOST_NUMBERS = 600_000
 export const MOST_PARTS = 64
 /** An id of a sensible length (pin ids, a message's id). */
 const ID_MAX = 80
+/** A user id of a sensible length, and the most players said to play one character. */
+const UID_MAX = 64
+export const BY_MOST = 8
+/**
+ * Where the message puts the cells of the characters' tokens players don't get now (one the GM hid for
+ * a while, one under the fog), all together: never a pin's id (pins are ids made by the app), so no
+ * phone takes it for an eye of its own, and never whose or how many.
+ */
+export const OTHERS = '*'
 /** The most run numbers one item of a message holds (a big eye's cells go in several). */
 const CHUNK = 12_000
 const BIG = 1e7
@@ -153,20 +168,45 @@ export function fromRuns(runs: readonly number[]): Set<string> {
   return out
 }
 
-/** What each eye has seen as the fog keeps it (MapFog.own), read with care: nothing when it was kept for other cells. */
+/**
+ * What each character has seen as the fog keeps it (MapFog.own), read with care, in the map's cells as
+ * they are now. Kept for other squares (moved, or of another size, or the map resized): a cell of the
+ * squares now is a character's when its middle lies in a cell it had (lookOwn then cuts it to what the
+ * party has seen, as always). Kept for hexes that changed, or between hexes and squares: nothing.
+ */
 export function ownOf(own: unknown, L: Lattice): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
   if (!own || typeof own !== 'object' || Array.isArray(own)) return out
   const o = own as { lattice?: unknown; eyes?: unknown }
   const lat = latticeOut(L)
-  if (o.lattice !== JSON.stringify(lat) || !o.eyes || typeof o.eyes !== 'object' || Array.isArray(o.eyes)) return out
+  const same = o.lattice === JSON.stringify(lat)
+  const was = same ? lat : L.kind === 'grid' ? squaresOf(o.lattice) : undefined
+  if (!was || !o.eyes || typeof o.eyes !== 'object' || Array.isArray(o.eyes)) return out
   const budget = fullBudget()
+  let now: ReturnType<typeof cellsOf> | undefined
   for (const [id, runs] of Object.entries(o.eyes as Record<string, unknown>).slice(0, MOST_EYES)) {
     if (!word(id)) continue
-    const cells = fromRuns(runsIn(runs, lat, budget))
+    let cells = fromRuns(runsIn(runs, was, budget))
+    if (!same && was.k === 'g' && cells.size) {
+      // (each cell of the squares now, by its middle, in the cells of the squares then)
+      now ??= cellsOf(L)
+      const had = cells
+      cells = new Set(now.filter(({ x, y }) => had.has(`${Math.floor((x - was.ox) / was.step)},${Math.floor((y - was.oy) / was.step)}`)).map((c) => c.key))
+    }
     if (cells.size) out.set(id, cells)
   }
   return out
+}
+
+/** A lattice of squares as the fog kept its fingerprint (latticeKey), read with care; anything else (hexes, rubbish) is undefined. */
+function squaresOf(key: unknown): Extract<OwnLattice, { k: 'g' }> | undefined {
+  if (typeof key !== 'string' || key.length > 400) return undefined
+  try {
+    const lat = readLattice(JSON.parse(key))
+    return lat?.k === 'g' ? lat : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** What each eye has seen, as the fog keeps it: eyes in order, none with nothing; nothing at all is undefined. */
@@ -183,20 +223,26 @@ export function ownOut(own: ReadonlyMap<string, ReadonlySet<string>>, L: Lattice
 
 /**
  * The fog once the party has looked, in "Each their own": the seen cells (as nextSeen, src/mapSight.ts)
- * and what each eye has seen of its own, from one look at each cell by each eye (never the sight
+ * and what each character has seen of its own, from one look at each cell by each eye (never the sight
  * worked out twice: `each` holds each eye's own test, from the views kept on the GM's device).
  *
  * With `cells` (what the party sees may have changed): a cell no one had seen that eyes see now is new
  * for the party (a seen cell) and each of those eyes' own; a cell some character saw since the switch
- * that an eye sees now becomes that eye's too. Always: an eye that is gone (or no longer an eye) is
- * forgotten, and so is every cell the party's seen cells no longer hold (a hand cover, Cover all) or
- * the GM's own shapes uncover (everyone's). `shapes`: the fog's new list when its seen cells changed.
- * `changed`: whether what each has seen is not what the fog keeps (then `own` is written, undefined
- * meaning none).
+ * that an eye sees now becomes that eye's too. `keep`: the map's player characters' tokens now
+ * (characterTokens, src/mapSight.ts), each of which keeps what it had whether it is an eye now or not
+ * (one the GM hid for a while doesn't grow, and loses nothing); a token gone from the map, or no longer
+ * a character's, is forgotten. Always: every cell the party's seen cells no longer hold (a hand cover,
+ * Cover all) or the GM's own shapes uncover (everyone's) is forgotten. `shapes`: the fog's new list
+ * when its seen cells changed. `changed`: whether what each has seen is not what the fog keeps (then
+ * `own` is written, undefined meaning none).
  */
-export function lookOwn(fog: Pick<MapFog, 'shapes' | 'own'>, L: Lattice, each: readonly EyeSight[], cells: boolean): { shapes: FogShape[] | undefined; own: OwnSeen | undefined; changed: boolean } {
+export function lookOwn(fog: Pick<MapFog, 'shapes' | 'own'>, L: Lattice, each: readonly EyeSight[], cells: boolean, keep: Iterable<string> = []): { shapes: FogShape[] | undefined; own: OwnSeen | undefined; changed: boolean } {
   const had = ownOf(fog.own, L)
-  const own = new Map(each.map((e) => [e.id, new Set(had.get(e.id) ?? [])] as const))
+  const alive = new Set(keep)
+  for (const e of each) alive.add(e.id)
+  const own = new Map<string, Set<string>>()
+  for (const [id, s] of had) if (alive.has(id)) own.set(id, new Set(s))
+  for (const e of each) if (!own.has(e.id)) own.set(e.id, new Set())
   const seen0 = seenCells(fog.shapes, L)
   let shapes: FogShape[] | undefined
   if (cells && each.length) {
@@ -272,33 +318,51 @@ const isEyePin = (p: SentPin) => p.kind === 'point' && !!p.position && p.token?.
 /** A foe's token players get. */
 const isFoePin = (p: SentPin) => p.kind === 'point' && !!p.position && !!p.token && p.token.side !== 'pc' && p.token.side !== 'ally'
 
-/** What a phone is told about the map shown, in "Each their own": the cells' shape, each eye's cells, and the eyes that see each foe now. */
+/** What a phone is told about the map shown, in "Each their own": the cells' shape, each eye's cells, who plays each eye, and the eyes that see each foe now. */
 export interface OwnOut {
   lat: OwnLattice
   eyes: [string, Runs][]
   foes: [string, string[]][]
+  /** Each eye's players (approved claims), by its id: only for an eye someone plays. */
+  by: [string, string[]][]
 }
 
 /**
  * What players' phones are told (built on the GM's device as it sends, from the map as it is now):
- * `sent` is exactly the pins players get on the live link (pinsForPlayers), so every id in it is the id
- * of a pin they already have: its player characters' tokens (eyes) with the cells each has seen, only
- * those the party has uncovered (the seen cells; never covered ground); and its foes, each with those
- * eyes that see it now (`seeNow`: the sight kept on the GM's device). Nothing else of the fog, the
- * pins or the players. Undefined for a map not in "Each their own".
+ * `sent` is exactly the pins players get on the live link (pinsForPlayers), so every pin id in it is the
+ * id of a pin they already have: its player characters' tokens (eyes) with the cells each has seen, only
+ * those the party has uncovered (the seen cells; never covered ground); the cells of every other
+ * character's token on the map (one the GM hid for a while, one under the fog), also only uncovered
+ * ones, all together under OTHERS; who plays each eye (`players`: page id → the user ids of its approved
+ * players, as the GM's app knows them; `pages`: each token's page, by pin id, from the GM's own pins;
+ * never a token lent to someone), at most BY_MOST each, as LivePin.token.movers already carries them; and
+ * its foes, each with those eyes that see it now (`seeNow`: the sight kept on the GM's device). Nothing
+ * else of the fog, the pins or the players. Undefined for a map not in "Each their own".
  */
 export function ownMessage(
-  fog: Pick<MapFog, 'on' | 'shapes' | 'own' | 'uncover'> | undefined,
+  fog: Pick<MapFog, 'on' | 'shapes' | 'own' | 'uncover' | 'each'> | undefined,
   L: Lattice,
   sent: readonly SentPin[],
   seeNow?: { each?: readonly EyeSight[]; spots: (p: { position: XY; token?: Pin['token'] }) => XY[] },
+  who?: { players: ReadonlyMap<string, readonly string[]>; pages: ReadonlyMap<string, string | undefined> },
 ): OwnOut | undefined {
-  if (!fog?.on || fog.uncover !== 'own') return undefined
+  if (!fog || !ownView({ fog: fog as MapFog })) return undefined
   const party = seenCells(fog.shapes, L)
   const own = ownOf(fog.own, L)
-  const eyesOut = sent.filter(isEyePin).slice(0, MOST_EYES)
+  const eyesOut = sent.filter(isEyePin).slice(0, MOST_EYES - 1)
   const ids = new Set(eyesOut.map((p) => p.id))
-  const eyes = eyesOut.map((p): [string, Runs] => [p.id, toRuns([...(own.get(p.id) ?? [])].filter((k) => party.has(k)))])
+  const theirs = (cells: Iterable<string>) => toRuns([...cells].filter((k) => party.has(k)))
+  const eyes = eyesOut.map((p): [string, Runs] => [p.id, theirs(own.get(p.id) ?? [])])
+  // (every other character's, together: whose and how many are never said)
+  const others = new Set<string>()
+  for (const [id, cells] of own) if (!ids.has(id)) for (const k of cells) others.add(k)
+  const rest = theirs(others)
+  if (rest.length) eyes.push([OTHERS, rest])
+  const by = eyesOut.flatMap((p): [string, string[]][] => {
+    const page = who?.pages.get(p.id)
+    const list = page ? [...new Set((who?.players.get(page) ?? []).filter((u) => !!word(u, UID_MAX)))].slice(0, BY_MOST) : []
+    return list.length ? [[p.id, list]] : []
+  })
   const each = (seeNow?.each ?? []).filter((e) => ids.has(e.id))
   const foes = sent
     .filter(isFoePin)
@@ -308,7 +372,7 @@ export function ownMessage(
       const spots = seeNow ? seeNow.spots({ position: p.position!, token: p.token as Pin['token'] }) : []
       return [p.id, each.filter((e) => spots.some(([x, y]) => e.sees(x, y))).map((e) => e.id)]
     })
-  return { lat: latticeOut(L), eyes, foes }
+  return { lat: latticeOut(L), eyes, foes, by }
 }
 
 /** One part of the message as it goes (and arrives): which message, which part of how many, for which picture and showing. */
@@ -318,35 +382,36 @@ export interface OwnPart {
   of: number
   asset: string
   show: string
-  /** The map left "Each their own" (or the showing stopped): no cover. */
-  off?: true
-  lat?: OwnLattice
+  lat: OwnLattice
   eyes: [string, Runs][]
   foes: [string, string[]][]
+  by: [string, string[]][]
 }
 
 /**
  * The message in parts of about `most` characters of JSON each (inParts, as the drawings' catch-up
  * goes): each part names the message, its place and the count, the picture and the showing, and the
- * cells' shape; an eye's cells too many for one part go in pieces. `off` when there is nothing.
+ * cells' shape; an eye's cells too many for one part go in pieces.
  */
-export function ownParts(out: OwnOut | undefined, head: { id: string; asset: string; show: string }, most = PART_MOST): OwnPart[] {
-  if (!out) return [{ ...head, part: 0, of: 1, off: true, eyes: [], foes: [] }]
-  type Item = ['e', string, Runs] | ['f', string, string[]]
+export function ownParts(out: OwnOut, head: { id: string; asset: string; show: string }, most = PART_MOST): OwnPart[] {
+  type Item = ['e', string, Runs] | ['f', string, string[]] | ['b', string, string[]]
   const items: Item[] = []
   for (const [id, runs] of out.eyes) {
     if (!runs.length) items.push(['e', id, []])
     for (let i = 0; i < runs.length; i += CHUNK) items.push(['e', id, runs.slice(i, i + CHUNK)])
   }
-  for (const [id, by] of out.foes) items.push(['f', id, by])
+  for (const [id, uids] of out.by) items.push(['b', id, uids])
+  for (const [id, seenBy] of out.foes) items.push(['f', id, seenBy])
   const chunks = inParts(items, Math.max(1000, most - 400)).slice(0, MOST_PARTS)
-  return chunks.map((chunk, part) => ({
+  const of = Math.max(1, chunks.length)
+  return (chunks.length ? chunks : [[]]).map((chunk, part) => ({
     ...head,
     part,
-    of: chunks.length,
+    of,
     lat: out.lat,
     eyes: chunk.flatMap((x) => (x[0] === 'e' ? [[x[1], x[2]] as [string, Runs]] : [])),
     foes: chunk.flatMap((x) => (x[0] === 'f' ? [[x[1], x[2]] as [string, string[]]] : [])),
+    by: chunk.flatMap((x) => (x[0] === 'b' ? [[x[1], x[2]] as [string, string[]]] : [])),
   }))
 }
 
@@ -357,32 +422,30 @@ export const OWN_EVERY = 400
 /**
  * Sends what each has seen as it changes (the GM's app keeping the map live): only the latest, OWN_SOON
  * after a change and at least OWN_EVERY after the last send, each time in parts (ownParts) under a new
- * id. `set` gives the latest (`key`: its text, to tell a change), `again` sends it once more (a player's
- * app asked for the map; `off` too: "off" also when nothing else was said here). "Off" otherwise goes
- * only after something else was said, and once more at `stop` (the showing ended or moved on).
+ * id. `set` gives the latest (`key`: its text, to tell a change; none: the map isn't in Each their own,
+ * and nothing is said), `again` sends it once more (a player's app asked for the map). Nothing is ever
+ * said to take a cover off: every list of pins says whether the map is in Each their own (the rules'
+ * `each`), and what a phone heard belongs to one showing.
  */
 export function ownSender(send: (part: OwnPart) => Promise<unknown>, newId: () => string, soon = OWN_SOON, every = OWN_EVERY) {
-  let want: { out: OwnOut | undefined; key: string; head: { asset: string; show: string } } | undefined
+  let want: { out: OwnOut; key: string; head: { asset: string; show: string } } | undefined
   let sent: string | undefined
   let at = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let force = false
   let stopped = false
   const keyOf = (w: NonNullable<typeof want>) => `${w.head.asset}|${w.head.show}|${w.key}`
-  const go = async (w: NonNullable<typeof want>) => {
-    sent = keyOf(w)
-    at = Date.now()
-    for (const part of ownParts(w.out, { id: newId(), ...w.head })) await send(part)
-  }
   const run = () => {
     timer = undefined
     const w = want
     const again = force
     force = false
     if (stopped || !w || (!again && keyOf(w) === sent)) return
-    // ("off" first only when asked: an app that never heard anything has nothing to take off)
-    if (!w.out && sent === undefined && !again) return
-    void go(w)
+    sent = keyOf(w)
+    at = Date.now()
+    void (async () => {
+      for (const part of ownParts(w.out, { id: newId(), ...w.head })) await send(part)
+    })()
   }
   const plan = () => {
     if (timer || stopped) return
@@ -390,19 +453,19 @@ export function ownSender(send: (part: OwnPart) => Promise<unknown>, newId: () =
   }
   return {
     set(out: OwnOut | undefined, key: string, head: { asset: string; show: string }) {
-      want = { out, key: out ? key : 'off', head }
-      if (keyOf(want) !== sent) plan()
+      want = out ? { out, key, head } : undefined
+      // (out of Each their own, phones let go of what they heard: back in it, the same is said again)
+      if (!want) sent = undefined
+      else if (keyOf(want) !== sent) plan()
     },
-    again(off: boolean) {
-      if (!want || (!want.out && !off && sent === undefined)) return
+    again() {
+      if (!want) return
       force = true
       plan()
     },
     stop() {
       clearTimeout(timer)
       stopped = true
-      const w = want
-      if (w && sent !== undefined && !sent.endsWith('|off')) void Promise.resolve(send(ownParts(undefined, { id: newId(), ...w.head })[0]))
     },
   }
 }
@@ -446,8 +509,9 @@ export function latticeFits(lat: OwnLattice, [h, w]: [number, number]): boolean 
 /**
  * A part as it arrived (from the GM's room only, and still not taken on trust): ids and words of a
  * sensible length, its place among a sensible number of parts, the cells' shape (readLattice), at most
- * MOST_EYES eyes with runs inside it (at most MOST_NUMBERS numbers in all), at most MOST_FOES foes each
- * with at most MOST_EYES eye ids. Anything else is left out; nothing it says is trusted to be short.
+ * MOST_EYES eyes with runs inside it (at most MOST_NUMBERS numbers in all), at most MOST_EYES eyes'
+ * players each with at most BY_MOST user ids, at most MOST_FOES foes each with at most MOST_EYES eye
+ * ids. Anything else is left out; nothing it says is trusted to be short.
  */
 export function readOwnPart(p: unknown): OwnPart | undefined {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined
@@ -457,7 +521,6 @@ export function readOwnPart(p: unknown): OwnPart | undefined {
   const show = word(o.show)
   const { part, of } = o
   if (!id || !asset || !show || !whole(part) || !whole(of) || of < 1 || of > MOST_PARTS || part < 0 || part >= of) return undefined
-  if (o.off === true) return { id, part: 0, of: 1, asset, show, off: true, eyes: [], foes: [] }
   const lat = readLattice(o.lat)
   if (!lat) return undefined
   const budget = fullBudget()
@@ -465,50 +528,98 @@ export function readOwnPart(p: unknown): OwnPart | undefined {
     if (!Array.isArray(x) || x.length !== 2 || !word(x[0])) return []
     return [[x[0] as string, runsIn(x[1], lat, budget)]]
   })
+  const ids = (v: unknown, most: number, max = ID_MAX) => [...new Set((v as unknown[]).slice(0, most).map((e) => word(e, max)).filter(Boolean))]
   const foes = (Array.isArray(o.foes) ? o.foes.slice(0, MOST_FOES) : []).flatMap((x): [string, string[]][] => {
     if (!Array.isArray(x) || x.length !== 2 || !word(x[0]) || !Array.isArray(x[1])) return []
-    return [[x[0] as string, [...new Set((x[1] as unknown[]).slice(0, MOST_EYES).map((e) => word(e)).filter(Boolean))]]]
+    return [[x[0] as string, ids(x[1], MOST_EYES)]]
   })
-  return { id, part, of, asset, show, lat, eyes, foes }
+  const by = (Array.isArray(o.by) ? o.by.slice(0, MOST_EYES) : []).flatMap((x): [string, string[]][] => {
+    if (!Array.isArray(x) || x.length !== 2 || !word(x[0]) || x[0] === OTHERS || !Array.isArray(x[1])) return []
+    const uids = ids(x[1], BY_MOST, UID_MAX)
+    return uids.length ? [[x[0] as string, uids]] : []
+  })
+  return { id, part, of, asset, show, lat, eyes, foes, by }
 }
 
-/** A whole message as a phone keeps it: for which picture and showing, the cells' shape, each eye's runs, and the eyes that see each foe now. */
+/** A whole message as a phone keeps it: which message, for which picture and showing, the cells' shape, each eye's runs, who plays each eye, and the eyes that see each foe now. */
 export interface OwnHeard {
+  id: string
   asset: string
   show: string
   lat: OwnLattice
   eyes: Map<string, Runs>
   foes: Map<string, string[]>
+  by: Map<string, string[]>
 }
 
 /**
- * The parts of one message put together, once every one of them is in (else undefined): 'off' for a
- * map that left "Each their own". Parts that disagree (another picture, showing or shape of cells) or
- * are more than it says make nothing; at most MOST_EYES eyes, MOST_FOES foes and MOST_NUMBERS run
- * numbers in all, whatever the parts say.
+ * The parts of one message put together, once every one of them is in (else undefined). Parts that
+ * disagree (another picture, showing or shape of cells) or are more than it says make nothing; at most
+ * MOST_EYES eyes, MOST_FOES foes and MOST_NUMBERS run numbers in all, whatever the parts say.
  */
-export function gatherOwn(list: readonly OwnPart[]): OwnHeard | 'off' | undefined {
+export function gatherOwn(list: readonly OwnPart[]): OwnHeard | undefined {
   const first = list[0]
   if (!first) return undefined
-  if (first.off) return list.length === 1 ? 'off' : undefined
   const byPart = new Map(list.map((x) => [x.part, x]))
   if (list.length !== first.of || byPart.size !== first.of) return undefined
   const lat = JSON.stringify(first.lat)
-  if (list.some((x) => x.id !== first.id || x.of !== first.of || x.asset !== first.asset || x.show !== first.show || x.off || JSON.stringify(x.lat) !== lat)) return undefined
+  if (list.some((x) => x.id !== first.id || x.of !== first.of || x.asset !== first.asset || x.show !== first.show || JSON.stringify(x.lat) !== lat)) return undefined
   const eyes = new Map<string, Runs>()
   const foes = new Map<string, string[]>()
+  const by = new Map<string, string[]>()
   const budget = fullBudget()
   for (let i = 0; i < first.of; i++) {
     const x = byPart.get(i)!
     for (const [id, runs] of x.eyes) {
       const had = eyes.get(id)
       if (!had && eyes.size >= MOST_EYES) continue
-      const take = runsIn(runs, first.lat!, budget)
+      const take = runsIn(runs, first.lat, budget)
       eyes.set(id, had ? had.concat(take) : take)
     }
-    for (const [id, by] of x.foes) if (foes.size < MOST_FOES && !foes.has(id)) foes.set(id, by)
+    for (const [id, uids] of x.by ?? []) if (by.size < MOST_EYES && !by.has(id)) by.set(id, uids)
+    for (const [id, seenBy] of x.foes) if (foes.size < MOST_FOES && !foes.has(id)) foes.set(id, seenBy)
   }
-  return { asset: first.asset, show: first.show, lat: first.lat!, eyes, foes }
+  return { id: first.id, asset: first.asset, show: first.show, lat: first.lat, eyes, foes, by }
+}
+
+/**
+ * What a phone keeps of Each their own for one world, as it hears the GM's room: the parts of the
+ * message being put together, the last whole one (`heard`), and whether the map shown is in Each their
+ * own as the last list of pins said (`each`; undefined: not said since this app joined the room).
+ */
+export interface OwnKept {
+  parts: OwnPart[]
+  heard?: OwnHeard
+  each?: boolean
+}
+
+/**
+ * A list of pins heard (with the GM's rules, src/tokenMoves.ts): it says whether the map shown is in
+ * Each their own. Not: what was heard of it goes at once, from whatever device it came, whatever "off"
+ * was missed. In it: what was heard is kept (a new device keeping the map live says so too, so a cover
+ * is kept through the handover while it works the sight out).
+ */
+export function ownAfterRules(kept: OwnKept, each: boolean): OwnKept {
+  return each ? { ...kept, each } : { parts: [], each }
+}
+
+/** The app joined the room again (it opened, or the phone woke): what was heard stays until the next list of pins says. */
+export const ownAfterJoin = (kept: OwnKept): OwnKept => ({ ...kept, each: undefined })
+
+/**
+ * A part of an "own" message heard (read with care: readOwnPart). After a list of pins that said the
+ * map isn't in Each their own, it is left out (one sent before the change, arriving late). Once every
+ * part of one message is in, it is what this app keeps (a new message's first part lets the one before go).
+ */
+export function ownAfterPart(kept: OwnKept, raw: unknown): OwnKept {
+  if (kept.each === false) return kept
+  const part = readOwnPart(raw)
+  if (!part) return kept
+  const list = kept.parts[0]?.id === part.id ? kept.parts : []
+  if (list.some((x) => x.part === part.part)) return kept
+  const parts = [...list, part]
+  const heard = gatherOwn(parts)
+  return heard ? { ...kept, parts: [], heard } : { ...kept, parts }
 }
 
 // ---------- on a player's phone ----------
@@ -529,11 +640,19 @@ export function playsOf(shared: { claims?: { entityId: string; userId: string; a
 
 /**
  * A player's own eyes on the map, by the GM's pin id: the player characters' tokens of characters they
- * play themselves, by their page (as lookOf in src/tableMarks.ts names a player's colour), never a
- * token only lent to them. The one place that says so (tokens lent to them would be one more test here).
+ * play themselves, never a token only lent to them. Who plays an eye is what the GM's app said
+ * (`by`: its approved players' user ids, sent with the cells, so a character whose page players can't
+ * see, and whose token so comes without its page, counts too); for an eye it said nothing about, the
+ * roster's own claims by the token's page (as lookOf in src/tableMarks.ts names a player's colour). The
+ * one place that says so (tokens lent to them would be one more test here).
  */
-export function eyesOfPlayer(pins: readonly SentPin[], who: PhoneOf): string[] {
-  return pins.filter((p) => isEyePin(p) && !!p.entityId && who.plays.has(gmId(p.entityId))).map((p) => gmId(p.id))
+export function eyesOfPlayer(pins: readonly SentPin[], who: PhoneOf, by?: ReadonlyMap<string, readonly string[]>): string[] {
+  const plays = (p: SentPin) => {
+    const said = by?.get(gmId(p.id))
+    if (said) return !!who.uid && said.includes(who.uid)
+    return !!p.entityId && who.plays.has(gmId(p.entityId))
+  }
+  return pins.filter((p) => isEyePin(p) && plays(p)).map((p) => gmId(p.id))
 }
 
 /** Where a map point [y up from the bottom, x] is among the cells: its index, or -1 off them. */
@@ -640,7 +759,7 @@ export function seenOnPhone<P extends SentPin, D extends { at: XY }>(heard: OwnH
 
 /** All of a phone's sums at once (eyesOfPlayer, coverFor, seenOnPhone), for the tests: what it covers and draws. */
 export function forPhone<P extends SentPin, D extends { at: XY }>(heard: OwnHeard | undefined, pins: P[], doors: D[], who: PhoneOf): { pins: P[]; doors: D[]; cover?: Cover; mine: string[] } {
-  const mine = heard ? eyesOfPlayer(pins, who) : []
+  const mine = heard ? eyesOfPlayer(pins, who, heard.by) : []
   const cover = coverFor(heard, mine)
   return { ...seenOnPhone(heard, pins, doors, mine, cover, who.uid), cover, mine }
 }
