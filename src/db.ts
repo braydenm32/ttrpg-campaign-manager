@@ -1306,6 +1306,22 @@ export interface Pin {
    * point pin in every other way, so players get it by the usual rules (Players see it, the fog).
    */
   party?: boolean
+  /**
+   * A token: someone standing on the map (src/mapTokens.ts). Everything in here goes to players with
+   * the pin, so it never holds anything GM only. Its `label` is the name players see ("Enemy 1" for
+   * a foe whose page they don't know), `color` its ring and `entityId` the page it stands for.
+   */
+  token?: PinToken
+}
+
+/** What makes a pin a token (Pin.token). */
+export interface PinToken {
+  /** Which side it is on, for its ring: a player character, an ally, or a foe. */
+  side: 'pc' | 'ally' | 'foe'
+  /** The combatant it stands for in a fight (Combatant.id): set when it was put down from the fight. */
+  fighter?: string
+  /** The players who may move it (their user ids). The GM always may. Written by the GM's app only. */
+  movers?: string[]
 }
 
 /** A date on a pin: a whole year, a month of it, or one day (month and day as in CalDate). */
@@ -1695,7 +1711,10 @@ export interface Combatant {
   initFrom?: 'phone' | 'real'
   /** The roll-call answer that set the number, so each answer fills it once and the GM can type over it. */
   initAnswer?: string
-  /** Where the fighter stands on a battle map (the map's id, and a map point [y, x]), once the GM puts them on one. */
+  /**
+   * Old: where the combatant stood on a battle map, before tokens (src/mapTokens.ts). Never written
+   * now: read once, when the GM opens that map, to put a token there instead (convertSpots).
+   */
   spot?: { mapId: string; at: [number, number] }
 }
 

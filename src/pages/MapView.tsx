@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { Lightbulb, CloudFog, Crosshair, Shapes, Sword, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -39,7 +39,13 @@ import { PlacePrompt } from '../placePrompt'
 import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
 import { NewDrawnMap } from '../newDrawnMap'
 import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
-import { FightersLayer, fighterSpot, initials, tokenSize, type MapFighter } from '../mapFighters'
+import { gridOf, tokenSize } from '../mapSquares'
+import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
+import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
+import { TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
+import { useCharacterOwners } from '../players/owners'
+import { claimedCharacters } from '../cloud/players'
+import { partyOf } from '../sessions'
 import { editLectern, stepTurn } from '../playing'
 import { initiativeOrder } from '../encounters'
 import { fightRule } from '../initiativeRules'
@@ -64,7 +70,7 @@ import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 
-type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'fighters'
+type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens'
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -155,7 +161,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     },
     [map.id, isGM, fog, today, asId],
   )
-  const allPins = useMemo(() => stored ?? [], [stored])
+  const everyPin = useMemo(() => stored ?? [], [stored])
+  // Tokens (src/mapTokens.ts) are table play, drawn by a layer of their own: never one of the map's
+  // own pins (its key and numbers, layers, the time bar, trips, "What is here?", the pin editor).
+  const allPins = useMemo(() => everyPin.filter((p) => !p.token), [everyPin])
+  const tokenPins = useMemo(() => tokensOf(everyPin), [everyPin])
   const allMaps = useVisibleMaps(worldId)
   const [tool, setTool] = useState<Tool>('select')
   const [draft, setDraft] = useState<[number, number][]>([])
@@ -319,6 +329,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const partyPin = partyPinOf(onMap)
   // The pin picked stays in view while it is open, on a hidden layer or off the map at this date (drawn faint).
   const selectedRaw = allPins.find((p) => p.id === selectedId)
+  // A token picked: its card opens in the Tokens panel (never the pin editor).
+  const selectedToken = tokenPins.find((p) => p.id === selectedId)
   const selected = selectedRaw ? shapeAt(selectedRaw, calendar, t) : undefined
   const away = !!selectedRaw && !existsAt(selectedRaw, calendar, t)
   const pins = useMemo(() => {
@@ -404,35 +416,90 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const frame = useFrameContext()
   const inHand = useLiveQuery(async () => (isGM && frame?.inHandId ? ((await db.sessions.get(frame.inHandId)) ?? null) : null), [isGM, frame?.inHandId])
   const { ask, dialog: sceneDialog } = useReview()
-  // Fighters on the map: the GM's, from the fight in the session in hand; a player's, from the turn order the GM's app sends.
-  // The fight is the live session's when the GM is live, else the session in hand's.
+  const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
+  // The fight on the map: the GM's, from the fight in the session in hand (the live session's when
+  // the GM is live, else the session in hand's); a player's, from the turn order the GM's app sends.
   const liveId = useLiveSession(worldId)
   const fightSession = useLiveQuery(async () => (isGM && (liveId ?? frame?.inHandId) ? ((await db.sessions.get((liveId ?? frame?.inHandId)!)) ?? null) : null), [isGM, liveId, frame?.inHandId])
   const fight = isGM && !world?.shared && fightSession?.worldId === worldId ? fightSession.lectern?.combat : undefined
   const system = useGameSystem(world, fightSession?.campaignId)
   const foesFirst = !!(fight && fightRule(fight, system).foesWinTies)
   const fightOrder = useMemo(() => (fight ? initiativeOrder(fight.combatants, foesFirst) : []), [fight, foesFirst])
-  const [picked, setPicked] = useState<string>()
-  const fighters: MapFighter[] = fight
-    ? fightOrder.flatMap((c) => (c.spot?.mapId === map.id ? [{ id: c.id, name: c.name, side: c.side, at: c.spot.at, active: fight.activeId === c.id, down: c.defeated }] : []))
-    : (table?.combat?.order ?? []).flatMap((t) => (t.spot?.mapId === gmMapId ? [{ id: t.id, name: t.name, side: t.side, at: t.spot.at, active: table?.combat?.turnId === t.id }] : []))
   const editFight = fight && fightSession ? editLectern(fightSession.id) : undefined
-  const pickedFighter = picked ? fight?.combatants.find((c) => c.id === picked) : undefined
-  const putFighter = (id: string, pos: [number, number] | undefined) =>
-    editFight?.((l) => {
-      const c = l.combat.combatants.find((x) => x.id === id)
-      if (c) c.spot = pos ? { mapId: map.id, at: fighterSpot(map, pos) } : undefined
-    })
-  const placeFighter = async (pos: [number, number]) => {
-    if (!picked) return
-    await putFighter(picked, pos)
-    // On to the next fighter not on this map yet, so a whole fight goes down tap after tap.
-    const i = fightOrder.findIndex((c) => c.id === picked)
-    const next = [...fightOrder.slice(i + 1), ...fightOrder.slice(0, i)].find((c) => !c.defeated && c.spot?.mapId !== map.id)
-    setPicked(next?.id)
+  // Tokens: what the next click puts down, the device's "New tokens start hidden", and who plays whom.
+  const [armed, setArmed] = useState<Armed>()
+  const [startHidden, setStartHiddenNow] = useState(tokensStartHidden)
+  const setStartHidden = (on: boolean) => {
+    setStartHiddenNow(on)
+    setTokensStartHidden(on)
   }
+  const tokensOn = tool === 'tokens' && !!ownWorld && !building
+  const { owners } = useCharacterOwners(tokensOn ? ownWorld : undefined)
+  const approved = [...owners].filter(([, o]) => !o.pending && o.userId)
+  const party = useMemo(() => (ownWorld && !building ? partyOf(entities, (fightSession ?? inHand)?.campaignId, { activeOnly: true }) : []), [ownWorld, building, entities, fightSession, inHand])
+  const tokenPlace = (): TokenPlace => ({
+    map,
+    onMap: tokenPins,
+    fighters: fight?.combatants ?? [],
+    claimed: approved.length ? new Set(approved.map(([id]) => id)) : claimedCharacters(worldId),
+    players: new Map(approved.map(([id, o]) => [id, o.userId])),
+    hideNames: !!fightSession?.lectern?.share?.hideNames,
+    startHidden,
+  })
+  const placeArmed = async (pos: [number, number]) => {
+    if (!armed) return select()
+    const cx = tokenPlace()
+    if (armed.kind === 'party') {
+      setArmed(undefined)
+      const { count, undo } = await placePartyTokens(cx, pos, party)
+      if (count) toast(count === 1 ? 'One character is on the map.' : `The party is on the map: ${count} characters.`, undo)
+      return
+    }
+    if (armed.kind === 'fighter') {
+      const c = fight?.combatants.find((x) => x.id === armed.id)
+      if (!c) return setArmed(undefined)
+      await placeToken(cx, pos, { side: sideOf(c.side), name: c.name, page: c.entityId ? byId.get(c.entityId) : undefined, entityId: c.entityId, fighter: c.id })
+      // On to the next combatant not on this map yet, so a whole fight goes down tap after tap.
+      const i = fightOrder.findIndex((x) => x.id === c.id)
+      const placed = new Set([c.id])
+      const next = [...fightOrder.slice(i + 1), ...fightOrder.slice(0, i)].find((x) => !x.defeated && !placed.has(x.id) && !tokenFor(x, tokenPins, fightOrder))
+      setArmed(next ? { kind: 'fighter', id: next.id } : undefined)
+      return
+    }
+    setArmed(undefined)
+    const page = armed.kind === 'page' ? byId.get(armed.id) : undefined
+    if (armed.kind === 'page' && !page) return
+    const name = page?.name ?? (armed.kind === 'quick' ? armed.name : 'Token')
+    const r = await placeToken(cx, pos, { side: page?.type === 'pc' ? 'pc' : armed.side, name, page })
+    const hidden = !r.moved && (await db.pins.get(r.id))?.visibility === 'gm'
+    toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, r.undo)
+  }
+  // Once, as the GM opens a map: combatants standing on it the old way (before tokens) become tokens.
+  const converting = useRef(false)
+  const oldSpots = isGM && ownWorld && stored !== undefined && !!fight?.combatants.some((c) => c.spot?.mapId === map.id)
+  useEffect(() => {
+    if (!oldSpots || !fightSession || converting.current) return
+    converting.current = true
+    void convertSpots({ ...tokenPlace(), started: !!fight?.activeId }, fightSession).finally(() => {
+      converting.current = false
+    })
+    // (only when there is something to turn into tokens)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oldSpots])
+  // How each token is drawn here: the GM sees the real name, a dashed ring for one players can't see,
+  // and the ring of the fight in hand; a player sees what the token is called for them, and the live turn.
+  const tokens = tokenPins.map((p) => {
+    const c = fight ? fighterOf(p, fight.combatants) : undefined
+    return tokenView(p, {
+      name: isGM ? realName(p, byId, fight?.combatants) : p.label,
+      // (only a page this viewer has: a player's own copy, or the pages a preview shows)
+      pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
+      hidden: isGM && p.visibility === 'gm',
+      active: fight ? !!c && c.id === fight.activeId : isTurnOf(p, table?.combat),
+      down: !!c?.defeated,
+    })
+  })
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
-  const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   const realmSpots = useMemo(() => {
     const others = pins.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || (p.entityId ? byId.get(p.entityId)?.name : '') || 'Pin' }] : []))
@@ -538,6 +605,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setArmed(undefined)
         setDraft([])
         setMeasure([])
         setTrip([])
@@ -694,16 +762,17 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 <Ico as={Crosshair} /> Ping
               </button>
             )}
-            {fight && fight.combatants.length > 0 && (
+            {ownWorld && !building && (
               <button
-                className={tool === 'fighters' ? 'on' : ''}
+                className={tool === 'tokens' ? 'on' : ''}
+                aria-pressed={tool === 'tokens'}
                 onClick={() => {
-                  setTool(tool === 'fighters' ? 'select' : 'fighters')
-                  setPicked(fightOrder.find((c) => !c.defeated && c.spot?.mapId !== map.id)?.id)
+                  setTool(tool === 'tokens' ? 'select' : 'tokens')
+                  setArmed(undefined)
                 }}
-                title="Put this session’s combatants on the map, with a ring for whose turn it is"
+                title="Tokens: the party, the combatants and anyone else standing on this map"
               >
-                <Ico as={Sword} /> Combatants
+                <Ico as={UserCircle} /> Tokens
               </button>
             )}
             {canShape && (
@@ -948,64 +1017,37 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
         </div>
       )}
-      {tool === 'fighters' && fight && (
-        <div className="map-toolbar measure-bar fighters-bar">
-          <strong>Combatants</strong> <Help topic="mapFighters" />
-          <span className="fighter-list row wrap" role="group" aria-label="Combatants">
-            {fightOrder.map((c) => {
-              const here = c.spot?.mapId === map.id
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`chip fighter-chip side-${c.side}${picked === c.id ? ' on' : ''}${c.defeated ? ' down' : ''}`}
-                  aria-pressed={picked === c.id}
-                  onClick={() => setPicked(picked === c.id ? undefined : c.id)}
-                  title={here ? `${c.name} is on the map: click the map to move them` : `Click the map where ${c.name} stands`}
-                >
-                  <b className="fighter-dot" aria-hidden>
-                    {initials(c.name)}
-                  </b>
-                  {c.name}
-                  {here ? ' ✓' : ''}
-                  {fight.activeId === c.id ? ' · turn' : ''}
+      {tool === 'tokens' && ownWorld && (
+        <TokensBar
+          map={map}
+          hint={
+            armed?.kind === 'party'
+              ? 'Click the map where the party stands: each character not on it yet goes on a square round that spot.'
+              : armed
+                ? `Click the map where “${armed.kind === 'fighter' ? (fightOrder.find((c) => c.id === armed.id)?.name ?? 'they') : armed.kind === 'page' ? (byId.get(armed.id)?.name ?? 'they') : armed.name}” stands.`
+                : 'Drag a token to move it, or click one to open its card.'
+          }
+          startHidden={startHidden}
+          setStartHidden={setStartHidden}
+          fight={
+            editFight && fight && fight.combatants.length > 0 ? (
+              <span className="row" role="group" aria-label="The fight">
+                <button type="button" className="small" onClick={() => void stepTurn(editFight, -1, system)} disabled={!fight.activeId} aria-label="Back a turn">
+                  ← Back
                 </button>
-              )
-            })}
-          </span>
-          <span className="muted small">
-            {picked ? `Click the map where ${fightOrder.find((c) => c.id === picked)?.name ?? 'they'} ${fighters.some((f) => f.id === picked) ? 'moves to' : 'stands'}. Drag a token to move it.` : 'Pick a combatant, then click the map.'}
-          </span>
-          {picked && fighters.some((f) => f.id === picked) && (
-            <button type="button" className="small" onClick={() => void putFighter(picked, undefined)}>
-              Take off the map
-            </button>
-          )}
-          {pickedFighter && editFight && !pickedFighter.defeated && (
-            <MapHitBox
-              c={pickedFighter}
-              edit={editFight}
-              thresholds={gameOf(system) === 'daggerheart' && pickedFighter.entityId ? thresholdsOf(byId.get(pickedFighter.entityId)) : undefined}
-              toPage={(x) => {
-                // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
-                const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
-                if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
-              }}
-            />
-          )}
-          {editFight && (
-            <>
-              <button type="button" className="small" onClick={() => void stepTurn(editFight, -1, system)} disabled={!fight.activeId} aria-label="Back a turn">
-                ← Back
-              </button>
-              <button type="button" className="small primary" onClick={() => void stepTurn(editFight, 1, system)}>
-                {fight.activeId ? 'Next turn →' : 'Start the fight'}
-              </button>
-              {fight.activeId && <span className="small">Round {fight.round}</span>}
-            </>
-          )}
-          {!fighters.length && map.visibility !== 'players' && <span className="muted small">This map is GM only: players see the combatants once you reveal it.</span>}
-        </div>
+                <button type="button" className="small primary" onClick={() => void stepTurn(editFight, 1, system)}>
+                  {fight.activeId ? 'Next turn →' : 'Start the fight'}
+                </button>
+                {fight.activeId && (
+                  <span className="small">
+                    Round {fight.round}
+                    {fightOrder.find((c) => c.id === fight.activeId) ? ` · ${fightOrder.find((c) => c.id === fight.activeId)!.name}’s turn` : ''}
+                  </span>
+                )}
+              </span>
+            ) : undefined
+          }
+        />
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
@@ -1165,7 +1207,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
               else if (tool === 'shape') placeShape(pos)
-              else if (tool === 'fighters') void placeFighter(pos)
+              else if (tool === 'tokens') void placeArmed(pos)
               else if (tool === 'ping') {
                 // A ping on a map players can't see stays on the GM's screen, so its id never goes out.
                 if (cloudId) void sendPing(cloudId, gmMapId, pos, isGM ? 'GM' : me.who, isGM && map.visibility !== 'players')
@@ -1189,8 +1231,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             }}
           />
           <KeepView mapId={map.id} bounds={bounds} />
-          <FocusPin pin={selected} />
-          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers} bar={showTime} bounds={bounds} />
+          <FocusPin pin={selected ?? selectedToken} />
+          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers || tokensOn || (isGM && !!selectedToken)} bar={showTime} bounds={bounds} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -1357,13 +1399,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )}
           <ShapesLayer shapes={shapes} preview={preview} />
-          {fighters.length > 0 && (
-            <FightersLayer
-              fighters={fighters}
-              square={tokenSize(map)}
-              picked={tool === 'fighters' ? picked : undefined}
-              onPick={fight && tool === 'fighters' ? (id) => setPicked(id) : undefined}
-              onMove={fight && (tool === 'select' || tool === 'fighters') ? (id, at) => void putFighter(id, at) : undefined}
+          {tokens.length > 0 && (
+            <TokensLayer
+              tokens={tokens}
+              square={gridOf(map) ? tokenSize(map) : 0}
+              picked={isGM ? selectedToken?.id : undefined}
+              // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
+              interactive={isGM && (tool === 'select' || tool === 'tokens')}
+              onPick={isGM ? (id) => select(id) : undefined}
+              onMove={isGM ? (id, at) => void db.pins.update(id, { position: at }) : undefined}
+              snap={(at) => tokenSpot(map, at)}
             />
           )}
           {tool === 'shape' && <Aim onAim={setAim} />}
@@ -1372,7 +1417,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
-        {(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered)) && (
+        {(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered) || tokensOn || (isGM && selectedToken)) && (
           <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
             {showSettings && isGM ? (
               <MapSettings
@@ -1385,6 +1430,38 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   setShowSettings(false)
                   setGridCorner(undefined)
                   setTool('grid-mark')
+                }}
+              />
+            ) : isGM && (tokensOn || selectedToken) ? (
+              <TokensPanel
+                map={map}
+                tokens={tokenPins}
+                pages={byId}
+                entities={entities}
+                party={party}
+                fighters={fightOrder}
+                armed={armed}
+                setArmed={setArmed}
+                selected={selectedToken}
+                select={select}
+                showList={tokensOn}
+                hitBox={(c) =>
+                  editFight ? (
+                    <MapHitBox
+                      c={c}
+                      edit={editFight}
+                      thresholds={gameOf(system) === 'daggerheart' && c.entityId ? thresholdsOf(byId.get(c.entityId)) : undefined}
+                      toPage={(x) => {
+                        // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
+                        const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
+                        if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
+                      }}
+                    />
+                  ) : null
+                }
+                onClose={() => {
+                  setTool('select')
+                  setArmed(undefined)
                 }}
               />
             ) : selected?.party ? (

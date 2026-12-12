@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
+import { sideOf, type TokenSide } from '../mapTokens.ts'
 import { JOINED, joinRoom } from './live'
 
 /**
@@ -40,6 +41,10 @@ export interface LivePin {
   piece?: boolean
   /** The party marker (Pin.party). */
   party?: boolean
+  /** A token (Pin.token, src/mapTokens.ts): drawn as one, its label the name players see. */
+  token?: { side: TokenSide; fighter?: string; movers?: string[] }
+  /** A token's page, by the GM's id, only when it is a page players can see (for its picture). */
+  entityId?: string
 }
 
 /** A piece of the players' copy: where it sits (fractions of the picture, from its top left) and the piece itself. */
@@ -90,6 +95,8 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
   return pins.map((p) => ({
     id: p.id,
     label: p.label || (p.entityId && pages.get(p.entityId)) || '',
+    // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
+    ...(p.token && p.kind === 'point' && p.position ? { token: tokenOut(p.token), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
     kind: p.kind,
     position: p.position,
     points: p.points,
@@ -122,6 +129,14 @@ const point = (x: unknown): [number, number] | undefined => (Array.isArray(x) &&
 
 const LINES: LineKind[] = ['road', 'trail', 'river', 'border', 'route', 'wall']
 
+/** A token's part of a pin, as it goes out and as it arrives: one of the three sides, short ids, a few movers. */
+function tokenOut(t: unknown): NonNullable<LivePin['token']> {
+  const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
+  const fighter = text(o.fighter, 80)
+  const movers = Array.isArray(o.movers) ? o.movers.slice(0, 12).map((m) => text(m, 64)).filter(Boolean) : []
+  return { side: sideOf(o.side), ...(fighter ? { fighter } : {}), ...(movers.length ? { movers } : {}) }
+}
+
 /** A pin as it arrived: nothing is taken on trust, not even from the GM's room. */
 function readPin(p: Record<string, unknown>): LivePin | undefined {
   if (!p || typeof p !== 'object' || !text(p.id, 80)) return undefined
@@ -143,6 +158,7 @@ function readPin(p: Record<string, unknown>): LivePin | undefined {
     number: num(p.number),
     piece: p.piece === true || undefined,
     party: (p.party === true && !!position) || undefined,
+    ...(p.token && kind === 'point' && position ? { token: tokenOut(p.token), ...(text(p.entityId, 80) ? { entityId: text(p.entityId, 80) } : {}) } : {}),
   }
 }
 

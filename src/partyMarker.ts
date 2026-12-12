@@ -49,7 +49,7 @@ export async function moveParty(worldId: string, j: Pick<Journey, 'mapId' | 'toA
     let to: [number, number] | undefined
     if (j.mapId && j.toAt && m.mapId === j.mapId) to = j.toAt
     else if (j.toId) {
-      const place = (await db.pins.where({ mapId: m.mapId }).toArray()).find((p) => p.entityId === j.toId && !p.party && p.kind !== 'line')
+      const place = (await db.pins.where({ mapId: m.mapId }).toArray()).find((p) => p.entityId === j.toId && !p.party && !p.token && p.kind !== 'line')
       to = place ? pinSpot(place) : undefined
     }
     if (to && (to[0] !== m.position![0] || to[1] !== m.position![1])) moves.push({ id: m.id, from: m.position!, to })

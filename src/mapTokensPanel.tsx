@@ -1,0 +1,332 @@
+import { EyeSlash, Plus, UsersThree } from '@phosphor-icons/react'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { binPin, deletedNote } from './bin'
+import { DraftText } from './components'
+import { db, type Combatant, type Entity, type Pin, type WorldMap } from './db'
+import { pinRevealed } from './fog'
+import { Help } from './help'
+import { useAssetUrl } from './hooks'
+import { Ico } from './icons'
+import { fighterOf, initials, realName, ringOf, tokenFor, type TokenSide } from './mapTokens.ts'
+import { PagePicker } from './PagePicker'
+import { pagePath } from './paths'
+import { toast } from './undo'
+
+/**
+ * The GM's Tokens tool on a map (sums in src/mapTokens.ts): the bar under the toolbar, and the panel
+ * beside the map with the party, everyone else, ways to add a token and the picked token's card.
+ */
+
+/** What the next click on the map puts down. */
+export type Armed =
+  | { kind: 'fighter'; id: string }
+  | { kind: 'page'; id: string; side: TokenSide }
+  | { kind: 'quick'; name: string; side: TokenSide }
+  | { kind: 'party' }
+
+/**
+ * The bar while the Tokens tool is on: one line of help, the tip, the device's "New tokens start
+ * hidden", then `players` (what players may do with their tokens: kept free for those switches) and
+ * `fight` (the turn buttons, when the session in hand has a fight).
+ */
+export function TokensBar({
+  map,
+  hint,
+  startHidden,
+  setStartHidden,
+  players,
+  fight,
+}: {
+  map: Pick<WorldMap, 'visibility'>
+  hint: string
+  startHidden: boolean
+  setStartHidden: (on: boolean) => void
+  /** Switches for what players may do with their tokens. */
+  players?: ReactNode
+  fight?: ReactNode
+}) {
+  return (
+    <div className="map-toolbar measure-bar tokens-bar">
+      <strong>Tokens</strong> <Help topic="mapTokens" />
+      <span className="muted small">{hint}</span>
+      <label className="inline-check small" title="Tokens you put down that aren’t player characters start hidden from players, until you show them">
+        <input type="checkbox" checked={startHidden} onChange={(e) => setStartHidden(e.target.checked)} /> New tokens start hidden
+      </label>
+      {players && (
+        <span className="tokens-players" role="group" aria-label="What players may do">
+          {players}
+        </span>
+      )}
+      {fight}
+      {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
+    </div>
+  )
+}
+
+/** A token's face in a list: the page's picture, or initials, in its ring. */
+function TokenDot({ name, colour, side, page, hidden }: { name: string; colour?: string; side: TokenSide; page?: Entity; hidden?: boolean }) {
+  const url = useAssetUrl(page?.imageId)
+  return (
+    <span className={`token-dot${hidden ? ' hidden' : ''}`} style={{ ['--c' as string]: ringOf(side, colour) }} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : initials(name)}
+    </span>
+  )
+}
+
+/** The GM's Tokens panel: the party, everyone else, adding a token, and the picked token's card. */
+export function TokensPanel({
+  map,
+  tokens,
+  pages,
+  entities,
+  party,
+  fighters,
+  armed,
+  setArmed,
+  selected,
+  select,
+  showList,
+  hitBox,
+  onClose,
+}: {
+  map: WorldMap
+  /** The tokens on this map. */
+  tokens: Pin[]
+  /** Every page, by id (the GM's). */
+  pages: Map<string, Entity>
+  /** The pages a token can be put down for. */
+  entities: Entity[]
+  /** The party: the campaign's player characters. */
+  party: Entity[]
+  /** The fight in the session in hand, in turn order. */
+  fighters: Combatant[]
+  armed?: Armed
+  setArmed: (a: Armed | undefined) => void
+  /** The token picked, whose card shows. */
+  selected?: Pin
+  select: (id?: string) => void
+  /** The lists and Add a token (the Tokens tool is on); otherwise the card alone. */
+  showList: boolean
+  /** Damage and healing for a combatant of the fight in hand. */
+  hitBox?: (c: Combatant) => ReactNode
+  onClose: () => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const [side, setSide] = useState<TokenSide>('foe')
+  const [quick, setQuick] = useState('')
+  const inParty = new Set(party.map((pc) => pc.id))
+  const others = tokens.filter((t) => !t.entityId || !inParty.has(t.entityId))
+  const partyLeft = party.filter((pc) => !tokens.some((t) => t.entityId === pc.id))
+  const notDown = fighters.filter((c) => !c.defeated && !tokenFor(c, tokens, fighters))
+  const nameOf = (t: Pin) => realName(t, pages, fighters)
+  return (
+    <div className="tokens-panel">
+      {showList && (
+        <>
+          <header>
+            <h2>Tokens</h2>
+            <button className="ghost" onClick={onClose} aria-label="Close">
+              ×
+            </button>
+          </header>
+          <h3>The party</h3>
+          {party.length ? (
+            <ul className="token-list">
+              {party.map((pc) => {
+                const t = tokens.find((x) => x.entityId === pc.id)
+                return (
+                  <li key={pc.id} className={`token-row${t && selected?.id === t.id ? ' on' : ''}`}>
+                    {t ? (
+                      <button type="button" className="link" onClick={() => select(t.id)}>
+                        <TokenDot name={pc.name} colour={t.color} side="pc" page={pc} hidden={t.visibility === 'gm'} />
+                        <span className="token-row-name">{pc.name}</span>
+                        <span className="token-row-note">on the map</span>
+                      </button>
+                    ) : (
+                      <>
+                        <span className="token-row-label">
+                          <TokenDot name={pc.name} side="pc" page={pc} />
+                          <span className="token-row-name">{pc.name}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className={`small${armed?.kind === 'page' && armed.id === pc.id ? ' on' : ''}`}
+                          aria-pressed={armed?.kind === 'page' && armed.id === pc.id}
+                          onClick={() => setArmed(armed?.kind === 'page' && armed.id === pc.id ? undefined : { kind: 'page', id: pc.id, side: 'pc' })}
+                        >
+                          Put on the map
+                        </button>
+                      </>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="muted small">No player characters in this campaign yet.</p>
+          )}
+          {partyLeft.length > 1 && (
+            <button type="button" className={armed?.kind === 'party' ? 'on' : ''} aria-pressed={armed?.kind === 'party'} onClick={() => setArmed(armed?.kind === 'party' ? undefined : { kind: 'party' })}>
+              <Ico as={UsersThree} /> Put the whole party down
+            </button>
+          )}
+          <h3>Everyone else</h3>
+          {others.length ? (
+            <ul className="token-list">
+              {others.map((t) => {
+                const name = nameOf(t)
+                const page = t.entityId ? pages.get(t.entityId) : undefined
+                return (
+                  <li key={t.id} className={`token-row${selected?.id === t.id ? ' on' : ''}`}>
+                    <button type="button" className="link" onClick={() => select(t.id)}>
+                      <TokenDot name={name} colour={t.color} side={t.token?.side ?? 'foe'} page={page} hidden={t.visibility === 'gm'} />
+                      <span className="token-row-name">{name}</span>
+                      {t.visibility === 'gm' ? (
+                        <span className="token-row-note">
+                          <Ico as={EyeSlash} /> Hidden
+                        </span>
+                      ) : t.label !== name ? (
+                        <span className="token-row-note">players see “{t.label}”</span>
+                      ) : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="muted small">No one else on this map yet.</p>
+          )}
+          {!adding ? (
+            <button type="button" className="token-add-open" onClick={() => setAdding(true)}>
+              <Ico as={Plus} /> Add a token
+            </button>
+          ) : (
+            <div className="token-add">
+              {notDown.length > 0 && (
+                <div>
+                  <div className="small">Tonight’s combatants</div>
+                  <div className="fighter-chips" role="group" aria-label="Combatants not on the map">
+                    {notDown.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className={`chip${armed?.kind === 'fighter' && armed.id === c.id ? ' on' : ''}`}
+                        aria-pressed={armed?.kind === 'fighter' && armed.id === c.id}
+                        onClick={() => setArmed(armed?.kind === 'fighter' && armed.id === c.id ? undefined : { kind: 'fighter', id: c.id })}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="row wrap">
+                <span className="small">They are</span>
+                <div className="segmented" role="group" aria-label="Which side">
+                  {(['foe', 'ally'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={side === s ? 'on' : ''}
+                      aria-pressed={side === s}
+                      onClick={() => {
+                        setSide(s)
+                        // (what is about to go down takes the side too, unless it's a player character)
+                        if (armed && (armed.kind === 'quick' || (armed.kind === 'page' && armed.side !== 'pc'))) setArmed({ ...armed, side: s })
+                      }}
+                    >
+                      {s === 'foe' ? 'Foe' : 'Ally'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <PagePicker
+                entities={entities}
+                label="A page to put on the map"
+                placeholder="A page: find it by name…"
+                onPick={(id) => {
+                  const page = pages.get(id)
+                  if (page) setArmed({ kind: 'page', id, side: page.type === 'pc' ? 'pc' : side })
+                }}
+              />
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const name = quick.trim().slice(0, 80)
+                  if (!name) return
+                  setArmed({ kind: 'quick', name, side })
+                  setQuick('')
+                }}
+              >
+                <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Or just a name: Bandit, Wolf…" aria-label="A name for a token with no page" />
+                <button type="submit" disabled={!quick.trim()}>
+                  Put down
+                </button>
+              </form>
+              <button type="button" className="small ghost" onClick={() => setAdding(false)}>
+                Done adding
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {selected && <TokenCard key={selected.id} token={selected} map={map} name={nameOf(selected)} page={selected.entityId ? pages.get(selected.entityId) : undefined} fighter={fighterOf(selected, fighters)} hitBox={hitBox} onClose={() => select()} />}
+    </div>
+  )
+}
+
+/** The picked token: who it is, the name players see, hidden or not, its page, taking it off, and a combatant's hit points. */
+function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token: Pin; map: WorldMap; name: string; page?: Entity; fighter?: Combatant; hitBox?: (c: Combatant) => ReactNode; onClose: () => void }) {
+  const side = token.token?.side ?? 'foe'
+  const hidden = token.visibility === 'gm'
+  return (
+    <section className="token-card" aria-label={`Token: ${name}`}>
+      <header>
+        <TokenDot name={name} colour={token.color} side={side} page={page} hidden={hidden} />
+        <h3>{name}</h3>
+        <button className="ghost" onClick={onClose} aria-label="Close the token’s card">
+          ×
+        </button>
+      </header>
+      {side !== 'pc' && (
+        <label>
+          Players see
+          <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, { label: v.trim().slice(0, 80) || token.label })} />
+        </label>
+      )}
+      <label className="inline-check">
+        <input
+          type="checkbox"
+          checked={hidden}
+          onChange={async (e) => {
+            const was = token.visibility
+            await db.pins.update(token.id, { visibility: e.target.checked ? 'gm' : 'players' })
+            toast(e.target.checked ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => db.pins.update(token.id, { visibility: was }))
+          }}
+        />{' '}
+        Hidden from players
+      </label>
+      {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
+      {fighter && !fighter.defeated && hitBox?.(fighter)}
+      <div className="row wrap">
+        {page && (
+          <Link className="button" to={pagePath(page.worldId, page.id)}>
+            Open its page
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={async () => {
+            const gone = await binPin(token.id)
+            onClose()
+            if (gone) deletedNote(`“${name}” is off the map.`, gone.bin)
+          }}
+        >
+          Take off the map
+        </button>
+      </div>
+    </section>
+  )
+}

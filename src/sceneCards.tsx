@@ -321,7 +321,8 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
   const mapPins =
     useLiveQuery(async () => {
       const maps = await db.maps.where({ worldId: session.worldId }).toArray().then(byName)
-      const pins = await db.pins.where({ worldId: session.worldId }).toArray()
+      // (a token isn't a place a scene happens: src/mapTokens.ts)
+      const pins = (await db.pins.where({ worldId: session.worldId }).toArray()).filter((p) => !p.token)
       return maps.map((m) => ({ map: m, pins: pins.filter((p) => p.mapId === m.id).sort((a, b) => (a.number ?? 0) - (b.number ?? 0) || a.label.localeCompare(b.label)) })).filter((g) => g.pins.length)
     }, [session.worldId]) ?? []
   // What players see the picture called if the GM leaves it blank: as at Start, after this scene's reveals.

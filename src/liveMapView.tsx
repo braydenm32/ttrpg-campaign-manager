@@ -9,9 +9,10 @@ import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid, WorldMap } from './db'
 import { GridLines } from './mapGrid'
 import { HexLines, useHexes } from './hexcrawl'
-import type { MapPing, MapShape } from './cloud/table'
+import { gmIdOf, localIdOf, type MapPing, type MapShape, type TableState } from './cloud/table'
 import { Pings, ShapesLayer } from './mapShapes'
-import { FightersLayer, type MapFighter } from './mapFighters'
+import { isTurnOf, TokensLayer, type TokenView } from './mapTokens.tsx'
+import { sideOf } from './mapTokens.ts'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -28,7 +29,8 @@ export default function LiveMapView({
   grid,
   shapes = [],
   pings = [],
-  fighters = [],
+  combat,
+  memberOf,
   square = 0,
   hexMap,
 }: {
@@ -45,8 +47,11 @@ export default function LiveMapView({
   /** Spell shapes and pings on this map, from the live table. */
   shapes?: MapShape[]
   pings?: MapPing[]
-  /** Fighters standing on this map, and a token's width in map pixels. */
-  fighters?: MapFighter[]
+  /** The turn order players get (the live table), for the ring round whoever's turn it is. */
+  combat?: TableState['combat']
+  /** A joined world's cloud id: a token's page is looked up by its id on this device. */
+  memberOf?: string
+  /** A token's width in map pixels: a square, or 0 on a map without squares. */
   square?: number
   /** The map, when it has hexes: their lines, numbers and the hexes explored. */
   hexMap?: Pick<WorldMap, 'hexes' | 'width' | 'height' | 'fog'>
@@ -54,12 +59,23 @@ export default function LiveMapView({
   const [h, w] = size
   const hx = useHexes(hexMap ?? { width: w, height: h })
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
+  // Tokens are drawn as tokens, never as pins too: the name under each is what players see.
+  const tokens: TokenView[] = useMemo(
+    () =>
+      pins.flatMap((p) =>
+        p.token && p.position
+          ? [{ id: p.id, at: p.position, name: p.label || 'Token', side: sideOf(p.token.side), color: p.color, pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined, active: isTurnOf(p, combat) }]
+          : [],
+      ),
+    [pins, memberOf, combat],
+  )
+  const marks = useMemo(() => pins.filter((p) => !p.token), [pins])
   // a realm's name is written clear of the pins inside it
   const spots = useMemo(() => {
-    const others = pins.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
+    const others = marks.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
     const unit = fitUnit(w, h)
-    return new Map(pins.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
-  }, [pins, w, h])
+    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
+  }, [marks, w, h])
   return (
     <MapContainer
       className={`leaflet-map live-map ${big ? 'big' : ''}`}
@@ -85,7 +101,7 @@ export default function LiveMapView({
       <Fit bounds={bounds} always={!!big} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
       {!big && <ZoomControl position="bottomright" />}
-      <RoomForNames pins={pins} />
+      <RoomForNames pins={marks} />
       {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
         <ImageOverlay
@@ -101,9 +117,8 @@ export default function LiveMapView({
       {grid && <GridLines grid={grid} width={w} height={h} />}
       {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
       <ShapesLayer shapes={shapes} />
-      {fighters.length > 0 && square > 0 && <FightersLayer fighters={fighters} square={square} />}
       <Pings pings={pings} />
-      {pins.map((p) => {
+      {marks.map((p) => {
         const label = p.label || 'Pin'
         if (p.kind === 'line' && p.points)
           return (
@@ -150,6 +165,7 @@ export default function LiveMapView({
           </Marker>
         )
       })}
+      {tokens.length > 0 && <TokensLayer tokens={tokens} square={square} />}
     </MapContainer>
   )
 }

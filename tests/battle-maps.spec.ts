@@ -14,11 +14,12 @@ import type { World } from './lib/world'
  *    player's arrives from the members' room, only its sender can clear it, a phone that says hello
  *    gets every shape still up, the table screen draws them, Clear all clears them, and a shape on a
  *    GM-only map goes nowhere. The live rooms are pretend (lib/realtime.ts);
- *  - fighters on the map: the GM puts the live session's fighters down tap after tap (each in the
- *    middle of a square), drags one, starts the fight, and the gold ring follows the turn; players get
- *    a spot only through the turn order (a foe from a GM-only page as "Enemy 1"), never one under the
- *    fog, and the table screen draws them.
- * Each test makes its own map and deletes it afterwards (straight in the database).
+ *  - tokens for the fight (src/mapTokens.ts): the GM puts the live session's combatants down tap
+ *    after tap from the Tokens panel (each in the middle of a square, a foe from a GM-only page as
+ *    "Enemy 1", the foes hidden until shown from their cards), drags one, starts the fight, and the
+ *    gold ring follows the turn; the turn order players get says which token stands for each turn,
+ *    never one under the fog, and the table screen draws them.
+ * Each test makes its own map and deletes it afterwards, with its pins (straight in the database).
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -54,7 +55,7 @@ function mapNamed(page: Page, name: string) {
   )
 }
 
-/** Deletes the map called name and its pictures. */
+/** Deletes the map called name, its pictures and its pins. */
 async function removeMap(page: Page, name: string) {
   const m = await mapNamed(page, name)
   if (!m) return
@@ -65,9 +66,15 @@ async function removeMap(page: Page, name: string) {
         req.onerror = () => reject(req.error)
         req.onsuccess = () => {
           const idb = req.result
-          const tx = idb.transaction(['maps', 'assets'], 'readwrite')
+          const tx = idb.transaction(['maps', 'assets', 'pins'], 'readwrite')
           tx.objectStore('maps').delete(id)
           for (const a of assets) tx.objectStore('assets').delete(a)
+          // (its pins and tokens with it)
+          const pins = tx.objectStore('pins')
+          const all = pins.getAll()
+          all.onsuccess = () => {
+            for (const p of all.result as { id: string; mapId: string }[]) if (p.mapId === id) pins.delete(p.id)
+          }
           tx.oncomplete = () => {
             idb.close()
             resolve()
@@ -327,7 +334,7 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
   }
 })
 
-test('fighters on the map: placed tap after tap, dragged, a ring for whose turn it is, and only uncovered spots for players', async ({ page, world }) => {
+test('tokens for the fight: put down tap after tap, dragged, a ring for whose turn it is, and only uncovered ones for players', async ({ page, world }) => {
   const NAME = 'Test fighters battle map'
   const gm = await fakeRealtime(page)
   const real = (e: { template?: boolean }) => e.template !== true
@@ -358,20 +365,54 @@ test('fighters on the map: placed tap after tap, dragged, a ring for whose turn 
     await open(page, `/w/${world.slug}/maps/${m.id}`)
     await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 
-    // Fighters starts on the first in the turn order; each click puts one down and picks the next.
-    await page.locator('.map-tools').getByRole('button', { name: 'Combatants' }).click()
-    const bar = page.locator('.fighters-bar')
-    await expect(bar.getByRole('button', { pressed: true })).toContainText(pc.name)
+    // The Tokens tool, zoomed out a step so the whole picture is in view beside its panel.
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    const panel = page.locator('.tokens-panel')
+    const bar = page.locator('.tokens-bar')
+    const wide = async () => (await page.locator('.leaflet-image-layer').first().boundingBox())!.width
+    const before = await wide()
+    await page.locator('.leaflet-control-zoom-out').click()
+    await expect.poll(wide).toBeLessThan(before * 0.7)
+    await page.waitForTimeout(300)
+
+    // Tonight's combatants: the first picked goes down where the map is clicked, and the next is picked for the next click.
+    await panel.getByRole('button', { name: 'Add a token' }).click()
+    const chips = panel.getByRole('group', { name: 'Combatants not on the map' })
+    await chips.getByRole('button', { name: pc.name }).click()
     await clickPicture(page, m, [100, 100])
-    await expect(bar.getByRole('button', { pressed: true })).toContainText(secret.name)
+    await expect(chips.getByRole('button', { pressed: true })).toContainText(secret.name)
     await clickPicture(page, m, [330, 300])
-    await expect(bar.getByRole('button', { pressed: true })).toContainText('Goblin')
+    await expect(chips.getByRole('button', { pressed: true })).toContainText('Goblin')
     await clickPicture(page, m, [500, 90])
-    await expect(page.locator('.map-fighter')).toHaveCount(3)
-    const spots = async () =>
-      Object.fromEntries(((await getRecord(page, 'sessions', session.id)) as unknown as { lectern: { combat: { combatants: { id: string; spot?: { mapId: string; at: Point } }[] } } }).lectern.combat.combatants.map((c) => [c.id, c.spot]))
-    // In the middle of the square clicked (map points count up from the bottom).
-    await expect.poll(spots).toEqual({ 'c-pc': { mapId: m.id, at: [595, 105] }, 'c-secret': { mapId: m.id, at: [385, 315] }, 'c-gob': { mapId: m.id, at: [595, 525] } })
+    await expect(page.locator('.map-token')).toHaveCount(3)
+    await expect(chips).toHaveCount(0)
+    type Token = { id: string; mapId: string; label: string; visibility: string; position: Point; token?: { fighter?: string } }
+    const tokens = async () => {
+      const all = await page.evaluate(
+        () =>
+          new Promise<unknown[]>((resolve, reject) => {
+            const req = indexedDB.open('ttrpg-campaign-manager')
+            req.onerror = () => reject(req.error)
+            req.onsuccess = () => {
+              const got = req.result.transaction('pins', 'readonly').objectStore('pins').getAll()
+              got.onsuccess = () => {
+                req.result.close()
+                resolve(got.result)
+              }
+            }
+          }),
+      )
+      return (all as Token[]).filter((p) => p.mapId === m.id && p.token)
+    }
+    const byFighter = async () => Object.fromEntries((await tokens()).map((t) => [t.token!.fighter, { label: t.label, at: t.position, visibility: t.visibility }]))
+    // In the middle of the square clicked (map points count up from the bottom); the GM-only foe as "Enemy 1"; the foes start hidden.
+    await expect.poll(byFighter).toEqual({
+      'c-pc': { label: pc.name, at: [595, 105], visibility: 'players' },
+      'c-secret': { label: 'Enemy 1', at: [385, 315], visibility: 'gm' },
+      'c-gob': { label: 'Goblin', at: [595, 525], visibility: 'gm' },
+    })
+    // Where they stand is on the tokens now, never on the combatants.
+    expect(JSON.stringify((await getRecord(page, 'sessions', session.id))!.lectern)).not.toContain('"spot"')
 
     // Drag the goblin two squares down: it lands in the middle of that square.
     const from = await onScreen(page, m, [525, 105])
@@ -380,42 +421,60 @@ test('fighters on the map: placed tap after tap, dragged, a ring for whose turn 
     await page.mouse.down()
     await page.mouse.move(to.x, to.y, { steps: 8 })
     await page.mouse.up()
-    await expect.poll(async () => (await spots())['c-gob']?.at).toEqual([455, 525])
+    await expect.poll(async () => (await byFighter())['c-gob']?.at).toEqual([455, 525])
+
+    // The two foes shown to players, from their cards.
+    for (const name of [secret.name, 'Goblin']) {
+      await panel.locator('.token-row').filter({ hasText: name }).getByRole('button').click()
+      const box = panel.locator('.token-card').getByRole('checkbox', { name: 'Hidden from players' })
+      await expect(box).toBeChecked()
+      // (a click: the box follows the saved token a moment later)
+      await box.click()
+      await expect(box).not.toBeChecked()
+    }
+    await expect.poll(async () => (await tokens()).filter((t) => t.visibility === 'players').length).toBe(3)
+    await expect(page.locator('.map-token.hidden')).toHaveCount(0)
 
     // No ring before the fight starts; then it goes round with the turns.
-    await expect(page.locator('.map-fighter.active')).toHaveCount(0)
+    await expect(page.locator('.map-token.active')).toHaveCount(0)
     await bar.getByRole('button', { name: 'Start the fight' }).click()
-    await expect(page.locator('.map-fighter.active')).toHaveCount(1)
-    await expect(page.locator('.map-fighter.active')).toHaveText(/\w/)
+    await expect(page.locator('.map-token.active')).toHaveCount(1)
+    await expect(page.locator('.map-token.active .map-token-name')).toHaveText(pc.name)
     await bar.getByRole('button', { name: 'Next turn →' }).click()
-    await expect(bar.getByRole('button', { name: new RegExp(`${secret.name}.*turn`) })).toBeVisible()
+    await expect(bar).toContainText(`${secret.name}’s turn`)
+    await expect(page.locator('.map-token.active .map-token-name')).toHaveText(secret.name)
 
-    // What players are sent: every spot (the map is theirs to see), the GM-only foe as "Enemy 1".
-    const lastTable = () => gm.sent.filter((x) => x.event === 'table' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload as { combat?: { order: { name: string; spot?: { at: Point } }[] } } | undefined
-    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.spot?.at ?? null])).toEqual([
-      [pc.name, [595, 105]],
-      ['Enemy 1', [385, 315]],
-      ['Goblin', [455, 525]],
+    // What players are sent: which token stands for each turn (the map is theirs to see), the GM-only foe as "Enemy 1".
+    const ids = Object.fromEntries((await tokens()).map((t) => [t.token!.fighter, t.id]))
+    const lastTable = () => gm.sent.filter((x) => x.event === 'table' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload as { combat?: { order: { name: string; tokens?: string[]; spot?: object }[] } } | undefined
+    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.tokens ?? null])).toEqual([
+      [pc.name, [ids['c-pc']]],
+      ['Enemy 1', [ids['c-secret']]],
+      ['Goblin', [ids['c-gob']]],
     ])
     expect(JSON.stringify(lastTable())).not.toContain(secret.name)
+    expect(JSON.stringify(lastTable())).not.toContain('"spot"')
 
     // The table screen draws them, ring and all.
     await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await open(tv, `/screen/${world.slug}`)
-    await expect(tv.locator('.live-map .map-fighter')).toHaveCount(3)
-    await expect(tv.locator('.live-map .map-fighter.active')).toHaveText('E1')
+    await expect(tv.locator('.live-map .map-token')).toHaveCount(3)
+    await expect(tv.locator('.live-map .map-token.active .map-token-name')).toHaveText('Enemy 1')
+    expect(await tv.locator('.players-screen').innerHTML()).not.toContain(secret.name)
 
-    // Under the fog (only the left third uncovered), a fighter's spot isn't sent.
+    // Under the fog (only the left third uncovered), a token isn't sent, nor said to stand for a turn.
     await patchRecord(page, 'maps', m.id, { fog: { on: true, shapes: [{ id: 'f1', mode: 'reveal', points: [[0, 0], [0, 250], [700, 250], [700, 0]] }] } })
     await open(page, `/w/${world.slug}/maps/${m.id}`)
-    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.spot?.at ?? null])).toEqual([
-      [pc.name, [595, 105]],
+    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.tokens ?? null])).toEqual([
+      [pc.name, [ids['c-pc']]],
       ['Enemy 1', null],
       ['Goblin', null],
     ])
+    await open(tv, `/screen/${world.slug}`)
+    await expect(tv.locator('.live-map .map-token')).toHaveCount(1)
     // The GM still sees all three.
-    await expect(page.locator('.map-fighter')).toHaveCount(3)
+    await expect(page.locator('.map-token')).toHaveCount(3)
   } finally {
     await tv.close()
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)

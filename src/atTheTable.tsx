@@ -12,7 +12,6 @@ import {
   goLiveWith,
   linkAsHost,
   linkAsPlayer,
-  fightMaps,
   publishTable,
   sendSecretRoll,
   sendSignal,
@@ -32,6 +31,7 @@ import { pagePath, worldPath } from './paths'
 import { askQuestion, buyItem, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
+import { fightTokens } from './mapTokens.ts'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
 import { stripForTable } from './Markdown'
@@ -66,17 +66,17 @@ export function TableHost({ world }: { world: World }) {
     [key],
   )
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: world.id }).toArray(), [world.id])
-  // The maps fighters stand on (their fog decides which spots players are told).
-  const spots = (lectern?.combat.combatants ?? []).flatMap((c) => (c.spot ? [c.spot.mapId] : [])).join(',')
-  const maps = useLiveQuery(() => fightMaps(session), [spots, session?.id])
+  // The tokens players get that stand for each combatant (for the turn ring on their maps): looked at
+  // again whenever a token or a map changes, as well as the fight.
+  const tokens = useLiveQuery(() => fightTokens(session), [session])
   const playing = usePlaying()
   // Characters players have claimed go by their names (as this device last heard, offline too).
   const { owners } = useCharacterOwners(world)
   const approved = [...owners].filter(([, o]) => !o.pending).map(([id]) => id)
   const claimedKey = approved.length ? approved.sort().join(',') : [...claimedCharacters(world.id)].sort().join(',')
   const claimed = useMemo(() => new Set(claimedKey ? claimedKey.split(',') : []), [claimedKey])
-  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && maps !== undefined
-  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), maps, claimed, system: systemOf(world, campaign) }) : null
+  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && tokens !== undefined
+  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), tokens, claimed, system: systemOf(world, campaign) }) : null
   const json = ready ? JSON.stringify(state) : ''
   const latest = useRef<TableState | null>(null)
   useEffect(() => {

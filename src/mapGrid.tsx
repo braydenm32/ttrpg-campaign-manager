@@ -23,13 +23,8 @@ export function guessGrid(width: number, height: number): MapGrid {
 /** Where a point on the map (Leaflet's [y up from the bottom, x]) is in the picture: [x, y down from the top]. */
 export const toPicture = ([lat, lng]: [number, number], height: number): [number, number] => [lng, height - lat]
 
-/** The square a point is in, as its middle, in map points. */
-export function squareMiddle(grid: MapGrid, height: number, at: [number, number]): [number, number] {
-  const [x, y] = toPicture(at, height)
-  const cx = grid.x + (Math.floor((x - grid.x) / grid.size) + 0.5) * grid.size
-  const cy = grid.y + (Math.floor((y - grid.y) / grid.size) + 0.5) * grid.size
-  return [height - cy, cx]
-}
+/** The square a point is in, as its middle, in map points (kept in mapSquares.ts, which has no map engine). */
+export { squareMiddle } from './mapSquares'
 
 /** The nearest corner where lines cross, in map points. */
 export function squareCorner(grid: MapGrid, height: number, at: [number, number]): [number, number] {

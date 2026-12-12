@@ -20,10 +20,10 @@ export interface LayerRow {
 
 export const layerOf = (p: Pick<Pin, 'category'>) => p.category?.trim() || NO_LAYER
 
-/** The map's layers in order: the GM's list first, then any others by name, then the things on no layer. */
+/** The map's layers in order: the GM's list first, then any others by name, then the things on no layer. Tokens are on none. */
 export function layersOf(pins: Pin[], listed: MapLayer[] = []): LayerRow[] {
   const on = new Map<string, Pin[]>()
-  for (const p of pins) on.set(layerOf(p), [...(on.get(layerOf(p)) ?? []), p])
+  for (const p of pins) if (!p.token) on.set(layerOf(p), [...(on.get(layerOf(p)) ?? []), p])
   const row = (name: string, off?: boolean): LayerRow => {
     const ps = on.get(name) ?? []
     return { name, count: ps.length, off, secret: ps.length > 0 && ps.every((p) => p.visibility === 'gm') }

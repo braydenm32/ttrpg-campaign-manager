@@ -202,8 +202,9 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   // be gone, a later spot. (With no calendar, or no today set in it, nothing counts as later, as on
   // the players' own time bar.) The fog is the fog of today: a pin that stands under it now, or ever
   // stood under it as far as a reader can tell, is left out whole.
+  // A token (src/mapTokens.ts) is table play, not part of the map: never in the file.
   const pins: Pin[] = rows.pins.flatMap((p) => {
-    if (p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
+    if (p.token || p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
     const fog = fogOf.get(p.mapId)
     if (!pinRevealed(fog, p)) return []
     const mine = playersPin(p, world.calendar)
@@ -312,7 +313,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       // A story and each of its chapters count as pages here, as they do for their writer.
       pages: real.length - entities.length + (tales.length - stories.length),
       maps: rows.maps.length - maps.length,
-      pins: rows.pins.filter((p) => fogOf.has(p.mapId)).length - pins.length,
+      pins: rows.pins.filter((p) => fogOf.has(p.mapId) && !p.token).length - pins.length,
       sessions: rows.sessions.length - sessions.length,
     },
   }
