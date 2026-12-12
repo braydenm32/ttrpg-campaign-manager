@@ -4,7 +4,7 @@ import { expect, here, open, setView, test, type Page } from './fixtures'
  * Scrolling and moving around on a phone (src/phone.css, src/phoneFrame.ts): the top bar slides away
  * while you scroll down and comes back when you scroll up; the map builder takes the whole screen
  * (tools along the bottom, the tool's options in a sheet, the rest under ⋯); a map always fits the
- * screen; no box scrolls up and down inside the scrolling page; lists of pages are slim.
+ * screen, with its tools along its foot (src/mapPhoneTools.tsx); no box scrolls up and down inside the scrolling page; lists of pages are slim.
  */
 test.beforeEach(({ device }) => test.skip(device !== 'phone', 'phone only'))
 
@@ -107,6 +107,82 @@ test('a map fits the screen, even with the Player view bar showing', async ({ pa
     await expect(page.getByRole('heading', { name: 'Cinderford', level: 1 })).toBeInViewport()
     await expect(page.getByRole('button', { name: 'Names' })).toBeInViewport()
   }
+})
+
+test('a map’s tools on a phone: five along the foot, All tools for the rest, and the picked tool in a sheet that leaves the map in view', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const url = `${w}/maps/${world.map('Cinderford').id}`
+  await open(page, url)
+  await page.evaluate(() => localStorage.removeItem('codex.mapBar.gm'))
+  await open(page, url)
+  const dock = page.getByRole('navigation', { name: 'Map tools' })
+  const map = page.locator('.leaflet-container')
+  try {
+    // No old block of tools: the bar holds the usual five and All tools, under the map.
+    await expect(page.locator('.map-tools')).toHaveCount(0)
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Fog', 'All tools'])
+    const m = (await map.boundingBox())!
+    expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(m.y + m.height - 1)
+    // The map keeps most of the screen.
+    expect(m.height).toBeGreaterThan(844 * 0.55)
+
+    // All tools: every tool in three groups; a tap picks one and the sheet goes.
+    await dock.getByRole('button', { name: 'All tools' }).click()
+    const all = page.getByRole('dialog', { name: 'All map tools' })
+    await expect(all.locator('h3')).toHaveText(['At the table', 'Mark the map', 'This map'])
+    for (const name of ['Ruler', 'Tokens', 'Region', 'Line', 'Light', 'Time', 'Print', 'Map settings']) await expect(all.getByRole('button', { name, exact: true })).toBeVisible()
+    await all.getByRole('button', { name: 'Region', exact: true }).click()
+    await expect(all).toHaveCount(0)
+    // Its options in a sheet over the foot of the map: half of it at most, then folded to one line, then put away.
+    const sheet = page.getByRole('region', { name: 'Region' })
+    await expect(sheet.getByRole('button', { name: 'Finish region' })).toBeVisible()
+    expect((await sheet.boundingBox())!.height).toBeLessThanOrEqual(m.height * 0.5)
+    await sheet.getByRole('button', { name: /Fold Region/ }).click()
+    await expect(sheet.getByRole('button', { name: 'Finish region' })).toBeHidden()
+    expect((await sheet.boundingBox())!.height).toBeLessThan(80)
+    await sheet.getByRole('button', { name: /Open Region/ }).click()
+    await expect(sheet.getByRole('button', { name: 'Finish region' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Put Region away' }).click()
+    await expect(sheet).toHaveCount(0)
+    await expect(dock.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Tokens: its switches and the party list share one sheet, the map still in view above it.
+    await dock.getByRole('button', { name: 'Tokens' }).click()
+    const tokens = page.getByRole('region', { name: 'Tokens' })
+    await expect(tokens.getByText('New tokens start hidden')).toBeVisible()
+    await expect(tokens.locator('.token-list').first()).toBeAttached()
+    expect((await tokens.boundingBox())!.y).toBeGreaterThan(m.y + m.height * 0.4)
+    await tokens.getByRole('button', { name: 'Put Tokens away' }).click()
+
+    // Holding a tool puts it on the bar (a full bar gives up its last place); “Change the bar” does it with a tap.
+    await dock.getByRole('button', { name: 'All tools' }).click()
+    const light = all.getByRole('button', { name: 'Light', exact: true })
+    const b = (await light.boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(700)
+    await page.mouse.up()
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Light', 'All tools'])
+    // (the hold picked nothing)
+    await expect(all).toBeVisible()
+    await all.getByRole('button', { name: 'Change the bar' }).click()
+    await all.getByRole('button', { name: 'Pin', exact: true }).click()
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Light', 'All tools'])
+    // It is this device's choice: still there on the next visit.
+    await open(page, url)
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Light', 'All tools'])
+    await dock.getByRole('button', { name: 'All tools' }).click()
+    await all.getByRole('button', { name: 'Put back the usual tools' }).click()
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Fog', 'All tools'])
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('codex.mapBar.gm'))
+  }
+  // A player gets their own few tools along the foot.
+  await setView(page, world, 'player')
+  await open(page, url)
+  await expect(dock.locator('.map-tool .tool-word')).toContainText(['Ruler', 'Print', 'All tools'])
+  await expect(dock.getByRole('button', { name: 'Fog' })).toHaveCount(0)
+  await setView(page, world, 'gm')
 })
 
 test('no box scrolls up and down inside the page', async ({ page, world }) => {
