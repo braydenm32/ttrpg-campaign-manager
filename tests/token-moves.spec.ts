@@ -22,7 +22,7 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * pin, Hold still, the turn rule, inside the picture, then its way walked a square at a time, stopped by
  * walls and the fog: a Large or Gargantuan token never stands on a wall, whichever way it was drawn, wall
  * ends a hair apart are one point, and a step into covered map always says fog), doors by their picture
- * (open ones let a token through, light keeps its own walls, a failed sum isn't remembered), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
+ * (open ones let a token through, light keeps its own walls but for a door drawn open, a failed sum isn't remembered), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
  * the rules and a live pin may hold when they arrive, how often one sender is heard, who may move a
  * token (an approved claim on a player character, or the GM's loan, nothing kept on the pin; a lent token
  * moves on its own turn too), and how hurt a token is on the live link (a foe's word, a played
@@ -265,7 +265,7 @@ test('a wall beside a door is a wall: ends that meet are one point however their
   expect(walk(at(210, 140), at(210, 280), open, [], OPEN, 'large')).toEqual({ at: at(210, 280) })
 })
 
-test('doors by their picture: one drawn open lets a token through, one drawn closed, a closed gate and bars stop it, and light’s walls stay as they were', async () => {
+test('doors by their picture: one drawn open lets a token through, one drawn closed, a closed gate and bars stop it, and light’s walls stay as they were but for a door drawn open', async () => {
   // What the art library draws (src/mapArt/lib/dg-doors.js), version by version.
   const passes = (asset: string) => [0, 1, 2, 3, 4, 5, 6, 7].filter((v) => TOKENS_PASS[asset](v))
   expect(passes('dg-door')).toEqual([3, 4, 5]) // swung fully open, half open, broken
@@ -273,7 +273,8 @@ test('doors by their picture: one drawn open lets a token through, one drawn clo
   expect(passes('dg-portcullis')).toEqual([1, 3, 5]) // raised, iron gate swung open, broken bars
   expect(passes('dg-arch')).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
   expect(passes('gm-secret-door')).toEqual([])
-  // Light's list is as it was: an open door still stops light, a closed portcullis is bars it shines through.
+  // Light's list is as it was: a door is a door for light, however it is drawn (src/mapWalls.ts lets light
+  // through one drawn open, as a token, the one exception: see below), a closed portcullis is bars it shines through.
   const light = (asset: string) => [0, 1, 2, 3, 4, 5, 6, 7].map((v) => OPENINGS[asset](v))
   expect(light('dg-door')).toEqual(['door', 'door', 'door', 'door', 'door', 'gap', 'door', 'door'])
   expect(light('dg-double-door')).toEqual(Array(8).fill('door'))
@@ -296,7 +297,7 @@ test('doors by their picture: one drawn open lets a token through, one drawn clo
       sums++
       const door = d.shapes.find((s) => s.asset === 'dg-door')!
       const v = door.variant ?? 0
-      return { ...parts, portals: [{ ...portal(door.at![0], OPENINGS['dg-door'](v) === 'door', !TOKENS_PASS['dg-door'](v)) }] }
+      return { ...parts, portals: [{ ...portal(door.at![0], OPENINGS['dg-door'](v) === 'door', !TOKENS_PASS['dg-door'](v)), id: 'd' }] }
     },
   })
   const drawing = (variant: number) => ({ gridSize: 70, shapes: [{ id: 'd', kind: 'asset', asset: 'dg-door', at: [175, 210], size: 70, variant, seed: 1 }] })
@@ -307,9 +308,9 @@ test('doors by their picture: one drawn open lets a token through, one drawn clo
   // (the same map again, or as it reads the same: not worked out again)
   await tokenWallsOf(map(drawing(0)), fake)
   expect(sums).toBe(1)
-  // The door drawn open: light still stops at it, a token goes through.
+  // The door drawn open: a token goes through, and light too (a door means one thing for both, clicked or not).
   const open = map(drawing(3))
-  expect((await wallsOf(open, fake)).walls).toEqual([[0, 210, 40, 210], [145, 210, 205, 210]])
+  expect((await wallsOf(open, fake)).walls).toEqual([[0, 210, 40, 210]])
   expect(await tokenWallsOf(open, fake)).toEqual([[0, 210, 40, 210]])
   expect(sums).toBe(2)
   // A sum that failed (the art library didn't load) gives only the fog's walls, and isn't remembered.
@@ -1725,7 +1726,8 @@ test('the GM opens and shuts a door with a click: the badge flips, Undo puts it 
 
     // The GM shuts the first door: its badge goes from players' screens (as drawn again), and Wren can't go back through it.
     await (await a()).click()
-    await expect.poll(doors).toEqual({ 'test-door-a': 'shut', 'test-door-b': 'open', 'test-secret': 'open' })
+    // (shut as drawn: no entry for it; the secret door's entry under its own key)
+    await expect.poll(doors).toEqual({ 'test-door-b': 'open', 'test-secret:gm': 'open' })
     await expect.poll(doorsSent).toEqual([{ at: [490, 315], open: true }])
     await expect(theirs).toHaveCount(1)
     expect(await tryTo([525, 175])).toBe('wall')

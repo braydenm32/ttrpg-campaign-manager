@@ -193,4 +193,6 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .door-badge.open { background: #bfe3b4; color: #1f4a1a; }
 .door-badge.secret-door { border-style: dashed; }
 .door-badge.for-gm { cursor: pointer; }
+/* the GM's badge sits in a see-through ring 40 px across, all of it to click or tap */
+.door-hit { display: grid; place-items: center; border-radius: 50%; cursor: pointer; background: transparent; }
 .leaflet-marker-icon:focus-visible .door-badge { outline: 3px solid var(--accent, #ffd36b); outline-offset: 2px; }

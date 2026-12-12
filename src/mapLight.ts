@@ -150,6 +150,40 @@ export function lightShape(x: number, y: number, r: number, walls: Segment[]): X
 }
 
 /**
+ * Whether picture point (x, y) is inside a polygon of picture points, by the rule the canvas fills a
+ * shape with (nonzero, as paintDark's clip: a light's shape can go round some of its angles twice).
+ */
+function inside(pts: XY[], x: number, y: number) {
+  let winding = 0
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [x1, y1] = pts[j]
+    const [x2, y2] = pts[i]
+    const side = (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1)
+    if (y1 <= y) {
+      if (y2 > y && side > 0) winding++
+    } else if (y2 <= y && side < 0) winding--
+  }
+  return winding !== 0
+}
+
+/**
+ * Whether a picture point is lit for players: inside what one of the lights reaches, walls stopping it,
+ * the very shape paintDark clears for it (its bright light and its dim ring). Each light's shape is
+ * worked out once, and only for a light that reaches that far.
+ */
+export function litAt(lights: { x: number; y: number; bright: number; dim: number }[], walls: Segment[]) {
+  const shapes = new Map<number, XY[]>()
+  return (x: number, y: number) =>
+    lights.some((l, i) => {
+      const r = l.bright + l.dim
+      if (!(r > 0) || Math.hypot(x - l.x, y - l.y) > r) return false
+      let shape = shapes.get(i)
+      if (!shape) shapes.set(i, (shape = lightShape(l.x, l.y, r, walls)))
+      return shape.length >= 3 && inside(shape, x, y)
+    })
+}
+
+/**
  * Paints the dark onto a canvas the size of the picture (scaled): `level`'s darkness everywhere,
  * cleared where each light reaches (bright light clear, its dim ring half dark in the dark).
  * `strength` scales the darkness (the GM sees it lighter, to work under it).

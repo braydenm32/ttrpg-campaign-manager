@@ -1,5 +1,5 @@
 import L from 'leaflet'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { Marker } from 'react-leaflet'
 import type { LiveDoor } from './cloud/livePins'
 import { db, type WorldMap } from './db'
@@ -56,11 +56,29 @@ const badge = (open: boolean, label: string, more = '') =>
     iconAnchor: [13, 13],
   })
 
+/** The GM's badge: the same 26 px disc in the middle of a see-through ring 40 px across, all of it to click. */
+const gmBadge = (open: boolean, secret: boolean) =>
+  L.divIcon({
+    className: 'door-hit',
+    html: `<div class="door-badge ${open ? 'open' : 'shut'}${secret ? ' secret-door' : ''} for-gm" role="img" aria-label="${doorWords(open, true)}">${doorIconSvg(open)}</div>`,
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+  })
+
 /**
- * The GM's badges, one on each door: a click opens a shut door or shuts an open one, with an Undo in
- * the note. A secret door's badge is dashed (players see plain wall there until it is opened).
+ * The GM's badges, one on each door: a click, or Enter or Space once it is tabbed to, opens a shut door
+ * or shuts an open one, with an Undo in the note. A secret door's badge is dashed (players see plain
+ * wall there until it is opened). The icons are made once, so a badge's picture isn't replaced between
+ * a press and its release.
  */
 export function DoorBadges({ map, doors }: { map: Pick<WorldMap, 'id'>; doors: MapDoor[] }) {
+  const icons = useMemo(() => ({ open: gmBadge(true, false), shut: gmBadge(false, false), openSecret: gmBadge(true, true), shutSecret: gmBadge(false, true) }), [])
+  // The door flipped from the keyboard: its badge is made again (so its words follow), and takes the focus back.
+  const refocus = useRef<string>(undefined)
+  const flip = async (d: MapDoor) => {
+    const undo = await setDoor(map, d.key, !d.open)
+    toast(d.open ? 'Door shut.' : 'Door opened.', undo)
+  }
   return (
     <>
       {doors.map((d) => (
@@ -68,15 +86,28 @@ export function DoorBadges({ map, doors }: { map: Pick<WorldMap, 'id'>; doors: M
           // (made again when it flips, so its words follow)
           key={`${d.key}:${d.open}`}
           position={d.at}
-          icon={badge(d.open, doorWords(d.open, true), `${d.secret ? ' secret-door' : ''} for-gm`)}
+          icon={d.secret ? (d.open ? icons.openSecret : icons.shutSecret) : d.open ? icons.open : icons.shut}
           title={doorWords(d.open, true)}
           // (over the tokens, so a door stays in reach with someone standing at it; under a token being dragged)
           zIndexOffset={1100}
           eventHandlers={{
-            click: async (e) => {
+            add: (e) => {
+              if (refocus.current !== d.key) return
+              refocus.current = undefined
+              ;(e.target as L.Marker).getElement()?.focus()
+            },
+            click: (e) => {
               L.DomEvent.stopPropagation(e)
-              const undo = await setDoor(map, d.key, !d.open)
-              toast(d.open ? 'Door shut.' : 'Door opened.', undo)
+              void flip(d)
+            },
+            keydown: (e) => {
+              const k = (e as L.LeafletKeyboardEvent).originalEvent
+              if (k.key !== 'Enter' && k.key !== ' ') return
+              k.preventDefault()
+              k.stopPropagation()
+              if (k.repeat) return
+              refocus.current = d.key
+              void flip(d)
             },
           }}
         />

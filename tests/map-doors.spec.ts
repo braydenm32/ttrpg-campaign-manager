@@ -1,6 +1,8 @@
-import { expect, test } from './fixtures'
+import { expect, open, test, type Page } from './fixtures'
+import { getRecord, patchRecord, putBack } from './lib/records'
 import { doorsForPlayers, MOST_DOORS, readDoors } from '../src/cloud/livePins'
 import type { MapFog, WorldMap } from '../src/db'
+import { lightOn } from '../src/fog'
 import { OPENINGS, TOKENS_PASS } from '../src/mapArt/openings'
 import { readVtt } from '../src/mapArt/vttImport'
 import { doorsOf, doorsText, fileWallsOf, wallsDrawing, withDoor } from '../src/mapDoors'
@@ -11,12 +13,15 @@ import { tokenWallsOf, wallsOf } from '../src/mapWalls'
 /**
  * Doors the GM opens and shuts with a click (src/mapDoors.ts), without a browser: what light and a
  * player's token go by (src/mapWalls.ts), exactly as before on a map where no door was clicked, drawn
- * or brought in from a .dd2vtt file; a door opened or shut wins over its picture for both, bars and
- * gaps are left alone, and an entry for a door that is gone counts for nothing; a secret door is a
- * wall until it is opened; a new import keeps its doors apart and still shut; the remembered walls
- * notice the doors; the players' lit picture's key holds them; and the badges players are sent hold
- * only doors the GM clicked whose state differs from the picture, on uncovered map, read with care.
- * (In the app, tests/token-moves.spec.ts and tests/map-light.spec.ts.)
+ * or brought in from a .dd2vtt file, but for one thing: a door drawn open lets light through now, as it
+ * does a token (the curtained archway isn't a door, and is as it was); a door opened or shut wins over
+ * its picture for both, bars and gaps are left alone, and an entry for a door that is gone counts for
+ * nothing; a secret door is a wall until it is opened, and its entry is its own; an entry is kept only
+ * unlike the picture, and a door hidden in the map builder isn't gone; a new import keeps its doors
+ * apart and still shut; the remembered walls notice the doors; the players' lit picture's key holds
+ * them; and the badges players are sent hold only doors the GM clicked whose state differs from the
+ * picture, where players can see one side of the door (uncovered, and lit on a dark map), read with care.
+ * (In the app, tests/token-moves.spec.ts, tests/map-light.spec.ts and the last test here.)
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -86,6 +91,9 @@ function before(m: WorldMap) {
   return { light: [...fog, ...base, ...parts.portals.filter((p) => p.closed).map(across)], tokens: [...fog, ...base, ...parts.portals.filter((p) => p.stops).map(across)] }
 }
 
+/** Light's walls as they are now, from the sum as it was: only the door drawn open (x 315) lets light through now, as it lets a token through. */
+const openDoorPasses = (walls: Segment[]) => walls.filter((w) => JSON.stringify(w) !== JSON.stringify([285, 210, 345, 210]))
+
 /** Whether a wall runs through picture (x, y) along the wall across the map. */
 const wallAt = (walls: Segment[], x: number, y = 210) => walls.some(([x1, y1, x2, y2]) => Math.abs(y1 - y) < 0.5 && Math.abs(y2 - y) < 0.5 && Math.min(x1, x2) <= x && x <= Math.max(x1, x2))
 
@@ -109,7 +117,7 @@ const VTT = JSON.stringify({
 })
 const measure = async () => ({ width: 700, height: 700 })
 
-test('with no door clicked, light’s and tokens’ walls are exactly as before, on a drawn map and on one brought in from a .dd2vtt file', async () => {
+test('with no door clicked, tokens’ walls are exactly as before, and light’s but for a door drawn open, on a drawn map and on one brought in from a .dd2vtt file', async () => {
   // A drawn map: no fog, a fog with no doors, an empty list of doors, and only an entry for a door that is gone.
   const d = drawing()
   const cases: Partial<WorldMap>[] = [
@@ -123,16 +131,16 @@ test('with no door clicked, light’s and tokens’ walls are exactly as before,
     const m = map(`test-same-drawn-${i}`, { drawing: d, ...more })
     const was = before(m)
     seen.length = 0
-    expect((await wallsOf(m, fake)).walls, JSON.stringify(more)).toEqual(was.light)
+    expect((await wallsOf(m, fake)).walls, JSON.stringify(more)).toEqual(openDoorPasses(was.light))
     expect(await tokenWallsOf(m, fake), JSON.stringify(more)).toEqual(was.tokens)
     // (worked out from the drawing as players get it, and nothing else)
     expect(seen).toEqual([forPlayers(d)])
   }
-  // The door drawn shut stops both, the door drawn open stops light only, the bars stop tokens only, the secret door is plain wall.
+  // The door drawn shut stops both, the door drawn open neither, the bars stop tokens only, the secret door is plain wall.
   const plain = await tokenWallsOf(map('test-same-drawn-0', { drawing: d }), fake)
   expect([35, 175, 315, 455, 525, 630].map((x) => wallAt(plain, x))).toEqual([true, true, false, true, false, true])
   const light = (await wallsOf(map('test-same-drawn-0', { drawing: d }), fake)).walls
-  expect([35, 175, 315, 455, 525, 630].map((x) => wallAt(light, x))).toEqual([false, true, true, true, false, true])
+  expect([35, 175, 315, 455, 525, 630].map((x) => wallAt(light, x))).toEqual([false, true, false, true, false, true])
 
   // Brought in from a .dd2vtt file: the walls and doors as they were kept before (all in the walls), and now (the doors apart).
   const vtt = await readVtt(VTT, measure)
@@ -185,13 +193,14 @@ test('an opened door lets light and tokens through and a shut one stops both, wh
   //                           bars   shut   open   broken gate
   expect(at(a.light)).toEqual([false, false, true, false, false])
   expect(at(a.tokens)).toEqual([true, false, true, false, false])
-  // The door drawn open, opened: light goes through it now, as tokens already did; the door drawn shut, shut: as drawn.
+  // The door drawn open, opened, and the door drawn shut, shut: as drawn.
   const b = await set('test-doors-b', { 'door-open': 'open', 'door-shut': 'shut', gate: 'shut' })
   expect(at(b.light)).toEqual([false, true, false, false, true])
   expect(at(b.tokens)).toEqual([true, true, false, false, true])
   // Anything else in the list (from another device or a backup) counts for nothing.
   const c = await set('test-doors-c', { 'door-shut': 'ajar', 'door-open': true, __proto__: 'open', constructor: 'open' } as never)
-  expect(c).toEqual(before(map('test-doors-c', { drawing: d })))
+  const was = before(map('test-doors-c', { drawing: d }))
+  expect(c).toEqual({ light: openDoorPasses(was.light), tokens: was.tokens })
 
   // A .dd2vtt map's doors: shut until opened, and an opened one lets both through.
   const vtt = await readVtt(VTT, measure)
@@ -205,14 +214,17 @@ test('a secret door is plain wall for players until the GM opens it, then a door
   const d = drawing()
   // Not opened: the drawing light and tokens are worked out from is the players' own.
   expect(wallsDrawing(d, undefined)).toEqual(forPlayers(d))
-  expect(wallsDrawing(d, { secret: 'shut', 'door-shut': 'open' })).toEqual(forPlayers(d))
+  expect(wallsDrawing(d, { 'secret:gm': 'shut', 'door-shut': 'open' })).toEqual(forPlayers(d))
   expect(forPlayers(d).shapes.some((s) => s.id === 'secret')).toBe(false)
+  // (a secret piece's entry is under its own key: one under its plain id counts for nothing)
+  expect(wallsDrawing(d, { secret: 'open' })).toEqual(forPlayers(d))
   // Opened: the secret door is put back in, so its doorway is cut in the wall, and it is open.
-  expect(wallsDrawing(d, { secret: 'open' }).shapes.filter((s) => s.id === 'secret')).toHaveLength(1)
+  expect(wallsDrawing(d, { 'secret:gm': 'open' }).shapes.filter((s) => s.id === 'secret')).toHaveLength(1)
   for (const [doors, wall] of [
     [undefined, true],
-    [{ secret: 'open' }, false],
-    [{ secret: 'shut' }, true],
+    [{ 'secret:gm': 'open' }, false],
+    [{ 'secret:gm': 'shut' }, true],
+    [{ secret: 'open' }, true],
   ] as const) {
     const m = map(`test-secret-${JSON.stringify(doors)}`, { drawing: d, fog: { on: false, shapes: [], ...(doors ? { doors } : {}) } })
     expect(wallAt(await tokenWallsOf(m, fake), 455), JSON.stringify(doors)).toBe(wall)
@@ -240,7 +252,7 @@ test('the remembered walls notice a door opened or shut, and work the drawing ou
   expect(await tokenWallsOf({ ...m, fog: fog({ 'door-shut': 'shut' }) }, fake)).toEqual(first)
   expect(sums).toBe(1)
   // A secret door opened changes the drawing they come from: worked out again.
-  expect(wallAt(await tokenWallsOf({ ...m, fog: fog({ secret: 'open' }) }, fake), 455)).toBe(false)
+  expect(wallAt(await tokenWallsOf({ ...m, fog: fog({ 'secret:gm': 'open' }) }, fake), 455)).toBe(false)
   expect(sums).toBe(2)
   // A .dd2vtt map's doors: a door opened, or a new list of doors, is noticed too.
   const vtt = await readVtt(VTT, measure)
@@ -253,78 +265,82 @@ test('the remembered walls notice a door opened or shut, and work the drawing ou
 test('the doors of a map, and setting one keeps the rest of the fog and drops doors that are gone', () => {
   const d = drawing()
   const m = map('test-list', { drawing: d })
-  // Doors light counts as doors (never bars nor a gap), secret ones too, where their badges go ([y up, x]), as drawn.
+  // Doors light counts as doors (never bars nor a gap), secret ones too (by their own key), where their
+  // badges go ([y up, x]) and the way across their wall, as drawn.
   expect(doorsOf(m)).toEqual([
-    { key: 'door-shut', at: [490, 175], drawnOpen: false, open: false },
-    { key: 'door-open', at: [490, 315], drawnOpen: true, open: true },
-    { key: 'secret', at: [490, 455], drawnOpen: false, open: false, secret: true },
-    { key: 'gate', at: [490, 630], drawnOpen: false, open: false },
+    { key: 'door-shut', at: [490, 175], across: [1, 0], drawnOpen: false, open: false },
+    { key: 'door-open', at: [490, 315], across: [1, 0], drawnOpen: true, open: true },
+    { key: 'secret:gm', at: [490, 455], across: [1, 0], drawnOpen: false, open: false, secret: true },
+    { key: 'gate', at: [490, 630], across: [1, 0], drawnOpen: false, open: false },
   ])
-  // A curtained arch is a door that is open as drawn; the other arches are gaps.
-  expect(doorsOf(map('test-arch', { drawing: drawing([{ id: 'curtain', kind: 'asset', asset: 'dg-arch', variant: 4, at: [100, 100] }, { id: 'arch', kind: 'asset', asset: 'dg-arch', variant: 0, at: [200, 100] }]) }))).toEqual([
-    { key: 'curtain', at: [600, 100], drawnOpen: true, open: true },
-  ])
+  // A door turned a quarter round: across its wall is along the map's x.
+  const quarter = drawing([{ id: 'turned', kind: 'asset', asset: 'dg-door', variant: 0, at: [100, 100] }])
+  const [turned] = doorsOf(map('test-turned', { drawing: { ...quarter, shapes: quarter.shapes.map((s) => ({ ...s, turn: 90 })) } as Drawing }))
+  expect(turned.across[0]).toBeCloseTo(0, 9)
+  expect(Math.abs(turned.across[1])).toBeCloseTo(1, 9)
+  // Arches aren't doors, the curtained one neither (a token walks through it, light doesn't, as drawn).
+  expect(doorsOf(map('test-arch', { drawing: drawing([{ id: 'curtain', kind: 'asset', asset: 'dg-arch', variant: 4, at: [100, 100] }, { id: 'arch', kind: 'asset', asset: 'dg-arch', variant: 0, at: [200, 100] }]) }))).toEqual([])
   // Pieces hidden in the map builder have no doors; a piece listed twice is one door.
   expect(doorsOf(map('test-hidden', { drawing: { ...d, hidden: ['objects'] } as Drawing }))).toEqual([])
-  expect(doorsOf(map('test-twice', { drawing: drawing([...PIECES, PIECES[2]]) })).map((x) => x.key)).toEqual(['door-shut', 'door-open', 'secret', 'gate'])
+  expect(doorsOf(map('test-twice', { drawing: drawing([...PIECES, PIECES[2]]) })).map((x) => x.key)).toEqual(['door-shut', 'door-open', 'secret:gm', 'gate'])
 
   // No fog: one comes, off, with only the door in it.
   const one = withDoor(m, 'door-shut', 'open')
   expect(one).toEqual({ on: false, shapes: [], doors: { 'door-shut': 'open' } })
   // A fog with everything else in it: all of it stays; an entry for a door that is gone goes.
-  const fog = { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 1], [1, 1]] }], imageId: 'p', light: { level: 'dark', lights: [] }, doors: { gone: 'open', secret: 'open' } } as unknown as MapFog
+  const fog = { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 1], [1, 1]] }], imageId: 'p', light: { level: 'dark', lights: [] }, doors: { gone: 'open', 'secret:gm': 'open' } } as unknown as MapFog
   const two = withDoor({ ...m, fog }, 'door-open', 'shut')
-  expect(two).toEqual({ ...fog, doors: { 'door-open': 'shut', secret: 'open' } })
+  expect(two).toEqual({ ...fog, doors: { 'door-open': 'shut', 'secret:gm': 'open' } })
   // Taking the last entry away leaves no list of doors at all.
   expect(withDoor({ ...m, fog: one }, 'door-shut', undefined)).toEqual({ on: false, shapes: [] })
   // As the GM set them.
   expect(doorsOf({ ...m, fog: two }).map((x) => [x.key, x.open])).toEqual([
     ['door-shut', false],
     ['door-open', false],
-    ['secret', true],
+    ['secret:gm', true],
     ['gate', false],
   ])
   // A .dd2vtt map's doors by their number, shut, their badge in the middle; one without two good ends is skipped, its number kept.
   const portals = [[[490, 140], [490, 210]], [[1, 2]], [[490, 420], [490, Infinity]], [[490, 420], [490, 490]]] as [number, number][][]
   expect(doorsOf(map('test-vtt-list', { fog: { on: false, shapes: [], portals, doors: { 3: 'open' } } }))).toEqual([
-    { key: '0', at: [490, 175], drawnOpen: false, open: false },
-    { key: '3', at: [490, 455], drawnOpen: false, open: true },
+    { key: '0', at: [490, 175], across: [1, 0], drawnOpen: false, open: false },
+    { key: '3', at: [490, 455], across: [1, 0], drawnOpen: false, open: true },
   ])
 })
 
-test('players get a badge only for a door the GM clicked whose state differs from its picture, on uncovered map, and nothing else about it', () => {
+test('players get a badge only for a door the GM clicked whose state differs from its picture, on uncovered map, and nothing else about it', async () => {
   const d = drawing()
-  const with_ = (doors: Record<string, 'open' | 'shut'> | undefined, more: Partial<WorldMap> = {}, fog: Partial<MapFog> = {}) =>
+  const with_ = async (doors: Record<string, 'open' | 'shut'> | undefined, more: Partial<WorldMap> = {}, fog: Partial<MapFog> = {}) =>
     doorsForPlayers(map('test-badges', { drawing: d, fog: { on: false, shapes: [], ...fog, ...(doors ? { doors } : {}) }, ...more }))
   // Nothing clicked: nothing, the secret door included.
-  expect(with_(undefined)).toEqual([])
-  expect(doorsForPlayers(map('test-badges', { drawing: d }))).toEqual([])
+  expect(await with_(undefined)).toEqual([])
+  expect(await doorsForPlayers(map('test-badges', { drawing: d }))).toEqual([])
   // Clicked: only those unlike their picture (the door drawn shut opened, the secret door opened; not the door drawn open opened, nor the gate shut).
-  const all = { 'door-shut': 'open', 'door-open': 'open', secret: 'open', gate: 'shut' } as const
-  expect(with_(all)).toEqual([
+  const all = { 'door-shut': 'open', 'door-open': 'open', 'secret:gm': 'open', gate: 'shut' } as const
+  expect(await with_(all)).toEqual([
     { at: [490, 175], open: true },
     { at: [490, 455], open: true },
   ])
-  expect(with_({ 'door-open': 'shut' })).toEqual([{ at: [490, 315], open: false }])
+  expect(await with_({ 'door-open': 'shut' })).toEqual([{ at: [490, 315], open: false }])
   // Under the fog: not sent (only the left half uncovered, so not the secret door at x 455).
   const left = { on: true, shapes: [{ id: 'f', mode: 'reveal' as const, points: [[0, 0], [0, 350], [700, 350], [700, 0]] as Point[] }] }
-  expect(with_(all, {}, left)).toEqual([{ at: [490, 175], open: true }])
+  expect(await with_(all, {}, left)).toEqual([{ at: [490, 175], open: true }])
   // (the fog switched off: everything is uncovered)
-  expect(with_(all, {}, { ...left, on: false })).toHaveLength(2)
+  expect(await with_(all, {}, { ...left, on: false })).toHaveLength(2)
   // A map players can't see: nothing.
-  expect(with_(all, { visibility: 'gm' })).toEqual([])
-  expect(doorsForPlayers(undefined)).toEqual([])
+  expect(await with_(all, { visibility: 'gm' })).toEqual([])
+  expect(await doorsForPlayers(undefined)).toEqual([])
   // Never the door's key: a spot and a yes or no, the spot to a tenth.
   const odd = drawing([{ id: 'odd-secret-key', kind: 'asset', asset: 'dg-door', variant: 0, at: [100.04321, 200.98765] }])
-  const sent = doorsForPlayers(map('test-odd', { drawing: odd, fog: { on: false, shapes: [], doors: { 'odd-secret-key': 'open' } } }))
+  const sent = await doorsForPlayers(map('test-odd', { drawing: odd, fog: { on: false, shapes: [], doors: { 'odd-secret-key': 'open' } } }))
   expect(sent).toEqual([{ at: [499, 100] }].map((x) => ({ ...x, open: true })))
   expect(JSON.stringify(sent)).not.toContain('odd-secret-key')
   // A .dd2vtt map's door opened, in the middle of the doorway.
-  expect(doorsForPlayers(map('test-vtt-badges', { fog: { on: false, shapes: [], portals: [[[490, 140], [490, 210]]], doors: { 0: 'open' } } }))).toEqual([{ at: [490, 175], open: true }])
+  expect(await doorsForPlayers(map('test-vtt-badges', { fog: { on: false, shapes: [], portals: [[[490, 140], [490, 210]]], doors: { 0: 'open' } } }))).toEqual([{ at: [490, 175], open: true }])
   // At most MOST_DOORS.
   const many = drawing(Array.from({ length: 250 }, (_, i) => ({ id: `d${i}`, kind: 'asset', asset: 'dg-door', variant: 0, at: [i * 2 + 1, 300] as Point })))
   const lots = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`d${i}`, 'open' as const]))
-  expect(doorsForPlayers(map('test-many', { drawing: many, fog: { on: false, shapes: [], doors: lots } }))).toHaveLength(MOST_DOORS)
+  expect(await doorsForPlayers(map('test-many', { drawing: many, fog: { on: false, shapes: [], doors: lots } }))).toHaveLength(MOST_DOORS)
   expect(MOST_DOORS).toBe(200)
 })
 
@@ -373,4 +389,222 @@ test('what the players’ lit picture depends on holds the doors, and nothing ne
   const portals = [[[490, 140], [490, 210]]] as [number, number][][]
   expect(doorsText({ portals })).not.toBe('')
   expect(doorsText({ portals, doors: { 0: 'open' } })).not.toBe(doorsText({ portals }))
+  // a map with a door drawn open holds it (light goes through it now: its lit picture is made again once); one without, nothing
+  expect(doorsText({}, drawing())).not.toBe('')
+  expect(doorsText({ doors: { x: 'open' } }, drawing())).not.toBe(a)
+  expect(doorsText({}, drawing(PIECES.filter((p) => p.id !== 'door-open')))).toBe('')
+  expect(doorsText({ doors: { x: 'open', y: 'shut' } }, drawing(PIECES.filter((p) => p.id !== 'door-open')))).toBe(a)
+})
+
+test('a door drawn open lets light through as it lets a token, clicked or not; the curtained arch is no door; nothing else about light’s walls differs from before doors could be clicked, every door piece and version', async () => {
+  // Every door piece of the art library in every version, side by side in one wall.
+  const every: Piece[] = [{ id: 'wall', kind: 'line', style: 'wall', points: [[0, 210], [Object.keys(OPENINGS).length * 8 * 70, 210]] }]
+  for (const asset of Object.keys(OPENINGS)) for (let v = 0; v < 8; v++) every.push({ id: `${asset}-${v}`, kind: 'asset', asset, variant: v, at: [35 + (every.length - 1) * 70, 210] })
+  const xOf = (id: string) => every.find((p) => p.id === id)!.at![0]
+  const m = map('test-every-door', { drawing: drawing(every), width: every.length * 70 })
+  const was = before(m)
+  const light = (await wallsOf(m, fake)).walls
+  const tokens = await tokenWallsOf(m, fake)
+  // Tokens: exactly as before.
+  expect(tokens).toEqual(was.tokens)
+  // Light: the only walls gone are the doors drawn open (as a token walks through them), and nothing new.
+  const text = (w: Segment[]) => w.map((x) => JSON.stringify(x))
+  const gone = was.light.filter((w) => !text(light).includes(JSON.stringify(w)))
+  expect(light.filter((w) => !text(was.light).includes(JSON.stringify(w)))).toEqual([])
+  const drawnOpen = ['dg-door-3', 'dg-door-4', 'dg-double-door-1', 'dg-double-door-2', 'dg-double-door-6']
+  expect(gone).toEqual(drawnOpen.map((id) => [xOf(id) - 30, 210, xOf(id) + 30, 210]))
+  // An unclicked door swung open (dg-door 3) lets light and tokens through; the curtain (dg-arch 4) lets a token through and stops light, as before, and has no badge.
+  expect([wallAt(light, xOf('dg-door-3')), wallAt(tokens, xOf('dg-door-3'))]).toEqual([false, false])
+  expect([wallAt(light, xOf('dg-arch-4')), wallAt(tokens, xOf('dg-arch-4'))]).toEqual([true, false])
+  const badges = doorsOf(m).map((d) => d.key)
+  expect(badges.filter((k) => k.startsWith('dg-arch'))).toEqual([])
+  // The doors with badges: plain and double doors (not the broken one), the palisade gate, the secret door. Never bars, a portcullis that's down, iron gates or windows.
+  expect(badges).toEqual([...[0, 1, 2, 3, 4, 6, 7].map((v) => `dg-door-${v}`), ...[0, 1, 2, 3, 4, 5, 6, 7].map((v) => `dg-double-door-${v}`), 'dg-portcullis-7', ...[0, 1, 2, 3, 4, 5, 6, 7].map((v) => `gm-secret-door-${v}:gm`)])
+  // Shut with a click, a door drawn open stops both again.
+  const shut = map('test-every-door-shut', { drawing: drawing(every), width: every.length * 70, fog: { on: false, shapes: [], doors: { 'dg-door-3': 'shut' } } })
+  expect([wallAt((await wallsOf(shut, fake)).walls, xOf('dg-door-3')), wallAt(await tokenWallsOf(shut, fake), xOf('dg-door-3'))]).toEqual([true, true])
+})
+
+test('an entry is kept only unlike the picture, a secret door’s entry is its own, and a door hidden in the map builder is not gone', async () => {
+  const d = drawing()
+  const m = map('test-entries', { drawing: d })
+  const none = { on: false, shapes: [] }
+  // Put back as drawn: no entry at all (a door drawn shut opened then shut; a door drawn open shut then opened; one "opened" as it is drawn).
+  const opened = withDoor(m, 'door-shut', 'open')
+  expect(opened.doors).toEqual({ 'door-shut': 'open' })
+  expect(withDoor({ ...m, fog: opened }, 'door-shut', 'shut')).toEqual(none)
+  const shut = withDoor(m, 'door-open', 'shut')
+  expect(shut.doors).toEqual({ 'door-open': 'shut' })
+  expect(withDoor({ ...m, fog: shut }, 'door-open', 'open')).toEqual(none)
+  expect(withDoor(m, 'door-open', 'open')).toEqual(none)
+  // A secret door opened, then shut: no entry, and nothing sent to players.
+  const secret = withDoor(m, 'secret:gm', 'open')
+  expect(secret.doors).toEqual({ 'secret:gm': 'open' })
+  expect(await doorsForPlayers({ ...m, fog: secret })).toEqual([{ at: [490, 455], open: true }])
+  const again = withDoor({ ...m, fog: secret }, 'secret:gm', 'shut')
+  expect(again).toEqual(none)
+  expect(await doorsForPlayers({ ...m, fog: again })).toEqual([])
+
+  // A door opened while it was ordinary, then made secret in the map builder: shut, a wall for light and tokens, nothing sent.
+  const madeSecret = map('test-made-secret', { drawing: drawing(PIECES.map((p) => (p.id === 'door-shut' ? { ...p, gm: true } : p))), fog: opened })
+  expect(doorsOf(madeSecret).find((x) => x.key.startsWith('door-shut'))).toMatchObject({ key: 'door-shut:gm', open: false, secret: true })
+  expect(wallAt(await tokenWallsOf(madeSecret, fake), 175)).toBe(true)
+  expect(wallAt((await wallsOf(madeSecret, fake)).walls, 175)).toBe(true)
+  expect(await doorsForPlayers(madeSecret)).toEqual([])
+  // ... and the other way round: a secret door opened, then made an ordinary door: shut, a wall, nothing sent.
+  const madeOrdinary = map('test-made-ordinary', { drawing: drawing(PIECES.map((p) => (p.id === 'secret' ? { ...p, gm: false } : p))), fog: secret })
+  expect(doorsOf(madeOrdinary).find((x) => x.key.startsWith('secret'))).toEqual({ key: 'secret', at: [490, 455], across: [1, 0], drawnOpen: false, open: false })
+  expect(wallAt(await tokenWallsOf(madeOrdinary, fake), 455)).toBe(true)
+  expect(wallAt((await wallsOf(madeOrdinary, fake)).walls, 455)).toBe(true)
+  expect(await doorsForPlayers(madeOrdinary)).toEqual([])
+  // (the entry that counts for nothing goes with the next click)
+  expect(withDoor(madeOrdinary, 'gate', 'open').doors).toEqual({ gate: 'open' })
+
+  // Objects hidden in the map builder: a click on a .dd2vtt door (and its Undo) keeps the drawn doors' entries, and drops only one for a door that is truly gone.
+  const portals = [[[490, 140], [490, 210]]] as [number, number][][]
+  const hidden = map('test-hidden-entries', { drawing: { ...d, hidden: ['objects'] } as Drawing, fog: { on: false, shapes: [], portals, doors: { 'door-shut': 'open', 'secret:gm': 'open', gone: 'open' } } })
+  const clicked = withDoor(hidden, '0', 'open')
+  expect(clicked.doors).toEqual({ 'door-shut': 'open', 'secret:gm': 'open', 0: 'open' })
+  expect(withDoor({ ...hidden, fog: clicked }, '0', undefined).doors).toEqual({ 'door-shut': 'open', 'secret:gm': 'open' })
+})
+
+test('a door on the edge of the uncovered map gets its badge from either side of its wall, and covering it again takes the badge off', async () => {
+  const rect = (y0: number, y1: number, mode: 'reveal' | 'hide' = 'reveal') => ({ id: `f-${y0}-${y1}-${mode}`, mode, points: [[y0, 0], [y0, 700], [y1, 700], [y1, 0]] as Point[] })
+  const drawn = (...shapes: ReturnType<typeof rect>[]) => doorsForPlayers(map('test-edge', { drawing: drawing(), fog: { on: true, shapes, doors: { 'door-shut': 'open' } } }))
+  // (the door's middle is at map y 490, on its wall; a tenth of a square is 7)
+  const badge = [{ at: [490, 175], open: true }]
+  expect(await drawn(rect(0, 486))).toEqual(badge)
+  expect(await drawn(rect(494, 700))).toEqual(badge)
+  expect(await drawn(rect(0, 480))).toEqual([])
+  expect(await drawn(rect(500, 700))).toEqual([])
+  // Covered again: off players' screens.
+  expect(await drawn(rect(0, 700))).toEqual(badge)
+  expect(await drawn(rect(0, 700), rect(400, 600, 'hide'))).toEqual([])
+  // A .dd2vtt door the same, across its own wall.
+  const portals = [[[490, 140], [490, 210]]] as [number, number][][]
+  const vtt = (...shapes: ReturnType<typeof rect>[]) => doorsForPlayers(map('test-edge-vtt', { grid: { size: 70, x: 0, y: 0, lines: false }, fog: { on: true, shapes, portals, doors: { 0: 'open' } } }))
+  expect(await vtt(rect(0, 486))).toEqual(badge)
+  expect(await vtt(rect(494, 700))).toEqual(badge)
+  expect(await vtt(rect(0, 480))).toEqual([])
+  expect(await vtt(rect(0, 700), rect(480, 500, 'hide'))).toEqual([])
+})
+
+test('on a dark map players get a door’s badge only where a light reaches it, walls stopping the light; a dim map hides nothing', async () => {
+  // Picture pixels: a wall along y 210 with a door drawn open at x 105 and doors drawn shut at x 175 and 400; a wall
+  // along y 300 from x 220 on (between the torch and the door at 400); a wall along y 690 with a door drawn shut at x 175.
+  const pieces: Piece[] = [
+    { id: 'wall', kind: 'line', style: 'wall', points: [[0, 210], [700, 210]] },
+    { id: 'screen', kind: 'line', style: 'wall', points: [[220, 300], [700, 300]] },
+    { id: 'low', kind: 'line', style: 'wall', points: [[0, 690], [700, 690]] },
+    { id: 'near-open', kind: 'asset', asset: 'dg-door', variant: 3, at: [105, 210] },
+    { id: 'near', kind: 'asset', asset: 'dg-door', variant: 0, at: [175, 210] },
+    { id: 'behind', kind: 'asset', asset: 'dg-door', variant: 0, at: [400, 210] },
+    { id: 'far', kind: 'asset', asset: 'dg-door', variant: 0, at: [175, 690] },
+  ]
+  // A torch at picture (175, 350) whose light reaches 300 (map point [350, 175]); the fog on only for the dark, everything uncovered (light:all).
+  const torch = (at: Point) => ({ id: 't', kind: 'torch', at, bright: 150, dim: 150 })
+  const doors = { 'near-open': 'shut', near: 'open', behind: 'open', far: 'open' } as const
+  const dark = (level: 'dark' | 'dim' | 'day', at: Point = [350, 175], id = 'test-dark-doors') =>
+    map(id, { drawing: drawing(pieces), fog: { on: true, shapes: [{ id: 'all', mode: 'reveal', points: [[0, 0], [0, 700], [700, 700], [700, 0]] }], light: { level, lights: [torch(at)], fogForLight: true }, doors } })
+  const lightNow = (m: WorldMap) => lightOn(m, fake)
+  // Dark: the shut door and the opened one within the torch's reach (the shut one from its lit side); not the one
+  // behind the wall from the torch, nor the one out of its reach.
+  expect(await doorsForPlayers(dark('dark'), lightNow)).toEqual([
+    { at: [490, 105], open: false },
+    { at: [490, 175], open: true },
+  ])
+  // The torch moved away: none of them.
+  expect(await doorsForPlayers(dark('dark', [100, 600], 'test-dark-doors-moved'), lightNow)).toEqual([])
+  // No light worked out (it failed): none.
+  expect(await doorsForPlayers(dark('dark'), async () => undefined)).toEqual([])
+  // Dim, or daylight: every one, as on uncovered map.
+  const all = [
+    { at: [490, 105], open: false },
+    { at: [490, 175], open: true },
+    { at: [490, 400], open: true },
+    { at: [10, 175], open: true },
+  ]
+  expect(await doorsForPlayers(dark('dim'), lightNow)).toEqual(all)
+  expect(await doorsForPlayers(dark('day'), lightNow)).toEqual(all)
+  // (the light isn't worked out at all on a map with no door to send)
+  let asked = 0
+  const counted = async (m: WorldMap) => (asked++, lightOn(m, fake))
+  await doorsForPlayers({ ...dark('dark'), fog: { ...dark('dark').fog!, doors: undefined } }, counted)
+  expect(asked).toBe(0)
+})
+
+/** A plain white picture, as a PNG, made in the page. */
+async function whitePicture(page: Page, w: number, h: number) {
+  const b64 = await page.evaluate(
+    ([w, h]) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, w, h)
+      return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+    },
+    [w, h] as const,
+  )
+  return Buffer.from(b64, 'base64')
+}
+
+test('in the app: a badge 40 px across to click, Enter opens a door and Space shuts it, and Undo on a map with no fog takes away the fog made only for the click', async ({ page, world, pageErrors }) => {
+  let mapId = ''
+  const files: string[] = []
+  try {
+    await open(page, `/w/${world.slug}/maps`)
+    await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test door keys.png', mimeType: 'image/png', buffer: await whitePicture(page, 700, 700) })
+    await page.waitForURL(/\/maps\/[^/]+$/)
+    const path = new URL(page.url()).pathname
+    mapId = path.split('/').pop()!
+    const m0 = (await getRecord(page, 'maps', mapId))!
+    files.push(m0.imageId as string)
+    expect(m0.fog).toBeUndefined()
+    // A wall along picture y 210 with a door drawn shut in it, at x 350.
+    await patchRecord(page, 'maps', mapId, {
+      drawing: {
+        gridSize: 70,
+        scene: 'battle',
+        shapes: [
+          { id: 'test-wall', kind: 'line', style: 'wall', points: [[0, 210], [700, 210]], smooth: false },
+          { id: 'test-door', kind: 'asset', asset: 'dg-door', variant: 0, at: [350, 210], size: 70, seed: 1, turn: 0 },
+        ],
+      },
+    })
+    await open(page, path)
+    const badge = page.locator('.leaflet-marker-icon:has(.door-badge)')
+    await expect(badge).toHaveCount(1)
+    const fog = async () => (await getRecord(page, 'maps', mapId))!.fog as MapFog | undefined
+    // The disc is 26 px, in a see-through ring 40 px across that takes the click too.
+    const ring = (await badge.boundingBox())!
+    expect([ring.width, ring.height]).toEqual([40, 40])
+    const disc = (await badge.locator('.door-badge').boundingBox())!
+    expect([disc.width, disc.height]).toEqual([26, 26])
+    await page.mouse.click(ring.x + ring.width / 2 + 17, ring.y + ring.height / 2)
+    await expect.poll(fog).toEqual({ on: false, shapes: [], doors: { 'test-door': 'open' } })
+    await expect(badge).toHaveAttribute('title', 'Door: open. Click to shut.')
+    // Undo: the fog that came only for the click is gone again.
+    await page.locator('.undo-toast').filter({ hasText: 'Door opened.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(fog).toBeUndefined()
+    await expect(badge).toHaveAttribute('title', 'Door: shut. Click to open.')
+
+    // From the keyboard: Enter opens it, Space shuts it (as drawn: no entry), and the badge keeps the focus.
+    await badge.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await fog())?.doors).toEqual({ 'test-door': 'open' })
+    await expect(badge).toHaveAttribute('title', 'Door: open. Click to shut.')
+    await expect(badge).toBeFocused()
+    await page.keyboard.press(' ')
+    await expect.poll(async () => (await fog())?.doors).toBeUndefined()
+    await expect(badge).toHaveAttribute('title', 'Door: shut. Click to open.')
+    await expect(badge).toBeFocused()
+    expect(pageErrors).toEqual([])
+  } finally {
+    if (mapId) {
+      await putBack(page, 'maps', [[mapId, null]])
+      await putBack(page, 'assets', [...new Set(files)].map((id) => [id, null]))
+    }
+  }
 })

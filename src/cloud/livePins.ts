@@ -1,6 +1,7 @@
 import type { LineKind, WorldMap } from '../db'
-import { pinRevealed } from '../fog'
+import { lightOn, pinRevealed } from '../fog'
 import { doorEntry, doorsOf } from '../mapDoors'
+import { lit, litAt } from '../mapLight'
 import { healthIn, hpIn, sideOf, sizeOf, type Health, type TokenHp, type TokenSide, type TokenSize } from '../mapTokens.ts'
 
 /**
@@ -26,16 +27,37 @@ const tenth = (n: number) => Math.round(n * 10) / 10
 /**
  * The door badges players get on a shown map, worked out on the GM's device as it sends: only doors the
  * GM opened or shut with a click whose state differs from what the players' picture shows (an opened
- * door drawn shut, a shut one drawn open, an opened secret door), and only where the map is uncovered
- * (pinRevealed with the map's fog, as tokens are), at most MOST_DOORS. None of a map players can't see,
- * as no pins go with one. Never a door nobody clicked (a secret door stays a wall), never one under the
- * fog, never its key.
+ * door drawn shut, a shut one drawn open, an opened secret door), and only where players can see the
+ * door, at most MOST_DOORS. A door's middle lies on its wall, where a room's uncovered edge usually runs,
+ * so two spots are looked at, a tenth of a square either side of it across its wall: the badge goes when
+ * either is uncovered (pinRevealed with the map's fog, as tokens are) and, on a dark map, lit for
+ * players too (inside what a light reaches, walls stopping it: the lights and walls players' picture is
+ * painted with, `lightNow`, lightOn in src/fog.ts; a dim map hides nothing). None of a map players can't
+ * see, as no pins go with one. Never a door nobody clicked (a secret door stays a wall), never one under
+ * the fog or in the dark, never its key.
  */
-export function doorsForPlayers(map: Pick<WorldMap, 'visibility' | 'height' | 'drawing' | 'fog'> | null | undefined): LiveDoor[] {
+export async function doorsForPlayers(
+  map: WorldMap | null | undefined,
+  lightNow: (map: WorldMap) => Promise<Awaited<ReturnType<typeof lightOn>>> = lightOn,
+): Promise<LiveDoor[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
-  return doorsOf(map)
-    .filter((d) => !!doorEntry(map.fog?.doors, d.key) && d.open !== d.drawnOpen && pinRevealed(fog, { position: d.at }))
+  const step = (map.grid?.size || map.drawing?.gridSize || 70) / 10
+  const sides = (d: { at: [number, number]; across: [number, number] }): [number, number][] => [
+    [d.at[0] + d.across[0] * step, d.at[1] + d.across[1] * step],
+    [d.at[0] - d.across[0] * step, d.at[1] - d.across[1] * step],
+  ]
+  const clicked = doorsOf(map).filter((d) => !!doorEntry(map.fog?.doors, d.key) && d.open !== d.drawnOpen)
+  let seen = (spot: [number, number]) => pinRevealed(fog, { position: spot })
+  if (clicked.length && lit(map.fog) && map.fog.light.level === 'dark') {
+    // (a map point is [y up from the bottom, x]; light is worked out in picture pixels)
+    const on = await lightNow(map)
+    const lightThere = on ? litAt(on.lights, on.walls) : () => false
+    const uncovered = seen
+    seen = (spot) => uncovered(spot) && lightThere(spot[1], map.height - spot[0])
+  }
+  return clicked
+    .filter((d) => sides(d).some(seen))
     .slice(0, MOST_DOORS)
     .map((d) => ({ at: [tenth(d.at[0]), tenth(d.at[1])], open: d.open }))
 }

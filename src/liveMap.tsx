@@ -384,11 +384,13 @@ export function LiveMapHost({ world }: { world: World }) {
   // moved among them), and so does a change to who may move a token (a claim, a loan) or to the GM's
   // rules for it, and a hit point or a fight that changes a foe's health word or a character's hit
   // points (the session and the world are read here, so a change to them is looked at again; only a
-  // change to what players would get is sent), and a door opened or shut that changes the badges they see.
+  // change to what players would get is sent), and a door opened or shut that changes the badges they see
+  // (on a dark map, a light put down, moved or taken away, or the party marker carrying a light moving,
+  // since only doors players see lit get a badge: the map and its pins are read here).
   const liveId = useLiveSession(world.id)
   const pins = useLiveQuery(
     async () =>
-      cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: doorsForPlayers(map) }) : '',
+      cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: await doorsForPlayers(map) }) : '',
     [cloud, here, map, players, claimed, rulesKey, liveId, world.id],
   )
   useEffect(() => {
@@ -492,11 +494,13 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // device (only those inside the picture), the same sum on the GM's own (a TV, the table screen, the preview).
   const liveDoors = live?.doors
   const sizeKey = size ? `${size[0]},${size[1]}` : ''
+  // (on a dark map, only the doors players see lit: the map and its pins are read here, so a light or the party moving counts)
+  const ownDoors = useLiveQuery(async () => (own && map ? doorsForPlayers(map) : []), [own, map])
   const doors = useMemo(() => {
     if (!sizeKey) return []
     if (memberOf) return readDoors(liveDoors, sizeKey.split(',').map(Number) as [number, number])
-    return own && map ? doorsForPlayers(map) : []
-  }, [memberOf, liveDoors, sizeKey, own, map])
+    return ownDoors ?? []
+  }, [memberOf, liveDoors, sizeKey, ownDoors])
   const isNow = world?.showing?.id === showing.id
   // Spell shapes and pings on this map: from the live table on a player's device, from the GM's other
   // windows on the GM's (the table screen is a window of its own). Only for a map this device knows.

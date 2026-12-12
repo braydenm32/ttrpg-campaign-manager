@@ -1,7 +1,7 @@
-import type { MapFog, WorldMap } from './db'
+import type { WorldMap } from './db'
 import type { VttParts } from './mapArt/vtt'
 import type { Drawing } from './mapDrawing'
-import { doorEntry, openedSecrets, portalShut, portalsOf, wallsDrawing } from './mapDoors'
+import { doorEntry, doorStates, openedSecrets, portalShut, portalsOf, wallsDrawing, type DoorState } from './mapDoors'
 import { fogWallSegments, segmentsOf, type Segment } from './mapLight'
 
 /**
@@ -13,10 +13,15 @@ import { fogWallSegments, segmentsOf, type Segment } from './mapLight'
  *    (OPENINGS in src/mapArt/openings.ts), with the torches and braziers drawn on the map;
  *  - a player's token's (tokenWallsOf, for the referee, src/tokenMoves.ts): the same walls and solid
  *    pieces, but a door or gate drawn open lets a token through and bars stop it (TOKENS_PASS).
- * A door the GM opened or shut with a click (MapFog.doors, src/mapDoors.ts) is the same for both: open,
- * light and tokens pass; shut, both stop. A secret door the GM opened is cut into the players' wall. A
- * .dd2vtt map's doors (MapFog.portals) are shut until opened; one brought in before doors could be opened
- * has them merged into its walls, so they stop a token whatever they show.
+ * They differ only where a piece isn't a door with a badge (isDoorPiece in src/mapDoors.ts): bars, a
+ * window and a portcullis that's down let light through and stop a token, and the curtained archway
+ * stops light and lets a token through, all as drawn. A door with a badge means one thing
+ * for both, clicked or not (doorStates): drawn open, light and tokens pass (the one change to light's
+ * walls since doors could be clicked: before, light stopped at a door drawn open); drawn shut, both
+ * stop; what the GM set with a click (MapFog.doors) wins over the picture for both. A secret door the GM
+ * opened is cut into the players' wall. A .dd2vtt map's doors (MapFog.portals) are shut until opened;
+ * one brought in before doors could be opened has them merged into its walls, so they stop a token
+ * whatever they show.
  */
 
 type Light = { at: [number, number]; range: number }
@@ -26,15 +31,15 @@ type Load = () => Promise<{ vttParts: (d: Drawing, W: number, H: number) => Part
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0)
 const across = (p: Parts['portals'][number]): Segment => [p.ends[0][0], p.ends[0][1], p.ends[1][0], p.ends[1][1]]
 
-/** What light stops at, of a drawing's parts: its walls, its solid pieces and every door closed for light (or shut by the GM, `doors`). */
-export const lightWalls = (parts: Parts, doors?: MapFog['doors']): Segment[] => [
+/** What light stops at, of a drawing's parts: its walls, its solid pieces, every door that is shut now (`doors`: doorStates) and anything else closed for light (the curtain). */
+export const lightWalls = (parts: Parts, doors?: Map<string, DoorState>): Segment[] => [
   ...segmentsOf(parts.walls),
   ...segmentsOf(parts.objects, true),
   ...parts.portals.filter((p) => portalShut(p, doors) ?? p.closed).map(across),
 ]
 
-/** What stops a player's token, of a drawing's parts: its walls, its solid pieces, doors and gates drawn closed (or shut by the GM, `doors`), and bars. */
-export const tokenWalls = (parts: Parts, doors?: MapFog['doors']): Segment[] => [
+/** What stops a player's token, of a drawing's parts: its walls, its solid pieces, every door that is shut now (`doors`: doorStates), and bars. */
+export const tokenWalls = (parts: Parts, doors?: Map<string, DoorState>): Segment[] => [
   ...segmentsOf(parts.walls),
   ...segmentsOf(parts.objects, true),
   ...parts.portals.filter((p) => portalShut(p, doors) ?? p.stops).map(across),
@@ -98,8 +103,9 @@ async function wallsFor(map: WorldMap, load: Load): Promise<Found> {
       const d = wallsDrawing(map.drawing, doors)
       // the same drawing with the same secret doors opened: its parts as they were
       parts = m?.parts && m.drawingText === drawingText && m.secrets === secrets ? m.parts : (await load()).vttParts(d, map.width, map.height)
-      found.walls.push(...lightWalls(parts, doors))
-      found.tokenWalls.push(...tokenWalls(parts, doors))
+      const states = doorStates(map)
+      found.walls.push(...lightWalls(parts, states))
+      found.tokenWalls.push(...tokenWalls(parts, states))
       const g = d.gridSize || 70
       found.pieces = parts.lights.map((l) => ({ at: l.at, range: num(l.range) * g }))
     } catch (err) {
@@ -116,7 +122,8 @@ const loadVtt: Load = () => import('./mapArt/vtt')
 
 /**
  * The light's walls of a map, and the torches and braziers drawn on it that give light (not GM-only
- * ones). Light stops at these (lightOn in src/fog.ts). Never change what it returns: a token's walls are tokenWallsOf.
+ * ones). Light stops at these (lightOn in src/fog.ts). A door with a badge counts as it is now, the
+ * same as for a token; anything else here never changes for tokens' sake: a token's walls are tokenWallsOf.
  */
 export async function wallsOf(map: WorldMap, load: Load = loadVtt): Promise<{ walls: Segment[]; pieces: Light[] }> {
   const { walls, pieces } = await wallsFor(map, load)
