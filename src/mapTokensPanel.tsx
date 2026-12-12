@@ -96,26 +96,41 @@ function RuleSwitch({ on, label, title, onChange }: { on: boolean; label: string
   )
 }
 
+/** Changes the GM's switches for players on maps shown to them (gmScreen.tokenRules): only what differs from the start is kept. */
+export function setTokenRules(worldId: string, patch: TokenRules) {
+  return db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const next = { ...w.gmScreen?.tokenRules, ...patch }
+      const kept: TokenRules = { ...(next.hold ? { hold: true } : {}), ...(next.anyTurn ? { anyTurn: true } : {}), ...(next.noDraw ? { noDraw: true } : {}) }
+      const screen: GmScreen = { pages: [], rolls: [], ...w.gmScreen }
+      if (Object.keys(kept).length) screen.tokenRules = kept
+      else delete screen.tokenRules
+      w.gmScreen = screen
+      w.updatedAt = Date.now()
+    })
+}
+
+/** "Can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting in the Tokens bar and the Draw bar. */
+export function CanDrawSwitch({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
+  return (
+    <RuleSwitch
+      on={!rules?.noDraw}
+      label="Can draw"
+      title="On: players can draw on the map you’re showing and share their ruler. Off: their drawings and rulers are hidden on every screen until you switch it on again."
+      onChange={(on) => void setTokenRules(worldId, { noDraw: !on })}
+    />
+  )
+}
+
 /**
- * The GM's switches for players moving their own tokens on a map shown to them (gmScreen.tokenRules,
- * src/tokenMoves.ts): "Hold still" (off to start with) and "In a fight, only on their own turn" (on to
- * start with). Kept with the world, for the GM alone; players' apps hear them on the live link.
+ * The GM's switches for players on a map shown to them (gmScreen.tokenRules, src/tokenMoves.ts):
+ * "Hold still" (off to start with), "In a fight, only on their own turn" (on to start with) and "Can
+ * draw" (on to start with). Kept with the world, for the GM alone; players' apps hear them on the live link.
  */
 export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
-  const set = (patch: TokenRules) =>
-    db.worlds
-      .where('id')
-      .equals(worldId)
-      .modify((w) => {
-        const next = { ...w.gmScreen?.tokenRules, ...patch }
-        // Only what differs from the start is kept.
-        const kept: TokenRules = { ...(next.hold ? { hold: true } : {}), ...(next.anyTurn ? { anyTurn: true } : {}) }
-        const screen: GmScreen = { pages: [], rolls: [], ...w.gmScreen }
-        if (Object.keys(kept).length) screen.tokenRules = kept
-        else delete screen.tokenRules
-        w.gmScreen = screen
-        w.updatedAt = Date.now()
-      })
+  const set = (patch: TokenRules) => setTokenRules(worldId, patch)
   return (
     <>
       <b className="tokens-players-word">Players</b> <Help topic="movingTokens" />
@@ -126,6 +141,7 @@ export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules:
         title="On: while a fight is going, a player can move their token only on their character’s turn. Off: any time."
         onChange={(on) => void set({ anyTurn: !on })}
       />
+      <CanDrawSwitch worldId={worldId} rules={rules} />
     </>
   )
 }

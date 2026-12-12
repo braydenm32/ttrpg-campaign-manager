@@ -1,4 +1,42 @@
+import type { MapScale, WorldMap } from './db'
+
 /** Distances and travel paces, for the map's ruler and trips and the journey (no screens here, so the live table can use it). */
+
+/** The scale a map uses: its squares (5 ft each unless set), the GM's, or for a battle map drawn here, 5 ft a square. */
+export function scaleOf(map: Pick<WorldMap, 'grid' | 'scale' | 'drawing'>): MapScale | undefined {
+  if (map.grid && map.grid.size > 0) return { pixels: map.grid.size, distance: map.grid.feet || 5, unit: 'ft' }
+  if (map.scale && map.scale.pixels > 0 && map.scale.distance > 0) return map.scale
+  const d = map.drawing
+  if (d?.scene === 'battle' && d.gridSize > 0) return { pixels: d.gridSize, distance: 5, unit: 'ft' }
+  return scaleBarOf(map)
+}
+
+/**
+ * What the map builder's scale bar says, by its design (the `variant`): its last number and unit.
+ * Keep in step with SCALES in src/mapArt/lib/furniture.js. The bar is 0.86 of the piece's size long.
+ */
+const SCALE_BARS: [number, string][] = [
+  [30, 'leagues'], [15, 'miles'], [100, 'leagues'], [60, 'miles'], [30, 'miles'], [150, 'leagues'], [20, 'leagues'], [300, 'miles'],
+]
+
+/** A map drawn here with a scale bar on it measures by that bar, so trips work without setting a scale (UX-3). */
+function scaleBarOf(map: Pick<WorldMap, 'drawing'>): MapScale | undefined {
+  for (const s of map.drawing?.shapes ?? []) {
+    if (s.kind !== 'asset' || s.asset !== 'scale-bar' || !(s.size > 0)) continue
+    const [distance, unit] = SCALE_BARS[(((s.variant ?? 0) % 8) + 8) % 8]
+    return { pixels: s.size * 0.86, distance, unit }
+  }
+  return undefined
+}
+
+/** Length of a path in image pixels. Points are [y, x], like pins. */
+export function pathPixels(points: [number, number][]) {
+  let total = 0
+  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+  return total
+}
+
+export const toDistance = (pixels: number, scale: MapScale) => (pixels / scale.pixels) * scale.distance
 
 export const UNITS = ['miles', 'km', 'leagues', 'ft', 'm'] as const
 /** Units for overland travel, where days on the road make sense. */

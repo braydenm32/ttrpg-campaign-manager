@@ -5,6 +5,8 @@ import { initiativeOrder, sayableConditions } from '../encounters'
 import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
 import { recordingStore } from '../recordingStore'
+import { keepRuler, keepStroke, MOST_LINES, readRuler, readStroke, readWipe, rulersUp, stillUp, uidIn, wipe, type MarkBy, type MarkPeople, type Point, type Ruler, type Stroke, type Wipe } from '../tableMarks'
+import { listenLimit } from '../tokenMoves'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
 import { listPlayers, memberWorldId, soundsLikeGM } from './players'
@@ -34,6 +36,21 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    - "dice" and "ping" (GM): the GM's own rolls and pings.
  *    - "downtime" (GM → players): the GM answered downtime.
  *    - "signal-seen" (GM → players): the GM saw a signal.
+ *    - "drawings" (GM → players): the marker lines on the map being shown, with whose each is, for an
+ *      app that just opened or woke (it answers "hello", as "shapes" does).
+ *  Drawing on the map being shown and the ruler everyone sees (src/tableMarks.ts) go both ways, as
+ *  pings and shapes do: a player's in the members' room with their user id, the GM's in the GM's room.
+ *    - "draw": a line, growing (the whole line so far under one id, at most eight times a second) and
+ *      once more when it is finished. Its colour is never sent: each device works it out.
+ *    - "draw-wipe": lines taken off: by id (Undo), all of the sender's own ("Wipe mine"), and only from
+ *      the GM's room everyone's on a map ("Wipe drawings").
+ *    - "ruler": someone's ruler, its points alone (each device works out what it says), or "off" when
+ *      they let go or leave the tool; one not heard of for ten seconds goes anyway.
+ *    A mark from someone who isn't a member of the world (or from a GM, in the members' room) shows
+ *    nowhere, and one sender is heard at most a dozen times a second. Realtime can't prove who sent a
+ *    message, so a player's app could draw or wipe as another player: that is accepted (nothing worse
+ *    can happen: src/tableMarks.ts reads every field with care and keeps a few lines a person). When the
+ *    GM stops showing the map, or shows another, every device lets the drawings go (forShowing).
  *  - "gm:<world>", the GM's inbox: anyone in the world can post, only a GM can listen, so a secret
  *    roll's result isn't in a room every player's app hears:
  *    - "signal" (player → GM): "I'd like to do something", "I need a break" or "I'll use inspiration".
@@ -202,6 +219,15 @@ interface TableStore {
   pings: MapPing[]
   /** Spell shapes on maps, until cleared. */
   shapes: MapShape[]
+  /**
+   * Lines drawn on the map being shown, until wiped (a pointer's until it fades), each filed under its
+   * map's id here and nowhere else (src/tableMarks.ts): never saved, and let go when the showing changes.
+   */
+  drawings: Stroke[]
+  /** Everyone's ruler on the map being shown: one a person. */
+  rulers: Ruler[]
+  /** Who's who, for the colour and name of a player's marks (from the member list): never from a message. */
+  people?: MarkPeople
   /** For the GM: players' results for called rolls. */
   answers: CallAnswer[]
   /** For a player: the calls answered from here, and the result. */
@@ -219,7 +245,7 @@ interface TableStore {
   sent: Record<string, 'sent' | 'seen'>
 }
 
-const empty: TableStore = { table: null, pings: [], shapes: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
+const empty: TableStore = { table: null, pings: [], shapes: [], drawings: [], rulers: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
 const stores = new Map<string, TableStore>()
 const listeners = new Map<string, Set<() => void>>()
 const links = new Map<string, { members: LiveRoom; table: LiveRoom; host: boolean }>()
@@ -262,6 +288,8 @@ function update(cloudId: string, fn: (s: TableStore) => TableStore) {
   stores.set(cloudId, after)
   if (after.shapes !== before.shapes) keepShapes(cloudId, after.shapes)
   if (after.shapes !== before.shapes || after.pings !== before.pings) tellTableScreen(cloudId, after, before)
+  // (a line being drawn changes many times a second: the table screen hears it at most ten times a second)
+  else if (after.drawings !== before.drawings || after.rulers !== before.rulers || after.people !== before.people) tellTableScreenSoon(cloudId)
   listeners.get(cloudId)?.forEach((l) => l())
 }
 
@@ -309,10 +337,40 @@ const gmWorldOf = (key: string) => (key.startsWith('local:') ? key.slice(6) : li
 function tellTableScreen(key: string, s: TableStore, before?: TableStore) {
   const worldId = gmWorldOf(key)
   if (!worldId || !marksOut) return
+  clearTimeout(soon.get(key))
+  soon.delete(key)
   // Nothing kept on this screen alone (a GM-only map) goes even to the TV: the TV is for players' eyes.
   const shapes = s.shapes.filter((x) => !x.local || key.startsWith('local:'))
   const pings = s.pings.filter((p) => !before?.pings.some((b) => b.id === p.id) && !p.local)
-  marksOut.postMessage({ worldId, key, shapes, pings })
+  // Drawings and rulers go with who made each, and who's who as this window knows it, so the table
+  // screen works out each one's colour and name itself, as every device does (src/tableMarks.ts).
+  const people = s.people ? { names: [...s.people.names], plays: [...s.people.plays] } : undefined
+  marksOut.postMessage({ worldId, key, shapes, pings, drawings: s.drawings, rulers: rulersUp(s.rulers), people })
+}
+const soon = new Map<string, ReturnType<typeof setTimeout>>()
+function tellTableScreenSoon(key: string) {
+  if (soon.has(key) || !gmWorldOf(key) || !marksOut) return
+  soon.set(
+    key,
+    setTimeout(() => {
+      soon.delete(key)
+      tellTableScreen(key, get(key), get(key))
+    }, 100),
+  )
+}
+
+/** Who made a mark, as the GM's windows pass it on (their own device): the GM, or a player's user id. */
+const byIn = (x: Record<string, unknown>): MarkBy => (x.gm === true ? { gm: true } : { uid: uidIn(x.uid) })
+
+/** Who's who, as the GM's windows pass it on: names and the characters each plays, read with care all the same. */
+function peopleIn(x: unknown): MarkPeople | undefined {
+  const o = x as { names?: unknown; plays?: unknown } | null
+  if (!o || typeof o !== 'object') return undefined
+  const pairs = (v: unknown) => (Array.isArray(v) ? v.slice(0, 200).filter((p): p is [string, unknown] => Array.isArray(p) && p.length === 2 && !!uidIn(p[0])) : [])
+  return {
+    names: new Map(pairs(o.names).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v.slice(0, 40)] as const] : []))),
+    plays: new Map(pairs(o.plays).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 20).map((e) => text(e, 80)).filter(Boolean) : []] as const)),
+  }
 }
 if (marksOut)
   // A table screen that just opened asks: each of the GM's windows says what it has.
@@ -325,10 +383,10 @@ if (marksOut)
     }
   }
 
-/** For the table screen (a window of its own): the shapes and pings the GM's other windows on this device have. */
+/** For the table screen (a window of its own): the shapes, pings, drawings and rulers the GM's other windows on this device have. */
 export function useMarksFromOtherWindows(worldId: string, on: boolean) {
   // Shapes by the key they're kept under in the GM's windows (a synced world's and an unsynced one's are apart).
-  const [heard, setHeard] = useState<{ shapes: Record<string, MapShape[]>; pings: MapPing[] }>({ shapes: {}, pings: [] })
+  const [heard, setHeard] = useState<{ shapes: Record<string, MapShape[]>; pings: MapPing[]; drawings: Record<string, Stroke[]>; rulers: Record<string, Ruler[]>; people: Record<string, MarkPeople | undefined> }>({ shapes: {}, pings: [], drawings: {}, rulers: {}, people: {} })
   useEffect(() => {
     if (!on || typeof BroadcastChannel !== 'function') return
     const ch = new BroadcastChannel(MARKS_CHANNEL)
@@ -347,12 +405,48 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
           })
         : []
       const pings = Array.isArray(d.pings) ? d.pings.flatMap((x) => readPing(worldId, x as Record<string, unknown>, true) ?? []).map((p, i) => ({ ...p, gm: (d.pings as MapPing[])[i]?.gm, who: text((d.pings as MapPing[])[i]?.who, 40) || p.who })) : []
-      setHeard((h) => ({ shapes: { ...h.shapes, [key]: shapes }, pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20) }))
+      // Drawings and rulers, read as anything arriving is (each keeps who made it, its time is this window's).
+      const more = d as { drawings?: unknown; rulers?: unknown; people?: unknown }
+      const now = Date.now()
+      const drawings = Array.isArray(more.drawings)
+        ? more.drawings.slice(-MOST_LINES).flatMap((x: Record<string, unknown>) => {
+            const s = readStroke(x)
+            if (!s) return []
+            const by = byIn(x)
+            if (!by.gm && !by.uid) return []
+            const doneAt = typeof x.doneAt === 'number' && Number.isFinite(x.doneAt) ? Math.min(now, x.doneAt) : undefined
+            return [{ ...s, ...by, time: now, ...(s.done ? { doneAt: doneAt ?? now } : {}) }]
+          })
+        : []
+      const rulers = Array.isArray(more.rulers)
+        ? more.rulers.slice(0, 40).flatMap((x: Record<string, unknown>) => {
+            const r = readRuler(x)
+            const by = byIn(x)
+            return r && r !== 'off' && (by.gm || by.uid) ? [{ ...r, ...by, time: now }] : []
+          })
+        : []
+      setHeard((h) => ({
+        shapes: { ...h.shapes, [key]: shapes },
+        pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20),
+        drawings: { ...h.drawings, [key]: drawings },
+        rulers: { ...h.rulers, [key]: rulers },
+        people: { ...h.people, [key]: peopleIn(more.people) },
+      }))
     }
     ch.postMessage({ ask: worldId })
     return () => ch.close()
   }, [worldId, on])
-  return useMemo(() => ({ shapes: Object.values(heard.shapes).flat(), pings: heard.pings }), [heard])
+  return useMemo(
+    () => ({
+      shapes: Object.values(heard.shapes).flat(),
+      pings: heard.pings,
+      drawings: Object.values(heard.drawings).flat(),
+      rulers: Object.values(heard.rulers).flat(),
+      // (one world's: the synced key's when there is one)
+      people: heard.people[worldId] ?? Object.values(heard.people).find(Boolean),
+    }),
+    [heard, worldId],
+  )
 }
 
 /** The live table for a synced or joined world (its cloud id). */
@@ -436,6 +530,8 @@ interface Roster {
   gms: Set<string>
   /** The GMs' names, in small letters. */
   gmNames: Set<string>
+  /** The characters each member plays (approved claims), by user id: for the colour and name of their drawings and ruler. */
+  plays: Map<string, string[]>
 }
 const rosters = new Map<string, Roster>()
 
@@ -459,7 +555,15 @@ function rosterOf(
   // The GM's own app: the owner isn't always on the member list.
   if (me?.gm && me.id) gms.add(me.id)
   const gmNames = new Set(members.filter((m) => gms.has(m.userId)).map((m) => m.name.trim().toLowerCase()).filter(Boolean))
-  return { names, gms, gmNames }
+  const plays = new Map<string, string[]>()
+  for (const c of claims) if (c.approved !== false) plays.set(c.userId, [...(plays.get(c.userId) ?? []), c.entityId])
+  return { names, gms, gmNames, plays }
+}
+
+/** A player of the world, as this device's member list says (a GM's id, or one it doesn't know, isn't). */
+const isPlayer = (cloudId: string, uid: string | undefined) => {
+  const r = rosters.get(cloudId)
+  return !!uid && !!r?.names.has(uid) && !r.gms.has(uid)
 }
 
 /**
@@ -478,7 +582,10 @@ function setRoster(cloudId: string, roster: Roster) {
   rosters.set(cloudId, roster)
   // Whatever arrived before the list did gets its proper name now.
   const named = <T extends { who: string; from?: Sender }>(x: T) => (x.from ? { ...x, who: senderName(cloudId, x.from) } : x)
-  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named), shapes: s.shapes.some((x) => x.from) ? s.shapes.map(named) : s.shapes }))
+  // Players' names and characters, for their drawings and rulers (a GM is never one of them).
+  const players = [...roster.names.keys()].filter((uid) => !roster.gms.has(uid))
+  const people: MarkPeople = { names: new Map(players.map((uid) => [uid, senderName(cloudId, { uid, said: '' })])), plays: new Map(players.map((uid) => [uid, roster.plays.get(uid) ?? []])) }
+  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named), shapes: s.shapes.some((x) => x.from) ? s.shapes.map(named) : s.shapes, people }))
 }
 
 /** A player's app: the member list and who plays whom come with the joined world, so the names follow it. */
@@ -686,6 +793,134 @@ export function useShapes(key: string | undefined, mapId: string) {
   return shapes.filter((x) => x.mapId === mapId)
 }
 
+// ---------- drawing on the map being shown, and the ruler everyone sees (src/tableMarks.ts) ----------
+
+/** The showing each key's marks belong to, and the GM's id of the map it shows (forShowing). */
+const showings = new Map<string, { id?: string; mapId?: string }>()
+
+/**
+ * What is being shown now, as this device knows it (the GM's app from its world, a player's from their
+ * copy, the GM's map id): when that changes, the GM stopped showing the map or showed another, so every
+ * drawing and ruler here goes. (Filed by map id, so lines could one day stay with a map: not built.)
+ */
+export function forShowing(key: string, showingId: string | undefined, mapId: string | undefined) {
+  const was = showings.get(key)
+  showings.set(key, { id: showingId, mapId })
+  if (!was || was.id === showingId) return
+  update(key, (s) => (s.drawings.length || s.rulers.length ? { ...s, drawings: [], rulers: [] } : s))
+}
+
+const withStroke = (key: string, s: Stroke) =>
+  update(key, (st) => {
+    const drawings = keepStroke(st.drawings, s)
+    return drawings === st.drawings ? st : { ...st, drawings }
+  })
+
+/**
+ * Listens for drawings and rulers in one room: from the GM's room they're the GM's; from the members'
+ * room a player's, only when the user id it says is a player of the world (anyone else's shows nowhere;
+ * the GM's app asks who has joined again, `learn`), and one sender is heard at most a dozen times a second.
+ */
+function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnType<typeof listenLimit>, learn?: (uid: string) => void) {
+  const sender = (p: Record<string, unknown>): MarkBy | undefined => {
+    if (fromGM) return hear('gm') ? { gm: true } : undefined
+    const uid = uidIn(p?.uid)
+    if (!isPlayer(cloudId, uid)) {
+      learn?.(uid)
+      return undefined
+    }
+    return hear(uid) ? { uid } : undefined
+  }
+  r.on('draw', (p) => {
+    const by = sender(p)
+    const s = by && readStroke(p)
+    if (s) withStroke(cloudId, { ...s, ...by, time: Date.now() })
+  })
+  r.on('draw-wipe', (p) => {
+    const by = sender(p)
+    const w = by && readWipe(p)
+    if (w)
+      update(cloudId, (st) => {
+        const drawings = wipe(st.drawings, w, by)
+        return drawings === st.drawings ? st : { ...st, drawings }
+      })
+  })
+  r.on('ruler', (p) => {
+    const by = sender(p)
+    const ruler = by && readRuler(p)
+    if (ruler) update(cloudId, (st) => ({ ...st, rulers: keepRuler(st.rulers, by, ruler) }))
+  })
+}
+
+/** A line being drawn here, kept here only (between the messages that send it, so it follows the finger smoothly). */
+export function putStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId' | 'pen' | 'way' | 'points' | 'done'>) {
+  withStroke(key, { ...s, ...(by.gm ? { gm: true } : { uid: by.uid }), time: Date.now() })
+}
+
+/**
+ * A line drawn here: kept here, and sent to everyone looking at the map (a player's to the members'
+ * room with their user id, the GM's to the GM's room). In a world that isn't synced it goes only to
+ * this device's table screen. Its colour is never sent.
+ */
+export async function sendStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId' | 'pen' | 'way' | 'points' | 'done'>) {
+  putStroke(key, by, s)
+  const link = links.get(key)
+  if (!link) return true
+  const out = { id: s.id, mapId: s.mapId, pen: s.pen, way: s.way, points: s.points, ...(s.done ? { done: true } : {}) }
+  return link.host ? sendAsGM(key, 'draw', out) : send(key, 'draw', { ...out, uid: by.uid })
+}
+
+/** Takes lines off here and everywhere: by id (Undo), all of this person's own ("Wipe mine"), or for the GM everyone's on the map ("Wipe drawings"). */
+export async function wipeStrokes(key: string, by: MarkBy, w: Wipe) {
+  update(key, (st) => {
+    const drawings = wipe(st.drawings, w, by)
+    return drawings === st.drawings ? st : { ...st, drawings }
+  })
+  const link = links.get(key)
+  if (!link) return true
+  if (link.host) return sendAsGM(key, 'draw-wipe', w)
+  const { all: _all, ...mine } = w
+  return send(key, 'draw-wipe', { ...mine, uid: by.uid })
+}
+
+/**
+ * This person's ruler on a map, or 'off' (they let go, or left the tool): kept here, and with `share`
+ * ("Everyone sees it") sent to everyone looking at the map. What it says is never sent: each device works it out.
+ */
+export async function sendRuler(key: string, by: MarkBy, ruler: { mapId: string; points: Point[] } | 'off', share = true) {
+  update(key, (st) => ({ ...st, rulers: keepRuler(st.rulers, by, ruler) }))
+  const link = links.get(key)
+  if (!share || !link) return true
+  const out = ruler === 'off' ? { off: true } : ruler
+  return link.host ? sendAsGM(key, 'ruler', out) : send(key, 'ruler', { ...out, uid: by.uid })
+}
+
+/** A player's app hears the GM's list of the marker lines on the map being shown (it just opened or woke): those take the place of what it had for that map. */
+function hearDrawingsList(cloudId: string, p: Record<string, unknown>) {
+  const mapId = text(p.mapId)
+  if (!mapId || !Array.isArray(p.lines)) return
+  const now = Date.now()
+  const listed = p.lines.slice(0, MOST_LINES).flatMap((x: Record<string, unknown>) => {
+    const s = readStroke(x)
+    const by = x && typeof x === 'object' ? byIn(x) : {}
+    return s && s.mapId === mapId && (by.gm || by.uid) ? [{ ...s, ...by, time: now }] : []
+  })
+  update(cloudId, (st) => {
+    // (a line drawn here or heard a moment ago, that the GM's app may not have had yet, stays)
+    const kept = st.drawings.filter((x) => x.mapId !== mapId || (!listed.some((y) => y.id === x.id) && now - x.time < QUIET_KEEP))
+    return { ...st, drawings: stillUp(listed.reduce((l, s) => keepStroke(l, s, now), kept), now) }
+  })
+}
+const QUIET_KEEP = 10_000
+
+/** The marker lines on the map being shown, with whose each is, for a player's app that just opened or woke (the GM's app answers "hello"). */
+function drawingsUp(cloudId: string) {
+  const mapId = showings.get(cloudId)?.mapId
+  if (!mapId) return
+  const lines = get(cloudId).drawings.filter((x) => x.mapId === mapId && x.pen === 'marker')
+  void sendAsGM(cloudId, 'drawings', { mapId, lines: lines.map(({ time: _t, doneAt: _d, ...x }) => x) })
+}
+
 /**
  * Keeps a roll or ping once (each has its own id). The GM's room's copy wins over a members' room
  * one: an older GM app still sends its own to both rooms, and the members' room copy reads as a player's.
@@ -784,6 +1019,7 @@ export function linkAsPlayer(cloudId: string) {
     update(cloudId, (s) => (s.sent[id] ? { ...s, sent: { ...s.sent, [id]: 'seen' } } : s))
   })
   // Rolls and pings: the GM's from the GM's room, the other players' from the members' room.
+  const hearMark = listenLimit(12, 80)
   for (const [r, fromGM] of [
     [table, true],
     [members, false],
@@ -801,7 +1037,10 @@ export function linkAsPlayer(cloudId: string) {
       if (shape) addShapes(cloudId, [shape])
     })
     r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
+    hearMarks(cloudId, r, fromGM, hearMark)
   }
+  // A phone that opens or wakes hears the marker lines on the map being shown from the GM's app.
+  table.on('drawings', (p) => hearDrawingsList(cloudId, p))
   // A phone that opens or wakes hears every shape still up from the GM's app (players' ones with whose they are).
   // That list is the GM's app's, so one cleared meanwhile goes; a shape placed here a moment ago stays.
   table.on<{ shapes?: unknown }>('shapes', (p) => {
@@ -898,6 +1137,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
   members.on('hello', (p) => {
     remind()
     shapesUp()
+    drawingsUp(cloudId)
     learn(text(p.uid, 64))
   })
   table.on(JOINED, remind)
@@ -909,6 +1149,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     sayRecording(cloudId, recording)
   })
   // Players' rolls and pings from the members' room, and a co-GM's from the GM's room.
+  const hearMark = listenLimit(12, 80)
   for (const [r, fromGM] of [
     [table, true],
     [members, false],
@@ -932,6 +1173,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
       learn(shape.from?.uid ?? '')
     })
     r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
+    hearMarks(cloudId, r, fromGM, hearMark, learn)
   }
   members.on('downtime', () => update(cloudId, (s) => ({ ...s, downtime: Date.now() })))
   const onAnswer = (p: Record<string, unknown>) => {

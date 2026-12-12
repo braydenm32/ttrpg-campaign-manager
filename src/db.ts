@@ -583,10 +583,15 @@ export interface GmScreen {
   tokenLoans?: TokenLoans
 }
 
-/** The GM's switches for players moving their own tokens (GmScreen.tokenRules). */
+/**
+ * The GM's switches for players on a map shown to them (GmScreen.tokenRules): Hold still, the opposite
+ * of "In a fight, only on their own turn", and the opposite of "Can draw" (noDraw: players' drawings
+ * and rulers are left out on every screen, src/tableMarks.ts).
+ */
 export interface TokenRules {
   hold?: boolean
   anyTurn?: boolean
+  noDraw?: boolean
 }
 
 /** Tokens lent to players (GmScreen.tokenLoans): pin id → user ids. */

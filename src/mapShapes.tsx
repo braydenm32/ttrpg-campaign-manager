@@ -78,16 +78,9 @@ export function outline(s: Pick<MapShape, 'kind' | 'at' | 'to' | 'size' | 'width
   ]
 }
 
-const GM_COLOUR = '#d9ad55'
-const PLAYER_COLOURS = ['#4fc3f7', '#81c784', '#ba68c8', '#ff8a65', '#f06292', '#4db6ac']
-/** The GM's shapes are gold; each player's have a colour of their own (from who placed them). */
-export function shapeColour(s: Pick<MapShape, 'gm' | 'from' | 'who'>) {
-  if (s.gm) return GM_COLOUR
-  const key = s.from?.uid ?? s.who
-  let h = 0
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0
-  return PLAYER_COLOURS[Math.abs(h) % PLAYER_COLOURS.length]
-}
+/** The GM's shapes are gold; each player's have a colour of their own (from who placed them: the sum is in src/tableMarks.ts, which drawings share). */
+export { shapeColour } from './tableMarks'
+import { shapeColour } from './tableMarks'
 
 /** "Wren’s 20 ft cone". */
 export const shapeName = (s: Pick<MapShape, 'who' | 'label' | 'kind' | 'gm'>) => `${s.gm ? 'GM' : s.who}’s ${s.label ? `${s.label} ` : ''}${s.kind}`
