@@ -32,7 +32,7 @@ import {
 } from './mapTokens.ts'
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
-import { outOfSight, partyView, setFoeHidden } from './partySight'
+import { outOfSight, partyView, setFoeHidden, sightWrite } from './partySight'
 import { SeesInTheDark, UncoverChoice } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
@@ -517,8 +517,9 @@ function TokenCard({
     if (!token.token || to === size) return
     const was = { token: token.token, position: token.position }
     const { size: _old, ...rest } = token.token
-    await db.pins.update(token.id, { token: cleanToken({ ...rest, ...(to ? { size: to } : {}) }), ...(token.position ? { position: resizedSpot(map, token.position, size, to) } : {}) })
-    toast(to ? `“${name}” is ${TOKEN_SIZES[to].label} now.` : `“${name}” takes one square again.`, () => db.pins.update(token.id, was))
+    // (a foe that grows or shrinks onto a spot no character sees on a Party's view map goes out of sight in the same write)
+    await sightWrite(map.id, () => db.pins.update(token.id, { token: cleanToken({ ...rest, ...(to ? { size: to } : {}) }), ...(token.position ? { position: resizedSpot(map, token.position, size, to) } : {}) }))
+    toast(to ? `“${name}” is ${TOKEN_SIZES[to].label} now.` : `“${name}” takes one square again.`, () => sightWrite(map.id, () => db.pins.update(token.id, was)))
   }
   return (
     <section className="token-card" aria-label={`Token: ${name}`}>
@@ -561,7 +562,7 @@ function TokenCard({
             }
             const was = token.visibility
             await db.pins.update(token.id, tokenPatch(token, { visibility: on ? 'gm' : 'players' }))
-            toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => db.pins.update(token.id, { visibility: was }))
+            toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => sightWrite(map.id, () => db.pins.update(token.id, { visibility: was })))
           }}
         />{' '}
         Hidden from players

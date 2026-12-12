@@ -238,6 +238,38 @@ export function fogChangedElsewhere(mapId: string) {
   tellHosts()
 }
 
+/** The fog's switch and its shapes, as a key: what LiveMapHost watches to hear a fog change from elsewhere. */
+export const shapesKeyOf = (fog: Pick<MapFog, 'on' | 'shapes'> | undefined) => (fog ? `${fog.on ? 1 : 0}:${fog.shapes.map((x) => x.id).join(',')}` : '')
+
+const wroteKey = (mapId: string) => `atlas.sightWrote.${mapId}`
+const wroteMemory = new Map<string, string>()
+
+/**
+ * Party's view wrote these shapes on this device (src/partySight.ts). An automatic write claims nothing
+ * (it never calls fogChangedHere), and this device's own LiveMapHost must not take it for a fog change
+ * from elsewhere: it asks sightWrote first. Kept on the device, for whichever tab of it wrote.
+ */
+export function sightWroteHere(mapId: string, fog: Pick<MapFog, 'on' | 'shapes'>) {
+  const key = hashOf(shapesKeyOf(fog))
+  wroteMemory.set(mapId, key)
+  try {
+    localStorage.setItem(wroteKey(mapId), key)
+  } catch {
+    // Storage blocked: this tab remembers.
+  }
+}
+
+/** Whether these are the shapes Party's view last wrote on this device for the map (see sightWroteHere). */
+export function sightWrote(mapId: string, shapesKey: string) {
+  let had: string | undefined
+  try {
+    had = localStorage.getItem(wroteKey(mapId)) ?? undefined
+  } catch {
+    had = wroteMemory.get(mapId)
+  }
+  return had === hashOf(shapesKey)
+}
+
 /** Calls fn when which device keeps a map live may have changed. */
 export function onFogHostChange(fn: () => void) {
   hostListeners.add(fn)
@@ -368,11 +400,16 @@ async function renderFogNow(mapId: string) {
 
 /** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors, and every map the doors the GM opened or shut, for next time). */
 export async function removeFog(map: WorldMap) {
-  // Party's view's foes out of sight are shown again first (their list goes with the fog)
-  const listed = map.fog?.unseen?.length ? listedFoes(await db.pins.where({ mapId: map.id }).toArray(), map.fog.unseen) : []
-  for (const id of listed) await db.pins.update(id, { visibility: 'players' })
-  if (map.fog?.imageId) await db.assets.delete(map.fog.imageId)
-  const { walls, portals, doors } = map.fog ?? {}
-  const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
-  await db.maps.update(map.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
+  // One write, on the map as it is now: Party's view's foes out of sight are shown again and their list
+  // goes with the fog, so nothing worked out meanwhile can hide one again with no list left to show it.
+  await db.transaction('rw', db.maps, db.pins, db.assets, async () => {
+    const m = await db.maps.get(map.id)
+    if (!m) return
+    const listed = m.fog?.unseen?.length ? listedFoes(await db.pins.where({ mapId: m.id }).toArray(), m.fog.unseen) : []
+    for (const id of listed) await db.pins.update(id, { visibility: 'players' })
+    if (m.fog?.imageId) await db.assets.delete(m.fog.imageId)
+    const { walls, portals, doors } = m.fog ?? {}
+    const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
+    await db.maps.update(m.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
+  })
 }

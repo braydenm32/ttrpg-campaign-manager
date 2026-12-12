@@ -1,9 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
+import { isFoe, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
 import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
+import { sightNow } from '../sightNow'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
 
@@ -98,7 +100,8 @@ export async function pinsForPlayers(
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
   const calendar = (await db.worlds.get(map.worldId))?.calendar
   const now = nowDay(calendar)
-  const pins = (await db.pins.where({ mapId: map.id }).toArray())
+  const all = await db.pins.where({ mapId: map.id }).toArray()
+  const shown = all
     // (a pin shown to one player alone never goes on a screen the whole table sees: not the GM's GM-only
     // one with its list, nor the copy on that player's own device, which the server marks secretForYou)
     .filter((p) => p.visibility === 'players' && !p.secretForYou && pinRevealed(fog, p))
@@ -108,7 +111,13 @@ export async function pinsForPlayers(
       const q = theirs && pinAt(theirs, calendar, now)
       return q && (q === p || pinRevealed(fog, q)) ? [q] : []
     })
-  const linked = await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])
+  const linked = await db.entities.bulkGet([...new Set(shown.flatMap((p) => (p.entityId ? [p.entityId] : [])))])
+  // Party's view, a second lock behind the write's own (sightWrite, src/partySight.ts): a shown foe in
+  // uncovered map that no character sees isn't sent, whoever put it there (another device, by sync).
+  // The sight for the map as it is now is waited for (worked out first if it isn't kept), so no pins
+  // go out meanwhile; if it can't be worked out, no foe goes.
+  const sight = partyView(map) ? await sightNow(map, all).catch(() => null) : undefined
+  const pins = sight === undefined ? shown : shown.filter((p) => !isFoe(p) || (!!sight && sight.seen(sight.spots(p))))
   const byId = new Map(linked.flatMap((e) => (e ? [[e.id, e] as const] : [])))
   const pages = new Map(linked.flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
   // Claimed characters whose pages players can't all see: named on the live link only.

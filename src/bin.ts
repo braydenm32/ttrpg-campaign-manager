@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
 import { toast } from './undo'
+import { sightWrite } from './partySight'
 import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
@@ -131,7 +132,24 @@ export async function binPin(id: string) {
   if (!p) return
   const name = await pinName(p)
   const map = await db.maps.get(p.mapId)
-  const bin = await moveToBin(p.worldId, 'pin', `“${name}” on the map “${map?.name ?? 'a map'}”`, [{ table: 'pins', rows: [p] }])
+  // A foe out of sight by Party's view's rule (hidden, and on the map's list) goes in the bin as shown and
+  // off the list, so brought back it is under the rule again (restoreFromBin), never hidden for good as
+  // if by the GM's hand. One the GM hid by hand goes as it is.
+  const listed = p.visibility === 'gm' && !!map?.fog?.unseen?.includes(p.id)
+  let bin = ''
+  await db.transaction('rw', BIN_TABLES, async () => {
+    bin = await moveToBin(p.worldId, 'pin', `“${name}” on the map “${map?.name ?? 'a map'}”`, [{ table: 'pins', rows: [listed ? { ...p, visibility: 'players' } : p] }])
+    if (listed)
+      await db.maps
+        .where('id')
+        .equals(p.mapId)
+        .modify((m) => {
+          if (!m.fog?.unseen) return
+          const list = m.fog.unseen.filter((x) => x !== p.id)
+          if (list.length) m.fog.unseen = list
+          else delete m.fog.unseen
+        })
+  })
   return { bin, name }
 }
 
@@ -180,7 +198,17 @@ export async function restoreFromBin(id: string): Promise<'no map' | 'map gone' 
       const binned = new Set((await db.bin.where({ worldId: item.worldId }).toArray()).flatMap((b) => b.rows.flatMap((r) => (r.table === 'maps' ? (r.rows as WorldMap[]).map((m) => m.id) : []))))
       return missing.every((m) => binned.has(m)) ? 'no map' : 'map gone'
     }
+    // A pin goes back onto its map as a write that puts it there: on a Party's view map a foe no
+    // character sees goes out of sight in the same write (src/partySight.ts).
+    const [mapId] = new Set(mapIds)
+    if (mapId) return sightWrite(mapId, () => putBack(item), BIN_TABLES)
   }
+  await putBack(item)
+}
+
+/** Puts a bin item's rows (and links) back, in one write. */
+async function putBack(item: BinItem) {
+  const id = item.id
   await db.transaction('rw', BIN_TABLES, async () => {
     // Another device's version kept after a clash: only the parts that clashed go back, on top of the row as it is now.
     if (item.fields)

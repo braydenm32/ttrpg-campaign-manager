@@ -101,7 +101,7 @@ import { PinTimes, TimeBar } from '../mapTimeBar'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
-import { fogOff, isSeen, outOfSight, useMapOpenHere } from '../partySight'
+import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
 const COLORS = PIN_COLOURS
@@ -494,7 +494,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     if (armed.kind === 'fighter') {
       const c = fight?.combatants.find((x) => x.id === armed.id)
       if (!c) return setArmed(undefined)
-      await placeToken(cx, pos, { side: sideOf(c.side), name: c.name, page: c.entityId ? byId.get(c.entityId) : undefined, entityId: c.entityId, fighter: c.id })
+      await sightWrite(map.id, () => placeToken(cx, pos, { side: sideOf(c.side), name: c.name, page: c.entityId ? byId.get(c.entityId) : undefined, entityId: c.entityId, fighter: c.id }), [db.campaigns])
       // On to the next combatant not on this map yet, so a whole fight goes down tap after tap.
       const i = fightOrder.findIndex((x) => x.id === c.id)
       const placed = new Set([c.id])
@@ -506,9 +506,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const page = armed.kind === 'page' ? byId.get(armed.id) : undefined
     if (armed.kind === 'page' && !page) return
     const name = page?.name ?? (armed.kind === 'quick' ? armed.name : 'Token')
-    const r = await placeToken(cx, pos, { side: page?.type === 'pc' ? 'pc' : armed.side, name, page })
+    // (a new foe, or one moved here, that no character sees on a Party's view map is out of sight from the start)
+    const r = await sightWrite(map.id, () => placeToken(cx, pos, { side: page?.type === 'pc' ? 'pc' : armed.side, name, page }), [db.campaigns])
     const hidden = !r.moved && (await db.pins.get(r.id))?.visibility === 'gm'
-    toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, r.undo)
+    toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, () => sightWrite(map.id, r.undo))
   }
   // The fight players are told about (the live session's, with the Lectern sharing and the curtain up):
   // what the token card says players see of a foe's health.
@@ -536,7 +537,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   useEffect(() => {
     if (!oldSpots || !fightSession || converting.current) return
     converting.current = true
-    void convertSpots({ ...tokenPlace(), started: !!fight?.activeId }, fightSession).finally(() => {
+    void sightWrite(map.id, () => convertSpots({ ...tokenPlace(), started: !!fight?.activeId }, fightSession), [db.sessions, db.campaigns]).finally(() => {
       converting.current = false
     })
     // (only when there is something to turn into tokens)
@@ -1590,7 +1591,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                         const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
                         setTally((t) => tallyMove(t, fightTurn, { id: newId(), pin: id, feet }))
                       }
-                      void db.pins.update(id, tokenPatch(p ?? {}, { position: at }))
+                      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
+                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at })))
                     }
                   : undefined
               }

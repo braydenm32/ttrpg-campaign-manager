@@ -4,8 +4,10 @@ import { pinRevealed } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
+import { isFoe, partyView } from './mapSight'
 import { putParty, relight } from './partyMarker'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
+import { sightNow } from './sightNow'
 import { distanceText } from './travel'
 
 /**
@@ -860,16 +862,21 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
   const out = new Map<string, string[]>()
   const fighters = session?.lectern?.combat?.combatants ?? []
   if (!session || !fighters.length) return out
-  const tokens = tokensOf(await db.pins.where({ worldId: session.worldId }).toArray())
+  const all = await db.pins.where({ worldId: session.worldId }).toArray()
+  const tokens = tokensOf(all)
   if (!tokens.length) return out
   const maps = new Map((await db.maps.bulkGet([...new Set(tokens.map((t) => t.mapId))])).flatMap((m) => (m ? [[m.id, m] as const] : [])))
   const calendar = (await db.worlds.get(session.worldId))?.calendar
   const now = nowDay(calendar)
   for (const [mapId, m] of maps) {
     if (m.visibility !== 'players') continue
+    // On a Party's view map, as the live pins have them: a shown foe in uncovered map that no character
+    // sees isn't one players get (pinsForPlayers in src/cloud/liveMap.ts); if it can't be worked out, no foe.
+    const sight = partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
+    const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && sight.seen(sight.spots(t)))
     // As players have them today (a token is no different from any pin there).
     const here = tokens.flatMap((t) => {
-      if (t.mapId !== mapId || !tokenForPlayers(t, m.fog)) return []
+      if (t.mapId !== mapId || !tokenForPlayers(t, m.fog) || unseen(t)) return []
       const q = playersPin(t, calendar)
       const at = q && pinAt(q, calendar, now)
       return at && tokenForPlayers(at, m.fog) ? [t] : []

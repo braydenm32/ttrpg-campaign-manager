@@ -4,13 +4,14 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useSyncExternalStore } from 'react'
+import { isBuilding } from './building'
 import { db, type World } from './db'
 import { fogHereSince, onFogHostChange } from './fog'
 import { isLiveMap, useShownMap } from './liveMap'
-import { eyesOf } from './mapSight'
+import { eyesOf, worksOutHere } from './mapSight'
 import { isOpenHere, onOpenChange, watched, workOutSight } from './partySight'
 
-/** Bumps when a map is opened or closed here, or the device keeping a map live changes. */
+/** Bumps when a map is opened or closed here, the device keeping a map live changes, or this tab comes to the front or goes behind. */
 let version = 0
 const listen = (fn: () => void) => {
   const heard = () => {
@@ -19,37 +20,45 @@ const listen = (fn: () => void) => {
   }
   const a = onOpenChange(heard)
   const b = onFogHostChange(heard)
+  document.addEventListener('visibilitychange', heard)
   return () => {
     a()
     b()
+    document.removeEventListener('visibilitychange', heard)
   }
 }
 
+/** Whether this tab works out a map (worksOutHere): shown from this device (see fogChangedHere in src/fog.ts), or shown nowhere and open in this tab while it is in front. */
+const looksAfter = (mapId: string, shownId: string | undefined) =>
+  worksOutHere({ shown: mapId === shownId, keptHere: (fogHereSince(mapId) ?? 0) > 0, openHere: isOpenHere(mapId), inFront: document.visibilityState === 'visible' })
+
 /**
- * Works out what the party sees on each map in Party's view that this device looks after: one kept live
- * on players' screens from here (see fogChangedHere in src/fog.ts), or one open here that isn't shown
- * from another device. Once per change across this device's tabs (workOutSight sees to that), and
- * nothing is written when nothing new is seen.
+ * Works out what the party sees on each map in Party's view that this tab looks after (looksAfter).
+ * Once per change across this device's tabs (workOutSight sees to that), and nothing is written when
+ * nothing new is seen. Nothing at all in a worldbuilding world (no campaign, or "Hide game tools"): its
+ * stored choice stays, and picks up again when the game tools are back.
  */
 export function PartySightHost({ world }: { world: World }) {
   const showing = isLiveMap(world.showing) && !world.spread ? world.showing : undefined
   const shown = useShownMap(world.id, showing)
   const shownId = shown?.id
   useSyncExternalStore(listen, () => version)
+  const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
   // (only the maps' ids: a quick read, however big the maps are)
   const ids = useLiveQuery(() => db.maps.where({ worldId: world.id }).primaryKeys(), [world.id])
-  const mine = (ids ?? []).filter((id) => isOpenHere(id) || (fogHereSince(id) ?? 0) > 0)
+  if (campaigns === undefined || isBuilding(world, campaigns)) return null
+  const mine = (ids ?? []).filter((id) => looksAfter(id, shownId))
   return (
     <>
       {mine.map((id) => (
-        <PartySight key={id} mapId={id} shown={id === shownId} />
+        <PartySight key={id} mapId={id} shownId={shownId} />
       ))}
     </>
   )
 }
 
-/** One map: a moment after anything the party's sight depends on changes, it is worked out (if this device looks after it). */
-function PartySight({ mapId, shown }: { mapId: string; shown: boolean }) {
+/** One map: a moment after anything the party's sight depends on changes, it is worked out (if this tab still looks after it). */
+function PartySight({ mapId, shownId }: { mapId: string; shownId: string | undefined }) {
   // Read here so a change to any of them is heard: the map, its pins, the GM's numbers and the characters' pages.
   const heard = useLiveQuery(async () => {
     const map = await db.maps.get(mapId)
@@ -62,10 +71,9 @@ function PartySight({ mapId, shown }: { mapId: string; shown: boolean }) {
   useEffect(() => {
     if (!heard) return
     const t = setTimeout(() => {
-      // kept live from here, or open here and not shown from somewhere else
-      if ((fogHereSince(mapId) ?? 0) > 0 || (isOpenHere(mapId) && !shown)) void workOutSight(mapId)
+      if (looksAfter(mapId, shownId)) void workOutSight(mapId)
     }, 120)
     return () => clearTimeout(t)
-  }, [heard, mapId, shown])
+  }, [heard, mapId, shownId])
   return null
 }
