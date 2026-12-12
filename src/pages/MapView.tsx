@@ -1522,8 +1522,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   ...handlers,
                   dragend: (ev) => {
                     const ll = (ev.target as L.Marker).getLatLng()
-                    // (with the time bar on a date, it moves in the stage showing then: its other spots stay)
-                    db.pins.update(p.id, movePatch(p, calendar, t, { position: [ll.lat, ll.lng] }))
+                    // (with the time bar on a date, it moves in the stage showing then: its other spots stay;
+                    // the pin is read again first, so a move added a moment ago, or on another device, is the one that moves)
+                    void db.transaction('rw', db.pins, async () => {
+                      const now = (await db.pins.get(p.id)) ?? p
+                      await db.pins.update(p.id, movePatch(now, calendar, t, { position: [ll.lat, ll.lng] }))
+                    })
                   },
                 }}
               >
@@ -2089,16 +2093,24 @@ function FogBar({
   )
 }
 
+/**
+ * A pin's icon. The same look is the same icon object every time, so a redraw of the map (a sync, the
+ * clock, a note) doesn't hand Leaflet a new icon: taking a new icon makes it let go of a pin that is
+ * being dragged, without a word, and the drag is lost.
+ */
+const PIN_ICONS = new Map<string, L.DivIcon>()
 function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number, away = false) {
   const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? (ENTITY_LABELS[entity.type]?.icon ?? '📄') : p.childMapId ? '🗺️' : '📍'
   // The colour goes into HTML, so only a plain colour code is used (a synced or imported pin could hold anything).
   const c = /^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : COLORS[0]
-  return L.divIcon({
-    className: '',
-    html: `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}${away ? ' away' : ''}" style="--c:${c}"><span>${glyph}</span></div>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 36],
-  })
+  const html = `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}${away ? ' away' : ''}" style="--c:${c}"><span>${glyph}</span></div>`
+  let icon = PIN_ICONS.get(html)
+  if (!icon) {
+    if (PIN_ICONS.size > 2000) PIN_ICONS.clear()
+    icon = L.divIcon({ className: '', html, iconSize: [30, 30], iconAnchor: [15, 36] })
+    PIN_ICONS.set(html, icon)
+  }
+  return icon
 }
 
 /**
