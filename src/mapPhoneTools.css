@@ -1,0 +1,68 @@
+/*
+ * The map's tools on a phone (src/mapPhoneTools.tsx): a bar of five along the foot of the map, All tools
+ * in a sheet of tiles, and the picked tool's options in one sheet over the foot of the map. A laptop
+ * never draws any of these: its toolbar stays as it is.
+ */
+@media (max-width: 800px) {
+  /* The map's name bar keeps its name and its few switches; its tips live in the sheets. */
+  .map-page > .map-toolbar:first-child > .help { display: none; }
+
+  /* ---------- The bar along the foot ---------- */
+  .map-dock { flex: none; display: flex; gap: 2px; padding: 4px max(4px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--border); }
+  .map-dock > .map-tool-cell { flex: 1 1 0; min-width: 0; }
+  .map-tool-cell { display: flex; min-width: 0; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .map-tool,
+  .map-tool-cell.own > :is(button, .map-live-chip) {
+    flex: 1 1 auto; min-width: 44px; min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 4px 2px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text);
+    font: 500 .72rem/1.15 var(--font-body); text-align: center; text-decoration: none; box-shadow: none;
+  }
+  .map-tool .icon, .map-tool-cell.own > button .icon { font-size: 1.35rem; }
+  .map-tool .tool-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .map-tool.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .map-tool-cell.own > .map-live-chip { border-color: var(--accent); color: var(--accent-text, var(--accent)); white-space: normal; }
+
+  /* ---------- All tools ---------- */
+  .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: rgb(0 0 0 / .35); }
+  .map-all-tools {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 1200; max-height: 94%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 14px 14px; background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .4);
+  }
+  .map-sheet-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .4em; min-height: 52px; padding-top: 10px; background: var(--panel); }
+  .map-sheet-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
+  .map-sheet-head h2 { margin: 0; font-size: 1.05rem; }
+  .map-sheet-x { margin-left: auto; min-width: 44px; min-height: 44px; font-size: 1.3rem; justify-content: center; }
+  .map-all-hint { margin: 0 0 .2em; }
+  .map-tool-group h3 { margin: .7em 0 .4em; font: 600 .72rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .map-tool-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .map-tool-grid .map-tool,
+  .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--border); }
+  .map-tool-grid .map-tool .tool-word { white-space: normal; }
+  .map-tool-grid .map-tool.on { background: var(--accent); border-color: var(--accent); }
+  /* “Change the bar”: what is on the bar wears a gold ring and a tick */
+  .map-tool-cell.picking { position: relative; }
+  .map-tool-cell.picking.on-bar .map-tool { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .map-tool-cell.picking.on-bar::after { content: '✓'; position: absolute; top: 4px; right: 6px; font-size: .8rem; font-weight: 700; color: var(--accent-text, var(--accent)); }
+  .map-all-foot { margin-top: .9em; }
+  .map-all-foot button { min-height: 44px; }
+
+  /* ---------- The picked tool's sheet ---------- */
+  .map-tool-sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100; display: flex; flex-direction: column; box-sizing: border-box;
+    background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35);
+    transition: height .18s ease;
+  }
+  .map-tool-sheet.dragging { transition: none; }
+  .map-tool-sheet > .map-sheet-head { flex: none; padding: 8px 4px 0 14px; border-radius: 16px 16px 0 0; touch-action: none; cursor: grab; }
+  .map-sheet-grip { flex: 1 1 auto; min-width: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: flex-start; gap: .45em; padding: 0; background: none; border: none; color: var(--text); font-size: 1rem; box-shadow: none; }
+  .map-sheet-grip .icon { font-size: 1.2rem; }
+  .map-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 10px; }
+  .map-tool-sheet.folded .map-sheet-body { display: none; }
+  .map-tool-sheet .map-sheet-body > .map-toolbar { flex-wrap: wrap; overflow: visible; mask-image: none; border: none; background: none; padding: .15em 14px .55em; gap: .4em .5em; }
+  .map-tool-sheet .map-sheet-body > .map-toolbar > strong:first-child { display: none; }
+  .map-tool-sheet .map-sheet-body > .map-toolbar + .map-toolbar { border-top: 1px solid var(--border); padding-top: .55em; }
+  .map-tool-sheet aside.map-panel { position: static; width: auto; max-height: none; overflow: visible; border: none; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: .4em 14px 0; z-index: auto; }
+  .map-tool-sheet aside.map-panel::before { display: none; }
+  /* (the sheet's own head names the tool and closes it) */
+  .map-tool-sheet .tokens-panel > header { display: none; }
+}

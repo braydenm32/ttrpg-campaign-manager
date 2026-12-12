@@ -37,7 +37,6 @@
 .stage-list li > span { flex: 1; }
 .stage-list li.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .map-pin.away { opacity: .45; }
-.time-toggle-phone { display: none; }
 /* On a phone: the date and "Jump to" on one row, Play, the arrows and the slider on the next. */
 @media (max-width: 800px) {
   .map-time:not(.empty) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "said said jump" "controls track track"; padding: .3em .6em; gap: .2em .5em; }
@@ -46,8 +45,6 @@
   .time-controls { grid-area: controls; }
   .time-track { grid-area: track; min-width: 0; }
   .time-play-word { display: none; }
-  .map-quick > .time-toggle { display: none; }
-  .time-toggle-phone { display: contents; }
   .time-jump select { max-width: 7.5em; }
   .time-controls button, .time-jump button, .time-jump select { min-height: 44px; min-width: 44px; justify-content: center; }
   /* fingertip sized: the slider is as tall as a button (its marks sit inside its top edge), and the event's name can be tapped from the date above it down */
