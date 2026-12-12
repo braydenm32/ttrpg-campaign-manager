@@ -2,7 +2,7 @@ import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { askForMap, hostLiveMap, onLiveHost, onTableJoined, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
+import { askForMap, hostLiveMap, onLiveHost, onTableJoined, sayLiveHost, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
 import { forShowing, gmIdOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
@@ -181,9 +181,22 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
     if (here && Date.now() - since > ELSEWHERE_AFTER && !sightWrote(mapId, shapesKey)) fogChangedElsewhere(mapId)
   }, [mapId, shapesKey, here, since])
 
-  // A master screen on another device took the map over (it opened on it, or the table moved something
-  // there, src/masterScreen.tsx): that device keeps it live now. (Said in the GM's room, where only GMs
-  // can send; another window of this very device carries on, as it shares this device's note.)
+  // This device took the map over just now (the GM changed its fog here, or the master screen opened on
+  // it or moved something on it, src/masterScreen.tsx): the GM's other devices hear so at once in the
+  // GM's room and step down, rather than a fog change reaching them by sync seconds later (which they
+  // ignore within ELSEWHERE_AFTER of their own last change, so both would keep it live). Only a claim
+  // made while this map is up here, never the one found when the page opens, and never on hearing
+  // another device: so no device ever takes it back because another took it.
+  const tookOver = useRef<{ mapId?: string; since: number }>({ since: 0 })
+  useEffect(() => {
+    const was = tookOver.current
+    tookOver.current = { mapId, since }
+    if (!cloud || !mapId || was.mapId !== mapId || since <= was.since) return
+    void sayLiveHost(world.id, mapId, thisDevice())
+  }, [cloud, mapId, since, world.id])
+  // Another device took the map over (said as above): that device keeps it live now. (Said in the GM's
+  // room, where only GMs can send; another window of this very device carries on, as it shares this
+  // device's note.)
   useEffect(() => {
     if (!cloud || !mapId || !here) return
     const me = thisDevice()

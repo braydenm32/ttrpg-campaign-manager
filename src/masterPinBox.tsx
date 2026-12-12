@@ -19,9 +19,11 @@ export function MasterPinBox({ world }: { world: World }) {
   const [again, setAgain] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
+  // (a browser that can't make the scrambled code, outside a secure page: said, never kept as digits)
+  const [failed, setFailed] = useState(false)
   const digits = (v: string) => v.replace(/[^0-9]/g, '').slice(0, PIN_LONGEST)
   const open = !set || editing
-  const problem = !pin ? '' : pin.length >= 4 && !pinShape(pin) ? 'A PIN is 4 to 8 digits.' : !show && again.length >= pin.length && again !== pin ? 'The two PINs aren’t the same.' : ''
+  const problem = failed ? 'The PIN couldn’t be kept in this browser. Try again, or set it from another browser or the app.' : !pin ? '' : pin.length >= 4 && !pinShape(pin) ? 'A PIN is 4 to 8 digits.' : !show && again.length >= pin.length && again !== pin ? 'The two PINs aren’t the same.' : ''
   const ready = pinShape(pin) && (show || again === pin) && !busy
   const clear = () => {
     setPin('')
@@ -31,10 +33,13 @@ export function MasterPinBox({ world }: { world: World }) {
   const save = async () => {
     if (!ready) return
     setBusy(true)
+    setFailed(false)
     try {
       await setMasterPin(world.id, pin)
       clear()
       toast(set ? 'The master screen’s PIN is changed.' : 'The master screen’s PIN is set.')
+    } catch {
+      setFailed(true)
     } finally {
       setBusy(false)
     }
@@ -84,7 +89,10 @@ export function MasterPinBox({ world }: { world: World }) {
               autoComplete="new-password"
               maxLength={PIN_LONGEST}
               value={pin}
-              onChange={(e) => setPin(digits(e.target.value))}
+              onChange={(e) => {
+                setFailed(false)
+                setPin(digits(e.target.value))
+              }}
               aria-describedby="master-pin-rule"
             />
           </label>

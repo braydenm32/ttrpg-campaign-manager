@@ -1,6 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
@@ -16,6 +16,7 @@ import { playerLabel, useWorldPlayers } from './players/Secrets'
 import { Modal, useDialog } from './components'
 import { masterPath, screenPath, worldPath } from './paths'
 import { useBuilding } from './building'
+import { inApp } from './saveFile'
 import { askToReveal, useReview } from './reveal'
 import { saveFailed, toast } from './undo'
 import { offerGroupPost } from './groupPost'
@@ -984,14 +985,26 @@ function MasterScreenLink({ world, icon }: { world: World; icon?: boolean }) {
   const building = useBuilding(world)
   if (building || world.shared) return null
   return icon ? (
-    <Link className="button show-tv" to={masterPath(world.id)} target="_blank" aria-label="Open the master screen (a touchscreen on the table)" title="Open the master screen: the map you show, for a touchscreen in the middle of the table that everyone can reach">
+    <Link className="button show-tv" to={masterPath(world.id)} target="_blank" onClick={inOwnWindow} aria-label="Open the master screen (a touchscreen on the table)" title="Open the master screen: the map you show, for a touchscreen in the middle of the table that everyone can reach">
       <Ico as={DeviceTablet} />
     </Link>
   ) : (
-    <Link className="button" to={masterPath(world.id)} target="_blank" title="The map you show, for a touchscreen in the middle of the table that everyone can reach">
+    <Link className="button" to={masterPath(world.id)} target="_blank" onClick={inOwnWindow} title="The map you show, for a touchscreen in the middle of the table that everyone can reach">
       Master screen
     </Link>
   )
+}
+
+/**
+ * Opens the master screen in a window of its own (a browser's plain window, with no tabs, that can be
+ * dragged to another screen or a touchscreen), as big as the screen. Never sharing anything with this
+ * tab (noopener): the live session is this tab's own. In the desktop app, or with a key held (a new tab,
+ * say), the link does as any link does.
+ */
+function inOwnWindow(e: ReactMouseEvent<HTMLAnchorElement>) {
+  if (inApp() || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  window.open(e.currentTarget.href, '_blank', `noopener,popup,width=${screen.availWidth},height=${screen.availHeight}`)
 }
 
 /**
