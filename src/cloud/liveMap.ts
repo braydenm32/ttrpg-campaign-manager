@@ -3,7 +3,7 @@ import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
 import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
-import { readPin, tokenOut, type LivePin } from './livePins'
+import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
 
@@ -32,13 +32,15 @@ import { JOINED, joinRoom, postOnce } from './live'
  * the GM lent it to, by user id, worked out on the GM's device: the rooms are the world's members',
  * unlike the pin itself, which reaches a stranger with the public link too), that token's speed (for the
  * warning on the player's screen), in the fight players are told about a foe's rough health word and a
- * played character's hit points, and the GM's rules for moving tokens.
+ * played character's hit points, and the GM's rules for moving tokens. It also carries a badge for each
+ * door the GM opened or shut whose state differs from the players' picture, where the map is uncovered
+ * (a spot and open or not, never which door: doorsForPlayers).
  * Nothing here is saved: pieces sit over the picture on the player's device until the synced copy
  * catches up with them.
  */
 
-/** A pin as players see it on a shown map (src/cloud/livePins.ts, with how one is read when it arrives). */
-export type { LivePin }
+/** A pin as players see it on a shown map, and a door's badge (src/cloud/livePins.ts, with how each is read when it arrives). */
+export type { LiveDoor, LivePin }
 
 /** A piece of the players' copy: where it sits (fractions of the picture, from its top left) and the piece itself. */
 export interface MapPatch {
@@ -62,6 +64,8 @@ export interface LiveMapState {
   pins?: LivePin[]
   /** The GM's rules for moving tokens, as they came with the pins (an older GM app sends none). */
   rules?: LiveRules
+  /** Badges for the doors the GM opened or shut, as they came with the pins (readDoors; inside the picture is looked at where it is drawn). */
+  doors?: LiveDoor[]
 }
 
 /**
@@ -185,8 +189,9 @@ function hear(cloudId: string, p: Record<string, unknown>) {
   const state: LiveMapState = had?.asset === asset ? { ...had } : { asset, patches: [] }
   if (Array.isArray(p.pins)) {
     state.pins = (p.pins as Record<string, unknown>[]).slice(0, PINS_MAX).map(readPin).filter((x): x is LivePin => !!x)
-    // The rules come with every list of pins (none from an older GM app).
+    // The rules come with every list of pins (none from an older GM app), and so do the door badges.
     state.rules = readRules(p.rules)
+    state.doors = readDoors(p.doors)
   }
   const patch = readPatch(p)
   const last = state.patches.at(-1)?.v ?? 0
@@ -226,7 +231,7 @@ export function useLiveMap(cloudId: string | undefined, asset: string | undefine
     table.on(JOINED, () => {
       const s = states.get(cloudId)
       if (s?.pins) {
-        states.set(cloudId, { ...s, pins: undefined, rules: undefined })
+        states.set(cloudId, { ...s, pins: undefined, rules: undefined, doors: undefined })
         tell(cloudId)
       }
     })
@@ -311,6 +316,8 @@ export interface MapMessage {
   pins: LivePin[]
   /** The GM's rules for moving tokens, as players need them (src/tokenMoves.ts rulesOut). */
   rules?: LiveRules
+  /** Badges for the doors the GM opened or shut where players can see them (doorsForPlayers in src/cloud/livePins.ts): a spot and a yes or no each. */
+  doors?: LiveDoor[]
 }
 
 /**

@@ -147,8 +147,9 @@ const OPEN_SHARE = 0.6
 
 /**
  * The fog "Room" tool on a map brought in from a .dd2vtt file: no floor is drawn, so it floods out
- * from the click across the picture and stops at the file's walls and doors (kept in map.fog.walls,
- * in map points). 'open' means the walls there don't close a room in.
+ * from the click across the picture and stops at the file's walls and doors (map.fog.walls and
+ * map.fog.portals, in map points; every door counts as shut, opened or not, since a room ends at its
+ * doors). 'open' means the walls there don't close a room in.
  */
 export function wallFogShapes(walls: [number, number][][], W: number, H: number, [lat, lng]: [number, number], mode: FogShape['mode'], square = 70): FogShape[] | 'open' {
   const g = square > 0 ? square : 70

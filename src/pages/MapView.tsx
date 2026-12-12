@@ -86,6 +86,8 @@ import { ExportMap } from '../ExportMap'
 import { toClassic, underlayOf } from '../mapDrawing'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { addLight, DarkLayer, LightBar, LightMarkers } from '../mapLightBar'
+import { doorsOf, fileWallsOf } from '../mapDoors'
+import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
 import { lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
@@ -264,8 +266,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const areaNamesOn = showNames && zoomedIn
   const here = useWhereWeAre(world, entities, table?.scene?.entityId)
   const drawnRooms = !!exportDrawing?.rooms?.length && exportDrawing.scene === 'battle'
-  // a map brought in from a .dd2vtt file has its walls and doors instead
-  const hasRooms = drawnRooms || ((!map.drawing || !!underlayOf(map)) && !!map.fog?.walls?.length)
+  // a map brought in from a .dd2vtt file has its walls and doors instead (the Room tool takes every door as shut: a room ends at its doors)
+  const [fogWalls, fogPortals] = [map.fog?.walls, map.fog?.portals]
+  const fileWalls = useMemo(() => fileWallsOf({ walls: fogWalls, portals: fogPortals }), [fogWalls, fogPortals])
+  const hasRooms = drawnRooms || ((!map.drawing || !!underlayOf(map)) && fileWalls.length > 0)
   // A pin in a link from the GM (or from a player) is found the same way as the map itself.
   const selectedId = params.get('pin') ? idHere(params.get('pin')!, copyTail(world?.shared)) : null
   const select = (id?: string) =>
@@ -464,6 +468,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     setTokensStartHidden(on)
   }
   const tokensOn = tool === 'tokens' && !!ownWorld && !building
+  // Doors (src/mapDoors.ts): the owner or a co-GM opens and shuts them with a click on their badges,
+  // never in a worldbuilding world, while Select, Tokens, the fog or the light is in hand.
+  const doorsHere = !!ownWorld && !building
+  const doorList = useMemo(() => (doorsHere ? doorsOf(map) : []), [doorsHere, map])
+  const doorsOn = doorList.length > 0 && (tool === 'select' || tool === 'tokens' || tool === 'light' || tool.startsWith('fog'))
   const party = useMemo(() => (ownWorld && !building ? partyOf(entities, (fightSession ?? inHand)?.campaignId, { activeOnly: true }) : []), [ownWorld, building, entities, fightSession, inHand])
   const tokenPlace = (): TokenPlace => ({
     map,
@@ -659,9 +668,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Room tool: the room's floor (stopping at walls and doors) becomes fog shapes like any other
   const fogRoom = async (pos: [number, number]) => {
     setRoomNote('')
-    if (!drawnRooms && map.fog?.walls?.length) {
+    if (!drawnRooms && fileWalls.length) {
       const { wallFogShapes } = await import('../mapArt/roomFog')
-      const found = wallFogShapes(map.fog.walls, map.width, map.height, pos, fogMode, map.grid?.size)
+      const found = wallFogShapes(fileWalls, map.width, map.height, pos, fogMode, map.grid?.size)
       if (found === 'open') setRoomNote('The walls don’t close that spot in. Click inside a room, or use Shape.')
       else await addFogShapes(found)
       return
@@ -1142,6 +1151,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }
           startHidden={startHidden}
           setStartHidden={setStartHidden}
+          doors={doorList.length > 0 ? <DoorsNote /> : undefined}
           // Players move their own tokens through the live link, so only in a world they've joined (synced).
           players={
             ownWorld.cloud?.enabled ? (
@@ -1309,7 +1319,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           selected={pickedLight}
           setSelected={setPickedLight}
           hasParty={!!partyPin}
-          hasWalls={!!map.fog?.walls?.length || exportDrawing?.scene === 'battle'}
+          hasWalls={fileWalls.length > 0 || exportDrawing?.scene === 'battle'}
+          doors={doorList.length > 0 ? <DoorsNote /> : undefined}
         />
       )}
       {placing && (
@@ -1576,6 +1587,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               }
             />
           )}
+          {doorsOn && <DoorBadges map={map} doors={doorList} />}
           {tool === 'shape' && <Aim onAim={setAim} />}
           {shapeStart && tool === 'shape' && <Marker position={shapeStart} icon={cornerIcon} interactive={false} />}
           <Pings pings={pings.filter((p) => p.mapId === gmMapId)} />

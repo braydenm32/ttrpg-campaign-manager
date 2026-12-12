@@ -6,7 +6,7 @@ import type { World } from './lib/world'
 /**
  * Battle maps (round 6), on a laptop:
  *  - a Dungeondraft (.dd2vtt) file uploads as a map with its squares set (the ruler counts them) and
- *    its walls and doors kept inside the fog, which never reaches players; the fog's Room tool then
+ *    its walls and doors kept inside the fog (the doors apart), which never reaches players; the fog's Room tool then
  *    uncovers one room up to its walls and its door, and says so when the walls don't close a spot in;
  *  - Squares on an uploaded picture: a first guess, "Squares across", "Mark one square" (two corners
  *    on the map), nudging, and the lines drawn over the picture;
@@ -32,7 +32,7 @@ interface MapRow {
   width: number
   height: number
   grid?: { size: number; x: number; y: number; lines: boolean; feet?: number }
-  fog?: { on: boolean; imageId?: string; shapes: { id: string; mode: string; points: Point[] }[]; walls?: Point[][] }
+  fog?: { on: boolean; imageId?: string; shapes: { id: string; mode: string; points: Point[] }[]; walls?: Point[][]; portals?: Point[][] }
 }
 
 /** The map called name, read in the page. */
@@ -143,9 +143,15 @@ test('a Dungeondraft file comes in with its squares, and the fog Room tool follo
     const m = (await mapNamed(page, NAME))!
     expect([m.width, m.height]).toEqual([1050, 700])
     expect(m.grid).toMatchObject({ size: 70, x: 0, y: 0, lines: false })
-    // The walls (and the door) are kept in the fog, which player_view never sends; the fog itself is still off.
+    // The walls, and apart from them the door (so it can be opened), are kept in the fog, which player_view never sends; the fog itself is still off.
     expect(m.fog?.on).toBe(false)
-    expect(m.fog?.walls).toHaveLength(3)
+    expect(m.fog?.walls).toHaveLength(2)
+    expect(m.fog?.portals).toEqual([
+      [
+        [525, 350],
+        [455, 350],
+      ],
+    ])
     expect((m as unknown as Record<string, unknown>).walls).toBeUndefined()
 
     // The ruler counts squares: four squares across is 20 ft.
@@ -179,11 +185,12 @@ test('a Dungeondraft file comes in with its squares, and the fog Room tool follo
     await expect(page.locator('.fog-bar')).toContainText('The walls don’t close that spot in')
     expect((await mapNamed(page, NAME))!.fog!.shapes).toHaveLength(shapes.length)
 
-    // Remove fog keeps the walls, so Room works again when fog goes back on.
+    // Remove fog keeps the walls and the door, so Room works again when fog goes back on.
     page.once('dialog', (d) => void d.accept())
     await page.getByRole('button', { name: 'Remove fog' }).click()
     await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.on).toBe(false)
-    expect((await mapNamed(page, NAME))!.fog!.walls).toHaveLength(3)
+    expect((await mapNamed(page, NAME))!.fog!.walls).toHaveLength(2)
+    expect((await mapNamed(page, NAME))!.fog!.portals).toHaveLength(1)
   } finally {
     await removeMap(page, NAME)
   }

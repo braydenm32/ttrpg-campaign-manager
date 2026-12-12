@@ -1,10 +1,60 @@
-import type { LineKind } from '../db'
+import type { LineKind, WorldMap } from '../db'
+import { pinRevealed } from '../fog'
+import { doorEntry, doorsOf } from '../mapDoors'
 import { healthIn, hpIn, sideOf, sizeOf, type Health, type TokenHp, type TokenSide, type TokenSize } from '../mapTokens.ts'
 
 /**
- * A pin as it travels on the live link (src/cloud/liveMap.ts), and how one is read when it arrives:
- * the sums alone, with nothing that talks to the cloud, so they can be checked on their own.
+ * A pin as it travels on the live link (src/cloud/liveMap.ts), and how one is read when it arrives,
+ * and the same for a door's badge: the sums alone, with nothing that talks to the cloud, so they can be
+ * checked on their own.
  */
+
+/**
+ * A door's badge on players' screens (src/mapDoors.ts): where it is (a map point [y, x]) and whether
+ * the GM has it open. Never the door's key: only a spot and a yes or no.
+ */
+export interface LiveDoor {
+  at: [number, number]
+  open: boolean
+}
+
+/** The most door badges a "map" message carries. */
+export const MOST_DOORS = 200
+
+const tenth = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * The door badges players get on a shown map, worked out on the GM's device as it sends: only doors the
+ * GM opened or shut with a click whose state differs from what the players' picture shows (an opened
+ * door drawn shut, a shut one drawn open, an opened secret door), and only where the map is uncovered
+ * (pinRevealed with the map's fog, as tokens are), at most MOST_DOORS. None of a map players can't see,
+ * as no pins go with one. Never a door nobody clicked (a secret door stays a wall), never one under the
+ * fog, never its key.
+ */
+export function doorsForPlayers(map: Pick<WorldMap, 'visibility' | 'height' | 'drawing' | 'fog'> | null | undefined): LiveDoor[] {
+  if (!map || map.visibility !== 'players') return []
+  const fog = map.fog?.on ? map.fog : undefined
+  return doorsOf(map)
+    .filter((d) => !!doorEntry(map.fog?.doors, d.key) && d.open !== d.drawnOpen && pinRevealed(fog, { position: d.at }))
+    .slice(0, MOST_DOORS)
+    .map((d) => ({ at: [tenth(d.at[0]), tenth(d.at[1])], open: d.open }))
+}
+
+/**
+ * Door badges as they arrived (from the GM's room only, and still not taken on trust): at most
+ * MOST_DOORS, each two finite numbers and a yes or no, and, once the picture's size ([height, width]) is
+ * known, only those inside it.
+ */
+export function readDoors(x: unknown, size?: [number, number]): LiveDoor[] {
+  if (!Array.isArray(x)) return []
+  return x.slice(0, MOST_DOORS).flatMap((d): LiveDoor[] => {
+    if (!d || typeof d !== 'object' || Array.isArray(d) || typeof (d as LiveDoor).open !== 'boolean') return []
+    const at = point((d as LiveDoor).at)
+    if (!at || Math.abs(at[0]) > 1e7 || Math.abs(at[1]) > 1e7) return []
+    if (size && (at[0] < 0 || at[1] < 0 || at[0] > size[0] || at[1] > size[1])) return []
+    return [{ at, open: (d as LiveDoor).open }]
+  })
+}
 
 /** A pin as players see it on a shown map: only what's drawn. Never a GM-only pin or one under the fog. */
 export interface LivePin {

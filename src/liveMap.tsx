@@ -7,6 +7,7 @@ import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
 import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
+import { doorsForPlayers, readDoors } from './cloud/livePins'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
 import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
@@ -243,6 +244,8 @@ export function LiveMapHost({ world }: { world: World }) {
     let closed = false
     const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed, await liveMore(world.id))
     const rulesNow = () => rulesOut(now.current.tokenRules)
+    // The doors the GM opened or shut that players see a badge for (they go with every list of pins).
+    const doorsNow = async () => doorsForPlayers(await db.maps.get(mapId))
     const sendWhole = async () => {
       sentWhole = Date.now()
       const m = await db.maps.get(mapId)
@@ -252,7 +255,7 @@ export function LiveMapHost({ world }: { world: World }) {
       const bitmap = await createImageBitmap(asset.blob)
       try {
         const piece = cutPiece(bitmap, bitmap.width, bitmap.height, [0, 0, bitmap.width, bitmap.height])
-        if (piece) await host.current?.send({ asset: asset.id, v: versionOf(asset), prev: 0, ...piece, whole: true, pins: await pinsNow(), rules: rulesNow() })
+        if (piece) await host.current?.send({ asset: asset.id, v: versionOf(asset), prev: 0, ...piece, whole: true, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() })
       } finally {
         bitmap.close()
       }
@@ -263,7 +266,7 @@ export function LiveMapHost({ world }: { world: World }) {
       // Another picture: they get the one shown now with the world, like anything else shown.
       if (!id || id !== askedFor) return
       const v = versionOf(await db.assets.get(id))
-      if (have >= v) return void h.send({ asset: id, v, pins: await pinsNow(), rules: rulesNow() })
+      if (have >= v) return void h.send({ asset: id, v, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() })
       // Behind: the whole picture, small. Several players asking at once get one answer between them.
       // (One that asked a moment before the last answer went out has it already: everyone hears each answer.)
       if (waiting || (v === sentVersion && Date.now() - sentWhole < 1500)) return
@@ -297,8 +300,9 @@ export function LiveMapHost({ world }: { world: World }) {
       const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
       // What stops a token on the map as players get it (never the GM's own drawing): phones are never
       // sent it. Worked out from the map as this screen holds it, the same object until the map changes,
-      // so the walls are worked out again only then.
-      const held = r.map && r.map.id === m?.id ? r.map : m
+      // so the walls are worked out again only then; but a door opened or shut a moment ago (this screen
+      // may not have the map again yet) counts at once, from the map as stored now.
+      const held = r.map && m && r.map.id === m.id && JSON.stringify(r.map.fog?.doors ?? null) === JSON.stringify(m.fog?.doors ?? null) ? r.map : m
       const walls = held ? await tokenWallsOf(held) : []
       // The tokens the GM lent out, as the GM's own world says now (never from the try).
       const loans = w?.gmScreen?.tokenLoans
@@ -312,7 +316,8 @@ export function LiveMapHost({ world }: { world: World }) {
         if (!id) return
         const v = versionOf(await db.assets.get(id))
         const pins = await pinsNow()
-        if (!gone()) void h.send({ asset: id, v, pins, rules: rulesNow() })
+        const doors = await doorsNow()
+        if (!gone()) void h.send({ asset: id, v, pins, rules: rulesNow(), doors })
         return
       }
       if (gone()) return
@@ -325,8 +330,9 @@ export function LiveMapHost({ world }: { world: World }) {
         if (id) {
           const v = versionOf(await db.assets.get(id))
           const pins = await pinsNow()
+          const doors = await doorsNow()
           if (gone()) return
-          await h.send({ asset: id, v, pins, rules: rulesNow() })
+          await h.send({ asset: id, v, pins, rules: rulesNow(), doors })
         }
         if (!gone()) void h.stopped(move.n, verdict.stopped)
       }
@@ -345,7 +351,7 @@ export function LiveMapHost({ world }: { world: World }) {
       const px = box && (box[2] - box[0]) * (box[3] - box[1]) <= 0.9 * width * height ? box : undefined
       const piece = cutPiece(r.canvas, width, height, px ?? [0, 0, width, height])
       void (async () => {
-        const ok = piece && (await h.send({ asset: r.imageId, v: r.version, prev: px ? r.prev : 0, ...piece, whole: !px || undefined, pins: await pinsNow(), rules: rulesNow() }))
+        const ok = piece && (await h.send({ asset: r.imageId, v: r.version, prev: px ? r.prev : 0, ...piece, whole: !px || undefined, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() }))
         // A soft piece (or none that arrived) is put right by the copy itself, so that goes up now.
         if (!ok || piece?.soft) schedule(200)
       })()
@@ -378,10 +384,11 @@ export function LiveMapHost({ world }: { world: World }) {
   // moved among them), and so does a change to who may move a token (a claim, a loan) or to the GM's
   // rules for it, and a hit point or a fight that changes a foe's health word or a character's hit
   // points (the session and the world are read here, so a change to them is looked at again; only a
-  // change to what players would get is sent).
+  // change to what players would get is sent), and a door opened or shut that changes the badges they see.
   const liveId = useLiveSession(world.id)
   const pins = useLiveQuery(
-    async () => (cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey) }) : ''),
+    async () =>
+      cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: doorsForPlayers(map) }) : '',
     [cloud, here, map, players, claimed, rulesKey, liveId, world.id],
   )
   useEffect(() => {
@@ -481,6 +488,15 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // Before the picture itself has arrived (a slow connection), the whole of it sent live will do.
   const wholeSize = useImageSize(!map && !picture ? use.find((p) => p.whole)?.url : undefined)
   const size: [number, number] | undefined = map ? [map.height, map.width] : (picture?.size ?? wholeSize)
+  // Badges for the doors the GM opened or shut (src/mapDoors.ts): as the GM's app sent them on a player's
+  // device (only those inside the picture), the same sum on the GM's own (a TV, the table screen, the preview).
+  const liveDoors = live?.doors
+  const sizeKey = size ? `${size[0]},${size[1]}` : ''
+  const doors = useMemo(() => {
+    if (!sizeKey) return []
+    if (memberOf) return readDoors(liveDoors, sizeKey.split(',').map(Number) as [number, number])
+    return own && map ? doorsForPlayers(map) : []
+  }, [memberOf, liveDoors, sizeKey, own, map])
   const isNow = world?.showing?.id === showing.id
   // Spell shapes and pings on this map: from the live table on a player's device, from the GM's other
   // windows on the GM's (the table screen is a window of its own). Only for a map this device knows.
@@ -557,7 +573,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

@@ -14,6 +14,8 @@ import { Pings, ShapesLayer } from './mapShapes'
 import { isTurnOf, TokensLayer, type TokenView } from './mapTokens.tsx'
 import { sideOf, sizeOf, type TokenGround } from './mapTokens.ts'
 import { DrawCatcher, StoreDrawings, TapCatcher, type CatchDrag, type DrawnOn } from './mapDrawings'
+import type { LiveDoor } from './cloud/livePins'
+import { PlayersDoors } from './mapDoorsLayer'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -39,6 +41,7 @@ export default function LiveMapView({
   size,
   patches,
   pins,
+  doors = [],
   big,
   title,
   grid,
@@ -60,6 +63,8 @@ export default function LiveMapView({
   size: [number, number]
   patches: MapPatch[]
   pins: LivePin[]
+  /** Badges for the doors the GM opened or shut, where players can see them (src/mapDoors.ts): only looked at. */
+  doors?: LiveDoor[]
   big?: boolean
   title: string
   /** The map's squares, when its lines are shown (an uploaded battle map). */
@@ -168,6 +173,7 @@ export default function LiveMapView({
       {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} colour={catcher.colour} />}
       {onTapMap && <TapCatcher onTap={onTapMap} />}
       <Pings pings={pings} />
+      {doors.length > 0 && <PlayersDoors doors={doors} />}
       {marks.map((p) => {
         const label = p.label || 'Pin'
         if (p.kind === 'line' && p.points)

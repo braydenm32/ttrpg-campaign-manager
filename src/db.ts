@@ -1237,10 +1237,22 @@ export interface MapFog {
   /** What that picture was made from (map image version and shapes), to know when to remake it. */
   renderedFrom?: string
   /**
-   * The walls and doors of a map brought in from a .dd2vtt file, in map points [y, x] like fog
-   * shapes, for the fog's Room tool. Kept in the fog, which never reaches players (a secret door is a door).
+   * The walls of a map brought in from a .dd2vtt file, in map points [y, x] like fog shapes, for the
+   * fog's Room tool, light and tokens. Kept in the fog, which never reaches players (a secret door is a
+   * door). A map brought in before doors could be opened has its doors in here too, as walls.
    */
   walls?: [number, number][][]
+  /**
+   * The doors of a map brought in from a .dd2vtt file (its portals), apart from its walls: each its two
+   * ends, in map points. A door is known by its number in this list (MapFog.doors). Shut unless opened.
+   */
+  portals?: [number, number][][]
+  /**
+   * Doors the GM opened or shut with a click (src/mapDoors.ts): by the drawn door piece's id, or a
+   * portal's number. No entry: the door is as its picture shows it (a portal: shut). Kept in the fog,
+   * which never reaches players; they get only the badges of opened or shut doors they can see.
+   */
+  doors?: Record<string, 'open' | 'shut'>
   /** Light and dark (src/mapLight.ts): kept in the fog, so it never reaches players; they get the picture with the dark painted on. */
   light?: MapLight
 }

@@ -1,5 +1,6 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
+import { doorsText } from './mapDoors'
 import { allLights, lightKey, lit, paintDark } from './mapLight'
 import { wallsOf } from './mapWalls'
 
@@ -138,7 +139,8 @@ export async function fogKey(map: WorldMap) {
   const shapes = JSON.stringify(map.fog?.shapes ?? [])
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
-  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []))) : ''
+  // (the doors the GM opened or shut stop light or let it through: a map with none keeps the key it had)
+  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []) + doorsText(map.fog))) : ''
   return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
 }
 
@@ -339,9 +341,10 @@ async function renderFogNow(mapId: string) {
   }
 }
 
-/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls, for next time). */
+/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors, and every map the doors the GM opened or shut, for next time). */
 export async function removeFog(map: WorldMap) {
   if (map.fog?.imageId) await db.assets.delete(map.fog.imageId)
-  const walls = map.fog?.walls
-  await db.maps.update(map.id, { fog: walls?.length ? { on: false, shapes: [], walls } : undefined })
+  const { walls, portals, doors } = map.fog ?? {}
+  const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
+  await db.maps.update(map.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
 }

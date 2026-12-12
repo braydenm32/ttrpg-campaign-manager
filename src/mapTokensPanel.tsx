@@ -59,6 +59,7 @@ export function TokensBar({
   setStartHidden,
   players,
   fight,
+  doors,
 }: {
   map: Pick<WorldMap, 'visibility'>
   hint: string
@@ -67,6 +68,8 @@ export function TokensBar({
   /** Switches for what players may do with their tokens. */
   players?: ReactNode
   fight?: ReactNode
+  /** The map's doors open and shut with a click (src/mapDoorsLayer.tsx): a word on how, on a map with doors. */
+  doors?: ReactNode
 }) {
   return (
     <div className="map-toolbar measure-bar tokens-bar">
@@ -81,6 +84,7 @@ export function TokensBar({
         </span>
       )}
       {fight}
+      {doors}
       {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
     </div>
   )

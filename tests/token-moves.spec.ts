@@ -1588,6 +1588,155 @@ test('on a drawn map a door drawn open lets a player’s token through and one d
   }
 })
 
+/**
+ * A battle map with a wall along picture y 210 and, in it, a door drawn shut at x 175, a secret door
+ * (on the GM's drawing only) at x 315 and another door drawn shut at x 525.
+ */
+const CLICKED = {
+  ...WALLED,
+  shapes: [
+    { id: 'test-wall-1', kind: 'line', style: 'wall', points: [[0, 210], [700, 210]], smooth: false },
+    { id: 'test-door-a', kind: 'asset', asset: 'dg-door', variant: 0, at: [175, 210], size: 70, seed: 1, turn: 0 },
+    { id: 'test-secret', kind: 'asset', asset: 'gm-secret-door', variant: 0, at: [315, 210], size: 70, seed: 2, turn: 0 },
+    { id: 'test-door-b', kind: 'asset', asset: 'dg-door', variant: 0, at: [525, 210], size: 70, seed: 3, turn: 0 },
+  ],
+}
+
+/** The GM's badge on the door at a spot of the map ([y up from the bottom, x]). */
+async function badgeAt(page: Page, spot: Point) {
+  const s = await onGmScreen(page, spot)
+  const all = page.locator('.leaflet-marker-icon:has(.door-badge)')
+  const middles = await all.evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2, e.getBoundingClientRect().y + e.getBoundingClientRect().height / 2]))
+  const far = middles.map(([x, y]) => Math.hypot(x - s.x, y - s.y))
+  const i = far.indexOf(Math.min(...far))
+  expect(far[i], `a badge at ${spot}`).toBeLessThan(8)
+  return all.nth(i)
+}
+
+test('the GM opens and shuts a door with a click: the badge flips, Undo puts it back, a player’s try goes through while it is open and is stopped once it is shut, and players see a badge only for a door unlike its picture where the map is uncovered', async ({ browser, page, world }) => {
+  test.setTimeout(240_000)
+  // The player's side: their copy, pretend live rooms.
+  await offline(page)
+  const rt = await fakeRealtime(page)
+  await page.route(/\/realtime\/v1\/api\/broadcast\//, (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{}' }))
+  await page.goto('/')
+  const remove = await makeCopy(page, world.world as Row)
+  let context: BrowserContext | undefined
+  let relay: ReturnType<typeof setInterval> | undefined
+  try {
+    // The GM's side: Wren just above the first door, and the fog on with only the left part (x below 420) uncovered.
+    const it = await gmShowing(
+      browser,
+      'Test opening doors',
+      CLICKED,
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [{ id: 'test-t-wren', label: 'Wren', position: [525, 175], token: { side: 'pc' }, entityId: 'test-wren' }],
+      undefined,
+      ['test-wren'],
+      async (p) => {
+        const id = new URL(p.url()).pathname.split('/').pop()!
+        await patchRecord(p, 'maps', id, { fog: { on: true, shapes: [{ id: 'test-left', mode: 'reveal', points: [[0, 0], [0, 420], [700, 420], [700, 0]] }] } })
+        await open(p, new URL(p.url()).pathname)
+      },
+    )
+    context = it.context
+    const { page: host, gm, wid } = it
+    const mapId = new URL(host.url()).pathname.split('/').pop()!
+    const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
+    const doorsSent = () => maps().at(-1)?.payload.doors
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
+    const doors = async () => ((await getRecord(host, 'maps', mapId))!.fog as MapFog | undefined)?.doors
+    const at = async () => (await getRecord(host, 'pins', 'test-t-wren'))!.position
+    const noFor = (n: string) => gm.sent.find((x) => x.event === 'token-no' && x.payload.n === n)?.payload.why
+    let tries = 0
+    const tryTo = async (to: Point) => {
+      const n = `test-door-try-${++tries}`
+      const from = await at()
+      await gm.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to, uid: 'u-sam', n })
+      await expect.poll(async () => noFor(n) ?? (JSON.stringify(await at()) !== JSON.stringify(from) ? 'moved' : undefined), { timeout: 10_000 }).toBeTruthy()
+      return noFor(n) ?? (await at())
+    }
+
+    // A badge on each door, the secret one dashed; nothing is sent to players about any of them.
+    await expect(host.locator('.door-badge.for-gm')).toHaveCount(3)
+    await expect(host.locator('.door-badge.for-gm.secret-door')).toHaveCount(1)
+    expect(doorsSent()).toEqual([])
+    // Shut, the door stops Wren.
+    expect(await tryTo([455, 175])).toBe('wall')
+
+    // A click opens it, and Undo shuts it again.
+    const a = () => badgeAt(host, [490, 175])
+    await expect(await a()).toHaveAttribute('title', 'Door: shut. Click to open.')
+    await (await a()).click()
+    await expect.poll(doors).toEqual({ 'test-door-a': 'open' })
+    await expect(await a()).toHaveAttribute('title', 'Door: open. Click to shut.')
+    await expect(host.locator('.door-badge.for-gm.open')).toHaveCount(1)
+    // (nothing written to the pins, and no pin editor)
+    expect((await readAll<Row>(host, 'pins')).length).toBe(1)
+    await expect(host.locator('.pin-editor')).toHaveCount(0)
+    await expect.poll(doorsSent).toEqual([{ at: [490, 175], open: true }])
+    await host.locator('.undo-toast').filter({ hasText: 'Door opened.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(doors).toBeUndefined()
+    await expect(await a()).toHaveAttribute('title', 'Door: shut. Click to open.')
+    await expect.poll(doorsSent).toEqual([])
+    expect((await getRecord(host, 'maps', mapId))!.fog).toMatchObject({ on: true })
+
+    // Opened again: Wren walks through it.
+    await (await a()).click()
+    await expect.poll(doors).toEqual({ 'test-door-a': 'open' })
+    expect(await tryTo([455, 175])).toEqual([455, 175])
+
+    // The door under the fog, opened: players aren't told. The secret door, opened: they get its badge.
+    await (await badgeAt(host, [490, 525])).click()
+    await expect.poll(doors).toEqual({ 'test-door-a': 'open', 'test-door-b': 'open' })
+    await host.waitForTimeout(600)
+    expect(doorsSent()).toEqual([{ at: [490, 175], open: true }])
+    await (await badgeAt(host, [490, 315])).click()
+    await expect.poll(doorsSent).toEqual([
+      { at: [490, 175], open: true },
+      { at: [490, 315], open: true },
+    ])
+    // Never which door, nor anything of the GM's drawing.
+    expect(JSON.stringify(maps().map((x) => x.payload.doors))).not.toMatch(/test-|secret|key/)
+
+    // The player opens the world: the shown map, with a badge on each of the two doors (what the GM's app says reaches the phone).
+    await open(page, `/w/${COPY}`)
+    const layer = page.locator('.live-map-layer')
+    await expect(layer).toBeVisible()
+    await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${CLOUD}`)
+    let passed = 0
+    relay = setInterval(() => {
+      for (; passed < gm.sent.length; passed++) {
+        const x = gm.sent[passed]
+        if (x.topic === `realtime:table:${wid}` && x.event === 'map' && Array.isArray(x.payload.pins)) rt.say(`table:${CLOUD}`, 'map', { asset: 'tm-picture', v: 1, pins: x.payload.pins, rules: x.payload.rules, doors: x.payload.doors })
+      }
+    }, 50)
+    const theirs = layer.locator('.door-badge')
+    await expect(theirs).toHaveCount(2)
+    await expect(layer.locator('.door-badge.open[aria-label="Door: open."]')).toHaveCount(2)
+    await expect(layer.locator('.door-badge.for-gm')).toHaveCount(0)
+    const spots = await layer.locator('.leaflet-marker-icon:has(.door-badge)').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2, e.getBoundingClientRect().y + e.getBoundingClientRect().height / 2]))
+    const want = [await onScreen(page, [490, 175]), await onScreen(page, [490, 315])]
+    for (const w of want) expect(Math.min(...spots.map(([x, y]) => Math.hypot(x - w.x, y - w.y)))).toBeLessThan(6)
+    // (none on the door under the fog)
+    const hidden = await onScreen(page, [490, 525])
+    expect(Math.min(...spots.map(([x, y]) => Math.hypot(x - hidden.x, y - hidden.y)))).toBeGreaterThan(100)
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/doors-player.png` })
+
+    // The GM shuts the first door: its badge goes from players' screens (as drawn again), and Wren can't go back through it.
+    await (await a()).click()
+    await expect.poll(doors).toEqual({ 'test-door-a': 'shut', 'test-door-b': 'open', 'test-secret': 'open' })
+    await expect.poll(doorsSent).toEqual([{ at: [490, 315], open: true }])
+    await expect(theirs).toHaveCount(1)
+    expect(await tryTo([525, 175])).toBe('wall')
+    if (process.env.SHOTS_DIR) await host.screenshot({ path: `${process.env.SHOTS_DIR}/doors-gm.png` })
+  } finally {
+    if (relay) clearInterval(relay)
+    await context?.close()
+    await remove()
+  }
+})
+
 test('a token’s Speed goes on the live link only from a page players can see, or from the character one of its movers plays; the map screen asks who plays whom only with Tokens open', async ({ browser }) => {
   test.setTimeout(240_000)
   let context: BrowserContext | undefined
