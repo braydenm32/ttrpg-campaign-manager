@@ -479,6 +479,8 @@ test('the Lectern’s party leaves out a dead character, with a way to show them
     await patchRecord(page, 'entities', dead.id, { status: 'dead', statusKnown: true })
     await open(page, `${w}/s/${s1.id}/lectern`)
     const party = page.locator('#lectern-party')
+    // Wait for the panel itself: it may be folded (another test can leave it so), and checking for the unfold button before it's drawn would miss it.
+    await expect(party.getByRole('heading', { name: /The party/ })).toBeVisible()
     const unfold = party.getByRole('button', { name: /^Open The party/ })
     if (await unfold.count()) await unfold.click()
     const rows = party.locator('tbody tr')

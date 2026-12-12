@@ -80,8 +80,16 @@ test.describe('GM view', () => {
     for (const group of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
     await page.locator('.more-group').filter({ has: page.getByRole('heading', { name: 'Workshop', exact: true }) }).getByRole('link', { name: /^Generators and tables/ }).click()
     await expect.poll(() => here(page)).toBe(`${w}/generators`)
-    // An item lights its own name: next to More in the phone's row, as a tab under Toolbox in the sidebar.
-    await expect(tabs(page, device === 'phone' ? 'More' : 'Toolbox').getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
+    // An item lights its own name: next to More in the phone's row, as a tab under Toolbox in the sidebar;
+    // a starred one (Generators and tables is starred to begin with) lights its star line instead of showing twice.
+    if (device === 'phone') await expect(tabs(page, 'More').getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
+    else {
+      await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('.sidebar').getByRole('link', { name: /Generators and tables/ })).toHaveCount(1)
+      // One that isn't starred is lit as a tab under Toolbox.
+      await open(page, `${w}/assets`)
+      await expect(tabs(page, 'Toolbox').getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
+    }
     // The old tables list is the same place now: /tables lands on Generators and tables.
     await open(page, `${w}/tables`)
     await expect.poll(() => here(page)).toBe(`${w}/generators`)

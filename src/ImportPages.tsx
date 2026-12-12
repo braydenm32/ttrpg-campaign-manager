@@ -4,7 +4,7 @@ import { ENTITY_LABELS, type EntityType } from './db'
 import { Help } from './help'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
 import { Ico } from './icons'
-import { ArrowsClockwise, Folder } from '@phosphor-icons/react'
+import { ArrowsClockwise, DownloadSimple, Folder } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheet'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
@@ -182,7 +182,9 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       <h3 className="data-heading">
         📤 Export as Markdown <Help topic="exportMarkdown" />
       </h3>
-      <button onClick={() => exportMarkdown(worldId)}>⬇ Download pages as Markdown (.zip)</button>
+      <button onClick={() => exportMarkdown(worldId)}>
+        <Ico as={DownloadSimple} /> Download pages as Markdown (.zip)
+      </button>
         </>
       )}
     </section>

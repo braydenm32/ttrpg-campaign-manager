@@ -863,6 +863,7 @@ export const TOOLS: NavTool[] = [
   { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('datetime'), who: own, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
+  { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
   { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
   { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, where: 'the Lectern (Travel layout, or All)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },

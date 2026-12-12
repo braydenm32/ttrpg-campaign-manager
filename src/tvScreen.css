@@ -79,7 +79,12 @@
 
 /* ——— The GM's control, at the top of Show players ——— */
 .tv-controls { display: flex; flex-direction: column; gap: .5em; padding-bottom: .7em; margin-bottom: .7em; border-bottom: 1px solid var(--border); }
-.tv-buttons { gap: .4em; align-items: center; }
+.tv-head { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+.tv-label { display: inline-flex; align-items: center; gap: .35em; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+/* The curtain gets a row of its own; Peek and Arrange share the next, at equal widths (Brayden, December 2026: they crowded and wrapped unevenly). */
+.tv-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
+.tv-buttons > button { justify-content: center; min-width: 0; }
+.tv-buttons > .tv-curtain-button { grid-column: 1 / -1; }
 .tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .tv-layouts { gap: .35em; align-items: center; }
 .tv-layout { gap: 0; align-items: center; }

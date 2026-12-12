@@ -1,4 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Ico } from './icons'
+import { DownloadSimple } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { backupStore, exportWorld, recordingsOnlyHere, recordingsSize } from './backup'
 import { db, type World } from './db'
@@ -79,7 +81,7 @@ export function useRecordingsOnlyHere(world: World) {
 export function BackupButton({
   worldId,
   className,
-  label = '⬇ Download backup',
+  label = 'Download backup',
   onDone,
   recordings = false,
 }: {
@@ -114,7 +116,11 @@ export function BackupButton({
   return (
     <>
       <button className={className} disabled={!!progress} onClick={run}>
-        {progress ?? label}
+        {progress ?? (
+          <>
+            <Ico as={DownloadSimple} /> {label}
+          </>
+        )}
       </button>
       {audioBytes > 0 && (
         <label className="row small">

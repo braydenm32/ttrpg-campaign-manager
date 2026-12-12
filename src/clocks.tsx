@@ -104,7 +104,7 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
             </label>
             <FillsByItself clock={clock} owner={owner} />
             <button
-              className="ghost small"
+              className="ghost small clock-remove"
               title="Remove this clock"
               aria-label={`Remove the clock “${clock.name}”`}
               onClick={async () => {
@@ -304,7 +304,7 @@ export default function ClocksPage() {
   // The party's clocks are the table's business, not a public wiki link's.
   if (world?.shared?.token) return <Empty>Clocks are for the players at the table.</Empty>
   return (
-    <div className="page">
+    <div className="page clocks-page">
       <header className="page-header">
         <h1>
           <Ico as={ChartPieSlice} /> Progress clocks <Help topic="clocks" />

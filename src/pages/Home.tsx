@@ -18,6 +18,8 @@ import { worldPath } from '../paths'
 import { lastWorld } from '../install'
 import { toast } from '../undo'
 import { TextArea } from '../stretch'
+import { Ico } from '../icons'
+import { DownloadSimple } from '@phosphor-icons/react'
 
 export default function Home() {
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
@@ -182,7 +184,11 @@ export default function Home() {
                     }
                   }}
                 >
-                  {downloading === c.id ? 'Downloading…' : '⬇ Open on this device'}
+                  {downloading === c.id ? 'Downloading…' : (
+                    <>
+                      <Ico as={DownloadSimple} /> Open on this device
+                    </>
+                  )}
                 </button>
               </div>
             ))}

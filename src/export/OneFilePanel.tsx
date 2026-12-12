@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Ico } from '../icons'
+import { DownloadSimple } from '@phosphor-icons/react'
 import { useWords } from '../building'
 import type { World } from '../db'
 import { Help } from '../help'
@@ -78,7 +80,11 @@ export function OneFilePanel({ world }: { world: World }) {
         </span>
       </label>
       <button className="primary" disabled={!!busy} onClick={run}>
-        {busy ?? '⬇ Save as one file'}
+        {busy ?? (
+          <>
+            <Ico as={DownloadSimple} /> Save as one file
+          </>
+        )}
       </button>
       {error && <p className="error small">{error}</p>}
       {made && (

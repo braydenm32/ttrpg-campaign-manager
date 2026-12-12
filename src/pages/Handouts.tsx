@@ -4,7 +4,8 @@ import type { Showing } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
-import { curtainDown, removeHandout, revealAndShow, revealShowNote, ShowBoards, ShowingView, showToSome, showWithUndo } from '../showing'
+import { curtainDown, removeHandout, revealAndShow, revealShowNote, ShowBoards, ShowingView, ShowPanel, showToSome, showWithUndo } from '../showing'
+import { TvControls } from '../tvScreen'
 import { useViewMode } from '../viewMode'
 import { useState } from 'react'
 import { Ico } from '../icons'
@@ -49,6 +50,11 @@ export default function Handouts() {
         </h1>
       </header>
       {isGM && (
+        <div className="handouts-show">
+          <ShowPanel world={world} tv={<TvControls world={world} />} wide sectionId="handouts-show" />
+        </div>
+      )}
+      {isGM && (
         <section>
           <h2>
             Several at once <Help topic="showSeveral" />
@@ -63,11 +69,13 @@ export default function Handouts() {
             <ul className="handout-list">
               {ready.map((e) => (
                 <li key={e.id} className="card">
-                  <div className="row wrap">
-                    <Link to={pagePath(worldId, e.id)}>
-                      <strong>{e.name}</strong>
-                    </Link>
-                    {e.summary && <span className="muted small">{e.summary}</span>}
+                  <div className="handout-row">
+                    <div className="handout-text">
+                      <Link to={pagePath(worldId, e.id)}>
+                        <strong>{e.name}</strong>
+                      </Link>
+                      {e.summary && <span className="muted small">{e.summary}</span>}
+                    </div>
                     {reviewing !== e.id && (
                       <button className="small" onClick={() => setReviewing(e.id)} title="Reveal this page to every player and put it on their screens">
                         <Ico as={Television} /> Reveal and show…
@@ -122,7 +130,8 @@ export default function Handouts() {
             const keepers = page ? whoByName(page, players.filter((p) => page.revealedTo?.includes(p.userId)).map((p) => p.name)) : ''
             return (
               <li key={h.id} className="card">
-                <div className="row wrap">
+                <div className="handout-row">
+                  <div className="handout-text">
                   <button className="link" onClick={() => setOpen(open === h.id ? undefined : h.id)}>
                     <strong>
                       {h.cards ? '🃏' : { image: '🖼️', page: '📄', text: '📝' }[h.kind]} {h.title}
@@ -135,8 +144,9 @@ export default function Handouts() {
                     </span>
                   )}
                   {h.kind === 'page' && h.entityId && <Link to={`${pagePath(worldId, h.entityId)}`} className="small">Open page</Link>}
+                  </div>
                   {isGM && (
-                    <span className="row">
+                    <span className="row handout-actions">
                       <button
                         className="small"
                         onClick={async () => {

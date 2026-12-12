@@ -22,7 +22,7 @@ export function TagManagerButton({ worldId }: { worldId: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="small" onClick={() => setOpen(true)}>
+      <button type="button" onClick={() => setOpen(true)}>
         <Ico as={Tag} /> Manage tags
       </button>
       {open && <TagManager worldId={worldId} onClose={() => setOpen(false)} />}

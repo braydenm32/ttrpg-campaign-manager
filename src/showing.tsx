@@ -1179,12 +1179,13 @@ const FIRST_PICTURES = 8
  * board of several at once. The players' TV screen opens from the button in the heading.
  */
 /** `tv`: the live copy of the table screen and its controls (src/tvScreen.tsx), put at the top by the Lectern. */
-export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: ReactNode }) {
+export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId = 'lectern-show' }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: ReactNode; /** On a page of its own (Handouts): the table screen on the left, what to show on the right. */ wide?: boolean; sectionId?: string }) {
   const entities = useVisibleEntities(world.id)
   const pictures = useShowablePictures(world.id, entities, sceneIds)
   const [tab, setTab] = useState<ShowTab>('image')
   // The pictures, pages, text and spreads stay folded behind one button, so the panel is the curtain and what's up.
-  const [picking, setPicking] = useState(false)
+  // On Handouts (wide) on a laptop the choices start open beside the TV; on a phone they'd push the list far down.
+  const [picking, setPicking] = useState(() => !!wide && typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
   const revealed = entities.filter((e) => e.visibility === 'players')
@@ -1206,32 +1207,9 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
     toast(revealShowNote(p.name, held), undo, 'Hide it again')
   }
   const live = !!(world.showing || world.spread || world.gameTime)
-  return (
-    <LecternPanel
-      id="show"
-      sectionId="lectern-show"
-      name="Show players"
-      keywords="handout picture screen tv reveal several board boards spread spreads table screen"
-      title={<><Ico as={Television} /> Show players <Help topic="showPlayers" /></>}
-      extra={
-        <>
-          {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}
-          <span className={live || world.screen?.curtain ? 'show-live on' : 'sr-only'} role="status">
-            {world.screen?.curtain ? 'Curtain down' : live ? 'On screen' : 'Nothing on screen'}
-          </span>
-          <Link
-            className="button show-tv"
-            to={screenPath(world.id)}
-            target="_blank"
-            aria-label="Open the table screen (for a TV)"
-            title="Open the table screen, for a TV or second monitor at the table"
-          >
-            <Ico as={ArrowSquareOut} />
-          </Link>
-        </>
-      }
-    >
-      {tv}
+  // What to show and what is up now (beside the table screen's copy when `wide`, below it otherwise).
+  const body = (
+    <>
       {live && <NowShowing world={world} />}
       <SceneArtNow world={world} />
       {!picking ? (
@@ -1370,11 +1348,49 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv }: { world: Worl
       )}
       {dialog}
       {titleDialog}
-      {!!world.handouts?.length && (
+      {!wide && !!world.handouts?.length && (
         <div className="show-foot small">
           <Link to={`${worldPath(world.id)}/handouts`}>Handouts ({world.handouts.length})</Link>
           <span className="muted">Everything you’ve shown, to show again</span>
         </div>
+      )}
+    </>
+  )
+  return (
+    <LecternPanel
+      id="show"
+      sectionId={sectionId}
+      name="Show players"
+      keywords="handout picture screen tv reveal several board boards spread spreads table screen"
+      title={<><Ico as={Television} /> Show players <Help topic="showPlayers" /></>}
+      extra={
+        <>
+          {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}
+          <span className={live || world.screen?.curtain ? 'show-live on' : 'sr-only'} role="status">
+            {world.screen?.curtain ? 'Curtain down' : live ? 'On screen' : 'Nothing on screen'}
+          </span>
+          <Link
+            className="button show-tv"
+            to={screenPath(world.id)}
+            target="_blank"
+            aria-label="Open the table screen (for a TV)"
+            title="Open the table screen, for a TV or second monitor at the table"
+          >
+            <Ico as={ArrowSquareOut} />
+          </Link>
+        </>
+      }
+    >
+      {wide ? (
+        <div className="show-wide">
+          <div className="show-wide-tv">{tv}</div>
+          <div className="show-wide-side">{body}</div>
+        </div>
+      ) : (
+        <>
+          {tv}
+          {body}
+        </>
       )}
     </LecternPanel>
   )

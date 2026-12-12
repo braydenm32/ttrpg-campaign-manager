@@ -107,7 +107,7 @@ export function DeleteWorldButton({ world }: { world: World }) {
         back: `This can’t be undone, and it doesn’t go to Recently deleted. Only a backup brings it back${backedUp ? ` (your last one is from ${new Date(backedUp).toLocaleDateString()})` : ': you haven’t downloaded one on this device'}.`,
         extra: (
           <div className="row wrap">
-            <BackupButton worldId={worldId} label="⬇ Download a backup first" />
+            <BackupButton worldId={worldId} label="Download a backup first" />
           </div>
         ),
         confirm: 'Delete world',

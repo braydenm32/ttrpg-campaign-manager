@@ -142,7 +142,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
         )}
       </div>
       <p className="muted small thread-legend">
-        Columns say where a quest stands with the players; <span aria-hidden="true">🔥</span> pressing, normal and <span aria-hidden="true">🕯️</span> slow burn say how soon it bites, and order each column.
+        Columns say where a quest stands with the players; <span aria-hidden="true">🔥</span> pressing, <span aria-hidden="true">⏳</span> normal and <span aria-hidden="true">🕯️</span> slow burn say how soon it bites, and order each column.
         {coming && (
           <>
             {' '}

@@ -298,7 +298,7 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
           </fieldset>
           <p className="small muted">What the reset replaces stays in Recently deleted for a month, and each page’s old version stays in its history.</p>
           <div className="row wrap">
-            <BackupButton worldId={world.id} label="⬇ Download a backup first" />
+            <BackupButton worldId={world.id} label="Download a backup first" />
           </div>
           <div className="row wrap">
             <button type="button" className="danger" disabled={busy} onClick={run}>

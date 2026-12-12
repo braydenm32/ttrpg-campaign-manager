@@ -1,4 +1,6 @@
 import { underlayOf } from './mapDrawing'
+import { Ico } from './icons'
+import { Trash } from '@phosphor-icons/react'
 import { dropCloudTranscripts, transcriptsBeingMade } from './ai/TranscriptPanel'
 import { assetUses, friendlyName } from './assetUses'
 import { binCampaign, binFile, binMap, binSession, deletedNote } from './bin'
@@ -166,7 +168,7 @@ export function DeleteFileButton({ asset }: { asset: Asset }) {
   return (
     <>
       <button className="danger" aria-label={`Delete ${asset.name}`} title="Delete (it asks first, and goes to Recently deleted for a month)" onClick={go}>
-        🗑
+        <Ico as={Trash} />
       </button>
       {dialog}
     </>

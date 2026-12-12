@@ -25,7 +25,7 @@ import { syncNow, syncStore, type SyncState } from './cloud/sync'
 import { leaveWorld } from './cloud/players'
 import { useAuthSession } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
-import { SidebarStarred } from './toolbox'
+import { SidebarStarred, starredHere } from './toolbox'
 import { SidebarBookmarks, SidebarNew, WorldSwitcher } from './sidebarParts'
 
 /**
@@ -202,7 +202,9 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
             const n = a.count?.(facts)
             // An area of one tab is that tab: nothing to list under it (More lists the item that's open).
             const tabs = topTabs(a, facts, on ? spot?.tab : undefined)
-            const list = tabs.length > 1 ? tabs : []
+            // A starred tool that's open lights its star line under Toolbox rather than showing twice.
+            const starredOpen = a.id === 'more' && own && on && spot?.tab && starredHere(world, facts, spot.tab)
+            const list = tabs.length > 1 ? tabs.filter((t) => !(starredOpen && t === spot?.tab)) : []
             const shut = list.length > 0 && folded.includes(a.id) && !on
             const label = labelOf(a, facts)
             return (
@@ -240,7 +242,7 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
                     })}
                   </nav>
                 )}
-                {a.id === 'more' && own && <SidebarStarred world={world} facts={facts} here={here} />}
+                {a.id === 'more' && own && <SidebarStarred world={world} facts={facts} here={here} open={on ? spot?.tab : undefined} />}
               </div>
             )
           })}

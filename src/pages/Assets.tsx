@@ -11,7 +11,7 @@ import { outOfRoom, toast } from '../undo'
 import { ShowButton, ShowToSome, unshowableImages } from '../showing'
 import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
-import { BookOpenText, Eye, File, Folder, Lock } from '@phosphor-icons/react'
+import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
 import { saveOnClick } from '../saveFile'
 
@@ -82,7 +82,7 @@ export default function Assets() {
       ) : shown.length === 0 ? (
         <Empty>{unused && !q ? 'Every file is used somewhere.' : `No ${unused ? 'unused ' : ''}file’s name or tag has “${filter.trim()}” in it.`}</Empty>
       ) : (
-        <div className="card-grid">
+        <div className="card-grid asset-grid">
           {shown.map((a) => (
             <AssetCard key={a.id} asset={a} unshowable={unshowable} uses={uses?.get(a.id)} known={!!uses} reach={reach && (reach.get(a.id) ?? null)} />
           ))}
@@ -213,7 +213,7 @@ function AssetCard({
           {isPdf(asset) && <OpenPdf asset={asset} />}
           {url && (
             <a className="button" href={url} download={asset.name} onClick={saveOnClick(() => asset.blob, asset.name)} aria-label={`Download ${asset.name}`} title="Download">
-              ⬇
+              <Ico as={DownloadSimple} />
             </a>
           )}
           <DeleteFileButton asset={asset} />
@@ -236,7 +236,7 @@ function OpenPdf({ asset }: { asset: Asset }) {
     const tab = window.open(url, '_blank')
     // The new tab has it by the time it's loaded; let it go a little later.
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    if (!tab) toast('This browser didn’t open a new tab. Use Download (⬇) and open the file from there.')
+    if (!tab) toast('This browser didn’t open a new tab. Use Download and open the file from there.')
   }
   return (
     <button className="button" onClick={open} aria-label={`Open ${asset.name}`} title="Read it in your browser’s PDF reader, in a new tab">
