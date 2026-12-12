@@ -8,7 +8,7 @@
  */
 export const PICTURE_EVERY = 10_000
 
-/** The players' pictures of maps in Party's view among a world's rows (as sync reads them). */
+/** The players' pictures of maps in Party's view (Each their own too: it is Party's view with `each`) among a world's rows (as sync reads them). */
 export const partyPictures = (rows: { table: string; data: Record<string, unknown> }[]) =>
   new Set(
     rows.flatMap((r) => {

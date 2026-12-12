@@ -1,41 +1,61 @@
 /**
  * Party's view on the GM's screens (Round 4): the choice in the Tokens bar ("Uncovering: By hand |
- * Party's view") and "Sees in the dark" on a player character's token card. What the party sees is
- * worked out by src/partySight.ts, heard by PartySightHost (src/partySightHost.tsx).
+ * Party's view | Each their own", the last src/ownView.ts) and "Sees in the dark" on a player
+ * character's token card. What the party sees is worked out by src/partySight.ts, heard by
+ * PartySightHost (src/partySightHost.tsx).
  */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, type Entity, type Pin, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf } from './mapSight'
-import { partyView, setTokenDark, setUncover } from './partySight'
+import { darkFeetOf, uncoveringOf, type Uncovering } from './mapSight'
+import { setTokenDark, setUncover } from './partySight'
 import { toast } from './undo'
 import './partyView.css'
 
 // ---------- the choice ----------
 
-/** "Uncovering: By hand | Party's view", in the Tokens bar after the players' switches. */
+/**
+ * The words a switch of Uncovering leaves in the note at the bottom, as true as can be said in one line:
+ * switched on from By hand or Party's view, what is uncovered then stays everyone's, and only what the
+ * characters see from then on is each one's own.
+ */
+function switchedWords(from: Uncovering, to: Uncovering, fogWasOn: boolean, listed: number) {
+  if (to === 'hand')
+    return from === 'own'
+      ? 'By hand: what’s uncovered stays, every player sees all of it again, and you uncover the rest.'
+      : listed
+        ? 'By hand: what’s uncovered stays, and foes out of sight are shown again.'
+        : 'By hand: what’s uncovered stays; you uncover the rest.'
+  if (to === 'own')
+    return from === 'party'
+      ? 'Each their own is on. What’s uncovered now stays everyone’s; from here each player’s screen keeps to what their own character sees.'
+      : fogWasOn
+        ? 'Each their own is on: the map also uncovers itself where the characters can see. What’s uncovered now stays everyone’s; from here each player’s screen keeps to what their own character sees.'
+        : 'Each their own is on: the map is covered but for what the characters can see now, which is everyone’s; from here each player’s screen keeps to what their own character sees.'
+  if (from === 'own') return 'Party’s view: every player now sees all the party has seen.'
+  return fogWasOn ? 'Party’s view: the map now also uncovers itself where the characters can see.' : 'Party’s view: the map is covered but for what the characters can see, and uncovers itself as they look about.'
+}
+
+const CHOICES: [Uncovering, string][] = [
+  ['hand', 'By hand'],
+  ['party', 'Party’s view'],
+  ['own', 'Each their own'],
+]
+
+/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches. */
 export function UncoverChoice({ map }: { map: WorldMap }) {
-  const party = partyView(map)
+  const now = uncoveringOf(map)
   const [busy, setBusy] = useState(false)
-  const choose = async (on: boolean) => {
-    if (on === party || busy) return
+  const choose = async (to: Uncovering) => {
+    if (to === now || busy) return
     setBusy(true)
     try {
       const listed = map.fog?.unseen?.length ?? 0
       const fogWasOn = !!map.fog?.on
-      const undo = await setUncover(map.id, on)
+      const undo = await setUncover(map.id, to)
       if (!undo) return
-      toast(
-        on
-          ? fogWasOn
-            ? 'Party’s view: the map now also uncovers itself where the characters can see.'
-            : 'Party’s view: players see only what the characters can see.'
-          : listed
-            ? 'By hand: what’s uncovered stays, and foes out of sight are shown again.'
-            : 'By hand: what’s uncovered stays; you uncover the rest.',
-        undo,
-      )
+      toast(switchedWords(now, to, fogWasOn, listed), undo)
     } finally {
       setBusy(false)
     }
@@ -44,12 +64,11 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
     <span className="tokens-uncover" role="group" aria-label="How the map is uncovered">
       <b className="tokens-players-word">Uncovering</b> <Help topic="partyView" />
       <span className="segmented" role="radiogroup" aria-label="Uncovering">
-        <button type="button" role="radio" aria-checked={!party} className={party ? '' : 'on'} disabled={busy} onClick={() => void choose(false)}>
-          By hand
-        </button>
-        <button type="button" role="radio" aria-checked={party} className={party ? 'on' : ''} disabled={busy} onClick={() => void choose(true)}>
-          Party’s view
-        </button>
+        {CHOICES.map(([to, label]) => (
+          <button key={to} type="button" role="radio" aria-checked={now === to} className={now === to ? 'on' : ''} disabled={busy} onClick={() => void choose(to)}>
+            {label}
+          </button>
+        ))}
       </span>
     </span>
   )

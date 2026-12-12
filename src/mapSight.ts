@@ -557,6 +557,41 @@ function middleOf(L: Lattice, c: number, r: number): XY {
   return [L.ox + (c + 0.5) * L.step, L.oy + (r + 0.5) * L.step]
 }
 
+/** A cell's middle, in picture pixels, by its key ("column,row"). */
+export const cellMiddle = (L: Lattice, key: string): XY => {
+  const [c, r] = partsOf(key)
+  return middleOf(L, c, r)
+}
+
+/**
+ * Of the cells `among`, those the fog's other shapes leave uncovered (everything but Party's view's own
+ * "seen:" cells: the GM's uncovering by hand, the Room tool, a region opened, a hex uncovered, Uncover
+ * all), by each cell's middle, the last shape that holds it deciding, as pointRevealed does.
+ */
+export function handOpenIn(shapes: FogShape[], L: Lattice, among: ReadonlySet<string>): Set<string> {
+  const state = new Map<string, boolean>()
+  if (!among.size) return new Set()
+  // (each cell's middle once; a big shape looks only at the cells asked about, a small one only at the cells under it)
+  const middles = new Map<string, XY>()
+  const middle = (k: string) => {
+    let m = middles.get(k)
+    if (!m) middles.set(k, (m = cellMiddle(L, k)))
+    return m
+  }
+  for (const s of shapes) {
+    if (s.points.length < 3 || isSeen(s.id)) continue
+    const { box } = pictureOf(s, L.height)
+    const near = L.kind === 'grid' ? Math.max(0, (box[2] - box[0]) / L.step + 2) * Math.max(0, (box[3] - box[1]) / L.step + 2) : Infinity
+    const keys = near < among.size ? cellsNear(L, box).filter((k) => among.has(k)) : [...among]
+    for (const k of keys) {
+      const [x, y] = middle(k)
+      if (x < box[0] - 1e-6 || x > box[2] + 1e-6 || y < box[1] - 1e-6 || y > box[3] + 1e-6) continue
+      if (inShape(s.points, L.height - y, x)) state.set(k, s.mode === 'reveal')
+    }
+  }
+  return new Set([...state].flatMap(([k, open]) => (open ? [k] : [])))
+}
+
 /** Every cell of the map, with its middle. */
 export function cellsOf(L: Lattice): { key: string; x: number; y: number }[] {
   if (L.kind === 'hex') return [...L.cells].map(([key, [x, y]]) => ({ key, x, y }))
@@ -928,8 +963,39 @@ export const foesBack = (pins: FoePin[], fog: Pick<MapFog, 'unseen'> | undefined
 
 // ---------- switching it on and off ----------
 
-/** Whether a map is in Party's view: the choice made and its fog on. */
+/**
+ * Whether a map uncovers itself where the characters see: Party's view, the choice made and its fog
+ * on. "Each their own" (src/ownView.ts) is Party's view and more: the same `uncover: 'party'` with
+ * `each` beside it, so an app of the version before reads it as Party's view (never as By hand, which
+ * would show every foe out of sight again).
+ */
 export const partyView = (map: Pick<WorldMap, 'fog'> | undefined) => !!map?.fog?.on && map.fog.uncover === 'party'
+
+/** Whether a map is in "Each their own" (src/ownView.ts): Party's view with `each`. The one place that says so: `each` anywhere else counts for nothing. */
+export const ownView = (map: Pick<WorldMap, 'fog'> | undefined) => partyView(map) && map!.fog!.each === true
+
+/** How a map is uncovered: by hand, Party's view, or Each their own. */
+export type Uncovering = 'hand' | 'party' | 'own'
+export const uncoveringOf = (map: Pick<WorldMap, 'fog'> | undefined): Uncovering => (ownView(map) ? 'own' : partyView(map) ? 'party' : 'hand')
+
+/**
+ * Whether a map not in Each their own still holds some of it (`each`, or what each character has seen:
+ * left by an app of the version before, which keeps the rest of the fog as it is when it switches to By
+ * hand, or the fog off). It counts for nothing (ownView) and is tidied away (withoutOwn).
+ */
+export const ownLeftOver = (map: Pick<WorldMap, 'fog'> | undefined) => !!map?.fog && !ownView(map) && (map.fog.each !== undefined || map.fog.own !== undefined)
+
+/** The fog without anything of Each their own. */
+export function withoutOwn(fog: MapFog): MapFog {
+  const { each: _e, own: _o, ...rest } = fog
+  return rest
+}
+
+/**
+ * A player character's tokens on a map, shown or hidden (an eye now or not: eyesOf): what each has seen
+ * of its own in Each their own is kept while it is one of these (src/ownView.ts lookOwn).
+ */
+export const characterTokens = <P extends Pick<Pin, 'id' | 'token' | 'kind' | 'position'>>(pins: P[]) => pins.filter((p) => !!p.token && p.token.side === 'pc' && p.kind === 'point' && !!p.position)
 
 /** The id of the fog shape that uncovers the whole map when the fog is on only for the lighting (src/mapLightBar.tsx). */
 const LIGHT_ALL = 'light:all'
@@ -938,12 +1004,16 @@ const LIGHT_ALL = 'light:all'
 export const fogInUse = (fog: MapFog | undefined) => !!fog?.on && !(fog.light?.fogForLight && fog.shapes.at(-1)?.id === LIGHT_ALL)
 
 /**
- * The fog as Party's view starts on it: in use, kept as it is; else switched on with everything
- * covered (what the party sees is uncovered straight after, in the same write).
+ * The fog as Party's view (or Each their own, `to`) starts on it: in use, kept as it is; else switched
+ * on with everything covered (what the party sees is uncovered straight after, in the same write).
+ * Nobody's own seen ground yet: at the moment it is switched on, everything uncovered is everyone's
+ * (anything of Each their own left on the map before goes).
  */
-export function partyFog(fog: MapFog | undefined): MapFog {
-  if (fogInUse(fog)) return { ...fog!, uncover: 'party' }
-  const out: MapFog = { ...(fog ?? { on: false, shapes: [] }), on: true, shapes: [], uncover: 'party' }
+export function partyFog(fog: MapFog | undefined, to: 'party' | 'own' = 'party'): MapFog {
+  const was = withoutOwn(fog ?? { on: false, shapes: [] })
+  const mode = { uncover: 'party' as const, ...(to === 'own' ? { each: true as const } : {}) }
+  if (fogInUse(fog)) return { ...was, ...mode }
+  const out: MapFog = { ...was, on: true, shapes: [], ...mode }
   if (out.light?.fogForLight) {
     const { fogForLight: _, ...light } = out.light
     out.light = light
@@ -951,8 +1021,8 @@ export function partyFog(fog: MapFog | undefined): MapFog {
   return out
 }
 
-/** The fog back to By hand: what is uncovered stays, and nothing is listed as out of sight (those foes are shown again). */
+/** The fog back to By hand: what is uncovered stays, nothing is listed as out of sight (those foes are shown again), and nothing of Each their own is kept. */
 export function byHandFog(fog: MapFog): MapFog {
-  const { uncover: _u, unseen: _s, ...rest } = fog
+  const { uncover: _u, unseen: _s, ...rest } = withoutOwn(fog)
   return rest
 }

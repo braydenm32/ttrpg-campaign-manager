@@ -1,0 +1,2 @@
+/* Each their own (src/ownCover.tsx): a player's cover is a picture a pixel a cell, drawn with sharp edges. */
+.leaflet-image-layer.own-cover { image-rendering: pixelated; }

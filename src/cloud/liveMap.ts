@@ -1,11 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
-import { isFoe, partyView } from '../mapSight'
+import { characterTokens, isFoe, latticeOf, ownView, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
 import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { sightNow } from '../sightNow'
+import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
 
@@ -37,6 +38,14 @@ import { JOINED, joinRoom, postOnce } from './live'
  * played character's hit points, and the GM's rules for moving tokens. It also carries a badge for each
  * door the GM opened or shut whose state differs from the players' picture, where the map is uncovered
  * (a spot and open or not, never which door: doorsForPlayers).
+ *  - "own" (GM → players, in the GM's room), on a map in Each their own (src/ownView.ts): for the
+ *    player characters' tokens players get, the cells of uncovered map each has seen of its own and who
+ *    plays it (the user ids of its approved players, as its movers already say), the cells of the
+ *    characters' tokens they don't get now all together, and for each foe players get, which of those
+ *    tokens see it now; in parts, sent when it changes (a few times a second at most) and again when a
+ *    player's app asks for the map. Whether the map is in Each their own goes with every list of pins
+ *    (the rules' `each`): a phone lets go of what it heard the moment one says it isn't, so nothing is
+ *    ever said to take a cover off. Each player's app covers what their own character hasn't seen.
  * Nothing here is saved: pieces sit over the picture on the player's device until the synced copy
  * catches up with them.
  */
@@ -68,6 +77,8 @@ export interface LiveMapState {
   rules?: LiveRules
   /** Badges for the doors the GM opened or shut, as they came with the pins (readDoors; inside the picture is looked at where it is drawn). */
   doors?: LiveDoor[]
+  /** Each their own (src/ownView.ts): who has seen what, and who sees each foe now, as the GM's app last said (for which showing: `own.show`). */
+  own?: OwnHeard
 }
 
 /**
@@ -191,6 +202,37 @@ function readPatch(p: Record<string, unknown>): MapPatch | undefined {
   return { v, prev: num(p.prev) ?? 0, box: [x0, y0, x1, y1], url, whole: p.whole === true || undefined, soft: p.soft === true || undefined }
 }
 
+/** What this app keeps of Each their own for each world it hears (src/ownView.ts OwnKept: the parts of a message, the last whole one, and whether the last list of pins said the map is in it). */
+const ownKept = new Map<string, OwnKept>()
+
+/** Puts what is kept of Each their own on the state of the picture it is for (or takes it off), and tells the screens if that changed. */
+function keepOwn(cloudId: string, next: OwnKept) {
+  ownKept.set(cloudId, next)
+  const was = states.get(cloudId)
+  const heard = next.heard
+  if (!was) {
+    if (heard) {
+      states.set(cloudId, { asset: heard.asset, patches: [], own: heard })
+      tell(cloudId)
+    }
+    return
+  }
+  const own = heard?.asset === was.asset ? heard : undefined
+  if (was.own === own) return
+  const state: LiveMapState = { ...was }
+  if (own) state.own = own
+  else delete state.own
+  states.set(cloudId, state)
+  tell(cloudId)
+}
+
+/** A part of an "own" message (src/ownView.ts), read with care; once every part of it is in, it is what this app keeps. */
+function hearOwn(cloudId: string, p: Record<string, unknown>) {
+  const had = ownKept.get(cloudId) ?? { parts: [] }
+  const next = ownAfterPart(had, p)
+  if (next !== had) keepOwn(cloudId, next)
+}
+
 function hear(cloudId: string, p: Record<string, unknown>) {
   const asset = text(p.asset, 80)
   if (!asset) return
@@ -201,6 +243,11 @@ function hear(cloudId: string, p: Record<string, unknown>) {
     // The rules come with every list of pins (none from an older GM app), and so do the door badges.
     state.rules = readRules(p.rules)
     state.doors = readDoors(p.doors)
+    // ...and whether the map is in Each their own: if not, what was heard of it goes now.
+    const kept = ownAfterRules(ownKept.get(cloudId) ?? { parts: [] }, !!state.rules?.each)
+    ownKept.set(cloudId, kept)
+    if (kept.heard?.asset === asset) state.own = kept.heard
+    else delete state.own
   }
   const patch = readPatch(p)
   const last = state.patches.at(-1)?.v ?? 0
@@ -236,8 +283,12 @@ export function useLiveMap(cloudId: string | undefined, asset: string | undefine
     if (!cloudId) return
     const table = joinRoom(tableRoom(cloudId))
     table.on('map', (p) => hear(cloudId, p))
+    table.on('own', (p) => hearOwn(cloudId, p))
     // After a dropped connection the pins said before may be out of date: back to the world's own until the GM's app answers.
+    // (What each character has seen stays until the next list of pins says: a cover a moment too long, never none too soon.)
     table.on(JOINED, () => {
+      const k = ownKept.get(cloudId)
+      if (k) ownKept.set(cloudId, ownAfterJoin(k))
       const s = states.get(cloudId)
       if (s?.pins) {
         states.set(cloudId, { ...s, pins: undefined, rules: undefined, doors: undefined })
@@ -313,6 +364,20 @@ export function onWorldChanged(cloudId: string, fn: () => void) {
 
 // ---------- the GM's side ----------
 
+/**
+ * What players' apps are told in Each their own about the map shown (ownMessage, src/ownView.ts), from
+ * `sent`, exactly the pins they get now (pinsForPlayers), who plays each character (`players`: page id
+ * → the approved players' user ids, as for the tokens' movers; never a loan), and the sight kept on this
+ * device; undefined for a map not in it. If the sight can't be worked out, no foe is said to be seen by anyone.
+ */
+export async function ownForPlayers(map: WorldMap | null | undefined, sent: readonly LivePin[], players?: ReadonlyMap<string, readonly string[]>): Promise<OwnOut | undefined> {
+  if (!map || map.visibility !== 'players' || !ownView(map)) return undefined
+  const sight = await sightNow(map).catch(() => undefined)
+  // (each character's token's page, from the GM's own pins: the live link sends it only for a page players can see)
+  const pages = new Map(characterTokens(await db.pins.where({ mapId: map.id }).toArray()).map((p) => [p.id, p.entityId] as const))
+  return ownMessage(map.fog, sight?.L ?? latticeOf(map), sent, sight ? { each: sight.each, spots: sight.spots } : undefined, players ? { players, pages } : undefined)
+}
+
 /** What the GM's app says about the map it's showing: see the top of this file. Only ever cut from the players' copy. */
 export interface MapMessage {
   asset: string
@@ -364,6 +429,8 @@ export function hostLiveMap(
     no: (n: string, why: MoveWhy) => table.send('token-no', { n: n.slice(0, 40), why }),
     /** Says a try went only part of the way: its id and what stopped it, by one of the two fixed words. */
     stopped: (n: string, why: StopWhy) => table.send('token-stop', { n: n.slice(0, 40), why }),
+    /** One part of what each character has seen (Each their own, src/ownView.ts ownParts). */
+    own: (part: OwnPart) => table.send('own', part),
     close: () => {
       table.leave()
       members.leave()
