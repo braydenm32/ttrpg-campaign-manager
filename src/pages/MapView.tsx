@@ -63,9 +63,13 @@ import {
   tokensStartHidden,
   tokensToMarker,
   turnKey,
+  lentTo,
   type TokenPlace,
   type TurnTally,
 } from '../mapTokens.ts'
+import { DrawingsLayer } from '../mapDrawings'
+import { lookOf, marksOn, rulerWords, type MarkBy, type MarkToken, type Point as MarkPoint } from '../tableMarks'
+import { isLiveMap } from '../liveMap'
 import { fightPlayersSee } from '../tokenMoves'
 import { useCharacterOwners } from '../players/owners'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
@@ -551,6 +555,23 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   })
   // Where tokens stand on this map, how big they are, and how a drag is counted.
   const ground = useMemo(() => tokenGround(map), [map])
+  // Lines drawn and rulers on this map while it is the one shown to players (src/tableMarks.ts): the live
+  // table keeps them, never the map. Players' are hidden while "Can draw" is off; the GM's own never.
+  const shownNow = !!ownWorld && !ownWorld.spread && isLiveMap(ownWorld.showing) && ownWorld.showing?.mapId === map.id
+  const markStore = useTable(marks)
+  const noDraw = !!ownWorld?.gmScreen?.tokenRules?.noDraw
+  const loans = ownWorld?.gmScreen?.tokenLoans
+  const drawn = useMemo(() => {
+    if (!shownNow) return undefined
+    // (a player's colour: the character they play on this map, else a token lent to them)
+    const toks: MarkToken[] = tokenPins.map((p) => ({ side: p.token?.side, color: p.color, label: p.label, entityId: p.entityId, movers: lentTo(loans, p.id) }))
+    return {
+      lines: marksOn(markStore.drawings, gmMapId, noDraw),
+      rulers: marksOn(markStore.rulers, gmMapId, noDraw),
+      look: (m: MarkBy) => lookOf(m, toks, markStore.people),
+      words: (points: readonly MarkPoint[]) => rulerWords(map, points),
+    }
+  }, [shownNow, tokenPins, loans, markStore.drawings, markStore.rulers, markStore.people, gmMapId, noDraw, map])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   const realmSpots = useMemo(() => {
@@ -1454,6 +1475,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )}
           <ShapesLayer shapes={shapes} preview={preview} />
+          {drawn && <DrawingsLayer lines={drawn.lines} rulers={drawn.rulers} size={[map.height, map.width]} look={drawn.look} words={drawn.words} skipRulerOf={{ gm: true }} />}
           {tokens.length > 0 && (
             <TokensLayer
               tokens={tokens}

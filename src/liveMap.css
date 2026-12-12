@@ -143,3 +143,18 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
   border: 1px solid var(--accent); box-shadow: var(--shadow);
 }
 .map-up-banner button { min-height: 44px; }
+
+/*
+ * Drawing on the map being shown and the ruler everyone sees (src/mapDrawings.tsx): the lines lie under
+ * the pins and tokens and never catch a touch; a ruler's chip says whose it is and how far. While Draw or
+ * Ruler is on, a drag on the map draws (the browser doesn't scroll or zoom the page meanwhile).
+ */
+.leaflet-table-drawings-pane, .leaflet-table-drawings-pane * { pointer-events: none !important; }
+.leaflet-container.drawing-on { touch-action: none; cursor: crosshair; }
+.leaflet-container.drawing-on .leaflet-interactive, .leaflet-container.drawing-on .leaflet-marker-icon { cursor: crosshair; }
+.ruler-chip-at { pointer-events: none; }
+.ruler-chip {
+  position: absolute; left: 10px; top: -30px; white-space: nowrap; padding: .15em .6em; border-radius: 999px; font-size: .9rem; font-weight: 600;
+  background: rgb(20 18 26 / .9); color: #f3e7cc; border: 2px solid var(--c, #d9ad55); box-shadow: 0 2px 8px rgb(0 0 0 / .45);
+}
+.players-screen .live-map.big .ruler-chip { font-size: clamp(.9rem, .6rem + .8cqw, 1.6rem); }

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { gmIdOf, liveSessionOf, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable } from './cloud/table'
+import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
@@ -16,6 +16,7 @@ import { useOwnTable } from './screenTable'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
 import { tokenWallsOf } from './mapWalls'
+import { lookOf, marksOn, rulerWords, type MarkBy, type MarkToken, type Point } from './tableMarks'
 import { worldPath } from './paths'
 import './liveMap.css'
 
@@ -149,6 +150,11 @@ export function LiveMapHost({ world }: { world: World }) {
   const cloud = !!world.cloud?.enabled
   const map = useShownMap(world.id, showing)
   const mapId = map?.id
+  // Drawings and rulers belong to the showing: stopping it or showing another lets them go everywhere
+  // (each device does so as it hears), and only a map players can see (its id is sent) can be drawn on.
+  const marksAt = marksKey(world.id, cloud ? world.id : undefined)
+  const drawOn = showing?.mapId
+  useEffect(() => forShowing(marksAt, showingId, drawOn), [marksAt, showingId, drawOn])
   // Only the device that showed the map or last changed its fog keeps it live, so two GM devices
   // never make and upload the same copy at once.
   const since = useHostHere(mapId)
@@ -487,6 +493,26 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // sends it, or on the GM's device the same filter).
   const ownFight = useOwnTable(world ?? ({ id: worldId, shared: { memberOf: '' } } as unknown as World))
   const combat = memberOf ? room.table?.combat : ownFight?.combat
+  // Lines drawn and rulers on this map (src/tableMarks.ts), each in the colour this device works out for
+  // whoever made it; players' hidden while the GM has "Can draw" off (heard with the map, or on the GM's
+  // own device from the world).
+  const noDraw = own ? !!world?.gmScreen?.tokenRules?.noDraw : !!live?.rules?.noDraw
+  const { drawings, rulers, people } = marks
+  const livePins = live?.pins
+  const markTokens = useMemo<MarkToken[]>(
+    () => (livePins ?? ownPins ?? []).flatMap((p) => (p.token ? [{ side: p.token.side, color: p.color, label: p.label, entityId: p.entityId, movers: p.token.movers }] : [])),
+    [livePins, ownPins],
+  )
+  const drawn = useMemo(() => {
+    if (!gmMap || !map) return undefined
+    const tokens = markTokens
+    return {
+      lines: marksOn(drawings, gmMap, noDraw),
+      rulers: marksOn(rulers, gmMap, noDraw),
+      look: (m: MarkBy) => lookOf(m, tokens, people),
+      words: (points: readonly Point[]) => rulerWords(map, points),
+    }
+  }, [gmMap, map, markTokens, drawings, rulers, people, noDraw])
 
   // Joining the GM's room (the app opening, the phone waking) and a missing piece each say which version this device has.
   const have = useRef(at)
@@ -534,7 +560,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

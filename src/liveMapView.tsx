@@ -13,6 +13,8 @@ import { gmIdOf, localIdOf, type MapPing, type MapShape, type TableState } from 
 import { Pings, ShapesLayer } from './mapShapes'
 import { isTurnOf, TokensLayer, type TokenView } from './mapTokens.tsx'
 import { sideOf, sizeOf, type TokenGround } from './mapTokens.ts'
+import { DrawCatcher, DrawingsLayer, type CatchDrag, type MarksLook } from './mapDrawings'
+import type { Ruler, Stroke } from './tableMarks'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -49,6 +51,8 @@ export default function LiveMapView({
   hexMap,
   play,
   fill,
+  drawn,
+  catcher,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -75,6 +79,10 @@ export default function LiveMapView({
   play?: TokenPlay
   /** Fills the box it is in (the full-screen map on a player's phone) instead of taking the map's own shape. */
   fill?: boolean
+  /** Lines drawn and rulers on this map (src/tableMarks.ts), with how each looks and what a ruler says. */
+  drawn?: { lines: readonly Stroke[]; rulers: readonly Ruler[] } & MarksLook
+  /** A player's Draw or Ruler on: a drag draws or measures instead of moving the map (src/mapDrawings.tsx). */
+  catcher?: { on: boolean; drag: CatchDrag }
 }) {
   const [h, w] = size
   const hx = useHexes(hexMap ?? { width: w, height: h })
@@ -154,6 +162,8 @@ export default function LiveMapView({
       {grid && <GridLines grid={grid} width={w} height={h} />}
       {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
       <ShapesLayer shapes={shapes} />
+      {drawn && <DrawingsLayer lines={drawn.lines} rulers={drawn.rulers} size={size} look={drawn.look} words={drawn.words} />}
+      {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} />}
       <Pings pings={pings} />
       {marks.map((p) => {
         const label = p.label || 'Pin'

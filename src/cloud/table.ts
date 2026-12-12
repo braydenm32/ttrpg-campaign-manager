@@ -806,8 +806,14 @@ const showings = new Map<string, { id?: string; mapId?: string }>()
 export function forShowing(key: string, showingId: string | undefined, mapId: string | undefined) {
   const was = showings.get(key)
   showings.set(key, { id: showingId, mapId })
-  if (!was || was.id === showingId) return
-  update(key, (s) => (s.drawings.length || s.rulers.length ? { ...s, drawings: [], rulers: [] } : s))
+  if (was?.id === showingId) return
+  // (heard first now: only the lines and rulers of the map shown now are kept, if any)
+  const keep = <T extends { mapId: string }>(l: T[]) => (was || !mapId ? [] : l.filter((x) => x.mapId === mapId))
+  update(key, (s) => {
+    const drawings = keep(s.drawings)
+    const rulers = keep(s.rulers)
+    return drawings.length === s.drawings.length && rulers.length === s.rulers.length ? s : { ...s, drawings, rulers }
+  })
 }
 
 const withStroke = (key: string, s: Stroke) =>

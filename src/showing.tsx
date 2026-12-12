@@ -26,6 +26,7 @@ import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
 import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
+import { forShowing, gmIdOf } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
@@ -801,6 +802,13 @@ export function ShowingPopup({ world }: { world: World }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setJump({ key: liveMap.id, now: !busyHere() })
   }, [liveMap, seen, jump])
+  // Drawings and rulers on the map belong to its showing: when the GM stops showing it or shows another, they go.
+  const memberOf = world.shared?.memberOf
+  const liveId = liveMap?.id
+  const liveMapId = liveMap?.mapId ? gmIdOf(liveMap.mapId) : undefined
+  useEffect(() => {
+    if (memberOf) forShowing(memberOf, liveId, liveMapId)
+  }, [memberOf, liveId, liveMapId])
   // Several at once: seen once its handouts were, so moving them about on the TV doesn't pop it up again.
   const now = world.spread
     ? items.length
