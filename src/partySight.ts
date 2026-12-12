@@ -23,7 +23,6 @@ import {
   foesNow,
   isSeen,
   latticeOf,
-  listedFoes,
   nextSeen,
   partyFog,
   partyView,
@@ -373,15 +372,6 @@ export async function fogOff(mapId: string) {
       .modify((x) => {
         x.fog = { ...byHandFog({ shapes: [], ...x.fog, on: false }) }
       })
-  })
-}
-
-/** Before a map's fog is removed (Remove fog): every foe the rule put out of sight is shown again. */
-export async function showListedFoes(map: Pick<WorldMap, 'id' | 'fog'>) {
-  if (!listedAnywhere(map)) return
-  await db.transaction('rw', db.pins, async () => {
-    const pins = await db.pins.where({ mapId: map.id }).toArray()
-    await setFoes(pins, listedFoes(pins, map.fog?.unseen), 'players')
   })
 }
 
