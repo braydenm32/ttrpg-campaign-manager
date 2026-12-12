@@ -872,7 +872,7 @@ export const TOOLS: NavTool[] = [
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
-  { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale' },
+  { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
   { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings › Sheets and pages', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
@@ -896,6 +896,7 @@ export const TOOLS: NavTool[] = [
   { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Time)', keywords: 'maps through time history time bar then and now date pins since until' },
   { id: 'light', label: 'Light and dark on maps', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Light)', keywords: 'light dark dim torch torches lighting vision darkness daylight' },
   { id: 'tokens', label: 'Tokens on a map', icon: UsersThree, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Tokens)', keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
+  { id: 'drawing', label: 'Drawing on a shown map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open the map you’re showing players › Tools › Draw)', keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
   { id: 'partymarker', label: 'Party marker', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Party)', keywords: 'party marker token where is the party move party' },
   { id: 'drawon', label: 'Draw on an uploaded map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open an uploaded map › Tools › Draw on it)', keywords: 'draw on it uploaded map picture edit annotate' },
   { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'people?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
@@ -909,6 +910,7 @@ export const TOOLS: NavTool[] = [
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
   { id: 'turns', label: 'Turn order', icon: Armchair, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'turn order initiative whose turn combat fight' },
+  { id: 'mapdraw', label: 'Draw, measure and ping on the map', icon: MapTrifold, to: (f) => w(f), who: players, where: 'the map your GM is showing (Ruler, Draw, Ping along the bottom)', keywords: 'draw drawing pointer marker arrow ruler measure distance ping point map' },
 ]
 
 /** A "Go to" place for search. */

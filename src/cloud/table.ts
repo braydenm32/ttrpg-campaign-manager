@@ -809,6 +809,7 @@ export function forShowing(key: string, showingId: string | undefined, mapId: st
   if (was?.id === showingId) return
   // (heard first now: only the lines and rulers of the map shown now are kept, if any)
   const keep = <T extends { mapId: string }>(l: T[]) => (was || !mapId ? [] : l.filter((x) => x.mapId === mapId))
+  if (was) wipedLines.delete(key)
   update(key, (s) => {
     const drawings = keep(s.drawings)
     const rulers = keep(s.rulers)
@@ -816,11 +817,33 @@ export function forShowing(key: string, showingId: string | undefined, mapId: st
   })
 }
 
-const withStroke = (key: string, s: Stroke) =>
+/**
+ * The lines wiped here lately, by id: a message still on its way for one (the rest of a line being drawn
+ * as it was wiped) never brings it back. A few hundred a key, the oldest let go.
+ */
+const wipedLines = new Map<string, string[]>()
+const WIPED_KEPT = 400
+const isWiped = (key: string, id: string) => !!wipedLines.get(key)?.includes(id)
+
+const withStroke = (key: string, s: Stroke) => {
+  if (isWiped(key, s.id)) return
   update(key, (st) => {
     const drawings = keepStroke(st.drawings, s)
     return drawings === st.drawings ? st : { ...st, drawings }
   })
+}
+
+/** Lines taken off by a wipe (as `wipe` in src/tableMarks.ts says who may), remembered as wiped. */
+function wipeHere(key: string, w: Wipe, by: MarkBy) {
+  update(key, (st) => {
+    const drawings = wipe(st.drawings, w, by)
+    if (drawings === st.drawings) return st
+    const kept = new Set(drawings.map((x) => x.id))
+    const gone = st.drawings.filter((x) => !kept.has(x.id)).map((x) => x.id)
+    wipedLines.set(key, [...(wipedLines.get(key) ?? []), ...gone].slice(-WIPED_KEPT))
+    return { ...st, drawings }
+  })
+}
 
 /**
  * Listens for drawings and rulers in one room: from the GM's room they're the GM's; from the members'
@@ -845,11 +868,7 @@ function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnTy
   r.on('draw-wipe', (p) => {
     const by = sender(p)
     const w = by && readWipe(p)
-    if (w)
-      update(cloudId, (st) => {
-        const drawings = wipe(st.drawings, w, by)
-        return drawings === st.drawings ? st : { ...st, drawings }
-      })
+    if (w) wipeHere(cloudId, w, by)
   })
   r.on('ruler', (p) => {
     const by = sender(p)
@@ -869,6 +888,8 @@ export function putStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId
  * this device's table screen. Its colour is never sent.
  */
 export async function sendStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId' | 'pen' | 'way' | 'points' | 'done'>) {
+  // (wiped while it was being drawn: the rest of it goes nowhere)
+  if (isWiped(key, s.id)) return true
   putStroke(key, by, s)
   const link = links.get(key)
   if (!link) return true
@@ -878,10 +899,7 @@ export async function sendStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' |
 
 /** Takes lines off here and everywhere: by id (Undo), all of this person's own ("Wipe mine"), or for the GM everyone's on the map ("Wipe drawings"). */
 export async function wipeStrokes(key: string, by: MarkBy, w: Wipe) {
-  update(key, (st) => {
-    const drawings = wipe(st.drawings, w, by)
-    return drawings === st.drawings ? st : { ...st, drawings }
-  })
+  wipeHere(key, w, by)
   const link = links.get(key)
   if (!link) return true
   if (link.host) return sendAsGM(key, 'draw-wipe', w)
@@ -909,7 +927,7 @@ function hearDrawingsList(cloudId: string, p: Record<string, unknown>) {
   const listed = p.lines.slice(0, MOST_LINES).flatMap((x: Record<string, unknown>) => {
     const s = readStroke(x)
     const by = x && typeof x === 'object' ? byIn(x) : {}
-    return s && s.mapId === mapId && (by.gm || by.uid) ? [{ ...s, ...by, time: now }] : []
+    return s && s.mapId === mapId && (by.gm || by.uid) && !isWiped(cloudId, s.id) ? [{ ...s, ...by, time: now }] : []
   })
   update(cloudId, (st) => {
     // (a line drawn here or heard a moment ago, that the GM's app may not have had yet, stays)
