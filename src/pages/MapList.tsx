@@ -28,7 +28,7 @@ export default function MapList() {
     setBusy(true)
     try {
       const name = file.name.replace(/\.[^.]+$/, '')
-      // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors for the fog's Room tool.
+      // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors (kept apart, so a door can be opened) for the fog's Room tool, light and tokens.
       const vtt = isVttFile(file.name) ? await readVtt(await file.text(), imageSize) : undefined
       const picture = vtt?.picture ?? file
       const { width, height } = vtt ?? (await imageSize(file))
@@ -43,7 +43,7 @@ export default function MapList() {
         width,
         height,
         visibility: 'gm',
-        ...(vtt ? { grid: vtt.grid, ...(vtt.walls.length ? { fog: { on: false, shapes: [], walls: vtt.walls } } : {}) } : {}),
+        ...(vtt ? { grid: vtt.grid, ...(vtt.walls.length || vtt.portals.length ? { fog: { on: false, shapes: [], walls: vtt.walls, ...(vtt.portals.length ? { portals: vtt.portals } : {}) } } : {}) } : {}),
         createdAt: Date.now(),
       })
       navigate(`${worldPath(worldId)}/maps/${id}`)

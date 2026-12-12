@@ -45,6 +45,8 @@ export interface Portal {
   stops: boolean
   /** Not set in any wall. */
   freestanding: boolean
+  /** The door piece it is (its id in the drawing), so the GM can open or shut it (src/mapDoors.ts); none for a doorway in tiled walls. */
+  id?: string
 }
 
 /** Everything a virtual tabletop needs besides the picture, in map pixels. */
@@ -204,6 +206,7 @@ export function vttParts(d: Drawing, W: number, H: number): VttParts {
         closed: kind === 'door',
         stops: !TOKENS_PASS[s.asset]?.(variantOf(s)),
         freestanding: true,
+        id: s.id,
         hole,
       })
   }

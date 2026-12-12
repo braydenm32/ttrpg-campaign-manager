@@ -1,5 +1,6 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
+import { doorsText } from './mapDoors'
 import { allLights, lightKey, lit, paintDark } from './mapLight'
 import { wallsOf } from './mapWalls'
 
@@ -138,18 +139,22 @@ export async function fogKey(map: WorldMap) {
   const shapes = JSON.stringify(map.fog?.shapes ?? [])
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
-  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []))) : ''
+  // (doors stop light or let it through: a map with none, none set by the GM and none drawn open keeps the key it had)
+  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []) + doorsText(map.fog, map.drawing))) : ''
   return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
 }
 
 /**
  * What light needs to know about a lit map, in picture pixels: the walls it stops at (wallsOf) and
- * every light on it. Torches and braziers drawn on the map give light unless they're GM only.
+ * every light on it. Torches and braziers drawn on the map give light unless they're GM only. The
+ * players' picture is painted with it, and the door badges players get on a dark map go by it
+ * (doorsForPlayers in src/cloud/livePins.ts). (`load`: the art library, for checking without a page.)
  */
-export async function lightOn(map: WorldMap) {
+export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1]) {
   if (!lit(map.fog)) return undefined
-  const { walls, pieces } = await wallsOf(map)
+  // (the party marker first: read inside a live query, it is watched)
   const party = map.fog.light.party ? await partyAt(map.id) : undefined
+  const { walls, pieces } = await wallsOf(map, load)
   return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces) }
 }
 
@@ -339,9 +344,10 @@ async function renderFogNow(mapId: string) {
   }
 }
 
-/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls, for next time). */
+/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors, and every map the doors the GM opened or shut, for next time). */
 export async function removeFog(map: WorldMap) {
   if (map.fog?.imageId) await db.assets.delete(map.fog.imageId)
-  const walls = map.fog?.walls
-  await db.maps.update(map.id, { fog: walls?.length ? { on: false, shapes: [], walls } : undefined })
+  const { walls, portals, doors } = map.fog ?? {}
+  const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
+  await db.maps.update(map.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
 }

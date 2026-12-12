@@ -1,7 +1,7 @@
 /**
  * Reading a Universal VTT file (.dd2vtt from Dungeondraft, .uvtt, .df2vtt) as a new map: its
  * picture, its squares (pixels per square, so the ruler and shapes know 5 ft) and its walls and
- * doors (for the fog's Room tool). Lights and the rest are left out. The file is someone else's,
+ * doors (for the fog's Room tool, light and tokens; the GM can open a door). Lights and the rest are left out. The file is someone else's,
  * so every number is checked and anything odd is skipped rather than trusted.
  */
 import type { MapGrid } from '../db'
@@ -13,6 +13,8 @@ export interface VttMap {
   grid: MapGrid
   /** In map points [y up from the bottom, x], like fog shapes. */
   walls: [number, number][][]
+  /** The file's doors and windows (its portals), apart from the walls: each its two ends, in map points. */
+  portals: [number, number][][]
 }
 
 /** Whether a file is one of these by its name. */
@@ -86,17 +88,24 @@ export async function readVtt(text: string, size: (b: Blob) => Promise<{ width: 
       const pts = line(w)
       if (pts.length > 1) walls.push(pts)
     }
-  // Doors and windows fill the gaps left in the walls: for the Room tool, each one shuts its doorway.
+  // Doors and windows fill the gaps left in the walls. They are kept apart from the walls, so the GM can
+  // open one (src/mapDoors.ts); shut, as they start, each one closes its doorway for the Room tool, light
+  // and tokens, as when they were walls.
+  const portals: [number, number][][] = []
   for (const p of Array.isArray(file.portals) ? (file.portals as Record<string, unknown>[]) : []) {
     const ends = line(p?.bounds)
-    if (ends.length === 2) walls.push(ends)
+    if (ends.length === 2) portals.push(ends)
   }
+  const round = (w: [number, number][]) => w.map(([y, x]) => [Math.round(y * 10) / 10, Math.round(x * 10) / 10] as [number, number])
+  // (the walls first, then the doors, and no more of both together than a map keeps)
+  const kept = walls.slice(0, MAX_WALLS)
   return {
     picture,
     width,
     height,
     // squares start where the file's origin falls (almost always the picture's corner)
     grid: { size: Math.round(sq * 1000) / 1000, x: wrap(-ox * sq, sq), y: wrap(-oy * sqY, sq), lines: false },
-    walls: walls.slice(0, MAX_WALLS).map((w) => w.map(([y, x]) => [Math.round(y * 10) / 10, Math.round(x * 10) / 10] as [number, number])),
+    walls: kept.map(round),
+    portals: portals.slice(0, MAX_WALLS - kept.length).map(round),
   }
 }

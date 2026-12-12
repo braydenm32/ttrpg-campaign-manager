@@ -10,7 +10,9 @@ import { allLights, lightOf, lightShape, pixelsPerFoot } from '../src/mapLight'
  * In the app: a map made Dark gets the fog with everything uncovered (players saw it all before), and
  * players' picture is dark except where a torch reaches; a wall stops the torch's light; the party's
  * light goes with the party marker; Daylight takes the dark and that fog away again, and Undo puts
- * it back. The lights themselves stay in the fog, which never reaches players.
+ * it back. The lights themselves stay in the fog, which never reaches players. A door of a Dungeondraft
+ * map opened with a click on its badge lets the light through on players' picture, made again; Undo
+ * shuts it, and the picture is made again dark beyond it.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the light tools are GM work at the table')
@@ -201,6 +203,80 @@ test('a dark map: players see only what the lights reach, walls stop light, the 
   } finally {
     if (mapId) {
       await putBack(page, 'pins', (await pinsOn(page, mapId)).map((p) => [p.id, null]))
+      await putBack(page, 'maps', [[mapId, null]])
+      await putBack(page, 'assets', [...new Set(files)].map((id) => [id, null]))
+    }
+  }
+})
+
+test('on a dark map a door opened with a click lets the torch’s light through on players’ picture, and shut again stops it', async ({ page, world, pageErrors }) => {
+  const NAME = 'Test dark doors'
+  let mapId = ''
+  const files: string[] = []
+  try {
+    await open(page, `/w/${world.slug}/maps`)
+    await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${NAME}.png`, mimeType: 'image/png', buffer: await whitePicture(page, 1400, 1400) })
+    await page.waitForURL(/\/maps\/[^/]+$/)
+    const m0 = (await mapNamed(page, NAME))!
+    mapId = m0.id
+    files.push(m0.imageId)
+    // A wall from top to bottom at x = 900 with a doorway from picture y 650 to 750 and its door, kept apart as a new import keeps it.
+    await patchRecord(page, 'maps', mapId, {
+      grid: { size: 70, x: 0, y: 0, lines: false },
+      fog: {
+        on: false,
+        shapes: [],
+        walls: [
+          [[0, 900], [650, 900]],
+          [[750, 900], [1400, 900]],
+        ],
+        portals: [[[750, 900], [650, 900]]],
+      },
+    })
+    await open(page, `/w/${world.slug}/maps/${mapId}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+
+    // Dark, and a torch in the middle: past the shut door, where its dim light would reach, it's dark.
+    await page.getByRole('button', { name: /^Light/ }).click()
+    const bar = page.locator('.light-bar')
+    await bar.getByRole('radio', { name: /Dark/ }).click()
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.level).toBe('dark')
+    await bar.getByLabel('Kind of light to put down').selectOption('torch')
+    await bar.getByRole('button', { name: 'Put down a light' }).click()
+    const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.lights.length).toBe(1)
+    await bar.getByRole('button', { name: 'Click the map…' }).click()
+    const first = await playersPicture(page, NAME)
+    files.push(first.id)
+    expect(await brightness(page, first.id, 1400, [500, 700])).toBeGreaterThan(80)
+    expect(await brightness(page, first.id, 1400, [1000, 700])).toBeLessThan(40)
+
+    // The Light bar says doors open with a click; the door's badge opens it.
+    await expect(bar.locator('.doors-note')).toContainText('Click one to open or shut it.')
+    const badge = page.locator('.leaflet-marker-icon:has(.door-badge)')
+    await expect(badge).toHaveCount(1)
+    await expect(badge).toHaveAttribute('title', 'Door: shut. Click to open.')
+    await badge.click()
+    await expect.poll(async () => ((await mapNamed(page, NAME))?.fog as { doors?: object } | undefined)?.doors).toEqual({ 0: 'open' })
+    await expect(badge).toHaveAttribute('title', 'Door: open. Click to shut.')
+    // (no light was put down by the click)
+    expect((await mapNamed(page, NAME))!.fog!.light!.lights.length).toBe(1)
+    // Players' picture is made again, with the light through the doorway.
+    const second = await playersPicture(page, NAME, first.version)
+    await expect.poll(async () => brightness(page, (await playersPicture(page, NAME, first.version)).id, 1400, [1000, 700]), { timeout: 20_000 }).toBeGreaterThan(60)
+    expect(second.id).toBe(first.id)
+    // (a door doesn't light up what the wall beside it hides)
+    expect(await brightness(page, second.id, 1400, [1000, 400])).toBeLessThan(40)
+
+    // Undo: shut again, made again, dark past it.
+    await page.locator('.undo-toast').filter({ hasText: 'Door opened.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => ((await mapNamed(page, NAME))?.fog as { doors?: object } | undefined)?.doors).toBeUndefined()
+    const after = (await playersPicture(page, NAME, second.version)).version
+    await expect.poll(async () => brightness(page, (await playersPicture(page, NAME, after - 1)).id, 1400, [1000, 700]), { timeout: 20_000 }).toBeLessThan(40)
+    expect(pageErrors).toEqual([])
+  } finally {
+    if (mapId) {
       await putBack(page, 'maps', [[mapId, null]])
       await putBack(page, 'assets', [...new Set(files)].map((id) => [id, null]))
     }

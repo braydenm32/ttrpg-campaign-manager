@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expect, open, test } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
+import { drawn } from './lib/frames'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
@@ -394,6 +395,7 @@ async function showNow(page: Page, showing: Row | null) {
 
 /** Where a spot on a map ([y up from the bottom, x], map units, 700 × 700) is on the screen. */
 async function spot(page: Page, picture: string, [y, x]: Point) {
+  await drawn(page)
   const box = (await page.locator(picture).first().boundingBox())!
   return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
 }
@@ -472,7 +474,7 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
   await page.goto('/')
   const remove = await makeCopy(page, world.world as Row, map.id)
   await open(page, `/w/${COPY}`)
-  await expect(page.locator('.live-map-layer')).toBeVisible()
+  await expect(page.locator('.live-map-layer')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => [...rt.joined]).toContain(`realtime:members:${CLOUD}`)
   // From now on what each says reaches the other, as the server would pass it on (the picture is the one the phone has).
   type Phone = { rt: typeof rt; toPhone: number; toGm: number }

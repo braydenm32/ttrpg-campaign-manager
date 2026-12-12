@@ -12,7 +12,8 @@ export const OPENINGS: Record<string, (variant: number) => Opening> = {
   'dg-double-door': () => 'door',
   // 1 is raised and 5 is broken bars; 7 is a wooden palisade gate
   'dg-portcullis': (v) => (v === 1 || v === 5 ? 'gap' : v === 7 ? 'door' : 'window'),
-  // 4 is a curtain: it hides what's beyond, so it's a door you can push aside
+  // 4 is a curtain: it hides what's beyond, so it stops light like a door (but it is no door to open
+  // and shut with a click: src/mapDoors.ts isDoorPiece; a token walks through it, TOKENS_PASS)
   'dg-arch': (v) => (v === 4 ? 'door' : 'gap'),
   // only on the GM's copy: the players' copy has plain wall there
   'gm-secret-door': () => 'door',
@@ -21,8 +22,9 @@ export const OPENINGS: Record<string, (variant: number) => Opening> = {
 /**
  * Whether a player's token can go through a door piece, by how the piece is drawn: a door or gate drawn
  * open lets it through, one drawn closed stops it, and so do bars (a token can't walk through what it
- * can see through). Only for moving tokens (src/mapWalls.ts tokenWallsOf): light keeps OPENINGS, which
- * this never changes. A piece OPENINGS leaves as a gap is open here too.
+ * can see through). For moving tokens (src/mapWalls.ts tokenWallsOf); light keeps OPENINGS, with one
+ * exception: a door with a badge (src/mapDoors.ts isDoorPiece) drawn open by this list lets light
+ * through too, so a door means one thing for both. A piece OPENINGS leaves as a gap is open here too.
  */
 export const TOKENS_PASS: Record<string, (variant: number) => boolean> = {
   // 0 plain, 1 iron-banded, 2 studded oak, 6 with a small barred window and 7 old and warped: closed.

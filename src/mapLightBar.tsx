@@ -5,7 +5,7 @@
  * the dark painted on, made on this device (renderPlayerFog in src/fog.ts).
  */
 import L from 'leaflet'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
 import { Lightbulb } from '@phosphor-icons/react'
 import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
@@ -83,6 +83,7 @@ export function LightBar({
   setSelected,
   hasParty,
   hasWalls,
+  doors,
 }: {
   map: WorldMap
   placing: boolean
@@ -93,6 +94,8 @@ export function LightBar({
   setSelected: (id?: string) => void
   hasParty: boolean
   hasWalls: boolean
+  /** The map's doors open and shut with a click (src/mapDoorsLayer.tsx): a word on how, on a map with doors. */
+  doors?: ReactNode
 }) {
   const light = map.fog?.light
   const level = lit(map.fog) ? map.fog.light.level : 'day'
@@ -194,6 +197,7 @@ export function LightBar({
                 ? 'Walls, closed doors and solid pieces stop light. Torches, braziers and campfires drawn on the map give light too.'
                 : 'This map has no walls drawn, so light reaches all round.'}
           </span>
+          {doors}
         </>
       )}
     </div>
@@ -254,7 +258,8 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
   const on = lit(map.fog)
   // by what they hold, not which copy of them this is (the map is read again on every change)
   const light = JSON.stringify(map.fog?.light ?? null)
-  const walls = JSON.stringify(map.fog?.walls ?? null)
+  // (with a .dd2vtt map's doors and the doors the GM opened or shut: they stop light or let it through)
+  const walls = JSON.stringify([map.fog?.walls ?? null, map.fog?.portals ?? null, map.fog?.doors ?? null])
   const drawing = map.drawing
   const partyKey = party ? `${party[0]},${party[1]}` : ''
   useEffect(() => {

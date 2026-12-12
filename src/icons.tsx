@@ -47,6 +47,18 @@ export function Ico({ as: I, size = '1.1em', ...rest }: { as: PhosphorIcon } & I
   return <I className="icon" size={size} aria-hidden="true" {...rest} />
 }
 
+/**
+ * A door's badge on a map, as markup for a map marker (src/mapDoorsLayer.tsx): a shut door is a solid
+ * door in its frame; an open one is the empty frame with the door swung out of it, so the two differ by
+ * shape, not only by colour.
+ */
+export function doorIconSvg(open: boolean, size = 16) {
+  const body = open
+    ? '<path d="M7 3.5h10v17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 3.5l6 2.5v17l-6-2.5z" fill="currentColor"/>'
+    : '<rect x="6.5" y="3" width="11" height="17" rx="1" fill="currentColor"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14.6" cy="12" r="1.3" fill="var(--door-knob, #fff)"/>'
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${body}</svg>`
+}
+
 /** A page's type icon, including the world's custom types. */
 export function PageIcon({ page, world, size }: { page: { type: EntityType; customType?: string }; world?: { customTypes?: CustomType[] } | null; size?: number | string }) {
   return <TypeIcon type={page.type} custom={page.type === 'custom' ? world?.customTypes?.find((c) => c.id === page.customType) : undefined} size={size} />

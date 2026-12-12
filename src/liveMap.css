@@ -186,3 +186,13 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink, #ece6da); border-color: var(--chrome-line, #36303f); }
 .play-tool-off { color: #ecd49a; font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
+
+/* Doors (src/mapDoorsLayer.tsx): a round badge on each door, a solid door when shut and an empty frame with the door swung out when open. The GM clicks one to open or shut it; players' are only looked at. */
+.door-badge { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; border: 2px solid #2b2118; box-shadow: 0 1px 4px rgba(0, 0, 0, .55); --door-knob: #8a5a2b; }
+.door-badge.shut { background: #e9d9b8; color: #6b3f1d; }
+.door-badge.open { background: #bfe3b4; color: #1f4a1a; }
+.door-badge.secret-door { border-style: dashed; }
+.door-badge.for-gm { cursor: pointer; }
+/* the GM's badge sits in a see-through ring 40 px across, all of it to click or tap */
+.door-hit { display: grid; place-items: center; border-radius: 50%; cursor: pointer; background: transparent; }
+.leaflet-marker-icon:focus-visible .door-badge { outline: 3px solid var(--accent, #ffd36b); outline-offset: 2px; }
