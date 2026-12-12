@@ -356,14 +356,15 @@ export function onTokenAnswer(cloudId: string, no: (n: string, why: MoveWhy | 'o
 }
 
 /**
- * The master screen (src/masterScreen.tsx) has taken over keeping a shown map live on its device (it
- * opened on the map, or a move or a GM corner action was made on it): the GM's other devices hear it in
- * the GM's room, where only GMs can send, and step down (LiveMapHost). `device` is the sender's own
- * made-up id (thisDevice in src/fog.ts), so another window of that same device carries on.
+ * A device has taken over keeping a shown map live (the master screen, src/masterScreen.tsx, opened on
+ * the map, or a move or a GM corner action was made on it; or the GM changed its fog on a device while
+ * the map was up there, LiveMapHost): the GM's other devices hear it in the GM's room, where only GMs
+ * can send, and step down (LiveMapHost). `device` is the sender's own made-up id (thisDevice in
+ * src/fog.ts), so another window of that same device carries on.
  */
 export const sayLiveHost = (cloudId: string, mapId: string, device: string) => sendOnce(tableRoom(cloudId), 'live-host', { mapId: mapId.slice(0, 80), device: device.slice(0, 40) })
 
-/** Calls fn when a master screen says its device keeps a map live now (sayLiveHost): the map's id and that device's id, read with care. */
+/** Calls fn when a GM's device says it keeps a map live now (sayLiveHost): the map's id and that device's id, read with care. */
 export function onLiveHost(cloudId: string, fn: (mapId: string, device: string) => void) {
   const table = joinRoom(tableRoom(cloudId))
   table.on('live-host', (p) => {

@@ -1,12 +1,14 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from './fixtures'
 import { allText } from './lib/checks'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { makePlayerCopy, offline } from './lib/playerCopy'
+import { readDatabase, type World } from './lib/world'
 import { PORT } from './lib/server'
 import { cardCorner, lockCorner, nearestEdge } from '../src/masterDock'
 import { afterTry, hasPin, makePin, MOST_WRONG, pinLength, pinMatches, pinShape, WAIT_FOR, waitLeft } from '../src/masterPin'
@@ -228,12 +230,6 @@ async function told(p: Page, table: string, ids: string[]) {
   )
 }
 
-/** Rows written straight in the page, then told to the app. */
-async function save(p: Page, table: string, rows: Row[]) {
-  await putRows(p, table, rows)
-  await told(p, table, rows.map((r) => r.id))
-}
-
 /** One record changed (a shallow merge), then told to the app. */
 async function change(p: Page, table: string, id: string, changes: Record<string, unknown>) {
   await patchRecord(p, table, id, changes)
@@ -408,7 +404,8 @@ test('locked, the master screen shows only what players get, and a drag there is
       // A fight in a session that has started (the one the table screen follows), on Wren's turn.
       session: (wid) => ({ id: 'test-fight', worldId: wid, campaignId: 'test-campaign', number: 1, title: 'Test fight', date: '', notes: '', recap: '', visibility: 'gm', entityIds: [], recordings: [], startedAt: Date.now(), lectern: { sceneText: '', presentIds: [], rolls: [], timers: [], combat: FIGHT('test-wren', 'c-wren') } }),
     })
-    const { page, wid, heard, gm } = made
+    const { page, wid, w, mapId, heard, gm } = made
+    await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), masterPin: await makePin('1357') } })
     const { master, rt } = await openMaster(made)
     // The map as players get it: Wren, Enemy 1 (with how hurt it looks) and Ally 1; the card says whose turn.
     await expect(master.locator('.map-token')).toHaveCount(3)
@@ -457,12 +454,46 @@ test('locked, the master screen shows only what players get, and a drag there is
     await expect(note(master)).toHaveText(WHY_WORDS.hold)
     expect(await at(page, 'test-t-foe')).toEqual([455, 315])
 
-    // The GM hides a token from the laptop (the Hidden box on its card writes visibility): the master screen drops it.
-    await change(page, 'pins', 'test-t-isolde', { visibility: 'gm' })
+    // The GM hides a token from the laptop, with the Hidden box on its card on the GM's own map, and the
+    // master screen drops it at once; unticked, it is back (answer 25: nothing new on the laptop).
+    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
+    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await page.locator('.token-row').filter({ hasText: 'Isolde' }).getByRole('button').first().click()
+    const hidden = page.locator('.token-card').getByRole('checkbox', { name: 'Hidden from players' })
+    await hidden.click()
+    await expect(hidden).toBeChecked()
     await expect(master.locator('.map-token')).toHaveCount(2)
-    await change(page, 'pins', 'test-t-isolde', { visibility: 'players' })
+    await hidden.click()
+    await expect(hidden).not.toBeChecked()
     await expect(master.locator('.map-token')).toHaveCount(3)
     await nothingSecret(master, rt.sent)
+
+    // The GM corner open: still nothing hidden on the page, and nothing in what it sends.
+    await master.locator('.gm-corner-button').click()
+    await typePin(master, '1357')
+    await expect(master.locator('.gm-corner-panel')).toBeVisible()
+    await nothingSecret(master, rt.sent)
+    await master.locator('.gm-corner-panel').getByRole('button', { name: 'Lock' }).click()
+    await expect(master.locator('.master-screen')).not.toHaveClass(/corner-open/)
+
+    // A GM-only pin revealed from its editor on the laptop shows on the master screen at once, and goes
+    // again when it is made GM only.
+    await page.goto(`${w}/maps/${mapId}?pin=test-trapdoor`)
+    await page.locator('.map-panel').getByRole('button', { name: 'Edit pin' }).click()
+    const vis = page.locator('.pin-editor .vis-control')
+    await expect(vis).toContainText('GM only')
+    const beforeReveal = rt.sent.length
+    await vis.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Reveal to players' }).click()
+    await expect(vis).toContainText('Players know')
+    await expect.poll(async () => (await allText(master)).includes('Trapdoor Secret')).toBe(true)
+    await vis.click()
+    await expect(vis).toContainText('GM only')
+    await expect.poll(async () => (await allText(master)).includes('Trapdoor Secret')).toBe(false)
+    // (while it was revealed players were sent it, as they should be; the newest list leaves it out again)
+    await nothingSecret(master, rt.sent.slice(0, beforeReveal))
+    await expect.poll(() => JSON.stringify([heard(rt) ?? [], heard(gm) ?? []])).not.toContain('Trapdoor Secret')
   } finally {
     await made?.context.close()
   }
@@ -645,6 +676,22 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
     // The cloud gets the world as it is kept (players never get gmScreen: player_view leaves it out).
     await expect.poll(() => bodies.some((b) => b.includes(kept.hash)), { timeout: 20_000 }).toBe(true)
     expect(bodies.join('\n')).not.toContain('924613')
+    // A player's device: the server's player_view (its newest form) takes gmScreen off the world, and a
+    // player's copy made as it sends one (tests/lib/playerCopy.ts) holds nothing of the PIN.
+    const migrations = readdirSync('supabase/migrations')
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .filter((f) => /create or replace function public\.player_view\(/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')))
+    expect(readFileSync(`supabase/migrations/${migrations.at(-1)}`, 'utf8')).toMatch(/'world', \(select \(data[^)]*- 'gmScreen'/)
+    await page.goto('/')
+    const copy = await makePlayerCopy(page, { dump: await readDatabase(page) } as unknown as World, 'member')
+    try {
+      const theirs = JSON.stringify(await getRecord(page, 'worlds', copy.id))
+      expect(theirs).toContain('memberOf')
+      for (const s of ['masterPin', kept.hash, kept.salt, '924613']) expect(theirs).not.toContain(s)
+    } finally {
+      await copy.remove()
+    }
 
     // At the table: the pad, six dots for six digits.
     await gmButton.click()
@@ -944,6 +991,218 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
   }
 })
 
+/**
+ * A player's phone, a device of its own (another browser), with Sam's copy of the world as the server
+ * sends it (Wren hers, the map shown, its picture as players get it), offline from the cloud and with a
+ * pretend live room of its own: `pass` hands it what the master screen's page said in the GM's room, as
+ * the realtime server would.
+ */
+async function phoneOf(browser: Browser, m: Made, from: Awaited<ReturnType<typeof fakeRealtime>>) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  const phone = await context.newPage()
+  await offline(phone)
+  const prt = await fakeRealtime(phone)
+  await phone.goto('/')
+  const world = (await getRecord(m.page, 'worlds', m.wid))! as Row & { name: string; showing: Row & { assetId: string } }
+  const map = (await getRecord(m.page, 'maps', m.mapId))! as Row & { name: string; width: number; height: number; grid: object }
+  const assetId = world.showing.assetId
+  const asset = await m.page.evaluate(
+    (id) =>
+      new Promise<{ mime: string; createdAt: number; updatedAt?: number; png: string }>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const get = req.result.transaction('assets', 'readonly').objectStore('assets').get(id)
+          get.onsuccess = () => {
+            req.result.close()
+            const a = get.result
+            const r = new FileReader()
+            r.onload = () => resolve({ mime: a.mime, createdAt: a.createdAt, updatedAt: a.updatedAt, png: String(r.result).replace(/^data:[^,]*,/, '') })
+            r.readAsDataURL(a.blob)
+          }
+        }
+      }),
+    assetId,
+  )
+  const tail = `@m${m.wid.slice(0, 8)}`
+  const copy = 'member-masterphone'
+  const shared = { memberOf: m.wid, fetchedAt: Date.now(), me: 'u-sam', members: [{ userId: 'u-sam', name: 'Sam', role: 'player' }], claims: [{ entityId: `test-wren${tail}`, userId: 'u-sam', notes: '', approved: true }], notes: [], questions: [] }
+  await putBack(phone, 'worlds', [[copy, { id: copy, name: world.name, description: '', system: 'System agnostic', createdAt: 1, updatedAt: 1, shared, showing: { ...world.showing, assetId: `${assetId}${tail}`, mapId: `${m.mapId}${tail}` } } as Row]])
+  await putBack(phone, 'maps', [[`${m.mapId}${tail}`, { id: `${m.mapId}${tail}`, worldId: copy, name: map.name, imageId: `${assetId}${tail}`, width: map.width, height: map.height, visibility: 'players', grid: map.grid, createdAt: 1 } as Row]])
+  await putBack(phone, 'entities', [[`test-wren${tail}`, { id: `test-wren${tail}`, worldId: copy, type: 'pc', name: 'Wren', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1 } as Row]])
+  await phone.evaluate(
+    async ({ id, worldId, a }) => {
+      const blob = await (await fetch(`data:${a.mime};base64,${a.png}`)).blob()
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const tx = req.result.transaction('assets', 'readwrite')
+          tx.objectStore('assets').put({ id, worldId, name: 'map.png', mime: a.mime, size: blob.size, blob, tags: [], visibility: 'players', createdAt: a.createdAt, ...(a.updatedAt ? { updatedAt: a.updatedAt } : {}) })
+          tx.oncomplete = () => {
+            req.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+    },
+    { id: `${assetId}${tail}`, worldId: copy, a: asset },
+  )
+  await phone.goto(`/w/${copy}`)
+  await expect(phone.locator('.live-map-layer .live-picture')).toBeVisible({ timeout: 20_000 })
+  // What the master screen's page has said in the GM's room so far, passed on once each.
+  let passed = 0
+  const pass = () => {
+    const out = from.sent.filter((x) => x.topic === `realtime:table:${m.wid}`)
+    for (const x of out.slice(passed)) prt.say(`table:${m.wid}`, x.event, x.payload)
+    passed = out.length
+  }
+  return { context, phone, pass }
+}
+
+/** Where a token is drawn on a screen, as a spot on its map ([y up from the bottom, x], map units), from the picture's box. */
+async function tokenSpotOn(p: Page, scope: string, name: string): Promise<Point> {
+  await drawn(p)
+  const img = (await p.locator(`${scope} .leaflet-image-layer`).first().boundingBox())!
+  const t = (await p.locator(`${scope} .map-token`).filter({ hasText: name }).first().boundingBox())!
+  const [cx, cy] = [t.x + t.width / 2, t.y + t.height / 2]
+  return [Math.round(700 - ((cy - img.y) / img.height) * 700), Math.round(((cx - img.x) / img.width) * 700)]
+}
+const near = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 12
+
+test('a phone, a device of its own, sees a move, a line, a ruler and a ping made at the master screen, the marks as “Table”', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  let other: BrowserContext | undefined
+  try {
+    made = await gmShowing(browser, {
+      name: 'Test phone',
+      drawing: WALLED,
+      pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }],
+    })
+    const { page, wid } = made
+    // Squares players get with the map (the drawing's own squares never reach them), so a phone can say how far a ruler goes.
+    await patchRecord(page, 'maps', made.mapId, { grid: { size: 70, x: 0, y: 0, lines: false } })
+    const { master, rt } = await openMaster(made)
+    await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${wid}`)
+    const { context, phone, pass } = await phoneOf(browser, made, rt)
+    other = context
+    // The phone has the map as the master screen's page last sent it: Wren where she stands.
+    await expect.poll(async () => {
+      pass()
+      return phone.locator('.live-map-layer .map-token').count()
+    }).toBe(1)
+    expect(near(await tokenSpotOn(phone, '.live-map-layer', 'Wren'), [595, 105])).toBe(true)
+
+    // Wren dragged two squares along at the master screen: the phone has her there.
+    await dragOn(master, [595, 105], [595, 245])
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 245])
+    await expect
+      .poll(async () => {
+        pass()
+        return near(await tokenSpotOn(phone, '.live-map-layer', 'Wren'), [595, 245])
+      })
+      .toBe(true)
+
+    // A line drawn at the master screen: the phone draws it in the table's grey.
+    await dock(master, 'Draw').click()
+    await master.locator('.master-dock-options').getByRole('button', { name: /Marker/ }).click()
+    await dragOn(master, [455, 175], [455, 455])
+    const phoneLines = phone.locator('.live-map-layer .leaflet-table-drawings-pane path.table-line')
+    await expect
+      .poll(async () => {
+        pass()
+        return phoneLines.count()
+      })
+      .toBe(1)
+    await expect(phoneLines).toHaveAttribute('stroke', TABLE_COLOUR)
+
+    // A ruler held at the master screen: the phone says it is the table's, and how far.
+    await dock(master, 'Ruler').click()
+    await dragOn(master, [595, 525], [385, 525], [], false)
+    await expect
+      .poll(async () => {
+        pass()
+        return (await phone.locator('.live-map-layer .ruler-chip').allInnerTexts()).join('|')
+      })
+      .toBe('Table · 15 ft')
+    await expect(phone.locator('.live-map-layer path.table-ruler')).toHaveAttribute('stroke', TABLE_COLOUR)
+    await master.mouse.up()
+
+    // A ping: the phone shows it under “Table”.
+    await dock(master, 'Ping').click()
+    const p = await onMaster(master, [245, 245])
+    await master.mouse.click(p.x, p.y)
+    await expect
+      .poll(async () => {
+        pass()
+        return (await phone.locator('.live-map-layer .ping-name').allInnerTexts()).join('|')
+      })
+      .toBe('Table')
+  } finally {
+    await other?.close()
+    await made?.context.close()
+  }
+})
+
+test('one device keeps the shown map live: the master screen takes it over and says so in the GM’s room; a word from another device steps this one down, and a fog change here takes it back and says so, once', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let made: Made | undefined
+  try {
+    made = await gmShowing(browser, { name: 'Test hand over', drawing: WALLED, fog: LEFT(), pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }] })
+    const { page, gm, wid, mapId } = made
+    const key = `atlas.liveMapHost.${mapId}`
+    const held = () => page.evaluate((k) => localStorage.getItem(k), key)
+    const said = (rt: typeof gm) => rt.sent.filter((x) => x.event === 'live-host' && x.topic === `realtime:table:${wid}`).map((x) => x.payload)
+    const maps = (rt: typeof gm) => rt.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}`).length
+    // Shown from the laptop: this device keeps it live.
+    await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
+    const device = await page.evaluate(() => localStorage.getItem('atlas.deviceId'))
+    expect(device).toBeTruthy()
+
+    // The master screen opens on it: it says in the GM's room that its device keeps the map live now
+    // (the same device as the laptop's tab here, which carries on: they share the note).
+    const { master, rt } = await openMaster(made)
+    await expect.poll(() => said(rt)).toContainEqual({ mapId, device })
+    expect(Number(await held())).toBeGreaterThan(0)
+
+    // Another device says it took the map over: this device steps down (both windows), and neither sends the map now.
+    gm.say(`table:${wid}`, 'live-host', { mapId, device: 'test-another-device' })
+    await expect.poll(held).toBeNull()
+    await page.waitForTimeout(1500)
+    const quiet = [maps(gm), maps(rt)]
+    await patchRecord(page, 'pins', 'test-t-wren', { position: [595, 175] })
+    await page.waitForTimeout(3000)
+    expect([maps(gm), maps(rt)], 'a device that stepped down sends nothing').toEqual(quiet)
+    const hosts = said(gm).length + said(rt).length
+    const laptopSaid = said(gm).length
+
+    // The GM changes the fog on the laptop: it takes the map back at once and says so, once (no back and forth).
+    await page.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    await page.getByRole('button', { name: 'Cover all', exact: true }).click()
+    await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
+    await expect.poll(() => said(gm).slice(laptopSaid)).toContainEqual({ mapId, device })
+    await expect.poll(() => maps(gm) + maps(rt), { timeout: 10_000 }).toBeGreaterThan(quiet[0] + quiet[1])
+    await page.waitForTimeout(2500)
+    const after = said(gm).length + said(rt).length
+    await page.waitForTimeout(2500)
+    expect(said(gm).length + said(rt).length, 'no back and forth').toBe(after)
+    expect(after - hosts, 'said by each window of this device at most').toBeLessThanOrEqual(2)
+    expect([...said(gm), ...said(rt)].every((x) => x.mapId === mapId && x.device === device)).toBe(true)
+
+    // A word about another map, or from this very device, changes nothing.
+    gm.say(`table:${wid}`, 'live-host', { mapId: 'test-another-map', device: 'test-another-device' })
+    gm.say(`table:${wid}`, 'live-host', { mapId, device })
+    await page.waitForTimeout(1500)
+    expect(Number(await held())).toBeGreaterThan(0)
+    await master.close()
+  } finally {
+    await made?.context.close()
+  }
+})
+
 type Box = { x: number; y: number; width: number; height: number }
 const overlap = (a: Box, b: Box) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1
 
@@ -1072,6 +1331,14 @@ test('a player’s device at the master screen’s address gets one line, and a 
     await expect(banner.getByRole('link', { name: 'Table screen' })).toBeVisible()
     await expect(banner.getByRole('link', { name: 'Master screen' })).toHaveAttribute('href', w.replace(/^\/w\//, '/master/'))
     await expect(banner.getByRole('link', { name: 'Master screen' })).toHaveAttribute('target', '_blank')
+    // A click opens it in a window of its own, at its own address, which doesn't share this tab's live session.
+    const [win] = await Promise.all([context.waitForEvent('page'), banner.getByRole('link', { name: 'Master screen' }).click()])
+    await win.waitForURL(/\/master\//)
+    expect(new URL(win.url()).pathname).toBe(w.replace(/^\/w\//, '/master/'))
+    expect(await win.evaluate(() => window.opener)).toBeNull()
+    expect(await win.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('codex.liveSession')))).toEqual([])
+    await win.close()
+    await expect(page).toHaveURL(new RegExp(`${w}/maps/`))
     await page.goto(`${w}/more`)
     await expect(page.getByRole('link', { name: /Master screen/ }).first()).toBeVisible()
 
