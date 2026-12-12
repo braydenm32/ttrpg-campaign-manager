@@ -153,7 +153,7 @@ export function lightShape(x: number, y: number, r: number, walls: Segment[]): X
  * Whether picture point (x, y) is inside a polygon of picture points, by the rule the canvas fills a
  * shape with (nonzero, as paintDark's clip: a light's shape can go round some of its angles twice).
  */
-function inside(pts: XY[], x: number, y: number) {
+export function inside(pts: XY[], x: number, y: number) {
   let winding = 0
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [x1, y1] = pts[j]

@@ -581,6 +581,13 @@ export interface GmScreen {
    * for a pin that is gone is ignored, and dropped the next time loans are written (withLoan).
    */
   tokenLoans?: TokenLoans
+  /**
+   * "Sees in the dark" on a player character's token's card, in feet, by pin id (src/partySight.ts): the
+   * GM's own number where it differs from the first number in the page's "Darkvision" detail (0: none). It
+   * only matters on a dark map in Party's view. Never on the pin; an entry for a pin that is gone is
+   * dropped the next time one is written (withDark).
+   */
+  tokenDark?: Record<string, number>
 }
 
 /**
@@ -1255,6 +1262,18 @@ export interface MapFog {
   doors?: Record<string, 'open' | 'shut'>
   /** Light and dark (src/mapLight.ts): kept in the fog, so it never reaches players; they get the picture with the dark painted on. */
   light?: MapLight
+  /**
+   * How the map is uncovered (src/partySight.ts): none, by hand as ever; 'party' ("Party's view"), it
+   * also clears by itself where the player characters' tokens can see, as ordinary `reveal` shapes whose
+   * ids begin "seen:". Kept in the fog, which never reaches players.
+   */
+  uncover?: 'party'
+  /**
+   * In Party's view, the foe tokens no character can see that the app hid for that reason (their pins'
+   * visibility set to 'gm'), by pin id: shown again when a character sees them, or when the map goes
+   * back to By hand or its fog comes off. A foe hidden and not listed here is hidden by the GM's own choice.
+   */
+  unseen?: string[]
 }
 
 /** How dark a map is outside its lights, the lights the GM put down and the one the party carries. */
