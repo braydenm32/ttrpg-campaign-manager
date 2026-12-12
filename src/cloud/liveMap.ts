@@ -2,8 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { sideOf, type TokenSide } from '../mapTokens.ts'
-import { JOINED, joinRoom } from './live'
+import { moversOf, sideOf, type TokenSide } from '../mapTokens.ts'
+import { listenLimit, readMove, readNo, readRules, type LiveRules, type MoveWhy, type TokenMove } from '../tokenMoves'
+import { JOINED, joinRoom, postOnce } from './live'
 
 /**
  * The live map: while the GM shows a map (World.showing with a mapId), players' screens follow its
@@ -20,6 +21,13 @@ import { JOINED, joinRoom } from './live'
  *  - "map-ask" (player → GM, in the members' room): "this is the version I have", sent when a
  *    player's app opens the map, comes back from sleep, or finds a piece missing. The GM's app
  *    answers with the whole picture, small, if that version is behind.
+ *  - "token-move" (player → GM, in the GM's inbox "gm:<world>", where players post and only a GM
+ *    listens): a player's try at moving their own token. The GM's app keeping the map live judges it
+ *    (src/tokenMoves.ts) and, if it is allowed, moves the token, which the next "map" carries; if not,
+ *    "token-no" (GM → players, in the GM's room) says which try and why, by a fixed word.
+ * Each "map" with pins also carries who may move each player character's token (their players' user
+ * ids, worked out on the GM's device: the rooms are the world's members', unlike the pin itself, which
+ * reaches a stranger with the public link too) and the GM's rules for moving tokens.
  * Nothing here is saved: pieces sit over the picture on the player's device until the synced copy
  * catches up with them.
  */
@@ -41,7 +49,11 @@ export interface LivePin {
   piece?: boolean
   /** The party marker (Pin.party). */
   party?: boolean
-  /** A token (Pin.token, src/mapTokens.ts): drawn as one, its label the name players see. */
+  /**
+   * A token (Pin.token, src/mapTokens.ts): drawn as one, its label the name players see. `movers` is
+   * who may move it (players' user ids), worked out by the GM's app as it sends it (moversOf), never
+   * read from the pin.
+   */
   token?: { side: TokenSide; fighter?: string; movers?: string[] }
   /** A token's page, by the GM's id, only when it is a page players can see (for its picture). */
   entityId?: string
@@ -67,15 +79,18 @@ export interface LiveMapState {
   patches: MapPatch[]
   /** The pins to draw, once the GM's app has said (until then, the ones that came with the world). */
   pins?: LivePin[]
+  /** The GM's rules for moving tokens, as they came with the pins (an older GM app sends none). */
+  rules?: LiveRules
 }
 
 /**
  * The pins players see on a map, as public.player_view sends them: none of a map they can't see,
  * only pins marked for players, never one under the fog, and a linked page's name only when that
  * page is revealed to everyone. On a player's own device the world's copy is already filtered, so
- * this changes nothing there.
+ * this changes nothing there. `players` (page id → user ids, the GM's app only, for the live link)
+ * says who plays each character, so a player character's token goes out with who may move it.
  */
-export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<LivePin[]> {
+export async function pinsForPlayers(map: WorldMap | null | undefined, players?: ReadonlyMap<string, readonly string[]>): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
@@ -96,7 +111,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
     id: p.id,
     label: p.label || (p.entityId && pages.get(p.entityId)) || '',
     // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
-    ...(p.token && p.kind === 'point' && p.position ? { token: tokenOut(p.token), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
+    ...(p.token && p.kind === 'point' && p.position ? { token: tokenOut(p.token, moversOf(p, players)), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
     kind: p.kind,
     position: p.position,
     points: p.points,
@@ -111,6 +126,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined): Promise<
 
 const tableRoom = (cloudId: string) => `table:${cloudId}`
 const membersRoom = (cloudId: string) => `members:${cloudId}`
+const inboxRoom = (cloudId: string) => `gm:${cloudId}`
 
 /** The most a piece may weigh once it's text, so a message stays well inside what a live room carries. */
 export const PATCH_MAX_CHARS = 170_000
@@ -129,12 +145,16 @@ const point = (x: unknown): [number, number] | undefined => (Array.isArray(x) &&
 
 const LINES: LineKind[] = ['road', 'trail', 'river', 'border', 'route', 'wall']
 
-/** A token's part of a pin, as it goes out and as it arrives: one of the three sides, short ids, a few movers. */
-function tokenOut(t: unknown): NonNullable<LivePin['token']> {
+/**
+ * A token's part of a pin, as it goes out and as it arrives: one of the three sides, a short id, and
+ * a few movers. Going out, the movers are the ones the GM's app worked out (`movers`), never any kept
+ * on the pin; arriving, the ones the message says (from the GM's room only).
+ */
+function tokenOut(t: unknown, movers: unknown): NonNullable<LivePin['token']> {
   const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
   const fighter = text(o.fighter, 80)
-  const movers = Array.isArray(o.movers) ? o.movers.slice(0, 12).map((m) => text(m, 64)).filter(Boolean) : []
-  return { side: sideOf(o.side), ...(fighter ? { fighter } : {}), ...(movers.length ? { movers } : {}) }
+  const who = Array.isArray(movers) ? [...new Set(movers.slice(0, 12).map((m) => text(m, 64)).filter(Boolean))] : []
+  return { side: sideOf(o.side), ...(fighter ? { fighter } : {}), ...(who.length ? { movers: who } : {}) }
 }
 
 /** A pin as it arrived: nothing is taken on trust, not even from the GM's room. */
@@ -158,7 +178,7 @@ function readPin(p: Record<string, unknown>): LivePin | undefined {
     number: num(p.number),
     piece: p.piece === true || undefined,
     party: (p.party === true && !!position) || undefined,
-    ...(p.token && kind === 'point' && position ? { token: tokenOut(p.token), ...(text(p.entityId, 80) ? { entityId: text(p.entityId, 80) } : {}) } : {}),
+    ...(p.token && kind === 'point' && position ? { token: tokenOut(p.token, (p.token as Record<string, unknown>).movers), ...(text(p.entityId, 80) ? { entityId: text(p.entityId, 80) } : {}) } : {}),
   }
 }
 
@@ -177,7 +197,11 @@ function hear(cloudId: string, p: Record<string, unknown>) {
   if (!asset) return
   const had = states.get(cloudId)
   const state: LiveMapState = had?.asset === asset ? { ...had } : { asset, patches: [] }
-  if (Array.isArray(p.pins)) state.pins = (p.pins as Record<string, unknown>[]).slice(0, PINS_MAX).map(readPin).filter((x): x is LivePin => !!x)
+  if (Array.isArray(p.pins)) {
+    state.pins = (p.pins as Record<string, unknown>[]).slice(0, PINS_MAX).map(readPin).filter((x): x is LivePin => !!x)
+    // The rules come with every list of pins (none from an older GM app).
+    state.rules = readRules(p.rules)
+  }
   const patch = readPatch(p)
   const last = state.patches.at(-1)?.v ?? 0
   // The same piece twice, or an older one arriving late, adds nothing.
@@ -216,7 +240,7 @@ export function useLiveMap(cloudId: string | undefined, asset: string | undefine
     table.on(JOINED, () => {
       const s = states.get(cloudId)
       if (s?.pins) {
-        states.set(cloudId, { ...s, pins: undefined })
+        states.set(cloudId, { ...s, pins: undefined, rules: undefined })
         tell(cloudId)
       }
     })
@@ -255,6 +279,24 @@ export function onTableJoined(cloudId: string, fn: () => void) {
   return () => table.leave()
 }
 
+/**
+ * A player's try at moving their own token: to the GM's inbox, where only a GM listens, tried twice.
+ * False if it couldn't be sent (then it went nowhere else).
+ */
+export async function sendTokenMove(cloudId: string, move: TokenMove) {
+  return (await postOnce(inboxRoom(cloudId), 'token-move', move)) || postOnce(inboxRoom(cloudId), 'token-move', move)
+}
+
+/** Calls fn when the GM's app turns down a try (heard from the GM's room only, read field by field). */
+export function onTokenNo(cloudId: string, fn: (n: string, why: MoveWhy | 'other') => void) {
+  const table = joinRoom(tableRoom(cloudId))
+  table.on('token-no', (p) => {
+    const no = readNo(p)
+    if (no) fn(no.n, no.why)
+  })
+  return () => table.leave()
+}
+
 /** Calls fn when the GM's app says the world changed in the cloud (a newer copy of the picture may be there). */
 export function onWorldChanged(cloudId: string, fn: () => void) {
   const room = joinRoom(membersRoom(cloudId))
@@ -274,24 +316,38 @@ export interface MapMessage {
   whole?: boolean
   soft?: boolean
   pins: LivePin[]
+  /** The GM's rules for moving tokens, as players need them (src/tokenMoves.ts rulesOut). */
+  rules?: LiveRules
 }
 
 /**
- * The GM's side of a shown map: `send` says something to every player, and `onAsk` is called when a
- * player's app says which version of a picture it has. Returns a function that closes it.
+ * The GM's side of a shown map: `send` says something to every player, `onAsk` is called when a
+ * player's app says which version of a picture it has, and `onMove` with each player's try at moving
+ * a token (read field by field, and at most a few a second from one sender: see listenLimit), which
+ * `no` turns down. Returns a function that closes it.
  */
-export function hostLiveMap(cloudId: string, onAsk: (asset: string, have: number) => void) {
+export function hostLiveMap(cloudId: string, onAsk: (asset: string, have: number) => void, onMove?: (move: TokenMove) => void) {
   const table = joinRoom(tableRoom(cloudId))
   const members = joinRoom(membersRoom(cloudId))
+  // Only GMs may listen in the inbox (a server without it just doesn't let anyone in).
+  const inbox = onMove ? joinRoom(inboxRoom(cloudId)) : undefined
   members.on('map-ask', (p) => {
     const asset = text(p.asset, 80)
     if (asset) onAsk(asset, num(p.have) ?? 0)
   })
+  const hear = listenLimit()
+  inbox?.on('token-move', (p) => {
+    const move = readMove(p)
+    if (move && hear(move.uid)) onMove!(move)
+  })
   return {
     send: (m: MapMessage) => table.send('map', m),
+    /** Turns a try down: its id and why, by one of the fixed words (never anything from the try). */
+    no: (n: string, why: MoveWhy) => table.send('token-no', { n: n.slice(0, 40), why }),
     close: () => {
       table.leave()
       members.leave()
+      inbox?.leave()
     },
   }
 }

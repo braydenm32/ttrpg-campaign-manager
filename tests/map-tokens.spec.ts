@@ -102,8 +102,7 @@ test('a new token: in the middle of its square, hidden unless it is a player cha
     map: { id: 'm', worldId: 'w', width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } },
     onMap: [],
     fighters: [],
-    claimed: new Set(),
-    players: new Map([['wren', 'user-1']]),
+    claimed: new Set(['wren']),
     hideNames: false,
     startHidden: true,
   }
@@ -111,7 +110,9 @@ test('a new token: in the middle of its square, hidden unless it is a player cha
   expect(duke).toMatchObject({ mapId: 'm', kind: 'point', label: 'Enemy 1', position: [105, 105], color: FOE_COLOUR, visibility: 'gm', entityId: 'duke', token: { side: 'foe', fighter: 'c3' } })
   expect(JSON.stringify(duke)).not.toContain('Pale Duke')
   const wren = newToken(cx, [600, 30], { side: 'pc', name: 'Wren', page: page('wren', 'Wren', 'players', 'pc') })
-  expect(wren).toMatchObject({ label: 'Wren', position: [595, 35], color: PC_COLOURS[0], visibility: 'players', token: { side: 'pc', movers: ['user-1'] } })
+  expect(wren).toMatchObject({ label: 'Wren', position: [595, 35], color: PC_COLOURS[0], visibility: 'players' })
+  // Who may move it is never kept on the pin (it reaches a stranger with the public link too): only its side.
+  expect(wren.token).toEqual({ side: 'pc' })
   // A name typed in, with "start hidden" off on this device; a combatant players saw on the map already (the old way) stays in view.
   expect(newToken({ ...cx, startHidden: false }, [10, 10], { side: 'ally', name: 'Mule' })).toMatchObject({ label: 'Mule', visibility: 'players', color: ALLY_COLOUR, token: { side: 'ally' } })
   expect(newToken({ ...cx, started: true }, [10, 10], { side: 'foe', name: 'Goblin', fighter: 'c9' }).visibility).toBe('players')
@@ -144,7 +145,7 @@ interface TokenRow extends Row {
   position: Point
   color: string
   entityId?: string
-  token: { side: string; fighter?: string; movers?: string[] }
+  token: { side: string; fighter?: string }
 }
 
 /** Everything in a store of the app's database, read in the page. */

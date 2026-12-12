@@ -3,12 +3,12 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { binPin, deletedNote } from './bin'
 import { DraftText } from './components'
-import { db, type Combatant, type Entity, type Pin, type WorldMap } from './db'
+import { db, type Combatant, type Entity, type GmScreen, type Pin, type TokenRules, type WorldMap } from './db'
 import { pinRevealed } from './fog'
 import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
-import { fighterOf, initials, realName, ringOf, tokenFor, type TokenSide } from './mapTokens.ts'
+import { fighterOf, initials, realName, ringOf, tokenFor, tokenPatch, type TokenSide } from './mapTokens.ts'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
 import { toast } from './undo'
@@ -27,8 +27,8 @@ export type Armed =
 
 /**
  * The bar while the Tokens tool is on: one line of help, the tip, the device's "New tokens start
- * hidden", then `players` (what players may do with their tokens: kept free for those switches) and
- * `fight` (the turn buttons, when the session in hand has a fight).
+ * hidden", then `players` (what players may do with their tokens: TokenRulesSwitches) and `fight`
+ * (the turn buttons, when the session in hand has a fight).
  */
 export function TokensBar({
   map,
@@ -61,6 +61,50 @@ export function TokensBar({
       {fight}
       {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
     </div>
+  )
+}
+
+/** One of the GM's switches: a real switch (role="switch"), its words beside it. */
+function RuleSwitch({ on, label, title, onChange }: { on: boolean; label: string; title: string; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" className="token-switch" aria-checked={on} title={title} onClick={() => onChange(!on)}>
+      <span className="switch-knob" aria-hidden="true" />
+      {label}
+    </button>
+  )
+}
+
+/**
+ * The GM's switches for players moving their own tokens on a map shown to them (gmScreen.tokenRules,
+ * src/tokenMoves.ts): "Hold still" (off to start with) and "In a fight, only on their own turn" (on to
+ * start with). Kept with the world, for the GM alone; players' apps hear them on the live link.
+ */
+export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
+  const set = (patch: TokenRules) =>
+    db.worlds
+      .where('id')
+      .equals(worldId)
+      .modify((w) => {
+        const next = { ...w.gmScreen?.tokenRules, ...patch }
+        // Only what differs from the start is kept.
+        const kept: TokenRules = { ...(next.hold ? { hold: true } : {}), ...(next.anyTurn ? { anyTurn: true } : {}) }
+        const screen: GmScreen = { pages: [], rolls: [], ...w.gmScreen }
+        if (Object.keys(kept).length) screen.tokenRules = kept
+        else delete screen.tokenRules
+        w.gmScreen = screen
+        w.updatedAt = Date.now()
+      })
+  return (
+    <>
+      <b className="tokens-players-word">Players</b> <Help topic="movingTokens" />
+      <RuleSwitch on={!!rules?.hold} label="Hold still" title="On: players can’t move their tokens for now. You still can." onChange={(on) => void set({ hold: on })} />
+      <RuleSwitch
+        on={!rules?.anyTurn}
+        label="In a fight, only on their own turn"
+        title="On: while a fight is going, a player can move their token only on their character’s turn. Off: any time."
+        onChange={(on) => void set({ anyTurn: !on })}
+      />
+    </>
   )
 }
 
@@ -293,7 +337,7 @@ function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token
       {side !== 'pc' && (
         <label>
           Players see
-          <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, { label: v.trim().slice(0, 80) || token.label })} />
+          <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, tokenPatch(token, { label: v.trim().slice(0, 80) || token.label }))} />
         </label>
       )}
       <label className="inline-check">
@@ -302,7 +346,7 @@ function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token
           checked={hidden}
           onChange={async (e) => {
             const was = token.visibility
-            await db.pins.update(token.id, { visibility: e.target.checked ? 'gm' : 'players' })
+            await db.pins.update(token.id, tokenPatch(token, { visibility: e.target.checked ? 'gm' : 'players' }))
             toast(e.target.checked ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => db.pins.update(token.id, { visibility: was }))
           }}
         />{' '}

@@ -32,6 +32,10 @@ export interface TokenView {
   active?: boolean
   /** Out of the fight: drawn faded. */
   down?: boolean
+  /** This player's own token (a player's screen): a white outline. */
+  mine?: boolean
+  /** Moved here and waiting for the GM's app to say so: drawn see-through. */
+  waiting?: boolean
 }
 
 /** The token a pin is, for a screen to draw: the caller decides its name, picture and rings. */
@@ -61,7 +65,7 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   const ring = ringOf(side, t.color)
   const url = safeUrl(picture)
   const face = url ? `<img src="${escape(url)}" alt="" draggable="false">` : `<span>${escape(initials(t.name))}</span>`
-  const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', url && 'has-picture'].filter(Boolean).join(' ')
+  const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', t.mine && 'mine', t.waiting && 'waiting', url && 'has-picture'].filter(Boolean).join(' ')
   return `<div class="${cls}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(t.name.slice(0, 60))}</span></div>`
 }
 
@@ -88,7 +92,7 @@ function useTokenPictures(pageIds: string[]) {
 /**
  * The tokens on a map, a square across at any zoom (on a map with squares) or a fixed size (without).
  * The GM's screen picks and drags them; `onMove` and `canMove` are for whoever may move one (the GM's
- * Select and Tokens tools; players' own tokens are part B's).
+ * Select and Tokens tools; a player's own tokens on the map shown to them, src/liveMapPlay.tsx).
  */
 export function TokensLayer({
   tokens,
@@ -166,7 +170,8 @@ function TokenMarker({
 }) {
   const html = tokenHtml(t, size, picture, picked)
   // (made again only when it looks different, so a drag isn't broken by a redraw)
-  const icon = useMemo(() => L.divIcon({ className: 'map-token-icon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), [html, size])
+  // (a player's own token takes a touch on the map shown to them, where other markers let it through to the map)
+  const icon = useMemo(() => L.divIcon({ className: t.mine ? 'map-token-icon mine' : 'map-token-icon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), [html, size, t.mine])
   return (
     <Marker
       position={t.at}

@@ -230,8 +230,9 @@ function madeWorld(): WorldRows {
     pin('p12', 'm1', { visibility: 'gm', label: `${S} pin shown to one player`, revealedTo: [`${S}-player-id`] }),
     // The party marker: a pin like any other, that says it is the party.
     pin('p13', 'm1', { label: 'The party', party: true, revealedTo: [`${S}-stale-player-id`] }),
-    // A token (src/mapTokens.ts), shown to players on a map they can see: table play, never in the file.
-    pin('p14', 'm1', { label: `${S} token`, entityId: 'friend', color: '#e57373', token: { side: 'foe', fighter: `${S}-fighter`, movers: [`${S}-mover`] } }),
+    // A token (src/mapTokens.ts), shown to players on a map they can see: table play, never in the file
+    // (nor who could move it, which an early test build kept on the token).
+    pin('p14', 'm1', { label: `${S} token`, entityId: 'friend', color: '#e57373', token: { side: 'foe', fighter: `${S}-fighter`, movers: [`${S}-mover`] } as Pin['token'] }),
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })

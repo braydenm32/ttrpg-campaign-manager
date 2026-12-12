@@ -71,6 +71,42 @@ export function initials(name: string) {
   return words[0].slice(0, 2).replace(/^./, (c) => c.toUpperCase())
 }
 
+/**
+ * A token's own part as the GM's app writes it: its side and its combatant, nothing else. A pin from
+ * an early test build may still carry who could move it (`movers`, players' user ids): it is dropped
+ * the next time the GM's app writes the token, and never read (see moversOf).
+ */
+export function cleanToken(t: PinToken | undefined): PinToken | undefined {
+  if (!t) return t
+  return { side: sideOf(t.side), ...(typeof t.fighter === 'string' && t.fighter ? { fighter: t.fighter } : {}) }
+}
+
+/** A pin's changes as the GM's app writes them: an old token part is cleaned on the way (see cleanToken). */
+export const tokenPatch = (p: Pick<Pin, 'token'>, patch: Partial<Pin>): Partial<Pin> => (p.token && 'movers' in p.token ? { ...patch, token: cleanToken(p.token) } : patch)
+
+/**
+ * Who may move a token, worked out on the GM's device from who plays whom (an approved claim): the
+ * players of a player character's token, by their user ids. Never read from the pin and never kept on
+ * it, because everything on a pin also reaches a stranger with the public link; it goes out only on the
+ * live link, whose rooms are the world's members' (src/cloud/liveMap.ts pinsForPlayers).
+ * `players` is page id → the user ids of its approved players.
+ */
+export function moversOf(t: Pick<Pin, 'token' | 'entityId'>, players: ReadonlyMap<string, readonly string[]> | undefined): string[] {
+  if (sideOf(t.token?.side) !== 'pc' || !t.token || !t.entityId) return []
+  return [...(players?.get(t.entityId) ?? [])]
+}
+
+/** Who plays whom, from the claims the GM's app knows (only approved ones): page id → user ids. */
+export function playersOf(claims: Iterable<{ entityId: string; userId: string; approved?: boolean; pending?: boolean }>): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const c of claims) {
+    if (c.approved === false || c.pending || !c.userId || !c.entityId) continue
+    const had = out.get(c.entityId) ?? []
+    if (!had.includes(c.userId)) out.set(c.entityId, [...had, c.userId])
+  }
+  return out
+}
+
 /** Where a token put down at `at` stands: in the middle of that square, on a map with squares. */
 export function tokenSpot(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing'>, at: [number, number]): [number, number] {
   const g = gridOf(map as WorldMap)
@@ -133,8 +169,6 @@ export interface TokenPlace {
   fighters: Combatant[]
   /** Characters players have claimed (named even while their pages are GM only). */
   claimed: Set<string>
-  /** A character's player (an approved claim): page id → their user id, so the token is theirs to move. */
-  players: Map<string, string>
   /** The Lectern's "hide names" (Show players › what players see). */
   hideNames: boolean
   /** New tokens that aren't player characters start Hidden from players (a setting of the device). */
@@ -158,8 +192,8 @@ export interface TokenWho {
 
 /** A token's pin, new: what players see named, its ring, shown or hidden. */
 export function newToken(cx: TokenPlace, at: [number, number], who: TokenWho, onMap: Pin[] = cx.onMap): Pin {
-  const player = who.side === 'pc' && who.page ? cx.players.get(who.page.id) : undefined
-  const token: PinToken = { side: who.side, ...(who.fighter ? { fighter: who.fighter } : {}), ...(player ? { movers: [player] } : {}) }
+  // Who may move it is never kept on it (see moversOf).
+  const token: PinToken = { side: who.side, ...(who.fighter ? { fighter: who.fighter } : {}) }
   return {
     id: newId(),
     worldId: cx.map.worldId,
@@ -196,7 +230,7 @@ export async function placeToken(cx: TokenPlace, at: [number, number], who: Toke
   const had = tokenAlready(cx, who)
   if (had) {
     const was = { position: had.position, token: had.token }
-    const token = who.fighter && had.token?.fighter !== who.fighter ? { ...had.token!, fighter: who.fighter } : had.token
+    const token = cleanToken(who.fighter && had.token?.fighter !== who.fighter ? { ...had.token!, fighter: who.fighter } : had.token)
     await db.pins.update(had.id, { position: tokenSpot(cx.map, at), token })
     return { id: had.id, moved: true, undo: () => db.pins.update(had.id, was) }
   }

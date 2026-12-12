@@ -1,6 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
@@ -11,7 +11,7 @@ import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
-import { ArrowSquareOut, Cards, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
+import { ArrowSquareOut, Cards, CaretLeft, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { playerLabel, useWorldPlayers } from './players/Secrets'
 import { Modal, useDialog } from './components'
 import { screenPath, worldPath } from './paths'
@@ -769,11 +769,38 @@ const readSeen = (worldId: string) => {
 /** "3 handouts": what several at once are called when the GM gave them no heading. */
 export const spreadTitle = (spread: Pick<Spread, 'title'>, count: number) => spread.title?.trim() || `${count} handouts`
 
-/** For players: pops up whatever the GM shows, once; a button brings it back. */
+/**
+ * Whether the player is busy with something here: typing (a text box, a list or anything editable has
+ * the focus) or an open box of the app. A map the GM puts up then waits for them (a banner) instead of
+ * taking them away from it.
+ */
+function busyHere() {
+  const at = document.activeElement
+  if (at instanceof HTMLElement && (at.isContentEditable || at.matches('textarea, select, input:not([type=button], [type=submit], [type=reset], [type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=image])'))) return true
+  return !!document.querySelector('dialog[open], [role="dialog"], .modal-backdrop')
+}
+
+/**
+ * For players: pops up whatever the GM shows, once; a button brings it back. A live map (from a map's
+ * own "Show players") goes straight to the map, full screen over wherever they were (LiveMapLayer),
+ * unless they're typing or have a box open: then a banner offers it. Back leaves them where they were,
+ * with the same button to go back to it while it's up; a new showing (another map, or the same one
+ * shown again) comes up again, and when the GM stops showing it closes by itself.
+ */
 export function ShowingPopup({ world }: { world: World }) {
   const [seen, setSeen] = useState(() => readSeen(world.id))
   const items = useSpreadItems(world)
   const showing = world.showing
+  // A live map: whether it opened full screen or waits for them, decided once for each showing, before
+  // anything is drawn (so a box the last showing had open doesn't count).
+  const liveMap = !world.spread && showing && isLiveMap(showing) ? showing : undefined
+  const [jump, setJump] = useState<{ key: string; now: boolean }>()
+  useLayoutEffect(() => {
+    if (!liveMap || seen === liveMap.id || jump?.key === liveMap.id) return
+    // (it reads the page as it stands, so it can only be decided once it's drawn)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setJump({ key: liveMap.id, now: !busyHere() })
+  }, [liveMap, seen, jump])
   // Several at once: seen once its handouts were, so moving them about on the TV doesn't pop it up again.
   const now = world.spread
     ? items.length
@@ -798,10 +825,55 @@ export function ShowingPopup({ world }: { world: World }) {
         <Ico as={Television} /> Your GM is showing: {now.title}
       </button>
     )
+  if (liveMap) {
+    // (deciding: nothing for the moment before it's drawn)
+    if (jump?.key !== liveMap.id) return null
+    if (!jump.now)
+      return (
+        <div className="map-up-banner" role="status">
+          <Ico as={MapTrifold} /> <span>Your GM put a map up.</span>
+          <button type="button" className="primary" onClick={() => setJump({ key: liveMap.id, now: true })}>
+            Open the map
+          </button>
+        </div>
+      )
+    return <LiveMapLayer showing={liveMap} worldId={world.id} onBack={close} />
+  }
   return (
     <ShowingModal title={now.title} close={close}>
       {now.body}
     </ShowingModal>
+  )
+}
+
+/**
+ * A live map on a player's own device, full screen over wherever they were: a bar with Back, the map's
+ * title as players know it and a Live light, the map filling the rest (drag and pinch), and their own
+ * tokens to move with the strip along the bottom (src/liveMapPlay.tsx). Escape is Back too.
+ */
+function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId: string; onBack: () => void }) {
+  const back = useRef(onBack)
+  useEffect(() => {
+    back.current = onBack
+  })
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-backdrop') && back.current()
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [])
+  return (
+    <section className="live-map-layer" aria-label={`Map: ${showing.title}`}>
+      <header className="live-map-layer-bar">
+        <button type="button" className="ghost live-map-back" onClick={onBack}>
+          <Ico as={CaretLeft} /> Back
+        </button>
+        <h2>{showing.title}</h2>
+        <span className="live-map-live" title="Your GM is showing this map now. It changes as they uncover it.">
+          <span className="live-dot" /> Live
+        </span>
+      </header>
+      <LiveMap showing={showing} worldId={worldId} play />
+    </section>
   )
 }
 

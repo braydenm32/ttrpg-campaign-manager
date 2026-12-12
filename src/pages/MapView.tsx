@@ -40,9 +40,9 @@ import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
 import { NewDrawnMap } from '../newDrawnMap'
 import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
 import { gridOf, tokenSize } from '../mapSquares'
-import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
+import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenPatch, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
-import { TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
+import { TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
 import { useCharacterOwners } from '../players/owners'
 import { claimedCharacters } from '../cloud/players'
 import { partyOf } from '../sessions'
@@ -442,7 +442,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     onMap: tokenPins,
     fighters: fight?.combatants ?? [],
     claimed: approved.length ? new Set(approved.map(([id]) => id)) : claimedCharacters(worldId),
-    players: new Map(approved.map(([id, o]) => [id, o.userId])),
     hideNames: !!fightSession?.lectern?.share?.hideNames,
     startHidden,
   })
@@ -1029,6 +1028,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }
           startHidden={startHidden}
           setStartHidden={setStartHidden}
+          // Players move their own tokens through the live link, so only in a world they've joined (synced).
+          players={ownWorld.cloud?.enabled ? <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} /> : undefined}
           fight={
             editFight && fight && fight.combatants.length > 0 ? (
               <span className="row" role="group" aria-label="The fight">
@@ -1407,7 +1408,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
               interactive={isGM && (tool === 'select' || tool === 'tokens')}
               onPick={isGM ? (id) => select(id) : undefined}
-              onMove={isGM ? (id, at) => void db.pins.update(id, { position: at }) : undefined}
+              onMove={isGM ? (id, at) => void db.pins.update(id, tokenPatch(tokenPins.find((p) => p.id === id) ?? {}, { position: at })) : undefined}
               snap={(at) => tokenSpot(map, at)}
             />
           )}

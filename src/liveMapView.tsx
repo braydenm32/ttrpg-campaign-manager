@@ -19,6 +19,18 @@ import { sideOf } from './mapTokens.ts'
  * and the pins players may see. `big` (a TV) keeps the whole map in view and can't be moved;
  * otherwise it drags and zooms like any map. Only what it's handed is drawn (see LiveMap).
  */
+/** What a player's screen needs to let them move their own tokens (see LiveMapView's `play`). */
+export interface TokenPlay {
+  mine: (id: string) => boolean
+  canMove: (id: string) => boolean
+  onMove: (id: string, at: [number, number]) => void
+  /** A touch on one of their own tokens that can't move now (a note says why). */
+  onTap: (id: string) => void
+  snap: (at: [number, number]) => [number, number]
+  /** Tokens moved and waiting for the GM's app to say so: where each stands meanwhile. */
+  waiting: ReadonlyMap<string, [number, number]>
+}
+
 export default function LiveMapView({
   url,
   size,
@@ -33,6 +45,8 @@ export default function LiveMapView({
   memberOf,
   square = 0,
   hexMap,
+  play,
+  fill,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -55,6 +69,10 @@ export default function LiveMapView({
   square?: number
   /** The map, when it has hexes: their lines, numbers and the hexes explored. */
   hexMap?: Pick<WorldMap, 'hexes' | 'width' | 'height' | 'fog'>
+  /** A player moving their own tokens (src/liveMapPlay.tsx): which are theirs, which they may drag now, and where one waits. */
+  play?: TokenPlay
+  /** Fills the box it is in (the full-screen map on a player's phone) instead of taking the map's own shape. */
+  fill?: boolean
 }) {
   const [h, w] = size
   const hx = useHexes(hexMap ?? { width: w, height: h })
@@ -62,12 +80,13 @@ export default function LiveMapView({
   // Tokens are drawn as tokens, never as pins too: the name under each is what players see.
   const tokens: TokenView[] = useMemo(
     () =>
-      pins.flatMap((p) =>
-        p.token && p.position
-          ? [{ id: p.id, at: p.position, name: p.label || 'Token', side: sideOf(p.token.side), color: p.color, pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined, active: isTurnOf(p, combat) }]
-          : [],
-      ),
-    [pins, memberOf, combat],
+      pins.flatMap((p) => {
+        if (!p.token || !p.position) return []
+        // A token this player just moved stands where they put it, faint, until the GM's app says so.
+        const waiting = play?.waiting.get(p.id)
+        return [{ id: p.id, at: waiting ?? p.position, name: p.label || 'Token', side: sideOf(p.token.side), color: p.color, pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined, active: isTurnOf(p, combat), mine: !!play?.mine(p.id), waiting: !!waiting }]
+      }),
+    [pins, memberOf, combat, play],
   )
   const marks = useMemo(() => pins.filter((p) => !p.token), [pins])
   // a realm's name is written clear of the pins inside it
@@ -78,9 +97,9 @@ export default function LiveMapView({
   }, [marks, w, h])
   return (
     <MapContainer
-      className={`leaflet-map live-map ${big ? 'big' : ''}`}
+      className={`leaflet-map live-map ${big ? 'big' : ''} ${fill ? 'fill' : ''} ${play ? 'play' : ''}`}
       // On a phone the box takes the map's own shape (as tall as the screen allows), so none of it is wasted.
-      style={big ? undefined : { aspectRatio: `${w} / ${h}` }}
+      style={big || fill ? undefined : { aspectRatio: `${w} / ${h}` }}
       crs={L.CRS.Simple}
       bounds={bounds}
       maxBounds={bounds.pad(0.25)}
@@ -98,7 +117,7 @@ export default function LiveMapView({
       // The page behind scrolls with the wheel; the map zooms with its buttons, a pinch or a double tap.
       scrollWheelZoom={false}
     >
-      <Fit bounds={bounds} always={!!big} />
+      <Fit bounds={bounds} always={!!big} resize={!!fill} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
       {!big && <ZoomControl position="bottomright" />}
       <RoomForNames pins={marks} />
@@ -165,7 +184,13 @@ export default function LiveMapView({
           </Marker>
         )
       })}
-      {tokens.length > 0 && <TokensLayer tokens={tokens} square={square} />}
+      {tokens.length > 0 &&
+        (play ? (
+          // A player's own tokens drag (when they may); the rest are only looked at.
+          <TokensLayer tokens={tokens} square={square} onMove={play.onMove} canMove={play.canMove} onPick={(id) => play.mine(id) && play.onTap(id)} snap={play.snap} />
+        ) : (
+          <TokensLayer tokens={tokens} square={square} />
+        ))}
     </MapContainer>
   )
 }
@@ -215,8 +240,12 @@ function RoomForNames({ pins }: { pins: LivePin[] }) {
   return null
 }
 
-/** Brings the whole map into view when it opens; on a TV, again whenever the window changes size. */
-function Fit({ bounds, always }: { bounds: L.LatLngBounds; always: boolean }) {
+/**
+ * Brings the whole map into view when it opens; on a TV, again whenever the window changes size. In a
+ * box that can change size under a player's thumb (`resize`: the full-screen map) the map just keeps
+ * up with its box, where they had moved it.
+ */
+function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boolean; resize?: boolean }) {
   const map = useMap()
   useEffect(() => {
     const fit = () => {
@@ -226,13 +255,13 @@ function Fit({ bounds, always }: { bounds: L.LatLngBounds; always: boolean }) {
     fit()
     // The box it sits in may still be settling (a pop-up opening, a TV window being dragged out).
     const soon = setTimeout(fit, 250)
-    if (!always) return () => clearTimeout(soon)
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : undefined
+    if (!always && !resize) return () => clearTimeout(soon)
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(always ? fit : () => map.invalidateSize()) : undefined
     watch?.observe(map.getContainer())
     return () => {
       clearTimeout(soon)
       watch?.disconnect()
     }
-  }, [map, bounds, always])
+  }, [map, bounds, always, resize])
   return null
 }

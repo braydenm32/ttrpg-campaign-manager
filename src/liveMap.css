@@ -74,3 +74,62 @@
 .shape-chip { display: inline-flex; align-items: center; gap: .25rem; border-left: 4px solid var(--c); }
 .shape-chip button { padding: 0 .3rem; min-height: 0; }
 
+
+/*
+ * A shown map full screen on a player's own device (src/showing.tsx LiveMapLayer): a bar with Back,
+ * the map's title and a Live light, the map filling the rest, and (src/liveMapPlay.tsx) whose turn it
+ * is at the top and the player's own strip along the bottom. Clear of a phone's notch and home bar.
+ */
+body:has(.live-map-layer) { overflow: hidden; }
+/* Over the map, the gold "Your turn" chip says it: the roll call still comes up, the second "your turn" box doesn't. */
+body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { display: none; }
+.live-map-layer {
+  position: fixed; inset: 0; z-index: 1900; display: flex; flex-direction: column; background: #0d0d12; color: var(--chrome-ink, #ece6da);
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); overscroll-behavior: contain;
+}
+.live-map-layer-bar {
+  flex: none; display: grid; grid-template-columns: minmax(5.5em, 1fr) minmax(0, auto) minmax(5.5em, 1fr); align-items: center; gap: .4em;
+  padding: env(safe-area-inset-top, 0px) .4em 0; min-height: 52px; background: var(--chrome, #1a171f); border-bottom: 1px solid var(--chrome-line, #36303f);
+}
+.live-map-layer-bar h2 { margin: 0; font-size: 1.1rem; letter-spacing: .03em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chrome-ink, #ece6da); }
+.live-map-back { justify-self: start; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; color: var(--chrome-ink, #ece6da); font-size: 1rem; }
+.live-map-live { justify-self: end; display: inline-flex; align-items: center; gap: .45em; padding: 0 .7em; font-size: .92rem; color: var(--chrome-muted, #a9a092); }
+.live-map-layer > .live-map-wrap { flex: 1; min-height: 0; gap: 0; }
+.live-map-layer > .live-map-wrap > p.muted { margin: auto; padding: 1em; text-align: center; }
+.live-map-wrap.fill > .live-map, .live-map-play-map > .live-map { flex: 1; height: auto; min-height: 0; max-height: none; border-radius: 0; }
+.live-map.fill { height: 100%; }
+.live-map-play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.live-map-play-map { position: relative; flex: 1; min-height: 0; display: flex; }
+/* A player's own token takes a touch (other markers here let it through to the map). */
+.live-map.play .leaflet-marker-icon.map-token-icon.mine { pointer-events: auto; }
+.turn-chip {
+  position: absolute; z-index: 2; top: .75em; left: 50%; transform: translateX(-50%); max-width: calc(100% - 2em); padding: .45em 1.2em; border-radius: 999px;
+  background: rgb(20 18 26 / .88); color: #f3e7cc; font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
+}
+.turn-chip.yours { background: #e0b354; color: #1b1508; }
+.live-map-note {
+  position: absolute; z-index: 2; left: 50%; bottom: .8em; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2em); margin: 0; padding: .5em .9em; border-radius: 10px;
+  background: rgb(20 18 26 / .92); color: #f3e7cc; text-align: center; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
+}
+.play-strip {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .55em .8em calc(.55em + env(safe-area-inset-bottom, 0px));
+  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f); color: var(--chrome-ink, #ece6da);
+}
+.play-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; flex: 1 1 12em; min-width: 0; }
+.play-strip li { display: flex; align-items: center; gap: .6em; min-width: 0; }
+.play-strip-who { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .5em; min-width: 0; }
+.play-strip-who strong { font-size: 1.05rem; }
+.play-strip .tag { color: inherit; background: rgb(255 255 255 / .06); border-color: var(--chrome-line, #36303f); }
+.play-strip .you-hp { margin-left: auto; display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+.play-strip-held { flex: 1 1 100%; order: 3; color: var(--chrome-muted, #a9a092); }
+.play-undo { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .4em; }
+.play-face { flex: none; box-sizing: border-box; width: 2.6em; height: 2.6em; border-radius: 50%; border: 3px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: .85em; font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.play-face img { width: 100%; height: 100%; object-fit: cover; }
+
+/* A map put up while the player was typing (or had a box open): it waits here instead of taking them away. */
+.map-up-banner {
+  position: fixed; z-index: 1500; top: calc(var(--topbar-h, 56px) + .6em); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2em);
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5em .8em; padding: .5em .6em .5em 1em; border-radius: var(--radius); background: var(--panel); color: var(--text);
+  border: 1px solid var(--accent); box-shadow: var(--shadow);
+}
+.map-up-banner button { min-height: 44px; }

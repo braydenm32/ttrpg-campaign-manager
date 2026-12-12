@@ -566,6 +566,18 @@ export interface GmScreen {
    * players know are on the character (Entity.hooks).
    */
   hooks?: Record<string, Hook[]>
+  /**
+   * What players may do with their own tokens on a map shown to them (src/tokenMoves.ts): "Hold still"
+   * (hold, off unless set) and "In a fight, only on their own turn" (on unless anyTurn is set). The GM's
+   * own: players' apps hear them on the live link, never with the world.
+   */
+  tokenRules?: TokenRules
+}
+
+/** The GM's switches for players moving their own tokens (GmScreen.tokenRules). */
+export interface TokenRules {
+  hold?: boolean
+  anyTurn?: boolean
 }
 
 /**
@@ -1320,8 +1332,8 @@ export interface PinToken {
   side: 'pc' | 'ally' | 'foe'
   /** The combatant it stands for in a fight (Combatant.id): set when it was put down from the fight. */
   fighter?: string
-  /** The players who may move it (their user ids). The GM always may. Written by the GM's app only. */
-  movers?: string[]
+  // Never who may move it: everything on a pin reaches a stranger with the public link too, so players'
+  // user ids are worked out on the GM's device and go out only on the live link (moversOf in src/mapTokens.ts).
 }
 
 /** A date on a pin: a whole year, a month of it, or one day (month and day as in CalDate). */
