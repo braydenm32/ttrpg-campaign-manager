@@ -102,7 +102,12 @@
   .need-text { font-size: .92rem; }
   .need-text .clip { white-space: normal; }
   .need-action :is(button, .button) { min-height: 44px; min-width: 44px; }
-  .need-action { flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+  /* A line whose buttons need more room than the words leave (Back up now and Later) puts its buttons
+     on a line of their own under the words, rather than squeezing the words into a column under them. */
+  .need { flex-wrap: wrap; }
+  .need-text { flex: 1 1 9em; }
+  .need-action { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; margin-left: auto; }
+  .need-action > .row { flex-wrap: wrap; justify-content: flex-end; }
   .desk-statline a, .coming-campaigns a, .card-head > a, .recent-list li > a { min-height: 44px; }
   .coming-campaigns a, .card-head > a { display: inline-flex; align-items: center; }
   .desk-party-list { display: grid; grid-template-columns: 1fr 1fr; }

@@ -59,6 +59,30 @@ test('“Needs you” says when session recordings are only on this device, and 
   }
 })
 
+test('the backup line keeps its words readable: its buttons never sit over them', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const before = await getRecord(page, 'worlds', world.id)
+  try {
+    // A world made long ago with no backup from this device: the backup is due.
+    await patchRecord(page, 'worlds', world.id, { createdAt: 1 })
+    await open(page, w)
+    const line = needs(page).locator('li.need').filter({ hasText: 'backed up' })
+    await expect(line.getByRole('button', { name: 'Back up now' })).toBeVisible()
+    const words = (await line.locator('.need-text').boundingBox())!
+    for (const name of ['Back up now', 'Later']) {
+      const b = (await line.getByRole('button', { name }).boundingBox())!
+      const over = b.x < words.x + words.width && words.x < b.x + b.width && b.y < words.y + words.height && words.y < b.y + b.height
+      expect(over, `${name} sits over the words`).toBe(false)
+    }
+    // The words get most of the line's width, not a narrow column beside the buttons.
+    const row = (await line.boundingBox())!
+    expect(words.width).toBeGreaterThan(row.width * (device === 'phone' ? 0.6 : 0.4))
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
 test('the strip’s main button follows the stage of the session in hand', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
