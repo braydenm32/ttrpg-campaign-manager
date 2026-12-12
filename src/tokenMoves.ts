@@ -293,7 +293,7 @@ export type WalkMap = Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing' | '
  * src/mapWalls.ts), so a step into covered map always says fog and never tells a wall under the fog
  * from open floor. A diagonal step between squares needs one of the two ways round the corner
  * (across then up, or up then across) clear as well, so it can't slip between two walls that meet
- * there. Only the token's middle is looked at, whatever its size (a Large token's middle is on a corner).
+ * there; a way round through a covered square never counts, whatever walls it has. Only the token's middle is looked at, whatever its size (a Large token's middle is on a corner).
  * Returns where it stands at the end, and what stopped it, if anything did.
  */
 export function walkTo(map: WalkMap, from: Point, via: readonly Point[], to: Point, walls: readonly Segment[], size?: unknown): { at: Point; stopped?: StopWhy } {
@@ -317,9 +317,10 @@ export function walkTo(map: WalkMap, from: Point, via: readonly Point[], to: Poi
       if (!pinRevealed(fog, { position: there })) return { at: here, stopped: 'fog' }
       let wall = blocked(here, there)
       if (!wall && s.kind === 'squares' && next[0] !== cell[0] && next[1] !== cell[1]) {
-        const across = middleOf(s, [next[0], cell[1]])
-        const up = middleOf(s, [cell[0], next[1]])
-        wall = (blocked(here, across) || blocked(across, there)) && (blocked(here, up) || blocked(up, there))
+        // A way round through a covered square (or off the picture) is no way at all, walls or none:
+        // looking for walls there would tell a wall under the fog from open floor.
+        const shut = (mid: Point) => !inside(mid) || !pinRevealed(fog, { position: mid }) || blocked(here, mid) || blocked(mid, there)
+        wall = shut(middleOf(s, [next[0], cell[1]])) && shut(middleOf(s, [cell[0], next[1]]))
       }
       if (wall) return { at: here, stopped: 'wall' }
       here = there

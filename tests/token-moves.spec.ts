@@ -333,6 +333,17 @@ test('a step into covered map always says fog, wall or no wall behind it, so the
   // ... and so does the last step, into the middle of its own square (it stood just off it, uncovered).
   const nearer = { ...MAP, fog: { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 240], [700, 240], [700, 0]] }] } as unknown as MapFog }
   for (const walls of [[], [[240, 0, 240, 700]] as Segment[]]) expect(walk(at(239, 105), at(239, 105), walls, [], nearer)).toEqual({ at: at(239, 105), stopped: 'fog' })
+  // ... and a diagonal step whose one way round goes through a covered square: the walls of that square
+  // change nothing. Uncovered: x below 280, and the one square the step goes to (x 280 to 350, y 140 to 210).
+  const corner = { ...MAP, fog: { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 280], [700, 280], [700, 0]] }, { id: 'g', mode: 'reveal', points: [[490, 280], [490, 350], [560, 350], [560, 280]] }] } as unknown as MapFog }
+  const hidden: Segment[] = [[280, 70, 280, 140], [280, 140, 350, 140]]
+  const below: Segment = [210, 140, 280, 140]
+  for (const more of [[], hidden]) {
+    // the other way round is open: the step is made
+    expect(walk(at(245, 105), at(315, 175), more, [], corner)).toEqual({ at: at(315, 175) })
+    // the other way round has a wall players can see: stopped, the same with and without the hidden walls
+    expect(walk(at(245, 105), at(315, 175), [below, ...more], [], corner)).toEqual({ at: at(245, 105), stopped: 'wall' })
+  }
 })
 
 test('the turn rule is judged only on the fight players are told about', () => {
