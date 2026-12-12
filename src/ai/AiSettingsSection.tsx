@@ -14,7 +14,7 @@ export function AiSettingsSection() {
   const { user } = useAuthSession()
   const account = useAccountKeys()
   return (
-    <section>
+    <section id="settings-ai-keys">
       <h2>
         <Ico as={Sparkle} /> AI tools (this device) <Help topic="aiTools" />
       </h2>

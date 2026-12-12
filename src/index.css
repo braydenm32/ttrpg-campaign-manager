@@ -225,16 +225,51 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 }
 .icon-button { width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; color: var(--muted); }
 .icon-button:hover { color: var(--text); }
-.sidebar { background: var(--chrome-side, var(--panel)); color: var(--chrome-ink, var(--text)); border-right: 1px solid var(--chrome-line, var(--border)); padding: .9em .65em; display: flex; flex-direction: column; gap: .5em; position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); overflow-y: auto; }
+.sidebar { background: var(--chrome-side, var(--panel)); color: var(--chrome-ink, var(--text)); border-right: 1px solid var(--chrome-line, var(--border)); padding: .9em .65em; display: flex; flex-direction: column; gap: .5em; position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); }
+/* The areas and bookmarks scroll inside the sidebar; New stays at the top and the foot at the bottom (and New's menu isn't clipped). */
+.sidebar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -.65em; padding: 0 .65em; display: flex; flex-direction: column; gap: .7em; scrollbar-width: thin; }
+.sidebar-new { display: block; }
+.sidebar-new > button { width: 100%; justify-content: center; }
+.sidebar-new .menu { left: 0; right: auto; min-width: 240px; max-height: 70vh; overflow: auto; z-index: 950; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: .3em 0; width: 100%; }
+.sidebar-new .menu button, .world-menu button { display: flex; gap: .5em; align-items: center; color: var(--text); }
+.area-row { display: flex; align-items: center; }
+.area-row .area { flex: 1; min-width: 0; }
+.area-fold { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; justify-content: center; background: none; border: none; color: var(--chrome-muted, var(--muted)); opacity: .55; }
+.area-fold:hover { opacity: 1; background: none; border: none; color: var(--chrome-ink, var(--text)); }
+.area-subtabs { display: flex; flex-direction: column; gap: 1px; margin: 0 0 5px; }
+.area-subtabs a { display: flex; align-items: center; gap: .4em; padding: .17em .7em .17em 2.6em; border-radius: 6px; font-size: .87rem; color: var(--chrome-muted, var(--muted)); }
+.area-subtabs a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
+.area-subtabs a.on { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); font-weight: 500; }
+.area-subtabs .count { margin-left: auto; font-size: .72rem; line-height: 1.5; padding: 0 .5em; border-radius: 999px; background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); font-weight: 600; }
+.area-subtabs .count.alert { background: var(--accent); color: var(--accent-ink); }
+/* The area you're in lights its open tab; the area's own name lights only when it has no tabs listed. */
+.area-group.on:has(.area-subtabs) .area.on { background: transparent; }
+.sidebar-bookmarks { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; }
+.sidebar-bookmarks h2 { display: flex; align-items: center; gap: .4em; margin: 0 .7em .3em; font: 600 .75rem var(--font-body); letter-spacing: 0; color: var(--chrome-muted, var(--muted)); }
+.sidebar-bookmarks a { display: flex; align-items: center; gap: .5em; padding: .3em .7em; border-radius: 6px; font-size: .88rem; color: var(--chrome-muted, var(--muted)); min-width: 0; }
+.sidebar-bookmarks a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-bookmarks a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
+/* The world's name opens your worlds and this world's campaigns (a laptop; a phone goes to your worlds). */
+.world-switch { flex: none; }
+.world-caret { margin-left: auto; opacity: .6; flex: none; }
+.world-menu { left: 0; right: auto; min-width: 260px; max-height: 70vh; overflow: auto; z-index: 950; }
+.menu-head { font-size: .72rem; font-weight: 600; color: var(--muted); padding: .5em .6em .2em; }
+.world-menu button.on { font-weight: 600; }
+/* Where you are, in the laptop's top bar: the sidebar lists the tabs, so the row of tabs is the phone's alone. */
+.where-you-are { display: flex; align-items: center; gap: .4em; margin-right: auto; min-width: 0; font-size: .9rem; color: var(--chrome-muted, var(--muted)); white-space: nowrap; overflow: hidden; }
+.where-you-are b { color: var(--chrome-ink, var(--text)); font-weight: 500; }
+@media (min-width: 801px) { .area-tabs, .tabs-more { display: none !important; } }
+@media (max-width: 800px) { .where-you-are { display: none; } }
 .sidebar a { text-decoration: none; }
-.areas { display: flex; flex-direction: column; gap: 2px; }
-.areas .area { display: flex; align-items: center; gap: .7em; padding: .6em .7em; border-radius: 8px; color: var(--chrome-muted, var(--muted)); font-weight: 500; }
+.areas { display: flex; flex-direction: column; gap: 1px; }
+.areas .area { display: flex; align-items: center; gap: .7em; padding: .38em .7em; border-radius: 8px; color: var(--chrome-muted, var(--muted)); font-weight: 500; }
 .areas .area:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
 .areas .area.on { background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); }
 .areas .area .count { margin-left: auto; }
-.areas .area.apart { margin-top: .9em; position: relative; }
-.areas .area.apart::before { content: ''; position: absolute; left: .3em; right: .3em; top: -.5em; border-top: 1px solid var(--chrome-line, var(--border)); }
-.areas-help { margin: auto .7em 0; display: flex; align-items: center; gap: .3em; color: var(--chrome-muted, var(--muted)); }
+.areas .apart { margin-top: .9em; position: relative; }
+.areas .apart::before { content: ''; position: absolute; left: .3em; right: .3em; top: -.5em; border-top: 1px solid var(--chrome-line, var(--border)); }
+.areas-help { margin: 0 .7em; display: flex; align-items: center; gap: .3em; color: var(--chrome-muted, var(--muted)); }
 .count { margin-left: auto; font-size: .8em; color: var(--muted); }
 .count.alert { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 .5em; font-weight: 600; }
 .sidebar-foot { border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; display: flex; flex-direction: column; gap: .4em; }
@@ -2541,3 +2576,6 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .light-marker { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #ffc46b; color: #4a2300; border: 2px solid #4a2300; box-shadow: 0 0 0 5px rgb(255 196 107 / .35), 0 2px 5px rgba(0,0,0,.5); cursor: grab; }
 .light-marker.active { outline: 3px solid var(--text); outline-offset: 2px; }
 .leaflet-image-layer.dark-layer { pointer-events: none; }
+
+/* Starred tools under Toolbox in the sidebar (src/toolbox.tsx). */
+.sidebar-starred a .icon { color: var(--accent); margin-right: .15em; }

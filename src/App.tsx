@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useWorld } from './hooks'
-import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WorldDate, WorldTile } from './Sidebar'
+import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
 import { ToastHost } from './undo'
 import { useTuckingTopBar } from './phoneFrame'
 import { TipsSwitch } from './help'
@@ -394,6 +394,7 @@ function WorldShell() {
         </Part>
         <Part>
           <AreaTabs frame={frame} phoneTabs={phoneTabs} />
+          <WhereYouAre frame={frame} />
         </Part>
         <Part>
           <WorldDate world={world} />

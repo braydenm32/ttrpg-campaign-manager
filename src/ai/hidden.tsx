@@ -1,6 +1,8 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import { Sparkle } from '@phosphor-icons/react'
 import type { World } from '../db'
-import { Help } from '../help'
+import { FeatureRow } from '../featureRow'
+import { useWords } from '../building'
 import { useWorld } from '../hooks'
 
 /**
@@ -25,26 +27,28 @@ export function withoutAi<P extends object>(Inner: ComponentType<P>) {
   return IfAi
 }
 
-/** World settings › "AI tools in this world": the Hide AI tools switch, with a plain word on how AI is used here. */
-export function HideAiSettings({ world, update }: { world: World; update: (changes: Partial<World>) => unknown }) {
+/**
+ * World settings › Features › AI tools: the Hide AI tools switch, said the positive way round (on is
+ * `hideAi` unset), with a plain word on how AI is used here. `children` go under it (the Archivist for players).
+ */
+export function HideAiSettings({ world, update, setUp, children }: { world: World; update: (changes: Partial<World>) => unknown; setUp?: string; children?: ReactNode }) {
+  const { building } = useWords()
   return (
-    <section id="settings-ai">
-      <h2>
-        AI tools in this world <Help topic="hideAi" />
-      </h2>
-      <label className="check">
-        <input type="checkbox" checked={aiHidden(world)} onChange={(e) => update({ hideAi: e.target.checked || undefined })} />
-        <span>
-          Hide AI tools
-          <br />
-          <span className="muted small">
-            No Archivist, no help from Claude with prep, recaps, highlights or imports, no transcripts, no “Open in Claude”, for you or your players. Nothing is deleted: untick it and they’re back.
-          </span>
-        </span>
-      </label>
+    <FeatureRow
+      id="ai"
+      icon={Sparkle}
+      name="AI tools"
+      pitch={`The Archivist, Claude’s help with prep, recaps, highlights and imports, transcripts and “Open in Claude”, for you and ${building ? 'anyone you share it with' : 'your players'}. Off, none of them show. Nothing is deleted.`}
+      kept="world"
+      help="hideAi"
+      on={!aiHidden(world)}
+      onChange={(on) => update({ hideAi: on ? undefined : true })}
+      setUp={setUp ? { to: setUp, label: 'Keys' } : undefined}
+    >
       <p className="muted small">
         How AI is used here: nothing in your world goes to an AI unless you press one of its buttons, and then only to the service you chose (your own Anthropic or AssemblyAI key, or a chat you open yourself). Recordings turned into text on this device never leave it. This app itself is written with help from Claude.
       </p>
-    </section>
+      {children}
+    </FeatureRow>
   )
 }

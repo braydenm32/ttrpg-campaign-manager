@@ -58,7 +58,7 @@ export default function CloudSettings({ world }: { world: World }) {
   }
 
   return (
-    <section>
+    <section id="settings-sync">
       <h2>
         <Ico as={Cloud} /> Cloud sync, sharing and players <Help topic="cloudSync" />
       </h2>
@@ -164,7 +164,7 @@ export default function CloudSettings({ world }: { world: World }) {
           {!coGM && (
           <>
 
-          <h3 className="share-heading">
+          <h3 className="share-heading" id="settings-wiki-link">
             <Ico as={Scroll} /> Public wiki link <Help topic="shareLink" />
           </h3>
           <p className="muted">

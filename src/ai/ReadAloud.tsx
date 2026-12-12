@@ -126,7 +126,7 @@ export function VoiceSettings() {
   if (!speech) return <p className="muted small">This browser can’t read aloud.</p>
   const sorted = [...voices].sort((a, b) => Number(b.lang.startsWith('en')) - Number(a.lang.startsWith('en')) || a.name.localeCompare(b.name))
   return (
-    <div className="grid-2">
+    <div className="grid-2" id="settings-voice">
       <label>
         <span>
           Voice for reading recaps aloud <Help topic="readAloud" />

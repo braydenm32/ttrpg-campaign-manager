@@ -73,7 +73,7 @@ export function PlayersSettings({ world }: { world: World }) {
 
   return (
     <>
-      <h3 className="share-heading">
+      <h3 className="share-heading" id="settings-invites">
         <Ico as={MaskHappy} /> Players <Help topic="players" />
       </h3>
       <p className="muted">
@@ -238,7 +238,7 @@ export function CoGmSettings({ world }: { world: World }) {
 
   return (
     <>
-      <h3 className="share-heading">
+      <h3 className="share-heading" id="settings-co-gm">
         <Ico as={BookOpen} /> Co-GMs <Help topic="coGM" />
       </h3>
       <p className="muted">

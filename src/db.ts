@@ -507,6 +507,11 @@ export interface GmScreen {
    */
   pieceGroups?: import('./mapPicks').PieceGroup[]
   /**
+   * The tools the GM starred in the Toolbox (src/toolbox.tsx): `m:<id>` for a More item, `t:<id>`
+   * for a tool inside a screen. Unset means the starting few. Listed under Toolbox in the sidebar.
+   */
+  tools?: string[]
+  /**
    * The owner's choices for each kind's table of pages (src/tableChoices.ts): columns, sorting,
    * grouping, filters and whether the list opens as a table. Kept here so they follow the owner to
    * their other devices and never reach players (a filter can name a GM-only detail).

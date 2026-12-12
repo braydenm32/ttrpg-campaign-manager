@@ -12,19 +12,24 @@ const areas = (page: Page) => page.getByRole('navigation', { name: 'Areas' })
 const tabs = (page: Page, area: string) => page.getByRole('navigation', { name: area, exact: true })
 
 test.describe('GM view', () => {
-  test('the bottom bar (phone) or the sidebar (laptop) goes to each area', async ({ page, world }) => {
+  test('the bottom bar (phone) or the sidebar (laptop) goes to each area', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/maps`)
-    await areas(page).getByRole('link', { name: 'Story' }).click()
+    // A laptop has six areas (Campaign and History apart, the Toolbox); a phone's bar has five (Story is both, More).
+    await areas(page).getByRole('link', { name: device === 'phone' ? 'Story' : 'Campaign', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/quests`)
-    await areas(page).getByRole('link', { name: 'More' }).click()
+    if (device !== 'phone') {
+      await areas(page).getByRole('link', { name: 'History', exact: true }).click()
+      await expect.poll(() => here(page)).toBe(`${w}/timeline`)
+    }
+    await areas(page).getByRole('link', { name: device === 'phone' ? 'More' : 'Toolbox', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/more`)
     await areas(page).getByRole('link', { name: /^Desk/ }).click()
     await expect.poll(() => here(page)).toBe(w)
     await areas(page).getByRole('link', { name: 'Atlas' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/maps`)
     // Session opens the next session to play (its prep), the one being played, or a page to plan one.
-    await areas(page).getByRole('link', { name: 'Session' }).click()
+    await areas(page).getByRole('link', { name: 'Session', exact: true }).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^${w}/(s/[^/?]+(\\?tab=prep|/lectern)|session)$`))
     await expect(tabs(page, 'Session').getByRole('link', { name: 'All sessions' })).toBeVisible()
   })
@@ -51,31 +56,32 @@ test.describe('GM view', () => {
     await expect(tabs(page, 'Session').getByRole('link', { name: 'Prepare' })).toHaveAttribute('aria-current', 'page')
   })
 
-  test('each area remembers the page you were last on in it', async ({ page, world }) => {
+  test('each area remembers the page you were last on in it', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
+    const story = device === 'phone' ? 'Story' : 'Campaign'
     await open(page, `${w}/maps`)
     await tabs(page, 'Atlas').getByRole('link', { name: 'Places' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/locations`)
-    await areas(page).getByRole('link', { name: 'Story' }).click()
-    await tabs(page, 'Story').getByRole('link', { name: 'Progress clocks' }).click()
+    await areas(page).getByRole('link', { name: story, exact: true }).click()
+    await tabs(page, story).getByRole('link', { name: 'Progress clocks' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/clocks`)
-    await areas(page).getByRole('link', { name: 'Atlas' }).click()
+    await areas(page).getByRole('link', { name: 'Atlas', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/locations`)
-    await areas(page).getByRole('link', { name: 'Story' }).click()
+    await areas(page).getByRole('link', { name: story, exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/clocks`)
     // Pressing the area you're in goes to its start.
-    await areas(page).getByRole('link', { name: 'Story' }).click()
+    await areas(page).getByRole('link', { name: story, exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/quests`)
   })
 
-  test('the More page lists its three groups, and each item opens', async ({ page, world }) => {
+  test('the Toolbox (More on a phone) lists its groups, and each item opens', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/more`)
-    for (const group of ['At the table', 'Workshop', 'Keeping the world']) await expect(page.getByRole('heading', { name: group })).toBeVisible()
-    await page.getByRole('link', { name: /^Generators and tables/ }).click()
+    for (const group of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
+    await page.locator('.more-group').filter({ has: page.getByRole('heading', { name: 'Workshop', exact: true }) }).getByRole('link', { name: /^Generators and tables/ }).click()
     await expect.poll(() => here(page)).toBe(`${w}/generators`)
-    // An item lights its own name next to More in the top bar.
-    await expect(tabs(page, 'More').getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
+    // An item lights its own name: next to More in the phone's row, as a tab under Toolbox in the sidebar.
+    await expect(tabs(page, device === 'phone' ? 'More' : 'Toolbox').getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
     // The old tables list is the same place now: /tables lands on Generators and tables.
     await open(page, `${w}/tables`)
     await expect.poll(() => here(page)).toBe(`${w}/generators`)

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { buildingWorlds, db, type World } from './db'
-import { Help } from './help'
+import { FeatureRow } from './featureRow'
+import { DiceFive } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
 
 /**
@@ -53,27 +54,26 @@ export const wordsFor = (building: boolean): Words =>
 /** The words for the world on screen. */
 export const useWords = () => wordsFor(useBuilding())
 
-/** World settings › "Game tools in this world": the switch that makes a world with a campaign a worldbuilding world for a while. */
+/**
+ * World settings › Features › Game tools: the switch that makes a world with a campaign a
+ * worldbuilding world for a while. Said the positive way round: on is `hideGame` unset.
+ */
 export function GameToolsSettings({ world, update }: { world: World; update: (changes: Partial<World>) => unknown }) {
   const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
   return (
-    <section id="settings-game">
-      <h2>
-        Game tools in this world <Help topic="hideGame" />
-      </h2>
-      <label className="check">
-        <input type="checkbox" checked={!!world.hideGame} onChange={(e) => update({ hideGame: e.target.checked || undefined })} />
-        <span>
-          Hide game tools
-          <br />
-          <span className="muted small">
-            For building the world in peace: no Session area, quests, clocks, handouts or table tools in the menus, and pages say Private and Public. Nothing is deleted: untick it and they’re back.
-          </span>
-        </span>
-      </label>
+    <FeatureRow
+      id="game"
+      icon={DiceFive}
+      name="Game tools"
+      pitch="The Session area, quests, clocks, handouts and the table tools. Off, the world is for building in peace and pages say Private and Public. Nothing is deleted."
+      kept="world"
+      help="hideGame"
+      on={!world.hideGame}
+      onChange={(on) => update({ hideGame: on ? undefined : true })}
+    >
       {campaigns === 0 && !world.hideGame && (
         <p className="muted small">This world has no campaign yet, so the game tools are tucked away already. They appear when you start a campaign (on the Desk).</p>
       )}
-    </section>
+    </FeatureRow>
   )
 }

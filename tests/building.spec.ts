@@ -4,7 +4,7 @@ import { PORT } from './lib/server'
 
 /**
  * Worldbuilding worlds, on a laptop and a phone: a world with no campaign shows no game tools
- * (no Session area, the Story area is called Lore, pages say Private and Public, an NPC is a
+ * (no Session area, no Campaign area, History stays, pages say Private and Public, an NPC is a
  * Person); starting a campaign brings the game back; "Hide game tools" in World settings tucks it
  * away again. And text boxes: the grip along the bottom edge drags a box taller, the height is
  * remembered, and "Write full screen" gives the box the whole window.
@@ -40,11 +40,12 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
   try {
     const page = await context.newPage()
     const w = await newWorld(page, 'Quiet Marches')
-    // The menus: no Session, and Story is Lore.
+    // The menus: no Session or Campaign, and History is there (on a phone, the bar's Story is called History).
     await expect(areas(page, device).getByRole('link', { name: /Atlas/ })).toBeVisible()
     await expect(areas(page, device).getByRole('link', { name: /Session/ })).toHaveCount(0)
     await expect(areas(page, device).getByRole('link', { name: /Story/ })).toHaveCount(0)
-    await expect(areas(page, device).getByRole('link', { name: /Lore/ })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: 'History', exact: true })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: 'Campaign', exact: true })).toHaveCount(0)
     // The Desk is about the world.
     await expect(page.locator('.world-so-far')).toBeVisible()
     await expect(page.locator('.needs-you')).toHaveCount(0)
@@ -71,24 +72,25 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
     await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
     await page.waitForURL(/\/c\//)
     await open(page, w)
-    await expect(areas(page, device).getByRole('link', { name: /Session/ })).toBeVisible()
-    await expect(areas(page, device).getByRole('link', { name: /Story/ })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: 'Session', exact: true })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: device === 'phone' ? 'Story' : 'Campaign', exact: true })).toBeVisible()
     await expect(page.locator('.world-so-far')).toHaveCount(0)
     await page.getByRole('button', { name: 'New page', exact: true }).click()
     await expect(page.getByRole('menuitem', { name: /NPC/ })).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // The switch in World settings tucks the game away without deleting anything.
-    await open(page, `${w}/settings?tab=advanced`)
-    const box = page.locator('#settings-game').getByRole('checkbox')
-    // The tick is saved first and shows a moment later.
+    // The switch in World settings › Features tucks the game away without deleting anything.
+    await open(page, `${w}/settings?tab=features`)
+    const box = page.locator('#settings-game').getByRole('switch', { name: 'Game tools' })
+    await expect(box).toHaveAttribute('aria-checked', 'true')
+    // The change is saved first and shows a moment later.
     await box.click()
-    await expect(box).toBeChecked()
+    await expect(box).toHaveAttribute('aria-checked', 'false')
     await expect(areas(page, device).getByRole('link', { name: /Session/ })).toHaveCount(0)
     await open(page, w)
     await expect(page.locator('.world-so-far')).toBeVisible()
     await page.getByRole('button', { name: 'Show game tools' }).click()
-    await expect(areas(page, device).getByRole('link', { name: /Session/ })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: 'Session', exact: true })).toBeVisible()
   } finally {
     await context.close()
   }

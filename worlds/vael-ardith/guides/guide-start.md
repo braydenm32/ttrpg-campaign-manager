@@ -7,6 +7,8 @@ tags: [ guide ]
 
 Welcome. This is **Vael Ardith**, a complete example world that ships with The Warded Atlas. Read it, borrow from it, take it apart, or run it for your group next week. Nothing here can break: World settings can reset the example to new.
 
+The menus below are named as a computer shows them, down the left side. On a phone the areas are along the bottom, where **Campaign** and **History** share one place called **Story**, and the **Toolbox** is **More**.
+
 ### What this world is
 A continent held shut by nine ancient wards, with a dead god buried under it. Nine years ago a war ended in fire at [[Cinderford]], the Ninth Ward cracked, and a ragged mercenary company lit a lantern that has never gone out since. The players are new recruits and locals in that company, [[The Ninth Lantern]], on the day the pay doesn't come.
 
@@ -18,7 +20,7 @@ It's grim and funny in about equal parts: real stakes and hard choices, soldiers
 3. Hand out the five characters: [[Varra Nine-Knuckles]], [[Ysse Lampwright]], [[Borrin Halt]], [[Tibbet Marlowe]] and [[Quorl Many-Words]]. Point everyone at the [[Player's Guide]]; players making their own characters pick a tie to the Ninth from it.
 4. Open **Session › Play** (the Lectern) and read the opening aloud. You're playing.
 
-Between sessions, **Story › Quests** has side quests that grow out of the town ([[The Wager on Never]], [[The Baker's Hoard]], [[The Unmarked Barrel]] and others), and the hooks that run past session 8 if you want a second campaign.
+Between sessions, **Campaign › Quests** has side quests that grow out of the town ([[The Wager on Never]], [[The Baker's Hoard]], [[The Unmarked Barrel]] and others), and the hooks that run past session 8 if you want a second campaign.
 
 ### A tour of the app, using this world
 Each stop below is a real page or screen you can open now. The little **?** buttons next to headings explain any feature in a sentence or two.
@@ -29,29 +31,29 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **A street to walk.** [[Ford Street]] is Cinderford's high street, six hundred paces from the West Gate to the Treaty Bell, and the place to send a party with an afternoon and a few coppers: [[The Bridle & Yoke]], [[Ninefingers Forge]], [[The Turncoat]], [[The Hock]], [[The Baker's Wife]], [[Harrow's Simples]], [[The Salt Lake]], [[Quist & Daughter, Surveyors]] and [[The Reeve's House]], and [[Hesk's Chandlery]] a walk away in the Smokes. Every price in the March is on one page, [[What Things Cost in the Ashenreach]]. When the street goes quiet, roll on [[Street Events in Cinderford]].
 
-**The relationship web.** [[Ilse Marrow]] loves [[Sorrel Vey]]; [[Garrick Sallow]] takes money from [[Ansel Mote]]. Open **Story › Relationships** to see everyone at once, and drag them about. Links the players don't know about stay hidden from them.
+**The relationship web.** [[Ilse Marrow]] loves [[Sorrel Vey]]; [[Garrick Sallow]] takes money from [[Ansel Mote]]. Open **History › Relationships** to see everyone at once, and drag them about. Links the players don't know about stay hidden from them.
 
 **Alive, dead, missing.** [[Dannic Rook]] is marked dead (which doesn't stop him climbing out of the river). Status shows in lists, at the Lectern and on map pins.
 
-**Clocks.** [[The Ninth Lantern]] has a Mutiny clock; most factions have one. The big one is on [[The Sleeper Below]]: twelve slices, three filled, ticked at each full Ember. **Story › Progress clocks** shows them all, and [[The Clocks]] is the GM's crib: what ticks each one, what rolls it back and what happens when it fills.
+**Clocks.** [[The Ninth Lantern]] has a Mutiny clock; most factions have one. The big one is on [[The Sleeper Below]]: twelve slices, three filled, ticked at each full Ember. **Campaign › Progress clocks** shows them all, and [[The Clocks]] is the GM's crib: what ticks each one, what rolls it back and what happens when it fills.
 
-**Hooks and mysteries.** **Story › Quests** is a board of every quest and every mystery you've left dangling, like "Who is cutting the lantern oil?" and "Why does Borrin's shadow lag?", in columns by stage (Hook, In play, and Done, Failed and Dropped once you tick Show finished). Each says what you know and when it pays off, and one that goes cold gets flagged.
+**Hooks and mysteries.** **Campaign › Quests** is a board of every quest and every mystery you've left dangling, like "Who is cutting the lantern oil?" and "Why does Borrin's shadow lag?", in columns by stage (Hook, In play, and Done, Failed and Dropped once you tick Show finished). Each says what you know and when it pays off, and one that goes cold gets flagged.
 
-**Random tables.** **More › Generators and tables** has tables for this world, like [[Ashenreach Encounters]], [[Sleeper Dreams]] and [[Last Words]]. There are tables for the road ([[Travellers on the Ash Road]]), the street ([[Street Events in Cinderford]]), the shelf ([[What the Shop Has Today]]), the tavern ([[Company Gossip]]), people's mouths ([[Sayings, Oaths and Curses of the March]]) and their names ([[Soldier Names]], plus two Names tables for the other peoples). Tables can roll dice and call other tables.
+**Random tables.** **Toolbox › Generators and tables** has tables for this world, like [[Ashenreach Encounters]], [[Sleeper Dreams]] and [[Last Words]]. There are tables for the road ([[Travellers on the Ash Road]]), the street ([[Street Events in Cinderford]]), the shelf ([[What the Shop Has Today]]), the tavern ([[Company Gossip]]), people's mouths ([[Sayings, Oaths and Curses of the March]]) and their names ([[Soldier Names]], plus two Names tables for the other peoples). Tables can roll dice and call other tables.
 
 **Session prep and the Lectern.** Every session is fully prepped: a strong start, scenes and clues to tick off, and fights that say which party they were built for. Each session's notes open with a "last time" recap to read aloud and an "If they missed something" list for clues the party missed. At the Lectern, "Run" on a fight adds everyone to initiative, and each session's Lectern already knows its opening scene and who's there.
 
-**History in ages.** **Story › Timeline** splits history into ages, from the myths before the count, through [[The Battle of Cinders]], to the campaign's own events, which start on 14 Ashfall.
+**History in ages.** **History › Timeline** splits history into ages, from the myths before the count, through [[The Battle of Cinders]], to the campaign's own events, which start on 14 Ashfall.
 
 **The calendar and two moons.** Story › Date and time holds this world's own calendar (Edit calendar): twelve months, six-day weeks, and two moons. The pale one sets the rent. The red one, [[The Ember]], rose the night of Cinders, and when it's full the dead dream.
 
-**Party loot.** **Session › Party loot** shows who carries what. Set "Carried by" on any item, like [[The Cut Oil Tin]], once the party finds it.
+**Party loot.** **Campaign › Party loot** shows who carries what. Set "Carried by" on any item, like [[The Cut Oil Tin]], once the party finds it.
 
-**Table rules.** **More › Table rules** has the safety tools (lines and veils) for this world. Agree them with your table before session 1; every player can read them and use the X-card.
+**Table rules.** **Toolbox › Table rules** has the safety tools (lines and veils) for this world. Agree them with your table before session 1; every player can read them and use the X-card.
 
 **Templates.** Making an NPC or a place? Pick "From template: NPC (Vael Ardith style)" from the New menu and you get the headings this world uses, ready to fill.
 
-**Handouts ready to show.** **More › Handouts** lists the letters, notices and charts under "Ready to show", like the [[Pay Notice]], [[A Perfumed Letter]] and [[The Gatehouse Board]], whose every notice opens a door into a side quest. "Reveal and show" puts one on every player's screen at the right moment.
+**Handouts ready to show.** **Toolbox › Handouts** lists the letters, notices and charts under "Ready to show", like the [[Pay Notice]], [[A Perfumed Letter]] and [[The Gatehouse Board]], whose every notice opens a door into a side quest. "Reveal and show" puts one on every player's screen at the right moment.
 
 **Maps.** Five maps ship with this world: the continent, the Ashenreach, Cinderford, the Glass Barrow and the Lip of the Rent. **Atlas › Maps** opens them, and is also where you can upload your own or draw one in the map builder.
 

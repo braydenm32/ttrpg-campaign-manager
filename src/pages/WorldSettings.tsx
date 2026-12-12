@@ -1,14 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Help, HelpTipsToggle, readHelpTips } from '../help'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
 import { ThemePicker } from '../theme'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
-import { HideAiSettings } from '../ai/hidden'
-import { PlayersAskSettings } from '../ai/playersAsk'
-import { GameToolsSettings } from '../building'
+import { aiHidden } from '../ai/hidden'
+import { useBuilding } from '../building'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
@@ -19,7 +18,23 @@ import CloudSettings from './CloudSettings'
 import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
-import { DownloadSimple, GearSix, GlobeHemisphereWest, Monitor, Notebook, Ruler, UsersThree } from '@phosphor-icons/react'
+import {
+  CalendarBlank,
+  DownloadSimple,
+  FileArrowUp,
+  GearSix,
+  GlobeHemisphereWest,
+  Info,
+  MagnifyingGlass,
+  Monitor,
+  Notebook,
+  Ruler,
+  ToggleRight,
+  Trash,
+  UserCircle,
+  UsersThree,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { exampleUpdated, resetExampleWorld } from '../example/load'
 import { DraftText, Empty, Skeleton } from '../components'
@@ -31,23 +46,34 @@ import { OneFilePanel } from '../export/OneFilePanel'
 import { oneShotOf } from '../oneShot'
 import { DeleteWorldButton } from '../worldDelete'
 import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
+import { useAuthSession } from '../cloud/auth'
+import { FeaturesSettings } from '../settingsFeatures'
+import { AboutSettings, AccountSettings } from '../settingsAccount'
+import { AT_TAB, findSettings, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 
 /**
- * World settings opens on six cards; each opens one short screen of its own (?tab=…), a step in
- * Back. Old addresses keep working: ?at=templates (and the other parts) opens the screen that has
- * that part, and ?at=calendar goes to Date and time, where the calendar is set up now.
+ * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
+ * top, and the open section beside it; with no section asked for, Features opens. On a phone (up
+ * to 800 px, where the app has no sidebar) it opens on cards, and each opens one short screen of
+ * its own (?tab=…), a step in Back. The sections and the settings in them are listed in
+ * src/settingsIndex.ts. Old addresses keep working: ?at=templates (and the other parts) opens the
+ * section that has that part, and ?at=calendar goes to Date and time, where the calendar is set up now.
  */
-const SCREENS = [
-  { id: 'world', label: 'The world', icon: GlobeHemisphereWest, blurb: 'Name, description, cover picture and colour, game system.' },
-  { id: 'sheets', label: 'Sheets and pages', icon: Notebook, blurb: 'What a sheet holds, conditions in a fight, your own page types and templates.' },
-  { id: 'players', label: 'Players and sharing', icon: UsersThree, blurb: 'Cloud sync, invites, the wiki link and who plays whom.' },
-  { id: 'device', label: 'This device', icon: Monitor, blurb: 'Dark or light look, help tips, Discord, AI keys and voice.' },
-  { id: 'data', label: 'Data and backups', icon: DownloadSimple, blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.' },
-  { id: 'advanced', label: 'Advanced', icon: GearSix, blurb: 'One-shot reset, hide game tools or AI tools, your own map pieces.' },
-] as const
-type Tab = (typeof SCREENS)[number]['id']
-/** Which screen holds each part an old ?at= address points at (anything else is on The world). */
-const AT_SCREEN: Record<string, Tab> = { kinds: 'sheets', sheets: 'sheets', conditions: 'sheets', templates: 'sheets', oneshot: 'advanced', packs: 'advanced', ai: 'advanced' }
+type Tab = SettingsTab
+const SCREENS = SETTINGS_SECTIONS
+const ICONS: Record<Tab, PhosphorIcon> = {
+  features: ToggleRight,
+  world: GlobeHemisphereWest,
+  sheets: Notebook,
+  players: UsersThree,
+  account: UserCircle,
+  device: Monitor,
+  data: DownloadSimple,
+  advanced: GearSix,
+  about: Info,
+}
+/** The "?" by each section's heading. */
+const HELP_FOR: Partial<Record<Tab, HelpTopic>> = { features: 'features', sheets: 'kindsOfPage' }
 
 /** How long ago, in plain words. */
 const ago = (t: number) => {
@@ -55,15 +81,36 @@ const ago = (t: number) => {
   return days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
 }
 
+/** A laptop or a tablet: wide enough for the app's sidebar, and for the list of sections beside the one open. */
+const WIDE = '(min-width: 801px)'
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const m = window.matchMedia(WIDE)
+    const on = () => setWide(m.matches)
+    on()
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
 export default function WorldSettings() {
   const { worldId, world } = useWorld()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { key } = useLocation()
   const { isGM } = useViewMode()
+  const wide = useWide()
+  const building = useBuilding()
+  const { user } = useAuthSession()
+  const [find, setFind] = useState('')
   // ?at=templates (or import, deleted, backup) from the More page: scroll to that part.
   const at = params.get('at')
-  // No screen asked for: the cards.
-  const tab: Tab | undefined = SCREENS.find((x) => x.id === params.get('tab'))?.id ?? (at ? (AT_SCREEN[at] ?? 'world') : undefined)
+  const asked: Tab | undefined = SCREENS.find((x) => x.id === params.get('tab'))?.id ?? (at ? (AT_TAB[at] ?? 'world') : undefined)
+  // No section asked for: the cards on a phone, Features on a laptop.
+  const tab: Tab | undefined = asked ?? (wide ? 'features' : undefined)
   // Drawn again after a backup downloads, so "Last backup from this device" says today at once.
   const [, backedUp] = useState(0)
   const ready = !!world
@@ -89,7 +136,13 @@ export default function WorldSettings() {
       watcher?.disconnect()
       events.forEach((ev) => window.removeEventListener(ev, stop))
     }
-  }, [at, tab, ready])
+    // `key`: a setting picked again from Find a setting scrolls to it again.
+  }, [at, tab, ready, key])
+  // On a laptop, another section picked from the list opens at its top.
+  useEffect(() => {
+    if (wide && !at) window.scrollTo(0, 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab])
   if (!world) return <Skeleton />
   // A player's copy of someone else's world has no settings to change.
   if (world.shared) return <Navigate to={worldPath(worldId)} replace />
@@ -116,11 +169,11 @@ export default function WorldSettings() {
           {SCREENS.map((x) => (
             <li key={x.id}>
               <Link className="more-item" data-id={x.id} to={`${worldPath(worldId)}/settings?tab=${x.id}`}>
-                <Ico as={x.icon} size="1.3em" />
+                <Ico as={ICONS[x.id]} size="1.3em" />
                 <span className="more-text">
                   <b>{x.label}</b>
                   <small className="muted">{x.blurb}</small>
-                  <small className="settings-now">{nowLine(x.id, world)}</small>
+                  <small className="settings-now">{nowLine(x.id, world, user?.email)}</small>
                 </span>
               </Link>
             </li>
@@ -129,26 +182,23 @@ export default function WorldSettings() {
       </div>
     )
 
-  return (
-    <div className="page more-screen">
-      <header className="page-header">
-        <div>
-          <p className="settings-crumb small">
-            <Link to={`${worldPath(worldId)}/settings`}>‹ World settings</Link>
-          </p>
-          <h1>
-            {screen.label} <Help topic={screen.id === 'sheets' ? 'kindsOfPage' : 'settings'} />
-          </h1>
-        </div>
-      </header>
+  const heading = (
+    <h1>
+      {screen.label} <Help topic={HELP_FOR[screen.id] ?? 'settings'} />
+    </h1>
+  )
+  const body = (
+    <>
+      {tab === 'features' && <FeaturesSettings world={world} update={update} />}
+
       {tab === 'world' && (
         <>
-          <div className="form">
+          <div className="form" id="settings-name">
             <label>
               Name
               <DraftText value={world.name} onCommit={(name) => update({ name })} />
             </label>
-            <label>
+            <label id="settings-game-system">
               <span>
                 Default game system <Help topic="gameSystem" />
               </span>
@@ -162,7 +212,7 @@ export default function WorldSettings() {
             <label>
               Description
               <DraftText multiline rows={4} value={world.description} onCommit={(description) => update({ description })} />
-              <small className="muted">Players can see this. Keep secrets in GM notes or a GM-only passage on a page.</small>
+              <small className="muted">{building ? 'Anyone you share the world with can see this. Keep secrets in Private notes or a Private passage on a page.' : 'Players can see this. Keep secrets in GM notes or a GM-only passage on a page.'}</small>
             </label>
           </div>
 
@@ -191,21 +241,25 @@ export default function WorldSettings() {
 
       {tab === 'advanced' && (
         <>
+          <p className="muted small">
+            Game tools and AI tools are switched on and off in <Link to={`${worldPath(worldId)}/settings?tab=features`}>Features</Link>.
+          </p>
           <OneShotSettings world={world} />
-          <GameToolsSettings world={world} update={update} />
-          <HideAiSettings world={world} update={update} />
-          {!world.hideAi && <PlayersAskSettings world={world} update={update} />}
           <WorldPacks world={world} />
         </>
       )}
 
       {tab === 'players' && <CloudSettings world={world} />}
 
+      {tab === 'account' && <AccountSettings worldId={worldId} />}
+
       {tab === 'device' && (
         <>
           <p className="muted">These settings stay on this device: they aren’t synced or put in backups (except AI keys you choose to save to your account).</p>
-          <DeviceStorage worldId={worldId} />
-          <section>
+          <div id="settings-device-space">
+            <DeviceStorage worldId={worldId} />
+          </div>
+          <section id="settings-theme">
             <h2>
               Look and help tips <Help topic="theme" />
             </h2>
@@ -247,7 +301,7 @@ export default function WorldSettings() {
           </div>
 
           {world.example && (
-            <section>
+            <section id="settings-example">
               <h2>
                 Example world <Help topic="exampleWorld" />
               </h2>
@@ -277,19 +331,127 @@ export default function WorldSettings() {
             </section>
           )}
 
-          <section>
+          <section id="settings-delete-world">
             <h2>Danger zone</h2>
             <DeleteWorldButton world={world} />
           </section>
         </>
       )}
+
+      {tab === 'about' && <AboutSettings worldId={worldId} />}
+    </>
+  )
+
+  // A laptop: the sections down the left, the open one beside them.
+  if (wide)
+    return (
+      <div className="page more-screen settings-split">
+        <SettingsList worldId={worldId} tab={screen.id} at={at} find={find} setFind={setFind} building={building} />
+        <div className="settings-main" data-section={screen.id}>
+          <header className="page-header">
+            <div>{heading}</div>
+          </header>
+          {body}
+        </div>
+      </div>
+    )
+
+  return (
+    <div className="page more-screen">
+      <header className="page-header">
+        <div>
+          <p className="settings-crumb small">
+            <Link to={`${worldPath(worldId)}/settings`}>‹ World settings</Link>
+          </p>
+          {heading}
+        </div>
+      </header>
+      {body}
     </div>
   )
 }
 
+/**
+ * The laptop's list of sections, grouped, with "Find a setting" at its top: what is typed narrows the
+ * list to the sections that have it, and the settings that match are listed under it, each opening its
+ * section at that setting (src/settingsIndex.ts).
+ */
+function SettingsList({ worldId, tab, at, find, setFind, building }: { worldId: string; tab: Tab; at: string | null; find: string; setFind: (q: string) => void; building: boolean }) {
+  const w = worldPath(worldId)
+  const found = findSettings(find, { building })
+  const shows = (id: Tab | 'calendar') => sectionMatches(id, find, { building })
+  const item = (id: string, label: string, icon: PhosphorIcon, to: string, on: boolean, sub?: boolean) => (
+    <li key={id}>
+      <Link className={`settings-nav-item${on ? ' on' : ''}${sub ? ' sub' : ''}`} data-id={id} aria-current={on ? 'page' : undefined} to={to}>
+        <Ico as={icon} size={sub ? '1em' : '1.15em'} />
+        <span>{label}</span>
+      </Link>
+    </li>
+  )
+  const dataPart = tab === 'data' && (at === 'import' || at === 'deleted') ? at : undefined
+  const rows = (group: (typeof SETTINGS_GROUPS)[number]['id']): ReactNode[] =>
+    SCREENS.filter((s) => s.group === group && shows(s.id)).flatMap((s) => {
+      const main = item(s.id, s.label, ICONS[s.id], `${w}/settings?tab=${s.id}`, tab === s.id && (s.id !== 'data' || !dataPart))
+      if (s.id === 'world' && shows('calendar')) return [main, item('calendar', 'Calendar', CalendarBlank, `${w}/date?calendar=edit`, false)]
+      if (s.id === 'data')
+        return [
+          main,
+          item('import', 'Import', FileArrowUp, `${w}/settings?tab=data&at=import`, dataPart === 'import', true),
+          item('deleted', 'Recently deleted', Trash, `${w}/settings?tab=data&at=deleted`, dataPart === 'deleted', true),
+        ]
+      return [main]
+    })
+  const section = (id?: Tab) => SCREENS.find((s) => s.id === id)?.label ?? 'Date and time'
+  return (
+    <nav className="settings-nav" aria-label="World settings">
+      <p className="settings-nav-title">
+        World settings <Help topic="settings" />
+      </p>
+      <div className="settings-find">
+        <Ico as={MagnifyingGlass} />
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" />
+        <Help topic="findSetting" keep />
+      </div>
+      {SETTINGS_GROUPS.map((g) => {
+        const list = rows(g.id)
+        if (!list.length) return null
+        return (
+          <div key={g.id} className="settings-nav-group">
+            {g.label && <p className="settings-nav-heading">{g.label}</p>}
+            <ul>{list}</ul>
+          </div>
+        )
+      })}
+      {find.trim() && (
+        <div className="settings-found">
+          <p className="settings-nav-heading">Settings that match</p>
+          {found.length ? (
+            <ul>
+              {found.map((e) => (
+                <li key={e.id}>
+                  <Link className="settings-nav-item found" data-id={e.id} to={`${w}/${e.to}`}>
+                    <span>
+                      {e.label}
+                      <small>{section(e.tab)}</small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">Nothing matches “{find.trim()}”.</p>
+          )}
+        </div>
+      )}
+    </nav>
+  )
+}
+
 /** One line under each card: how that part stands now. */
-function nowLine(id: Tab, world: World): string {
+function nowLine(id: Tab, world: World, email: string | undefined): string {
   switch (id) {
+    case 'features':
+      return `Game tools ${world.hideGame ? 'off' : 'on'} · AI tools ${aiHidden(world) ? 'off' : 'on'}`
     case 'world':
       return `${world.name} · ${world.system}`
     case 'sheets': {
@@ -298,6 +460,8 @@ function nowLine(id: Tab, world: World): string {
     }
     case 'players':
       return world.cloud?.enabled ? 'Cloud sync on' : 'Cloud sync off'
+    case 'account':
+      return email ? `Signed in as ${email}` : 'Not signed in'
     case 'device':
       return readHelpTips() ? 'Help tips on' : 'Help tips off'
     case 'data': {
@@ -305,7 +469,9 @@ function nowLine(id: Tab, world: World): string {
       return last ? `Last backup ${ago(last)}` : 'No backup from this device yet'
     }
     case 'advanced':
-      return [oneShotOf(world) ? 'Run as a one-shot' : '', world.hideGame ? 'Game tools hidden' : '', world.hideAi ? 'AI tools hidden' : ''].filter(Boolean).join(' · ') || 'Nothing switched on'
+      return oneShotOf(world) ? 'Run as a one-shot' : 'Not a one-shot'
+    case 'about':
+      return 'Privacy, terms and getting started'
   }
 }
 
@@ -431,7 +597,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
   const [picking, setPicking] = useState(false)
   const current = pictures.find((a) => a.id === world.coverId)
   return (
-    <section className="world-look">
+    <section className="world-look" id="settings-cover">
       <h2>
         Cover and colour <Help topic="worldLook" />
       </h2>

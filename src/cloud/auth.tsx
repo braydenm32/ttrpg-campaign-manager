@@ -1,4 +1,4 @@
-import { AuthClient, type EmailOtpType, type Session } from '@supabase/supabase-js'
+import { AuthClient, type EmailOtpType, type Session, type User } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { Modal } from '../components'
 import { db, type World } from '../db'
@@ -398,11 +398,89 @@ export function useAuthSession() {
   return { session, loading, user: session?.user ?? null }
 }
 
+/**
+ * The signed-in account: who it is, its cloud space, Delete my account and the two ways to sign out.
+ * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted.
+ */
+export function AccountPanel({ user, onDone }: { user: User; onDone: () => void }) {
+  // The second way to sign out: everything off this device.
+  const [leaving, setLeaving] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (leaving) return <SignOutEverything userId={user.id} onCancel={() => setLeaving(false)} />
+
+  return (
+    <div className="form">
+      <p>
+        Signed in as <strong>{user.email || user.user_metadata?.full_name || 'you'}</strong>. Worlds you turn sync on for are backed up to the cloud and kept in step
+        across your devices.
+      </p>
+      <CloudSpace />
+      {error && <p className="error">{error}</p>}
+      <div className="row spread">
+        <span className="row small">
+          <button
+            className="link danger-link"
+            disabled={busy}
+            onClick={async () => {
+              const typed = prompt(
+                'Delete your account?\n\nThis removes the cloud copy of every world you own (and its share and invite links), and takes you out of worlds you joined. Worlds saved on this device stay here.\n\nType DELETE to confirm.',
+              )
+              if (typed?.trim().toUpperCase() !== 'DELETE') return
+              setBusy(true)
+              setError('')
+              try {
+                await deleteMyAccount()
+                onDone()
+              } catch (err) {
+                setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? 'Deleting…' : 'Delete my account'}
+          </button>
+          <Help topic="deleteAccount" />
+        </span>
+        <span className="row">
+          <button
+            onClick={async () => {
+              // On a shared computer the worlds you joined shouldn't stay readable after you leave.
+              const joined = await joinedHere()
+              if (
+                joined.length &&
+                confirm(
+                  `Also remove the ${joined.length === 1 ? 'world' : `${joined.length} worlds`} you joined as a player from this device?\n\n${joined
+                    .map((w) => `• ${w.name}`)
+                    .join('\n')}\n\nYou stay in ${joined.length === 1 ? 'it' : 'them'}: sign in again and Your worlds lists ${joined.length === 1 ? 'it' : 'them'} to open. Cancel keeps ${joined.length === 1 ? 'it' : 'them'} here.`,
+                )
+              ) {
+                await removeJoinedCopies()
+                // Don't leave the screen on a world that's just gone.
+                if (currentPath().startsWith('/w/')) goToPath('/')
+              }
+              await supabase.auth.signOut()
+              onDone()
+            }}
+          >
+            Sign out
+          </button>
+          <Help topic="signOut" />
+        </span>
+      </div>
+      <p className="small">
+        <button className="link" onClick={() => setLeaving(true)}>
+          Sign out and remove all worlds and keys from this device…
+        </button>
+      </p>
+    </div>
+  )
+}
+
 export function AccountModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuthSession()
   const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
-  // The second way to sign out: everything off this device.
-  const [leaving, setLeaving] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -412,219 +490,148 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   // The desktop app can't hand a Google or Facebook sign-in back to itself, so it keeps to email.
   const desktop = '__TAURI_INTERNALS__' in window
   useEffect(() => {
-    if (!desktop) enabledProviders().then(setProviders)
+if (!desktop) enabledProviders().then(setProviders)
   }, [desktop])
 
-  if (user && leaving)
-    return (
-      <Modal title="Your account" onClose={onClose}>
-        <SignOutEverything userId={user.id} onCancel={() => setLeaving(false)} />
-      </Modal>
-    )
-
   if (user)
-    return (
-      <Modal title="Your account" onClose={onClose}>
-        <div className="form">
-          <p>
-            Signed in as <strong>{user.email || user.user_metadata?.full_name || 'you'}</strong>. Worlds you turn sync on for are backed up to the cloud and kept in step
-            across your devices.
-          </p>
-          <CloudSpace />
-          {error && <p className="error">{error}</p>}
-          <div className="row spread">
-            <span className="row small">
-              <button
-                className="link danger-link"
-                disabled={busy}
-                onClick={async () => {
-                  const typed = prompt(
-                    'Delete your account?\n\nThis removes the cloud copy of every world you own (and its share and invite links), and takes you out of worlds you joined. Worlds saved on this device stay here.\n\nType DELETE to confirm.',
-                  )
-                  if (typed?.trim().toUpperCase() !== 'DELETE') return
-                  setBusy(true)
-                  setError('')
-                  try {
-                    await deleteMyAccount()
-                    onClose()
-                  } catch (err) {
-                    setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                {busy ? 'Deleting…' : 'Delete my account'}
-              </button>
-              <Help topic="deleteAccount" />
-            </span>
-            <span className="row">
-              <button
-                onClick={async () => {
-                  // On a shared computer the worlds you joined shouldn't stay readable after you leave.
-                  const joined = await joinedHere()
-                  if (
-                    joined.length &&
-                    confirm(
-                      `Also remove the ${joined.length === 1 ? 'world' : `${joined.length} worlds`} you joined as a player from this device?\n\n${joined
-                        .map((w) => `• ${w.name}`)
-                        .join('\n')}\n\nYou stay in ${joined.length === 1 ? 'it' : 'them'}: sign in again and Your worlds lists ${joined.length === 1 ? 'it' : 'them'} to open. Cancel keeps ${joined.length === 1 ? 'it' : 'them'} here.`,
-                    )
-                  ) {
-                    await removeJoinedCopies()
-                    // Don't leave the screen on a world that's just gone.
-                    if (currentPath().startsWith('/w/')) goToPath('/')
-                  }
-                  await supabase.auth.signOut()
-                  onClose()
-                }}
-              >
-                Sign out
-              </button>
-              <Help topic="signOut" />
-            </span>
-          </div>
-          <p className="small">
-            <button className="link" onClick={() => setLeaving(true)}>
-              Sign out and remove all worlds and keys from this device…
-            </button>
-          </p>
-        </div>
-      </Modal>
-    )
+return (
+  <Modal title="Your account" onClose={onClose}>
+    <AccountPanel user={user} onDone={onClose} />
+  </Modal>
+)
 
   const submit = async () => {
-    setBusy(true)
-    setError('')
-    setMessage('')
-    try {
-      if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-        onClose()
-      } else if (mode === 'signup') {
-        const problem = passwordProblem(password)
-        if (problem) return setError(problem)
-        // Someone signing up from an invite comes back to it from the email, even on another device.
-        const invite = pendingInvite.get()
-        askedForEmail(email)
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
-        if (error) throw error
-        if (data.session) onClose()
-        else setMessage('Check your email and click the confirmation link, then sign in here.')
-      } else {
-        askedForEmail(email)
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
-        if (error) throw error
-        setMessage('If that email has an account, a reset link is on its way.')
-      }
-    } catch (err) {
-      setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
-    } finally {
-      setBusy(false)
-    }
+setBusy(true)
+setError('')
+setMessage('')
+try {
+  if (mode === 'signin') {
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
+    onClose()
+  } else if (mode === 'signup') {
+    const problem = passwordProblem(password)
+    if (problem) return setError(problem)
+    // Someone signing up from an invite comes back to it from the email, even on another device.
+    const invite = pendingInvite.get()
+    askedForEmail(email)
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
+    if (error) throw error
+    if (data.session) onClose()
+    else setMessage('Check your email and click the confirmation link, then sign in here.')
+  } else {
+    askedForEmail(email)
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
+    if (error) throw error
+    setMessage('If that email has an account, a reset link is on its way.')
+  }
+} catch (err) {
+  setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
+} finally {
+  setBusy(false)
+}
   }
 
   return (
-    <Modal title={mode === 'signup' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Sign in'} onClose={onClose}>
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit()
-        }}
-      >
-        <p className="muted small">
-          An account lets you sync worlds between devices, invite players and join worlds you play in.
-        </p>
-        {mode !== 'reset' && providers.length > 0 && (
-          <>
-            <div className="social-logins">
-              {PROVIDERS.filter((p) => providers.includes(p.id)).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`social ${p.id}`}
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true)
-                    setError('')
-                    try {
-                      await signInWith(p.id)
-                    } catch (err) {
-                      setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
-                      setBusy(false)
-                    }
-                  }}
-                >
-                  <span className="social-icon" aria-hidden="true">
-                    {p.id === 'google' ? 'G' : 'f'}
-                  </span>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <p className="or-divider muted small">
-              or use your email <Help topic="socialLogin" />
-            </p>
-          </>
-        )}
-        <label>
-          Email
-          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        {mode !== 'reset' && (
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              required
-              minLength={mode === 'signup' ? PASSWORD_MIN : 8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {mode === 'signup' && <small>{PASSWORD_RULE}</small>}
-          </label>
-        )}
-        {error && <p className="error">{error}</p>}
-        {message && <p className="notice">{message}</p>}
-        {mode !== 'reset' && (
-          <p className="muted small">
-            By continuing you agree to the{' '}
-            <a href={`${import.meta.env.BASE_URL}terms.html`} target="_blank" rel="noreferrer">
-              terms of service
-            </a>{' '}
-            and{' '}
-            <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
-              privacy policy
-            </a>
-            .
-          </p>
-        )}
-        <div className="row spread">
-          <div className="row small">
-            {mode !== 'signin' && (
-              <button type="button" className="link" onClick={() => setMode('signin')}>
-                Sign in instead
-              </button>
-            )}
-            {mode !== 'signup' && (
-              <button type="button" className="link" onClick={() => setMode('signup')}>
-                Create account
-              </button>
-            )}
-            {mode === 'signin' && (
-              <button type="button" className="link" onClick={() => setMode('reset')}>
-                Forgot password
-              </button>
-            )}
-          </div>
-          <button className="primary" disabled={busy}>
-            {busy ? '…' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send link' : 'Sign in'}
-          </button>
+<Modal title={mode === 'signup' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Sign in'} onClose={onClose}>
+  <form
+    className="form"
+    onSubmit={(e) => {
+      e.preventDefault()
+      submit()
+    }}
+  >
+    <p className="muted small">
+      An account lets you sync worlds between devices, invite players and join worlds you play in.
+    </p>
+    {mode !== 'reset' && providers.length > 0 && (
+      <>
+        <div className="social-logins">
+          {PROVIDERS.filter((p) => providers.includes(p.id)).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={`social ${p.id}`}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                setError('')
+                try {
+                  await signInWith(p.id)
+                } catch (err) {
+                  setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
+                  setBusy(false)
+                }
+              }}
+            >
+              <span className="social-icon" aria-hidden="true">
+                {p.id === 'google' ? 'G' : 'f'}
+              </span>
+              {p.label}
+            </button>
+          ))}
         </div>
-      </form>
-    </Modal>
+        <p className="or-divider muted small">
+          or use your email <Help topic="socialLogin" />
+        </p>
+      </>
+    )}
+    <label>
+      Email
+      <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+    </label>
+    {mode !== 'reset' && (
+      <label>
+        Password
+        <input
+          type="password"
+          autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+          required
+          minLength={mode === 'signup' ? PASSWORD_MIN : 8}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {mode === 'signup' && <small>{PASSWORD_RULE}</small>}
+      </label>
+    )}
+    {error && <p className="error">{error}</p>}
+    {message && <p className="notice">{message}</p>}
+    {mode !== 'reset' && (
+      <p className="muted small">
+        By continuing you agree to the{' '}
+        <a href={`${import.meta.env.BASE_URL}terms.html`} target="_blank" rel="noreferrer">
+          terms of service
+        </a>{' '}
+        and{' '}
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
+          privacy policy
+        </a>
+        .
+      </p>
+    )}
+    <div className="row spread">
+      <div className="row small">
+        {mode !== 'signin' && (
+          <button type="button" className="link" onClick={() => setMode('signin')}>
+            Sign in instead
+          </button>
+        )}
+        {mode !== 'signup' && (
+          <button type="button" className="link" onClick={() => setMode('signup')}>
+            Create account
+          </button>
+        )}
+        {mode === 'signin' && (
+          <button type="button" className="link" onClick={() => setMode('reset')}>
+            Forgot password
+          </button>
+        )}
+      </div>
+      <button className="primary" disabled={busy}>
+        {busy ? '…' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send link' : 'Sign in'}
+      </button>
+    </div>
+  </form>
+</Modal>
   )
 }

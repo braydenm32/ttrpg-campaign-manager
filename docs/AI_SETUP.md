@@ -143,7 +143,7 @@ On the session page, under **Write up this session**:
 
 New pages start GM only; lines on existing pages go under a "Session log" heading. **What changed**, in each session's Wrap up, lists every change that session made, and each page's **History** can roll any one back.
 
-### 5d. The Archivist (More › Workshop › The Archivist)
+### 5d. The Archivist (Toolbox › Workshop › The Archivist)
 
 - **Ask your world:** type a question ("Who would want the party dead?") and press **Ask**. Claude looks up the pages it needs and answers only from your notes, with links, saying when something is secret. Ask follow-ups in the same box; they're cheaper because Claude remembers what it already read.
 - **Check for contradictions:** pick **The whole world** or **One page and its neighbours**, then **Check now**. Each problem comes with a suggested fix; tick it off when it's dealt with. The whole world reads everything, so it's the priciest button in the app (the button tells you first). Once a month is plenty.
@@ -152,7 +152,7 @@ New pages start GM only; lines on existing pages go under a "Session log" headin
 
 Under **Prep with Claude**, first write your own plans if you have any: **Where the party is heading next**, and the threads, quests, clues or people you want in (one per line). They're saved with the session, and Claude builds its suggestions around them. Then press **Suggest prep**. Claude reads the last two sessions, the party, open threads and running clocks, and suggests a strong start, scenes, secrets and clues, and who to have ready. Untick what you don't want; the rest goes onto your prep sheet.
 
-### 5f. Flavour for generators (More › Workshop › Generators)
+### 5f. Flavour for generators (Toolbox › Workshop › Generators)
 
 Roll a tavern, shop or person, then under **Flavour with Claude** press **Add flavour**: a read-aloud description, rumours tied to your world, and one secret (kept GM only when you save).
 

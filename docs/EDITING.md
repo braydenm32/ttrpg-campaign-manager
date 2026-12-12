@@ -464,7 +464,7 @@ The session's plan (its main text) follows one pattern, so a GM always knows whe
 
 **Quests** (`campaign/quests/`) are pages with `type: quest` and a `questStatus` (the stage). Hooks, mysteries and loose threads are quests too (the files starting `t-`): they usually add a `threadUrgency`, and `raisedIn` (the session number). Link them to the NPCs and places involved with `relations`. Loose threads used to be `type: thread` with a `threadStatus`; a file written that way still works (as a quest, with a warning from the checker), but write it the new way.
 
-**Handouts** (`campaign/handouts/`) are ordinary pages tagged `handout`. They show under More › At the table › Handouts, ready to show players.
+**Handouts** (`campaign/handouts/`) are ordinary pages tagged `handout`. They show under Toolbox › At the table › Handouts (More on a phone), ready to show players.
 
 **No corkboards.** Corkboards are retired in the app, and the example no longer has one: the clues that were on "Who's poisoning the flame?" are now a list under "The clue board" in the GM part of `campaign/quests/q-poisoned-flame.md`. If an old file turns up in a `boards/` folder, the check skips it with a warning (it doesn't stop the build); copy anything worth keeping into a page and delete the file.
 

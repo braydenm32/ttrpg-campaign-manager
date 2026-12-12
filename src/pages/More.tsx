@@ -1,20 +1,24 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBin } from '../bin'
-import { db } from '../db'
+import { db, type World } from '../db'
 import { Help, HelpTipsToggle } from '../help'
 import { formatBytes, useTemplates, useWorld } from '../hooks'
 import { Ico } from '../icons'
-import { moreFor, type NavTab } from '../nav'
+import { MORE_GROUPS, moreFor, type NavTab } from '../nav'
 import { hrefFor } from '../paths'
 import { ShellFoot, useFrameContext } from '../Sidebar'
+import { isNew, StarButton, toolEntries, toolMatches, useToolStars, type ToolEntry } from '../toolbox'
 import '../more.css'
 
 /**
- * The More page: everything used now and then, in a few groups, each a tap away. The GM's groups
- * are At the table, Workshop and Keeping the world; players get what isn't on a tab of its own.
- * It only lists what the viewer can open (src/nav.ts, moreFor). On a phone it also carries what the
- * sidebar's foot has on a computer: World settings, sync and the GM / Player switch.
+ * The More page. For the GM it is the Toolbox (December 2026): every tool in the app, those with a
+ * screen of their own (the More groups) and those inside another screen (TOOLS in src/nav.ts, each
+ * with where it is), a box that narrows the list, and stars that keep a tool in the sidebar
+ * (src/toolbox.tsx). Players get what isn't on a tab of their own. It only lists what the viewer
+ * can open (moreFor). On a phone it also carries what the sidebar's foot has on a computer: World
+ * settings, sync and the GM / Player switch; the phone's bar still calls it More.
  */
 export default function More() {
   const { worldId, world } = useWorld()
@@ -22,8 +26,18 @@ export default function More() {
   const gm = frame?.facts.viewer === 'gm'
   const counts = useCounts(worldId, gm)
   if (!world || !frame) return null
-  const groups = moreFor(frame.facts)
   if (frame.facts.handouts) counts.handouts = `${frame.facts.handouts}`
+  const foot = (
+    <>
+      {/* Phones have no Tips switch in the top bar: this is where a player who hid the tips gets them back. */}
+      <div className="phone-only more-tips">
+        <HelpTipsToggle />
+      </div>
+      <ShellFoot world={world} className="phone-only more-foot" />
+    </>
+  )
+  if (gm && !world.shared) return <Toolbox world={world} counts={counts} foot={foot} />
+  const groups = moreFor(frame.facts)
   return (
     <div className="page more-page more-screen">
       <header className="page-header">
@@ -47,13 +61,69 @@ export default function More() {
           </ul>
         </section>
       ))}
-      {/* Phones have no Tips switch in the top bar: this is where a player who hid the tips gets them back. */}
-      <div className="phone-only more-tips">
-        <HelpTipsToggle />
-      </div>
-      <ShellFoot world={world} className="phone-only more-foot" />
+      {foot}
     </div>
   )
+}
+
+/** The GM's Toolbox: every tool, a box to narrow them, and a star on each. */
+function Toolbox({ world, counts, foot }: { world: World; counts: Record<string, string | undefined>; foot: React.ReactNode }) {
+  const frame = useFrameContext()!
+  const [query, setQuery] = useState('')
+  const { stars, toggle } = useToolStars(world)
+  const all = toolEntries(frame.facts)
+  const shown = query.trim() ? all.filter((e) => toolMatches(e, query)) : all
+  const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to)
+  const groups: { label: string; blurb?: string; items: ToolEntry[] }[] = []
+  for (const e of shown) {
+    const g = groups.find((x) => x.label === e.group) ?? (groups.push({ label: e.group, blurb: blurbOf(e), items: [] }), groups[groups.length - 1])
+    g.items.push(e)
+  }
+  const inside = groups.findIndex((g) => g.items[0]?.where)
+  const card = (e: ToolEntry) => (
+    <li key={e.key} className={`tool-li ${e.to ? '' : 'more-wide'}`}>
+      <MoreItem item={e.item} to={e.to} count={counts[e.item.id] && !e.where ? counts[e.item.id] : undefined} where={e.where} fresh={isNew(e.key)} />
+      {e.to && <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />}
+    </li>
+  )
+  return (
+    <div className="page more-page more-screen toolbox-page">
+      <header className="page-header">
+        <div>
+          <h1>
+            <span className="not-phone">Toolbox</span>
+            <span className="phone-only">More</span> <Help topic="more" />
+          </h1>
+          <p className="lead">
+            Every tool in the app, and where it lives.<span className="not-phone"> Star the ones you use most: they stay in the sidebar.</span>
+          </p>
+        </div>
+      </header>
+      <input type="search" className="toolbox-find" placeholder="Find a tool…" aria-label="Find a tool" value={query} onChange={(ev) => setQuery(ev.target.value)} />
+      {starred.length > 0 && (
+        <section className="more-group toolbox-starred">
+          <h2>Starred</h2>
+          <ul className="more-list">{starred.map(card)}</ul>
+        </section>
+      )}
+      {groups.map((g, i) => (
+        <section key={g.label} className="more-group">
+          {i === inside && <p className="toolbox-inside muted small">Inside other screens: each button takes you to the screen that holds it.</p>}
+          <h2>{g.label}</h2>
+          {g.blurb && <p className="muted small">{g.blurb}</p>}
+          <ul className="more-list">{g.items.map(card)}</ul>
+        </section>
+      ))}
+      {!shown.length && <p className="muted">No tool matches “{query}”. Search (Ctrl+K) looks through pages and settings too.</p>}
+      {foot}
+    </div>
+  )
+}
+
+/** A More group's own line, for the groups that come from MORE_GROUPS. */
+function blurbOf(e: ToolEntry) {
+  if (e.where) return undefined
+  return MORE_GROUPS.find((g) => g.label === e.group)?.blurb
 }
 
 /** The GM's counts beside More items: boards, files and their size, sounds, tables, templates and the bin. */
@@ -85,7 +155,7 @@ function useCounts(worldId: string, gm: boolean): Record<string, string | undefi
   }
 }
 
-function MoreItem({ item, to, count }: { item: NavTab; to?: string; count?: string }) {
+function MoreItem({ item, to, count, where, fresh }: { item: NavTab; to?: string; count?: string; where?: string; fresh?: boolean }) {
   // Print has no address of its own: it's a button on every page and session, so this is a note, not a button.
   if (!to)
     return (
@@ -97,8 +167,11 @@ function MoreItem({ item, to, count }: { item: NavTab; to?: string; count?: stri
     <>
       <Ico as={item.icon} size="1.3em" />
       <span className="more-text">
-        <b>{item.label}</b>
-        {item.blurb && <small className="muted">{item.blurb}</small>}
+        <b>
+          {item.label}
+          {fresh && <span className="tool-new">New</span>}
+        </b>
+        {where ? <small className="muted">In {where}</small> : item.blurb && <small className="muted">{item.blurb}</small>}
       </span>
       {count && <span className="more-count">{count}</span>}
     </>

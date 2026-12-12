@@ -24,20 +24,34 @@ const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'File
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
 const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
-test.describe('the More page', () => {
-  test('the GM’s lists their tools in three groups, with counts, and no Print, templates, import or bin (search finds those)', async ({ page, world, device }) => {
+test.describe('the More page (the GM’s Toolbox)', () => {
+  test('the GM’s Toolbox lists their tools in groups, with counts, where each tool inside a screen lives, and stars', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}/more`)
-    for (const g of ['At the table', 'Workshop', 'Keeping the world']) await expect(page.getByRole('heading', { name: g })).toBeVisible()
-    for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
+    for (const g of ['Starred', 'At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
+    // Below the starred few, each tool once.
+    const listed = page.locator('.more-group:not(.toolbox-starred)')
+    for (const t of GM_TOOLS) await expect(listed.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
     for (const id of SEARCH_ONLY) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
     // Counts where they help: the corkboard, and the files with their size.
-    await expect(page.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
-    await expect(page.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
-    await expect(page.getByRole('link', { name: /Print/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Print/ })).toHaveCount(0)
-    // Print is a button on every page and session, so the More page no longer gives it a line.
+    await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
+    await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
+    // A tool inside another screen says where it is, and goes there.
+    const hexes = listed.locator('.more-item[data-id="hexcrawl"]')
+    await expect(hexes).toContainText('In Maps (open a map › Tools › Map settings › Hexes)')
+    // “Find a tool” narrows the list.
+    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('scene art')
+    await expect(page.locator('.more-item')).toHaveCount(1)
+    await expect(page.locator('.more-item')).toContainText('Scene art')
+    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('')
+    // A star keeps a tool in the sidebar (a laptop's), and it stays starred.
+    await page.getByRole('button', { name: 'Star Hexcrawl' }).click()
+    await expect(page.getByRole('button', { name: 'Unstar Hexcrawl' }).first()).toBeVisible()
+    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(1)
+    if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
+    await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
+    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
     await shot(page, `more-gm-${device}`)
   })
 
@@ -55,13 +69,20 @@ test.describe('the More page', () => {
   })
 })
 
-test('World settings: six cards, each a short screen and a step in Back, and old addresses open their own part', async ({ page, world, device }) => {
+test('World settings: cards on a phone and a list on a laptop, each section a step in Back, and old addresses open their own part', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
+  const phone = device === 'phone'
   await open(page, `${w}/settings`)
   await shot(page, `settings-cards-${device}`)
   const card = (name: string) => page.locator('.settings-cards .more-item', { has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) })
-  for (const name of ['The world', 'Sheets and pages', 'Players and sharing', 'This device', 'Data and backups', 'Advanced']) await expect(card(name)).toHaveCount(1)
-  await card('The world').click()
+  const listed = (name: string) => page.locator('.settings-nav .settings-nav-item', { hasText: new RegExp(`^${name}$`) })
+  const NAMES = ['Features', 'The world', 'Sheets and pages', 'Players and sharing', 'Account', 'This device', 'Data and backups', 'Advanced', 'About']
+  // A phone opens on the cards; a laptop on Features, beside the list of sections.
+  for (const name of NAMES) await expect(phone ? card(name) : listed(name)).toHaveCount(1)
+  if (!phone) await expect(page.getByRole('heading', { level: 1, name: /Features/ })).toBeVisible()
+  const pick = (name: string) => (phone ? card(name) : listed(name)).click()
+  const back = () => (phone ? page.getByRole('link', { name: '‹ World settings' }).click() : page.goBack())
+  await pick('The world')
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=world`)
   await expect(page.getByRole('heading', { level: 1, name: /The world/ })).toBeVisible()
   // The cover pictures wait behind one button.
@@ -71,28 +92,41 @@ test('World settings: six cards, each a short screen and a step in Back, and old
   await shot(page, `settings-world-${device}`)
   await page.goBack()
   await expect.poll(() => here(page)).toBe(`${w}/settings`)
-  await card('Players and sharing').click()
+  await pick('Players and sharing')
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=players`)
   // Before signing in, it says how invites work.
   await expect(page.locator('.how-sharing')).toContainText('Invite your players')
   await shot(page, `settings-players-${device}`)
-  await page.getByRole('link', { name: '‹ World settings' }).click()
-  await card('This device').click()
+  await back()
+  await pick('This device')
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=device`)
   await shot(page, `settings-device-${device}`)
   await page.goBack()
-  await card('Data and backups').click()
+  await pick('Data and backups')
   await expect.poll(() => here(page)).toBe(`${w}/settings?tab=data`)
   await expect(page.locator('#settings-backup')).toContainText(/No backup downloaded from this device yet|Last backup from this device/)
   await shot(page, `settings-data-${device}`)
   await page.goBack()
-  await expect.poll(() => here(page)).toBe(`${w}/settings`)
+  await pick('Account')
+  await expect.poll(() => here(page)).toBe(`${w}/settings?tab=account`)
+  // Signed out: one line and the way to sign in.
+  await expect(page.locator('#settings-account').getByRole('button', { name: 'Sign in or create an account' })).toBeVisible()
+  await page.goBack()
+  await pick('Features')
+  await expect.poll(() => here(page)).toBe(`${w}/settings?tab=features`)
+  await expect(page.locator('#settings-game').getByRole('switch', { name: 'Game tools' })).toBeVisible()
+  await shot(page, `settings-features-${device}`)
 
   // Old addresses: a part opens the screen that has it, and the calendar is on Date and time now.
   await open(page, `${w}/settings?at=templates`)
   await expect(page.getByRole('heading', { level: 1, name: /Sheets and pages/ })).toBeVisible()
   await open(page, `${w}/settings?at=oneshot`)
   await expect(page.getByRole('heading', { level: 1, name: /Advanced/ })).toBeVisible()
+  await expect(page.locator('#settings-oneshot')).toBeVisible()
+  // Hide AI tools (search's "Go to") lands on the AI line of Features.
+  await open(page, `${w}/settings?at=ai`)
+  await expect(page.getByRole('heading', { level: 1, name: /Features/ })).toBeVisible()
+  await expect(page.locator('#settings-ai')).toBeInViewport()
   await open(page, `${w}/settings?at=calendar`)
   await expect.poll(() => here(page)).toBe(`${w}/date?calendar=edit`)
   await expect(page.locator('#settings-calendar')).toBeVisible()
@@ -100,6 +134,51 @@ test('World settings: six cards, each a short screen and a step in Back, and old
   // Recently deleted (found by search now, not on the More page) opens Data and backups at the bin.
   await open(page, `${w}/settings?tab=data&at=deleted`)
   await expect(page.getByRole('heading', { name: /Recently deleted/ })).toBeInViewport()
+})
+
+test('World settings on a laptop: the list stays beside the section, the switches work, and Find a setting narrows it', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'a phone keeps the cards (the test above)')
+  const w = `/w/${world.slug}`
+  const before = await (async () => (await open(page, `${w}/settings`), getRecord(page, 'worlds', world.id)))()
+  try {
+    const list = page.locator('.settings-nav')
+    for (const g of ['This world', 'You', 'Keeping it safe']) await expect(list.locator('.settings-nav-heading', { hasText: new RegExp(`^${g}$`, 'i') })).toHaveCount(1)
+    // Import and Recently deleted are listed under Data and backups; the calendar is a link to Date and time.
+    await expect(list.locator('[data-id="import"]')).toHaveAttribute('href', `${w}/settings?tab=data&at=import`)
+    await expect(list.locator('[data-id="deleted"]')).toHaveAttribute('href', `${w}/settings?tab=data&at=deleted`)
+    await expect(list.locator('[data-id="calendar"]')).toHaveAttribute('href', `${w}/date?calendar=edit`)
+    // Features opens first, lit in the list.
+    await expect(list.locator('[data-id="features"]')).toHaveAttribute('aria-current', 'page')
+    // AI tools off: the Archivist's line goes and the world says so; on again: back.
+    const ai = page.getByRole('switch', { name: 'AI tools' })
+    await expect(ai).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('[data-feature="archivist"]')).toBeVisible()
+    await ai.click()
+    await expect(ai).toHaveAttribute('aria-checked', 'false')
+    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.hideAi).toBe(true)
+    await expect(page.locator('[data-feature="archivist"]')).toHaveCount(0)
+    await ai.click()
+    await expect(ai).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.hideAi).toBeUndefined()
+
+    // Find a setting: the list narrows to the sections that have it, and the settings that match are listed.
+    await page.getByRole('searchbox', { name: 'Find a setting' }).fill('discord')
+    await expect(list.locator('[data-id="device"]')).toBeVisible()
+    await expect(list.locator('[data-id="world"]')).toHaveCount(0)
+    const found = list.locator('.settings-found [data-id="discord"]')
+    await expect(found).toContainText('Discord posts')
+    await found.click()
+    await expect.poll(() => here(page)).toBe(`${w}/settings?tab=device&at=discord`)
+    await expect(page.locator('#settings-discord')).toBeInViewport()
+    // The list stays put while the section scrolls.
+    await page.mouse.wheel(0, 1200)
+    await expect(list).toBeInViewport()
+    await page.getByRole('searchbox', { name: 'Find a setting' }).fill('zzzz')
+    await expect(list.locator('.settings-found')).toContainText('Nothing matches')
+    await shot(page, `settings-find-${device}`)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
 })
 
 test.describe('Undo on the More area’s quick removes', () => {
