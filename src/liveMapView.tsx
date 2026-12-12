@@ -279,8 +279,10 @@ function RoomForNames({ pins }: { pins: LivePin[] }) {
 
 /**
  * Brings the whole map into view when it opens; on a TV, again whenever the window changes size. In a
- * box that can change size under a player's thumb (`resize`: the full-screen map) the map just keeps
- * up with its box, where they had moved it.
+ * box that can change size under a player's thumb (`resize`: the full-screen map, whose strip comes and
+ * goes) the whole map is brought into view each time the box changes only until the player first
+ * touches the map; from then on it just keeps up with its box, where they had moved it, and never by
+ * a timer (a fit a moment after they took hold of a token would pull it out from under their finger).
  */
 function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boolean; resize?: boolean }) {
   const map = useMap()
@@ -290,10 +292,26 @@ function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boole
       map.fitBounds(bounds, { animate: false, padding: [0, 0] })
     }
     fit()
+    const watched = typeof ResizeObserver === 'function'
+    if (resize && watched) {
+      const box = map.getContainer()
+      let touched = false
+      const touch = () => {
+        touched = true
+      }
+      const HOLDS = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const
+      for (const e of HOLDS) box.addEventListener(e, touch, { capture: true, passive: true })
+      const watch = new ResizeObserver(() => (touched ? map.invalidateSize() : fit()))
+      watch.observe(box)
+      return () => {
+        watch.disconnect()
+        for (const e of HOLDS) box.removeEventListener(e, touch, { capture: true })
+      }
+    }
     // The box it sits in may still be settling (a pop-up opening, a TV window being dragged out).
     const soon = setTimeout(fit, 250)
     if (!always && !resize) return () => clearTimeout(soon)
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(always ? fit : () => map.invalidateSize()) : undefined
+    const watch = watched ? new ResizeObserver(always ? fit : () => map.invalidateSize()) : undefined
     watch?.observe(map.getContainer())
     return () => {
       clearTimeout(soon)

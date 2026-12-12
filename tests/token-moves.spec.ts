@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expect, open, test } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
+import { drawn } from './lib/frames'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
@@ -933,6 +934,7 @@ async function showNow(page: Page, showing: Row | null) {
 
 /** Where a spot on the map ([y up from the bottom, x], map units) is on the screen. */
 async function onScreen(page: Page, [y, x]: Point) {
+  await drawn(page)
   const box = (await page.locator('.live-map-layer .leaflet-image-layer').first().boundingBox())!
   return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
 }
@@ -1342,8 +1344,9 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     const gmAt = async () => (await getRecord(host, 'pins', 'tm-t-wren'))!.position
     const standsAt = async (spot: Point) => {
       const s = await onScreen(page, spot)
-      const b = (await mine.boundingBox())!
-      return Math.abs(b.x + b.width / 2 - s.x) < 4 && Math.abs(b.y + b.height / 2 - s.y) < 4
+      // (asked again while the token is being drawn again: no box for a moment)
+      const b = await mine.boundingBox()
+      return !!b && Math.abs(b.x + b.width / 2 - s.x) < 4 && Math.abs(b.y + b.height / 2 - s.y) < 4
     }
 
     // Sam drags Wren down the map, across the wall: the line and the chip say how far, then that it's past her speed.
