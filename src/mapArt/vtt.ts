@@ -14,22 +14,9 @@ import { canTurn, roomWalls, styleFor } from './classic'
 import { loopArea, smoothLine, traceLoops } from './geometry'
 import type { Drawing, Shape } from '../mapDrawing'
 import { tileWalls } from '../packs/tiles'
+import { OPENINGS, TOKENS_PASS } from './openings'
 
 type Asset = Extract<Shape, { kind: 'asset' }>
-
-/** What a door piece leaves in the wall: a door, bars you can see through, or just a gap. */
-type Opening = 'door' | 'window' | 'gap'
-export const OPENINGS: Record<string, (variant: number) => Opening> = {
-  // 5 is broken, hanging off one hinge
-  'dg-door': (v) => (v === 5 ? 'gap' : 'door'),
-  'dg-double-door': () => 'door',
-  // 1 is raised and 5 is broken bars; 7 is a wooden palisade gate
-  'dg-portcullis': (v) => (v === 1 || v === 5 ? 'gap' : v === 7 ? 'door' : 'window'),
-  // 4 is a curtain: it hides what's beyond, so it's a door you can push aside
-  'dg-arch': (v) => (v === 4 ? 'door' : 'gap'),
-  // only on the GM's copy: the players' copy has plain wall there
-  'gm-secret-door': () => 'door',
-}
 
 /** Lights, by piece and version: how far they reach in squares, and their colour (AARRGGBB). */
 const LIGHTS: Record<string, (variant: number) => { range: number; color: string } | undefined> = {
@@ -54,6 +41,8 @@ export interface Portal {
   rotation: number
   /** A door (true) or a window (false). */
   closed: boolean
+  /** A player's token can't go through it: a door or gate drawn closed, or bars (TOKENS_PASS). Light goes by `closed`. */
+  stops: boolean
   /** Not set in any wall. */
   freestanding: boolean
 }
@@ -213,6 +202,7 @@ export function vttParts(d: Drawing, W: number, H: number): VttParts {
         ],
         rotation: a,
         closed: kind === 'door',
+        stops: !TOKENS_PASS[s.asset]?.(variantOf(s)),
         freestanding: true,
         hole,
       })
@@ -239,7 +229,7 @@ export function vttParts(d: Drawing, W: number, H: number): VttParts {
     walls: walls.filter((w) => length(w) > 0.05 * g),
     objects: solid.flatMap((s) => silhouette(s, d, W, H)),
     solid: solid.length,
-    portals: [...portals.map(({ hole, ...p }) => ({ ...p, freestanding: !used.has(hole) })), ...tiled.doors.map((x) => ({ ...x, closed: true, freestanding: false }))],
+    portals: [...portals.map(({ hole, ...p }) => ({ ...p, freestanding: !used.has(hole) })), ...tiled.doors.map((x) => ({ ...x, closed: true, stops: true, freestanding: false }))],
     lights,
   }
 }

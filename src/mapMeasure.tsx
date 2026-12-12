@@ -10,8 +10,8 @@ import { toast } from './undo'
  * their scale: one grid square is 5 feet.
  */
 
-import { OVERLAND, PACES, travelDays, UNITS } from './travel'
-export { OVERLAND, PACES, paceIn, travelDays, UNITS, type PaceId } from './travel'
+import { distanceText, OVERLAND, PACES, travelDays, UNITS } from './travel'
+export { distanceText, OVERLAND, PACES, paceIn, travelDays, UNITS, type PaceId } from './travel'
 
 /** The scale a map uses: its squares (5 ft each unless set), the GM's, or for a battle map drawn here, 5 ft a square. */
 export function scaleOf(map: WorldMap): MapScale | undefined {
@@ -49,11 +49,6 @@ export function pathPixels(points: [number, number][]) {
 
 export const toDistance = (pixels: number, scale: MapScale) => (pixels / scale.pixels) * scale.distance
 
-/** "42 miles", "1.5 km", "35 ft". */
-export function distanceText(d: number, unit: string) {
-  const n = d >= 100 ? Math.round(d) : d >= 10 ? Math.round(d * 10) / 10 : Math.round(d * 100) / 100
-  return `${n.toLocaleString()} ${unit === 'miles' && n === 1 ? 'mile' : unit === 'leagues' && n === 1 ? 'league' : unit}`
-}
 
 /** "half a day", "1 day", "2½ days", "3 weeks". */
 export function daysText(days: number) {

@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { db, type LineKind, type WorldMap } from '../db'
+import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { moversOf, sideOf, tokensFirst, type TokenSide } from '../mapTokens.ts'
-import { listenLimit, readMove, readNo, readRules, type LiveRules, type MoveWhy, type TokenMove } from '../tokenMoves'
+import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
+import { readPin, tokenOut, type LivePin } from './livePins'
+import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
 
 /**
@@ -22,42 +23,22 @@ import { JOINED, joinRoom, postOnce } from './live'
  *    player's app opens the map, comes back from sleep, or finds a piece missing. The GM's app
  *    answers with the whole picture, small, if that version is behind.
  *  - "token-move" (player → GM, in the GM's inbox "gm:<world>", where players post and only a GM
- *    listens): a player's try at moving their own token. The GM's app keeping the map live judges it
- *    (src/tokenMoves.ts) and, if it is allowed, moves the token, which the next "map" carries; if not,
- *    "token-no" (GM → players, in the GM's room) says which try and why, by a fixed word.
- * Each "map" with pins also carries who may move each player character's token (their players' user
- * ids, worked out on the GM's device: the rooms are the world's members', unlike the pin itself, which
- * reaches a stranger with the public link too) and the GM's rules for moving tokens.
+ *    listens): a player's try at moving their own token, with the way it went. The GM's app keeping the
+ *    map live judges it (src/tokenMoves.ts) and, if it is allowed, moves the token, which the next "map"
+ *    carries; if not, "token-no" (GM → players, in the GM's room) says which try and why, by a fixed
+ *    word. One that went only part of the way (a wall, the edge of the fog) gets the pins straight away
+ *    and then "token-stop", which try and what stopped it, by one of two fixed words.
+ * Each "map" with pins also carries who may move each token (a player character's players and anyone
+ * the GM lent it to, by user id, worked out on the GM's device: the rooms are the world's members',
+ * unlike the pin itself, which reaches a stranger with the public link too), that token's speed (for the
+ * warning on the player's screen), in the fight players are told about a foe's rough health word and a
+ * played character's hit points, and the GM's rules for moving tokens.
  * Nothing here is saved: pieces sit over the picture on the player's device until the synced copy
  * catches up with them.
  */
 
-/** A pin as players see it on a shown map: only what's drawn. Never a GM-only pin or one under the fog. */
-export interface LivePin {
-  id: string
-  label: string
-  kind: 'point' | 'region' | 'line'
-  position?: [number, number]
-  points?: [number, number][]
-  color: string
-  /** How a line is drawn, or 'border' on a region drawn as a realm (src/mapLines.tsx). */
-  line?: LineKind
-  /** A line's own width (Pin.width). */
-  width?: number
-  number?: number
-  /** A linked piece of a drawn map: only its outline is drawn. */
-  piece?: boolean
-  /** The party marker (Pin.party). */
-  party?: boolean
-  /**
-   * A token (Pin.token, src/mapTokens.ts): drawn as one, its label the name players see. `movers` is
-   * who may move it (players' user ids), worked out by the GM's app as it sends it (moversOf), never
-   * read from the pin.
-   */
-  token?: { side: TokenSide; fighter?: string; movers?: string[] }
-  /** A token's page, by the GM's id, only when it is a page players can see (for its picture). */
-  entityId?: string
-}
+/** A pin as players see it on a shown map (src/cloud/livePins.ts, with how one is read when it arrives). */
+export type { LivePin }
 
 /** A piece of the players' copy: where it sits (fractions of the picture, from its top left) and the piece itself. */
 export interface MapPatch {
@@ -95,9 +76,19 @@ export interface LiveMapState {
  * turn order does (tableStateFor): its pin says "Ally 1", because the pin reaches a stranger with the
  * public link too, but the table knows who it is. Left out, it is who `players` says plays someone.
  *
+ * `more` (the GM's app only, for the live link): `loans`, the tokens the GM lent to players
+ * (gmScreen.tokenLoans), who may move them too; and `fight`, the fight players are told about
+ * (fightPlayersSee), for a foe's rough health word and a played character's hit points (liveHealth).
+ * None of it is ever on a pin.
+ *
  * Tokens come first, so a map with more pins than a message carries (PINS_MAX) never loses one.
  */
-export async function pinsForPlayers(map: WorldMap | null | undefined, players?: ReadonlyMap<string, readonly string[]>, claimed?: ReadonlySet<string>): Promise<LivePin[]> {
+export async function pinsForPlayers(
+  map: WorldMap | null | undefined,
+  players?: ReadonlyMap<string, readonly string[]>,
+  claimed?: ReadonlySet<string>,
+  more: { loans?: TokenLoans; fight?: Pick<LecternState['combat'], 'combatants'> } = {},
+): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
@@ -114,26 +105,48 @@ export async function pinsForPlayers(map: WorldMap | null | undefined, players?:
       return q && (q === p || pinRevealed(fog, q)) ? [q] : []
     })
   const linked = await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])
+  const byId = new Map(linked.flatMap((e) => (e ? [[e.id, e] as const] : [])))
   const pages = new Map(linked.flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
   // Claimed characters whose pages players can't all see: named on the live link only.
   const known = claimed ?? new Set(players?.keys() ?? [])
   const claimedNames = new Map(linked.flatMap((e) => (e && e.type === 'pc' && !e.template && !pages.has(e.id) && known.has(e.id) && e.name.trim() ? [[e.id, e.name.trim().slice(0, 80)] as const] : [])))
   const isToken = (p: (typeof pins)[number]) => !!p.token && p.kind === 'point' && !!p.position
-  const out = tokensFirst(pins, isToken).map((p) => ({
-    id: p.id,
-    label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
-    // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
-    ...(isToken(p) ? { token: tokenOut(p.token, moversOf(p, players)), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
-    kind: p.kind,
-    position: p.position,
-    points: p.points,
-    color: p.color,
-    line: p.line,
-    width: p.width,
-    number: map.numbers ? p.number : undefined,
-    piece: !!p.pieceId || undefined,
-    party: (p.party && !!p.position) || undefined,
-  }))
+  // A token's Speed is read only from a page players can see, or from the character one of the
+  // token's movers plays (their own sheet): a lent hireling's private page says nothing to the room,
+  // and the phone counts 30 ft for it.
+  const speedPage = (p: (typeof pins)[number], movers: readonly string[]) => {
+    const page = p.entityId ? byId.get(p.entityId) : undefined
+    return page && (pages.has(page.id) || (page.type === 'pc' && !!players?.get(page.id)?.some((u) => movers.includes(u)))) ? page : undefined
+  }
+  const out = tokensFirst(pins, isToken).map((p) => {
+    const movers = isToken(p) ? moversOf(p, players, more.loans) : []
+    return {
+      id: p.id,
+      label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
+      // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
+      ...(isToken(p)
+        ? {
+            token: tokenOut(
+              p.token,
+              movers,
+              (page) => speedOf(page, true),
+              speedPage(p, movers),
+              liveHealth(p, more.fight?.combatants, !!p.entityId && !!players?.get(p.entityId)?.length),
+            ),
+            ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}),
+          }
+        : {}),
+      kind: p.kind,
+      position: p.position,
+      points: p.points,
+      color: p.color,
+      line: p.line,
+      width: p.width,
+      number: map.numbers ? p.number : undefined,
+      piece: !!p.pieceId || undefined,
+      party: (p.party && !!p.position) || undefined,
+    }
+  })
   return out.slice(0, PINS_MAX)
 }
 
@@ -154,46 +167,6 @@ const tell = (cloudId: string) => listeners.get(cloudId)?.forEach((l) => l())
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 const text = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
-const point = (x: unknown): [number, number] | undefined => (Array.isArray(x) && x.length === 2 && num(x[0]) !== undefined && num(x[1]) !== undefined ? [x[0], x[1]] : undefined)
-
-const LINES: LineKind[] = ['road', 'trail', 'river', 'border', 'route', 'wall']
-
-/**
- * A token's part of a pin, as it goes out and as it arrives: one of the three sides, a short id, and
- * a few movers. Going out, the movers are the ones the GM's app worked out (`movers`), never any kept
- * on the pin; arriving, the ones the message says (from the GM's room only).
- */
-function tokenOut(t: unknown, movers: unknown): NonNullable<LivePin['token']> {
-  const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
-  const fighter = text(o.fighter, 80)
-  const who = Array.isArray(movers) ? [...new Set(movers.slice(0, 12).map((m) => text(m, 64)).filter(Boolean))] : []
-  return { side: sideOf(o.side), ...(fighter ? { fighter } : {}), ...(who.length ? { movers: who } : {}) }
-}
-
-/** A pin as it arrived: nothing is taken on trust, not even from the GM's room. */
-function readPin(p: Record<string, unknown>): LivePin | undefined {
-  if (!p || typeof p !== 'object' || !text(p.id, 80)) return undefined
-  const position = point(p.position)
-  const points = Array.isArray(p.points) ? p.points.slice(0, 400).map(point).filter((x): x is [number, number] => !!x) : undefined
-  const kind = p.kind === 'region' ? 'region' : p.kind === 'line' ? 'line' : 'point'
-  // a line needs two points, an outline three
-  const least = kind === 'line' ? 2 : 3
-  if (!position && !(points && points.length >= least)) return undefined
-  return {
-    id: text(p.id, 80),
-    label: text(p.label, 120),
-    kind,
-    position,
-    points: points && points.length >= least ? points : undefined,
-    color: text(p.color, 12),
-    line: LINES.includes(p.line as LineKind) ? (p.line as LineKind) : undefined,
-    width: num(p.width),
-    number: num(p.number),
-    piece: p.piece === true || undefined,
-    party: (p.party === true && !!position) || undefined,
-    ...(p.token && kind === 'point' && position ? { token: tokenOut(p.token, (p.token as Record<string, unknown>).movers), ...(text(p.entityId, 80) ? { entityId: text(p.entityId, 80) } : {}) } : {}),
-  }
-}
 
 function readPatch(p: Record<string, unknown>): MapPatch | undefined {
   const v = num(p.v)
@@ -300,12 +273,19 @@ export async function sendTokenMove(cloudId: string, move: TokenMove) {
   return (await postOnce(inboxRoom(cloudId), 'token-move', move)) || postOnce(inboxRoom(cloudId), 'token-move', move)
 }
 
-/** Calls fn when the GM's app turns down a try (heard from the GM's room only, read field by field). */
-export function onTokenNo(cloudId: string, fn: (n: string, why: MoveWhy | 'other') => void) {
+/**
+ * Calls `no` when the GM's app turns down a try, and `stop` when a try went only part of the way (heard
+ * from the GM's room only, read field by field: fixed words only).
+ */
+export function onTokenAnswer(cloudId: string, no: (n: string, why: MoveWhy | 'other') => void, stop: (n: string, why: StopWhy) => void) {
   const table = joinRoom(tableRoom(cloudId))
   table.on('token-no', (p) => {
-    const no = readNo(p)
-    if (no) fn(no.n, no.why)
+    const it = readNo(p)
+    if (it) no(it.n, it.why)
+  })
+  table.on('token-stop', (p) => {
+    const it = readStop(p)
+    if (it) stop(it.n, it.why)
   })
   return () => table.leave()
 }
@@ -366,6 +346,8 @@ export function hostLiveMap(
     send: (m: MapMessage) => table.send('map', m),
     /** Turns a try down: its id and why, by one of the fixed words (never anything from the try). */
     no: (n: string, why: MoveWhy) => table.send('token-no', { n: n.slice(0, 40), why }),
+    /** Says a try went only part of the way: its id and what stopped it, by one of the two fixed words. */
+    stopped: (n: string, why: StopWhy) => table.send('token-stop', { n: n.slice(0, 40), why }),
     close: () => {
       table.leave()
       members.leave()

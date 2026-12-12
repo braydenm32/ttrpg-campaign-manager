@@ -1,8 +1,7 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
-import { forPlayers, underlayOf } from './mapDrawing'
-import { allLights, fogWallSegments, lightKey, lit, paintDark, segmentsOf } from './mapLight'
-
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0)
+import { underlayOf } from './mapDrawing'
+import { allLights, lightKey, lit, paintDark } from './mapLight'
+import { wallsOf } from './mapWalls'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -144,28 +143,12 @@ export async function fogKey(map: WorldMap) {
 }
 
 /**
- * What light needs to know about a lit map, in picture pixels: the walls it stops at (a drawn map's
- * walls, closed doors and solid pieces, a .dd2vtt map's walls) and every light on it. Torches and
- * braziers drawn on the map give light unless they're GM only.
+ * What light needs to know about a lit map, in picture pixels: the walls it stops at (wallsOf) and
+ * every light on it. Torches and braziers drawn on the map give light unless they're GM only.
  */
 export async function lightOn(map: WorldMap) {
   if (!lit(map.fog)) return undefined
-  const walls = fogWallSegments(map)
-  let pieces: { at: [number, number]; range: number }[] = []
-  if (map.drawing) {
-    try {
-      const { vttParts } = await import('./mapArt/vtt')
-      // the drawing as players get it: a GM-only doorway, room or piece mustn't shape the light they see
-      const d = forPlayers(map.drawing)
-      const parts = vttParts(d, map.width, map.height)
-      walls.push(...segmentsOf(parts.walls), ...segmentsOf(parts.objects, true))
-      for (const p of parts.portals) if (p.closed) walls.push([p.ends[0][0], p.ends[0][1], p.ends[1][0], p.ends[1][1]])
-      const g = d.gridSize || 70
-      pieces = parts.lights.map((l) => ({ at: l.at, range: num(l.range) * g }))
-    } catch (err) {
-      console.warn('Could not work out the walls of a lit map', err)
-    }
-  }
+  const { walls, pieces } = await wallsOf(map)
   const party = map.fog.light.party ? await partyAt(map.id) : undefined
   return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces) }
 }

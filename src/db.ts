@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
+import type { TokenSize } from './tokenSizes'
 import { above, newHome } from './nesting'
 import { transcriptWorld } from './cloud/transcriptRows'
 
@@ -572,6 +573,14 @@ export interface GmScreen {
    * own: players' apps hear them on the live link, never with the world.
    */
   tokenRules?: TokenRules
+  /**
+   * Tokens the GM lets a player move besides their own characters' ("Let … move this" on a token's card:
+   * a pet, a hireling, an absent friend's character): pin id → the players' user ids. The GM's own, never
+   * on the pin and never sent with the world: the GM's app works out who may move each token from it as
+   * it sends the live map, and the referee reads it at each try (moversOf in src/mapTokens.ts). A loan
+   * for a pin that is gone is ignored, and dropped the next time loans are written (withLoan).
+   */
+  tokenLoans?: TokenLoans
 }
 
 /** The GM's switches for players moving their own tokens (GmScreen.tokenRules). */
@@ -579,6 +588,9 @@ export interface TokenRules {
   hold?: boolean
   anyTurn?: boolean
 }
+
+/** Tokens lent to players (GmScreen.tokenLoans): pin id → user ids. */
+export type TokenLoans = Record<string, string[]>
 
 /**
  * One want, fear, bond or bit of unfinished business on a player character, for the GM to build
@@ -1332,6 +1344,8 @@ export interface PinToken {
   side: 'pc' | 'ally' | 'foe'
   /** The combatant it stands for in a fight (Combatant.id): set when it was put down from the fight. */
   fighter?: string
+  /** Bigger than one square (TOKEN_SIZES in src/mapTokens.ts): plain to see, so it may be on the pin. None: one square. */
+  size?: TokenSize
   // Never who may move it: everything on a pin reaches a stranger with the public link too, so players'
   // user ids are worked out on the GM's device and go out only on the live link (moversOf in src/mapTokens.ts).
 }

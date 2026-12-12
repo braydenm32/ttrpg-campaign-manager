@@ -102,6 +102,8 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .live-map-play-map { position: relative; flex: 1; min-height: 0; display: flex; }
 /* A player's own token takes a touch (other markers here let it through to the map). */
 .live-map.play .leaflet-marker-icon.map-token-icon.mine { pointer-events: auto; }
+/* ... and so does a foe with a health word, to be looked at in the strip. */
+.live-map.play .leaflet-marker-icon.map-token-icon.has-health { pointer-events: auto; }
 .turn-chip {
   position: absolute; z-index: 2; top: .75em; left: 50%; transform: translateX(-50%); max-width: calc(100% - 2em); padding: .45em 1.2em; border-radius: 999px;
   background: rgb(20 18 26 / .88); color: #f3e7cc; font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
@@ -121,6 +123,14 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-strip-who strong { font-size: 1.05rem; }
 .play-strip .tag { color: inherit; background: rgb(255 255 255 / .06); border-color: var(--chrome-line, #36303f); }
 .play-strip .you-hp { margin-left: auto; display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+.play-strip .you-hp-temp { color: #9fd8cf; }
+/* A foe they tapped: how hurt it looks, in the same calm colours as under its token. */
+.map-token-health-word { font-weight: 700; font-size: .92rem; }
+.map-token-health-word.health-unhurt { color: #b9d8b0; }
+.map-token-health-word.health-hurt { color: #ecd49a; }
+.map-token-health-word.health-bloodied { color: #f2a99f; }
+.map-token-health-word.health-down { color: #c9c3bb; font-style: italic; }
+.play-strip-looked button { margin-left: auto; min-height: 44px; min-width: 44px; }
 .play-strip-held { flex: 1 1 100%; order: 3; color: var(--chrome-muted, #a9a092); }
 .play-undo { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .4em; }
 .play-face { flex: none; box-sizing: border-box; width: 2.6em; height: 2.6em; border-radius: 50%; border: 3px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: .85em; font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }

@@ -39,8 +39,35 @@ import { PlacePrompt } from '../placePrompt'
 import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
 import { NewDrawnMap } from '../newDrawnMap'
 import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
-import { gridOf, tokenSize } from '../mapSquares'
-import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenPatch, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
+import {
+  convertSpots,
+  DEFAULT_SPEED,
+  feetOf,
+  feetThisTurn,
+  fighterOf,
+  markerToTokens,
+  NO_TALLY,
+  partyTokensOf,
+  placePartyTokens,
+  placeToken,
+  playersOf,
+  realName,
+  setTokensStartHidden,
+  sideOf,
+  speedOf,
+  tallyMove,
+  tokenFor,
+  tokenGround,
+  tokenPatch,
+  tokensOf,
+  tokensStartHidden,
+  tokensToMarker,
+  turnKey,
+  type TokenPlace,
+  type TurnTally,
+} from '../mapTokens.ts'
+import { fightPlayersSee } from '../tokenMoves'
+import { useCharacterOwners } from '../players/owners'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
 import { TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
 import { partyOf } from '../sessions'
@@ -468,6 +495,26 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const hidden = !r.moved && (await db.pins.get(r.id))?.visibility === 'gm'
     toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, r.undo)
   }
+  // The fight players are told about (the live session's, with the Lectern sharing and the curtain up):
+  // what the token card says players see of a foe's health.
+  const seenFight = isGM && liveId && fightSession?.id === liveId ? fightPlayersSee(fightSession, world ?? undefined) : undefined
+  // Who may move tokens, for "Let … move this" on a token's card: the world's players and who plays whom,
+  // as the cloud says. Asked only while the Tokens panel or a token's card is open, not on every map.
+  const askOwners = !!ownWorld?.cloud?.enabled && (tokensOn || !!selectedToken)
+  const { owners, people } = useCharacterOwners(askOwners ? ownWorld : undefined)
+  const whoPlaysKey = JSON.stringify([...playersOf([...owners].map(([entityId, o]) => ({ entityId, userId: o.userId, pending: o.pending })))].sort())
+  const whoPlays = useMemo(() => new Map<string, string[]>(JSON.parse(whoPlaysKey)), [whoPlaysKey])
+  // The party on this map: its marker (as stored), or the player characters' own tokens; the GM turns one into the other.
+  const partyMarker = partyPinOf(allPins)
+  const setPartyWay = async (way: 'marker' | 'tokens') => {
+    if (way === 'tokens' && partyMarker) {
+      const r = await markerToTokens(tokenPlace(), partyMarker, party)
+      if (r) toast(r.count ? `Everyone is on their own token now: ${r.count === 1 ? 'one character' : `${r.count} characters`} put down where the marker was.` : 'Everyone is on their own token now.', r.undo)
+    } else if (way === 'marker') {
+      const undo = await tokensToMarker(map, partyTokensOf(tokenPins))
+      if (undo) toast('The party is one marker now, where their tokens stood.', undo)
+    }
+  }
   // Once, as the GM opens a map: combatants standing on it the old way (before tokens) become tokens.
   const converting = useRef(false)
   const oldSpots = isGM && ownWorld && stored !== undefined && !!fight?.combatants.some((c) => c.spot?.mapId === map.id)
@@ -480,12 +527,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     // (only when there is something to turn into tokens)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oldSpots])
+  // How far each token has gone this turn, as the GM's own drags here count it (in memory only: a
+  // phone counts its own). Only in a token's own turn in the fight on this map; a new turn starts again.
+  const [tally, setTally] = useState<TurnTally>(NO_TALLY)
+  const fightTurn = isGM ? turnKey({ round: fight?.round, turn: fight?.activeId }) : undefined
   // How each token is drawn here: the GM sees the real name, a dashed ring for one players can't see,
   // and the ring of the fight in hand; a player sees what the token is called for them, and the live turn.
   const tokens = tokenPins.map((p) => {
     const c = fight ? fighterOf(p, fight.combatants) : undefined
+    const page = p.entityId ? byId.get(p.entityId) : undefined
+    const itsTurn = !!c && c.id === fight?.activeId
     return tokenView(p, {
       name: isGM ? realName(p, byId, fight?.combatants) : p.label,
+      // (for the warning past its speed while it's dragged: the page as this viewer has it)
+      speed: speedOf(page, !isGM) ?? DEFAULT_SPEED,
+      before: itsTurn ? feetThisTurn(tally, fightTurn, p.id) : undefined,
       // (only a page this viewer has: a player's own copy, or the pages a preview shows)
       pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
       hidden: isGM && p.visibility === 'gm',
@@ -493,6 +549,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       down: !!c?.defeated,
     })
   })
+  // Where tokens stand on this map, how big they are, and how a drag is counted.
+  const ground = useMemo(() => tokenGround(map), [map])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   const realmSpots = useMemo(() => {
@@ -1112,6 +1170,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           picked={hexPicked}
           onPick={setHexPicked}
           pins={allPins}
+          tokens={tokenPins}
           tables={entities.filter((e) => e.type === 'table')}
           building={building}
           uncoverOnTap={uncoverOnTap}
@@ -1398,13 +1457,25 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {tokens.length > 0 && (
             <TokensLayer
               tokens={tokens}
-              square={gridOf(map) ? tokenSize(map) : 0}
+              ground={ground}
               picked={isGM ? selectedToken?.id : undefined}
               // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
               interactive={isGM && (tool === 'select' || tool === 'tokens')}
               onPick={isGM ? (id) => select(id) : undefined}
-              onMove={isGM ? (id, at) => void db.pins.update(id, tokenPatch(tokenPins.find((p) => p.id === id) ?? {}, { position: at })) : undefined}
-              snap={(at) => tokenSpot(map, at)}
+              // The GM's own drag goes anywhere: walls and the fog stop only players' moves (src/tokenMoves.ts).
+              onMove={
+                isGM
+                  ? (id, at, via) => {
+                      const p = tokenPins.find((x) => x.id === id)
+                      // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
+                      if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
+                        const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
+                        setTally((t) => tallyMove(t, fightTurn, { id: newId(), pin: id, feet }))
+                      }
+                      void db.pins.update(id, tokenPatch(p ?? {}, { position: at }))
+                    }
+                  : undefined
+              }
             />
           )}
           {tool === 'shape' && <Aim onAim={setAim} />}
@@ -1455,6 +1526,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                     />
                   ) : null
                 }
+                seenFight={seenFight?.combatants}
+                movers={ownWorld ? { worldId: ownWorld.id, people, players: whoPlays, loans: ownWorld.gmScreen?.tokenLoans } : undefined}
+                marker={partyMarker}
+                onPartyWay={(way) => void setPartyWay(way)}
                 onClose={() => {
                   setTool('select')
                   setArmed(undefined)

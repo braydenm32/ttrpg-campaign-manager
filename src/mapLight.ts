@@ -12,7 +12,8 @@ import type { LightSource, MapFog, MapLight, WorldMap } from './db'
 
 export type { LightSource, MapLight }
 type XY = [number, number]
-type Segment = [number, number, number, number]
+/** A wall, in picture pixels: from (x, y) to (x, y), y counting down. */
+export type Segment = [number, number, number, number]
 
 /** Lights to put down, as the rules have them: bright light so far, then dim light as far again. */
 export const LIGHT_KINDS = {
