@@ -10,8 +10,9 @@
 .leaflet-container .leaflet-marker-pane .map-token-face img, .map-token-face img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }
 .map-token-name {
   position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
-  max-width: 9em; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: max(11px, .8rem); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
+  /* (no wider than its token and a little more, so a party standing side by side stays readable) */
+  max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
 .map-token.down { opacity: .45; filter: grayscale(1); }

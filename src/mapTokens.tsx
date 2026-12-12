@@ -66,7 +66,7 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   const url = safeUrl(picture)
   const face = url ? `<img src="${escape(url)}" alt="" draggable="false">` : `<span>${escape(initials(t.name))}</span>`
   const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', t.mine && 'mine', t.waiting && 'waiting', url && 'has-picture'].filter(Boolean).join(' ')
-  return `<div class="${cls}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span></div>`
+  return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span></div>`
 }
 
 /**
