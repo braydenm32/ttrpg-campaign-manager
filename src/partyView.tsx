@@ -15,17 +15,26 @@ import './partyView.css'
 
 // ---------- the choice ----------
 
-/** The words a switch of Uncovering leaves in the note at the bottom. */
+/**
+ * The words a switch of Uncovering leaves in the note at the bottom, as true as can be said in one line:
+ * switched on from By hand or Party's view, what is uncovered then stays everyone's, and only what the
+ * characters see from then on is each one's own.
+ */
 function switchedWords(from: Uncovering, to: Uncovering, fogWasOn: boolean, listed: number) {
-  if (to === 'hand') return listed ? 'By hand: what’s uncovered stays, and foes out of sight are shown again.' : 'By hand: what’s uncovered stays; you uncover the rest.'
+  if (to === 'hand')
+    return from === 'own'
+      ? 'By hand: what’s uncovered stays, every player sees all of it again, and you uncover the rest.'
+      : listed
+        ? 'By hand: what’s uncovered stays, and foes out of sight are shown again.'
+        : 'By hand: what’s uncovered stays; you uncover the rest.'
   if (to === 'own')
     return from === 'party'
-      ? 'Each their own: from now on each player’s screen shows only what their own character has seen.'
+      ? 'Each their own is on. What’s uncovered now stays everyone’s; from here each player’s screen keeps to what their own character sees.'
       : fogWasOn
-        ? 'Each their own: the map now also uncovers itself where the characters can see, and each player’s screen keeps to what their own character has seen.'
-        : 'Each their own: each player sees only what their own character has seen.'
-  if (from === 'own') return 'Party’s view: every player sees all the party has seen.'
-  return fogWasOn ? 'Party’s view: the map now also uncovers itself where the characters can see.' : 'Party’s view: players see only what the characters can see.'
+        ? 'Each their own is on: the map also uncovers itself where the characters can see. What’s uncovered now stays everyone’s; from here each player’s screen keeps to what their own character sees.'
+        : 'Each their own is on: the map is covered but for what the characters can see now, which is everyone’s; from here each player’s screen keeps to what their own character sees.'
+  if (from === 'own') return 'Party’s view: every player now sees all the party has seen.'
+  return fogWasOn ? 'Party’s view: the map now also uncovers itself where the characters can see.' : 'Party’s view: the map is covered but for what the characters can see, and uncovers itself as they look about.'
 }
 
 const CHOICES: [Uncovering, string][] = [

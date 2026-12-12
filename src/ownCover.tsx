@@ -5,7 +5,7 @@
  * made again only when the cover changes: a pixel a cell on a map with squares (drawn sharp), the
  * covered hexes filled on one with hexes.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ImageOverlay, Pane } from 'react-leaflet'
 import { FOG_COLOR } from './fog'
 import { coverBounds, coveredHexes, type Cover } from './ownView'
@@ -54,10 +54,34 @@ function coverPicture(cover: Cover, width: number): string {
   return canvas.toDataURL('image/png')
 }
 
+/**
+ * A picture (with where it is laid) once the browser has it decoded, the one before meanwhile: handed to
+ * the overlay's own img only then, it is drawn in the same frame (a decoded picture is put in place at
+ * once), so the ground under a cover never shows for a frame while a new cover takes the old one's place.
+ */
+function useDecoded<T extends { url: string }>(want: T): T {
+  const [ready, setReady] = useState(want)
+  useEffect(() => {
+    if (want === ready) return
+    let gone = false
+    const img = new Image()
+    img.src = want.url
+    // (a picture that can't be decoded is handed on all the same: as before)
+    void img
+      .decode()
+      .catch(() => {})
+      .then(() => !gone && setReady(want))
+    return () => {
+      gone = true
+    }
+  }, [want, ready])
+  return ready
+}
+
 /** The cover, in a pane of its own just over the picture (the squares' lines and the table's spell shapes go over it: see LiveMapView). */
 export function OwnCover({ cover, width }: { cover: Cover; width: number }) {
-  const url = useMemo(() => coverPicture(cover, width), [cover, width])
-  const bounds = useMemo(() => coverBounds(cover.lat, width), [cover.lat, width])
+  const want = useMemo(() => ({ url: coverPicture(cover, width), bounds: coverBounds(cover.lat, width) }), [cover, width])
+  const { url, bounds } = useDecoded(want)
   return (
     <Pane name="own-cover" style={{ zIndex: 401, pointerEvents: 'none' }}>
       <ImageOverlay url={url} bounds={bounds} className="own-cover" interactive={false} />
