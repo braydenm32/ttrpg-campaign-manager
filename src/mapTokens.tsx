@@ -1,7 +1,7 @@
 import L from 'leaflet'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Marker, Polyline, useMapEvents } from 'react-leaflet'
+import { Marker, Pane, Polyline, useMapEvents } from 'react-leaflet'
 import { db, type Pin } from './db'
 import { gmIdOf, type TableState } from './cloud/table'
 import { dragWords, drawnTimes, fanOut, fanRadius, followDrag, HEALTH_WORDS, healthIn, initials, nameOnMap, ringOf, sideOf, sizeOf, unfanned, viaOf, type Health, type TokenGround, type TokenSide, type TokenSize } from './mapTokens.ts'
@@ -274,9 +274,15 @@ function DragPath({ shown }: { shown: ReturnType<typeof dragStore> }) {
   const html = view ? `<span class="token-drag-chip${view.words.over ? ' over' : ''}" style="--lift:${Math.round(view.lift)}px">${escapeChip(view.words.text)}</span>` : ''
   const icon = useMemo(() => L.divIcon({ className: 'token-drag-chip-icon', html, iconSize: [0, 0], iconAnchor: [0, 0] }), [html])
   if (!view) return null
+  // (the line in a pane of its own over the picture's own layers: over a player's cover in Each their
+  // own too, src/ownCover.tsx; the chip is a marker, over everything already)
   return (
     <>
-      {view.line.length > 1 && <Polyline positions={view.line} className="token-drag-path" pathOptions={{ color: view.colour, weight: 3, opacity: 0.9, dashArray: '2 9', lineCap: 'round' }} interactive={false} />}
+      {view.line.length > 1 && (
+        <Pane name="token-drag-line" style={{ zIndex: 460, pointerEvents: 'none' }}>
+          <Polyline positions={view.line} className="token-drag-path" pathOptions={{ color: view.colour, weight: 3, opacity: 0.9, dashArray: '2 9', lineCap: 'round' }} interactive={false} />
+        </Pane>
+      )}
       <Marker position={view.at} icon={icon} interactive={false} keyboard={false} zIndexOffset={3000} />
     </>
   )

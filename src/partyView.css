@@ -1,6 +1,11 @@
 /* Party's view (src/partyView.tsx): the Uncovering choice in the Tokens bar, and "Sees in the dark" on a token's card. */
 .tokens-bar .tokens-uncover { display: inline-flex; flex-wrap: wrap; gap: .3em .5em; align-items: center; }
 .tokens-bar .tokens-uncover .segmented button { white-space: nowrap; }
+/* On a laptop the three choices are the size of the players' switches beside them, so the bar keeps to the rows it had with two. */
+@media (min-width: 801px) {
+  .tokens-bar .tokens-uncover { column-gap: .4em; }
+  .tokens-bar .tokens-uncover .segmented button { font-size: .88rem; padding: .3em .5em; }
+}
 .token-card .token-dark { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }
 .token-card .token-dark b { font-weight: 600; }
 .token-card .token-dark input { width: 5.5em; }

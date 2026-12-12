@@ -4,7 +4,7 @@ import L from 'leaflet'
 import { partyIcon } from './partyIcon'
 import 'leaflet/dist/leaflet.css'
 import { Fragment, useEffect, useMemo } from 'react'
-import { ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
+import { ImageOverlay, MapContainer, Marker, Pane, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid, WorldMap } from './db'
 import { GridLines } from './mapGrid'
@@ -16,6 +16,8 @@ import { sideOf, sizeOf, type TokenGround } from './mapTokens.ts'
 import { DrawCatcher, StoreDrawings, TapCatcher, type CatchDrag, type DrawnOn } from './mapDrawings'
 import type { LiveDoor } from './cloud/livePins'
 import { PlayersDoors } from './mapDoorsLayer'
+import { OwnCover } from './ownCover'
+import type { Cover } from './ownView'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -42,6 +44,7 @@ export default function LiveMapView({
   patches,
   pins,
   doors = [],
+  cover,
   big,
   title,
   grid,
@@ -65,6 +68,8 @@ export default function LiveMapView({
   pins: LivePin[]
   /** Badges for the doors the GM opened or shut, where players can see them (src/mapDoors.ts): only looked at. */
   doors?: LiveDoor[]
+  /** Each their own, on a player's own screen (src/ownView.ts): the ground their own character hasn't seen, covered. */
+  cover?: Cover
   big?: boolean
   title: string
   /** The map's squares, when its lines are shown (an uploaded battle map). */
@@ -166,9 +171,24 @@ export default function LiveMapView({
           ]}
         />
       ))}
-      {grid && <GridLines grid={grid} width={w} height={h} />}
-      {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
-      <ShapesLayer shapes={shapes} />
+      {cover ? (
+        // Each their own: the hexes (and those explored) under the cover; over it, as over the fog, the
+        // squares' lines and the table's spell shapes.
+        <>
+          {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
+          <OwnCover cover={cover} width={w} />
+          <Pane name="own-above" style={{ zIndex: 402 }}>
+            {grid && <GridLines grid={grid} width={w} height={h} />}
+            <ShapesLayer shapes={shapes} />
+          </Pane>
+        </>
+      ) : (
+        <>
+          {grid && <GridLines grid={grid} width={w} height={h} />}
+          {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
+          <ShapesLayer shapes={shapes} />
+        </>
+      )}
       {drawn && <StoreDrawings {...drawn} size={size} />}
       {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} colour={catcher.colour} />}
       {onTapMap && <TapCatcher onTap={onTapMap} />}

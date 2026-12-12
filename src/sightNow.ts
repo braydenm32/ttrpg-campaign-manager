@@ -15,7 +15,8 @@
 import { db, type Pin, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, ownView, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { wallsOf } from './mapWalls'
 import { darkFeet, eyesFor, pagesOf } from './partyEyes'
@@ -33,6 +34,11 @@ export interface Sight {
   seen: (spots: XY[]) => boolean
   spots: (p: { position: XY; token?: Pin['token'] }) => XY[]
   L: Lattice
+  /**
+   * In "Each their own" (src/ownView.ts): what each eye sees on its own, by its pin id, from the same
+   * views as `sees` (nothing worked out twice).
+   */
+  each?: EyeSight[]
 }
 
 /** A short fingerprint of some text (two hashes, so two different texts all but never share one). */
@@ -49,14 +55,16 @@ export function hashOf(s: string) {
 
 /**
  * What the party's sight depends on besides the walls, as a fingerprint: the map's size, squares, hexes
- * and scale (feet to pixels, for sight in the dark), the fog on or off, the choice, the doors and the
- * light, the party marker (it can carry a light), and each eye's spot, size and sight in the dark (feet).
+ * and scale (feet to pixels, for sight in the dark), the fog on or off, the choice (Each their own
+ * too: its sight keeps each eye's own test), the doors and the light, the party marker (it can carry a
+ * light), and each eye's spot, size and sight in the dark (feet).
  */
 export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyes = eyesOf(pins).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
-  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes]))
+  // (Each their own adds its own word at the end, so the fingerprint of any other map is the one the version before made)
+  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...(ownView(map) ? ['each'] : [])]))
 }
 
 /** The walls' fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */
@@ -128,10 +136,13 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
       if (!views.has(k)) views.set(k, viewFrom(e.x, e.y, reach, ix))
       return views.get(k)
     }
-    const sees = sightOf(eyesFor(map, pins, mine, pages), ix, reach, dark, viewOf)
+    const eyes = eyesFor(map, pins, mine, pages)
+    const sees = sightOf(eyes, ix, reach, dark, viewOf)
+    // (each eye on its own: the same views, kept above)
+    const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf) })) : undefined
     // (an eye that moved on: its old view goes)
     for (const k of [...views.keys()]) if (!used.has(k)) views.delete(k)
-    const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map) }
+    const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map), ...(each ? { each } : {}) }
     kept.set(map.id, { key, inputs, walls: wk, reach, ix, views, sight })
     return sight
   })()

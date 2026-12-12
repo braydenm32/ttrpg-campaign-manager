@@ -7,6 +7,7 @@ import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
 import { saveFile } from './saveFile'
+import { ownView, withoutOwn } from './mapSight'
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -320,7 +321,15 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         imageId: id(m.imageId),
         playerImageId: opt(m.playerImageId),
         locationId: opt(m.locationId),
-        fog: m.fog && { ...m.fog, imageId: opt(m.fog.imageId), renderedFrom: undefined },
+        fog: m.fog && {
+          ...withoutOwn(m.fog),
+          imageId: opt(m.fog.imageId),
+          renderedFrom: undefined,
+          // Each their own, only on a map in it (anything of it left elsewhere counts for nothing), and what
+          // each character's token has seen of its own goes with the token's new id
+          ...(ownView(m) ? { each: true as const } : {}),
+          ...(ownView(m) && m.fog.own?.eyes && typeof m.fog.own.eyes === 'object' && !Array.isArray(m.fog.own.eyes) ? { own: { ...m.fog.own, eyes: Object.fromEntries(Object.entries(m.fog.own.eyes).map(([k, v]) => [id(k), v])) } } : {}),
+        },
         // the uploaded picture a map is drawn on is a file of the backup too
         ...(m.drawing ? { drawing: m.drawing.underlay ? { ...m.drawing, underlay: { imageId: id(m.drawing.underlay.imageId) } } : m.drawing } : {}),
       })),

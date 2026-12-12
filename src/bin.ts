@@ -134,20 +134,28 @@ export async function binPin(id: string) {
   const map = await db.maps.get(p.mapId)
   // A foe out of sight by Party's view's rule (hidden, and on the map's list) goes in the bin as shown and
   // off the list, so brought back it is under the rule again (restoreFromBin), never hidden for good as
-  // if by the GM's hand. One the GM hid by hand goes as it is.
+  // if by the GM's hand. One the GM hid by hand goes as it is. A character's token goes without what it
+  // had seen of its own in Each their own (src/ownView.ts): brought back, it starts from nothing.
   const listed = p.visibility === 'gm' && !!map?.fog?.unseen?.includes(p.id)
+  const sawOwn = !!map?.fog?.own?.eyes && Object.hasOwn(map.fog.own.eyes, p.id)
   let bin = ''
   await db.transaction('rw', BIN_TABLES, async () => {
     bin = await moveToBin(p.worldId, 'pin', `“${name}” on the map “${map?.name ?? 'a map'}”`, [{ table: 'pins', rows: [listed ? { ...p, visibility: 'players' } : p] }])
-    if (listed)
+    if (listed || sawOwn)
       await db.maps
         .where('id')
         .equals(p.mapId)
         .modify((m) => {
-          if (!m.fog?.unseen) return
-          const list = m.fog.unseen.filter((x) => x !== p.id)
-          if (list.length) m.fog.unseen = list
-          else delete m.fog.unseen
+          if (m.fog?.unseen?.includes(p.id)) {
+            const list = m.fog.unseen.filter((x) => x !== p.id)
+            if (list.length) m.fog.unseen = list
+            else delete m.fog.unseen
+          }
+          if (m.fog?.own?.eyes && Object.hasOwn(m.fog.own.eyes, p.id)) {
+            const { [p.id]: _gone, ...eyes } = m.fog.own.eyes
+            if (Object.keys(eyes).length) m.fog.own = { ...m.fog.own, eyes }
+            else delete m.fog.own
+          }
         })
   })
   return { bin, name }

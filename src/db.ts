@@ -1269,11 +1269,36 @@ export interface MapFog {
    */
   uncover?: 'party'
   /**
+   * "Each their own" (src/ownView.ts): Party's view (`uncover: 'party'`, kept as it is, so an app of
+   * the version before, which knows only Party's view, goes on reading Party's view), and each player's
+   * own screen also covers what the party has seen since that their own character has not (`own`).
+   * Counts only on a map in Party's view with its fog on (ownView); left anywhere else it counts for
+   * nothing and is tidied away.
+   */
+  each?: true
+  /**
+   * In "Each their own": the ground each player character's token (by pin id) has seen since it was
+   * switched on, that is not everyone's (seen before the switch, or uncovered by the GM's own hand), as
+   * rows of runs of the cells it is counted in (`lattice`, the fingerprint of those cells). Kept for a
+   * character's token while it is on the map, shown or hidden. Kept in the fog, which never reaches
+   * players; the live link sends phones only the cells the party has uncovered (src/ownView.ts).
+   */
+  own?: OwnSeen
+  /**
    * In Party's view, the foe tokens no character can see that the app hid for that reason (their pins'
    * visibility set to 'gm'), by pin id: shown again when a character sees them, or when the map goes
    * back to By hand or its fog comes off. A foe hidden and not listed here is hidden by the GM's own choice.
    */
   unseen?: string[]
+}
+
+/**
+ * What each character has seen in "Each their own" (MapFog.own): `eyes` by token pin id, each a list
+ * of runs [row, first column, last column, ...] in the cells `lattice` names (src/ownView.ts).
+ */
+export interface OwnSeen {
+  lattice: string
+  eyes: Record<string, number[]>
 }
 
 /** How dark a map is outside its lights, the lights the GM put down and the one the party carries. */
