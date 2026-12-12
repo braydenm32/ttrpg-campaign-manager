@@ -5,9 +5,11 @@ import { offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
+import { readPin } from '../src/cloud/livePins'
 import type { MapFog, Pin } from '../src/db'
+import type { Segment } from '../src/mapLight'
 import { moversOf, playersOf } from '../src/mapTokens.ts'
-import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, rulesOut, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
+import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, readStop, rulesOut, STOP_WORDS, walkTo, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 
 /**
  * Players moving their own tokens on a map shown to them (src/tokenMoves.ts), and the map going full
@@ -15,14 +17,16 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  *
  * Without a browser: the referee's judging, reason by reason (the map shown and the token players get,
  * the sender among the token's players as the GM's device works them out, never from the try or the
- * pin, Hold still, the turn rule, inside the picture, not under the fog), the snap to the middle of a
- * square, what a try, a "no" and the rules may hold when they arrive, how often one sender is heard,
- * and who may move a token (an approved claim on a player character, nothing kept on the pin).
+ * pin, Hold still, the turn rule, inside the picture, then its way walked a square at a time, stopped by
+ * walls and the fog), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
+ * the rules and a live pin may hold when they arrive, how often one sender is heard, and who may move a
+ * token (an approved claim on a player character, nothing kept on the pin).
  *
  * In the app, the GM's side (a pretend cloud says who plays whom; pretend live rooms): Show players
  * sends who may move each player character's token (and the rules), never keeping it on the pin; a
- * try heard in the GM's inbox moves the token to the middle of its square, and every other try is
- * answered in the GM's room with a fixed word; the switches in the Tokens bar; at most ten tries a
+ * try heard in the GM's inbox moves the token to the middle of its square (one into the fog only as
+ * far as its edge, then a fixed word says so), and every other try is answered in the GM's room with
+ * a fixed word; the switches in the Tokens bar; at most ten tries a
  * second from one sender; no full-screen map on the GM's own device.
  *
  * In the app, a player's side (a joined player's copy, pretend live rooms): the shown map opens full
@@ -30,7 +34,13 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * GM's app says so, springs back with a note when turned down or unanswered, Undo asks to put it back;
  * Hold still and the turn rule stop the drag with a note; the turn chip; Back, the button to go back to
  * it, a new showing opening it again, a banner instead while they're typing, and closing when the GM
- * stops showing. Each test puts back what it changed (the GM's test has a browser profile of its own).
+ * stops showing.
+ *
+ * In the app, both sides at once (two browsers, the test passing messages between their pretend live
+ * rooms): on a drawn battle map with a wall, a player's drag across it stops at the wall, their phone
+ * says so (and showed how far they went, past their speed, while dragging), a try straight at the wall
+ * is turned down, and Undo takes it back; the GM's own drag goes anywhere, and Size on the token's card
+ * makes it Large. Each test puts back what it changed (the GM's side has a browser profile of its own).
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -109,15 +119,88 @@ test('the referee moves a token to the middle of a square, and only for one of i
   expect(why(base({ move: { uid: 'u-sam', to: [-1, 100] } }))).toBe('outside')
   expect(why(base({ move: { uid: 'u-sam', to: [100, 701] } }))).toBe('outside')
   expect(why(base({ move: { uid: 'u-sam', to: [Number.NaN, 100] } }))).toBe('outside')
-  // 6. Not under the fog, where it stands once snapped (x 499 is the square whose middle is 525).
-  expect(why(base({ move: { uid: 'u-sam', to: [300, 600] } }))).toBe('fog')
-  expect(why(base({ move: { uid: 'u-sam', to: [300, 499] } }))).toBe('fog')
+  // 6. Its way, walked a square at a time, goes under no fog: it stops at the last square uncovered (x 499
+  // is the square whose middle is 525), and is turned down only when its first step would be covered.
+  expect(judgeMove(base({ move: { uid: 'u-sam', to: [300, 600] } }))).toEqual({ ok: true, at: [385, 455], stopped: 'fog' })
+  expect(judgeMove(base({ move: { uid: 'u-sam', to: [300, 499] } }))).toEqual({ ok: true, at: [385, 455], stopped: 'fog' })
+  expect(why(base({ pin: { ...WREN, position: [385, 455] }, move: { uid: 'u-sam', to: [385, 600] } }))).toBe('fog')
   expect(why(base({ map: { ...MAP, fog: { ...FOG, on: false } }, move: { uid: 'u-sam', to: [300, 600] } }))).toBe('ok')
   // Every reason has its sentence, and so has a try that never got an answer.
   for (const w of [...MOVE_WHYS, 'no-answer', 'other'] as const) expect(WHY_WORDS[w]).toMatch(/^[A-Z].+\.$/)
   expect(WHY_WORDS.fog).toBe('You can’t go where the map is still covered.')
+  expect(WHY_WORDS.wall).toBe('There’s a wall in the way.')
+  expect(STOP_WORDS).toEqual({ wall: 'Stopped at a wall.', fog: 'Stopped at the edge of the covered map.' })
   expect(WHY_WORDS.turn).toBe('It isn’t your turn.')
   expect(WHY_WORDS['no-answer']).toBe('That didn’t reach your GM. Their map may not be open right now.')
+})
+
+// Walls in picture pixels (x right, y down); spots are map points [y up, x]. A 700 × 700 map, squares of 70.
+const at = (x: number, y: number): Point => [700 - y, x]
+const OPEN = { ...MAP, fog: undefined }
+const walk = (from: Point, to: Point, walls: Segment[], via: Point[] = [], map: Parameters<typeof walkTo>[0] = OPEN, size?: string) => walkTo(map, from, via, to, walls, size)
+
+test('walls stop a player’s token: it stops just before the wall, never slips through where two walls meet, and gets round a corner by the way it went', () => {
+  // A wall right across the map, between the fourth and fifth rows (y 280).
+  const across: Segment[] = [[0, 280, 700, 280]]
+  // One step into the wall's square stops; a long leg (no way given) is walked a square at a time and stops just before it.
+  expect(walk(at(105, 245), at(105, 315), across)).toEqual({ at: at(105, 245), stopped: 'wall' })
+  expect(walk(at(105, 105), at(105, 455), across)).toEqual({ at: at(105, 245), stopped: 'wall' })
+  expect(walk(at(105, 105), at(455, 595), across)).toMatchObject({ stopped: 'wall' })
+  expect(walk(at(105, 105), at(455, 595), across).at[0]).toBeGreaterThan(420)
+  // The referee: part of the way is a move (it stands where it got to); not leaving its spot at all is "wall".
+  const wren = (x: number, y: number) => ({ pin: { ...WREN, position: at(x, y) } })
+  expect(judgeMove(base({ ...wren(105, 105), map: OPEN, walls: across, move: { uid: 'u-sam', to: at(105, 455) } }))).toEqual({ ok: true, at: at(105, 245), stopped: 'wall' })
+  expect(why(base({ ...wren(105, 245), map: OPEN, walls: across, move: { uid: 'u-sam', to: at(105, 455) } }))).toBe('wall')
+  expect(judgeMove(base({ ...wren(105, 105), map: OPEN, walls: across, move: { uid: 'u-sam', to: at(105, 245) } }))).toEqual({ ok: true, at: at(105, 245) })
+  // (on the same side, and along the wall, nothing stops it)
+  expect(walk(at(105, 245), at(595, 245), across)).toEqual({ at: at(595, 245) })
+
+  // Two walls meeting at a corner (140, 140), going right and down: the diagonal through that corner is stopped.
+  const corner: Segment[] = [
+    [140, 140, 280, 140],
+    [140, 140, 140, 280],
+  ]
+  expect(walk(at(105, 105), at(175, 175), corner)).toEqual({ at: at(105, 105), stopped: 'wall' })
+  // ... and so it is when the two walls are drawn as one line bending there.
+  expect(walk(at(105, 105), at(175, 175), [[280, 140, 140, 140], [140, 140, 140, 280]])).toEqual({ at: at(105, 105), stopped: 'wall' })
+  // Round the outside of a corner (the walls going left and down): fine, one way round is clear.
+  expect(walk(at(105, 105), at(175, 175), [[0, 140, 140, 140], [140, 140, 140, 280]])).toEqual({ at: at(175, 175) })
+  // Past the loose end of a wall (a doorway beside it): fine; but not when both ways round are blocked.
+  expect(walk(at(105, 105), at(175, 175), [[0, 140, 140, 140]])).toEqual({ at: at(175, 175) })
+  expect(walk(at(105, 105), at(175, 175), [[0, 140, 140, 140], [140, 0, 140, 138]])).toEqual({ at: at(105, 105), stopped: 'wall' })
+  // A line that only grazes the end of a wall it runs beside isn't crossing it.
+  expect(walk(at(105, 105), at(105, 245), [[105.5, 140, 300, 140]])).toEqual({ at: at(105, 245) })
+  // A straight wall in pieces has no gap where they join.
+  expect(walk(at(105, 105), at(105, 245), [[0, 140, 105, 140], [105, 140, 300, 140]])).toEqual({ at: at(105, 105), stopped: 'wall' })
+
+  // A wall down the middle with a way round below it (it ends at y 420): straight across stops at the
+  // wall; the way the drag went (down, across, up) gets there.
+  const middle: Segment[] = [[280, 0, 280, 420]]
+  expect(walk(at(105, 105), at(455, 105), middle)).toEqual({ at: at(245, 105), stopped: 'wall' })
+  expect(walk(at(105, 105), at(455, 105), middle, [at(105, 455), at(455, 455)])).toEqual({ at: at(455, 105) })
+  expect(judgeMove(base({ ...wren(105, 105), map: OPEN, walls: middle, move: { uid: 'u-sam', to: at(455, 105), via: [at(105, 455), at(455, 455)] } }))).toEqual({ ok: true, at: at(455, 105) })
+  // A spot of the way off the picture is left out.
+  expect(walk(at(105, 105), at(455, 105), middle, [[-500, 105], at(105, 455), at(455, 455)])).toEqual({ at: at(455, 105) })
+
+  // The edge of the picture: on a picture 660 wide the last column's middle (665) is off it, so a token
+  // stops a square short of it (told it stopped at a wall), or is turned down as "off the map" if it can't move at all.
+  const narrow = { ...OPEN, width: 660 }
+  expect(walk(at(455, 105), at(655, 105), [], [], narrow)).toEqual({ at: at(595, 105), stopped: 'edge' })
+  expect(judgeMove(base({ ...wren(455, 105), map: narrow, move: { uid: 'u-sam', to: at(655, 105) } }))).toEqual({ ok: true, at: at(595, 105), stopped: 'wall' })
+  expect(why(base({ ...wren(595, 105), map: narrow, move: { uid: 'u-sam', to: at(655, 105) } }))).toBe('outside')
+
+  // The fog stops it at its edge (only x below 500 is uncovered here), and a wall still stops it first.
+  expect(walk(at(105, 105), at(665, 105), [], [], MAP)).toEqual({ at: at(455, 105), stopped: 'fog' })
+  expect(walk(at(105, 105), at(665, 105), middle, [], MAP)).toEqual({ at: at(245, 105), stopped: 'wall' })
+  // A Large token's middle stands on corners, and only its middle is looked at.
+  expect(walk(at(140, 140), at(140, 420), across, [], OPEN, 'large')).toEqual({ at: at(140, 210), stopped: 'wall' })
+  // On a map with no squares, it goes in steps of half a token and stops just short of the wall.
+  const plain = { width: 700, height: 700 }
+  const free = walk(at(100, 100), at(600, 100), middle, [], plain)
+  expect(free.stopped).toBe('wall')
+  expect(free.at[1]).toBeLessThan(280)
+  expect(free.at[1]).toBeGreaterThan(280 - 700 / 40)
+  expect(walk(at(100, 500), at(600, 500), middle, [], plain)).toEqual({ at: at(600, 500) })
 })
 
 test('the turn rule is judged only on the fight players are told about', () => {
@@ -148,10 +231,26 @@ test('the turn rule is judged only on the fight players are told about', () => {
   expect(fightPlayersSee(session({ share: { hideNames: true } }), world)?.activeId).toBe('c-foe')
 })
 
-test('a try, a “no” and the rules are read field by field, and one sender is heard at most ten times a second', () => {
+test('a try, a “no”, a “stop”, the rules and a live pin are read field by field, and one sender is heard at most ten times a second', () => {
   const ok = { pin: 't-wren', to: [400, 300], uid: 'u-sam', n: 'n1' }
   // Anything else in the message is left behind (it can't say who may move the token).
   expect(readMove({ ...ok, movers: ['u-ash'], why: 'x' })).toEqual(ok)
+  // Its way: only pairs of finite numbers, at most 60.
+  expect(readMove({ ...ok, via: [[1, 2], [1], ['1', 2], [Infinity, 1], 'x', [1, 2, 3], null, [3, 4], [1e9, 1]] })).toEqual({ ...ok, via: [[1, 2], [3, 4]] })
+  expect(readMove({ ...ok, via: [[1], 'x'] })).toEqual(ok)
+  expect(readMove({ ...ok, via: 'far' })).toEqual(ok)
+  const long = Array.from({ length: 80 }, (_, i) => [i, i])
+  expect(readMove({ ...ok, via: long })!.via).toEqual(long.slice(0, 60))
+  expect(readStop({ n: 'n1', why: 'wall' })).toEqual({ n: 'n1', why: 'wall' })
+  expect(readStop({ n: 'n1', why: 'fog', at: [1, 2] })).toEqual({ n: 'n1', why: 'fog' })
+  for (const bad of [{ n: 'n1', why: 'hold' }, { n: 'n1', why: '<b>Ha</b>' }, { why: 'wall' }, { n: 'x'.repeat(41), why: 'wall' }, null]) expect(readStop(bad), JSON.stringify(bad)).toBeUndefined()
+  // A live pin: a token's size only when it is one of the words, its speed only a whole number of feet from 0 to 1000.
+  const pin = (token: object) => readPin({ id: 't', label: 'Wren', kind: 'point', position: [1, 2], color: '#4fc3f7', token: { side: 'pc', movers: ['u-sam'], ...token } })?.token
+  expect(pin({ size: 'large', speed: 30 })).toEqual({ side: 'pc', size: 'large', movers: ['u-sam'], speed: 30 })
+  expect(pin({ size: 'huge', speed: 0 })).toEqual({ side: 'pc', size: 'huge', movers: ['u-sam'], speed: 0 })
+  for (const bad of [{ size: 'gargantuan', speed: 30.5 }, { size: '<b>', speed: -5 }, { size: 2, speed: 1001 }, { size: null, speed: '30' }, { speed: Infinity }]) expect(pin(bad), JSON.stringify(bad)).toEqual({ side: 'pc', movers: ['u-sam'] })
+  // (a speed goes only with a token someone may move)
+  expect(readPin({ id: 't', label: 'E1', kind: 'point', position: [1, 2], color: '#e57373', token: { side: 'foe', speed: 30 } })?.token).toEqual({ side: 'foe' })
   for (const bad of [null, 'move', { ...ok, to: [1] }, { ...ok, to: ['1', 2] }, { ...ok, to: [Infinity, 1] }, { ...ok, to: [1e9, 1] }, { ...ok, pin: 'x'.repeat(81) }, { ...ok, uid: 'x'.repeat(65) }, { ...ok, n: undefined }, { ...ok, uid: 42 }])
     expect(readMove(bad), JSON.stringify(bad)).toBeUndefined()
   expect(readNo({ n: 'n1', why: 'fog' })).toEqual({ n: 'n1', why: 'fog' })
@@ -342,12 +441,19 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await answered('t5', 'outside')
     await tryMove('t6', 'no-such-token', [100, 100])
     await answered('t6', 'gone')
-    // Only the left part uncovered: not into the fog.
+    // Only the left part uncovered: a try into the fog stops at its edge (the live pins go at once, then
+    // a fixed word saying why, in the GM's room only), and one that can't take a step into it is turned down.
     const fogged = await patchRecord(page, 'maps', map.id, { fog: { on: true, shapes: [{ id: 'test-fog', mode: 'reveal', points: [[0, 0], [0, 500], [700, 500], [700, 0]] }] } })
+    const stops = () => gm.sent.filter((x) => x.event === 'token-stop')
     await tryMove('t7', 'test-t-wren', [300, 600])
-    await answered('t7', 'fog')
-    expect(await at('test-t-wren')).toEqual([385, 315])
-    expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-no').map((x) => x.payload))).not.toMatch(/u-ash|u-sam|movers/)
+    await expect.poll(() => at('test-t-wren')).toEqual([315, 455])
+    await expect.poll(() => stops().map((x) => [x.topic, x.payload])).toEqual([[`realtime:table:${wid}`, { n: 't7', why: 'fog' }]])
+    await expect.poll(sentPins).toContainEqual(['Wren', ['u-sam'], [315, 455]])
+    expect(noes().filter((x) => x[1] === 't7')).toEqual([])
+    await tryMove('t7b', 'test-t-wren', [315, 600])
+    await answered('t7b', 'fog')
+    expect(await at('test-t-wren')).toEqual([315, 455])
+    expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-no' || x.event === 'token-stop').map((x) => x.payload))).not.toMatch(/u-ash|u-sam|movers/)
 
     // The switches in the Tokens bar: Hold still (off to start with) and "only on their own turn" (on).
     await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
@@ -405,7 +511,8 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await putRows(page, 'sessions', [{ ...session, lectern: { ...session.lectern, combat: fight('c-wren') } }])
     await tryMove('t11', 'test-t-wren', [400, 300])
     await expect.poll(() => at('test-t-wren')).toEqual([385, 315])
-    expect(noes().filter((x) => ['t1', 't9a', 't9b', 't9c', 't10', 't11'].includes(String(x[1])))).toEqual([])
+    expect(noes().filter((x) => ['t1', 't7', 't9a', 't9b', 't9c', 't10', 't11'].includes(String(x[1])))).toEqual([])
+    expect(stops()).toHaveLength(1)
 
     // Made-up senders are dropped before they count: forty-five of them don't stop Sam's next try, and get no answer.
     await page.waitForTimeout(1100)
@@ -570,7 +677,12 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(1)
     await expect.poll(() => moves().length).toBe(1)
     expect(moves()[0]).toMatchObject({ topic: `gm:${CLOUD}`, payload: { pin: 'tm-t-wren', to: [385, 315], uid: 'u-sam' } })
-    expect(Object.keys(moves()[0].payload).sort()).toEqual(['n', 'pin', 'to', 'uid'])
+    expect(Object.keys(moves()[0].payload).sort()).toEqual(['n', 'pin', 'to', 'uid', 'via'])
+    // The way it went: the squares between, diagonally (a pointer exactly on a corner may add one).
+    const via = moves()[0].payload.via as Point[]
+    expect(via[0]).toEqual([525, 175])
+    expect(via.length).toBeGreaterThanOrEqual(2)
+    expect(via.length).toBeLessThanOrEqual(3)
     // The GM's app moved it: solid again, and Undo can put it back.
     pins([385, 315])
     await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
@@ -709,6 +821,202 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await expect(layer).toHaveCount(0)
     await expect(reopen).toHaveCount(0)
   } finally {
+    await page.goto('/').catch(() => {})
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.includes('member-tokenmoves')) localStorage.removeItem(k)
+    })
+    await remove()
+  }
+})
+
+// ---------- in the app: both sides at once ----------
+
+/** A battle map drawn with one wall straight across it, between the fourth and fifth rows (picture y 280). */
+const WALLED = {
+  background: 'stone',
+  grid: 'square',
+  gridSize: 70,
+  scene: 'battle',
+  style: 'classic',
+  outside: 'ground',
+  groundBase: 'stone',
+  ground: [],
+  shapes: [{ id: 'test-wall', kind: 'line', style: 'wall', points: [[0, 280], [700, 280]], smooth: false }],
+}
+
+/** Where a spot on the GM's map ([y up from the bottom, x], map units) is on the GM's screen. */
+async function onGmScreen(page: Page, [y, x]: Point) {
+  const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+  return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
+}
+
+test('on a drawn battle map a player’s drag across a wall stops at the wall and their phone says so; the GM’s own drag goes anywhere', async ({ browser, page, world }) => {
+  test.setTimeout(240_000)
+  // The player's side: their copy (the battle map's squares, as players get them, and no drawing), pretend live rooms.
+  await offline(page)
+  const rt = await fakeRealtime(page)
+  const posted: { topic: string; event: string; payload: Record<string, unknown> }[] = []
+  // (the test passes each try on to the GM's inbox, as the server would)
+  let toGm: ((payload: Record<string, unknown>) => void) | undefined
+  await page.route(/\/realtime\/v1\/api\/broadcast\//, async (r) => {
+    const m = new URL(r.request().url()).pathname.match(/broadcast\/([^/]+)\/events\/([^/]+)$/)
+    const x = { topic: decodeURIComponent(m?.[1] ?? ''), event: decodeURIComponent(m?.[2] ?? ''), payload: r.request().postDataJSON() }
+    posted.push(x)
+    if (x.event === 'token-move') toGm?.(x.payload)
+    await r.fulfill({ status: 202, contentType: 'application/json', body: '{}' })
+  })
+  await page.goto('/')
+  const remove = await makeCopy(page, world.world as Row)
+  let context: BrowserContext | undefined
+  let relay: ReturnType<typeof setInterval> | undefined
+  try {
+    // The GM's side, in a browser of its own: Sam plays Wren, whose page says "Speed: 20 ft".
+    context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+    await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+    const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+    await fakeCloud(context, state)
+    const host = await context.newPage()
+    const gm = await fakeRealtime(host)
+    await host.goto('/')
+    await host.getByRole('button', { name: /New world/ }).click()
+    await host.getByLabel('Name').fill('Test walls')
+    await host.getByRole('button', { name: 'Create world' }).click()
+    await host.waitForURL(/\/w\/[^/]+/)
+    const w = new URL(host.url()).pathname.match(/^\/w\/[^/]+/)![0]
+    const worldRow = (await readAll<Row>(host, 'worlds'))[0]
+    const wid = worldRow.id
+    state.worldId = wid
+    const now = Date.now()
+    await putRows(host, 'entities', [{ id: 'tm-wren', worldId: wid, type: 'pc', name: 'Wren Ashdown', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [{ key: 'HP', value: '21' }, { key: 'Speed', value: '20 ft' }], createdAt: now, updatedAt: now }])
+    await putRows(host, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: now }])
+    await putRows(host, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    state.world_members.push({ world_id: wid, user_id: 'u-sam', display_name: 'Sam', role: 'player', created_at: '2026-12-01T10:00:00Z' })
+    state.character_claims.push({ world_id: wid, entity_id: 'tm-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
+    await open(host, `${w}/maps`)
+    await host.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test walls.png', mimeType: 'image/png', buffer: Buffer.from(await picture(host, 700, 700), 'base64') })
+    await host.waitForURL(/\/maps\/[^/]+$/)
+    const map = (await readAll<Row & { name: string }>(host, 'maps')).find((m) => m.name === 'Test walls')!
+    // Drawn as a battle map, so its squares come from the drawing (the map keeps none of its own).
+    await patchRecord(host, 'maps', map.id, { visibility: 'players', drawing: WALLED })
+    await putRows(host, 'pins', [{ id: 'tm-t-wren', worldId: wid, mapId: map.id, label: 'Wren', kind: 'point', position: [595, 105], color: '#4fc3f7', visibility: 'players', note: '', token: { side: 'pc' }, entityId: 'tm-wren' }])
+    await open(host, `${w}/maps/${map.id}`)
+    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(host.locator('.map-live-chip')).toBeVisible()
+
+    // Show players: Wren's speed goes with her token on the live link (she has a player), never on the pin.
+    const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
+    const sentWren = () => (maps().at(-1)?.payload.pins as Sent[] | undefined)?.find((x) => x.id === 'tm-t-wren')
+    await expect.poll(() => sentWren()?.token, { timeout: 20_000 }).toEqual({ side: 'pc', movers: ['u-sam'], speed: 20 })
+    expect((await getRecord(host, 'pins', 'tm-t-wren'))!.token).toEqual({ side: 'pc' })
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
+    toGm = (payload) => gm.say(`gm:${wid}`, 'token-move', payload)
+
+    // The player opens the world: the map, full screen.
+    await open(page, `/w/${COPY}`)
+    const layer = page.locator('.live-map-layer')
+    await expect(layer).toBeVisible()
+    await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${CLOUD}`)
+    // From now on what the GM's app says in its room reaches the phone (the picture is the one the phone has).
+    let passed = Math.max(0, gm.sent.indexOf(maps().at(-1)!))
+    relay = setInterval(() => {
+      for (; passed < gm.sent.length; passed++) {
+        const x = gm.sent[passed]
+        if (x.topic !== `realtime:table:${wid}`) continue
+        if (x.event === 'map' && Array.isArray(x.payload.pins)) rt.say(`table:${CLOUD}`, 'map', { asset: 'tm-picture', v: 1, pins: x.payload.pins, rules: x.payload.rules })
+        if (x.event === 'token-no' || x.event === 'token-stop') rt.say(`table:${CLOUD}`, x.event, x.payload)
+      }
+    }, 50)
+    const mine = layer.locator('.map-token.mine')
+    await expect(mine).toHaveCount(1)
+    const gmAt = async () => (await getRecord(host, 'pins', 'tm-t-wren'))!.position
+    const standsAt = async (spot: Point) => {
+      const s = await onScreen(page, spot)
+      const b = (await mine.boundingBox())!
+      return Math.abs(b.x + b.width / 2 - s.x) < 4 && Math.abs(b.y + b.height / 2 - s.y) < 4
+    }
+
+    // Sam drags Wren down the map, across the wall: the line and the chip say how far, then that it's past her speed.
+    const chip = layer.locator('.token-drag-chip')
+    const start = await onScreen(page, [595, 105])
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    const two = await onScreen(page, [455, 105])
+    await page.mouse.move(two.x, two.y, { steps: 6 })
+    await expect(chip).toHaveText('10 ft · 2 squares')
+    await expect(chip).not.toHaveClass(/over/)
+    await expect(layer.locator('.token-drag-path')).toHaveCount(1)
+    const six = await onScreen(page, [175, 105])
+    await page.mouse.move(six.x, six.y, { steps: 8 })
+    await expect(chip).toHaveText('30 ft · past your speed (20 ft)')
+    await expect(chip).toHaveClass(/over/)
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/wall-drag-phone.png` })
+    await page.mouse.up()
+    await expect(chip).toHaveCount(0)
+    // The try names the squares it went through; the GM's app stops it just before the wall.
+    const moves = () => posted.filter((x) => x.event === 'token-move')
+    await expect.poll(() => moves().length).toBe(1)
+    expect(moves()[0].payload).toMatchObject({ pin: 'tm-t-wren', to: [175, 105], uid: 'u-sam', via: [[525, 105], [455, 105], [385, 105], [315, 105], [245, 105]] })
+    await expect.poll(gmAt).toEqual([455, 105])
+    // The phone: it stands where it got to, and a note says why.
+    await expect(layer.locator('.live-map-note')).toHaveText('Stopped at a wall.')
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    await expect.poll(() => standsAt([455, 105])).toBe(true)
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/wall-stopped-phone.png` })
+
+    // Straight at the wall again: it can't take a step, so it's turned down and springs back.
+    await drag(page, [455, 105], [315, 105])
+    await expect.poll(() => moves().length).toBe(2)
+    await expect(layer.locator('.live-map-note')).toHaveText('There’s a wall in the way.')
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    await expect.poll(() => standsAt([455, 105])).toBe(true)
+    expect(await gmAt()).toEqual([455, 105])
+
+    // Undo: back where it stood before that drag, the way it came, through the GM's app.
+    const undo = layer.locator('.play-strip').getByRole('button', { name: 'Undo' })
+    await expect(undo).toBeEnabled()
+    await undo.click()
+    await expect.poll(() => moves().length).toBe(3)
+    expect(moves()[2].payload).toMatchObject({ pin: 'tm-t-wren', to: [595, 105], via: [[525, 105]] })
+    await expect.poll(gmAt).toEqual([595, 105])
+    await expect.poll(() => standsAt([595, 105])).toBe(true)
+    await expect(undo).toBeDisabled()
+    // Nothing the phone was told named anyone or a wall.
+    expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-stop' || x.event === 'token-no').map((x) => x.payload))).not.toMatch(/u-sam|test-wall|movers/)
+
+    // The GM's own drag goes anywhere, walls or not, and their screen shows how far too ("its" speed).
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await expect(host.locator('.tokens-panel')).toBeVisible()
+    const wide = async () => (await host.locator('.leaflet-image-layer').first().boundingBox())!.width
+    const before = await wide()
+    await host.locator('.leaflet-control-zoom-out').click()
+    await expect.poll(wide).toBeLessThan(before * 0.7)
+    await host.waitForTimeout(300)
+    const a = await onGmScreen(host, [595, 105])
+    const b = await onGmScreen(host, [175, 105])
+    await host.mouse.move(a.x, a.y)
+    await host.mouse.down()
+    await host.mouse.move(b.x, b.y, { steps: 10 })
+    await expect(host.locator('.token-drag-chip')).toHaveText('30 ft · past its speed (20 ft)')
+    if (process.env.SHOTS_DIR) await host.screenshot({ path: `${process.env.SHOTS_DIR}/wall-drag-gm.png` })
+    await host.mouse.up()
+    await expect.poll(gmAt).toEqual([175, 105])
+
+    const normal = (await mine.boundingBox())!.width
+    // Size on its card: Large covers 2 × 2 squares (its top-left square stays), standing on their middle corner; Undo puts it back.
+    await host.locator('.tokens-panel .token-row').filter({ hasText: 'Wren' }).getByRole('button').first().click()
+    const card = host.locator('.token-card')
+    await card.getByRole('combobox', { name: 'Size' }).selectOption({ label: 'Large (2 × 2 squares)' })
+    await expect.poll(async () => (await getRecord(host, 'pins', 'tm-t-wren'))!.token).toEqual({ side: 'pc', size: 'large' })
+    expect(await gmAt()).toEqual([140, 140])
+    // (players get its size with it, and draw it twice as wide)
+    await expect.poll(() => sentWren()?.token).toEqual({ side: 'pc', size: 'large', movers: ['u-sam'], speed: 20 })
+    await expect.poll(async () => (await mine.boundingBox())?.width ?? 0).toBeGreaterThan(normal * 1.8)
+    await host.locator('.undo-toast').filter({ hasText: 'is Large now' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(host, 'pins', 'tm-t-wren'))!.token).toEqual({ side: 'pc' })
+    expect(await gmAt()).toEqual([175, 105])
+  } finally {
+    clearInterval(relay)
+    await context?.close()
     await page.goto('/').catch(() => {})
     await page.evaluate(() => {
       for (const k of Object.keys(localStorage)) if (k.includes('member-tokenmoves')) localStorage.removeItem(k)

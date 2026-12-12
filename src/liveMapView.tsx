@@ -12,7 +12,7 @@ import { HexLines, useHexes } from './hexcrawl'
 import { gmIdOf, localIdOf, type MapPing, type MapShape, type TableState } from './cloud/table'
 import { Pings, ShapesLayer } from './mapShapes'
 import { isTurnOf, TokensLayer, type TokenView } from './mapTokens.tsx'
-import { sideOf } from './mapTokens.ts'
+import { sideOf, sizeOf, type TokenGround } from './mapTokens.ts'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -23,10 +23,10 @@ import { sideOf } from './mapTokens.ts'
 export interface TokenPlay {
   mine: (id: string) => boolean
   canMove: (id: string) => boolean
-  onMove: (id: string, at: [number, number]) => void
+  /** A token put down (already in the middle of its square or hex), and the spots its drag went through. */
+  onMove: (id: string, at: [number, number], via: [number, number][]) => void
   /** A touch on one of their own tokens that can't move now (a note says why). */
   onTap: (id: string) => void
-  snap: (at: [number, number]) => [number, number]
   /** Tokens moved and waiting for the GM's app to say so: where each stands meanwhile. */
   waiting: ReadonlyMap<string, [number, number]>
 }
@@ -43,7 +43,7 @@ export default function LiveMapView({
   pings = [],
   combat,
   memberOf,
-  square = 0,
+  ground,
   hexMap,
   play,
   fill,
@@ -65,8 +65,8 @@ export default function LiveMapView({
   combat?: TableState['combat']
   /** A joined world's cloud id: a token's page is looked up by its id on this device. */
   memberOf?: string
-  /** A token's width in map pixels: a square, or 0 on a map without squares. */
-  square?: number
+  /** Where tokens stand on this map and how big they are (tokenGround in src/mapTokens.ts); none: a map this device doesn't have. */
+  ground?: TokenGround
   /** The map, when it has hexes: their lines, numbers and the hexes explored. */
   hexMap?: Pick<WorldMap, 'hexes' | 'width' | 'height' | 'fog'>
   /** A player moving their own tokens (src/liveMapPlay.tsx): which are theirs, which they may drag now, and where one waits. */
@@ -84,7 +84,21 @@ export default function LiveMapView({
         if (!p.token || !p.position) return []
         // A token this player just moved stands where they put it, faint, until the GM's app says so.
         const waiting = play?.waiting.get(p.id)
-        return [{ id: p.id, at: waiting ?? p.position, name: p.label || 'Token', side: sideOf(p.token.side), color: p.color, pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined, active: isTurnOf(p, combat), mine: !!play?.mine(p.id), waiting: !!waiting }]
+        return [
+          {
+            id: p.id,
+            at: waiting ?? p.position,
+            name: p.label || 'Token',
+            side: sideOf(p.token.side),
+            color: p.color,
+            size: sizeOf(p.token.size),
+            speed: p.token.speed,
+            pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined,
+            active: isTurnOf(p, combat),
+            mine: !!play?.mine(p.id),
+            waiting: !!waiting,
+          },
+        ]
       }),
     [pins, memberOf, combat, play],
   )
@@ -187,9 +201,9 @@ export default function LiveMapView({
       {tokens.length > 0 &&
         (play ? (
           // A player's own tokens drag (when they may); the rest are only looked at.
-          <TokensLayer tokens={tokens} square={square} onMove={play.onMove} canMove={play.canMove} onPick={(id) => play.mine(id) && play.onTap(id)} snap={play.snap} />
+          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={(id) => play.mine(id) && play.onTap(id)} />
         ) : (
-          <TokensLayer tokens={tokens} square={square} />
+          <TokensLayer tokens={tokens} ground={ground} />
         ))}
     </MapContainer>
   )

@@ -39,8 +39,7 @@ import { PlacePrompt } from '../placePrompt'
 import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
 import { NewDrawnMap } from '../newDrawnMap'
 import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
-import { gridOf, tokenSize } from '../mapSquares'
-import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenPatch, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
+import { convertSpots, DEFAULT_SPEED, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, speedOf, tokenGround, tokenPatch, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
 import { TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
 import { partyOf } from '../sessions'
@@ -484,8 +483,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // and the ring of the fight in hand; a player sees what the token is called for them, and the live turn.
   const tokens = tokenPins.map((p) => {
     const c = fight ? fighterOf(p, fight.combatants) : undefined
+    const page = p.entityId ? byId.get(p.entityId) : undefined
     return tokenView(p, {
       name: isGM ? realName(p, byId, fight?.combatants) : p.label,
+      // (for the warning past its speed while it's dragged: the page as this viewer has it)
+      speed: speedOf(page, !isGM) ?? DEFAULT_SPEED,
       // (only a page this viewer has: a player's own copy, or the pages a preview shows)
       pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
       hidden: isGM && p.visibility === 'gm',
@@ -493,6 +495,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       down: !!c?.defeated,
     })
   })
+  // Where tokens stand on this map, how big they are, and how a drag is counted.
+  const ground = useMemo(() => tokenGround(map), [map])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   const realmSpots = useMemo(() => {
@@ -1398,13 +1402,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {tokens.length > 0 && (
             <TokensLayer
               tokens={tokens}
-              square={gridOf(map) ? tokenSize(map) : 0}
+              ground={ground}
               picked={isGM ? selectedToken?.id : undefined}
               // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
               interactive={isGM && (tool === 'select' || tool === 'tokens')}
               onPick={isGM ? (id) => select(id) : undefined}
+              // The GM's own drag goes anywhere: walls and the fog stop only players' moves (src/tokenMoves.ts).
               onMove={isGM ? (id, at) => void db.pins.update(id, tokenPatch(tokenPins.find((p) => p.id === id) ?? {}, { position: at })) : undefined}
-              snap={(at) => tokenSpot(map, at)}
             />
           )}
           {tool === 'shape' && <Aim onAim={setAim} />}

@@ -3,6 +3,12 @@
 export const UNITS = ['miles', 'km', 'leagues', 'ft', 'm'] as const
 /** Units for overland travel, where days on the road make sense. */
 export const OVERLAND = ['miles', 'km', 'leagues']
+/** "42 miles", "1.5 km", "35 ft". */
+export function distanceText(d: number, unit: string) {
+  const n = d >= 100 ? Math.round(d) : d >= 10 ? Math.round(d * 10) / 10 : Math.round(d * 100) / 100
+  return `${n.toLocaleString()} ${unit === 'miles' && n === 1 ? 'mile' : unit === 'leagues' && n === 1 ? 'league' : unit}`
+}
+
 /** Miles in one of each unit. */
 const IN_MILES: Record<string, number> = { miles: 1, km: 0.621371, leagues: 3, ft: 1 / 5280, m: 0.000621371 }
 

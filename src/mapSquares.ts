@@ -3,6 +3,7 @@
  * first screens can use them without loading the map engine.
  */
 import type { MapGrid, WorldMap } from './db'
+import { readHexes } from './hexGrid'
 
 /** A map's squares: set on an uploaded map, or a battle map drawn here (whose squares start at its corner). */
 export function gridOf(map: WorldMap): MapGrid | undefined {
@@ -20,8 +21,22 @@ export function squareMiddle(grid: MapGrid, height: number, [lat, lng]: [number,
   return [height - cy, cx]
 }
 
-/** How wide a token is, in map pixels: a square on a map with squares, else a small share of the map. */
-export function tokenSize(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing'>) {
+type Sized = Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing' | 'hexes'>
+
+/**
+ * How wide a token is, in map pixels: a square on a map with squares, about 0.6 of a hex across (corner
+ * to corner) on a map with hexes and no squares, else a small share of the map. The one place that says so.
+ */
+export function tokenSize(map: Sized) {
   const g = gridOf(map as WorldMap)
-  return g ? g.size : Math.max(map.width, map.height) / 40
+  if (g) return g.size
+  const h = readHexes(map.hexes)
+  if (h) return 0.6 * 2 * h.size
+  return Math.max(map.width, map.height) / 40
 }
+
+/**
+ * A token's width as a screen draws it: in map pixels on a map with squares or hexes (it grows and
+ * shrinks as the map zooms), else 0, for a fixed size on screen.
+ */
+export const drawnWidth = (map: Sized) => (gridOf(map as WorldMap) || readHexes(map.hexes) ? tokenSize(map) : 0)

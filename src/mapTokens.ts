@@ -1,8 +1,11 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type MapFog, type Pin, type PinToken, type Session, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type MapFog, type MapHexes, type MapScale, type Pin, type PinToken, type Session, type WorldMap } from './db'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
 import { pinRevealed } from './fog'
-import { gridOf, squareMiddle, tokenSize } from './mapSquares'
+import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
+import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
+import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
+import { distanceText } from './travel'
 
 /**
  * Tokens on a map (round 1 of "tokens on shared maps"): someone standing on the map, drawn as a
@@ -31,6 +34,26 @@ import { nowDay, pinAt, playersPin } from './mapTime'
 
 export type TokenSide = PinToken['side']
 export const TOKEN_SIDES: readonly TokenSide[] = ['pc', 'ally', 'foe']
+
+type Point = [number, number]
+/** What a token's map needs to say where it stands. */
+type TokenMap = Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing' | 'hexes'>
+
+// How big a token can be (src/tokenSizes.ts: one more size is one more line there).
+export { TOKEN_SIZES, type TokenSize }
+const SIZE_WORDS = Object.keys(TOKEN_SIZES) as TokenSize[]
+
+/** A size as it may be used: one of TOKEN_SIZES' words, anything else (from a backup or over the wire) is one square. */
+export const sizeOf = (x: unknown): TokenSize | undefined => (SIZE_WORDS.includes(x as TokenSize) ? (x as TokenSize) : undefined)
+
+/** How many squares across a token covers. */
+export const squaresAcross = (size: unknown) => TOKEN_SIZES[sizeOf(size)!]?.squares ?? 1
+
+/** How many times a token's width it is drawn: its squares on a map with squares, else a little bigger. */
+export const drawnTimes = (size: unknown, squares: boolean) => {
+  const s = sizeOf(size)
+  return !s ? 1 : squares ? TOKEN_SIZES[s].squares : TOKEN_SIZES[s].times
+}
 
 /** Whether a pin is a token (it is left out of everything that isn't table play). */
 export const isToken = (p: Pick<Pin, 'token'>) => !!p.token
@@ -79,7 +102,8 @@ export function initials(name: string) {
  */
 export function cleanToken(t: PinToken | undefined): PinToken | undefined {
   if (!t) return t
-  return { side: sideOf(t.side), ...(typeof t.fighter === 'string' && t.fighter ? { fighter: t.fighter } : {}) }
+  const size = sizeOf(t.size)
+  return { side: sideOf(t.side), ...(typeof t.fighter === 'string' && t.fighter ? { fighter: t.fighter } : {}), ...(size ? { size } : {}) }
 }
 
 /** A pin's changes as the GM's app writes them: an old token part is cleaned on the way (see cleanToken). */
@@ -108,10 +132,268 @@ export function playersOf(claims: Iterable<{ entityId: string; userId: string; a
   return out
 }
 
-/** Where a token put down at `at` stands: in the middle of that square, on a map with squares. */
-export function tokenSpot(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'drawing'>, at: [number, number]): [number, number] {
+// ---------- where a token stands ----------
+
+/**
+ * The spots a token can stand on, by its size. On a map with squares: the middles of the squares, or
+ * for a token an even number of squares across (Large) the corners where four meet, so it covers whole
+ * squares. On a map with hexes and no squares: the middles of the hexes, whatever its size. Else
+ * anywhere (a drag is followed and walked in steps of half a token). The sums below work in picture
+ * pixels (x right, y down) and give map points (Leaflet's [y up from the bottom, x]), as pins keep them.
+ */
+export type Spots =
+  | { kind: 'squares'; size: number; x0: number; y0: number; height: number }
+  | { kind: 'hexes'; hexes: MapHexes; height: number }
+  | { kind: 'free'; step: number; height: number }
+
+/** A spot: a square's (or corner's) column and row, a hex's column and row, or a point in the picture itself. */
+export type Cell = [number, number]
+
+export function spotsOf(map: TokenMap, size?: unknown): Spots {
   const g = gridOf(map as WorldMap)
-  return g ? squareMiddle(g, map.height, at) : at
+  if (g) {
+    const half = squaresAcross(size) % 2 ? g.size / 2 : 0
+    return { kind: 'squares', size: g.size, x0: g.x + half, y0: g.y + half, height: map.height }
+  }
+  const hexes = readHexes(map.hexes)
+  if (hexes) return { kind: 'hexes', hexes, height: map.height }
+  return { kind: 'free', step: tokenSize(map) / 2, height: map.height }
+}
+
+/** The spot a map point is on (the nearest middle, or corner). */
+export function cellOf(s: Spots, [lat, lng]: Point): Cell {
+  const x = lng
+  const y = s.height - lat
+  // (+ 0: a -0 would name no spot)
+  if (s.kind === 'squares') return [Math.round((x - s.x0) / s.size) + 0, Math.round((y - s.y0) / s.size) + 0]
+  if (s.kind === 'hexes') {
+    const h = hexAt(s.hexes, [x, y])
+    return [h.col, h.row]
+  }
+  return [x, y]
+}
+
+/** Where a token on a spot stands, as a map point. */
+export function middleOf(s: Spots, [a, b]: Cell): Point {
+  if (s.kind === 'squares') return [s.height - (s.y0 + b * s.size), s.x0 + a * s.size]
+  if (s.kind === 'hexes') return toPoint(hexMiddle(s.hexes, { col: a, row: b }), s.height)
+  return [s.height - b, a]
+}
+
+export const sameCell = (a: Cell, b: Cell) => a[0] === b[0] && a[1] === b[1]
+
+/**
+ * The spots on the way from one to another, each next to the one before (one of a square's eight
+ * neighbours, or a hex's six; on a map with neither, steps of half a token), `a` left out and `b` last.
+ */
+export function stepsBetween(s: Spots, a: Cell, b: Cell): Cell[] {
+  const out: Cell[] = []
+  if (s.kind === 'squares') {
+    const di = b[0] - a[0]
+    const dj = b[1] - a[1]
+    const n = Math.max(Math.abs(di), Math.abs(dj))
+    for (let k = 1; k <= n; k++) out.push([a[0] + Math.round((di * k) / n) + 0, a[1] + Math.round((dj * k) / n) + 0])
+    return out
+  }
+  if (s.kind === 'hexes') {
+    const from = { col: a[0], row: a[1] }
+    const to = { col: b[0], row: b[1] }
+    const n = hexDistance(s.hexes, from, to)
+    const [ax, ay] = hexMiddle(s.hexes, from)
+    const [bx, by] = hexMiddle(s.hexes, to)
+    // (a hair to one side, so a line along the edge between two hexes always falls in one of them)
+    const e = s.hexes.size * 1e-6
+    for (let k = 1; k <= n; k++) {
+      const h = hexAt(s.hexes, [ax + ((bx - ax) * k) / n + e, ay + ((by - ay) * k) / n + 2 * e])
+      out.push([h.col, h.row])
+    }
+    return out
+  }
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / s.step - 1e-9)
+  for (let k = 1; k <= n; k++) out.push(k === n ? b : [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n])
+  return out
+}
+
+/**
+ * Where a token put down at `at` stands: in the middle of that square (a Large one on the corner where
+ * four meet, a Huge one in the middle of its middle square), in the middle of that hex on a map with
+ * hexes and no squares, else where it was put.
+ */
+export function tokenSpot(map: TokenMap, at: Point, size?: unknown): Point {
+  const s = spotsOf(map, size)
+  return s.kind === 'free' ? at : middleOf(s, cellOf(s, at))
+}
+
+/** Where a token stands once its size changes: on a map with squares the square at its top left stays where it is (else it stays put). */
+export function resizedSpot(map: TokenMap, at: Point, from: unknown, to: unknown): Point {
+  const g = gridOf(map as WorldMap)
+  if (!g) return tokenSpot(map, at, to)
+  // from the middle of the top left square to the token's middle: right and down in the picture
+  const shift = (size: unknown) => ((squaresAcross(size) - 1) / 2) * g.size
+  const d = shift(to) - shift(from)
+  return tokenSpot(map, [at[0] - d, at[1] + d], to)
+}
+
+/**
+ * A token's size from its page's "Size" detail (the GM's copy of the page): Large or Huge (its first
+ * word), else none. Gargantuan, or anything else, is one square for now.
+ */
+export function sizeFromPage(page: Pick<Entity, 'fields'> | undefined): TokenSize | undefined {
+  const f = page?.fields?.find((d) => d.key.trim().toLowerCase() === 'size')
+  return sizeOf(f?.value.trim().split(/[\s,;(]+/)[0]?.toLowerCase())
+}
+
+/** A token's speed when its page doesn't say. */
+export const DEFAULT_SPEED = 30
+const SPEED_NAMES = ['speed', 'speed (walk)', 'walk speed', 'walking speed']
+
+/**
+ * A token's speed, in feet: the first number in its page's "Speed" detail (also "Speed (walk)", "Walk
+ * speed" or "Walking speed", any case), as a whole number from 0 to 1000; else none (DEFAULT_SPEED is
+ * used). `players` leaves out details marked GM only (what goes on the live link).
+ */
+export function speedOf(page: Pick<Entity, 'fields'> | undefined, players = false): number | undefined {
+  for (const f of page?.fields ?? []) {
+    if ((players && f.gm) || !SPEED_NAMES.includes(f.key.trim().replace(/\s+/g, ' ').toLowerCase())) continue
+    const n = f.value.match(/\d+(?:\.\d+)?/)
+    if (!n) continue
+    const feet = Math.round(Number(n[0]))
+    return feet >= 0 && feet <= 1000 ? feet : undefined
+  }
+  return undefined
+}
+
+// ---------- a drag: its path, and how far it went ----------
+
+/** How a drag is counted on a map: by its squares (feet a square), by its hexes (miles a hex), by its scale (straight from where it stood), or not at all. */
+export type DragWay = { kind: 'squares'; feet: number } | { kind: 'hexes'; miles: number } | { kind: 'scale'; scale: MapScale } | { kind: 'none' }
+
+export function dragWayOf(map: TokenMap & Pick<WorldMap, 'scale'>): DragWay {
+  const g = gridOf(map as WorldMap)
+  if (g) return { kind: 'squares', feet: typeof g.feet === 'number' && g.feet > 0 ? g.feet : 5 }
+  const h = readHexes(map.hexes)
+  if (h) return { kind: 'hexes', miles: h.miles ?? 6 }
+  const s = map.scale
+  if (s && s.pixels > 0 && s.distance > 0 && typeof s.unit === 'string') return { kind: 'scale', scale: s }
+  return { kind: 'none' }
+}
+
+/**
+ * A drag's path with the pointer at `at`: the spots it went through from where the token stood (the
+ * middles of the squares or hexes, a Large token's corners). A spot the pointer jumped over is filled
+ * in, and going back onto the spot before takes that step off again, so a wiggle adds nothing. On a map
+ * with neither, a point each time the pointer has gone half a token further. `size` is the map's
+ * [height, width]: the pointer is kept inside the picture.
+ */
+export function followDrag(s: Spots, path: Point[], at: Point, [h, w]: Point): Point[] {
+  const p: Point = [Math.min(h, Math.max(0, at[0])), Math.min(w, Math.max(0, at[1]))]
+  if (s.kind === 'free') {
+    const last = path[path.length - 1]
+    return !last ? [p] : Math.hypot(p[0] - last[0], p[1] - last[1]) >= s.step ? [...path, p] : path
+  }
+  if (!path.length) return [middleOf(s, cellOf(s, p))]
+  const goal = cellOf(s, p)
+  const here = cellOf(s, path[path.length - 1])
+  if (sameCell(here, goal)) return path
+  const out = [...path]
+  for (const c of stepsBetween(s, here, goal)) {
+    if (out.length > 1 && sameCell(cellOf(s, out[out.length - 2]), c)) out.pop()
+    else out.push(middleOf(s, c))
+  }
+  return out
+}
+
+/**
+ * The feet a drag counts against a token's speed: this drag on its own, for now. (A tally of the whole
+ * turn could take its place here: the owner hasn't said yet.)
+ */
+export const feetTowardSpeed = (thisDrag: number) => thisDrag
+
+/**
+ * What the chip by a dragged token says: "25 ft · 5 squares" (every step to a next square counts once,
+ * straight or diagonal), "35 ft · past your speed (30 ft)" (`over`: a warning, never a stop), "3 hexes ·
+ * 18 miles", or on a map with a scale the straight distance from where it stood ("12 miles"). Nothing
+ * before it has left its spot, or on a map with no way to measure. `whose` is "your" on a player's own
+ * token, "its" on the GM's screen.
+ */
+export function dragWords(way: DragWay, path: Point[], at: Point, speed: number | undefined, whose: 'your' | 'its'): { text: string; over: boolean } | undefined {
+  const steps = path.length - 1
+  const round = (n: number) => Math.round(n * 100) / 100
+  if (way.kind === 'squares') {
+    if (steps < 1) return undefined
+    const feet = round(steps * way.feet)
+    const most = speed ?? DEFAULT_SPEED
+    if (feetTowardSpeed(feet) > most) return { text: `${feet} ft · past ${whose} speed (${most} ft)`, over: true }
+    return { text: `${feet} ft · ${steps} ${steps === 1 ? 'square' : 'squares'}`, over: false }
+  }
+  if (way.kind === 'hexes') {
+    if (steps < 1) return undefined
+    return { text: `${steps} ${steps === 1 ? 'hex' : 'hexes'} · ${distanceText(steps * way.miles, 'miles')}`, over: false }
+  }
+  if (way.kind === 'scale' && path.length) {
+    const px = Math.hypot(at[0] - path[0][0], at[1] - path[0][1])
+    if (px < 1e-6) return undefined
+    return { text: distanceText((px / way.scale.pixels) * way.scale.distance, way.scale.unit), over: false }
+  }
+  return undefined
+}
+
+/** The spots a player's try goes through (TokenMove.via): its path without where it stood and where it ends, at most 60, evenly picked when longer. */
+export function viaOf(path: Point[], most = 60): Point[] {
+  const inner = path.slice(1, -1)
+  if (inner.length <= most) return inner
+  return Array.from({ length: most }, (_, i) => inner[Math.round((i * (inner.length - 1)) / (most - 1))])
+}
+
+/**
+ * What a screen needs to draw and move tokens on a map: its size, a token's width as drawn (map pixels,
+ * or 0 for a fixed size on screen), whether Large and Huge cover squares, where a token stands, the
+ * spots a drag goes through, and how a drag is counted.
+ */
+export interface TokenGround {
+  /** The map's [height, width]. */
+  size: Point
+  width: number
+  squares: boolean
+  snap: (at: Point, size?: unknown) => Point
+  spots: (size?: unknown) => Spots
+  way: DragWay
+}
+
+export function tokenGround(map: TokenMap & Pick<WorldMap, 'scale'>): TokenGround {
+  return {
+    size: [map.height, map.width],
+    width: drawnWidth(map),
+    squares: !!gridOf(map as WorldMap),
+    snap: (at, size) => tokenSpot(map, at, size),
+    spots: (size) => spotsOf(map, size),
+    way: dragWayOf(map),
+  }
+}
+
+/**
+ * Where tokens are drawn when several stand on one spot (the same square or hex: the party in one hex,
+ * say): fanned a little round it, so each can be seen and picked, in a steady order (by id). Display
+ * only: where each is stored doesn't change. `home` is the spot each stands on, `group` names it, and
+ * `out` says how far from it a group of n is drawn (in map units). Only the tokens that share a spot are in the answer.
+ */
+export function fanOut(tokens: { id: string; home: Point; group: string }[], out: (n: number) => number): Map<string, Point> {
+  const groups = new Map<string, typeof tokens>()
+  for (const t of tokens) groups.set(t.group, [...(groups.get(t.group) ?? []), t])
+  const drawn = new Map<string, Point>()
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    const r = out(g.length)
+    // two side by side; more round the spot from the top
+    const start = g.length === 2 ? Math.PI : -Math.PI / 2
+    ;[...g]
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .forEach((t, k) => {
+        const a = start + (2 * Math.PI * k) / g.length
+        drawn.set(t.id, [t.home[0] - Math.sin(a) * r, t.home[1] + Math.cos(a) * r])
+      })
+  }
+  return drawn
 }
 
 /** "Enemy 3": the first number no token on the map is called by already. */
@@ -194,7 +476,7 @@ export function realName(t: Pick<Pin, 'entityId' | 'token' | 'label'>, pages: Ma
 
 /** What the GM's screen knows when it puts a token down. */
 export interface TokenPlace {
-  map: Pick<WorldMap, 'id' | 'worldId' | 'width' | 'height' | 'grid' | 'drawing'>
+  map: Pick<WorldMap, 'id' | 'worldId' | 'width' | 'height' | 'grid' | 'drawing' | 'hexes'>
   /** The tokens on the map now. */
   onMap: Pin[]
   /** The fight in the session in hand (its combatants), if any. */
@@ -227,15 +509,16 @@ export interface TokenWho {
 
 /** A token's pin, new: what players see named, its ring, shown or hidden. */
 export function newToken(cx: TokenPlace, at: [number, number], who: TokenWho, onMap: Pin[] = cx.onMap): Pin {
-  // Who may move it is never kept on it (see moversOf).
-  const token: PinToken = { side: who.side, ...(who.fighter ? { fighter: who.fighter } : {}) }
+  // Who may move it is never kept on it (see moversOf). A page whose "Size" says Large or Huge starts at that size.
+  const size = sizeFromPage(who.page)
+  const token: PinToken = { side: who.side, ...(who.fighter ? { fighter: who.fighter } : {}), ...(size ? { size } : {}) }
   return {
     id: newId(),
     worldId: cx.map.worldId,
     mapId: cx.map.id,
     label: playersName({ ...who, hideNames: cx.hideNames, campaigns: cx.campaigns }, onMap),
     kind: 'point',
-    position: tokenSpot(cx.map, at),
+    position: tokenSpot(cx.map, at, size),
     color: colourFor(who.side, onMap),
     // A player character is out in the open; anyone else as the device says (GM only until revealed, unless the GM turned that off).
     visibility: who.side === 'pc' || (cx.started && who.fighter) || !cx.startHidden ? 'players' : 'gm',
@@ -270,7 +553,7 @@ export async function placeToken(place: TokenPlace, at: [number, number], who: T
   if (had) {
     const was = { position: had.position, token: had.token }
     const token = cleanToken(who.fighter && had.token?.fighter !== who.fighter ? { ...had.token!, fighter: who.fighter } : had.token)
-    await db.pins.update(had.id, { position: tokenSpot(cx.map, at), token })
+    await db.pins.update(had.id, { position: tokenSpot(cx.map, at, token?.size), token })
     return { id: had.id, moved: true, undo: () => db.pins.update(had.id, was) }
   }
   const pin = newToken(cx, at, who)
@@ -278,10 +561,12 @@ export async function placeToken(place: TokenPlace, at: [number, number], who: T
   return { id: pin.id, moved: false, undo: () => db.pins.delete(pin.id) }
 }
 
-/** The squares round a spot, nearest first: the one it's in, then the eight about it, then the ring after. */
+/** The squares (or hexes) round a spot, nearest first: the one it's in, then the eight about it, then the ring after. */
 function around(cx: TokenPlace, at: [number, number], n: number): [number, number][] {
   const g = gridOf(cx.map as WorldMap)
-  const step = g ? g.size : tokenSize(cx.map)
+  const hexes = !g ? readHexes(cx.map.hexes) : undefined
+  // (on a map with hexes: a hex apart, each spot then put in the middle of its hex)
+  const step = g ? g.size : hexes ? Math.sqrt(3) * hexes.size : tokenSize(cx.map)
   const middle = tokenSpot(cx.map, at)
   const taken = (p: [number, number]) => cx.onMap.some((t) => t.position && Math.abs(t.position[0] - p[0]) < step / 2 && Math.abs(t.position[1] - p[1]) < step / 2)
   const inside = (p: [number, number]) => p[0] >= 0 && p[1] >= 0 && p[0] <= cx.map.height && p[1] <= cx.map.width
@@ -290,7 +575,7 @@ function around(cx: TokenPlace, at: [number, number], n: number): [number, numbe
     for (let dy = -r; dy <= r && out.length < n; dy++)
       for (let dx = -r; dx <= r && out.length < n; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
-        const p: [number, number] = [middle[0] - dy * step, middle[1] + dx * step]
+        const p = tokenSpot(cx.map, [middle[0] - dy * step, middle[1] + dx * step])
         if (inside(p) && !taken(p) && !out.some((q) => q[0] === p[0] && q[1] === p[1])) out.push(p)
       }
   }

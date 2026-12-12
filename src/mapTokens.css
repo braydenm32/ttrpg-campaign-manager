@@ -30,6 +30,16 @@
 @media (prefers-reduced-motion: reduce) { .map-token.active { animation: none; } }
 .players-screen .live-map.big .map-token-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); }
 
+/* While a token is dragged: the way it went (a dotted line in its ring's colour) and a chip above it saying how far, in the warning colour past its speed. */
+.token-drag-path { pointer-events: none; }
+.token-drag-chip-icon { background: none; border: none; pointer-events: none; }
+.token-drag-chip {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - var(--lift, 28px)));
+  white-space: nowrap; padding: .3em .75em; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.2;
+  background: rgb(26 22 18 / .92); color: #f3e7cc; border: 1px solid rgb(255 255 255 / .18); box-shadow: 0 2px 8px rgb(0 0 0 / .45);
+}
+.token-drag-chip.over { background: #4a1612; color: #ffd9d2; border-color: #e57373; }
+
 /* The GM's Tokens bar and panel (src/mapTokensPanel.tsx). */
 .tokens-bar .tokens-players { display: inline-flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
 .tokens-bar .tokens-players-word { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }

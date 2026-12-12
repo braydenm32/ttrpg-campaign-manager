@@ -8,7 +8,8 @@ import { pinRevealed } from './fog'
 import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
-import { fighterOf, initials, realName, ringOf, tokenFor, tokenPatch, type TokenSide } from './mapTokens.ts'
+import { gridOf } from './mapSquares'
+import { cleanToken, fighterOf, initials, realName, resizedSpot, ringOf, sizeOf, TOKEN_SIZES, tokenFor, tokenPatch, type TokenSide, type TokenSize } from './mapTokens.ts'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
 import { toast } from './undo'
@@ -321,10 +322,20 @@ export function TokensPanel({
   )
 }
 
-/** The picked token: who it is, the name players see, hidden or not, its page, taking it off, and a combatant's hit points. */
+/** The picked token: who it is, the name players see, its size, hidden or not, its page, taking it off, and a combatant's hit points. */
 function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token: Pin; map: WorldMap; name: string; page?: Entity; fighter?: Combatant; hitBox?: (c: Combatant) => ReactNode; onClose: () => void }) {
   const side = token.token?.side ?? 'foe'
   const hidden = token.visibility === 'gm'
+  const size = sizeOf(token.token?.size)
+  // On a map with squares a Large token covers 2 × 2 of them, a Huge one 3 × 3; elsewhere it is only drawn bigger.
+  const squares = !!gridOf(map)
+  const resize = async (to: TokenSize | undefined) => {
+    if (!token.token || to === size) return
+    const was = { token: token.token, position: token.position }
+    const { size: _old, ...rest } = token.token
+    await db.pins.update(token.id, { token: cleanToken({ ...rest, ...(to ? { size: to } : {}) }), ...(token.position ? { position: resizedSpot(map, token.position, size, to) } : {}) })
+    toast(to ? `“${name}” is ${TOKEN_SIZES[to].label} now.` : `“${name}” takes one square again.`, () => db.pins.update(token.id, was))
+  }
   return (
     <section className="token-card" aria-label={`Token: ${name}`}>
       <header>
@@ -340,6 +351,18 @@ function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token
           <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, tokenPatch(token, { label: v.trim().slice(0, 80) || token.label }))} />
         </label>
       )}
+      <label>
+        Size
+        <select value={size ?? ''} onChange={(e) => void resize(sizeOf(e.target.value))}>
+          <option value="">Normal</option>
+          {(Object.keys(TOKEN_SIZES) as TokenSize[]).map((k) => (
+            <option key={k} value={k}>
+              {TOKEN_SIZES[k].label}
+              {squares ? ` (${TOKEN_SIZES[k].squares} × ${TOKEN_SIZES[k].squares} squares)` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="inline-check">
         <input
           type="checkbox"

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
+import type { TokenSize } from './tokenSizes'
 import { above, newHome } from './nesting'
 import { transcriptWorld } from './cloud/transcriptRows'
 
@@ -1332,6 +1333,8 @@ export interface PinToken {
   side: 'pc' | 'ally' | 'foe'
   /** The combatant it stands for in a fight (Combatant.id): set when it was put down from the fight. */
   fighter?: string
+  /** Bigger than one square (TOKEN_SIZES in src/mapTokens.ts): plain to see, so it may be on the pin. None: one square. */
+  size?: TokenSize
   // Never who may move it: everything on a pin reaches a stranger with the public link too, so players'
   // user ids are worked out on the GM's device and go out only on the live link (moversOf in src/mapTokens.ts).
 }

@@ -2,8 +2,40 @@ import { expect, open, setView, test, type Page } from './fixtures'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
-import type { Combatant, Entity, MapFog, Pin } from '../src/db'
-import { ALLY_COLOUR, colourFor, FOE_COLOUR, fighterOf, initials, nameOnMap, newToken, numbered, PC_COLOURS, playersName, ringOf, sideOf, tokenFor, tokenForPlayers, tokensFirst, tokensOf, type TokenPlace } from '../src/mapTokens.ts'
+import type { Combatant, Entity, MapFog, Pin, WorldMap } from '../src/db'
+import { hexMiddle, toPoint } from '../src/hexGrid'
+import { drawnWidth, tokenSize } from '../src/mapSquares'
+import {
+  ALLY_COLOUR,
+  cleanToken,
+  colourFor,
+  dragWords,
+  drawnTimes,
+  fanOut,
+  FOE_COLOUR,
+  fighterOf,
+  followDrag,
+  initials,
+  nameOnMap,
+  newToken,
+  numbered,
+  PC_COLOURS,
+  playersName,
+  resizedSpot,
+  ringOf,
+  sideOf,
+  sizeFromPage,
+  speedOf,
+  spotsOf,
+  tokenFor,
+  tokenForPlayers,
+  tokenGround,
+  tokensFirst,
+  tokenSpot,
+  tokensOf,
+  viaOf,
+  type TokenPlace,
+} from '../src/mapTokens.ts'
 
 /**
  * Tokens on maps (src/mapTokens.ts, the layer in src/mapTokens.tsx, the GM's panel in
@@ -12,7 +44,11 @@ import { ALLY_COLOUR, colourFor, FOE_COLOUR, fighterOf, initials, nameOnMap, new
  * Without a browser: the name players see on a token follows the turn order's rule (a page they
  * can't see is "Enemy N" or "Ally N", never its name), a ring is only ever a plain colour, a token
  * stands for its own combatant (or a page only one combatant has), a new token starts hidden unless
- * it is a player character, and only a token marked for players and outside the fog is theirs.
+ * it is a player character, and only a token marked for players and outside the fog is theirs. Sizes
+ * (Large on a corner where four squares meet, Huge on a square's middle, only drawn bigger on hexes or
+ * no squares), hexes (a token in the middle of its hex, about 0.6 of a hex across), tokens on one spot
+ * fanned out by id, a drag's path (every step to the next square counts once, going back takes one
+ * off), what the chip by it says, and a token's speed and size read from its page.
  *
  * In the app: the GM puts down a player character, a GM-only page (it goes down hidden, as
  * "Enemy 1") and quick tokens; players (what Show players sends, the table screen, the GM's view as
@@ -154,9 +190,133 @@ test('players get a token only when it is marked for them, not theirs alone, and
   expect(tokenForPlayers(at([300, 600]), { ...fog, on: false })).toBe(true)
 })
 
+type Point = [number, number]
+
+test('sizes: Large stands on a corner where four squares meet, Huge on a square’s middle; on hexes or no squares only drawn bigger', () => {
+  const squares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } }
+  // Picture (300, 300) is in the square whose middle is (315, 315), nearest the corner (280, 280).
+  expect(tokenSpot(squares, [400, 300])).toEqual([385, 315])
+  expect(tokenSpot(squares, [400, 300], 'large')).toEqual([420, 280])
+  expect(tokenSpot(squares, [400, 300], 'huge')).toEqual([385, 315])
+  // (anything else is one square)
+  expect(tokenSpot(squares, [400, 300], 'gargantuan')).toEqual([385, 315])
+  // A token made bigger keeps the square at its top left: Normal → Large → Normal comes back to the same square.
+  expect(resizedSpot(squares, [385, 315], undefined, 'large')).toEqual([350, 350])
+  expect(resizedSpot(squares, [350, 350], 'large', undefined)).toEqual([385, 315])
+  expect(resizedSpot(squares, [385, 315], undefined, 'huge')).toEqual([315, 385])
+  expect(resizedSpot(squares, [315, 385], 'huge', 'large')).toEqual([350, 350])
+  // Drawn 2 and 3 squares across; 1.5 and 2 times on a map with hexes or no squares.
+  expect([drawnTimes(undefined, true), drawnTimes('large', true), drawnTimes('huge', true), drawnTimes('large', false), drawnTimes('huge', false), drawnTimes('vast', true)]).toEqual([1, 2, 3, 1.5, 2, 1])
+  // Kept on a token only when it's one of the words.
+  expect(cleanToken({ side: 'foe', size: 'huge' })).toEqual({ side: 'foe', size: 'huge' })
+  expect(cleanToken({ side: 'foe', size: 'gargantuan' } as unknown as Pin['token'])).toEqual({ side: 'foe' })
+  // A page whose "Size" says Large or Huge starts that size (anything else, Gargantuan too, is one square).
+  expect(sizeFromPage({ fields: [{ key: 'Size', value: 'Large' }] })).toBe('large')
+  expect(sizeFromPage({ fields: [{ key: ' size ', value: 'huge (15 ft)', gm: true }] })).toBe('huge')
+  for (const value of ['Gargantuan', 'Medium', 'Largeish', '']) expect(sizeFromPage({ fields: [{ key: 'Size', value }] }), value).toBeUndefined()
+  const cx: TokenPlace = { map: { id: 'm', worldId: 'w', ...squares }, onMap: [], fighters: [], campaigns: [], hideNames: false, startHidden: true }
+  const ogre = newToken(cx, [400, 300], { side: 'foe', name: 'Ogre', page: page('ogre', 'Ogre', 'gm', 'npc', { fields: [{ key: 'Size', value: 'Large' }] }) })
+  expect(ogre).toMatchObject({ position: [420, 280], token: { side: 'foe', size: 'large' } })
+})
+
+test('hexes: a token stands in the middle of its hex, about 0.6 of a hex across; with neither, it goes where it is put', () => {
+  const hexes = { size: 40, x: 40, y: 35, lines: true, numbers: true, miles: 6 }
+  const map = { width: 800, height: 600, hexes }
+  const middle = toPoint(hexMiddle(hexes, { col: 3, row: 4 }), 600)
+  expect(tokenSpot(map, [middle[0] + 9, middle[1] - 11])).toEqual(middle)
+  // Size only makes it bigger here.
+  expect(tokenSpot(map, [middle[0] + 9, middle[1] - 11], 'large')).toEqual(middle)
+  expect(tokenSize(map)).toBe(48)
+  expect(drawnWidth(map)).toBe(48)
+  // With squares too, the squares win; with neither, a fixed size on screen and no snap.
+  expect(drawnWidth({ ...map, grid: { size: 70, x: 0, y: 0, lines: true } })).toBe(70)
+  expect(drawnWidth({ width: 800, height: 600 })).toBe(0)
+  expect(tokenSpot({ width: 800, height: 600 }, [123.4, 56.7])).toEqual([123.4, 56.7])
+  expect(tokenGround(map as unknown as WorldMap).squares).toBe(false)
+})
+
+test('a drag’s path: every step to a next square counts once, going back takes one off, and the chip says how far', () => {
+  const squares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } } as unknown as WorldMap
+  const g = tokenGround(squares)
+  const s = spotsOf(squares)
+  const go = (...spots: Point[]) => spots.reduce<Point[]>((path, at) => followDrag(s, path, at, g.size), [])
+  // From (105, 105) one square right, one more, then diagonally down: three steps, the diagonal counting once.
+  const there = go([595, 105], [595, 180], [600, 240], [520, 320])
+  expect(there).toEqual([[595, 105], [595, 175], [595, 245], [525, 315]])
+  // Back onto the square before: that step comes off again; a wiggle adds nothing.
+  expect(go([595, 105], [595, 180], [600, 240], [520, 320], [590, 250])).toHaveLength(3)
+  expect(go([595, 105], [595, 180], [595, 110], [595, 180], [595, 110])).toEqual([[595, 105]])
+  // A jump fills in the squares between (three diagonal steps are three squares).
+  expect(go([595, 105], [385, 315])).toEqual([[595, 105], [525, 175], [455, 245], [385, 315]])
+  // Off the picture: kept to its edge.
+  expect(go([595, 105], [595, -400]).at(-1)).toEqual([595, 35])
+  // The chip: feet and squares (5 ft a square, or the grid's own), past the speed a warning.
+  const words = (path: Point[], speed?: number, whose: 'your' | 'its' = 'your') => dragWords(g.way, path, path.at(-1)!, speed, whose)
+  expect(words(there)).toEqual({ text: '15 ft · 3 squares', over: false })
+  expect(words(there.slice(0, 2))).toEqual({ text: '5 ft · 1 square', over: false })
+  expect(words(there.slice(0, 1))).toBeUndefined()
+  const seven = go([595, 35], [595, 525])
+  expect(words(seven)).toEqual({ text: '35 ft · past your speed (30 ft)', over: true })
+  expect(words(seven, 35)).toEqual({ text: '35 ft · 7 squares', over: false })
+  expect(words(seven, 20, 'its')).toEqual({ text: '35 ft · past its speed (20 ft)', over: true })
+  expect(dragWords(tokenGround({ ...squares, grid: { size: 70, x: 0, y: 0, lines: true, feet: 10 } } as WorldMap).way, there, there[3], 30, 'your')).toEqual({ text: '30 ft · 3 squares', over: false })
+  // Hexes: hexes and miles (the hex's own, else 6).
+  const hexes = { width: 800, height: 600, hexes: { size: 40, x: 40, y: 35, lines: true, numbers: true } } as unknown as WorldMap
+  const h = tokenGround(hexes)
+  const hs = spotsOf(hexes)
+  const a = toPoint(hexMiddle(hexes.hexes!, { col: 1, row: 1 }), 600)
+  const b = toPoint(hexMiddle(hexes.hexes!, { col: 4, row: 1 }), 600)
+  const hexPath = followDrag(hs, followDrag(hs, [], a, h.size), b, h.size)
+  expect(hexPath).toHaveLength(4)
+  expect(dragWords(h.way, hexPath, b, undefined, 'your')).toEqual({ text: '3 hexes · 18 miles', over: false })
+  // Neither, with a scale: straight from where it stood; without one, nothing.
+  const scaled = { width: 1000, height: 1000, scale: { pixels: 100, distance: 1, unit: 'miles' } } as unknown as WorldMap
+  expect(dragWords(tokenGround(scaled).way, [[500, 100]], [500, 1300], undefined, 'your')).toEqual({ text: '12 miles', over: false })
+  expect(dragWords(tokenGround({ width: 1000, height: 1000 } as WorldMap).way, [[500, 100]], [500, 1300], undefined, 'your')).toBeUndefined()
+  // A try's way: without where it stood and where it ends, at most 60, evenly picked.
+  expect(viaOf([[1, 1], [2, 2], [3, 3]])).toEqual([[2, 2]])
+  const long = Array.from({ length: 102 }, (_, i): Point => [i, i])
+  const via = viaOf(long)
+  expect(via).toHaveLength(60)
+  expect(via[0]).toEqual([1, 1])
+  expect(via.at(-1)).toEqual([100, 100])
+})
+
+test('tokens on one spot are fanned out round it, in a steady order; speed comes from the page’s “Speed” detail', () => {
+  const home: Point = [100, 100]
+  const fan = fanOut(
+    [
+      { id: 'b', home, group: 'x' },
+      { id: 'a', home, group: 'x' },
+      { id: 'c', home: [300, 300], group: 'y' },
+    ],
+    () => 10,
+  )
+  // Two side by side (by id: a on the left), and a token alone is left where it is.
+  expect(fan.get('a')![1]).toBeCloseTo(90)
+  expect(fan.get('b')![1]).toBeCloseTo(110)
+  expect(fan.get('a')![0]).toBeCloseTo(100)
+  expect(fan.has('c')).toBe(false)
+  const three = fanOut(['c', 'a', 'b'].map((id) => ({ id, home, group: 'x' })), () => 10)
+  // (the first by id at the top)
+  expect(three.get('a')![0]).toBeCloseTo(110)
+  expect(three.get('a')![1]).toBeCloseTo(100)
+  // Speed: the first number in "Speed" (or "Speed (walk)", "Walk speed", "Walking speed", any case); a GM-only one isn't sent to players.
+  const speed = (fields: { key: string; value: string; gm?: boolean }[], players = false) => speedOf({ fields }, players)
+  expect(speed([{ key: 'Speed', value: '30 ft., fly 60 ft.' }])).toBe(30)
+  expect(speed([{ key: 'speed (walk)', value: '25' }])).toBe(25)
+  expect(speed([{ key: 'Walk speed', value: 'about 35 feet' }])).toBe(35)
+  expect(speed([{ key: 'WALKING  SPEED', value: '40' }])).toBe(40)
+  expect(speed([{ key: 'Swim speed', value: '40' }])).toBeUndefined()
+  expect(speed([{ key: 'Speed', value: 'quick' }, { key: 'Walk speed', value: '20' }])).toBe(20)
+  expect(speed([{ key: 'Speed', value: '9000' }])).toBeUndefined()
+  expect(speed([{ key: 'Speed', value: '30', gm: true }])).toBe(30)
+  expect(speed([{ key: 'Speed', value: '30', gm: true }], true)).toBeUndefined()
+  expect(speedOf(undefined)).toBeUndefined()
+})
+
 // ---------- in the app ----------
 
-type Point = [number, number]
 interface MapRow extends Row {
   name: string
   imageId: string

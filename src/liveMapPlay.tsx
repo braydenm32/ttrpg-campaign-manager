@@ -2,16 +2,16 @@ import { ArrowCounterClockwise, Heart } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMe } from './atTheTable'
 import { useAuthSession } from './cloud/auth'
-import { onTokenNo, sendTokenMove, type LivePin } from './cloud/liveMap'
+import { onTokenAnswer, sendTokenMove, type LivePin } from './cloud/liveMap'
 import { gmIdOf, type TableState } from './cloud/table'
-import { newId, type Entity, type World, type WorldMap } from './db'
+import { newId, type Entity, type World } from './db'
 import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import type { TokenPlay } from './liveMapView'
-import { initials, ringOf, tokenSpot } from './mapTokens.ts'
+import { initials, ringOf, viaOf } from './mapTokens.ts'
 import { HP_KEY } from './players/sheetGlance'
-import { sameSpot, WHY_WORDS, type LiveRules } from './tokenMoves'
+import { sameSpot, STOP_WORDS, WHY_WORDS, type LiveRules, type StopWhy } from './tokenMoves'
 
 /**
  * A player moving their own tokens on the map their GM is showing (src/tokenMoves.ts has how a try
@@ -19,8 +19,11 @@ import { sameSpot, WHY_WORDS, type LiveRules } from './tokenMoves'
  * `movers` holds their user id), so only on the map shown right now, while the GM's app is open. A
  * token dropped somewhere stands there at once, faint, while the try goes to the GM's app; it turns
  * solid when the live pins say it stands there, and springs back with a short note when the GM's app
- * turns it down or doesn't answer within a few seconds. Undo asks to put the last move back, the same
- * way. Along the bottom: their characters on this map, with the hit points from their own page and
+ * turns it down or doesn't answer within a few seconds. A try goes with the way the drag went (the
+ * squares it crossed), so the GM's app can walk it there: when a wall or the covered map stops it on
+ * the way, it settles where the live pins put it and a note says so. Undo asks to put the last move
+ * back, the same way it came. While a token is dragged, its way and how far are drawn on the map
+ * (TokensLayer), with a warning past its speed. Along the bottom: their characters on this map, with the hit points from their own page and
  * the conditions the turn order gives them (as the Common Room's game-night strip has them), and at
  * the top whose turn it is in a fight.
  */
@@ -30,13 +33,24 @@ const ANSWER_WITHIN = 4000
 /** How long a note stays up. */
 const NOTE_FOR = 4500
 
+type Point = [number, number]
+
 interface Waiting {
   pin: string
   n: string
-  to: [number, number]
-  from: [number, number]
+  to: Point
+  from: Point
+  /** The way it was asked to go: where it stood, the spots on the way, and `to`. */
+  path: Point[]
   /** Undo's try: once done, there is nothing left to undo. */
   undo?: boolean
+}
+
+/** The last move, for Undo: the token, where it stood, and the way it went. */
+interface Last {
+  pin: string
+  from: Point
+  path: Point[]
 }
 
 export function PlayableMap({
@@ -44,7 +58,6 @@ export function PlayableMap({
   pins,
   rules,
   combat,
-  map,
   square,
   children,
 }: {
@@ -53,8 +66,7 @@ export function PlayableMap({
   pins: LivePin[]
   rules?: LiveRules
   combat?: TableState['combat']
-  /** The map on this device, for the squares a token snaps to. */
-  map?: WorldMap | null
+  /** A token's width in map pixels (0: a map without squares or hexes): how near counts as "there". */
   square: number
   /** The map itself, drawn with what it needs to let them move their tokens (none: nothing to move). */
   children: (play: TokenPlay | undefined) => ReactNode
@@ -72,7 +84,7 @@ export function PlayableMap({
   const held = rules?.hold ? WHY_WORDS.hold : rules?.turns && turn && !myTurn ? 'You can move on your turn.' : ''
 
   const [waiting, setWaiting] = useState<Waiting[]>([])
-  const [last, setLast] = useState<{ pin: string; from: [number, number] }>()
+  const [last, setLast] = useState<Last>()
   const [note, setNote] = useState<{ text: string; at: number }>()
   const say = useCallback((text: string) => setNote({ text, at: Date.now() }), [])
   useEffect(() => {
@@ -106,8 +118,20 @@ export function PlayableMap({
     return () => all.forEach((t) => clearTimeout(t))
   }, [])
 
-  // A try turned down springs back, with why.
-  useEffect(() => (memberOf ? onTokenNo(memberOf, (n, why) => giveUp(n, WHY_WORDS[why])) : undefined), [memberOf, giveUp])
+  /** A try that went only part of the way: it stands where the live pins put it, a note says why, and Undo takes it back. */
+  const stopped = useCallback(
+    (n: string, why: StopWhy) => {
+      const w = waitingNow.current.find((x) => x.n === n)
+      if (!w) return
+      settle([n])
+      say(STOP_WORDS[why])
+      setLast(w.undo ? undefined : { pin: w.pin, from: w.from, path: w.path })
+    },
+    [settle, say],
+  )
+
+  // A try turned down springs back, with why; one stopped on the way stays where it got to.
+  useEffect(() => (memberOf ? onTokenAnswer(memberOf, (n, why) => giveUp(n, WHY_WORDS[why]), stopped) : undefined), [memberOf, giveUp, stopped])
 
   // The live pins say it stands where it was put: done (by a little, as the GM's app put it in the middle of its square).
   const near = square > 0 ? square / 2 : 1
@@ -117,20 +141,20 @@ export function PlayableMap({
     settle(done.map((w) => w.n))
     const latest = done[done.length - 1]
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLast(latest.undo ? undefined : { pin: latest.pin, from: latest.from })
+    setLast(latest.undo ? undefined : { pin: latest.pin, from: latest.from, path: latest.path })
   }, [pins, waiting, near, settle])
 
   const ask = useCallback(
-    async (pin: string, to: [number, number], from: [number, number], undo = false) => {
+    async (pin: string, to: Point, from: Point, via: Point[], undo = false) => {
       if (!memberOf || !me) return
       const n = newId()
       // (a token has one try at a time: a new one takes the place of the last)
       settle(waitingNow.current.filter((w) => w.pin === pin).map((w) => w.n))
-      waitingNow.current = [...waitingNow.current, { pin, n, to, from, undo }]
+      waitingNow.current = [...waitingNow.current, { pin, n, to, from, path: [from, ...via, to], undo }]
       setWaiting(waitingNow.current)
       // Never left waiting: no answer in a few seconds and it goes back.
       timers.current.set(n, setTimeout(() => giveUp(n, WHY_WORDS['no-answer']), ANSWER_WITHIN))
-      const sent = await sendTokenMove(memberOf, { pin, to, uid: me, n })
+      const sent = await sendTokenMove(memberOf, { pin, to, uid: me, n, ...(via.length ? { via } : {}) })
       if (!sent) giveUp(n, WHY_WORDS['no-answer'])
     },
     [memberOf, me, settle, giveUp],
@@ -145,25 +169,27 @@ export function PlayableMap({
       onTap: () => {
         if (held) say(held)
       },
-      snap: (at) => (map ? tokenSpot(map, at) : at),
       waiting: new Map(waiting.map((w) => [w.pin, w.to])),
-      onMove: (id, at) => {
+      onMove: (id, at, via) => {
         const from = pins.find((p) => p.id === id)?.position
         if (!from || !mineIds.has(id)) return
         if (held) return say(held)
         // Put down where it stood: nothing to ask.
         if (sameSpot(from, at, 1e-6)) return
-        void ask(id, at, from)
+        void ask(id, at, from, via)
       },
     }
-  }, [mineIds, waiting, held, map, ask, say, pins])
+  }, [mineIds, waiting, held, ask, say, pins])
 
   const undo = () => {
     if (!last || waiting.length) return
     const now = pins.find((p) => p.id === last.pin)?.position
     if (!now) return setLast(undefined)
     if (held) return say(held)
-    void ask(last.pin, last.from, now, true)
+    // Back the way it came (a wall it went round mustn't stop it): the spots before where it got to, last first.
+    const k = last.path.findLastIndex((p) => sameSpot(p, now, near))
+    const back = k > 0 ? viaOf([now, ...last.path.slice(1, k).reverse(), last.from]) : []
+    void ask(last.pin, last.from, now, back, true)
   }
 
   const mine = pins.filter((p) => mineIds.has(p.id))

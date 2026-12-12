@@ -8,14 +8,13 @@ import { schedule } from './cloud/sync'
 import { gmIdOf, liveSessionOf, useMarksFromOtherWindows, useTable } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
-import { playersOf, tokenPatch } from './mapTokens.ts'
+import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
 import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
 import { PlayableMap } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
-import { gridOf, tokenSize } from './mapSquares'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
-import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
+import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, wallsOf, type FogRendered } from './fog'
 import { worldPath } from './paths'
 import './liveMap.css'
 
@@ -277,7 +276,9 @@ export function LiveMapHost({ world }: { world: World }) {
       // nothing or the curtain is down (as tableStateFor sends it).
       const sessionId = liveSessionOf(world.id)
       const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
-      const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, rules: r.tokenRules, fight, move })
+      // The walls as players get the map (never the GM's own drawing): phones are never sent them.
+      const walls = m ? (await wallsOf(m)).walls : []
+      const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, rules: r.tokenRules, fight, move, walls })
       // (taken down, or another showing, while it was being judged: nothing more)
       const gone = () => closed || now.current.showingId !== shown
       if (!verdict.ok) return gone() ? undefined : void h.no(move.n, verdict.why)
@@ -293,6 +294,18 @@ export function LiveMapHost({ world }: { world: World }) {
       if (gone()) return
       // An ordinary move, as the GM's own drag makes it: the next "map" carries it to every screen.
       await db.pins.update(pin!.id, tokenPatch(pin!, { position: verdict.at }))
+      // Only part of the way: the pins go out now (when the players' picture is known here; else with
+      // the next "map"), then their app is told why it stopped there.
+      if (verdict.stopped) {
+        const id = m && playersCopyId(m)
+        if (id) {
+          const v = versionOf(await db.assets.get(id))
+          const pins = await pinsNow()
+          if (gone()) return
+          await h.send({ asset: id, v, pins, rules: rulesNow() })
+        }
+        if (!gone()) void h.stopped(move.n, verdict.stopped)
+      }
     }
     host.current = h
     const stop = onPlayerFogRendered((r) => {
@@ -418,6 +431,8 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const memberOf = world?.shared?.memberOf
   const own = !!world && !world.shared
   const map = useShownMap(worldId, showing)
+  // Where tokens stand on it and how big they are (none: a map this device doesn't have).
+  const ground = useMemo(() => (map ? tokenGround(map) : undefined), [map])
   const assetId = world === undefined || map === undefined ? undefined : own && map ? playersCopyId(map) : showing.assetId
   const asset = useLiveQuery(async () => (assetId ? ((await db.assets.get(assetId)) ?? null) : null), [assetId])
   const picture = useLoadedPicture(asset && asset.id === assetId ? asset : undefined)
@@ -488,10 +503,9 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   }, [waiting, showing.id])
   if (waiting) return <p className="muted">{slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
-  const square = map && gridOf(map) ? tokenSize(map) : 0
   const view = (more: { play?: TokenPlay; fill?: boolean } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} square={square} hexMap={map?.hexes ? map : undefined} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).
@@ -499,7 +513,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     return (
       <div className="live-map-wrap fill">
         {memberOf && world && !big ? (
-          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} map={map} square={square}>
+          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0}>
             {(moves) => view({ play: moves, fill: true })}
           </PlayableMap>
         ) : (
