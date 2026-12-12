@@ -3,12 +3,16 @@ import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } 
 import { pinsForPlayers } from './cloud/liveMap'
 import { useDialog } from './components'
 import { db, type FogShape, type Pin, type World, type WorldMap } from './db'
-import { circleShape } from './fog'
+import { circleShape, pinRevealed } from './fog'
 import { addFogShapes, roomShapesAt } from './fogAt'
 import { Help } from './help'
+import { HEX_KEY_LAYER } from './hexcrawl'
 import { Ico } from './icons'
+import { isFoe, partyView } from './mapSight'
+import { nowDay, pinAt, playersPin } from './mapTime'
 import { afterTry, hasPin, keepTries, MOST_WRONG, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitLeft, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
+import { sightNow } from './sightNow'
 
 /**
  * The GM corner of the master screen (src/masterScreen.tsx): a round "GM" button in a corner that asks
@@ -106,74 +110,85 @@ export async function fogHere(map: WorldMap, mode: FogShape['mode'], at: Point, 
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
-/** How far a point is from a line between two others. */
-function toSegment(p: Point, a: Point, b: Point) {
-  const dy = b[0] - a[0]
-  const dx = b[1] - a[1]
-  const len = dy * dy + dx * dx
-  const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dy + (p[1] - a[1]) * dx) / len)) : 0
-  return dist(p, [a[0] + t * dy, a[1] + t * dx])
-}
+/**
+ * What Reveal what's here may bring out: a hidden token or a hidden point pin, and nothing else. Never a
+ * region, a road or other line, a realm, a key note on the layer "Hex key", the party marker, a piece of
+ * a drawn map, or a pin revealed to one player (`revealedTo`: left wholly alone, that list is the GM's).
+ */
+export const revealable = (p: Pick<Pin, 'kind' | 'position' | 'visibility' | 'party' | 'pieceId' | 'secretForYou' | 'revealedTo' | 'category'>) =>
+  p.kind === 'point' && !!p.position && p.visibility !== 'players' && !p.party && !p.pieceId && !p.secretForYou && !p.revealedTo?.length && p.category !== HEX_KEY_LAYER
 
-/** Whether a point is inside an outline. */
-function inside(p: Point, pts: readonly Point[]) {
-  let yes = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [yi, xi] = pts[i]
-    const [yj, xj] = pts[j]
-    if (yi > p[0] !== yj > p[0] && p[1] < ((xj - xi) * (p[0] - yi)) / (yj - yi) + xi) yes = !yes
-  }
-  return yes
-}
-
-/** Whether a pin is within `r` of a spot: a point by its spot, a region when the spot is inside it or near its edge, a line near any part of it. */
-export function pinNear(p: Pick<Pin, 'kind' | 'position' | 'points'>, at: Point, r: number) {
-  if (p.position && dist(p.position, at) <= r) return true
-  const pts = p.points
-  if (!pts?.length || p.kind === 'point') return false
-  if (p.kind === 'region' && pts.length >= 3 && inside(at, pts)) return true
-  const ring = p.kind === 'region' ? [...pts, pts[0]] : pts
-  return ring.some((q, i) => (i ? toSegment(at, ring[i - 1], q) : dist(q, at)) <= r)
+/**
+ * Of these hidden pins, the ones players would get right now were each shown: the very sum pinsForPlayers
+ * makes for a pin with "Players can see this" (src/cloud/liveMap.ts): uncovered by the fog, its day come
+ * (as players have it, where it stands today), and in Party's view a foe only while a character sees it.
+ */
+async function wouldShow(map: WorldMap, hidden: Pin[]) {
+  const fog = map.fog?.on ? map.fog : undefined
+  const calendar = (await db.worlds.get(map.worldId))?.calendar
+  const now = nowDay(calendar)
+  // (the sight is asked for whether there is anything to look at or not, so a spot with hidden things
+  // takes no longer to answer than an empty one)
+  const sight = partyView(map) ? await sightNow(map, await db.pins.where({ mapId: map.id }).toArray()).catch(() => null) : undefined
+  return hidden.filter((p) => {
+    const shown: Pin = { ...p, visibility: 'players' }
+    if (!pinRevealed(fog, shown)) return false
+    const theirs = playersPin(shown, calendar)
+    const q = theirs && pinAt(theirs, calendar, now)
+    if (!q || (q !== shown && !pinRevealed(fog, q))) return false
+    return sight === undefined || !isFoe(q) || (!!sight && sight.seen(sight.spots(q)))
+  })
 }
 
 /**
- * Reveal what's here: every hidden token and pin of the map within `r` of the spot comes out. A token
- * through the token card's own Hidden box (setTokenHidden: in Party's view a foe no character sees stays
- * out of sight until one does), a pin by "Players can see this" (as its own editor does). A pin's page is
- * never revealed by this, nor a piece of a drawn map. Returns how many were hidden there, how many
- * players see now, and what puts them all back.
+ * Reveal what's here: hidden tokens and hidden point pins of the map within `r` of the spot (revealable)
+ * come out, but only those players would see there and then. Anything that would stay hidden anyway (under
+ * the fog, a foe no character sees in Party's view, a pin whose day hasn't come) is left exactly as it was,
+ * so a tap on it changes nothing and reads as a tap on an empty spot: the table can't tell a hidden thing
+ * is there. A token goes through the token card's own Hidden box (setTokenHidden), a pin by "Players can
+ * see this" (as its own editor does); a pin's page is never revealed by this. Each one written is looked at
+ * again as players get the map, and one that didn't come out after all is put back at once. Returns how
+ * many appeared and what puts them back.
  */
 export async function revealNear(mapId: string, at: Point, r: number) {
   const map = await db.maps.get(mapId)
-  if (!map) return { found: 0, appeared: 0, undo: async () => {} }
-  const hidden = (await db.pins.where({ mapId }).toArray()).filter((p) => p.visibility !== 'players' && !p.pieceId && !p.secretForYou && pinNear(p, at, r))
-  const backs: (() => Promise<unknown>)[] = []
-  for (const p of hidden) {
+  if (!map) return { appeared: 0, undo: async () => {} }
+  const near = (await db.pins.where({ mapId }).toArray()).filter((p) => revealable(p) && dist(p.position!, at) <= r)
+  const coming = await wouldShow(map, near)
+  const backs = new Map<string, () => Promise<unknown>>()
+  for (const p of coming) {
     if (p.token) {
-      backs.push(await setTokenHidden(map, p, false))
+      backs.set(p.id, await setTokenHidden(map, p, false))
       continue
     }
-    const was = { visibility: p.visibility, revealedTo: p.revealedTo }
-    await db.pins.update(p.id, { visibility: 'players', revealedTo: undefined })
-    backs.push(() => db.pins.update(p.id, was))
+    const was = p.visibility
+    await db.pins.update(p.id, { visibility: 'players' })
+    backs.set(p.id, () => db.pins.update(p.id, { visibility: was }))
   }
-  const ids = new Set(hidden.map((p) => p.id))
-  const appeared = hidden.length ? (await pinsForPlayers(await db.maps.get(mapId))).filter((p) => ids.has(p.id)).length : 0
+  const out = backs.size ? new Set((await pinsForPlayers(await db.maps.get(mapId))).map((p) => p.id)) : new Set<string>()
+  // (one that didn't come out after all, the map having changed meanwhile: back as it was, at once)
+  for (const [id, back] of [...backs]) {
+    if (out.has(id)) continue
+    await back()
+    backs.delete(id)
+  }
+  const kept = [...backs.values()]
   return {
-    found: hidden.length,
-    appeared,
+    appeared: kept.length,
     undo: async () => {
-      for (const b of backs.reverse()) await b()
+      for (const b of kept.reverse()) await b()
     },
   }
 }
 
-/** The note after Reveal what's here: how many appeared, never what. */
-export function revealWords(found: number, appeared: number) {
-  if (!found) return 'Nothing hidden here.'
-  if (!appeared) return 'Nothing appeared.'
+/** The note after Reveal what's here: how many appeared, never what; with none, the very words of an empty spot. */
+export function revealWords(appeared: number) {
+  if (!appeared) return 'Nothing hidden here.'
   return appeared === 1 ? '1 thing appeared.' : `${appeared} things appeared.`
 }
+
+/** Reveal what's here answers no sooner than this after the tap, whatever it found, so how long it took says nothing. */
+export const REVEAL_ANSWER_AFTER = 700
 
 // ---------- the PIN pad ----------
 

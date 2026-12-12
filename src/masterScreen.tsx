@@ -17,7 +17,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { fogChangedHere, playersCopyId, thisDevice } from './fog'
 import { takeFogShapes } from './fogAt'
 import { useGameSystem } from './gameSystem'
-import { fogHere, GmCorner, revealNear, revealWords, useMasterToast, type CornerTool } from './gmCorner'
+import { fogHere, GmCorner, REVEAL_ANSWER_AFTER, revealNear, revealWords, useMasterToast, type CornerTool } from './gmCorner'
 import { Help } from './help'
 import { useWorld } from './hooks'
 import { Ico } from './icons'
@@ -479,11 +479,14 @@ function MasterMap({
     claim(map.id)
     if (t === 'reveal') {
       const r = Math.max(ground.width || 0, REVEAL_PX * perPx())
-      const { found, appeared, undo } = await revealNear(map.id, from, r)
-      if (found) schedule(200)
+      const asked = Date.now()
+      const { appeared, undo } = await revealNear(map.id, from, r)
+      if (appeared) schedule(200)
+      // (the same wait whatever was there: see REVEAL_ANSWER_AFTER)
+      await new Promise((done) => setTimeout(done, Math.max(0, asked + REVEAL_ANSWER_AFTER - Date.now())))
       say(
-        revealWords(found, appeared),
-        found
+        revealWords(appeared),
+        appeared
           ? async () => {
               claim(map.id)
               await undo()

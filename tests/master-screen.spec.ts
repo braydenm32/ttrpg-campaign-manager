@@ -875,7 +875,7 @@ test('the GM corner open: a drag goes through walls (not after Lock); Uncover a 
   }
 })
 
-test('in Party’s view an out-of-sight foe is never on the master screen, and Reveal what’s here leaves it out of sight until a character sees it', async ({ browser }) => {
+test('in Party’s view an out-of-sight foe is never on the master screen, and Reveal what’s here leaves it as it was and says what an empty spot says', async ({ browser }) => {
   test.setTimeout(240_000)
   let made: Made | undefined
   try {
@@ -902,13 +902,86 @@ test('in Party’s view an out-of-sight foe is never on the master screen, and R
     await typePin(master, '2468')
     await row(master, 'Reveal what’s here').click()
     const p = await onMaster(master, [245, 105])
+    const asked = Date.now()
     await master.mouse.click(p.x, p.y)
-    await expect(toast(master)).toHaveText(/^Nothing appeared\.\s*Undo$/)
+    // The very words of an empty spot, and no Undo: the table can't tell a foe is there.
+    await expect(toast(master)).toHaveText('Nothing hidden here.')
+    expect(Date.now() - asked, 'answered no sooner than an empty spot is').toBeGreaterThanOrEqual(650)
+    await expect(toast(master).getByRole('button')).toHaveCount(0)
+    // Nothing was changed underneath: still out of sight by the rule (never "shown, out of sight" by a tap that did nothing).
     expect((await pinRow(page, 'test-t-lurker')).visibility).toBe('gm')
     expect(await unseen()).toContain('test-t-lurker')
+    // An empty spot, for comparison (once the note before has gone): the same words, as late.
+    await expect(toast(master)).toHaveCount(0, { timeout: 12_000 })
+    const empty = await onMaster(master, [455, 455])
+    const asked2 = Date.now()
+    await master.mouse.click(empty.x, empty.y)
+    await expect(toast(master)).toHaveText('Nothing hidden here.')
+    expect(Date.now() - asked2).toBeGreaterThanOrEqual(650)
+    await expect(toast(master).getByRole('button')).toHaveCount(0)
+    expect((await pinRow(page, 'test-t-lurker')).visibility).toBe('gm')
     await expect(master.locator('.map-token')).toHaveCount(1)
     await nothingSecret(master, rt.sent)
     expect(await allText(master)).not.toContain('Enemy 2')
+  } finally {
+    await made?.context.close()
+  }
+})
+
+test('Reveal what’s here brings out hidden tokens and point pins near the spot only: never a region, a road, a realm, a Hex key note, a pin shown to one player or the party marker; one under the fog stays as it was', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let made: Made | undefined
+  try {
+    // The left of the map uncovered (x up to 500); everything hidden sits round [455, 245], one hidden token under the fog at x 595.
+    const square: Point[] = [
+      [420, 210],
+      [420, 280],
+      [490, 280],
+      [490, 210],
+    ]
+    made = await gmShowing(browser, {
+      name: 'Test reveal kinds',
+      drawing: WALLED,
+      fog: LEFT(),
+      pins: [
+        { id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-lich', label: 'Secret Lich', position: [455, 245], token: { side: 'foe' }, visibility: 'gm', color: '#e57373' },
+        { id: 'test-trapdoor', label: 'Trapdoor Secret', position: [465, 255], visibility: 'gm' },
+        { id: 'test-region', label: 'Hidden Region', kind: 'region', points: square, visibility: 'gm' },
+        { id: 'test-road', label: 'Hidden Road', kind: 'line', line: 'road', points: [[455, 175], [455, 315]], visibility: 'gm' },
+        { id: 'test-realm', label: 'Hidden Realm', kind: 'region', line: 'border', points: square, visibility: 'gm' },
+        { id: 'test-hexkey', label: '0304', position: [450, 240], visibility: 'gm', category: 'Hex key' },
+        { id: 'test-for-sam', label: 'For Sam Only', position: [460, 250], visibility: 'gm', revealedTo: ['u-sam'] },
+        { id: 'test-party', label: 'The party', position: [445, 235], visibility: 'gm', party: true },
+        { id: 'test-t-fog', label: 'Fog Lurker', position: [455, 595], token: { side: 'foe' }, visibility: 'gm', color: '#e57373' },
+      ],
+    })
+    const { page, wid } = made
+    await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), masterPin: await makePin('2468') } })
+    const { master } = await openMaster(made)
+    await expect(master.locator('.map-token')).toHaveCount(1)
+    await master.locator('.gm-corner-button').click()
+    await typePin(master, '2468')
+    await row(master, 'Reveal what’s here').click()
+    let p = await onMaster(master, [455, 245])
+    await master.mouse.click(p.x, p.y)
+    // The hidden token and the hidden point pin, nothing else.
+    await expect(toast(master)).toHaveText(/^2 things appeared\.\s*Undo$/)
+    expect((await pinRow(page, 'test-t-lich')).visibility).toBe('players')
+    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('players')
+    for (const id of ['test-region', 'test-road', 'test-realm', 'test-hexkey', 'test-for-sam', 'test-party']) expect((await pinRow(page, id)).visibility, id).toBe('gm')
+    expect((await pinRow(page, 'test-for-sam')).revealedTo).toEqual(['u-sam'])
+    expect(await allText(master)).not.toMatch(/Hidden Region|Hidden Road|Hidden Realm|For Sam Only|0304/)
+    await toast(master).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await pinRow(page, 'test-t-lich')).visibility).toBe('gm')
+    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
+    // A hidden token under the fog: it would stay hidden, so nothing changes and it reads as an empty spot.
+    await expect(toast(master)).toHaveCount(0, { timeout: 12_000 })
+    p = await onMaster(master, [455, 595])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText('Nothing hidden here.')
+    await expect(toast(master).getByRole('button')).toHaveCount(0)
+    expect((await pinRow(page, 'test-t-fog')).visibility).toBe('gm')
   } finally {
     await made?.context.close()
   }
