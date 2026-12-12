@@ -10,6 +10,7 @@ import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 import { changeCollector, type Changes } from './changes'
+import { partyPictures, pictureWait } from './pictureHold'
 import {
   TRANSCRIPTS,
   cleanTranscript,
@@ -287,32 +288,15 @@ const noRoom = new Map<string, number>()
 const uploadTries = new Map<string, number>()
 const UPLOAD_TRIES = 5
 
-/**
- * The players' picture of a map in Party's view (src/partySight.ts) is made again every time the party
- * sees more: a party walking down a corridor would upload it every few seconds. Players on the live link
- * get each change as a piece of it at once (src/liveMap.tsx) and the GM's own screens read the copy on
- * this device, so the cloud's copy (one file, replaced each time) goes up at most this often while
- * changes go on, and once more when they stop. By sync key: when this tab last sent it.
- */
-const PICTURE_EVERY = 10_000
+/** By sync key: when this tab last sent a players' picture (see PICTURE_EVERY in src/cloud/pictureHold.ts). */
 const pictureSent = new Map<string, number>()
 let pictureLater: { at: number; timer: ReturnType<typeof setTimeout> } | undefined
 
-/** The players' pictures of maps in Party's view among a world's rows. */
-const partyPictures = (rows: Row[]) =>
-  new Set(
-    rows.flatMap((r) => {
-      const fog = r.table === 'maps' ? (r.data.fog as { on?: unknown; uncover?: unknown; imageId?: unknown } | undefined) : undefined
-      return fog?.on && fog.uncover === 'party' && typeof fog.imageId === 'string' ? [fog.imageId] : []
-    }),
-  )
-
-/** Whether a changed picture waits (sent less than PICTURE_EVERY ago): if so, a sync is set for when it may go. */
-function pictureWaits(key: string) {
-  const sent = pictureSent.get(key)
+/** Whether a changed picture waits (pictureWait): if so, a sync is set for when it may go. */
+function pictureWaits(key: string, id: string, uploaded: boolean, party: ReadonlySet<string>) {
   const now = Date.now()
-  if (sent === undefined || now - sent >= PICTURE_EVERY) return false
-  const at = sent + PICTURE_EVERY
+  const at = pictureWait(id, uploaded, party, pictureSent.get(key), now)
+  if (at === undefined) return false
   if (!pictureLater || pictureLater.at > at) {
     if (pictureLater) clearTimeout(pictureLater.timer)
     pictureLater = {
@@ -1122,7 +1106,7 @@ async function planPush(worldId: string, look?: Changes) {
     const base = meta && !meta.deleted && !meta.failed ? meta.base : undefined
     if (r.table === 'assets' && r.blob && (!base || base.size !== r.data.size || base.updatedAt !== r.data.updatedAt)) {
       // The players' picture of a map in Party's view, sent a moment ago: it goes again a little later (see PICTURE_EVERY).
-      if (base && (held ??= partyPictures(rows)).has(r.id) && pictureWaits(key)) {
+      if (pictureWaits(key, r.id, !!base, (held ??= partyPictures(rows)))) {
         changes.again(r.table, r.id)
         continue
       }

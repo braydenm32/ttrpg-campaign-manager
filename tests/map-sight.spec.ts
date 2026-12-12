@@ -7,6 +7,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import type { FogShape, MapFog, Pin, WorldMap } from '../src/db'
 import { pointRevealed } from '../src/fog'
+import { hexAt, hexCorners, hexMiddle } from '../src/hexGrid'
 import { readVtt } from '../src/mapArt/vttImport'
 import { litAt, type Segment } from '../src/mapLight'
 import {
@@ -19,6 +20,7 @@ import {
   eyesOf,
   foesBack,
   foesNow,
+  groundOf,
   isSeen,
   latticeOf,
   MOST_RECTS,
@@ -31,7 +33,9 @@ import {
   uncoveredAt,
   wholeMap,
   withDark,
+  worksOutHere,
 } from '../src/mapSight'
+import { PICTURE_EVERY, partyPictures, pictureWait } from '../src/cloud/pictureHold'
 import { wallsOf } from '../src/mapWalls'
 
 /**
@@ -90,6 +94,53 @@ test('a view is stopped by a wall and let through a door the GM opened, and shut
   // a token whose middle is on a wall line still sees (a hair off it), on one side
   const onWall = sightOf([{ id: 'x', x: 70, y: 210, dark: 0 }], [[0, 210, 700, 210]], wholeMap(room({})))
   expect(onWall(70, 300) !== onWall(70, 100)).toBe(true)
+})
+
+/** `n` tiny walls (2 px) scattered up and to the left of (100, 100), all nearer to it than anything far away, blocking none of what is looked at. */
+const tinyWalls = (n: number): Segment[] => {
+  let seed = 11
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  return Array.from({ length: n }, () => {
+    const x = -500 + rand() * 540
+    const y = -500 + rand() * 540
+    return [x, y, x + 2, y + 1] as Segment
+  })
+}
+
+test('a far wall stops the party’s sight however many walls are nearer: past a doorway’s edge nothing is seen', () => {
+  // a wall down x 3000, its doorway from y 900 to 1100
+  const wall: Segment[] = [
+    [3000, -20000, 3000, 900],
+    [3000, 1100, 3000, 20000],
+  ]
+  const eye = { id: 'a', x: 100, y: 100, dark: 0 }
+  // just outside the doorway's lower edge (as seen from the eye), beyond the wall; and inside it
+  const edge = Math.atan2(900 - 100, 3000 - 100)
+  const at = (a: number, x: number): XY => [x, 100 + (x - 100) * Math.tan(a)]
+  const outside = [at(edge - 0.005, 3200), at(edge - 0.003, 4500), at(edge - 0.01, 9000)]
+  const through = at(edge + 0.02, 6000)
+  for (const n of [0, 450]) {
+    const sees = sightOf([eye], [...wall, ...tinyWalls(n)], 12000)
+    expect(outside.map(([x, y]) => sees(x, y)), `${n} tiny walls`).toEqual([false, false, false])
+    expect(sees(...through), `${n} tiny walls`).toBe(true)
+    expect(sees(2900, 1500), `${n} tiny walls`).toBe(true)
+  }
+})
+
+test('a solid far wall: nothing behind it is seen, however many walls are nearer', () => {
+  const wall: Segment[] = [[3000, -20000, 3000, 20000]]
+  const eye = { id: 'a', x: 100, y: 100, dark: 0 }
+  const behind: XY[] = [
+    [3001, 100],
+    [3500, 2000],
+    [6000, -3000],
+    [9000, 6000],
+  ]
+  for (const n of [0, 1600]) {
+    const sees = sightOf([eye], [...wall, ...tinyWalls(n)], 12000)
+    expect(behind.map(([x, y]) => sees(x, y)), `${n} tiny walls`).toEqual([false, false, false, false])
+    expect(sees(2999, 100), `${n} tiny walls`).toBe(true)
+  }
 })
 
 test('on a dark map only what is lit for players is seen, plus what is within a token’s sight in the dark, walls stopping both', () => {
@@ -153,14 +204,104 @@ test('any set of cells: runs along a row joined down the rows, few rectangles, a
     expect(seenCells(rects, L)).toEqual(cells)
     expect(new Set(rects.map((r) => r.id)).size).toBe(rects.length)
   }
-  // too many rectangles at half a square: whole squares instead (a square seen when any quarter is)
+  // too many rectangles at half a square: whole squares instead, a square only when all four of its
+  // quarters are seen or its own middle is (here: the left half of the map)
   const big = squares('sight-big', { width: 3500, height: 3500 })
   const BL = latticeOf(big)
   const chequer = new Set(cellsOf(BL).filter((c) => { const [a, b] = c.key.split(',').map(Number); return (a + b) % 2 === 0 }).map((c) => c.key))
   expect(seenShapes(chequer, { ...BL, half: false } as typeof BL).length).toBeGreaterThan(MOST_RECTS)
-  const whole = seenShapes(chequer, BL)
+  const whole = seenShapes(chequer, BL, (x) => x < 1750)
   expect(whole.length).toBeLessThanOrEqual(MOST_RECTS)
-  expect(shown(big, whole).every((c) => c.open)).toBe(true)
+  expect(shown(big, whole).every((c) => c.open === c.x < 1750)).toBe(true)
+  expect(seenShapes(chequer, BL)).toEqual([])
+})
+
+test('whole squares (past MOST_RECTS): a square whose middle is behind a wall is never uncovered for the quarters of it that are seen', () => {
+  const big = squares('sight-big-wall', { width: 3500, height: 3500 })
+  const L = latticeOf(big)
+  // seen: a chequer of half squares on the left (so there are too many rectangles), and everything up
+  // to a wall at x 1780, which runs down the squares from x 1750 to 1820 left of their middles (1785)
+  const sees = (x: number, y: number) => x < 1780 && (x > 1700 || (Math.floor(x / 35) + Math.floor(y / 35)) % 2 === 0)
+  const shapes = nextSeen([], L, sees)!
+  expect(shapes.length).toBeLessThanOrEqual(MOST_RECTS)
+  for (let y = 35; y < 3500; y += 70) {
+    // the quarter left of the wall was seen, but its square's middle wasn't: the square stays covered, the far side of the wall too
+    expect(pointRevealed(shapes, pt([1767.5, y], 3500)), `row at ${y}`).toBe(false)
+    expect(pointRevealed(shapes, pt([1800, y], 3500)), `row at ${y}`).toBe(false)
+    // the squares left of them, whole and seen: uncovered
+    expect(pointRevealed(shapes, pt([1715, y], 3500)), `row at ${y}`).toBe(true)
+  }
+})
+
+test('a seen hex is uncovered as its own outline: no corner of a hex next to it, pointy or flat', () => {
+  for (const pointy of [true, false]) {
+    const map = { ...squares(`sight-hex-${pointy}`), grid: undefined, hexes: { size: 40, x: 40, y: 40, pointy, lines: true, numbers: true } } as WorldMap
+    const L = latticeOf(map)
+    const hx = map.hexes!
+    const shapes = seenShapes(new Set(['3,3']), L)
+    const [cx, cy] = hexMiddle(hx, { col: 3, row: 3 })
+    expect(pointRevealed(shapes, pt([cx, cy]))).toBe(true)
+    // the corners of the box round hex (3,3), just inside it: each lies in a hex next to it
+    const [hw, hh] = pointy ? [(Math.sqrt(3) / 2) * 40, 40] : [40, (Math.sqrt(3) / 2) * 40]
+    const corners: XY[] = [
+      [cx + hw - 1, cy - hh + 1],
+      [cx - hw + 1, cy - hh + 1],
+      [cx + hw - 1, cy + hh - 1],
+      [cx - hw + 1, cy + hh - 1],
+    ]
+    const others = corners.map((p) => ({ p, hex: hexAt(hx, p) })).filter(({ hex }) => !(hex.col === 3 && hex.row === 3))
+    expect(others.length).toBe(4)
+    if (pointy) expect(others.map(({ hex }) => `${hex.col},${hex.row}`)).toContain('4,2')
+    for (const { p, hex } of others) expect(pointRevealed(shapes, pt(p)), `in hex ${hex.col},${hex.row}`).toBe(false)
+    // a run of hexes is one outline, and reads back as those hexes exactly
+    const run = new Set(['2,3', '3,3', '4,3', '5,3', '3,5'])
+    const runs = seenShapes(run, L)
+    expect(runs.length).toBe(pointy ? 2 : 5)
+    expect(seenCells(runs, L)).toEqual(run)
+    for (const c of cellsOf(L)) expect(pointRevealed(runs, pt([c.x, c.y])), c.key).toBe(run.has(c.key))
+    for (const k of run) {
+      const [col, row] = k.split(',').map(Number)
+      for (const [x, y] of hexCorners(hx, { col, row })) {
+        // a hair inside each corner of a seen hex is uncovered
+        const [mx, my] = hexMiddle(hx, { col, row })
+        expect(pointRevealed(runs, pt([x + (mx - x) * 0.02, y + (my - y) * 0.02])), `${k} corner`).toBe(true)
+      }
+    }
+    // a cover by hand forgets the hexes it overlaps, and only those (not the ones its box reaches)
+    const [ax, ay] = hexMiddle(hx, { col: 4, row: 3 })
+    const cover: FogShape = { id: 'hand', mode: 'hide', points: [pt([ax - 5, ay - 5]), pt([ax + 5, ay - 5]), pt([ax + 5, ay + 5]), pt([ax - 5, ay + 5])] }
+    const left = seenCells([...runs, cover], L)
+    expect([...run].filter((k) => !left.has(k))).toEqual(['4,3'])
+    // seen again later: a new group, with the forgotten hex left out until it is seen again
+    const next = nextSeen([...runs, cover], L, (x, y) => Math.hypot(x - hexMiddle(hx, { col: 0, row: 0 })[0], y - hexMiddle(hx, { col: 0, row: 0 })[1]) < 1)!
+    expect(next[0]).toEqual(cover)
+    expect(seenCells(next, L)).toEqual(new Set([...run].filter((k) => k !== '4,3').concat('0,0')))
+  }
+})
+
+test('every eye always sees the ground it stands on: in the dark with no light and no sight in the dark, and with a wall through it', () => {
+  const map = squares('sight-own')
+  const L = latticeOf(map)
+  const wren = token('wren', 'pc', [105, 455])
+  const nothingLit = () => false
+  const own = eyeAt(wren, H, 0, groundOf(map, wren))
+  const sees = sightOf([own], [], wholeMap(map), nothingLit)
+  expect([sees(105, 455), sees(75, 425), sees(135, 485), sees(105, 525), sees(175, 455)]).toEqual([true, true, true, false, false])
+  const shapes = nextSeen([], L, sees)!
+  expect(pointRevealed(shapes, wren.position)).toBe(true)
+  expect(seenCells(shapes, L)).toEqual(new Set(['2,12', '3,12', '2,13', '3,13']))
+  // without its ground (as before): nothing at all
+  expect(nextSeen([], L, sightOf([eyeAt(wren, H)], [], wholeMap(map), nothingLit))).toBeUndefined()
+  // a Large token: the four squares it covers; on hexes: its hex; with neither: a token's width round it
+  const large = token('big', 'pc', [140, 420], { token: { side: 'pc', size: 'large' } })
+  expect(groundOf(map, large)).toHaveLength(4)
+  const hexMap = { ...map, grid: undefined, hexes: { size: 40, x: 40, y: 40, pointy: true, lines: true, numbers: true } } as WorldMap
+  expect(groundOf(hexMap, wren)).toEqual([hexCorners(hexMap.hexes!, hexAt(hexMap.hexes!, [105, 455]))])
+  expect(groundOf({ ...map, grid: undefined } as WorldMap, wren)).toEqual([[[96.25, 446.25], [113.75, 446.25], [113.75, 463.75], [96.25, 463.75]]])
+  // a wall through its square: it still sees all of its square, and nothing past the wall
+  const walls: Segment[] = [[105, 0, 105, 700]]
+  const walled = sightOf([own], walls, wholeMap(map))
+  expect([walled(130, 455), walled(80, 455), walled(60, 455)]).toEqual([true, true, false])
 })
 
 test('a hand-made cover forgets the seen cells it touches and wins, before or after them, until a character sees them again', () => {
@@ -204,6 +345,69 @@ test('a hand-made cover forgets the seen cells it touches and wins, before or af
   const hands = [rect('r1', 'reveal', 0, 0, 10, 10), rect('h1', 'hide', 0, 0, 5, 5)]
   const next = nextSeen(hands, L, (x, y) => x > 600 && y > 600)!
   expect(next.slice(0, 2)).toEqual(hands)
+})
+
+test('a hand cover taken away (the fog tools’ Undo): what the party still sees is uncovered again at once, with no new look', () => {
+  const map = squares('sight-uncover')
+  const L = latticeOf(map)
+  const left = sightOf([{ id: 'a', x: 105, y: 105, dark: 0 }], [[650, 0, 650, 700]], wholeMap(map))
+  const seen = nextSeen([], L, left)!
+  const cover = rect('hand', 'hide', 400, 400, 620, 600)
+  const without = (shapes: FogShape[]) => shapes.filter((x) => x.id !== 'hand')
+  // taken away before anything else changed: the seen cells before it uncover it again
+  expect(pointRevealed(without([...seen, cover]), pt([500, 500]))).toBe(true)
+  // taken away after the seen group was written again with the party still looking at it (it is in the group again)
+  const looked = nextSeen([...seen, cover], L, (x, y) => left(x, y) || (x > 680 && y > 680))!
+  expect(looked.findIndex((x) => x.id === 'hand')).toBe(0)
+  expect(pointRevealed(without(looked), pt([500, 500]))).toBe(true)
+  // looking again finds nothing new to write either way
+  expect(nextSeen(without([...seen, cover]), L, left)).toBeUndefined()
+  expect(nextSeen(without(looked), L, (x, y) => left(x, y) || (x > 680 && y > 680))).toBeUndefined()
+})
+
+test('which tab works out a map: the shown one only where it is kept live, any other only open and in front', () => {
+  const at = (shown: boolean, keptHere: boolean, openHere: boolean, inFront: boolean) => worksOutHere({ shown, keptHere, openHere, inFront })
+  // shown: the device that keeps it live, open or not, in front or not; never another device with it open in front
+  expect([at(true, true, false, false), at(true, true, true, true), at(true, false, true, true), at(true, false, false, false)]).toEqual([true, true, false, false])
+  // shown nowhere (or another map shown): only a tab with it open and in front, a mark of an old showing or not
+  expect([at(false, false, true, true), at(false, true, true, true), at(false, true, true, false), at(false, true, false, true), at(false, false, true, false)]).toEqual([true, true, false, false, false])
+})
+
+test('the cloud copy of a Party’s view picture: not sent more often than every 10 s, sent once after changes stop, other pictures never held', () => {
+  const party = partyPictures([
+    { table: 'maps', data: { id: 'm1', fog: { on: true, uncover: 'party', imageId: 'pic-party' } } },
+    { table: 'maps', data: { id: 'm2', fog: { on: true, imageId: 'pic-hand' } } },
+    { table: 'maps', data: { id: 'm3', fog: { on: false, uncover: 'party', imageId: 'pic-off' } } },
+  ])
+  expect([...party]).toEqual(['pic-party'])
+  // never sent, not in the cloud yet, or not a Party's view picture: it goes now
+  expect(pictureWait('pic-party', true, party, undefined, 5000)).toBeUndefined()
+  expect(pictureWait('pic-party', false, party, 1000, 2000)).toBeUndefined()
+  expect(pictureWait('pic-hand', true, party, 1000, 2000)).toBeUndefined()
+  expect(pictureWait('pic-off', true, party, 1000, 2000)).toBeUndefined()
+  // A party walking for 25 s, the picture changing every second: sync runs at each change and when it
+  // said it would wake; it goes up at most every PICTURE_EVERY, and once more after the last change.
+  const changes = Array.from({ length: 26 }, (_, i) => i * 1000)
+  const sends: number[] = []
+  let changed = false
+  let wake: number | undefined
+  const sync = (now: number) => {
+    if (!changed) return
+    const until = pictureWait('pic-party', sends.length > 0, party, sends.at(-1), now)
+    if (until === undefined) {
+      sends.push(now)
+      changed = false
+      wake = undefined
+    } else wake = Math.min(wake ?? Infinity, until)
+  }
+  for (let t = 0; t <= 60_000; t += 100) {
+    if (changes.includes(t)) changed = true
+    if (changes.includes(t) || t === wake) sync(t)
+  }
+  for (let i = 1; i < sends.length; i++) expect(sends[i] - sends[i - 1]).toBeGreaterThanOrEqual(PICTURE_EVERY)
+  expect(sends.at(-1)).toBeGreaterThanOrEqual(25_000)
+  expect(sends).toEqual([0, 10_000, 20_000, 30_000])
+  expect(changed).toBe(false)
 })
 
 test('seen cells only ever grow: nothing new seen, nothing to write; walking away forgets nothing', () => {
@@ -424,8 +628,9 @@ function brightness(page: Page, id: string, [x, y]: XY) {
  * joined and plays Wren, these pages, a 700 × 700 map drawn as ROOMS with these tokens on it, open on
  * the map's page (shown to players when `show`).
  */
-async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[], show: boolean) {
+async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[], show: boolean, init?: () => void) {
   const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  if (init) await context.addInitScript(init)
   await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
   const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
   await fakeCloud(context, state)
@@ -463,6 +668,73 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
     await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.length)
   }
   return { context, page, gm, wid, mapId, fog, sent }
+}
+
+/** Tells the app in a page that a record changed under it (as another tab would), so it reads it again. */
+const tell = (p: Page, table: string, id: string) =>
+  p.evaluate(
+    ([table, id]) => {
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      bc.postMessage({ [`idb://ttrpg-campaign-manager/${table}/`]: { from: id, to: id, d: 1, l: null, r: null } })
+      bc.close()
+    },
+    [table, id],
+  )
+
+/**
+ * For addInitScript: every pin row the page's database holds after a write (put, add or a cursor's
+ * update), noted when the write's transaction is done (what anyone reading it then would read), in
+ * window.pinWrites (id, position, visibility); and every party's view mark written to the device's
+ * storage, in window.sightMarks. So a test sees each stored state however short-lived.
+ */
+function recordWrites() {
+  const w = window as unknown as { pinWrites: { id: unknown; position: unknown; visibility: unknown }[]; sightMarks: string[] }
+  w.pinWrites = []
+  w.sightMarks = []
+  const open = new WeakMap<IDBTransaction, Map<unknown, Record<string, unknown>>>()
+  const keep = (store: IDBObjectStore, value: unknown) => {
+    if (store.name !== 'pins' || !value || typeof value !== 'object') return
+    const tx = store.transaction
+    let rows = open.get(tx)
+    if (!rows) {
+      const made = new Map<unknown, Record<string, unknown>>()
+      rows = made
+      open.set(tx, made)
+      tx.addEventListener('complete', () => {
+        for (const v of made.values()) w.pinWrites.push({ id: v.id, position: v.position, visibility: v.visibility })
+      })
+    }
+    const v = value as Record<string, unknown>
+    rows.set(v.id, JSON.parse(JSON.stringify(v)))
+  }
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+    keep(this, value)
+    return put.call(this, value, key)
+  }
+  const add = IDBObjectStore.prototype.add
+  IDBObjectStore.prototype.add = function (value: unknown, key?: IDBValidKey) {
+    keep(this, value)
+    return add.call(this, value, key)
+  }
+  const update = IDBCursor.prototype.update
+  IDBCursor.prototype.update = function (value: unknown) {
+    if (this.source instanceof IDBObjectStore) keep(this.source, value)
+    return update.call(this, value)
+  }
+  const setItem = Storage.prototype.setItem
+  Storage.prototype.setItem = function (key: string, value: string) {
+    if (key.startsWith('atlas.sightWrote.') || key.startsWith('atlas.partySight.')) w.sightMarks.push(key)
+    return setItem.call(this, key, value)
+  }
+}
+const pinWrites = (p: Page) => p.evaluate(() => (window as unknown as { pinWrites: { id: string; position?: XY; visibility?: string }[] }).pinWrites)
+const sightMarks = (p: Page) => p.evaluate(() => (window as unknown as { sightMarks: string[] }).sightMarks.length)
+
+/** Where a picture point of the 700 × 700 map is on the GM's screen. */
+async function onGmScreen(p: Page, [x, y]: XY) {
+  const box = (await p.locator('.leaflet-image-layer').first().boundingBox())!
+  return { x: box.x + (x / 700) * box.width, y: box.y + (y / 700) * box.height }
 }
 
 const CLOUD = 'feedc0de-4444-4444-8444-444444444444'
@@ -552,12 +824,23 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     expect(first.shapes.every((s) => s.id.startsWith('seen:') && s.mode === 'reveal')).toBe(true)
     // her room (and round the short wall's end) uncovered; the next room, and behind the short wall, not
     expect([WREN, [245, 630], [595, 595], [175, 175], FOE, [525, 385]].map((at) => open_(first, at as XY))).toEqual([true, true, true, false, false, false])
-    // Undo: the fog as it was (none at all), and the picture made for it gone
+    // A door opened meanwhile (here as from another of the GM's devices, while the note is up), then
+    // Undo: only what the switch changed goes back (no fog in use, nothing uncovered, the choice, the
+    // picture made for it gone); the door stays open.
     const madeFor = await expect.poll(async () => (await fog())?.imageId ?? '', { timeout: 20_000 }).not.toBe('').then(async () => (await fog())!.imageId!)
+    await patchRecord(host, 'maps', it.mapId, { fog: { ...(await fog())!, doors: { 'test-door': 'open' } } })
+    await tell(host, 'maps', it.mapId)
+    await expect.poll(async () => open_(await fog(), [175, 175])).toBe(true)
     await host.locator('.undo-toast').filter({ hasText: 'Party’s view' }).getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(fog).toBeUndefined()
+    await expect.poll(async () => (await fog())?.uncover ?? 'none').toBe('none')
+    const undone = (await fog())!
+    expect([undone.on, undone.shapes, undone.doors, undone.imageId, undone.unseen]).toEqual([false, [], { 'test-door': 'open' }, undefined, undefined])
     await expect(byHand).toHaveAttribute('aria-checked', 'true')
     await expect.poll(async () => !!(await getRecord(host, 'assets', madeFor))).toBe(false)
+    // (the door shut again, as from that device, for what follows)
+    await patchRecord(host, 'maps', it.mapId, { fog: undefined })
+    await tell(host, 'maps', it.mapId)
+    await expect.poll(fog).toBeUndefined()
     // On again.
     await partys.click()
     await expect.poll(async () => (await fog())?.uncover).toBe('party')
@@ -607,6 +890,9 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
 
     // Shut again: what was seen stays uncovered, but no one sees the foe now: it is really hidden,
     // listed as out of sight, gone from what players get, and "out of sight" under it on the GM's map.
+    await picture()
+    await host.waitForTimeout(500)
+    const shut = gm.sent.length
     await (await door()).click()
     await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-foe'))!.visibility).toBe('gm')
     expect((await fog())!.unseen).toEqual(['test-t-foe'])
@@ -614,9 +900,10 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
     await expect(theirTokens).toHaveCount(1)
     await expect(host.locator('.map-token.hidden .map-token-health')).toHaveText('out of sight')
-    // (nothing of it in any list of pins players were sent since, nor the fog's lists)
-    const since = gm.sent.filter((x) => x.event === 'map').at(-1)!
-    expect(JSON.stringify(since.payload)).not.toMatch(/test-t-foe|seen:|unseen|uncover/)
+    // (nothing of it in any list of pins players were sent since the door shut, every one of them, nor the fog's lists)
+    const since = gm.sent.slice(shut).filter((x) => x.event === 'map')
+    expect(since.length).toBeGreaterThan(0)
+    for (const x of since) expect(JSON.stringify(x.payload)).not.toMatch(/test-t-foe|seen:|unseen|uncover/)
     // and nothing of it, nor of the fog's lists, kept anywhere in the player's app
     for (const store of ['worlds', 'maps', 'pins', 'assets']) expect(JSON.stringify(await readAll(page, store))).not.toMatch(/test-t-foe|Enemy 1|seen:|unseen|uncover|tokenDark/)
     // its card says why, and its Hidden box is the GM's own choice (not ticked)
@@ -635,9 +922,15 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     pic = await picture()
     expect(await brightness(host, pic, [525, 385])).toBeLessThan(40)
     const patches = gm.sent.filter((x) => x.event === 'map' && typeof x.payload.img === 'string').length
+    // (what Party's view writes on its own never claims the map for this device: the mark of when the
+    // GM last showed it or changed its fog by hand stays as it was)
+    const claim = () => host.evaluate((id) => localStorage.getItem(`atlas.liveMapHost.${id}`), it.mapId)
+    const claimed = await claim()
+    expect(Number(claimed)).toBeGreaterThan(0)
     await gm.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: pt([245, 595]), uid: 'u-sam', n: 'test-sight-1' })
     await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-wren'))!.position).toEqual(pt([245, 595]))
     await expect.poll(async () => open_(await fog(), [525, 385])).toBe(true)
+    expect(await claim()).toBe(claimed)
     await expect.poll(() => brightness(host, pic, [525, 385]), { timeout: 20_000 }).toBeGreaterThan(100)
     await expect.poll(() => gm.sent.filter((x) => x.event === 'map' && typeof x.payload.img === 'string').length).toBeGreaterThan(patches)
     // the foe stays out of sight (Wren can't see it from there either)
@@ -684,9 +977,9 @@ test('in the app: on a dark map a character sees only as far as “Sees in the d
   try {
     const WREN: XY = [105, 455]
     // Wren's page says she sees 60 ft in the dark (420 px is 30 ft here: 70 px a 5 ft square).
-    const it = await gmMap(browser, 'Test dark sight', [{ id: 'test-wren', type: 'pc', name: 'Wren', fields: [{ key: 'Darkvision', value: '60 ft.' }] }], [{ id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' }], false)
+    const it = await gmMap(browser, 'Test dark sight', [{ id: 'test-wren', type: 'pc', name: 'Wren', fields: [{ key: 'Darkvision', value: '60 ft.' }] }], [{ id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' }], true)
     context = it.context
-    const { page: host, mapId, fog } = it
+    const { page: host, mapId, fog, sent } = it
     // Dark, the fog on only for the dark (as the Light bar does it), no lights.
     await patchRecord(host, 'maps', mapId, { fog: { on: true, shapes: [{ id: 'light:all', mode: 'reveal', points: [[0, 0], [0, 700], [700, 700], [700, 0]] }], light: { level: 'dark', lights: [], fogForLight: true } } })
     await open(host, new URL(host.url()).pathname)
@@ -725,6 +1018,214 @@ test('in the app: on a dark map a character sees only as far as “Sees in the d
     expect(open_(await fog(), MID)).toBe(true)
     expect(await brightness(host, p.id, NEAR)).toBeGreaterThan(40)
     if (process.env.SHOTS_DIR) await host.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-dark.png` })
+
+    // No sight in the dark at all, and put (by the GM) on a square in the next room no one has seen, no
+    // light near: she still sees the square she stands on, so it is uncovered and her token stays on
+    // her player's phone (it is in what players are sent); the square beside it stays covered.
+    await box.fill('0')
+    await box.press('Enter')
+    await expect.poll(async () => ((await getRecord(host, 'worlds', it.wid)) as Row & { gmScreen?: { tokenDark?: Record<string, number> } }).gmScreen?.tokenDark?.['test-t-wren'] ?? 0).toBe(0)
+    const ALONE: XY = [595, 105]
+    expect(open_(await fog(), ALONE)).toBe(false)
+    await patchRecord(host, 'pins', 'test-t-wren', { position: pt(ALONE) })
+    await tell(host, 'pins', 'test-t-wren')
+    await expect.poll(async () => open_(await fog(), ALONE), { timeout: 20_000 }).toBe(true)
+    expect(open_(await fog(), [665, 105])).toBe(false)
+    await expect.poll(() => sent()?.map((x) => x.id), { timeout: 20_000 }).toEqual(['test-t-wren'])
+    expect(JSON.stringify(sent())).toContain(JSON.stringify(pt(ALONE)))
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app: a foe put where no character sees it never reaches players there, however slow the sum (the GM’s drag, a lent foe’s move), and Hidden, the bin, the fog box and Remove fog keep the rule', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let context: BrowserContext | undefined
+  try {
+    // Wren in the party's room; two foes she sees; behind the short wall, spots she can't see.
+    const WREN: XY = [105, 455]
+    const FOE: XY = [245, 595]
+    const FOE2: XY = [315, 595]
+    const HIDE: XY = [525, 385]
+    const HIDE2: XY = [595, 455]
+    const it = await gmMap(
+      browser,
+      'Test sight slow',
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-foe', label: 'Enemy 1', position: pt(FOE), color: '#e57373', token: { side: 'foe' } },
+        { id: 'test-t-foe2', label: 'Enemy 2', position: pt(FOE2), color: '#e57373', token: { side: 'foe' } },
+      ],
+      true,
+      recordWrites,
+    )
+    context = it.context
+    const { page: host, gm, wid, mapId, fog, sent } = it
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
+    // Party's view with everything uncovered by hand, and 1600 tiny walls in the next room (so the
+    // party's sight takes its time); Enemy 2 lent to Sam.
+    const tiny = Array.from({ length: 1600 }, (_, i) => {
+      const x = 10 + (i % 80) * 8.5
+      const y = 15 + Math.floor(i / 80) * 12
+      return [pt([x, y]), pt([x + 3, y + 2])]
+    })
+    const all: FogShape = { id: 'all', mode: 'reveal', points: [[0, 0], [700, 0], [700, 700], [0, 700]] }
+    await patchRecord(host, 'maps', mapId, { fog: { on: true, uncover: 'party', walls: tiny, shapes: [all] } })
+    await tell(host, 'maps', mapId)
+    const worldRow = (await getRecord(host, 'worlds', wid))!
+    await patchRecord(host, 'worlds', wid, { gmScreen: { pages: [], rolls: [], ...(worldRow.gmScreen as object), tokenLoans: { 'test-t-foe2': ['u-sam'] } } })
+    await tell(host, 'worlds', wid)
+    await expect.poll(() => sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-foe', 'test-t-foe2', 'test-t-wren'])
+    const pin = async (id: string) => (await getRecord(host, 'pins', id)) as Row & { position: XY; visibility: string }
+    // Every "map" message players were sent from `from` on, and every write of the pin row since `wrote`:
+    // none carries the foe, and the row was never shown at the spot it hides in.
+    const neverThere = async (id: string, at: XY, from: number, wrote: number) => {
+      const since = gm.sent.slice(from).filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}`)
+      for (const x of since) expect(((x.payload.pins ?? []) as { id: string }[]).map((p) => p.id)).not.toContain(id)
+      const rows = (await pinWrites(host)).slice(wrote).filter((w) => w.id === id)
+      expect(rows.length).toBeGreaterThan(0)
+      for (const r of rows) if (JSON.stringify(r.position) === JSON.stringify(pt(at))) expect(r.visibility).toBe('gm')
+    }
+
+    // (nothing still on its way to players from before: no message for a while)
+    const settled = async () => {
+      let n = -1
+      await expect.poll(async () => {
+        const was = n
+        n = gm.sent.length
+        await host.waitForTimeout(1500)
+        return was === n && gm.sent.length === n
+      }, { timeout: 30_000 }).toBe(true)
+    }
+
+    // The GM drags Enemy 1 behind the short wall: out of sight in the same write.
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await settled()
+    let from = gm.sent.length
+    let wrote = (await pinWrites(host)).length
+    const a = await onGmScreen(host, FOE)
+    const b = await onGmScreen(host, HIDE)
+    await host.mouse.move(a.x, a.y)
+    await host.mouse.down()
+    await host.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 })
+    await host.mouse.move(b.x, b.y, { steps: 5 })
+    await host.mouse.up()
+    await expect.poll(async () => (await pin('test-t-foe')).position).toEqual(pt(HIDE))
+    expect((await pin('test-t-foe')).visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-foe'])
+    await expect.poll(() => sent()?.map((x) => x.id).sort()).toEqual(['test-t-foe2', 'test-t-wren'])
+    await host.waitForTimeout(1500)
+    await neverThere('test-t-foe', HIDE, from, wrote)
+
+    // Sam moves Enemy 2 (lent to him) behind it too, through the GM's app: the same.
+    await settled()
+    from = gm.sent.length
+    wrote = (await pinWrites(host)).length
+    await gm.say(`gm:${wid}`, 'token-move', { pin: 'test-t-foe2', to: pt(HIDE2), uid: 'u-sam', n: 'test-slow-1' })
+    await expect.poll(async () => (await pin('test-t-foe2')).position, { timeout: 20_000 }).toEqual(pt(HIDE2))
+    expect((await pin('test-t-foe2')).visibility).toBe('gm')
+    expect((await fog())!.unseen?.sort()).toEqual(['test-t-foe', 'test-t-foe2'])
+    await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
+    await host.waitForTimeout(1500)
+    await neverThere('test-t-foe2', HIDE2, from, wrote)
+
+    // Hidden ticked on Enemy 1: hidden by the GM's own hand now, off the list.
+    const card = host.locator('.token-card')
+    const openCard = async (name: string) => {
+      // (from the Tokens panel's list, the Tokens tool in hand)
+      if (!(await host.locator('.tokens-bar').isVisible())) await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+      await host.locator('.token-row').filter({ hasText: name }).getByRole('button').click()
+    }
+    await openCard('Enemy 1')
+    await card.getByRole('checkbox', { name: 'Hidden from players' }).click()
+    await expect.poll(async () => (await fog())!.unseen).toEqual(['test-t-foe2'])
+    await expect(card.getByRole('checkbox', { name: 'Hidden from players' })).toBeChecked()
+    expect((await pin('test-t-foe')).visibility).toBe('gm')
+    await card.getByRole('button', { name: 'Close the token’s card' }).click()
+
+    // Taken off the map and brought back: Enemy 2 (out of sight) is under the rule again, out of sight
+    // and listed; Enemy 1 (hidden by hand) stays hidden and off the list.
+    for (const name of ['Enemy 2', 'Enemy 1']) {
+      await openCard(name)
+      await card.getByRole('button', { name: 'Take off the map' }).click()
+      await host.locator('.undo-toast').filter({ hasText: 'is off the map' }).getByRole('button', { name: 'Undo' }).click()
+    }
+    await expect.poll(async () => !!(await getRecord(host, 'pins', 'test-t-foe'))).toBe(true)
+    await expect.poll(async () => (await fog())!.unseen).toEqual(['test-t-foe2'])
+    expect([(await pin('test-t-foe')).visibility, (await pin('test-t-foe2')).visibility]).toEqual(['gm', 'gm'])
+    await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
+
+    // The fog's box switched off: back to By hand, the foe out of sight shown again and the list gone;
+    // the one hidden by hand stays hidden.
+    await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    const box = host.locator('.fog-bar').getByRole('checkbox', { name: 'Players see only what you uncover' })
+    await box.click()
+    await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('players')
+    expect([(await fog())!.on, (await fog())!.uncover, (await fog())!.unseen, (await pin('test-t-foe')).visibility]).toEqual([false, undefined, undefined, 'gm'])
+
+    // On again, Party's view again (Enemy 2 out of sight again), then Remove fog: the same.
+    await box.click()
+    await expect.poll(async () => (await fog())!.on).toBe(true)
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await host.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-foe2'])
+    // (the fog's bar is still open: the Tokens bar opens beside it)
+    if (!(await host.locator('.fog-bar').isVisible())) await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    host.once('dialog', (d) => void d.accept())
+    await host.getByRole('button', { name: 'Remove fog' }).click()
+    await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('players')
+    expect([(await fog())?.on ?? false, (await fog())?.unseen, (await pin('test-t-foe')).visibility]).toEqual([false, undefined, 'gm'])
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app: two tabs with one map open work out a change once between them, and a tab behind does nothing', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let context: BrowserContext | undefined
+  try {
+    const WREN: XY = [105, 455]
+    const it = await gmMap(browser, 'Test sight tabs', [{ id: 'test-wren', type: 'pc', name: 'Wren' }], [{ id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' }], false, recordWrites)
+    context = it.context
+    const { page: one, mapId, fog } = it
+    await one.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await one.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    await expect.poll(async () => (await fog())?.uncover).toBe('party')
+    const two = await context.newPage()
+    await open(two, new URL(one.url()).pathname)
+    await expect(two.locator('.leaflet-image-layer').first()).toBeVisible()
+    await two.waitForTimeout(1500)
+    // Both in front: Wren steps past the short wall's end; one of the two works it out and writes it.
+    const marks = async () => (await sightMarks(one)) + (await sightMarks(two))
+    const before = [await sightMarks(one), await sightMarks(two)]
+    await patchRecord(one, 'pins', 'test-t-wren', { position: pt([245, 595]) })
+    await tell(one, 'pins', 'test-t-wren')
+    await tell(two, 'pins', 'test-t-wren')
+    await expect.poll(async () => open_(await fog(), [525, 385]), { timeout: 20_000 }).toBe(true)
+    await one.waitForTimeout(2000)
+    const after = [await sightMarks(one), await sightMarks(two)]
+    // (each working out that writes notes two marks: the shapes it wrote, and what it worked out)
+    expect(after[0] - before[0] + after[1] - before[1]).toBe(2)
+    expect(after[0] === before[0] || after[1] === before[1]).toBe(true)
+
+    // The first tab goes behind: a change is worked out by the one in front only.
+    await one.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const behind = await sightMarks(one)
+    const front = await sightMarks(two)
+    expect(open_(await fog(), [455, 315])).toBe(false)
+    await patchRecord(one, 'pins', 'test-t-wren', { position: pt([665, 665]) })
+    await tell(one, 'pins', 'test-t-wren')
+    await tell(two, 'pins', 'test-t-wren')
+    await expect.poll(async () => open_(await fog(), [455, 315]), { timeout: 20_000 }).toBe(true)
+    await one.waitForTimeout(1500)
+    expect(await sightMarks(one)).toBe(behind)
+    expect(await sightMarks(two)).toBeGreaterThan(front)
+    expect(await marks()).toBeGreaterThan(0)
   } finally {
     await context?.close()
   }
