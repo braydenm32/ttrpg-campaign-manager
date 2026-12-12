@@ -1007,6 +1007,11 @@ test('on a player’s own device a shown map opens full screen, and they move th
 
     // A drag: it stands there at once, faint, and the try goes to the GM's inbox, already in the middle of its square.
     const moves = () => posted.filter((x) => x.event === 'token-move')
+    // (once the map has settled into its box, the tools along the bottom taking their room: the whole of it in view)
+    await expect.poll(async () => {
+      const [pic, box] = await Promise.all([layer.locator('.leaflet-image-layer').first().boundingBox(), layer.locator('.leaflet-container').first().boundingBox()])
+      return !!pic && !!box && pic.y >= box.y - 1 && pic.y + pic.height <= box.y + box.height + 1
+    }).toBe(true)
     await drag(page, [595, 105], [385, 315])
     await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(1)
     await expect.poll(() => moves().length).toBe(1)
