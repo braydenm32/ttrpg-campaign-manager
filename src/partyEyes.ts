@@ -6,7 +6,7 @@
  */
 import { db, type Entity, type Pin, type WorldMap } from './db'
 import { pixelsPerFoot } from './mapLight'
-import { darkFeetOf, eyeAt, eyesOf, type Eye } from './mapSight'
+import { darkFeetOf, eyeAt, eyesOf, groundOf, type Eye } from './mapSight'
 
 /** The pages of the player characters' tokens on a map (for their Darkvision), by id. */
 export async function pagesOf(pins: Pin[]): Promise<Map<string, Entity>> {
@@ -19,11 +19,11 @@ export async function pagesOf(pins: Pin[]): Promise<Map<string, Entity>> {
 export const darkFeet = (pins: Pin[], mine: Record<string, number> | undefined, pages: Map<string, Entity>) =>
   new Map(eyesOf(pins).map((p) => [p.id, darkFeetOf(mine, p.id, p.entityId ? pages.get(p.entityId) : undefined)]))
 
-/** The party's eyes on a map, in picture pixels, with how far each sees in the dark. */
+/** The party's eyes on a map, in picture pixels, with how far each sees in the dark and the ground each stands on (always seen). */
 export function eyesFor(map: WorldMap, pins: Pin[], mine: Record<string, number> | undefined, pages: Map<string, Entity>): Eye[] {
   const ft = pixelsPerFoot(map)
   const feet = darkFeet(pins, mine, pages)
-  return eyesOf(pins).map((p) => eyeAt(p, map.height, (feet.get(p.id) ?? 0) * ft))
+  return eyesOf(pins).map((p) => eyeAt(p, map.height, (feet.get(p.id) ?? 0) * ft, groundOf(map, p)))
 }
 
 /** The party's eyes on a map as stored now. */

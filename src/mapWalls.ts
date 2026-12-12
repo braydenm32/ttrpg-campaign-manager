@@ -56,38 +56,56 @@ interface Found {
 }
 
 /**
- * The last walls worked out (the same map is asked about again and again while players move their
- * tokens). It holds for the same map at the same size with the very same drawing and fog walls, doors
- * and door states (the referee passes the map as the live map screen holds it, the same until it
- * changes), else for ones that read the same as text. The drawing's parts are kept apart, so a door
- * opened or shut is a quick sum (only a secret door opened or shut makes the drawing's parts again). A
- * sum that failed isn't kept.
+ * The walls last worked out for each of the last few maps (the same map is asked about again and again
+ * while players move their tokens, and while the party's sight is worked out). It holds for the same
+ * map at the same size with the very same drawing and fog walls, doors and door states (the referee
+ * passes the map as the live map screen holds it, the same until it changes), else for ones that are
+ * the same, looked at piece by piece (no text is made of the drawing: a big one takes a while). The
+ * drawing's parts are kept apart, so a door opened or shut is a quick sum (only a secret door opened or
+ * shut makes the drawing's parts again). A sum that failed isn't kept.
  */
-let memo:
-  | {
-      id: string
-      width: number
-      height: number
-      drawing: unknown
-      walls: unknown
-      portals: unknown
-      doors: unknown
-      drawingText: string
-      fogText: string
-      secrets: string
-      parts?: Parts
-      found: Found
-    }
-  | undefined
+interface Memo {
+  width: number
+  height: number
+  drawing: unknown
+  walls: unknown
+  portals: unknown
+  doors: unknown
+  secrets: string
+  parts?: Parts
+  found: Found
+}
+const memos = new Map<string, Memo>()
+const MEMOS = 6
 
-const fogTextOf = (map: WorldMap) => JSON.stringify([map.fog?.walls ?? null, map.fog?.portals ?? null, map.fog?.doors ?? null])
+/** Whether two values read from the database hold the same (as JSON would write them: a key whose value is undefined counts as missing). */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!sameData(a[i], b[i])) return false
+    return true
+  }
+  if (Array.isArray(b)) return false
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  let n = 0
+  for (const k in x) {
+    if (x[k] === undefined) continue
+    n++
+    if (!Object.hasOwn(y, k) || !sameData(x[k], y[k])) return false
+  }
+  for (const k in y) if (y[k] !== undefined) n--
+  return n === 0
+}
 
 async function wallsFor(map: WorldMap, load: Load): Promise<Found> {
-  const m = memo && memo.id === map.id && memo.width === map.width && memo.height === map.height ? memo : undefined
+  const had = memos.get(map.id)
+  const m = had && had.width === map.width && had.height === map.height ? had : undefined
   if (m && m.drawing === map.drawing && m.walls === map.fog?.walls && m.portals === map.fog?.portals && m.doors === map.fog?.doors) return m.found
-  const drawingText = m && m.drawing === map.drawing ? m.drawingText : JSON.stringify(map.drawing ?? null)
-  const fogText = fogTextOf(map)
-  if (m && m.drawingText === drawingText && m.fogText === fogText) {
+  const sameDrawing = !!m && sameData(m.drawing, map.drawing)
+  if (m && sameDrawing && sameData(m.walls, map.fog?.walls) && sameData(m.portals, map.fog?.portals) && sameData(m.doors, map.fog?.doors)) {
     Object.assign(m, { drawing: map.drawing, walls: map.fog?.walls, portals: map.fog?.portals, doors: map.fog?.doors })
     return m.found
   }
@@ -102,7 +120,7 @@ async function wallsFor(map: WorldMap, load: Load): Promise<Found> {
     try {
       const d = wallsDrawing(map.drawing, doors)
       // the same drawing with the same secret doors opened: its parts as they were
-      parts = m?.parts && m.drawingText === drawingText && m.secrets === secrets ? m.parts : (await load()).vttParts(d, map.width, map.height)
+      parts = m?.parts && sameDrawing && m.secrets === secrets ? m.parts : (await load()).vttParts(d, map.width, map.height)
       const states = doorStates(map)
       found.walls.push(...lightWalls(parts, states))
       found.tokenWalls.push(...tokenWalls(parts, states))
@@ -113,8 +131,12 @@ async function wallsFor(map: WorldMap, load: Load): Promise<Found> {
       console.warn('Could not work out the walls of a map', err)
     }
   }
-  if (!failed)
-    memo = { id: map.id, width: map.width, height: map.height, drawing: map.drawing, walls: map.fog?.walls, portals: map.fog?.portals, doors, drawingText, fogText, secrets, parts, found }
+  if (!failed) {
+    memos.delete(map.id)
+    memos.set(map.id, { width: map.width, height: map.height, drawing: map.drawing, walls: map.fog?.walls, portals: map.fog?.portals, doors, secrets, parts, found })
+    // (the one asked about longest ago goes)
+    if (memos.size > MEMOS) memos.delete(memos.keys().next().value!)
+  }
   return found
 }
 
