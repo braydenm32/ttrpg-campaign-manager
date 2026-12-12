@@ -111,32 +111,42 @@ export async function pinsForPlayers(
   const known = claimed ?? new Set(players?.keys() ?? [])
   const claimedNames = new Map(linked.flatMap((e) => (e && e.type === 'pc' && !e.template && !pages.has(e.id) && known.has(e.id) && e.name.trim() ? [[e.id, e.name.trim().slice(0, 80)] as const] : [])))
   const isToken = (p: (typeof pins)[number]) => !!p.token && p.kind === 'point' && !!p.position
-  const out = tokensFirst(pins, isToken).map((p) => ({
-    id: p.id,
-    label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
-    // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
-    ...(isToken(p)
-      ? {
-          token: tokenOut(
-            p.token,
-            moversOf(p, players, more.loans),
-            (page) => speedOf(page, true),
-            p.entityId ? byId.get(p.entityId) : undefined,
-            liveHealth(p, more.fight?.combatants, !!p.entityId && !!players?.get(p.entityId)?.length),
-          ),
-          ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}),
-        }
-      : {}),
-    kind: p.kind,
-    position: p.position,
-    points: p.points,
-    color: p.color,
-    line: p.line,
-    width: p.width,
-    number: map.numbers ? p.number : undefined,
-    piece: !!p.pieceId || undefined,
-    party: (p.party && !!p.position) || undefined,
-  }))
+  // A token's Speed is read only from a page players can see, or from the character one of the
+  // token's movers plays (their own sheet): a lent hireling's private page says nothing to the room,
+  // and the phone counts 30 ft for it.
+  const speedPage = (p: (typeof pins)[number], movers: readonly string[]) => {
+    const page = p.entityId ? byId.get(p.entityId) : undefined
+    return page && (pages.has(page.id) || (page.type === 'pc' && !!players?.get(page.id)?.some((u) => movers.includes(u)))) ? page : undefined
+  }
+  const out = tokensFirst(pins, isToken).map((p) => {
+    const movers = isToken(p) ? moversOf(p, players, more.loans) : []
+    return {
+      id: p.id,
+      label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
+      // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
+      ...(isToken(p)
+        ? {
+            token: tokenOut(
+              p.token,
+              movers,
+              (page) => speedOf(page, true),
+              speedPage(p, movers),
+              liveHealth(p, more.fight?.combatants, !!p.entityId && !!players?.get(p.entityId)?.length),
+            ),
+            ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}),
+          }
+        : {}),
+      kind: p.kind,
+      position: p.position,
+      points: p.points,
+      color: p.color,
+      line: p.line,
+      width: p.width,
+      number: map.numbers ? p.number : undefined,
+      piece: !!p.pieceId || undefined,
+      party: (p.party && !!p.position) || undefined,
+    }
+  })
   return out.slice(0, PINS_MAX)
 }
 

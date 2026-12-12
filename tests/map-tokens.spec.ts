@@ -12,6 +12,7 @@ import {
   dragWords,
   drawnTimes,
   fanOut,
+  fanRadius,
   feetOf,
   feetThisTurn,
   feetTowardSpeed,
@@ -37,12 +38,14 @@ import {
   sideOf,
   sizeFromPage,
   speedOf,
+  spotsAround,
   spotsOf,
   tokenFor,
   tokenForPlayers,
   tokenGround,
   tokensFirst,
   tokenSpot,
+  unfanned,
   tokensOf,
   tallyMove,
   turnKey,
@@ -61,7 +64,8 @@ import {
  * it is a player character, and only a token marked for players and outside the fog is theirs. Sizes
  * (Large and Gargantuan on a corner where four squares meet, Huge on a square's middle, only drawn bigger on hexes or
  * no squares), hexes (a token in the middle of its hex, about 0.6 of a hex across), tokens on one spot
- * fanned out by id, a drag's path (every step to the next square counts once, going back takes one
+ * fanned out by id and kept inside their square or hex (on a map with neither, a drop takes the fan's
+ * offset off again), the party put down spaced by its widest token, a drag's path (every step to the next square counts once, going back takes one
  * off), what the chip by it says (and in a token's own turn, the turn's moves added up: Undo, a stopped
  * move, a new turn), a token's speed and size read from its page, the four health words, and where one
  * party marker goes for the party's tokens.
@@ -415,7 +419,7 @@ test('the party on a map: their tokens are the player characters’, and their m
   expect(partyMiddle(squares, [])).toBeUndefined()
 })
 
-test('tokens on one spot are fanned out round it, in a steady order; speed comes from the page’s “Speed” detail', () => {
+test('tokens on one spot are fanned out round it, in a steady order and inside their square; the party goes down spaced by its widest token; speed comes from the page’s “Speed” detail', () => {
   const home: Point = [100, 100]
   const fan = fanOut(
     [
@@ -434,6 +438,44 @@ test('tokens on one spot are fanned out round it, in a steady order; speed comes
   // (the first by id at the top)
   expect(three.get('a')![0]).toBeCloseTo(110)
   expect(three.get('a')![1]).toBeCloseTo(100)
+  // However many share a square or hex, and however far out the screen would draw them (zoomed out, a
+  // token is drawn wider than its square), each is drawn well inside it: a nudge snaps it back to its own.
+  const onSquares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } }
+  const onHexes = { width: 800, height: 600, hexes: { size: 40, x: 40, y: 35, lines: true, numbers: true } }
+  for (const [map, size] of [
+    [onSquares, undefined],
+    [onSquares, 'large'],
+    [onHexes, undefined],
+  ] as const)
+    for (const n of [2, 3, 5, 8])
+      for (const out of [70, 200]) {
+        const at = tokenSpot(map, [300, 300], size)
+        const spots = spotsOf(map)
+        const many = fanOut(Array.from({ length: n }, (_, i) => ({ id: `t${i}`, home: at, group: 'x' })), (k) => fanRadius(k, out, spots))
+        for (const [id, p] of many) {
+          expect(tokenSpot(map, p, size), `${n} at ${out}: ${id}`).toEqual(at)
+          // (a small nudge the far way still snaps back)
+          expect(tokenSpot(map, [at[0] + (p[0] - at[0]) * 1.2, at[1] + (p[1] - at[1]) * 1.2], size)).toEqual(at)
+        }
+      }
+  // The party put down together ("Put the whole party down", "Their own tokens"): spaced by the widest of
+  // them, so Large and Gargantuan tokens never overlap one another (on squares, on hexes and on neither:
+  // their middles at least as far apart as the widest is drawn).
+  const fits = (map: Parameters<typeof spotsAround>[0]['map'], sizes: (string | undefined)[], across: number) => {
+    const at = spotsAround({ map, onMap: [] }, [350, 350], sizes.length, sizes).map((p, i) => tokenSpot(map, p, sizes[i]))
+    expect(at).toHaveLength(sizes.length)
+    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) expect(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]), JSON.stringify([sizes, at[i], at[j]])).toBeGreaterThanOrEqual(across - 1e-6)
+  }
+  fits(onSquares as Parameters<typeof spotsAround>[0]['map'], [undefined, undefined, undefined], 70)
+  fits(onSquares as Parameters<typeof spotsAround>[0]['map'], ['large', undefined, 'large', 'large'], 140)
+  fits({ ...onSquares, width: 1400, height: 1400 } as Parameters<typeof spotsAround>[0]['map'], ['gargantuan', undefined, 'gargantuan'], 280)
+  fits(onHexes as Parameters<typeof spotsAround>[0]['map'], ['large', 'large', undefined], 1.8 * 40)
+  fits({ width: 700, height: 700 } as Parameters<typeof spotsAround>[0]['map'], ['huge', 'huge'], 2 * 700 / 40)
+  // (two to four on a square are drawn as before)
+  expect(fanRadius(3, 70, spotsOf(onSquares))).toBeCloseTo(28)
+  // On a map with neither, a fanned token dropped where it was drawn has not moved: the fan's offset comes off.
+  expect(unfanned([110, 95], [110, 95], [100, 100])).toEqual([100, 100])
+  expect(unfanned([120, 105], [110, 95], [100, 100])).toEqual([110, 110])
   // Speed: the first number in "Speed" (or "Speed (walk)", "Walk speed", "Walking speed", any case); a GM-only one isn't sent to players.
   const speed = (fields: { key: string; value: string; gm?: boolean }[], players = false) => speedOf({ fields }, players)
   expect(speed([{ key: 'Speed', value: '30 ft., fly 60 ft.' }])).toBe(30)

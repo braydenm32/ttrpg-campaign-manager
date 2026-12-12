@@ -14,7 +14,8 @@ import { PlayableMap } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
-import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, wallsOf, type FogRendered } from './fog'
+import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
+import { tokenWallsOf } from './mapWalls'
 import { worldPath } from './paths'
 import './liveMap.css'
 
@@ -206,9 +207,9 @@ export function LiveMapHost({ world }: { world: World }) {
   const tokenRules = world.gmScreen?.tokenRules
   const rulesKey = JSON.stringify(rulesOut(tokenRules))
   // What the referee reads when a player's try arrives (kept fresh without opening the rooms again).
-  const now = useRef({ players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, asked: 0 })
+  const now = useRef({ players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, asked: 0, map })
   useEffect(() => {
-    now.current = { ...now.current, players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays }
+    now.current = { ...now.current, players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, map }
   })
   // Who plays whom is asked again each time a map goes up (a claim approved, or a player who joined,
   // since the last time), and every minute while it's up, so they can move their token without a reload.
@@ -287,8 +288,11 @@ export function LiveMapHost({ world }: { world: World }) {
       // nothing or the curtain is down (as tableStateFor sends it).
       const sessionId = liveSessionOf(world.id)
       const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
-      // The walls as players get the map (never the GM's own drawing): phones are never sent them.
-      const walls = m ? (await wallsOf(m)).walls : []
+      // What stops a token on the map as players get it (never the GM's own drawing): phones are never
+      // sent it. Worked out from the map as this screen holds it, the same object until the map changes,
+      // so the walls are worked out again only then.
+      const held = r.map && r.map.id === m?.id ? r.map : m
+      const walls = held ? await tokenWallsOf(held) : []
       // The tokens the GM lent out, as the GM's own world says now (never from the try).
       const loans = w?.gmScreen?.tokenLoans
       const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, loans, rules: r.tokenRules, fight, move, walls })

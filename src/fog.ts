@@ -1,8 +1,7 @@
 import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
-import { forPlayers, underlayOf } from './mapDrawing'
-import { allLights, fogWallSegments, lightKey, lit, paintDark, segmentsOf, type Segment } from './mapLight'
-
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0)
+import { underlayOf } from './mapDrawing'
+import { allLights, lightKey, lit, paintDark } from './mapLight'
+import { wallsOf } from './mapWalls'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -141,39 +140,6 @@ export async function fogKey(map: WorldMap) {
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
   const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []))) : ''
   return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
-}
-
-/** The last walls worked out (the same map is asked about again and again while players move their tokens). */
-let wallsMemo: { key: string; found: { walls: Segment[]; pieces: { at: [number, number]; range: number }[] } } | undefined
-
-/**
- * The walls of a map as players get it, in picture pixels (x right, y down): a .dd2vtt map's walls, and
- * a drawn map's walls, closed doors and solid pieces, from the drawing as players get it (a GM-only
- * doorway, room or piece mustn't shape the light they see, nor stop their tokens). With them, the
- * torches and braziers drawn on it that give light (not GM-only ones). Light stops at these walls
- * (lightOn), and so does a player's token (the referee, src/liveMap.tsx). Never change what it returns.
- */
-export async function wallsOf(map: WorldMap): Promise<{ walls: Segment[]; pieces: { at: [number, number]; range: number }[] }> {
-  const key = `${map.id}:${map.width}:${map.height}:${hashOf(JSON.stringify([map.drawing ?? null, map.fog?.walls ?? null]))}`
-  if (wallsMemo?.key === key) return wallsMemo.found
-  const walls = fogWallSegments(map)
-  let pieces: { at: [number, number]; range: number }[] = []
-  if (map.drawing) {
-    try {
-      const { vttParts } = await import('./mapArt/vtt')
-      const d = forPlayers(map.drawing)
-      const parts = vttParts(d, map.width, map.height)
-      walls.push(...segmentsOf(parts.walls), ...segmentsOf(parts.objects, true))
-      for (const p of parts.portals) if (p.closed) walls.push([p.ends[0][0], p.ends[0][1], p.ends[1][0], p.ends[1][1]])
-      const g = d.gridSize || 70
-      pieces = parts.lights.map((l) => ({ at: l.at, range: num(l.range) * g }))
-    } catch (err) {
-      console.warn('Could not work out the walls of a map', err)
-    }
-  }
-  const found = { walls, pieces }
-  wallsMemo = { key, found }
-  return found
 }
 
 /**

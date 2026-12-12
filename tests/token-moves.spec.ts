@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expect, open, test } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
@@ -6,9 +6,11 @@ import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import { readPin, tokenOut } from '../src/cloud/livePins'
-import type { Combatant, MapFog, Pin } from '../src/db'
+import type { Combatant, MapFog, Pin, WorldMap } from '../src/db'
+import { OPENINGS, TOKENS_PASS } from '../src/mapArt/openings'
 import type { Segment } from '../src/mapLight'
 import { lentTo, liveHealth, moversOf, playersOf, withLoan } from '../src/mapTokens.ts'
+import { lightWalls, tokenWalls, tokenWallsOf, wallsOf } from '../src/mapWalls'
 import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, readStop, rulesOut, STOP_WORDS, walkTo, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 
 /**
@@ -18,7 +20,9 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * Without a browser: the referee's judging, reason by reason (the map shown and the token players get,
  * the sender among the token's players as the GM's device works them out, never from the try or the
  * pin, Hold still, the turn rule, inside the picture, then its way walked a square at a time, stopped by
- * walls and the fog), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
+ * walls and the fog: a Large or Gargantuan token never stands on a wall, whichever way it was drawn, wall
+ * ends a hair apart are one point, and a step into covered map always says fog), doors by their picture
+ * (open ones let a token through, light keeps its own walls, a failed sum isn't remembered), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
  * the rules and a live pin may hold when they arrive, how often one sender is heard, who may move a
  * token (an approved claim on a player character, or the GM's loan, nothing kept on the pin; a lent token
  * moves on its own turn too), and how hurt a token is on the live link (a foe's word, a played
@@ -47,7 +51,10 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * says so (and showed how far they went, past their speed, while dragging), a try straight at the wall
  * is turned down, and Undo takes it back; the GM's own drag goes anywhere, and Size on the token's card
  * makes it Large; a hireling's token lent to the player on its card is theirs to drag, and lands where
- * they put it. Each test puts back what it changed (the GM's side has a browser profile of its own).
+ * they put it. The GM's side alone: on a map drawn with real door pieces, open ones let a try through and
+ * closed ones, a portcullis and bars stop it, and a Large token can't pass beside a closed door; a token's
+ * Speed goes out only from a page players can see or a mover's own character, and the map screen asks who
+ * plays whom only with Tokens open. Each test puts back what it changed (the GM's side has a browser profile of its own).
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -136,7 +143,7 @@ test('the referee moves a token to the middle of a square, and only for one of i
   for (const w of [...MOVE_WHYS, 'no-answer', 'other'] as const) expect(WHY_WORDS[w]).toMatch(/^[A-Z].+\.$/)
   expect(WHY_WORDS.fog).toBe('You can’t go where the map is still covered.')
   expect(WHY_WORDS.wall).toBe('There’s a wall in the way.')
-  expect(STOP_WORDS).toEqual({ wall: 'Stopped at a wall.', fog: 'Stopped at the edge of the covered map.' })
+  expect(STOP_WORDS).toEqual({ wall: 'Stopped at a wall.', fog: 'Stopped at the edge of the covered map.', edge: 'Stopped at the edge of the map.' })
   expect(WHY_WORDS.turn).toBe('It isn’t your turn.')
   expect(WHY_WORDS['no-answer']).toBe('That didn’t reach your GM. Their map may not be open right now.')
 })
@@ -190,10 +197,12 @@ test('walls stop a player’s token: it stops just before the wall, never slips 
   expect(walk(at(105, 105), at(455, 105), middle, [[-500, 105], at(105, 455), at(455, 455)])).toEqual({ at: at(455, 105) })
 
   // The edge of the picture: on a picture 660 wide the last column's middle (665) is off it, so a token
-  // stops a square short of it (told it stopped at a wall), or is turned down as "off the map" if it can't move at all.
+  // stops a square short of it (told it stopped at the edge of the map, even with a wall there), or is
+  // turned down as "off the map" if it can't move at all.
   const narrow = { ...OPEN, width: 660 }
   expect(walk(at(455, 105), at(655, 105), [], [], narrow)).toEqual({ at: at(595, 105), stopped: 'edge' })
-  expect(judgeMove(base({ ...wren(455, 105), map: narrow, move: { uid: 'u-sam', to: at(655, 105) } }))).toEqual({ ok: true, at: at(595, 105), stopped: 'wall' })
+  expect(walk(at(455, 105), at(655, 105), [[630, 0, 630, 700]], [], narrow)).toEqual({ at: at(595, 105), stopped: 'edge' })
+  expect(judgeMove(base({ ...wren(455, 105), map: narrow, move: { uid: 'u-sam', to: at(655, 105) } }))).toEqual({ ok: true, at: at(595, 105), stopped: 'edge' })
   expect(why(base({ ...wren(595, 105), map: narrow, move: { uid: 'u-sam', to: at(655, 105) } }))).toBe('outside')
 
   // The fog stops it at its edge (only x below 500 is uncovered here), and a wall still stops it first.
@@ -208,6 +217,122 @@ test('walls stop a player’s token: it stops just before the wall, never slips 
   expect(free.at[1]).toBeLessThan(280)
   expect(free.at[1]).toBeGreaterThan(280 - 700 / 40)
   expect(walk(at(100, 500), at(600, 500), middle, [], plain)).toEqual({ at: at(600, 500) })
+})
+
+test('a Large or Gargantuan token never stands on a wall, so it can’t slip out of a closed room along one, whichever way round the walls were drawn', () => {
+  // A closed room, x 0 to 350 and y 210 to 700, drawn one way round and then the other.
+  const box: Segment[] = [
+    [0, 210, 350, 210],
+    [350, 210, 350, 700],
+    [350, 700, 0, 700],
+    [0, 700, 0, 210],
+  ]
+  const back = box.map(([ax, ay, bx, by]) => [bx, by, ax, ay] as Segment).reverse()
+  const inRoom = (p: Point) => p[1] < 350 && 700 - p[0] > 210
+  for (const walls of [box, back])
+    for (const size of ['large', 'gargantuan']) {
+      // Up onto the top wall, along it to the corner and out: it stops before the wall, still in the room.
+      const out = walk(at(280, 420), at(490, 140), walls, [at(280, 210), at(490, 210)], OPEN, size)
+      expect(out, `${size}, ${walls === box ? 'one way' : 'the other way'}`).toEqual({ at: at(280, 280), stopped: 'wall' })
+      expect(inRoom(out.at)).toBe(true)
+      // Straight for the corner and out past it: no further than the room either.
+      const corner = walk(at(210, 420), at(490, 70), walls, [at(350, 210)], OPEN, size)
+      expect(corner.stopped).toBe('wall')
+      expect(inRoom(corner.at)).toBe(true)
+      // Inside the room it goes where it likes, and round the room's outside corner too.
+      expect(walk(at(140, 420), at(280, 560), walls, [], OPEN, size)).toEqual({ at: at(280, 560) })
+      expect(walk(at(280, 140), at(420, 350), walls, [at(350, 140), at(420, 210)], OPEN, size)).toEqual({ at: at(420, 350) })
+    }
+})
+
+test('a wall beside a door is a wall: ends that meet are one point however their numbers came out, so a Large token can’t pass beside the door', () => {
+  // A wall along y 210 cut round a closed door at x 175 (a door's ends and the wall's come from different sums).
+  const door: Segment[] = [
+    [0, 210, 142.10000000000002, 210],
+    [142.1, 210, 207.9, 210],
+    [207.89999999999998, 210, 700, 210],
+  ]
+  expect(walk(at(210, 140), at(210, 280), door, [], OPEN, 'large')).toEqual({ at: at(210, 140), stopped: 'wall' })
+  expect(walk(at(140, 140), at(140, 280), door, [], OPEN, 'large')).toEqual({ at: at(140, 140), stopped: 'wall' })
+  // The same turned 90 degrees, on a wall down x 210.
+  const down: Segment[] = door.map(([ax, ay, bx, by]) => [ay, ax, by, bx])
+  expect(walk(at(140, 210), at(280, 210), down, [], OPEN, 'large')).toEqual({ at: at(140, 210), stopped: 'wall' })
+  // A wall's loose tip still has its small give (an open doorway a Large token's middle passes by).
+  const open: Segment[] = [
+    [0, 210, 142.1, 210],
+    [207.9, 210, 700, 210],
+  ]
+  expect(walk(at(210, 140), at(210, 280), open, [], OPEN, 'large')).toEqual({ at: at(210, 280) })
+})
+
+test('doors by their picture: one drawn open lets a token through, one drawn closed, a closed gate and bars stop it, and light’s walls stay as they were', async () => {
+  // What the art library draws (src/mapArt/lib/dg-doors.js), version by version.
+  const passes = (asset: string) => [0, 1, 2, 3, 4, 5, 6, 7].filter((v) => TOKENS_PASS[asset](v))
+  expect(passes('dg-door')).toEqual([3, 4, 5]) // swung fully open, half open, broken
+  expect(passes('dg-double-door')).toEqual([1, 2, 6]) // both open, one open, one broken off
+  expect(passes('dg-portcullis')).toEqual([1, 3, 5]) // raised, iron gate swung open, broken bars
+  expect(passes('dg-arch')).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  expect(passes('gm-secret-door')).toEqual([])
+  // Light's list is as it was: an open door still stops light, a closed portcullis is bars it shines through.
+  const light = (asset: string) => [0, 1, 2, 3, 4, 5, 6, 7].map((v) => OPENINGS[asset](v))
+  expect(light('dg-door')).toEqual(['door', 'door', 'door', 'door', 'door', 'gap', 'door', 'door'])
+  expect(light('dg-double-door')).toEqual(Array(8).fill('door'))
+  expect(light('dg-portcullis')).toEqual(['window', 'gap', 'window', 'window', 'window', 'gap', 'window', 'door'])
+  expect(light('dg-arch')).toEqual(['gap', 'gap', 'gap', 'gap', 'door', 'gap', 'gap', 'gap'])
+  // (anything left as a gap for light is open to a token too)
+  for (const asset of Object.keys(OPENINGS)) for (let v = 0; v < 8; v++) if (OPENINGS[asset](v) === 'gap') expect(TOKENS_PASS[asset](v), `${asset} ${v}`).toBe(true)
+  expect(Object.keys(TOKENS_PASS).sort()).toEqual(Object.keys(OPENINGS).sort())
+
+  // The two sums over the same parts: a wall, then an open door, a closed door, a closed portcullis and a window of bars.
+  const portal = (x: number, closed: boolean, stops: boolean) => ({ at: [x, 210] as [number, number], ends: [[x - 30, 210], [x + 30, 210]] as [number, number][], rotation: 0, closed, stops, freestanding: false })
+  const parts = { walls: [[[0, 210], [40, 210]]] as [number, number][][], objects: [], lights: [], portals: [portal(100, true, false), portal(200, true, true), portal(300, false, true), portal(400, false, true)] } as unknown as Parameters<typeof lightWalls>[0]
+  expect(lightWalls(parts)).toEqual([[0, 210, 40, 210], [70, 210, 130, 210], [170, 210, 230, 210]])
+  expect(tokenWalls(parts)).toEqual([[0, 210, 40, 210], [170, 210, 230, 210], [270, 210, 330, 210], [370, 210, 430, 210]])
+
+  // wallsOf and tokenWallsOf: worked out once for a map, again when its door's picture changes, and never kept when the sum failed.
+  let sums = 0
+  const fake = async () => ({
+    vttParts: (d: { shapes: { asset?: string; at?: [number, number]; variant?: number }[] }) => {
+      sums++
+      const door = d.shapes.find((s) => s.asset === 'dg-door')!
+      const v = door.variant ?? 0
+      return { ...parts, portals: [{ ...portal(door.at![0], OPENINGS['dg-door'](v) === 'door', !TOKENS_PASS['dg-door'](v)) }] }
+    },
+  })
+  const drawing = (variant: number) => ({ gridSize: 70, shapes: [{ id: 'd', kind: 'asset', asset: 'dg-door', at: [175, 210], size: 70, variant, seed: 1 }] })
+  const map = (d: object) => ({ id: 'test-walls-map', width: 700, height: 700, drawing: d }) as unknown as WorldMap
+  const closed = map(drawing(0))
+  expect((await wallsOf(closed, fake)).walls).toEqual([[0, 210, 40, 210], [145, 210, 205, 210]])
+  expect(await tokenWallsOf(closed, fake)).toEqual([[0, 210, 40, 210], [145, 210, 205, 210]])
+  // (the same map again, or as it reads the same: not worked out again)
+  await tokenWallsOf(map(drawing(0)), fake)
+  expect(sums).toBe(1)
+  // The door drawn open: light still stops at it, a token goes through.
+  const open = map(drawing(3))
+  expect((await wallsOf(open, fake)).walls).toEqual([[0, 210, 40, 210], [145, 210, 205, 210]])
+  expect(await tokenWallsOf(open, fake)).toEqual([[0, 210, 40, 210]])
+  expect(sums).toBe(2)
+  // A sum that failed (the art library didn't load) gives only the fog's walls, and isn't remembered.
+  const failing = async () => {
+    throw new Error('test: no art library')
+  }
+  const other = map(drawing(0))
+  expect(await tokenWallsOf({ ...other, id: 'test-other' }, failing)).toEqual([])
+  expect(await tokenWallsOf({ ...other, id: 'test-other' }, fake)).toEqual([[0, 210, 40, 210], [145, 210, 205, 210]])
+})
+
+test('a step into covered map always says fog, wall or no wall behind it, so the fog gives nothing away', () => {
+  // Only x below 280 is uncovered.
+  const fog = { ...MAP, fog: { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 280], [700, 280], [700, 0]] }] } as unknown as MapFog }
+  const wall: Segment[] = [[280, 0, 280, 700]]
+  for (const walls of [[], wall]) {
+    expect(walk(at(245, 105), at(315, 105), walls, [], fog)).toEqual({ at: at(245, 105), stopped: 'fog' })
+    expect(walk(at(105, 105), at(455, 105), walls, [], fog)).toEqual({ at: at(245, 105), stopped: 'fog' })
+    expect(why(base({ pin: { ...WREN, position: at(245, 105) }, map: fog, walls, move: { uid: 'u-sam', to: at(315, 105) } }))).toBe('fog')
+  }
+  // ... and so does the last step, into the middle of its own square (it stood just off it, uncovered).
+  const nearer = { ...MAP, fog: { on: true, shapes: [{ id: 'f', mode: 'reveal', points: [[0, 0], [0, 240], [700, 240], [700, 0]] }] } as unknown as MapFog }
+  for (const walls of [[], [[240, 0, 240, 700]] as Segment[]]) expect(walk(at(239, 105), at(239, 105), walls, [], nearer)).toEqual({ at: at(239, 105), stopped: 'fog' })
 })
 
 test('the turn rule is judged only on the fight players are told about', () => {
@@ -248,8 +373,11 @@ test('a try, a “no”, a “stop”, the rules and a live pin are read field b
   expect(readMove({ ...ok, via: 'far' })).toEqual(ok)
   const long = Array.from({ length: 80 }, (_, i) => [i, i])
   expect(readMove({ ...ok, via: long })!.via).toEqual(long.slice(0, 60))
+  // (only the first 60 are read at all: a spot after them counts for nothing)
+  expect(readMove({ ...ok, via: [...Array(60).fill('x'), [1, 2]] })).toEqual(ok)
   expect(readStop({ n: 'n1', why: 'wall' })).toEqual({ n: 'n1', why: 'wall' })
   expect(readStop({ n: 'n1', why: 'fog', at: [1, 2] })).toEqual({ n: 'n1', why: 'fog' })
+  expect(readStop({ n: 'n1', why: 'edge' })).toEqual({ n: 'n1', why: 'edge' })
   for (const bad of [{ n: 'n1', why: 'hold' }, { n: 'n1', why: '<b>Ha</b>' }, { why: 'wall' }, { n: 'x'.repeat(41), why: 'wall' }, null]) expect(readStop(bad), JSON.stringify(bad)).toBeUndefined()
   // A live pin: a token's size only when it is one of the words, its speed only a whole number of feet from 0 to 1000.
   const pin = (token: object) => readPin({ id: 't', label: 'Wren', kind: 'point', position: [1, 2], color: '#4fc3f7', token: { side: 'pc', movers: ['u-sam'], ...token } })?.token
@@ -1314,5 +1442,177 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
       for (const k of Object.keys(localStorage)) if (k.includes('member-tokenmoves')) localStorage.removeItem(k)
     })
     await remove()
+  }
+})
+
+/**
+ * A battle map with real door pieces. A wall along picture y 210 (x 385 to 0) with, from the left, bars,
+ * a door drawn closed and one swung open; one along y 490 (x 0 to 420) with a portcullis down and an
+ * iron gate swung open; and two walls down x 490 and x 630 with a closed door in each at y 175, turned
+ * 90 and 270 degrees. (A door's ends and the ends of the wall cut round it come out a hair apart: 142.1
+ * against 142.09999999999997 by the closed door across, 207.9 against 207.89999999999998 by the turned ones.)
+ */
+const DOORS = {
+  ...WALLED,
+  shapes: [
+    { id: 'test-wall-1', kind: 'line', style: 'wall', points: [[385, 210], [0, 210]], smooth: false },
+    { id: 'test-wall-2', kind: 'line', style: 'wall', points: [[0, 490], [420, 490]], smooth: false },
+    { id: 'test-wall-3', kind: 'line', style: 'wall', points: [[490, 0], [490, 700]], smooth: false },
+    { id: 'test-wall-4', kind: 'line', style: 'wall', points: [[630, 0], [630, 700]], smooth: false },
+    ...(
+      [
+        ['dg-portcullis', 4, 35, 210, 0],
+        ['dg-door', 0, 175, 210, 0],
+        ['dg-door', 3, 315, 210, 0],
+        ['dg-portcullis', 0, 105, 490, 0],
+        ['dg-portcullis', 3, 245, 490, 0],
+        ['dg-door', 0, 490, 175, 90],
+        ['dg-door', 0, 630, 175, 270],
+      ] as const
+    ).map(([asset, variant, x, y, turn], i) => ({ id: `test-door-${i}`, kind: 'asset', asset, variant, at: [x, y], size: 70, seed: i + 1, turn })),
+  ],
+}
+
+/**
+ * The GM's side alone, in a browser of its own: a new world (pretend cloud and live rooms) where Sam has
+ * joined and plays Wren (or the characters in `plays`), these pages and the GM's own screen, and a 700 × 700 map players can see,
+ * drawn as `drawing`, with these tokens on it, shown to players (after `beforeShow`, on the map's page).
+ */
+async function gmShowing(browser: Browser, name: string, drawing: object | undefined, pages: Row[], tokens: Row[], gmScreen?: Row, plays = ['test-wren'], beforeShow?: (page: Page) => Promise<void>) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+  await fakeCloud(context, state)
+  const page = await context.newPage()
+  const gm = await fakeRealtime(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill(name)
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/\/w\/[^/]+/)
+  const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
+  const worldRow = (await readAll<Row>(page, 'worlds'))[0]
+  const wid = worldRow.id as string
+  state.worldId = wid
+  const now = Date.now()
+  await putRows(page, 'entities', pages.map((x) => ({ worldId: wid, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now, ...x })))
+  await putRows(page, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: now }])
+  await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true }, ...(gmScreen ? { gmScreen: { ...(worldRow.gmScreen as Row), ...gmScreen } } : {}) }])
+  state.world_members.push({ world_id: wid, user_id: 'u-sam', display_name: 'Sam', role: 'player', created_at: '2026-12-01T10:00:00Z' })
+  for (const id of plays) state.character_claims.push({ world_id: wid, entity_id: id, user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
+  await open(page, `${w}/maps`)
+  await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+  await page.waitForURL(/\/maps\/[^/]+$/)
+  const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === name)!
+  await patchRecord(page, 'maps', map.id, { visibility: 'players', ...(drawing ? { drawing } : { grid: { size: 70, x: 0, y: 0, lines: true } }) })
+  await putRows(page, 'pins', tokens.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
+  await open(page, `${w}/maps/${map.id}`)
+  await beforeShow?.(page)
+  await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+  await expect(page.locator('.map-live-chip')).toBeVisible()
+  const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
+  const sent = () => lastMap()?.pins as (Sent & { token?: { speed?: number } })[] | undefined
+  await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.length)
+  return { context, page, gm, wid, sent }
+}
+
+test('on a drawn map a door drawn open lets a player’s token through and one drawn closed, a portcullis or bars stop it; a Large token can’t pass beside a closed door', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let context: BrowserContext | undefined
+  try {
+    // Sam's tokens (all Wren's, so all Sam's to move): one above or below each piece in a wall, and Large ones beside the closed doors.
+    const tokens: [string, number, number, string?][] = [
+      ['bars', 35, 175],
+      ['closed-door', 175, 175],
+      ['open-door', 315, 175],
+      ['portcullis', 105, 455],
+      ['open-gate', 245, 455],
+      ['large-across', 140, 140, 'large'],
+      ['large-turned-90', 420, 210, 'large'],
+      ['large-turned-270', 560, 210, 'large'],
+    ]
+    const it = await gmShowing(
+      browser,
+      'Test doors',
+      DOORS,
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      tokens.map(([id, x, y, size]) => ({ id: `test-t-${id}`, label: 'Wren', position: [700 - y, x], token: { side: 'pc', ...(size ? { size } : {}) }, entityId: 'test-wren' })),
+    )
+    context = it.context
+    const { page, gm, wid } = it
+    await expect.poll(() => it.sent()?.filter((x) => x.token?.movers?.includes('u-sam')).length).toBe(tokens.length)
+    await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
+    const at = async (id: string) => (await getRecord(page, 'pins', `test-t-${id}`))!.position
+    const noFor = (n: string) => gm.sent.find((x) => x.event === 'token-no' && x.payload.n === n)?.payload.why
+    // A try from where it stands to picture (x, y): where it ends up, or the word it was turned down with.
+    const tryTo = async (id: string, x: number, y: number) => {
+      const n = `test-${id}`
+      const from = await at(id)
+      await gm.say(`gm:${wid}`, 'token-move', { pin: `test-t-${id}`, to: [700 - y, x], uid: 'u-sam', n })
+      await expect.poll(async () => noFor(n) ?? (JSON.stringify(await at(id)) !== JSON.stringify(from) ? 'moved' : undefined), { timeout: 10_000 }).toBeTruthy()
+      return noFor(n) ?? (await at(id))
+    }
+    // Across a wall: through the door drawn open and the gate swung open, never the bars, the closed door or the portcullis.
+    expect(await tryTo('bars', 35, 245)).toBe('wall')
+    expect(await tryTo('closed-door', 175, 245)).toBe('wall')
+    expect(await tryTo('open-door', 315, 245)).toEqual([455, 315])
+    expect(await tryTo('portcullis', 105, 525)).toBe('wall')
+    expect(await tryTo('open-gate', 245, 525)).toEqual([175, 245])
+    // A Large token's middle on the corner just beside the closed door: the wall there stops it, the door turned any way.
+    expect(await tryTo('large-across', 140, 280)).toBe('wall')
+    expect(await tryTo('large-turned-90', 560, 210)).toBe('wall')
+    expect(await tryTo('large-turned-270', 700, 210)).toBe('wall')
+  } finally {
+    await context?.close()
+  }
+})
+
+test('a token’s Speed goes on the live link only from a page players can see, or from the character one of its movers plays; the map screen asks who plays whom only with Tokens open', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let context: BrowserContext | undefined
+  try {
+    const it = await gmShowing(
+      browser,
+      'Test speeds',
+      undefined,
+      [
+        // Wren: Sam's character, players can see her page.
+        { id: 'test-wren', type: 'pc', name: 'Wren', fields: [{ key: 'Speed', value: '25 ft' }] },
+        // Bram: a character still GM only, that Sam plays too (his own sheet's speed).
+        { id: 'test-bram', type: 'pc', name: 'Bram', visibility: 'gm', fields: [{ key: 'Speed', value: '35 ft' }] },
+        // A hireling the GM keeps private, lent to Sam: its Speed says nothing to the room.
+        { id: 'test-hireling', type: 'npc', name: 'Grell the Unseen', visibility: 'gm', fields: [{ key: 'Speed', value: '40 ft' }] },
+      ],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-bram', label: 'Ally 1', position: [595, 245], token: { side: 'pc' }, entityId: 'test-bram' },
+        { id: 'test-t-hireling', label: 'Ally 2', position: [595, 385], token: { side: 'ally' }, entityId: 'test-hireling' },
+      ],
+      { tokenLoans: { 'test-t-hireling': ['u-sam'] } },
+      ['test-wren', 'test-bram'],
+      // Opening a map doesn't ask the cloud who plays whom for the map screen; opening the Tokens panel does.
+      async (page) => {
+        let asked = 0
+        page.on('request', (r) => {
+          if (r.url().includes('/rest/v1/world_members')) asked++
+        })
+        await page.waitForTimeout(1500)
+        const before = asked
+        await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+        await expect(page.locator('.tokens-panel')).toBeVisible()
+        await expect.poll(() => asked).toBe(before + 1)
+        await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+        await expect(page.locator('.tokens-panel')).toHaveCount(0)
+      },
+    )
+    context = it.context
+    const token = (id: string) => it.sent()?.find((x) => x.id === id)?.token
+    await expect.poll(() => token('test-t-wren')).toEqual({ side: 'pc', movers: ['u-sam'], speed: 25 })
+    await expect.poll(() => token('test-t-bram')).toEqual({ side: 'pc', movers: ['u-sam'], speed: 35 })
+    // The hireling: Sam may move it, and their phone counts 30 ft for it.
+    expect(token('test-t-hireling')).toEqual({ side: 'ally', movers: ['u-sam'] })
+    expect(JSON.stringify(it.sent())).not.toMatch(/"speed":40|Grell|"entityId":"test-hireling"/)
+  } finally {
+    await context?.close()
   }
 })

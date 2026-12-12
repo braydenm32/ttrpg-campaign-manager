@@ -45,8 +45,9 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  * Only what the GM's own filters let through is ever sent: never scene notes, a condition the GM
  * typed in, a foe's conditions or a page players can't see. Hit points never go with the turn order:
  * only a shown live map's pins carry any (src/cloud/livePins.ts), in the fight players are told about,
- * and only as a foe token's rough word (Unhurt, Hurt, Bloodied, Down) and a player character's own
- * numbers on its token, which only the devices of the players who play it draw.
+ * and only as a foe token's rough word (Unhurt, Hurt, Bloodied, Down; a foe's numbers never leave the
+ * GM's device) and a player character's own numbers on its token, which go with the live map to every
+ * player's device in the room and are drawn only on the devices of the players who play it.
  */
 
 export interface TableTurn {

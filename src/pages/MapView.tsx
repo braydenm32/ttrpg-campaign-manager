@@ -498,8 +498,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // The fight players are told about (the live session's, with the Lectern sharing and the curtain up):
   // what the token card says players see of a foe's health.
   const seenFight = isGM && liveId && fightSession?.id === liveId ? fightPlayersSee(fightSession, world ?? undefined) : undefined
-  // Who may move tokens, for "Let … move this" on a token's card: the world's players and who plays whom, as the cloud says.
-  const { owners, people } = useCharacterOwners(ownWorld?.cloud?.enabled ? ownWorld : undefined)
+  // Who may move tokens, for "Let … move this" on a token's card: the world's players and who plays whom,
+  // as the cloud says. Asked only while the Tokens panel or a token's card is open, not on every map.
+  const askOwners = !!ownWorld?.cloud?.enabled && (tokensOn || !!selectedToken)
+  const { owners, people } = useCharacterOwners(askOwners ? ownWorld : undefined)
   const whoPlaysKey = JSON.stringify([...playersOf([...owners].map(([entityId, o]) => ({ entityId, userId: o.userId, pending: o.pending })))].sort())
   const whoPlays = useMemo(() => new Map<string, string[]>(JSON.parse(whoPlaysKey)), [whoPlaysKey])
   // The party on this map: its marker (as stored), or the player characters' own tokens; the GM turns one into the other.

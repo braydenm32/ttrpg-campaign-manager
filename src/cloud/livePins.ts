@@ -28,10 +28,12 @@ export interface LivePin {
    * the pin. `movers` is who may move it (players' user ids: its character's players and anyone the GM
    * lent it to), worked out by the GM's app as it sends it (moversOf), never read from the pin; `speed`
    * (feet, a whole number from 0 to 1000) goes only with a token that has movers, from its page's "Speed"
-   * detail (not a GM-only one), never kept on the pin. In the fight players are told about (liveHealth):
-   * a foe's token carries `health`, one of four rough words, and a player character's token with players
-   * carries `hp` (whole numbers), drawn only on the devices of the players who play it. Neither is ever on
-   * the pin.
+   * detail (not a GM-only one), and only when players can see that page or it is the character one of its
+   * movers plays (pinsForPlayers), never kept on the pin. In the fight players are told about (liveHealth):
+   * a foe's token carries `health`, one of four rough words (a foe's numbers never leave the GM's device),
+   * and a player character's token with players carries `hp` (whole numbers): it is sent with the live map
+   * to every player's device in the room and drawn only on the devices of the players who play it. Neither
+   * is ever on the pin.
    */
   token?: { side: TokenSide; fighter?: string; size?: TokenSize; movers?: string[]; speed?: number; health?: Health; hp?: TokenHp }
   /** A token's page, by the GM's id, only when it is a page players can see (for its picture). */

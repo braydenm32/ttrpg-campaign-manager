@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Marker, Polyline, useMapEvents } from 'react-leaflet'
 import { db, type Pin } from './db'
 import { gmIdOf, type TableState } from './cloud/table'
-import { dragWords, drawnTimes, fanOut, followDrag, HEALTH_WORDS, healthIn, initials, nameOnMap, ringOf, sideOf, sizeOf, viaOf, type Health, type TokenGround, type TokenSide, type TokenSize } from './mapTokens.ts'
+import { dragWords, drawnTimes, fanOut, fanRadius, followDrag, HEALTH_WORDS, healthIn, initials, nameOnMap, ringOf, sideOf, sizeOf, unfanned, viaOf, type Health, type TokenGround, type TokenSide, type TokenSize } from './mapTokens.ts'
 import './mapTokens.css'
 
 /**
@@ -208,7 +208,10 @@ export function TokensLayer({
     const home = homeOf(t)
     return { id: t.id, home, group: `${home.map((n) => n.toFixed(3)).join(',')}|${t.size ?? ''}` }
   })
-  const fanKey = JSON.stringify([...fanOut(homes, (n) => out * (n <= 2 ? 0.3 : n <= 4 ? 0.4 : 0.5))])
+  const spots = ground?.spots()
+  const fanKey = JSON.stringify([...fanOut(homes, (n) => fanRadius(n, out, spots))])
+  // (on a map with neither squares nor hexes nothing snaps: a fanned token moves from its own spot)
+  const free = !spots || spots.kind === 'free'
   const fanned = useMemo(() => new Map<string, Point>(JSON.parse(fanKey)), [fanKey])
   // The way a dragged token went, from where it stood (its square's middle).
   const dragging = useRef<{ id: string; path: Point[] }>(undefined)
@@ -250,6 +253,7 @@ export function TokensLayer({
           onPick={onPick}
           onMove={onMove}
           snap={(at) => (ground ? ground.snap(at, t.size) : at)}
+          free={free}
           drag={drag}
         />
       ))}
@@ -286,6 +290,7 @@ function TokenMarker({
   onPick,
   onMove,
   snap,
+  free,
   drag,
 }: {
   t: TokenView
@@ -301,6 +306,8 @@ function TokenMarker({
   onPick?: (id: string) => void
   onMove?: (id: string, at: Point, via: Point[]) => void
   snap: (at: Point) => Point
+  /** Nothing snaps on this map: a drop is taken as a move of the token's own spot (unfanned). */
+  free: boolean
   drag: { start: (t: TokenView) => void; move: (t: TokenView, at: Point) => void; end: (t: TokenView, at: Point) => Point[] }
 }) {
   const html = tokenHtml(t, size, picture, picked)
@@ -331,13 +338,14 @@ function TokenMarker({
         dragstart: () => drag.start(t),
         drag: (e) => {
           const ll = (e as L.LeafletMouseEvent).latlng ?? (e.target as L.Marker).getLatLng()
-          drag.move(t, [ll.lat, ll.lng])
+          drag.move(t, free ? unfanned([ll.lat, ll.lng], drawnAt, home) : [ll.lat, ll.lng])
         },
         dragend: (e) => {
           const marker = e.target as L.Marker
           const ll = marker.getLatLng()
-          const at = snap([ll.lat, ll.lng])
-          const via = drag.end(t, [ll.lat, ll.lng])
+          const dropped: Point = free ? unfanned([ll.lat, ll.lng], drawnAt, home) : [ll.lat, ll.lng]
+          const at = snap(dropped)
+          const via = drag.end(t, dropped)
           // straight into the middle of its square, before the saved spot comes back (or back where it
           // was drawn, when it was put down on its own spot)
           const still = Math.abs(at[0] - home[0]) < 1e-6 && Math.abs(at[1] - home[1]) < 1e-6

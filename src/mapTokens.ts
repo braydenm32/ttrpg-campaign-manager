@@ -503,6 +503,24 @@ export function fanOut(tokens: { id: string; home: Point; group: string }[], out
   return drawn
 }
 
+/**
+ * How far from its spot a token in a group of n is drawn (fanOut), in map units: a little further the
+ * more there are (`out` is a token's width), but always well inside its square or hex (at most 0.4 of
+ * the way to the next spot), never on the line between two, where a nudge would snap it into the next.
+ */
+export function fanRadius(n: number, out: number, spots?: Spots): number {
+  const r = out * (n <= 2 ? 0.3 : n <= 4 ? 0.4 : 0.5)
+  const apart = spots?.kind === 'squares' ? spots.size : spots?.kind === 'hexes' ? Math.sqrt(3) * spots.hexes.size : Infinity
+  return Math.min(r, 0.4 * apart)
+}
+
+/**
+ * Where a fanned-out token was dropped, as a move of its own spot: on a map with neither squares nor
+ * hexes nothing snaps, so the fan's offset (where it was drawn, less its spot) is taken off again and a
+ * small drag or a tap doesn't keep it where it was drawn.
+ */
+export const unfanned = (at: Point, drawnAt: Point, home: Point): Point => [at[0] - (drawnAt[0] - home[0]), at[1] - (drawnAt[1] - home[1])]
+
 /** "Enemy 3": the first number no token on the map is called by already. */
 export function numbered(word: 'Enemy' | 'Ally', onMap: Pick<Pin, 'label'>[]): string {
   const taken = new Set(onMap.flatMap((p) => (p.label.startsWith(`${word} `) && /^\d+$/.test(p.label.slice(word.length + 1)) ? [Number(p.label.slice(word.length + 1))] : [])))
@@ -668,12 +686,18 @@ export async function placeToken(place: TokenPlace, at: [number, number], who: T
   return { id: pin.id, moved: false, undo: () => db.pins.delete(pin.id) }
 }
 
-/** The squares (or hexes) round a spot, nearest first: the one it's in, then the eight about it, then the ring after. */
-function around(cx: TokenPlace, at: [number, number], n: number): [number, number][] {
+/**
+ * The squares (or hexes) round a spot, nearest first: the one it's in, then the eight about it, then the
+ * ring after. Spaced for the widest of the tokens going there (`sizes`): a Large one two squares apart,
+ * a Gargantuan one four, so no two overlap.
+ */
+export function spotsAround(cx: Pick<TokenPlace, 'map' | 'onMap'>, at: [number, number], n: number, sizes: unknown[] = []): [number, number][] {
   const g = gridOf(cx.map as WorldMap)
   const hexes = !g ? readHexes(cx.map.hexes) : undefined
   // (on a map with hexes: a hex apart, each spot then put in the middle of its hex)
-  const step = g ? g.size : hexes ? Math.sqrt(3) * hexes.size : tokenSize(cx.map)
+  const one = g ? g.size : hexes ? Math.sqrt(3) * hexes.size : tokenSize(cx.map)
+  const widest = Math.max(1, ...sizes.map((x) => drawnTimes(x, !!g))) * tokenSize(cx.map)
+  const step = one * Math.max(1, Math.ceil(widest / one - 1e-9))
   const middle = tokenSpot(cx.map, at)
   const taken = (p: [number, number]) => cx.onMap.some((t) => t.position && Math.abs(t.position[0] - p[0]) < step / 2 && Math.abs(t.position[1] - p[1]) < step / 2)
   const inside = (p: [number, number]) => p[0] >= 0 && p[1] >= 0 && p[0] <= cx.map.height && p[1] <= cx.map.width
@@ -692,7 +716,7 @@ function around(cx: TokenPlace, at: [number, number], n: number): [number, numbe
 /** Tokens for every character not on the map yet, on the squares round a spot (shown or hidden as `visibility` says, else as newToken does). */
 function partyAround(cx: TokenPlace, at: [number, number], party: Entity[], visibility?: Pin['visibility']): Pin[] {
   const todo = party.filter((pc) => !tokenAlready(cx, { page: pc }))
-  const spots = around(cx, at, todo.length)
+  const spots = spotsAround(cx, at, todo.length, todo.map((pc) => sizeFromPage(pc)))
   const made: Pin[] = []
   todo.forEach((pc, i) => {
     const spot = spots[i]
@@ -914,7 +938,8 @@ export function hpOf(c: Pick<Combatant, 'hp' | 'maxHp' | 'tempHp'>): TokenHp | u
  * (pinsForPlayers), never kept on the pin: only in the fight players are told about (`fighters`: its
  * combatants, from fightPlayersSee) and only for a token that stands for one of them (fighterOf). A
  * foe's token (a foe ring standing for a foe) gets its rough word; a player character's token gets its
- * hit points when the character has players (`played`), for their devices alone to draw. Nothing for
+ * hit points when the character has players (`played`): sent with the live map to every player's
+ * device in the room, and drawn only on the devices of the players who play it. Nothing for
  * an ally, nor for a token lent out that isn't a player character.
  */
 export function liveHealth(t: Pick<Pin, 'token' | 'entityId'>, fighters: Combatant[] | undefined, played: boolean): { health?: Health; hp?: TokenHp } {

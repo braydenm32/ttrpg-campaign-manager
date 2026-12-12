@@ -9,7 +9,7 @@ import { forPlayers, simplify, type Drawing } from '../mapDrawing'
 import type { Point } from './atlas'
 import { loopArea, traceLoops } from './geometry'
 import { buildRooms, type RoomMap } from './rooms'
-import { OPENINGS } from './vtt'
+import { OPENINGS } from './openings'
 
 /** Lines that stop you walking through, as in the tabletop export. */
 const WALL_LINES = new Set(['wall', 'dwall', 'hedge'])
