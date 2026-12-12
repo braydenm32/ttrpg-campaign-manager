@@ -96,26 +96,41 @@ function RuleSwitch({ on, label, title, onChange }: { on: boolean; label: string
   )
 }
 
+/** Changes the GM's switches for players on maps shown to them (gmScreen.tokenRules): only what differs from the start is kept. */
+export function setTokenRules(worldId: string, patch: TokenRules) {
+  return db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const next = { ...w.gmScreen?.tokenRules, ...patch }
+      const kept: TokenRules = { ...(next.hold ? { hold: true } : {}), ...(next.anyTurn ? { anyTurn: true } : {}), ...(next.noDraw ? { noDraw: true } : {}) }
+      const screen: GmScreen = { pages: [], rolls: [], ...w.gmScreen }
+      if (Object.keys(kept).length) screen.tokenRules = kept
+      else delete screen.tokenRules
+      w.gmScreen = screen
+      w.updatedAt = Date.now()
+    })
+}
+
+/** "Can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting in the Tokens bar and the Draw bar. */
+export function CanDrawSwitch({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
+  return (
+    <RuleSwitch
+      on={!rules?.noDraw}
+      label="Can draw"
+      title="On: players can draw on the map you’re showing and share their ruler. Off: their drawings and rulers are hidden on every screen until you switch it on again."
+      onChange={(on) => void setTokenRules(worldId, { noDraw: !on })}
+    />
+  )
+}
+
 /**
- * The GM's switches for players moving their own tokens on a map shown to them (gmScreen.tokenRules,
- * src/tokenMoves.ts): "Hold still" (off to start with) and "In a fight, only on their own turn" (on to
- * start with). Kept with the world, for the GM alone; players' apps hear them on the live link.
+ * The GM's switches for players on a map shown to them (gmScreen.tokenRules, src/tokenMoves.ts):
+ * "Hold still" (off to start with), "In a fight, only on their own turn" (on to start with) and "Can
+ * draw" (on to start with). Kept with the world, for the GM alone; players' apps hear them on the live link.
  */
 export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
-  const set = (patch: TokenRules) =>
-    db.worlds
-      .where('id')
-      .equals(worldId)
-      .modify((w) => {
-        const next = { ...w.gmScreen?.tokenRules, ...patch }
-        // Only what differs from the start is kept.
-        const kept: TokenRules = { ...(next.hold ? { hold: true } : {}), ...(next.anyTurn ? { anyTurn: true } : {}) }
-        const screen: GmScreen = { pages: [], rolls: [], ...w.gmScreen }
-        if (Object.keys(kept).length) screen.tokenRules = kept
-        else delete screen.tokenRules
-        w.gmScreen = screen
-        w.updatedAt = Date.now()
-      })
+  const set = (patch: TokenRules) => setTokenRules(worldId, patch)
   return (
     <>
       <b className="tokens-players-word">Players</b> <Help topic="movingTokens" />
@@ -126,6 +141,7 @@ export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules:
         title="On: while a fight is going, a player can move their token only on their character’s turn. Off: any time."
         onChange={(on) => void set({ anyTurn: !on })}
       />
+      <CanDrawSwitch worldId={worldId} rules={rules} />
     </>
   )
 }
@@ -165,6 +181,21 @@ function TokenLending({ token, name, movers }: { token: Pin; name: string; mover
       )}
     </div>
   )
+}
+
+/**
+ * The short note by a party member's token in the list (the card says it in full): who moves it ("moved
+ * by Sam"), else who it is lent to ("lent to Kit"), else its size ("Large"), else that it is on the map.
+ */
+function partyNote(t: Pin, pageId: string, movers: TokenMovers | undefined) {
+  const nameOf = (uid: string) => movers?.people.find((p) => p.userId === uid)?.name ?? 'a player'
+  const own = [...(movers?.players.get(pageId) ?? [])]
+  const lent = lentTo(movers?.loans, t.id).filter((u) => !own.includes(u))
+  const size = sizeOf(t.token?.size)
+  if (own.length) return `moved by ${own.map(nameOf).join(', ')}`
+  if (lent.length) return `lent to ${lent.map(nameOf).join(', ')}`
+  if (size) return TOKEN_SIZES[size].label
+  return 'on the map'
 }
 
 /** A token's face in a list: the page's picture, or initials, in its ring. */
@@ -283,7 +314,13 @@ export function TokensPanel({
                       <button type="button" className="link" onClick={() => select(t.id)}>
                         <TokenDot name={pc.name} colour={t.color} side="pc" page={pc} hidden={t.visibility === 'gm'} />
                         <span className="token-row-name">{pc.name}</span>
-                        <span className="token-row-note">on the map</span>
+                        {t.visibility === 'gm' ? (
+                          <span className="token-row-note">
+                            <Ico as={EyeSlash} /> Hidden
+                          </span>
+                        ) : (
+                          <span className="token-row-note">{partyNote(t, pc.id, movers)}</span>
+                        )}
                       </button>
                     ) : (
                       <>
@@ -424,6 +461,7 @@ export function TokensPanel({
           fighter={fighterOf(selected, fighters)}
           hitBox={hitBox}
           health={liveHealth(selected, seenFight, false).health}
+          seen={seenFight?.length ? fighterOf(selected, seenFight) : undefined}
           movers={movers}
           onClose={() => select()}
         />
@@ -444,6 +482,7 @@ function TokenCard({
   fighter,
   hitBox,
   health,
+  seen,
   movers,
   onClose,
 }: {
@@ -455,6 +494,8 @@ function TokenCard({
   hitBox?: (c: Combatant) => ReactNode
   /** The rough word players see under this foe in the fight they are told about. */
   health?: Health
+  /** This token's combatant in that fight: its hit points, for the GM alone. */
+  seen?: Combatant
   movers?: TokenMovers
   onClose: () => void
 }) {
@@ -512,7 +553,9 @@ function TokenCard({
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
       {health && !hidden && (
         <p className="muted small token-health-note">
-          Players see: <b>{HEALTH_WORDS[health]}</b>
+          {/* (the numbers are the GM's own: only on this screen, never on the live link) */}
+          {seen && typeof seen.hp === 'number' && typeof seen.maxHp === 'number' ? `${seen.hp} of ${seen.maxHp} · players see ` : 'Players see '}
+          <b>{HEALTH_WORDS[health]}</b>
         </p>
       )}
       {fighter && !fighter.defeated && hitBox?.(fighter)}

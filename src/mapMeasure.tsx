@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { db, type MapScale, type WorldMap } from './db'
+import { useState, type ReactNode } from 'react'
+import { db, type WorldMap } from './db'
 import { Help } from './help'
 import { toast } from './undo'
 
@@ -7,47 +7,12 @@ import { toast } from './undo'
  * Map scale, the ruler and travel time. The GM tells a map how far it is across (or measures a
  * known distance and names it), then anyone can measure a route on it and see how long the
  * journey takes on foot, by horse, by wagon or by ship. Battle maps drawn in the app already know
- * their scale: one grid square is 5 feet.
+ * their scale: one grid square is 5 feet. (The sums themselves are in src/travel.ts, which has no
+ * screens, so the shared ruler's words can be worked out anywhere: src/tableMarks.ts.)
  */
 
-import { distanceText, OVERLAND, PACES, travelDays, UNITS } from './travel'
-export { distanceText, OVERLAND, PACES, paceIn, travelDays, UNITS, type PaceId } from './travel'
-
-/** The scale a map uses: its squares (5 ft each unless set), the GM's, or for a battle map drawn here, 5 ft a square. */
-export function scaleOf(map: WorldMap): MapScale | undefined {
-  if (map.grid && map.grid.size > 0) return { pixels: map.grid.size, distance: map.grid.feet || 5, unit: 'ft' }
-  if (map.scale && map.scale.pixels > 0 && map.scale.distance > 0) return map.scale
-  const d = map.drawing
-  if (d?.scene === 'battle' && d.gridSize > 0) return { pixels: d.gridSize, distance: 5, unit: 'ft' }
-  return scaleBarOf(map)
-}
-
-/**
- * What the map builder's scale bar says, by its design (the `variant`): its last number and unit.
- * Keep in step with SCALES in src/mapArt/lib/furniture.js. The bar is 0.86 of the piece's size long.
- */
-const SCALE_BARS: [number, string][] = [
-  [30, 'leagues'], [15, 'miles'], [100, 'leagues'], [60, 'miles'], [30, 'miles'], [150, 'leagues'], [20, 'leagues'], [300, 'miles'],
-]
-
-/** A map drawn here with a scale bar on it measures by that bar, so trips work without setting a scale (UX-3). */
-function scaleBarOf(map: WorldMap): MapScale | undefined {
-  for (const s of map.drawing?.shapes ?? []) {
-    if (s.kind !== 'asset' || s.asset !== 'scale-bar' || !(s.size > 0)) continue
-    const [distance, unit] = SCALE_BARS[(((s.variant ?? 0) % 8) + 8) % 8]
-    return { pixels: s.size * 0.86, distance, unit }
-  }
-  return undefined
-}
-
-/** Length of a path in image pixels. Points are [y, x], like pins. */
-export function pathPixels(points: [number, number][]) {
-  let total = 0
-  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-  return total
-}
-
-export const toDistance = (pixels: number, scale: MapScale) => (pixels / scale.pixels) * scale.distance
+import { distanceText, OVERLAND, PACES, pathPixels, scaleOf, toDistance, travelDays, UNITS } from './travel'
+export { distanceText, OVERLAND, PACES, paceIn, pathPixels, scaleOf, toDistance, travelDays, UNITS, type PaceId } from './travel'
 
 
 /** "half a day", "1 day", "2½ days", "3 weeks". */
@@ -77,6 +42,7 @@ export function MeasureBar({
   onUndo,
   onClear,
   onJourney,
+  share,
 }: {
   map: WorldMap
   points: [number, number][]
@@ -85,6 +51,8 @@ export function MeasureBar({
   onClear: () => void
   /** Turns the measured line into a trip (GM, overland maps). */
   onJourney?: (distance: number, unit: string) => void
+  /** "Everyone sees it", while the map is the one shown to players (the shared ruler, src/tableMarks.ts). */
+  share?: ReactNode
 }) {
   const scale = scaleOf(map)
   const px = pathPixels(points)
@@ -156,6 +124,7 @@ export function MeasureBar({
       <button onClick={onClear} disabled={!points.length}>
         Clear
       </button>
+      {share}
     </div>
   )
 }

@@ -143,3 +143,46 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
   border: 1px solid var(--accent); box-shadow: var(--shadow);
 }
 .map-up-banner button { min-height: 44px; }
+
+/*
+ * Drawing on the map being shown and the ruler everyone sees (src/mapDrawings.tsx): the lines lie under
+ * the pins and tokens and never catch a touch; a ruler's chip says whose it is and how far. While Draw or
+ * Ruler is on, a drag on the map draws (the browser doesn't scroll or zoom the page meanwhile).
+ */
+.leaflet-table-drawings-pane, .leaflet-table-drawings-pane * { pointer-events: none !important; }
+.leaflet-container.drawing-on { touch-action: none; cursor: crosshair; }
+.leaflet-container.drawing-on .leaflet-interactive, .leaflet-container.drawing-on .leaflet-marker-icon { cursor: crosshair; }
+.ruler-chip-at { pointer-events: none; }
+.ruler-chip {
+  position: absolute; left: 10px; top: -30px; white-space: nowrap; padding: .15em .6em; border-radius: 999px; font-size: .9rem; font-weight: 600;
+  background: rgb(20 18 26 / .9); color: #f3e7cc; border: 2px solid var(--c, #d9ad55); box-shadow: 0 2px 8px rgb(0 0 0 / .45);
+}
+.players-screen .live-map.big .ruler-chip { font-size: clamp(.9rem, .6rem + .8cqw, 1.6rem); }
+
+/* The map's tools on a player's full-screen map (src/liveMapPlay.tsx): Move, Ruler, Draw, Ping along the very bottom, the tool's own row above. */
+.play-tools {
+  flex: none; display: flex; gap: .3em; padding: .35em .5em calc(.35em + env(safe-area-inset-bottom, 0px));
+  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f);
+}
+.play-tools button {
+  flex: 1 1 0; min-width: 0; min-height: 44px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .2em .3em;
+  font-size: .85rem; line-height: 1.1; background: transparent; color: var(--chrome-ink, #ece6da); border: 1px solid transparent; border-radius: 10px; box-shadow: none;
+}
+.play-tools button svg { font-size: 1.25rem; }
+.play-tools button.on { background: #e0b354; color: #1b1508; border-color: #e0b354; }
+/* With the tools there, the strip's own bottom edge needn't clear the phone's home bar. */
+.live-map-play:has(.play-tools) .play-strip { padding-bottom: .55em; }
+.play-tool-row {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .5em; padding: .45em .6em;
+  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f); color: var(--chrome-ink, #ece6da);
+}
+.play-tool-row .muted { color: var(--chrome-muted, #a9a092); }
+.play-tool-name { display: inline-flex; align-items: center; gap: .3em; }
+.play-tool-row button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; padding: .2em .6em; }
+.play-tool-row .segmented { border-color: var(--chrome-line, #36303f); }
+.play-tool-row .segmented button { color: var(--chrome-ink, #ece6da); }
+.play-tool-row .segmented button.on { background: #e0b354; color: #1b1508; }
+.play-tool-row .segmented small { font-size: .72rem; opacity: .8; }
+.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink, #ece6da); border-color: var(--chrome-line, #36303f); }
+.play-tool-off { color: #ecd49a; font-weight: 600; }
+.play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }

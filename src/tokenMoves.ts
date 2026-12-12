@@ -72,20 +72,25 @@ export interface TokenMove {
   via?: [number, number][]
 }
 
-/** The rules as players' apps hear them with the live map ("map" message): "Hold still", and "only on their own turn" in a fight. */
+/**
+ * The rules as players' apps hear them with the live map ("map" message): "Hold still", "only on their
+ * own turn" in a fight, and "Can draw" switched off (`noDraw`: players' drawings and rulers are left
+ * out everywhere, src/tableMarks.ts).
+ */
 export interface LiveRules {
   hold?: boolean
   turns?: boolean
+  noDraw?: boolean
 }
 
-/** The GM's switches as they go out: "In a fight, only on their own turn" is on unless the GM turned it off. */
-export const rulesOut = (r: TokenRules | undefined): LiveRules => ({ ...(r?.hold ? { hold: true } : {}), ...(r?.anyTurn ? {} : { turns: true }) })
+/** The GM's switches as they go out: "In a fight, only on their own turn" is on unless the GM turned it off, and so is "Can draw". */
+export const rulesOut = (r: TokenRules | undefined): LiveRules => ({ ...(r?.hold ? { hold: true } : {}), ...(r?.anyTurn ? {} : { turns: true }), ...(r?.noDraw ? { noDraw: true } : {}) })
 
-/** The rules as they arrive: only two yes-or-no answers, anything else is no. */
+/** The rules as they arrive: only three yes-or-no answers, anything else is no. */
 export function readRules(x: unknown): LiveRules | undefined {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined
   const o = x as Record<string, unknown>
-  return { ...(o.hold === true ? { hold: true } : {}), ...(o.turns === true ? { turns: true } : {}) }
+  return { ...(o.hold === true ? { hold: true } : {}), ...(o.turns === true ? { turns: true } : {}), ...(o.noDraw === true ? { noDraw: true } : {}) }
 }
 
 const text = (x: unknown, max: number) => (typeof x === 'string' && x.length <= max ? x : '')

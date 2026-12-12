@@ -25,6 +25,7 @@
 .map-token-health.health-hurt { color: #ecd49a; }
 .map-token-health.health-bloodied { color: #f2a99f; }
 .map-token-health.health-down { color: #c9c3bb; font-style: italic; }
+.map-token-health.health-hidden { color: #9fd8cf; font-style: italic; font-weight: 600; }
 .players-screen .live-map.big .map-token-health { font-size: clamp(.7rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
 .map-token.down { opacity: .45; filter: grayscale(1); }
 .map-token.hidden { border-style: dashed; opacity: .7; background: color-mix(in srgb, var(--c) 18%, #1a1612); }
