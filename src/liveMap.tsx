@@ -10,12 +10,13 @@ import { claimedCharacters } from './cloud/players'
 import { doorsForPlayers, readDoors } from './cloud/livePins'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
+import { sightWrite } from './partySight'
 import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
 import { PlayableMap, type PlayTools } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
-import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
+import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, type FogRendered } from './fog'
 import { tokenWallsOf } from './mapWalls'
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
@@ -162,14 +163,15 @@ export function LiveMapHost({ world }: { world: World }) {
   const since = useHostHere(mapId)
   const here = since > 0
 
-  // The fog changed on another device (it came in by sync): that device keeps the map live now.
-  const shapesKey = map?.fog ? `${map.fog.on ? 1 : 0}:${map.fog.shapes.map((x) => x.id).join(',')}` : ''
+  // The fog changed on another device (it came in by sync): that device keeps the map live now. (Not
+  // what Party's view wrote on this device: an automatic write claims nothing, src/partySight.ts.)
+  const shapesKey = shapesKeyOf(map?.fog)
   const seenShapes = useRef<{ mapId?: string; key: string }>({ key: '' })
   useEffect(() => {
     const was = seenShapes.current
     seenShapes.current = { mapId, key: shapesKey }
     if (!mapId || was.mapId !== mapId || was.key === shapesKey) return
-    if (here && Date.now() - since > ELSEWHERE_AFTER) fogChangedElsewhere(mapId)
+    if (here && Date.now() - since > ELSEWHERE_AFTER && !sightWrote(mapId, shapesKey)) fogChangedElsewhere(mapId)
   }, [mapId, shapesKey, here, since])
 
   // The fog changed: the players' copy is remade at once, not when the GM next pauses.
@@ -321,8 +323,9 @@ export function LiveMapHost({ world }: { world: World }) {
         return
       }
       if (gone()) return
-      // An ordinary move, as the GM's own drag makes it: the next "map" carries it to every screen.
-      await db.pins.update(pin!.id, tokenPatch(pin!, { position: verdict.at }))
+      // An ordinary move, as the GM's own drag makes it: the next "map" carries it to every screen. (On a
+      // Party's view map a lent foe that no character sees there goes out of sight in the same write.)
+      await sightWrite(mapId, () => db.pins.update(pin!.id, tokenPatch(pin!, { position: verdict.at })))
       // Only part of the way: the pins go out now (when the players' picture is known here; else with
       // the next "map"), then their app is told why it stopped there.
       if (verdict.stopped) {

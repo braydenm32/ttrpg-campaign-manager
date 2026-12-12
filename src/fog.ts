@@ -2,7 +2,9 @@ import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
 import { allLights, lightKey, lit, paintDark } from './mapLight'
+import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
+import { eyesNow } from './partyEyes'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -130,13 +132,24 @@ const hashOf = (s: string) => {
 }
 
 /**
+ * The party's eyes that see in the dark, on a dark map in Party's view (src/mapSight.ts): the players'
+ * picture shows the map dim round them. None otherwise.
+ */
+async function seeInTheDark(map: WorldMap) {
+  if (!lit(map.fog) || map.fog.light.level !== 'dark' || !partyView(map)) return []
+  return (await eyesNow(map)).filter((e) => e.dark > 0)
+}
+
+/**
  * What the players' picture depends on; when this changes it has to be made again. The fog shapes
- * come last (a live map sends only what they changed); the light is part of the picture before them.
+ * come last (a live map sends only what they changed), with what the party sees in the dark (only
+ * where that changed, too); the light is part of the picture before them.
  */
 export async function fogKey(map: WorldMap) {
   const id = playersImageId(map)
   const base = await db.assets.get(id)
-  const shapes = JSON.stringify(map.fog?.shapes ?? [])
+  const dark = await seeInTheDark(map)
+  const shapes = JSON.stringify(map.fog?.shapes ?? []) + (dark.length ? JSON.stringify(dark.map((e) => [e.x, e.y, e.dark])) : '')
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
   // (doors stop light or let it through: a map with none, none set by the GM and none drawn open keeps the key it had)
@@ -149,13 +162,16 @@ export async function fogKey(map: WorldMap) {
  * every light on it. Torches and braziers drawn on the map give light unless they're GM only. The
  * players' picture is painted with it, and the door badges players get on a dark map go by it
  * (doorsForPlayers in src/cloud/livePins.ts). (`load`: the art library, for checking without a page.)
+ * `dim` (unless `withDim` is false): on a dark map in Party's view, where the party sees in the dark,
+ * shown as dim as the dim level shows it (paintDark).
  */
-export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1]) {
+export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1], withDim = true) {
   if (!lit(map.fog)) return undefined
   // (the party marker first: read inside a live query, it is watched)
   const party = map.fog.light.party ? await partyAt(map.id) : undefined
+  const eyes = withDim ? await seeInTheDark(map) : []
   const { walls, pieces } = await wallsOf(map, load)
-  return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces) }
+  return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces), dim: darkPatches(eyes, walls) }
 }
 
 /** The GM's view of the dark: lighter than the players', to work under it. A picture to lay over the map, or undefined when the map isn't lit. */
@@ -163,7 +179,7 @@ export async function darkOverlay(map: WorldMap) {
   const on = await lightOn(map)
   if (!on) return undefined
   const { canvas, ctx, scale } = canvasFor(map, OVERLAY_MAX)
-  paintDark(ctx, on.level, on.lights, on.walls, scale)
+  paintDark(ctx, on.level, on.lights, on.walls, scale, 1, on.dim)
   return toBlob(canvas, 'image/png')
 }
 
@@ -220,6 +236,38 @@ export function fogChangedElsewhere(mapId: string) {
     // Storage blocked: nothing kept there.
   }
   tellHosts()
+}
+
+/** The fog's switch and its shapes, as a key: what LiveMapHost watches to hear a fog change from elsewhere. */
+export const shapesKeyOf = (fog: Pick<MapFog, 'on' | 'shapes'> | undefined) => (fog ? `${fog.on ? 1 : 0}:${fog.shapes.map((x) => x.id).join(',')}` : '')
+
+const wroteKey = (mapId: string) => `atlas.sightWrote.${mapId}`
+const wroteMemory = new Map<string, string>()
+
+/**
+ * Party's view wrote these shapes on this device (src/partySight.ts). An automatic write claims nothing
+ * (it never calls fogChangedHere), and this device's own LiveMapHost must not take it for a fog change
+ * from elsewhere: it asks sightWrote first. Kept on the device, for whichever tab of it wrote.
+ */
+export function sightWroteHere(mapId: string, fog: Pick<MapFog, 'on' | 'shapes'>) {
+  const key = hashOf(shapesKeyOf(fog))
+  wroteMemory.set(mapId, key)
+  try {
+    localStorage.setItem(wroteKey(mapId), key)
+  } catch {
+    // Storage blocked: this tab remembers.
+  }
+}
+
+/** Whether these are the shapes Party's view last wrote on this device for the map (see sightWroteHere). */
+export function sightWrote(mapId: string, shapesKey: string) {
+  let had: string | undefined
+  try {
+    had = localStorage.getItem(wroteKey(mapId)) ?? undefined
+  } catch {
+    had = wroteMemory.get(mapId)
+  }
+  return had === hashOf(shapesKey)
 }
 
 /** Calls fn when which device keeps a map live may have changed. */
@@ -285,9 +333,15 @@ async function renderFogNow(mapId: string) {
     const light = await lightOn(map)
     if (light) {
       const dark = canvasFor(map, PLAYER_IMAGE_MAX)
-      paintDark(dark.ctx, light.level, light.lights, light.walls, scale)
+      paintDark(dark.ctx, light.level, light.lights, light.walls, scale, 1, light.dim)
       ctx.drawImage(dark.canvas, 0, 0)
     }
+    // what the party sees in the dark counts as shapes for the part of the picture a live map sends
+    // (one moved: where it was and where it is now)
+    const seenDark = (light?.dim ?? []).map((p): FogShape => {
+      const points = p.map(([x, y]) => [map.height - y, x] as [number, number])
+      return { id: `dim:${hashOf(JSON.stringify(points))}`, mode: 'reveal', points }
+    })
     const fog = canvasFor(map, PLAYER_IMAGE_MAX)
     paintFog(fog.ctx, map, map.fog.shapes, scale)
     ctx.drawImage(fog.canvas, 0, 0)
@@ -331,7 +385,7 @@ async function renderFogNow(mapId: string) {
       imageId = made
     })
     if (!imageId) return
-    const rendered: FogRendered = { mapId, imageId, version: now, prev: imageId === had?.id ? (had.updatedAt ?? 0) : 0, canvas, scale, shapes: map.fog.shapes, base: key.slice(0, key.lastIndexOf(':')) }
+    const rendered: FogRendered = { mapId, imageId, version: now, prev: imageId === had?.id ? (had.updatedAt ?? 0) : 0, canvas, scale, shapes: [...map.fog.shapes, ...seenDark], base: key.slice(0, key.lastIndexOf(':')) }
     for (const fn of [...renderedListeners]) {
       try {
         fn(rendered)
@@ -346,8 +400,16 @@ async function renderFogNow(mapId: string) {
 
 /** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors, and every map the doors the GM opened or shut, for next time). */
 export async function removeFog(map: WorldMap) {
-  if (map.fog?.imageId) await db.assets.delete(map.fog.imageId)
-  const { walls, portals, doors } = map.fog ?? {}
-  const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
-  await db.maps.update(map.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
+  // One write, on the map as it is now: Party's view's foes out of sight are shown again and their list
+  // goes with the fog, so nothing worked out meanwhile can hide one again with no list left to show it.
+  await db.transaction('rw', db.maps, db.pins, db.assets, async () => {
+    const m = await db.maps.get(map.id)
+    if (!m) return
+    const listed = m.fog?.unseen?.length ? listedFoes(await db.pins.where({ mapId: m.id }).toArray(), m.fog.unseen) : []
+    for (const id of listed) await db.pins.update(id, { visibility: 'players' })
+    if (m.fog?.imageId) await db.assets.delete(m.fog.imageId)
+    const { walls, portals, doors } = m.fog ?? {}
+    const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
+    await db.maps.update(m.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
+  })
 }

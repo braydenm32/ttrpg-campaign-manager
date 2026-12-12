@@ -39,6 +39,7 @@ const ADDED: Record<string, string> = {
   't:hexcrawl': '2026-12-10',
   't:light': '2026-12-10',
   't:doors': '2026-12-12',
+  't:partyview': '2026-12-12',
   't:partymarker': '2026-12-10',
   't:drawon': '2026-12-10',
   't:dungeon': '2026-12-10',

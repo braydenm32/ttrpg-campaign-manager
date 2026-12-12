@@ -102,6 +102,7 @@ import { PinTimes, TimeBar } from '../mapTimeBar'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
+import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
 const COLORS = PIN_COLOURS
@@ -496,7 +497,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     if (armed.kind === 'fighter') {
       const c = fight?.combatants.find((x) => x.id === armed.id)
       if (!c) return setArmed(undefined)
-      await placeToken(cx, pos, { side: sideOf(c.side), name: c.name, page: c.entityId ? byId.get(c.entityId) : undefined, entityId: c.entityId, fighter: c.id })
+      await sightWrite(map.id, () => placeToken(cx, pos, { side: sideOf(c.side), name: c.name, page: c.entityId ? byId.get(c.entityId) : undefined, entityId: c.entityId, fighter: c.id }), [db.campaigns])
       // On to the next combatant not on this map yet, so a whole fight goes down tap after tap.
       const i = fightOrder.findIndex((x) => x.id === c.id)
       const placed = new Set([c.id])
@@ -508,9 +509,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const page = armed.kind === 'page' ? byId.get(armed.id) : undefined
     if (armed.kind === 'page' && !page) return
     const name = page?.name ?? (armed.kind === 'quick' ? armed.name : 'Token')
-    const r = await placeToken(cx, pos, { side: page?.type === 'pc' ? 'pc' : armed.side, name, page })
+    // (a new foe, or one moved here, that no character sees on a Party's view map is out of sight from the start)
+    const r = await sightWrite(map.id, () => placeToken(cx, pos, { side: page?.type === 'pc' ? 'pc' : armed.side, name, page }), [db.campaigns])
     const hidden = !r.moved && (await db.pins.get(r.id))?.visibility === 'gm'
-    toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, r.undo)
+    toast(r.moved ? `“${name}” moved.` : `“${name}” is on the map${hidden ? ', hidden from players' : ''}.`, () => sightWrite(map.id, r.undo))
   }
   // The fight players are told about (the live session's, with the Lectern sharing and the curtain up):
   // what the token card says players see of a foe's health.
@@ -538,7 +540,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   useEffect(() => {
     if (!oldSpots || !fightSession || converting.current) return
     converting.current = true
-    void convertSpots({ ...tokenPlace(), started: !!fight?.activeId }, fightSession).finally(() => {
+    void sightWrite(map.id, () => convertSpots({ ...tokenPlace(), started: !!fight?.activeId }, fightSession), [db.sessions, db.campaigns]).finally(() => {
       converting.current = false
     })
     // (only when there is something to turn into tokens)
@@ -562,6 +564,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       // (only a page this viewer has: a player's own copy, or the pages a preview shows)
       pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
       hidden: isGM && p.visibility === 'gm',
+      outOfSight: isGM && outOfSight(map, p),
       // (the GM sees a foe's health word as players see it, in the fight they are told about)
       health: isGM && p.visibility !== 'gm' ? liveHealth(p, seenFight?.combatants, false).health : undefined,
       active: fight ? !!c && c.id === fight.activeId : isTurnOf(p, table?.combat),
@@ -627,6 +630,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   useEffect(() => {
     if (placingId) setTool('pin')
   }, [placingId])
+
+  // In Party's view, what the party sees on a map open here is worked out here (src/partySightHost.tsx).
+  useMapOpenHere(map.id)
 
   // Keep the players' fogged picture up to date, a moment after the GM stops changing the fog.
   // Leaving the map (or switching to the player view) before then still updates it.
@@ -1805,7 +1811,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                         const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
                         setTally((t) => tallyMove(t, fightTurn, { id: newId(), pin: id, feet }))
                       }
-                      void db.pins.update(id, tokenPatch(p ?? {}, { position: at }))
+                      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
+                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at })))
                     }
                   : undefined
               }
@@ -1993,6 +2000,9 @@ const cornerIcon = L.divIcon({ className: '', html: '<div class="fog-corner"></d
 function FogLayer({ map, bounds, opacity }: { map: WorldMap; bounds: L.LatLngBounds; opacity: number }) {
   const [url, setUrl] = useState<string>()
   const shapes = map.fog?.shapes
+  // by what they hold, not which copy of them this is (the map is read again on every change, the
+  // players' picture's own bookkeeping included): drawn again only when the fog itself changes
+  const shapesText = useMemo(() => JSON.stringify(shapes ?? []), [shapes])
   useEffect(() => {
     let gone = false
     let made: string | undefined
@@ -2007,7 +2017,7 @@ function FogLayer({ map, bounds, opacity }: { map: WorldMap; bounds: L.LatLngBou
       if (made) setTimeout(() => URL.revokeObjectURL(made!), 2000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, map.width, map.height])
+  }, [shapesText, map.width, map.height])
   if (!url) return null
   return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" />
 }
@@ -2057,17 +2067,20 @@ function FogBar({
   // What Undo took off, for Redo (each step one shape, or the shapes made together, like a room or a
   // dragged trail); good only while nothing new has been added since.
   const [redo, setRedo] = useState<{ steps: FogShape[][]; after: string }>({ steps: [], after: '' })
-  const lastId = fog?.shapes.at(-1)?.id ?? ''
+  // (the cells Party's view uncovers are its own, not a step of the GM's: Undo and Redo leave them be)
+  const own = fog?.shapes.filter((x) => !isSeen(x.id)) ?? []
+  const lastId = own.at(-1)?.id ?? ''
   const canRedo = redo.steps.length > 0 && redo.after === lastId
   const undoShape = async () => {
-    if (!fog?.shapes.length) return
-    const last = fog.shapes[fog.shapes.length - 1]
+    if (!own.length) return
+    const last = own[own.length - 1]
     const group = last.id.includes(':') ? last.id.slice(0, last.id.indexOf(':') + 1) : undefined
-    let n = fog.shapes.length - 1
-    while (group && n > 0 && fog.shapes[n - 1].id.startsWith(group)) n--
-    const keep = fog.shapes.slice(0, n)
-    await setFog({ shapes: keep })
-    setRedo({ steps: [...(canRedo ? redo.steps : []), fog.shapes.slice(n)], after: keep.at(-1)?.id ?? '' })
+    let n = own.length - 1
+    while (group && n > 0 && own[n - 1].id.startsWith(group)) n--
+    const keep = own.slice(0, n)
+    const gone = new Set(own.slice(n).map((x) => x.id))
+    await setFog({ shapes: fog!.shapes.filter((x) => !gone.has(x.id)) })
+    setRedo({ steps: [...(canRedo ? redo.steps : []), own.slice(n)], after: keep.at(-1)?.id ?? '' })
   }
   const redoShape = async () => {
     if (!fog || !canRedo) return
@@ -2085,7 +2098,9 @@ function FogBar({
         .where('id')
         .equals(map.id)
         .modify((m) => {
-          if (m.fog) m.fog.shapes = [...was, ...m.fog.shapes]
+          // (a shape put back that is there again already, a cell the party saw since, isn't put twice)
+          const back = new Set(was.map((x) => x.id))
+          if (m.fog) m.fog.shapes = [...was, ...m.fog.shapes.filter((x) => !back.has(x.id))]
         })
     })
   }
@@ -2122,7 +2137,8 @@ function FogBar({
           onChange={(e) => {
             // the dark rides on the fog: switching the fog off shows players the whole picture, lights or not
             if (!e.target.checked && lit(fog) && !confirm(`This map is ${fog.light.level}. Switching the fog off takes the dark away too, and players see the whole picture. Switch it off?`)) return
-            void setFog({ on: e.target.checked })
+            // (off: Party's view goes back to By hand too, and any foe it put out of sight is shown again)
+            void (e.target.checked ? setFog({ on: true }) : fogOff(map.id))
           }}
         />
         Players see only what you uncover
@@ -2176,7 +2192,7 @@ function FogBar({
               </button>
             </>
           )}
-          <button disabled={!fog.shapes.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
+          <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
             ↶ Undo
           </button>
           <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">

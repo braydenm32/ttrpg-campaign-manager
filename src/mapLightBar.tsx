@@ -5,6 +5,7 @@
  * the dark painted on, made on this device (renderPlayerFog in src/fog.ts).
  */
 import L from 'leaflet'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
 import { Lightbulb } from '@phosphor-icons/react'
@@ -13,6 +14,8 @@ import { darkOverlay, fogChangedHere } from './fog'
 import { Help } from './help'
 import { Ico } from './icons'
 import { LIGHT_KINDS, isLightKind, lightOf, lightsOf, lit, type LightKind } from './mapLight'
+import { partyView } from './mapSight'
+import { eyesNow } from './partyEyes'
 import { toast } from './undo'
 
 const LEVELS: { id: MapLight['level']; label: string; note: string }[] = [
@@ -262,6 +265,9 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
   const walls = JSON.stringify([map.fog?.walls ?? null, map.fog?.portals ?? null, map.fog?.doors ?? null])
   const drawing = map.drawing
   const partyKey = party ? `${party[0]},${party[1]}` : ''
+  // In Party's view on a dark map, where the characters see in the dark shows dim (as on players' picture).
+  const dark = on && map.fog?.light?.level === 'dark' && partyView(map)
+  const seeing = useLiveQuery(async () => (dark ? JSON.stringify((await eyesNow(map)).filter((e) => e.dark > 0).map((e) => [e.x, e.y, e.dark])) : ''), [dark, map]) ?? ''
   useEffect(() => {
     if (!on) return setUrl(undefined)
     let gone = false
@@ -281,7 +287,7 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
       if (made) setTimeout(() => URL.revokeObjectURL(made!), 2000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, light, walls, drawing, partyKey, map.width, map.height])
+  }, [on, light, walls, drawing, partyKey, seeing, map.width, map.height])
   if (!on || !url) return null
   return <ImageOverlay url={url} bounds={bounds} opacity={0.55} className="dark-layer" />
 }
