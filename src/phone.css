@@ -26,7 +26,7 @@
   .content > .map-page { flex: 1 1 auto; height: auto; min-height: 0; }
   body.bar-tucked .app-shell:has(.map-page) .topbar { transform: none; }
 
-  /* The map's own bar is one line: its name, then Names, where the party is and Tools as icons (Back is in the corner). */
+  /* The map's own bar is one line: its name, then Names, where the party is, the key and Layers as icons (Back is in the corner); its tools are along the foot of the map (src/mapPhoneTools.css). */
   .map-page > .map-toolbar:first-child { flex-wrap: wrap; }
   .map-page > .map-toolbar:first-child > .map-back { display: none; }
   .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 0; padding-left: .3em; font-family: var(--font-display); }
@@ -35,7 +35,6 @@
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) .icon { font-size: 1.25rem; }
   .map-quick > .where-we-are { flex: none; }
   .map-quick > .help-button { display: none; }
-  .map-quick > .tools-toggle { margin-left: 0; }
 
   /* The GM's "Player view" bar: one line on a phone. */
   .player-banner.preview-bar { flex-wrap: nowrap; padding: .3em .6em; gap: .5em; }

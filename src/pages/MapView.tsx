@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowCounterClockwise, PencilLine, Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -71,6 +71,7 @@ import { DrawCatcher, ShareRulerSwitch, StoreDrawings, useLineCounts, useStrokeD
 import { GM_COLOUR, insidePicture, markBy, RULER_AGAIN, rulerShared, rulerWords, type DrawWay, type MarkBy, type MarkToken, type Pen, type Point as MarkPoint } from '../tableMarks'
 import { useAuthSession } from '../cloud/auth'
 import { isLiveMap } from '../liveMap'
+import { AllToolsSheet, MapDock, ToolSheet, useMapBar, useNarrow, type MapTool } from '../mapPhoneTools'
 import { fightPlayersSee } from '../tokenMoves'
 import { useCharacterOwners } from '../players/owners'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
@@ -258,7 +259,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [roomNote, setRoomNote] = useState('')
   const [showNames, setShowNames] = useShowNames(map.id)
   const [zoomedIn, setZoomedIn] = useState(false)
-  const [toolsOpen, setToolsOpen] = useState(false)
+  // On a phone the tools are a bar along the foot of the map and a sheet of the rest (src/mapPhoneTools.tsx).
+  const phone = useNarrow()
+  const [allOpen, setAllOpen] = useState(false)
   // on a touch screen with names off, the first tap on a pin shows its name and the second opens it
   const touch = useMemo(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, [])
   const [tapped, setTapped] = useState<string>()
@@ -818,231 +821,97 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       <Ico as={ClockCounterClockwise} /> Time
     </button>
   )
-  return (
-    <div className="map-page">
-      <div className={`map-toolbar ${toolsOpen ? 'tools-open' : ''}`}>
-        <Link className="map-back" to={`${worldPath(worldId)}/maps`} aria-label="All maps">
-          ← <span>Maps</span>
-        </Link>
-        <strong className="map-title" role="heading" aria-level={1}>{map.name}</strong> {isGM && <SeenMark entity={map} />} <Help topic="mapView" />
-        <div className="row map-quick">
-          <button type="button" className={`names-toggle ${showNames ? 'on' : ''}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)} title="Show the pins’ names on the map">
-            <Ico as={Tag} /> Names
-          </button>
-          {partyPin ? (
-            <button type="button" className="where-we-are" onClick={() => select(partyPin.id)} title="Where the party is on this map">
-              <Ico as={Flag} /> <span className="where-text">{isGM ? 'The party' : 'You are here'}</span>
-            </button>
-          ) : herePin && (
-            <button type="button" className="where-we-are" onClick={() => select(herePin.id)} title="Where the party is now">
-              <Ico as={NavigationArrow} /> <span className="where-text">{isGM ? 'The party' : 'We’re'} at {here.place!.name}</span>
-            </button>
-          )}
-          <Help topic="pinNames" keep />
-          {numbered && keyEntries.length > 0 && (
-            <button type="button" className={`key-toggle ${showKey ? 'on' : ''}`} aria-pressed={showKey} onClick={() => setShowKey(!showKey)} title="The numbered key: what each number on the map is">
-              <Ico as={ListNumbers} /> Key
-            </button>
-          )}
-          {ownWorld && (
-            <button type="button" className={`layers-toggle ${showLayers ? 'on' : ''}`} aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)} title="This map’s layers: name them, order them, show and hide them">
-              <Ico as={Stack} /> Layers
-            </button>
-          )}
-          {ownWorld && timeToggle}
-          <button type="button" className="tools-toggle" aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>
-            <Ico as={Toolbox} /> Tools
-          </button>
-        </div>
-        <div className="row map-tools">
-          {/* (on a phone the top row has no room for it, so it sits with the tools) */}
-          {ownWorld && <span className="time-toggle-phone">{timeToggle}</span>}
-          <div className="segmented">
-            <button
-              className={tool === 'measure' ? 'on' : ''}
-              onClick={() => {
-                setMeasure([])
-                setTool(tool === 'measure' ? 'select' : 'measure')
-              }}
-              title="Measure a distance (and how long it takes to travel)"
-            >
-              <Ico as={Ruler} /> Ruler
-            </button>
-            {isGM && !world?.shared && (
-              <button className={tool === 'trip' ? 'on' : ''} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
-                <Ico as={Path} /> Trip
-              </button>
-            )}
-            {cloudId && (
-              <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
-                <Ico as={Crosshair} /> Ping
-              </button>
-            )}
-            {ownWorld && !building && (
-              <button className={tool === 'draw' ? 'on' : ''} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? 'select' : 'draw')} title="Draw on the map you’re showing players, for everyone looking at it">
-                <Ico as={PencilLine} /> Draw
-              </button>
-            )}
-            {ownWorld && !building && (
-              <button
-                className={tool === 'tokens' ? 'on' : ''}
-                aria-pressed={tool === 'tokens'}
-                onClick={() => {
-                  setTool(tool === 'tokens' ? 'select' : 'tokens')
-                  setArmed(undefined)
-                }}
-                title="Tokens: the party, the combatants and anyone else standing on this map"
-              >
-                <Ico as={UserCircle} /> Tokens
-              </button>
-            )}
-            {canShape && (
-              <button
-                className={tool === 'shape' ? 'on' : ''}
-                onClick={() => {
-                  setShapeStart(undefined)
-                  setTool(tool === 'shape' ? 'select' : 'shape')
-                }}
-                title="Put a spell shape on the map (a circle, cone, line or square) for everyone looking at it"
-              >
-                <Ico as={Shapes} /> Shapes
-              </button>
-            )}
-          </div>
-          {/* On every map: put it on players' screens (the GM), and print it (a player prints their own copy). */}
-          {isGM && !world?.shared && (
-            <>
-              <ShowMapButton map={map} world={world} />
-              <Help topic="liveMap" keep />
-            </>
-          )}
-          {isGM ? (
-            <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
-              <Ico as={Printer} /> Print
-            </button>
-          ) : (
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
-              <Ico as={Printer} /> Print
-            </Link>
-          )}
-          {isGM && (
-            <>
-            <div className="segmented">
-              <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
-                <Ico as={HandPalm} /> Select
-              </button>
-              <button className={tool === 'pin' ? 'on' : ''} onClick={() => setTool('pin')} title="Click the map to drop a pin">
-                <Ico as={MapPin} /> Pin
-              </button>
-              <button
-                className={tool === 'region' ? 'on' : ''}
-                onClick={() => {
-                  setDraft([])
-                  setTool('region')
-                }}
-                title="Click points to outline an area"
-              >
-                ⬠ Region
-              </button>
-              <button
-                className={tool === 'line' ? 'on' : ''}
-                onClick={() => {
-                  setDraft([])
-                  setTool('line')
-                }}
-                title="Click points along a road, river or border"
-              >
-                <Ico as={LineSegments} /> Line
-              </button>
-              <button hidden={building} className={tool === 'party' ? 'on' : ''} onClick={() => setTool(tool === 'party' ? 'select' : 'party')} title="Click the map where the party is: the party marker goes (or moves) there">
-                <Ico as={Flag} /> Party
-              </button>
-            </div>
-            {tool === 'party' && (
-              <>
-                <span className="muted small">{partyPin ? 'Click where the party is now. (Or drag the marker.)' : 'Click the map where the party is.'}</span>
-                <Help topic="partyMarker" keep />
-              </>
-            )}
-            {tool === 'line' && (
-              <>
-                <select value={lineKind} onChange={(e) => setLineKind(e.target.value as LineKind)} aria-label="Kind of line">
-                  {LINE_KINDS.map((k) => (
-                    <option key={k.kind} value={k.kind}>
-                      {k.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted">{draft.length} points</span>
-                <button className="primary" disabled={draft.length < 2} onClick={finishLine}>
-                  Finish line
-                </button>
-                <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length}>
-                  Undo point
-                </button>
-                <label className="inline-check small join-pins" title="A click close to a pin puts the bend on the pin, so a road ends in the town and not beside it">
-                  <input type="checkbox" checked={joins} onChange={(e) => setJoining(e.target.checked)} /> Join to pins
-                </label>
-                <Help topic="mapLines" keep />
-              </>
-            )}
-            {tool === 'region' && (
-              <>
-                <span className="muted">{draft.length} points</span>
-                <button className="primary" disabled={draft.length < 3} onClick={finishRegion}>
-                  Finish region
-                </button>
-                <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length}>
-                  Undo point
-                </button>
-              </>
-            )}
-            {!map.drawing && (
-              <button onClick={() => setDrawOn(true)} title="Add pieces, labels, roads, walls and secrets on top of this picture with the map builder">
-                <Ico as={PencilSimple} /> Draw on it
-              </button>
-            )}
-            {map.drawing && (
-              <>
-                <Link className="button" to={`${worldPath(worldId)}/maps/${map.id}/draw`} title="Change this map in the map builder">
-                  <Ico as={PencilSimple} /> Edit map
-                </Link>
-                <button onClick={() => setExporting(true)} title="Download as a picture or a virtual tabletop file">
-                  <Ico as={DownloadSimple} /> Export
-                </button>
-              </>
-            )}
-            {hx && ownWorld && (
-              <button className={tool === 'hex' ? 'on' : ''} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
-                <Ico as={Hexagon} /> Hexes
-              </button>
-            )}
-            <button
-              className={fogBar ? 'on' : ''}
-              onClick={() => {
-                setFogBar((f) => !f)
-                setTool('select')
-                setDraft([])
-              }}
-            >
-              <Ico as={CloudFog} /> Fog{fog ? ' (on)' : ''}
-            </button>
-            {!building && <button
-              className={lightBar ? 'on' : ''}
-              onClick={() => {
-                setLightBar((b) => !b)
-                setTool('select')
-                setPickedLight(undefined)
-              }}
-              title="Daylight, dim or dark, and the lights players see by"
-            >
-              <Ico as={Lightbulb} /> Light{lit(map.fog) ? ` (${map.fog.light.level})` : ''}
-            </button>}
-            <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
-            </>
-          )}
-        </div>
-      </div>
+  // ---------- On a phone: every tool as a tile, five of them on a bar along the foot of the map ----------
+  // (each does what its button in the laptop's toolbar does; a phone shows one tool's options at a time)
+  const alone = (run: () => void) => () => {
+    setFogBar(false)
+    setLightBar(false)
+    run()
+  }
+  const toggleTool = (t: Tool) => setTool(tool === t ? 'select' : t)
+  const phoneTools: MapTool[] = phone
+    ? [
+        { id: 'measure', group: 'table', label: 'Ruler', icon: <Ico as={Ruler} />, on: tool === 'measure', run: alone(() => { setMeasure([]); toggleTool('measure') }) },
+        ...(isGM && !world?.shared ? [{ id: 'trip', group: 'table', label: 'Trip', icon: <Ico as={Path} />, on: tool === 'trip', run: alone(() => (tool === 'trip' ? setTool('select') : startTrip())) } as MapTool] : []),
+        ...(cloudId ? [{ id: 'ping', group: 'table', label: 'Ping', icon: <Ico as={Crosshair} />, on: tool === 'ping', run: alone(() => toggleTool('ping')) } as MapTool] : []),
+        ...(ownWorld && !building ? [{ id: 'draw', group: 'table', label: 'Draw', icon: <Ico as={PencilLine} />, on: tool === 'draw', run: alone(() => toggleTool('draw')) } as MapTool] : []),
+        ...(ownWorld && !building ? [{ id: 'tokens', group: 'table', label: 'Tokens', icon: <Ico as={UserCircle} />, on: tool === 'tokens', run: alone(() => { toggleTool('tokens'); setArmed(undefined) }) } as MapTool] : []),
+        ...(canShape ? [{ id: 'shape', group: 'table', label: 'Shapes', icon: <Ico as={Shapes} />, on: tool === 'shape', run: alone(() => { setShapeStart(undefined); toggleTool('shape') }) } as MapTool] : []),
+        ...(isGM && !world?.shared ? [{ id: 'show', group: 'table', label: 'Show players', icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
+        ...(isGM
+          ? ([
+              { id: 'select', group: 'mark', label: 'Select', icon: <Ico as={HandPalm} />, on: tool === 'select' && !fogBar && !lightBar, run: alone(() => setTool('select')) },
+              { id: 'pin', group: 'mark', label: 'Pin', icon: <Ico as={MapPin} />, on: tool === 'pin', run: alone(() => toggleTool('pin')) },
+              { id: 'region', group: 'mark', label: 'Region', icon: <Ico as={PolygonIcon} />, on: tool === 'region', run: alone(() => { setDraft([]); toggleTool('region') }) },
+              { id: 'line', group: 'mark', label: 'Line', icon: <Ico as={LineSegments} />, on: tool === 'line', run: alone(() => { setDraft([]); toggleTool('line') }) },
+              ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={Flag} />, on: tool === 'party', run: alone(() => toggleTool('party')) }]),
+              ...(hx && ownWorld ? [{ id: 'hex', group: 'mark', label: 'Hexes', icon: <Ico as={Hexagon} />, on: tool === 'hex', run: alone(() => toggleTool('hex')) }] : []),
+              { id: 'fog', group: 'map', label: 'Fog', icon: <Ico as={CloudFog} />, on: fogBar, title: fog ? 'The fog is on' : undefined, run: () => { setLightBar(false); setFogBar(!fogBar); setTool('select'); setDraft([]) } },
+              ...(building ? [] : [{ id: 'light', group: 'map', label: 'Light', icon: <Ico as={Lightbulb} />, on: lightBar, run: () => { setFogBar(false); setLightBar(!lightBar); setTool('select'); setPickedLight(undefined) } }]),
+            ] as MapTool[])
+          : []),
+        ...(ownWorld ? [{ id: 'time', group: 'map', label: 'Time', icon: <Ico as={ClockCounterClockwise} />, on: showTime, run: () => setTimeBar(!showTime) } as MapTool] : []),
+        ...(ownWorld ? [{ id: 'layers', group: 'map', label: 'Layers', icon: <Ico as={Stack} />, on: showLayers, run: () => setShowLayers(!showLayers) } as MapTool] : []),
+        ...(isGM
+          ? ([
+              map.drawing
+                ? { id: 'edit', group: 'map', label: 'Edit map', icon: <Ico as={PencilSimple} />, to: `${worldPath(worldId)}/maps/${map.id}/draw`, title: 'Change this map in the map builder' }
+                : { id: 'edit', group: 'map', label: 'Draw on it', icon: <Ico as={PencilSimple} />, run: () => setDrawOn(true) },
+              ...(map.drawing ? [{ id: 'export', group: 'map', label: 'Export', icon: <Ico as={DownloadSimple} />, run: () => setExporting(true) }] : []),
+              { id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => setPrinting(true) },
+              { id: 'settings', group: 'map', label: 'Map settings', icon: <Ico as={SlidersHorizontal} />, on: showSettings, run: () => setShowSettings((x) => !x) },
+            ] as MapTool[])
+          : [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, to: `${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}` } as MapTool]),
+      ]
+    : []
+  const phoneBar = useMapBar(isGM ? 'gm' : 'player', phoneTools)
+  // What the Party, Line and Region tools ask for while they are picked: beside them on a laptop, in their sheet on a phone.
+  const markControls = (
+    <>
+      {tool === 'party' && (
+        <>
+          <span className="muted small">{partyPin ? 'Click where the party is now. (Or drag the marker.)' : 'Click the map where the party is.'}</span>
+          <Help topic="partyMarker" keep />
+    </>
+  )}
+  {tool === 'line' && (
+    <>
+      <select value={lineKind} onChange={(e) => setLineKind(e.target.value as LineKind)} aria-label="Kind of line">
+        {LINE_KINDS.map((k) => (
+          <option key={k.kind} value={k.kind}>
+            {k.label}
+          </option>
+        ))}
+      </select>
+      <span className="muted">{draft.length} points</span>
+      <button className="primary" disabled={draft.length < 2} onClick={finishLine}>
+        Finish line
+      </button>
+      <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length}>
+        Undo point
+      </button>
+      <label className="inline-check small join-pins" title="A click close to a pin puts the bend on the pin, so a road ends in the town and not beside it">
+        <input type="checkbox" checked={joins} onChange={(e) => setJoining(e.target.checked)} /> Join to pins
+      </label>
+      <Help topic="mapLines" keep />
+    </>
+  )}
+  {tool === 'region' && (
+    <>
+      <span className="muted">{draft.length} points</span>
+      <button className="primary" disabled={draft.length < 3} onClick={finishRegion}>
+        Finish region
+      </button>
+      <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length}>
+        Undo point
+      </button>
+    </>
+  )}
+    </>
+  )
+  // The bar of the tool picked (Ruler, Tokens, Fog…): above the map on a laptop, in a sheet over its foot on a phone.
+  const toolBars = (
+    <>
       {tool === 'measure' && (
         <MeasureBar
           map={map}
@@ -1234,46 +1103,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" keep />
         </div>
       )}
-      {isGM && printing && (
-        <Modal title="Print this map" onClose={() => setPrinting(false)}>
-          <div className="print-choice">
-            <p className="small">
-              Which copy? <Help topic="printMap" />
-              {at && <span className="muted"> Either prints the map as it stood on {dayText(calendar, t)}.</span>}
-            </p>
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
-              <Ico as={Lock} />
-              <span>
-                GM copy
-                <small className="muted">Your own picture{map.numbers ? ', with every numbered pin and the whole key' : ''}. Not for handing out.</small>
-              </span>
-            </Link>
-            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
-              <Ico as={Eye} />
-              <span>
-                Player copy
-                <small>What players may see: {fog ? 'the fog stays on, and ' : ''}GM-only pins and pieces are left out.</small>
-              </span>
-            </Link>
-          </div>
-        </Modal>
-      )}
-      {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
-      {isGM && exporting && exportDrawing && (
-        <ExportMap
-          mapId={map.id}
-          name={map.name}
-          drawing={exportDrawing}
-          fog={fog}
-          width={map.width}
-          height={map.height}
-          mapKey={numbered ? keyEntries : undefined}
-          playersKey={numbered ? playersKey : undefined}
-          day={at ? t : undefined}
-          hiddenLayers={hidden}
-          onClose={() => setExporting(false)}
-        />
-      )}
       {tool === 'hex' && ownWorld && (
         <HexBar
           map={map}
@@ -1349,6 +1178,397 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </button>
         </div>
       )}
+    </>
+  )
+  const modals = (
+    <>
+      {isGM && printing && (
+        <Modal title="Print this map" onClose={() => setPrinting(false)}>
+          <div className="print-choice">
+            <p className="small">
+              Which copy? <Help topic="printMap" />
+              {at && <span className="muted"> Either prints the map as it stood on {dayText(calendar, t)}.</span>}
+            </p>
+            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
+              <Ico as={Lock} />
+              <span>
+                GM copy
+                <small className="muted">Your own picture{map.numbers ? ', with every numbered pin and the whole key' : ''}. Not for handing out.</small>
+              </span>
+            </Link>
+            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
+              <Ico as={Eye} />
+              <span>
+                Player copy
+                <small>What players may see: {fog ? 'the fog stays on, and ' : ''}GM-only pins and pieces are left out.</small>
+              </span>
+            </Link>
+          </div>
+        </Modal>
+      )}
+      {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
+      {isGM && exporting && exportDrawing && (
+        <ExportMap
+          mapId={map.id}
+          name={map.name}
+          drawing={exportDrawing}
+          fog={fog}
+          width={map.width}
+          height={map.height}
+          mapKey={numbered ? keyEntries : undefined}
+          playersKey={numbered ? playersKey : undefined}
+          day={at ? t : undefined}
+          hiddenLayers={hidden}
+          onClose={() => setExporting(false)}
+        />
+      )}
+    </>
+  )
+  // What is open beside the map: a pin, the Tokens list, the key, the layers or the settings.
+  const panelOn = !!(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered) || tokensOn || (isGM && selectedToken))
+  const panel = panelOn && (
+    <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
+      {showSettings && isGM ? (
+        <MapSettings
+          map={map}
+          world={ownWorld}
+          entities={entities}
+          onClose={() => setShowSettings(false)}
+          onDeleted={() => navigate(`${worldPath(worldId)}/maps`)}
+          onMarkSquare={() => {
+            setShowSettings(false)
+            setGridCorner(undefined)
+            setTool('grid-mark')
+          }}
+        />
+      ) : isGM && (tokensOn || selectedToken) ? (
+        <TokensPanel
+          map={map}
+          tokens={tokenPins}
+          pages={byId}
+          entities={entities}
+          party={party}
+          fighters={fightOrder}
+          armed={armed}
+          setArmed={setArmed}
+          selected={selectedToken}
+          select={select}
+          showList={tokensOn}
+          hitBox={(c) =>
+            editFight ? (
+              <MapHitBox
+                c={c}
+                edit={editFight}
+                thresholds={gameOf(system) === 'daggerheart' && c.entityId ? thresholdsOf(byId.get(c.entityId)) : undefined}
+                toPage={(x) => {
+                  // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
+                  const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
+                  if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
+                }}
+              />
+            ) : null
+          }
+          seenFight={seenFight?.combatants}
+          movers={ownWorld ? { worldId: ownWorld.id, people, players: whoPlays, loans: ownWorld.gmScreen?.tokenLoans } : undefined}
+          marker={partyMarker}
+          onPartyWay={(way) => void setPartyWay(way)}
+          onClose={() => {
+            setTool('select')
+            setArmed(undefined)
+          }}
+        />
+      ) : selected?.party ? (
+        <PartyPanel pin={selectedRaw ?? selected} map={map} onClose={() => select()} />
+      ) : selected ? (
+        isGM && editingPin === selected.id ? (
+          <PinEditor
+            key={selected.id}
+            pin={selectedRaw ?? selected}
+            entities={entities}
+            maps={allMaps.filter((m) => m.id !== map.id)}
+            layers={[...layerNames, ...elsewhere]}
+            times={
+              <PinTimes
+                pin={selectedRaw ?? selected}
+                calendar={calendar}
+                t={t}
+                isNow={!at}
+                onShow={(day) => {
+                  pickDay(day)
+                  setTimeBar(true)
+                }}
+              />
+            }
+            onClose={() => select()}
+            onDone={() => {
+              setEditingPin(undefined)
+              setReshape(undefined)
+            }}
+            reshaping={!!reshaping}
+            onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points, stage: stageAt(selected, calendar, t) } : undefined)}
+            onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: reshaping.before })) : undefined}
+            onKind={setLineKind}
+            map={map}
+            onAsk={() => setAsking(selected.id)}
+            joins={joins}
+            onJoins={setJoining}
+          />
+        ) : (
+          <PinDetails
+            pin={selected}
+            map={map}
+            pins={onMap}
+            dates={[spanText(calendar, selected), away ? `Not on the map on ${dayText(calendar, t)}` : ''].filter(Boolean).join('. ')}
+            entity={selected.entityId ? byId.get(selected.entityId) : undefined}
+            entities={entities}
+            maps={allMaps.filter((m) => m.id !== map.id)}
+            onClose={() => select()}
+            onEdit={isGM ? () => setEditingPin(selected.id) : undefined}
+            fog={isGM && selected.kind === 'region' && selected.points && map.fog?.on ? <RegionFog map={map} pin={selected} /> : undefined}
+            scenes={
+              isGM && inHand && world
+                ? (inHand.prep?.scenes ?? [])
+                    .filter((x) => x.pinId === selected.id)
+                    .map((x) => ({ id: x.id, text: x.text, start: () => goToScene(world, inHand, x, ask) }))
+                : []
+            }
+            sessionName={inHand ? `#${inHand.number} ${inHand.title}` : undefined}
+          />
+        )
+      ) : showLayers && ownWorld ? (
+        <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere} hidden={hidden} setHidden={setHidden} onClose={() => setShowLayers(false)} />
+      ) : (
+        <MapKeyPanel entries={keyEntries} onPick={(id) => select(id)} onClose={() => setShowKey(false)} isGM={isGM} mapId={map.id} H={map.height} />
+      )}
+    </aside>
+  )
+  // On a phone the tool picked puts its options in one sheet over the foot of the map, with what is
+  // open beside the map (the Tokens list) under them; a pin or the key alone keep their own sheet.
+  const SHEET_NAMES: Partial<Record<Tool, string>> = { measure: 'Ruler', trip: 'Trip', ping: 'Ping', draw: 'Draw', tokens: 'Tokens', shape: 'Shapes', pin: 'Pin', region: 'Region', line: 'Line', party: 'Party', hex: 'Hexes', 'grid-mark': 'Squares' }
+  const sheetName = placing ? 'Place it' : fogBar ? 'Fog' : lightBar ? 'Light' : SHEET_NAMES[tool]
+  const sheetIcon = phoneTools.find((x) => (fogBar ? x.id === 'fog' : lightBar ? x.id === 'light' : x.id === tool))?.icon
+  const closeSheet = () => {
+    setFogBar(false)
+    setLightBar(false)
+    setArmed(undefined)
+    setDraft([])
+    setTool('select')
+    if (placing)
+      setParams((prev) => {
+        const q = new URLSearchParams(prev)
+        q.delete('place')
+        return q
+      })
+  }
+  const sheet = sheetName ? (
+    <ToolSheet title={sheetName} icon={sheetIcon} onClose={closeSheet} toolKey={sheetName}>
+      {toolBars}
+      {(tool === 'party' || tool === 'line' || tool === 'region') && <div className="map-toolbar measure-bar mark-bar">{markControls}</div>}
+      {tool === 'pin' && (
+        <div className="map-toolbar measure-bar">
+          <span className="small">Tap the map where the pin goes.</span>
+        </div>
+      )}
+      {panel}
+    </ToolSheet>
+  ) : (
+    panel
+  )
+  const allTools = (
+    <AllToolsSheet
+      tools={phoneTools}
+      bar={phoneBar.bar}
+      toggle={phoneBar.toggle}
+      reset={phoneBar.reset}
+      changed={phoneBar.changed}
+      onClose={() => setAllOpen(false)}
+      help={<Help topic="mapView" />}
+    />
+  )
+  return (
+    <div className="map-page">
+      <div className="map-toolbar">
+        <Link className="map-back" to={`${worldPath(worldId)}/maps`} aria-label="All maps">
+          ← <span>Maps</span>
+        </Link>
+        <strong className="map-title" role="heading" aria-level={1}>{map.name}</strong> {isGM && <SeenMark entity={map} />} <Help topic="mapView" />
+        <div className="row map-quick">
+          <button type="button" className={`names-toggle ${showNames ? 'on' : ''}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)} title="Show the pins’ names on the map">
+            <Ico as={Tag} /> Names
+          </button>
+          {partyPin ? (
+            <button type="button" className="where-we-are" onClick={() => select(partyPin.id)} title="Where the party is on this map">
+              <Ico as={Flag} /> <span className="where-text">{isGM ? 'The party' : 'You are here'}</span>
+            </button>
+          ) : herePin && (
+            <button type="button" className="where-we-are" onClick={() => select(herePin.id)} title="Where the party is now">
+              <Ico as={NavigationArrow} /> <span className="where-text">{isGM ? 'The party' : 'We’re'} at {here.place!.name}</span>
+            </button>
+          )}
+          <Help topic="pinNames" keep />
+          {numbered && keyEntries.length > 0 && (
+            <button type="button" className={`key-toggle ${showKey ? 'on' : ''}`} aria-pressed={showKey} onClick={() => setShowKey(!showKey)} title="The numbered key: what each number on the map is">
+              <Ico as={ListNumbers} /> Key
+            </button>
+          )}
+          {ownWorld && (
+            <button type="button" className={`layers-toggle ${showLayers ? 'on' : ''}`} aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)} title="This map’s layers: name them, order them, show and hide them">
+              <Ico as={Stack} /> Layers
+            </button>
+          )}
+          {ownWorld && !phone && timeToggle}
+        </div>
+        {!phone && <div className="row map-tools">
+          <div className="segmented">
+            <button
+              className={tool === 'measure' ? 'on' : ''}
+              onClick={() => {
+                setMeasure([])
+                setTool(tool === 'measure' ? 'select' : 'measure')
+              }}
+              title="Measure a distance (and how long it takes to travel)"
+            >
+              <Ico as={Ruler} /> Ruler
+            </button>
+            {isGM && !world?.shared && (
+              <button className={tool === 'trip' ? 'on' : ''} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
+                <Ico as={Path} /> Trip
+              </button>
+            )}
+            {cloudId && (
+              <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
+                <Ico as={Crosshair} /> Ping
+              </button>
+            )}
+            {ownWorld && !building && (
+              <button className={tool === 'draw' ? 'on' : ''} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? 'select' : 'draw')} title="Draw on the map you’re showing players, for everyone looking at it">
+                <Ico as={PencilLine} /> Draw
+              </button>
+            )}
+            {ownWorld && !building && (
+              <button
+                className={tool === 'tokens' ? 'on' : ''}
+                aria-pressed={tool === 'tokens'}
+                onClick={() => {
+                  setTool(tool === 'tokens' ? 'select' : 'tokens')
+                  setArmed(undefined)
+                }}
+                title="Tokens: the party, the combatants and anyone else standing on this map"
+              >
+                <Ico as={UserCircle} /> Tokens
+              </button>
+            )}
+            {canShape && (
+              <button
+                className={tool === 'shape' ? 'on' : ''}
+                onClick={() => {
+                  setShapeStart(undefined)
+                  setTool(tool === 'shape' ? 'select' : 'shape')
+                }}
+                title="Put a spell shape on the map (a circle, cone, line or square) for everyone looking at it"
+              >
+                <Ico as={Shapes} /> Shapes
+              </button>
+            )}
+          </div>
+          {/* On every map: put it on players' screens (the GM), and print it (a player prints their own copy). */}
+          {isGM && !world?.shared && (
+            <>
+              <ShowMapButton map={map} world={world} />
+              <Help topic="liveMap" keep />
+            </>
+          )}
+          {isGM ? (
+            <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
+              <Ico as={Printer} /> Print
+            </button>
+          ) : (
+            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
+              <Ico as={Printer} /> Print
+            </Link>
+          )}
+          {isGM && (
+            <>
+            <div className="segmented">
+              <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+                <Ico as={HandPalm} /> Select
+              </button>
+              <button className={tool === 'pin' ? 'on' : ''} onClick={() => setTool('pin')} title="Click the map to drop a pin">
+                <Ico as={MapPin} /> Pin
+              </button>
+              <button
+                className={tool === 'region' ? 'on' : ''}
+                onClick={() => {
+                  setDraft([])
+                  setTool('region')
+                }}
+                title="Click points to outline an area"
+              >
+                ⬠ Region
+              </button>
+              <button
+                className={tool === 'line' ? 'on' : ''}
+                onClick={() => {
+                  setDraft([])
+                  setTool('line')
+                }}
+                title="Click points along a road, river or border"
+              >
+                <Ico as={LineSegments} /> Line
+              </button>
+              <button hidden={building} className={tool === 'party' ? 'on' : ''} onClick={() => setTool(tool === 'party' ? 'select' : 'party')} title="Click the map where the party is: the party marker goes (or moves) there">
+                <Ico as={Flag} /> Party
+              </button>
+            </div>
+            {markControls}
+            {!map.drawing && (
+              <button onClick={() => setDrawOn(true)} title="Add pieces, labels, roads, walls and secrets on top of this picture with the map builder">
+                <Ico as={PencilSimple} /> Draw on it
+              </button>
+            )}
+            {map.drawing && (
+              <>
+                <Link className="button" to={`${worldPath(worldId)}/maps/${map.id}/draw`} title="Change this map in the map builder">
+                  <Ico as={PencilSimple} /> Edit map
+                </Link>
+                <button onClick={() => setExporting(true)} title="Download as a picture or a virtual tabletop file">
+                  <Ico as={DownloadSimple} /> Export
+                </button>
+              </>
+            )}
+            {hx && ownWorld && (
+              <button className={tool === 'hex' ? 'on' : ''} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
+                <Ico as={Hexagon} /> Hexes
+              </button>
+            )}
+            <button
+              className={fogBar ? 'on' : ''}
+              onClick={() => {
+                setFogBar((f) => !f)
+                setTool('select')
+                setDraft([])
+              }}
+            >
+              <Ico as={CloudFog} /> Fog{fog ? ' (on)' : ''}
+            </button>
+            {!building && <button
+              className={lightBar ? 'on' : ''}
+              onClick={() => {
+                setLightBar((b) => !b)
+                setTool('select')
+                setPickedLight(undefined)
+              }}
+              title="Daylight, dim or dark, and the lights players see by"
+            >
+              <Ico as={Lightbulb} /> Light{lit(map.fog) ? ` (${map.fog.light.level})` : ''}
+            </button>}
+            <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
+            </>
+          )}
+        </div>}
+      </div>
+      {!phone && toolBars}
+      {modals}
       {layers.length > 0 && <LayersBar layers={layers} hidden={hidden} setHidden={setHidden} />}
       <div className={`map-body${playing ? ' gliding' : ''}`}>
         <MapContainer
@@ -1605,122 +1825,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
-        {(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered) || tokensOn || (isGM && selectedToken)) && (
-          <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
-            {showSettings && isGM ? (
-              <MapSettings
-                map={map}
-                world={ownWorld}
-                entities={entities}
-                onClose={() => setShowSettings(false)}
-                onDeleted={() => navigate(`${worldPath(worldId)}/maps`)}
-                onMarkSquare={() => {
-                  setShowSettings(false)
-                  setGridCorner(undefined)
-                  setTool('grid-mark')
-                }}
-              />
-            ) : isGM && (tokensOn || selectedToken) ? (
-              <TokensPanel
-                map={map}
-                tokens={tokenPins}
-                pages={byId}
-                entities={entities}
-                party={party}
-                fighters={fightOrder}
-                armed={armed}
-                setArmed={setArmed}
-                selected={selectedToken}
-                select={select}
-                showList={tokensOn}
-                hitBox={(c) =>
-                  editFight ? (
-                    <MapHitBox
-                      c={c}
-                      edit={editFight}
-                      thresholds={gameOf(system) === 'daggerheart' && c.entityId ? thresholdsOf(byId.get(c.entityId)) : undefined}
-                      toPage={(x) => {
-                        // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
-                        const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
-                        if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
-                      }}
-                    />
-                  ) : null
-                }
-                seenFight={seenFight?.combatants}
-                movers={ownWorld ? { worldId: ownWorld.id, people, players: whoPlays, loans: ownWorld.gmScreen?.tokenLoans } : undefined}
-                marker={partyMarker}
-                onPartyWay={(way) => void setPartyWay(way)}
-                onClose={() => {
-                  setTool('select')
-                  setArmed(undefined)
-                }}
-              />
-            ) : selected?.party ? (
-              <PartyPanel pin={selectedRaw ?? selected} map={map} onClose={() => select()} />
-            ) : selected ? (
-              isGM && editingPin === selected.id ? (
-                <PinEditor
-                  key={selected.id}
-                  pin={selectedRaw ?? selected}
-                  entities={entities}
-                  maps={allMaps.filter((m) => m.id !== map.id)}
-                  layers={[...layerNames, ...elsewhere]}
-                  times={
-                    <PinTimes
-                      pin={selectedRaw ?? selected}
-                      calendar={calendar}
-                      t={t}
-                      isNow={!at}
-                      onShow={(day) => {
-                        pickDay(day)
-                        setTimeBar(true)
-                      }}
-                    />
-                  }
-                  onClose={() => select()}
-                  onDone={() => {
-                    setEditingPin(undefined)
-                    setReshape(undefined)
-                  }}
-                  reshaping={!!reshaping}
-                  onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points, stage: stageAt(selected, calendar, t) } : undefined)}
-                  onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: reshaping.before })) : undefined}
-                  onKind={setLineKind}
-                  map={map}
-                  onAsk={() => setAsking(selected.id)}
-                  joins={joins}
-                  onJoins={setJoining}
-                />
-              ) : (
-                <PinDetails
-                  pin={selected}
-                  map={map}
-                  pins={onMap}
-                  dates={[spanText(calendar, selected), away ? `Not on the map on ${dayText(calendar, t)}` : ''].filter(Boolean).join('. ')}
-                  entity={selected.entityId ? byId.get(selected.entityId) : undefined}
-                  entities={entities}
-                  maps={allMaps.filter((m) => m.id !== map.id)}
-                  onClose={() => select()}
-                  onEdit={isGM ? () => setEditingPin(selected.id) : undefined}
-                  fog={isGM && selected.kind === 'region' && selected.points && map.fog?.on ? <RegionFog map={map} pin={selected} /> : undefined}
-                  scenes={
-                    isGM && inHand && world
-                      ? (inHand.prep?.scenes ?? [])
-                          .filter((x) => x.pinId === selected.id)
-                          .map((x) => ({ id: x.id, text: x.text, start: () => goToScene(world, inHand, x, ask) }))
-                      : []
-                  }
-                  sessionName={inHand ? `#${inHand.number} ${inHand.title}` : undefined}
-                />
-              )
-            ) : showLayers && ownWorld ? (
-              <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere} hidden={hidden} setHidden={setHidden} onClose={() => setShowLayers(false)} />
-            ) : (
-              <MapKeyPanel entries={keyEntries} onPick={(id) => select(id)} onClose={() => setShowKey(false)} isGM={isGM} mapId={map.id} H={map.height} />
-            )}
-          </aside>
-        )}
+        {!phone && panel}
+        {phone && sheet}
+        {phone && allOpen && allTools}
         {sceneDialog}
         {isGM && asked && (
           <PlacePrompt
@@ -1754,6 +1861,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         )}
       </div>
       {showTime && <TimeBar worldId={worldId} calendar={calendar} range={timeRangeNow} t={t} isNow={!at} changes={timeChanges} events={timeEvents} onPick={pickDay} onPlaying={setPlaying} canEdit={!!ownWorld} />}
+      {phone && <MapDock bar={phoneBar.bar} allOpen={allOpen} onAll={() => setAllOpen(!allOpen)} onPicked={() => setAllOpen(false)} toggle={phoneBar.toggle} />}
     </div>
   )
 }
