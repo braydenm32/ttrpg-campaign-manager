@@ -573,6 +573,14 @@ export interface GmScreen {
    * own: players' apps hear them on the live link, never with the world.
    */
   tokenRules?: TokenRules
+  /**
+   * Tokens the GM lets a player move besides their own characters' ("Let … move this" on a token's card:
+   * a pet, a hireling, an absent friend's character): pin id → the players' user ids. The GM's own, never
+   * on the pin and never sent with the world: the GM's app works out who may move each token from it as
+   * it sends the live map, and the referee reads it at each try (moversOf in src/mapTokens.ts). A loan
+   * for a pin that is gone is ignored, and dropped the next time loans are written (withLoan).
+   */
+  tokenLoans?: TokenLoans
 }
 
 /** The GM's switches for players moving their own tokens (GmScreen.tokenRules). */
@@ -580,6 +588,9 @@ export interface TokenRules {
   hold?: boolean
   anyTurn?: boolean
 }
+
+/** Tokens lent to players (GmScreen.tokenLoans): pin id → user ids. */
+export type TokenLoans = Record<string, string[]>
 
 /**
  * One want, fear, bond or bit of unfinished business on a player character, for the GM to build

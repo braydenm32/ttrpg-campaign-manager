@@ -25,10 +25,12 @@ export interface TokenPlay {
   canMove: (id: string) => boolean
   /** A token put down (already in the middle of its square or hex), and the spots its drag went through. */
   onMove: (id: string, at: [number, number], via: [number, number][]) => void
-  /** A touch on one of their own tokens that can't move now (a note says why). */
+  /** A touch on a token: one of their own that can't move now (a note says why), or a foe (the strip says how hurt it is). */
   onTap: (id: string) => void
   /** Tokens moved and waiting for the GM's app to say so: where each stands meanwhile. */
   waiting: ReadonlyMap<string, [number, number]>
+  /** The feet one of their tokens has already moved this turn, in its own turn in a fight (none: each drag counts on its own). */
+  turnFeet: (id: string) => number | undefined
 }
 
 export default function LiveMapView({
@@ -93,6 +95,8 @@ export default function LiveMapView({
             color: p.color,
             size: sizeOf(p.token.size),
             speed: p.token.speed,
+            before: play?.mine(p.id) ? play.turnFeet(p.id) : undefined,
+            health: p.token.health,
             pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined,
             active: isTurnOf(p, combat),
             mine: !!play?.mine(p.id),
@@ -200,8 +204,8 @@ export default function LiveMapView({
       })}
       {tokens.length > 0 &&
         (play ? (
-          // A player's own tokens drag (when they may); the rest are only looked at.
-          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={(id) => play.mine(id) && play.onTap(id)} />
+          // A player's own tokens drag (when they may); the rest are only looked at (a foe tapped says how hurt it is).
+          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={play.onTap} />
         ) : (
           <TokensLayer tokens={tokens} ground={ground} />
         ))}

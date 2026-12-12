@@ -1,9 +1,10 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type MapFog, type MapHexes, type MapScale, type Pin, type PinToken, type Session, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapFog, type MapHexes, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
 import { pinRevealed } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
+import { putParty, relight } from './partyMarker'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { distanceText } from './travel'
 
@@ -110,15 +111,66 @@ export function cleanToken(t: PinToken | undefined): PinToken | undefined {
 export const tokenPatch = (p: Pick<Pin, 'token'>, patch: Partial<Pin>): Partial<Pin> => (p.token && 'movers' in p.token ? { ...patch, token: cleanToken(p.token) } : patch)
 
 /**
- * Who may move a token, worked out on the GM's device from who plays whom (an approved claim): the
- * players of a player character's token, by their user ids. Never read from the pin and never kept on
- * it, because everything on a pin also reaches a stranger with the public link; it goes out only on the
- * live link, whose rooms are the world's members' (src/cloud/liveMap.ts pinsForPlayers).
- * `players` is page id → the user ids of its approved players.
+ * Who may move a token, worked out on the GM's device from who plays whom (an approved claim) and the
+ * GM's loans: the players of a player character's token, and anyone the GM lent this token to ("Let …
+ * move this" on its card: a pet, a hireling, an absent friend's character), by their user ids. Never
+ * read from the pin and never kept on it, because everything on a pin also reaches a stranger with the
+ * public link; it goes out only on the live link, whose rooms are the world's members' (src/cloud/liveMap.ts
+ * pinsForPlayers). `players` is page id → the user ids of its approved players; `loans` the GM's own
+ * (gmScreen.tokenLoans, read on the GM's device only).
  */
-export function moversOf(t: Pick<Pin, 'token' | 'entityId'>, players: ReadonlyMap<string, readonly string[]> | undefined): string[] {
-  if (sideOf(t.token?.side) !== 'pc' || !t.token || !t.entityId) return []
-  return [...(players?.get(t.entityId) ?? [])]
+export function moversOf(t: Pick<Pin, 'id' | 'token' | 'entityId'>, players: ReadonlyMap<string, readonly string[]> | undefined, loans?: TokenLoans): string[] {
+  if (!t.token) return []
+  const own = sideOf(t.token.side) === 'pc' && t.entityId ? (players?.get(t.entityId) ?? []) : []
+  return [...new Set([...own, ...lentTo(loans, t.id)])]
+}
+
+/** The players a token is lent to (gmScreen.tokenLoans), as they may be used: user ids only, a few at most. */
+export function lentTo(loans: TokenLoans | undefined, pinId: string): string[] {
+  const list = loans && typeof loans === 'object' && Object.hasOwn(loans, pinId) ? loans[pinId] : undefined
+  return Array.isArray(list) ? [...new Set(list.filter((u): u is string => typeof u === 'string' && !!u && u.length <= 64))].slice(0, 12) : []
+}
+
+/**
+ * The GM's loans with one player let move a token (`on`) or not any more: a loan for a pin that is
+ * gone (`alive` says which are still there) is dropped on the way, and so is a token lent to no one.
+ * None left: undefined (nothing kept).
+ */
+export function withLoan(loans: TokenLoans | undefined, pinId: string, userId: string, on: boolean, alive: (pinId: string) => boolean): TokenLoans | undefined {
+  const out: TokenLoans = {}
+  for (const id of Object.keys(loans ?? {})) {
+    const list = lentTo(loans, id)
+    if (alive(id) && list.length) out[id] = list
+  }
+  const now = lentTo(out, pinId).filter((u) => u !== userId)
+  if (on && alive(pinId) && userId && now.length < 12) now.push(userId)
+  if (now.length) out[pinId] = now
+  else delete out[pinId]
+  return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * Lets a player move a token, or takes it back (gmScreen.tokenLoans: the GM's own, never on the pin). A
+ * loan for a token that is gone is dropped on the way (withLoan).
+ */
+export async function setTokenLoan(worldId: string, pinId: string, userId: string, on: boolean) {
+  await db.transaction('rw', db.worlds, db.pins, async () => {
+    const w = await db.worlds.get(worldId)
+    if (!w) return
+    const had = w.gmScreen?.tokenLoans
+    const alive = new Set((await db.pins.bulkGet([...new Set([...Object.keys(had ?? {}), pinId])])).flatMap((p) => (p ? [p.id] : [])))
+    const next = withLoan(had, pinId, userId, on, (id) => alive.has(id))
+    await db.worlds
+      .where('id')
+      .equals(worldId)
+      .modify((x) => {
+        const screen: GmScreen = { pages: [], rolls: [], ...x.gmScreen }
+        if (next) screen.tokenLoans = next
+        else delete screen.tokenLoans
+        x.gmScreen = screen
+        x.updatedAt = Date.now()
+      })
+  })
 }
 
 /** Who plays whom, from the claims the GM's app knows (only approved ones): page id → user ids. */
@@ -136,8 +188,8 @@ export function playersOf(claims: Iterable<{ entityId: string; userId: string; a
 
 /**
  * The spots a token can stand on, by its size. On a map with squares: the middles of the squares, or
- * for a token an even number of squares across (Large) the corners where four meet, so it covers whole
- * squares. On a map with hexes and no squares: the middles of the hexes, whatever its size. Else
+ * for a token an even number of squares across (Large, Gargantuan) the corners where four meet, so it
+ * covers whole squares. On a map with hexes and no squares: the middles of the hexes, whatever its size. Else
  * anywhere (a drag is followed and walked in steps of half a token). The sums below work in picture
  * pixels (x right, y down) and give map points (Leaflet's [y up from the bottom, x]), as pins keep them.
  */
@@ -215,8 +267,8 @@ export function stepsBetween(s: Spots, a: Cell, b: Cell): Cell[] {
 }
 
 /**
- * Where a token put down at `at` stands: in the middle of that square (a Large one on the corner where
- * four meet, a Huge one in the middle of its middle square), in the middle of that hex on a map with
+ * Where a token put down at `at` stands: in the middle of that square (a Large or Gargantuan one on the
+ * corner where four meet, a Huge one in the middle of its middle square), in the middle of that hex on a map with
  * hexes and no squares, else where it was put.
  */
 export function tokenSpot(map: TokenMap, at: Point, size?: unknown): Point {
@@ -235,8 +287,8 @@ export function resizedSpot(map: TokenMap, at: Point, from: unknown, to: unknown
 }
 
 /**
- * A token's size from its page's "Size" detail (the GM's copy of the page): Large or Huge (its first
- * word), else none. Gargantuan, or anything else, is one square for now.
+ * A token's size from its page's "Size" detail (the GM's copy of the page): Large, Huge or Gargantuan
+ * (its first word), else none (one square).
  */
 export function sizeFromPage(page: Pick<Entity, 'fields'> | undefined): TokenSize | undefined {
   const f = page?.fields?.find((d) => d.key.trim().toLowerCase() === 'size')
@@ -304,27 +356,82 @@ export function followDrag(s: Spots, path: Point[], at: Point, [h, w]: Point): P
 }
 
 /**
- * The feet a drag counts against a token's speed: this drag on its own, for now. (A tally of the whole
- * turn could take its place here: the owner hasn't said yet.)
+ * The feet a drag counts against a token's speed: this drag on its own, or in the token's own turn in a
+ * fight, this drag on top of the feet it has already moved this turn (`before`, from the turn's tally).
  */
-export const feetTowardSpeed = (thisDrag: number) => thisDrag
+export const feetTowardSpeed = (thisDrag: number, before?: number) => (before === undefined ? thisDrag : before + thisDrag)
+
+/**
+ * The feet a token's way counts against its speed: on a map with squares each step to a next square
+ * once, straight or diagonal (as the chip counts a drag), from one spot of `path` to the next; on any
+ * other map nothing (speed is only warned of on squares).
+ */
+export function feetOf(ground: Pick<TokenGround, 'way' | 'spots'>, path: Point[], size?: unknown): number {
+  if (ground.way.kind !== 'squares' || path.length < 2) return 0
+  const s = ground.spots(size)
+  let steps = 0
+  for (let i = 1; i < path.length; i++) {
+    const [a0, a1] = cellOf(s, path[i - 1])
+    const [b0, b1] = cellOf(s, path[i])
+    steps += Math.max(Math.abs(a0 - b0), Math.abs(a1 - b1))
+  }
+  return Math.round(steps * ground.way.feet * 100) / 100
+}
+
+/**
+ * How far each token has gone in one turn of a fight ("the round:whose turn it is", turnKey), move by
+ * move, as one device counted its own drags (a player's phone, or the GM's screen). Kept in memory
+ * only: nothing of it is sent, and the referee never looks at speed. A new turn starts from nothing.
+ */
+export interface TurnTally {
+  turn?: string
+  moves: { id: string; pin: string; feet: number }[]
+}
+
+export const NO_TALLY: TurnTally = { moves: [] }
+
+/** The turn a tally is kept for: the round and whose turn it is (none outside a fight). */
+export const turnKey = (fight: { round?: number; turn?: string } | undefined) => (fight?.turn ? `${fight.round ?? 0}:${fight.turn}` : undefined)
+
+/** A move made in a turn, by its id: it counts in that turn (a move counted in another turn starts the tally again). */
+export function tallyMove(t: TurnTally, turn: string, move: TurnTally['moves'][number]): TurnTally {
+  const kept = t.turn === turn ? t.moves.filter((m) => m.id !== move.id) : []
+  return { turn, moves: [...kept, { ...move, feet: Math.max(0, move.feet) }] }
+}
+
+/** A move taken back (Undo): its feet come off again. */
+export const untallyMove = (t: TurnTally, id: string): TurnTally => (t.moves.some((m) => m.id === id) ? { ...t, moves: t.moves.filter((m) => m.id !== id) } : t)
+
+/**
+ * The feet a token has already moved in this turn, for the chip while it is dragged: none (undefined)
+ * when it isn't its turn in a fight (each drag then counts on its own), 0 at the start of its turn.
+ */
+export function feetThisTurn(t: TurnTally, turn: string | undefined, pin: string): number | undefined {
+  if (!turn) return undefined
+  if (t.turn !== turn) return 0
+  return Math.round(t.moves.filter((m) => m.pin === pin).reduce((n, m) => n + m.feet, 0) * 100) / 100
+}
 
 /**
  * What the chip by a dragged token says: "25 ft · 5 squares" (every step to a next square counts once,
  * straight or diagonal), "35 ft · past your speed (30 ft)" (`over`: a warning, never a stop), "3 hexes ·
  * 18 miles", or on a map with a scale the straight distance from where it stood ("12 miles"). Nothing
  * before it has left its spot, or on a map with no way to measure. `whose` is "your" on a player's own
- * token, "its" on the GM's screen.
+ * token, "its" on the GM's screen. In the token's own turn in a fight (`before`: the feet it has already
+ * moved this turn, TurnTally), the feet and squares are the whole turn's: "35 ft this turn · past your
+ * speed (30 ft)", "20 ft this turn · 4 squares".
  */
-export function dragWords(way: DragWay, path: Point[], at: Point, speed: number | undefined, whose: 'your' | 'its'): { text: string; over: boolean } | undefined {
+export function dragWords(way: DragWay, path: Point[], at: Point, speed: number | undefined, whose: 'your' | 'its', before?: number): { text: string; over: boolean } | undefined {
   const steps = path.length - 1
   const round = (n: number) => Math.round(n * 100) / 100
   if (way.kind === 'squares') {
     if (steps < 1) return undefined
-    const feet = round(steps * way.feet)
+    const feet = round(feetTowardSpeed(steps * way.feet, before))
+    const squares = before === undefined ? steps : Math.round(feet / way.feet)
+    const turn = before === undefined ? '' : ' this turn'
     const most = speed ?? DEFAULT_SPEED
-    if (feetTowardSpeed(feet) > most) return { text: `${feet} ft · past ${whose} speed (${most} ft)`, over: true }
-    return { text: `${feet} ft · ${steps} ${steps === 1 ? 'square' : 'squares'}`, over: false }
+    if (feet > most) return { text: `${feet} ft${turn} · past ${whose} speed (${most} ft)`, over: true }
+    return { text: `${feet} ft${turn} · ${squares} ${squares === 1 ? 'square' : 'squares'}`, over: false }
   }
   if (way.kind === 'hexes') {
     if (steps < 1) return undefined
@@ -347,7 +454,7 @@ export function viaOf(path: Point[], most = 60): Point[] {
 
 /**
  * What a screen needs to draw and move tokens on a map: its size, a token's width as drawn (map pixels,
- * or 0 for a fixed size on screen), whether Large and Huge cover squares, where a token stands, the
+ * or 0 for a fixed size on screen), whether Large, Huge and Gargantuan cover squares, where a token stands, the
  * spots a drag goes through, and how a drag is counted.
  */
 export interface TokenGround {
@@ -509,7 +616,7 @@ export interface TokenWho {
 
 /** A token's pin, new: what players see named, its ring, shown or hidden. */
 export function newToken(cx: TokenPlace, at: [number, number], who: TokenWho, onMap: Pin[] = cx.onMap): Pin {
-  // Who may move it is never kept on it (see moversOf). A page whose "Size" says Large or Huge starts at that size.
+  // Who may move it is never kept on it (see moversOf). A page whose "Size" says Large, Huge or Gargantuan starts at that size.
   const size = sizeFromPage(who.page)
   const token: PinToken = { side: who.side, ...(who.fighter ? { fighter: who.fighter } : {}), ...(size ? { size } : {}) }
   return {
@@ -582,18 +689,97 @@ function around(cx: TokenPlace, at: [number, number], n: number): [number, numbe
   return out
 }
 
-/** "Put the whole party down": every character not on the map yet, on the squares round a spot. One Undo takes them all off. */
-export async function placePartyTokens(place: TokenPlace, at: [number, number], party: Entity[]): Promise<{ count: number; undo: () => Promise<unknown> }> {
-  const cx = await campaignsNow(place)
+/** Tokens for every character not on the map yet, on the squares round a spot (shown or hidden as `visibility` says, else as newToken does). */
+function partyAround(cx: TokenPlace, at: [number, number], party: Entity[], visibility?: Pin['visibility']): Pin[] {
   const todo = party.filter((pc) => !tokenAlready(cx, { page: pc }))
   const spots = around(cx, at, todo.length)
   const made: Pin[] = []
   todo.forEach((pc, i) => {
     const spot = spots[i]
-    if (spot) made.push(newToken(cx, spot, { side: 'pc', name: pc.name, page: pc }, [...cx.onMap, ...made]))
+    if (spot) made.push({ ...newToken(cx, spot, { side: 'pc', name: pc.name, page: pc }, [...cx.onMap, ...made]), ...(visibility ? { visibility } : {}) })
   })
+  return made
+}
+
+/** "Put the whole party down": every character not on the map yet, on the squares round a spot. One Undo takes them all off. */
+export async function placePartyTokens(place: TokenPlace, at: [number, number], party: Entity[]): Promise<{ count: number; undo: () => Promise<unknown> }> {
+  const made = partyAround(await campaignsNow(place), at, party)
   if (made.length) await db.pins.bulkAdd(made)
   return { count: made.length, undo: () => db.pins.bulkDelete(made.map((p) => p.id)) }
+}
+
+// ---------- the party: one marker, or everyone on their own token ----------
+
+/** The party's tokens on a map: the player characters' (tokens on the party's side). */
+export const partyTokensOf = <P extends Pick<Pin, 'token'>>(tokens: P[]) => tokens.filter((t) => !!t.token && sideOf(t.token.side) === 'pc')
+
+/** Where the party stands, by its tokens: their middle, on the nearest square's (or hex's) middle on a map with them. */
+export function partyMiddle(map: TokenMap, tokens: Pick<Pin, 'position'>[]): Point | undefined {
+  const at = tokens.flatMap((t) => (t.position ? [t.position] : []))
+  if (!at.length) return undefined
+  const mid: Point = [at.reduce((n, p) => n + p[0], 0) / at.length, at.reduce((n, p) => n + p[1], 0) / at.length]
+  return tokenSpot(map, mid)
+}
+
+/**
+ * "Their own tokens" (the Tokens panel, under The party): each player character of the campaign not on
+ * the map yet gets a token round the party marker's spot, placed as "Put the whole party down" places
+ * them and hidden or shown as the marker was, and the marker is taken off the map. One Undo puts
+ * everything back. The light the party carries stays with the marker (it isn't carried by tokens).
+ */
+export async function markerToTokens(place: TokenPlace, marker: Pick<Pin, 'id'>, party: Entity[]): Promise<{ count: number; undo: () => Promise<unknown> } | undefined> {
+  const stored = await db.pins.get(marker.id)
+  if (!stored?.party || !stored.position) return undefined
+  const made = partyAround(await campaignsNow(place), stored.position, party, stored.visibility)
+  await db.transaction('rw', db.pins, async () => {
+    if (made.length) await db.pins.bulkAdd(made)
+    await db.pins.delete(stored.id)
+  })
+  // (the light the party carried goes with the marker: players' picture is made again without it, and with it on Undo)
+  void relight([stored.mapId])
+  return {
+    count: made.length,
+    undo: async () => {
+      await db.transaction('rw', db.pins, async () => {
+        await db.pins.bulkDelete(made.map((p) => p.id))
+        await db.pins.put(stored)
+      })
+      void relight([stored.mapId])
+    },
+  }
+}
+
+/**
+ * "One marker" (the Tokens panel, under The party): the party marker goes where the player characters'
+ * tokens stand (their middle, on the nearest square or hex middle: partyMiddle) through putParty, hidden
+ * when every one of them was, and those tokens are taken off the map. One Undo puts everything back.
+ */
+export async function tokensToMarker(map: TokenMap & Pick<WorldMap, 'id' | 'worldId' | 'visibility'>, tokens: Pick<Pin, 'id'>[]): Promise<(() => Promise<unknown>) | undefined> {
+  const stored = (await db.pins.bulkGet(tokens.map((t) => t.id))).filter((p): p is Pin => !!p?.token && !!p.position)
+  const at = partyMiddle(map, stored)
+  if (!at) return undefined
+  const back = await putParty(map, at, stored.every((t) => t.visibility === 'gm') ? 'gm' : 'players')
+  await db.pins.bulkDelete(stored.map((t) => t.id))
+  return async () => {
+    await db.pins.bulkPut(stored)
+    await back()
+  }
+}
+
+/**
+ * Tokens moved together onto one spot (the hexcrawl's "Move the party here" on a map where the party is
+ * on its own tokens): each stands there as its size does (tokenSpot), and those sharing it are fanned
+ * out on screen. Returns how to put them all back.
+ */
+export async function moveTokensTo(map: TokenMap, tokens: Pick<Pin, 'id'>[], at: Point): Promise<() => Promise<unknown>> {
+  const stored = (await db.pins.bulkGet(tokens.map((t) => t.id))).filter((p): p is Pin => !!p?.token && !!p.position)
+  await db.transaction('rw', db.pins, async () => {
+    for (const t of stored) await db.pins.update(t.id, tokenPatch(t, { position: tokenSpot(map, at, t.token?.size) }))
+  })
+  return () =>
+    db.transaction('rw', db.pins, async () => {
+      for (const t of stored) await db.pins.update(t.id, { position: t.position })
+    })
 }
 
 /**
@@ -670,6 +856,80 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
     }
   }
   return out
+}
+
+// ---------- how hurt a token is (the live link only) ----------
+
+/** A rough word for how hurt a foe is: all players ever learn of a foe's hit points. */
+export type Health = 'unhurt' | 'hurt' | 'bloodied' | 'down'
+export const HEALTHS: readonly Health[] = ['unhurt', 'hurt', 'bloodied', 'down']
+export const HEALTH_WORDS: Record<Health, string> = { unhurt: 'Unhurt', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' }
+
+/** A health word as it may be used: one of the four, anything else (over the wire) none. */
+export const healthIn = (x: unknown): Health | undefined => (HEALTHS.includes(x as Health) ? (x as Health) : undefined)
+
+/**
+ * How hurt a combatant is, in one rough word: Down when marked defeated or at 0 hit points or less,
+ * Bloodied at half its most or less, Hurt below its most, Unhurt at its most or above. No word without
+ * both its hit points and its most typed in (unless marked defeated). Temporary hit points don't count.
+ */
+export function healthOf(c: Pick<Combatant, 'hp' | 'maxHp' | 'defeated'>): Health | undefined {
+  if (c.defeated) return 'down'
+  const { hp, maxHp: most } = c
+  if (typeof hp !== 'number' || !Number.isFinite(hp) || typeof most !== 'number' || !Number.isFinite(most) || most <= 0) return undefined
+  if (hp <= 0) return 'down'
+  if (hp <= most / 2) return 'bloodied'
+  return hp < most ? 'hurt' : 'unhurt'
+}
+
+/** A player character's hit points as its players' devices get them on the live link: now, most, and temporary ones. */
+export interface TokenHp {
+  now: number
+  most: number
+  temp?: number
+}
+
+const BIG_HP = 99_999
+const wholeIn = (x: unknown, least: number) => (typeof x === 'number' && Number.isInteger(x) && x >= least && x <= BIG_HP ? x : undefined)
+
+/** Hit points as they may go out or be read: whole numbers (now from -99,999, most from 1, temporary from 1), or none. */
+export function hpIn(x: unknown): TokenHp | undefined {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined
+  const o = x as Record<string, unknown>
+  const now = wholeIn(o.now, -BIG_HP)
+  const most = wholeIn(o.most, 1)
+  if (now === undefined || most === undefined) return undefined
+  const temp = wholeIn(o.temp, 1)
+  return { now, most, ...(temp !== undefined ? { temp } : {}) }
+}
+
+/** A combatant's hit points, rounded to whole numbers: none without both its hit points and its most. */
+export function hpOf(c: Pick<Combatant, 'hp' | 'maxHp' | 'tempHp'>): TokenHp | undefined {
+  const r = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : undefined)
+  return hpIn({ now: r(c.hp), most: r(c.maxHp), temp: r(c.tempHp) })
+}
+
+/**
+ * What the live link adds to a token about how hurt it is, worked out on the GM's device as it sends
+ * (pinsForPlayers), never kept on the pin: only in the fight players are told about (`fighters`: its
+ * combatants, from fightPlayersSee) and only for a token that stands for one of them (fighterOf). A
+ * foe's token (a foe ring standing for a foe) gets its rough word; a player character's token gets its
+ * hit points when the character has players (`played`), for their devices alone to draw. Nothing for
+ * an ally, nor for a token lent out that isn't a player character.
+ */
+export function liveHealth(t: Pick<Pin, 'token' | 'entityId'>, fighters: Combatant[] | undefined, played: boolean): { health?: Health; hp?: TokenHp } {
+  const c = t.token && fighters?.length ? fighterOf(t, fighters) : undefined
+  if (!c) return {}
+  const side = sideOf(t.token!.side)
+  if (side === 'foe' && c.side === 'foe') {
+    const health = healthOf(c)
+    return health ? { health } : {}
+  }
+  if (side === 'pc' && c.side === 'pc' && played) {
+    const hp = hpOf(c)
+    return hp ? { hp } : {}
+  }
+  return {}
 }
 
 /** Tokens before everything else (each keeping its order), so a cap on how many pins go out never cuts a token. */

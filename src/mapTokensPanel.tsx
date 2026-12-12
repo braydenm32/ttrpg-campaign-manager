@@ -3,13 +3,34 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { binPin, deletedNote } from './bin'
 import { DraftText } from './components'
-import { db, type Combatant, type Entity, type GmScreen, type Pin, type TokenRules, type WorldMap } from './db'
+import { db, type Combatant, type Entity, type GmScreen, type Pin, type TokenLoans, type TokenRules, type WorldMap } from './db'
 import { pinRevealed } from './fog'
 import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
-import { cleanToken, fighterOf, initials, realName, resizedSpot, ringOf, sizeOf, TOKEN_SIZES, tokenFor, tokenPatch, type TokenSide, type TokenSize } from './mapTokens.ts'
+import {
+  cleanToken,
+  fighterOf,
+  HEALTH_WORDS,
+  initials,
+  lentTo,
+  liveHealth,
+  partyTokensOf,
+  realName,
+  resizedSpot,
+  ringOf,
+  setTokenLoan,
+  sideOf,
+  sizeOf,
+  TOKEN_SIZES,
+  tokenFor,
+  tokenPatch,
+  type Health,
+  type TokenSide,
+  type TokenSize,
+} from './mapTokens.ts'
+import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
 import { toast } from './undo'
@@ -109,6 +130,43 @@ export function TokenRulesSwitches({ worldId, rules }: { worldId: string; rules:
   )
 }
 
+/**
+ * "Let … move this" on a token's card: who can move it now (its character's players, and anyone it is
+ * lent to), and a tick for each of the world's other players to lend it to them or take it back, with
+ * Undo. Offline, or with no players joined yet, a line says they need to have joined.
+ */
+function TokenLending({ token, name, movers }: { token: Pin; name: string; movers: TokenMovers }) {
+  const players = movers.people.filter((p) => p.role === 'player')
+  const nameOf = (uid: string) => players.find((p) => p.userId === uid)?.name ?? movers.people.find((p) => p.userId === uid)?.name ?? 'A player'
+  const own = sideOf(token.token?.side) === 'pc' && token.entityId ? [...(movers.players.get(token.entityId) ?? [])] : []
+  const lent = lentTo(movers.loans, token.id).filter((u) => !own.includes(u))
+  const list = (ids: string[]) => ids.map(nameOf).join(', ')
+  const now = own.length && lent.length ? `Moved by: ${list(own)}, and lent to ${list(lent)}` : own.length ? `Moved by: ${list(own)}` : lent.length ? `Lent to ${list(lent)}` : 'Only you can move it.'
+  const lend = async (userId: string, on: boolean) => {
+    await setTokenLoan(movers.worldId, token.id, userId, on)
+    toast(on ? `${nameOf(userId)} can move “${name}” now.` : `${nameOf(userId)} can’t move “${name}” now.`, () => setTokenLoan(movers.worldId, token.id, userId, !on))
+  }
+  const choices = players.filter((p) => !own.includes(p.userId))
+  return (
+    <div className="token-lending">
+      <p className="small token-movers">{now}</p>
+      {players.length === 0 ? (
+        <p className="muted small">Players need to have joined this world before you can let them move it.</p>
+      ) : (
+        choices.length > 0 && (
+          <div className="token-lend-list" role="group" aria-label={`Who else can move “${name}”`}>
+            {choices.map((p) => (
+              <label key={p.userId} className="inline-check small">
+                <input type="checkbox" checked={lent.includes(p.userId)} onChange={(e) => void lend(p.userId, e.target.checked)} /> Let {p.name} move this
+              </label>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  )
+}
+
 /** A token's face in a list: the page's picture, or initials, in its ring. */
 function TokenDot({ name, colour, side, page, hidden }: { name: string; colour?: string; side: TokenSide; page?: Entity; hidden?: boolean }) {
   const url = useAssetUrl(page?.imageId)
@@ -117,6 +175,16 @@ function TokenDot({ name, colour, side, page, hidden }: { name: string; colour?:
       {url ? <img src={url} alt="" /> : initials(name)}
     </span>
   )
+}
+
+/** Who may move tokens, for the token card: the world's players by name, who plays which character, and the tokens lent out. */
+export interface TokenMovers {
+  worldId: string
+  /** The world's players (who joined as players), as the cloud last said: none offline or before it answers. */
+  people: Person[]
+  /** Who plays each character (approved claims): page id → user ids. */
+  players: ReadonlyMap<string, readonly string[]>
+  loans?: TokenLoans
 }
 
 /** The GM's Tokens panel: the party, everyone else, adding a token, and the picked token's card. */
@@ -133,6 +201,10 @@ export function TokensPanel({
   select,
   showList,
   hitBox,
+  seenFight,
+  movers,
+  marker,
+  onPartyWay,
   onClose,
 }: {
   map: WorldMap
@@ -155,6 +227,14 @@ export function TokensPanel({
   showList: boolean
   /** Damage and healing for a combatant of the fight in hand. */
   hitBox?: (c: Combatant) => ReactNode
+  /** The combatants of the fight players are told about (fightPlayersSee), for what players see of a foe's health. */
+  seenFight?: Combatant[]
+  /** Who may move tokens, for "Let … move this" on the card (the GM's own world). */
+  movers?: TokenMovers
+  /** The party marker on this map, if it has one. */
+  marker?: Pin
+  /** The party as one marker, or everyone on their own token: the GM turns one into the other. */
+  onPartyWay?: (way: 'marker' | 'tokens') => void
   onClose: () => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -165,6 +245,11 @@ export function TokensPanel({
   const partyLeft = party.filter((pc) => !tokens.some((t) => t.entityId === pc.id))
   const notDown = fighters.filter((c) => !c.defeated && !tokenFor(c, tokens, fighters))
   const nameOf = (t: Pin) => realName(t, pages, fighters)
+  // One marker, or their own tokens: offered once the map has one or the other (a map with neither starts either way, as before).
+  const way = marker ? 'marker' : partyTokensOf(tokens).length ? 'tokens' : undefined
+  // The party's light goes with the marker only: said under the choice while the map is dim or dark and the party carries one.
+  const light = map.fog?.on ? map.fog.light : undefined
+  const carriedLight = !!light && light.level !== 'day' && !!light.party
   return (
     <div className="tokens-panel">
       {showList && (
@@ -176,6 +261,18 @@ export function TokensPanel({
             </button>
           </header>
           <h3>The party</h3>
+          {party.length > 0 && way && onPartyWay && (
+            <div className="party-way">
+              <div className="segmented" role="group" aria-label="The party on this map">
+                {(['marker', 'tokens'] as const).map((w) => (
+                  <button key={w} type="button" className={way === w ? 'on' : ''} aria-pressed={way === w} onClick={() => way !== w && onPartyWay(w)}>
+                    {w === 'marker' ? 'One marker' : 'Their own tokens'}
+                  </button>
+                ))}
+              </div>
+              {carriedLight && <p className="muted small">The light the party carries goes with the marker only: on their own tokens, no one carries it for now.</p>}
+            </div>
+          )}
           {party.length ? (
             <ul className="token-list">
               {party.map((pc) => {
@@ -317,17 +414,54 @@ export function TokensPanel({
           )}
         </>
       )}
-      {selected && <TokenCard key={selected.id} token={selected} map={map} name={nameOf(selected)} page={selected.entityId ? pages.get(selected.entityId) : undefined} fighter={fighterOf(selected, fighters)} hitBox={hitBox} onClose={() => select()} />}
+      {selected && (
+        <TokenCard
+          key={selected.id}
+          token={selected}
+          map={map}
+          name={nameOf(selected)}
+          page={selected.entityId ? pages.get(selected.entityId) : undefined}
+          fighter={fighterOf(selected, fighters)}
+          hitBox={hitBox}
+          health={liveHealth(selected, seenFight, false).health}
+          movers={movers}
+          onClose={() => select()}
+        />
+      )}
     </div>
   )
 }
 
-/** The picked token: who it is, the name players see, its size, hidden or not, its page, taking it off, and a combatant's hit points. */
-function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token: Pin; map: WorldMap; name: string; page?: Entity; fighter?: Combatant; hitBox?: (c: Combatant) => ReactNode; onClose: () => void }) {
+/**
+ * The picked token: who it is, the name players see, its size, hidden or not, what players see of its
+ * health, who can move it, its page, taking it off, and a combatant's hit points.
+ */
+function TokenCard({
+  token,
+  map,
+  name,
+  page,
+  fighter,
+  hitBox,
+  health,
+  movers,
+  onClose,
+}: {
+  token: Pin
+  map: WorldMap
+  name: string
+  page?: Entity
+  fighter?: Combatant
+  hitBox?: (c: Combatant) => ReactNode
+  /** The rough word players see under this foe in the fight they are told about. */
+  health?: Health
+  movers?: TokenMovers
+  onClose: () => void
+}) {
   const side = token.token?.side ?? 'foe'
   const hidden = token.visibility === 'gm'
   const size = sizeOf(token.token?.size)
-  // On a map with squares a Large token covers 2 × 2 of them, a Huge one 3 × 3; elsewhere it is only drawn bigger.
+  // On a map with squares a Large token covers 2 × 2 of them, a Huge one 3 × 3, a Gargantuan one 4 × 4; elsewhere it is only drawn bigger.
   const squares = !!gridOf(map)
   const resize = async (to: TokenSize | undefined) => {
     if (!token.token || to === size) return
@@ -376,7 +510,13 @@ function TokenCard({ token, map, name, page, fighter, hitBox, onClose }: { token
         Hidden from players
       </label>
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
+      {health && !hidden && (
+        <p className="muted small token-health-note">
+          Players see: <b>{HEALTH_WORDS[health]}</b>
+        </p>
+      )}
       {fighter && !fighter.defeated && hitBox?.(fighter)}
+      {movers && <TokenLending token={token} name={name} movers={movers} />}
       <div className="row wrap">
         {page && (
           <Link className="button" to={pagePath(page.worldId, page.id)}>

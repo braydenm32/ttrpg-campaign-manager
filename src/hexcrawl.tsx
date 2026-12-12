@@ -8,6 +8,7 @@ import { passTime } from './gameClock'
 import { Help } from './help'
 import { Ico } from './icons'
 import { partyPinOf, putParty } from './partyMarker'
+import { moveTokensTo, partyMiddle, partyTokensOf, tokensOf } from './mapTokens.ts'
 import { rollDie } from './dice'
 import { rollOnTable } from './tables'
 import { toast } from './undo'
@@ -40,7 +41,8 @@ import './hexcrawl.css'
  * ground and whether players have seen it, uncover or cover it (ordinary fog shapes, so the fog's own
  * Undo and the players' fogged picture work as ever), write its key note (a GM-only pin on the hex,
  * on the layer "Hex key"), and move the party into it. A move does the bookkeeping of a step in the
- * wilds at once: the party marker goes there, the hex and the six around it are uncovered (seen),
+ * wilds at once: the party marker goes there (or, on a map where the party is on its own tokens and
+ * has no marker, every player character's token), the hex and the six around it are uncovered (seen),
  * the hex is marked explored, the clock moves on by the time the ground takes (and the date past
  * midnight), and the encounter roll is made. One Undo takes it all back. The ground of each hex and
  * the encounter table are the GM's own (`gmScreen.hexcrawl[mapId]`), never on the map.
@@ -327,19 +329,26 @@ const hoursText = (secs: number) => {
 }
 
 /**
- * Moves the party into a hex: marker, fog (the hex and the six around it), explored, the clock, the
- * encounter roll. Says what happened in one note with one Undo. Returns the encounter, if one came.
+ * Moves the party into a hex: marker (or, with no marker, the player characters' own tokens), fog (the
+ * hex and the six around it), explored, the clock, the encounter roll. Says what happened in one note
+ * with one Undo. Returns the encounter, if one came.
  */
 export async function stepInto(o: { map: WorldMap; world: World; hx: HexesOn; hex: Hex; id: string; tables: Entity[] }) {
   const { world, hx, hex, id, tables } = o
   // The map and its pins as they are now (not as the screen last drew them), so two quick taps can't step from the same place.
   const map = (await db.maps.get(o.map.id)) ?? o.map
   const crawl = (await db.worlds.get(world.id))?.gmScreen?.hexcrawl?.[map.id] ?? world.gmScreen?.hexcrawl?.[map.id] ?? {}
-  const party = partyPinOf(await db.pins.where({ mapId: map.id }).toArray())
+  const pins = await db.pins.where({ mapId: map.id }).toArray()
+  const party = partyPinOf(pins)
+  // No marker, but the party on its own tokens: every player character's token goes into the hex, and
+  // the party sets out from the hex where their middle is.
+  const own = party ? [] : partyTokensOf(tokensOf(pins))
+  const start = party?.position ?? partyMiddle(map, own)
   // (a marker on a sliver at the edge, with no number of its own, still counts from where it stands)
-  const from = party?.position ? hexAt(hx.h, toPicture(party.position, map.height)) : undefined
+  const from = start ? hexAt(hx.h, toPicture(start, map.height)) : undefined
   const steps = from ? hexDistance(hx.h, from, hex) : 0
-  if (from && steps === 0) return undefined
+  const allHere = own.every((t) => hexDistance(hx.h, hexAt(hx.h, toPicture(t.position!, map.height)), hex) === 0)
+  if (from && steps === 0 && allHere) return undefined
   const ground = terrainOf(crawl.terrain?.[id])
   const secs = travelSecs(crawl.hours ?? hoursFor(hx.h.miles), steps, ground)
   const undo: (() => unknown)[] = []
@@ -354,7 +363,7 @@ export async function stepInto(o: { map: WorldMap; world: World; hx: HexesOn; he
   }
   let midnight: string | undefined
   try {
-    undo.push(await putParty(map, hexPoint(hx, hex, map.height)))
+    undo.push(own.length ? await moveTokensTo(map, own, hexPoint(hx, hex, map.height)) : await putParty(map, hexPoint(hx, hex, map.height)))
     if (map.fog?.on) {
       const around = [hex, ...hexNeighbours(hx.h, hex)].filter((x) => hx.id(x) && !hexSeen(map.fog, hx, x, map.height))
       if (around.length) undo.push(await fogHexes(map, hx, around, 'reveal'))
@@ -393,6 +402,7 @@ export function HexBar({
   picked,
   onPick,
   pins,
+  tokens = [],
   tables,
   building,
   uncoverOnTap,
@@ -405,6 +415,8 @@ export function HexBar({
   picked?: string
   onPick: (id?: string) => void
   pins: Pin[]
+  /** The tokens on the map (the party on its own tokens, when it has no marker). */
+  tokens?: Pin[]
   tables: Entity[]
   /** A worldbuilding world: no party, no clock. */
   building: boolean
@@ -431,7 +443,10 @@ export function HexBar({
   const ground = picked ? crawl.terrain?.[picked] : undefined
   const keyPin = hex ? pins.find((p) => p.category === HEX_KEY_LAYER && p.kind === 'point' && p.position && hexOfPoint(hx, map.height, p.position)?.id === picked) : undefined
   const hoursOpen = crawl.hours ?? hoursFor(hx.h.miles)
-  const partyHere = !!hex && pins.some((p) => p.party && p.position && hexOfPoint(hx, map.height, p.position)?.id === picked)
+  // The party is here: its marker, or (no marker) every player character's own token.
+  const marker = pins.find((p) => p.party && p.position)
+  const own = marker ? [] : partyTokensOf(tokens).filter((t) => t.position)
+  const partyHere = !!hex && (marker ? hexOfPoint(hx, map.height, marker.position!)?.id === picked : own.length > 0 && own.every((t) => hexOfPoint(hx, map.height, t.position!)?.id === picked))
 
   const keyNote = async () => {
     if (!hex || !picked) return
@@ -519,7 +534,7 @@ export function HexBar({
             <Ico as={NotePencil} /> {keyPin ? 'Key note' : 'Add a key note'}
           </button>
           {!building && (
-            <button type="button" className="small primary" disabled={partyHere || busy} onClick={step} title="The party goes into this hex: the marker moves, the fog lifts around it, the clock moves on, and the encounter roll is made">
+            <button type="button" className="small primary" disabled={partyHere || busy} onClick={step} title="The party goes into this hex: the marker (or each character’s token) moves, the fog lifts around it, the clock moves on, and the encounter roll is made">
               <Ico as={Footprints} /> {partyHere ? 'The party is here' : 'Move the party here'}
             </button>
           )}

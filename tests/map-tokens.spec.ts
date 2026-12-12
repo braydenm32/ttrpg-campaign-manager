@@ -12,10 +12,21 @@ import {
   dragWords,
   drawnTimes,
   fanOut,
+  feetOf,
+  feetThisTurn,
+  feetTowardSpeed,
   FOE_COLOUR,
   fighterOf,
   followDrag,
+  HEALTH_WORDS,
+  healthOf,
+  hpIn,
+  hpOf,
   initials,
+  liveHealth,
+  NO_TALLY,
+  partyMiddle,
+  partyTokensOf,
   nameOnMap,
   newToken,
   numbered,
@@ -33,6 +44,9 @@ import {
   tokensFirst,
   tokenSpot,
   tokensOf,
+  tallyMove,
+  turnKey,
+  untallyMove,
   viaOf,
   type TokenPlace,
 } from '../src/mapTokens.ts'
@@ -45,17 +59,20 @@ import {
  * can't see is "Enemy N" or "Ally N", never its name), a ring is only ever a plain colour, a token
  * stands for its own combatant (or a page only one combatant has), a new token starts hidden unless
  * it is a player character, and only a token marked for players and outside the fog is theirs. Sizes
- * (Large on a corner where four squares meet, Huge on a square's middle, only drawn bigger on hexes or
+ * (Large and Gargantuan on a corner where four squares meet, Huge on a square's middle, only drawn bigger on hexes or
  * no squares), hexes (a token in the middle of its hex, about 0.6 of a hex across), tokens on one spot
  * fanned out by id, a drag's path (every step to the next square counts once, going back takes one
- * off), what the chip by it says, and a token's speed and size read from its page.
+ * off), what the chip by it says (and in a token's own turn, the turn's moves added up: Undo, a stopped
+ * move, a new turn), a token's speed and size read from its page, the four health words, and where one
+ * party marker goes for the party's tokens.
  *
  * In the app: the GM puts down a player character, a GM-only page (it goes down hidden, as
  * "Enemy 1") and quick tokens; players (what Show players sends, the table screen, the GM's view as
  * a player) get the character and, once revealed, "Enemy 1" with no page id, and never a hidden
  * token or one under the fog. The key and the printed map leave tokens out, numbered or not (the one
  * web page is checked by one-file.spec.ts). Combatants that stood on a map the old way
- * (Combatant.spot) become tokens once, when the GM opens the map. Each test makes its own map and
+ * (Combatant.spot) become tokens once, when the GM opens the map. The party's marker becomes their own
+ * tokens and back (“One marker” | “Their own tokens”), each with one Undo. Each test makes its own map and
  * deletes it afterwards (straight in the database).
  */
 
@@ -192,28 +209,35 @@ test('players get a token only when it is marked for them, not theirs alone, and
 
 type Point = [number, number]
 
-test('sizes: Large stands on a corner where four squares meet, Huge on a square’s middle; on hexes or no squares only drawn bigger', () => {
+test('sizes: Large and Gargantuan stand on a corner where four squares meet, Huge on a square’s middle; on hexes or no squares only drawn bigger', () => {
   const squares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } }
   // Picture (300, 300) is in the square whose middle is (315, 315), nearest the corner (280, 280).
   expect(tokenSpot(squares, [400, 300])).toEqual([385, 315])
   expect(tokenSpot(squares, [400, 300], 'large')).toEqual([420, 280])
   expect(tokenSpot(squares, [400, 300], 'huge')).toEqual([385, 315])
+  expect(tokenSpot(squares, [400, 300], 'gargantuan')).toEqual([420, 280])
   // (anything else is one square)
-  expect(tokenSpot(squares, [400, 300], 'gargantuan')).toEqual([385, 315])
+  expect(tokenSpot(squares, [400, 300], 'vast')).toEqual([385, 315])
   // A token made bigger keeps the square at its top left: Normal → Large → Normal comes back to the same square.
   expect(resizedSpot(squares, [385, 315], undefined, 'large')).toEqual([350, 350])
   expect(resizedSpot(squares, [350, 350], 'large', undefined)).toEqual([385, 315])
   expect(resizedSpot(squares, [385, 315], undefined, 'huge')).toEqual([315, 385])
   expect(resizedSpot(squares, [315, 385], 'huge', 'large')).toEqual([350, 350])
-  // Drawn 2 and 3 squares across; 1.5 and 2 times on a map with hexes or no squares.
-  expect([drawnTimes(undefined, true), drawnTimes('large', true), drawnTimes('huge', true), drawnTimes('large', false), drawnTimes('huge', false), drawnTimes('vast', true)]).toEqual([1, 2, 3, 1.5, 2, 1])
+  // (a Gargantuan one covers four by four: its top left square stays where it was, both ways)
+  expect(resizedSpot(squares, [385, 315], undefined, 'gargantuan')).toEqual([280, 420])
+  expect(resizedSpot(squares, [280, 420], 'gargantuan', undefined)).toEqual([385, 315])
+  // Drawn 2, 3 and 4 squares across; 1.5, 2 and 2.5 times on a map with hexes or no squares.
+  expect([drawnTimes(undefined, true), drawnTimes('large', true), drawnTimes('huge', true), drawnTimes('gargantuan', true), drawnTimes('vast', true)]).toEqual([1, 2, 3, 4, 1])
+  expect([drawnTimes('large', false), drawnTimes('huge', false), drawnTimes('gargantuan', false)]).toEqual([1.5, 2, 2.5])
   // Kept on a token only when it's one of the words.
   expect(cleanToken({ side: 'foe', size: 'huge' })).toEqual({ side: 'foe', size: 'huge' })
-  expect(cleanToken({ side: 'foe', size: 'gargantuan' } as unknown as Pin['token'])).toEqual({ side: 'foe' })
-  // A page whose "Size" says Large or Huge starts that size (anything else, Gargantuan too, is one square).
+  expect(cleanToken({ side: 'foe', size: 'gargantuan' })).toEqual({ side: 'foe', size: 'gargantuan' })
+  expect(cleanToken({ side: 'foe', size: 'colossal' } as unknown as Pin['token'])).toEqual({ side: 'foe' })
+  // A page whose "Size" says Large, Huge or Gargantuan starts that size (anything else is one square).
   expect(sizeFromPage({ fields: [{ key: 'Size', value: 'Large' }] })).toBe('large')
   expect(sizeFromPage({ fields: [{ key: ' size ', value: 'huge (15 ft)', gm: true }] })).toBe('huge')
-  for (const value of ['Gargantuan', 'Medium', 'Largeish', '']) expect(sizeFromPage({ fields: [{ key: 'Size', value }] }), value).toBeUndefined()
+  expect(sizeFromPage({ fields: [{ key: 'Size', value: 'Gargantuan dragon' }] })).toBe('gargantuan')
+  for (const value of ['Colossal', 'Medium', 'Largeish', '']) expect(sizeFromPage({ fields: [{ key: 'Size', value }] }), value).toBeUndefined()
   const cx: TokenPlace = { map: { id: 'm', worldId: 'w', ...squares }, onMap: [], fighters: [], campaigns: [], hideNames: false, startHidden: true }
   const ogre = newToken(cx, [400, 300], { side: 'foe', name: 'Ogre', page: page('ogre', 'Ogre', 'gm', 'npc', { fields: [{ key: 'Size', value: 'Large' }] }) })
   expect(ogre).toMatchObject({ position: [420, 280], token: { side: 'foe', size: 'large' } })
@@ -280,6 +304,115 @@ test('a drag’s path: every step to a next square counts once, going back takes
   expect(via).toHaveLength(60)
   expect(via[0]).toEqual([1, 1])
   expect(via.at(-1)).toEqual([100, 100])
+})
+
+test('in a token’s own turn its moves add up toward its speed: two moves, a stopped one, Undo, and a new turn starts again', () => {
+  const squares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } } as unknown as WorldMap
+  const g = tokenGround(squares)
+  // The feet of a way: each step to a next square once, straight or diagonal; a jump counts the squares between.
+  expect(feetOf(g, [[595, 105], [595, 175], [525, 245]])).toBe(10)
+  expect(feetOf(g, [[595, 105], [385, 105]])).toBe(15)
+  expect(feetOf(g, [[595, 105]])).toBe(0)
+  expect(feetOf(tokenGround({ width: 800, height: 600, hexes: { size: 40, x: 40, y: 35, lines: true } } as unknown as WorldMap), [[100, 100], [300, 300]])).toBe(0)
+  // A turn is its round and whose turn it is; outside a fight there is none.
+  const turn1 = turnKey({ round: 2, turn: 'c-wren' })!
+  const turn2 = turnKey({ round: 2, turn: 'c-foe' })!
+  const turn3 = turnKey({ round: 3, turn: 'c-wren' })!
+  expect(new Set([turn1, turn2, turn3]).size).toBe(3)
+  expect(turnKey({ round: 2 })).toBeUndefined()
+  expect(turnKey(undefined)).toBeUndefined()
+  // Outside its turn each drag counts on its own; at the start of its turn, nothing yet.
+  expect(feetThisTurn(NO_TALLY, undefined, 't-wren')).toBeUndefined()
+  expect(feetThisTurn(NO_TALLY, turn1, 't-wren')).toBe(0)
+  expect(feetTowardSpeed(15)).toBe(15)
+  // Two moves add up (another token's moves are its own).
+  let t = tallyMove(NO_TALLY, turn1, { id: 'n1', pin: 't-wren', feet: 15 })
+  t = tallyMove(t, turn1, { id: 'n2', pin: 't-wren', feet: 10 })
+  t = tallyMove(t, turn1, { id: 'n3', pin: 't-pet', feet: 20 })
+  expect(feetThisTurn(t, turn1, 't-wren')).toBe(25)
+  expect(feetThisTurn(t, turn1, 't-pet')).toBe(20)
+  expect(feetTowardSpeed(10, feetThisTurn(t, turn1, 't-wren'))).toBe(35)
+  // A move stopped on the way counts only as far as it went (the way up to where it stood).
+  const way: Point[] = [[595, 105], [525, 105], [455, 105], [385, 105], [315, 105]]
+  t = tallyMove(t, turn1, { id: 'n4', pin: 't-wren', feet: feetOf(g, way.slice(0, 3)) })
+  expect(feetThisTurn(t, turn1, 't-wren')).toBe(35)
+  // (the same move told twice counts once)
+  t = tallyMove(t, turn1, { id: 'n4', pin: 't-wren', feet: 10 })
+  expect(feetThisTurn(t, turn1, 't-wren')).toBe(35)
+  // Undo takes that move's feet off again; a move turned down was never counted.
+  t = untallyMove(t, 'n2')
+  expect(feetThisTurn(t, turn1, 't-wren')).toBe(25)
+  expect(untallyMove(t, 'no-such-move')).toBe(t)
+  // A new turn (someone else's, or its own again next round) starts from nothing.
+  expect(feetThisTurn(t, turn2, 't-wren')).toBe(0)
+  expect(feetThisTurn(tallyMove(t, turn3, { id: 'n5', pin: 't-wren', feet: 5 }), turn3, 't-wren')).toBe(5)
+  // The chip says it for the whole turn: so far plus this drag, warned past its speed.
+  const words = (path: Point[], before?: number) => dragWords(g.way, path, path.at(-1)!, 30, 'your', before)
+  expect(words(way.slice(0, 3), 0)).toEqual({ text: '10 ft this turn · 2 squares', over: false })
+  expect(words(way.slice(0, 3), 25)).toEqual({ text: '35 ft this turn · past your speed (30 ft)', over: true })
+  expect(words(way.slice(0, 2), 15)).toEqual({ text: '20 ft this turn · 4 squares', over: false })
+  expect(words(way.slice(0, 2))).toEqual({ text: '5 ft · 1 square', over: false })
+})
+
+test('how hurt a foe looks: four words, and hit points only as whole numbers', () => {
+  const c = (hp?: number, maxHp?: number, more: object = {}) => ({ hp, maxHp, ...more }) as Combatant
+  // At its most or above: Unhurt; below: Hurt; half or less: Bloodied; 0 or less, or marked defeated: Down.
+  expect([healthOf(c(68, 68)), healthOf(c(70, 68)), healthOf(c(67, 68)), healthOf(c(35, 68)), healthOf(c(34, 68)), healthOf(c(1, 68)), healthOf(c(0, 68)), healthOf(c(-4, 68))]).toEqual([
+    'unhurt',
+    'unhurt',
+    'hurt',
+    'hurt',
+    'bloodied',
+    'bloodied',
+    'down',
+    'down',
+  ])
+  expect(healthOf(c(68, 68, { defeated: true }))).toBe('down')
+  // No hit points or no most typed in: no word (unless it is marked defeated).
+  expect([healthOf(c(undefined, 68)), healthOf(c(20, undefined)), healthOf(c(20, 0)), healthOf(c(Number.NaN, 68))]).toEqual([undefined, undefined, undefined, undefined])
+  expect(healthOf(c(undefined, undefined, { defeated: true }))).toBe('down')
+  // Temporary hit points don't count.
+  expect(healthOf(c(30, 68, { tempHp: 40 }))).toBe('bloodied')
+  expect(HEALTH_WORDS).toEqual({ unhurt: 'Unhurt', hurt: 'Hurt', bloodied: 'Bloodied', down: 'Down' })
+  // A character's own hit points: whole numbers (rounded), temporary ones only when there are some.
+  expect(hpOf(c(18, 24, { tempHp: 5 }))).toEqual({ now: 18, most: 24, temp: 5 })
+  expect(hpOf(c(17.6, 24, { tempHp: 0 }))).toEqual({ now: 18, most: 24 })
+  expect(hpOf(c(18, undefined))).toBeUndefined()
+  expect(hpIn({ now: -3, most: 24 })).toEqual({ now: -3, most: 24 })
+  for (const bad of [{ now: 1.5, most: 24 }, { now: 18, most: 0 }, { now: '18', most: 24 }, { now: 18 }, { now: 18, most: 1e9 }, [18, 24], null, 'HP 18'])
+    expect(hpIn(bad), JSON.stringify(bad)).toBeUndefined()
+  expect(hpIn({ now: 18, most: 24, temp: -2, extra: 'x' })).toEqual({ now: 18, most: 24 })
+
+  // What the live link adds: a foe's word, a played character's hit points, only for a token that stands for one in the fight.
+  const fighters = [
+    { id: 'c-orc', name: 'Orc', side: 'foe', hp: 10, maxHp: 30, entityId: 'orc' },
+    { id: 'c-wren', name: 'Wren', side: 'pc', hp: 18, maxHp: 24, tempHp: 5, entityId: 'wren' },
+    { id: 'c-mule', name: 'Mule', side: 'ally', hp: 2, maxHp: 11, entityId: 'mule' },
+  ] as unknown as Combatant[]
+  const tok = (side: 'pc' | 'ally' | 'foe', entityId?: string, fighter?: string) => ({ entityId, token: { side, ...(fighter ? { fighter } : {}) } })
+  expect(liveHealth(tok('foe', 'orc'), fighters, false)).toEqual({ health: 'bloodied' })
+  expect(liveHealth(tok('foe', undefined, 'c-orc'), fighters, false)).toEqual({ health: 'bloodied' })
+  expect(liveHealth(tok('pc', 'wren'), fighters, true)).toEqual({ hp: { now: 18, most: 24, temp: 5 } })
+  // (a character no one plays, an ally, a foe ring on a character, a token standing for no one: nothing)
+  expect(liveHealth(tok('pc', 'wren'), fighters, false)).toEqual({})
+  expect(liveHealth(tok('ally', 'mule'), fighters, true)).toEqual({})
+  expect(liveHealth(tok('foe', 'wren'), fighters, true)).toEqual({})
+  expect(liveHealth(tok('foe', 'nobody'), fighters, false)).toEqual({})
+  // No fight players are told about: nothing at all.
+  expect(liveHealth(tok('foe', 'orc'), undefined, false)).toEqual({})
+  expect(liveHealth(tok('pc', 'wren'), [], true)).toEqual({})
+})
+
+test('the party on a map: their tokens are the player characters’, and their middle is where one marker stands', () => {
+  const squares = { width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } }
+  const t = (side: 'pc' | 'ally' | 'foe', position: Point) => ({ token: { side }, position })
+  const tokens = [t('pc', [595, 105]), t('pc', [595, 245]), t('foe', [105, 595]), t('pc', [455, 105]), t('ally', [105, 105])]
+  expect(partyTokensOf(tokens)).toHaveLength(3)
+  // Their middle (548.3, 151.7), on the nearest square's middle.
+  expect(partyMiddle(squares, partyTokensOf(tokens))).toEqual([525, 175])
+  // With no squares or hexes, just their middle; none without tokens.
+  expect(partyMiddle({ width: 700, height: 700 }, [t('pc', [100, 100]), t('pc', [200, 300])])).toEqual([150, 200])
+  expect(partyMiddle(squares, [])).toBeUndefined()
 })
 
 test('tokens on one spot are fanned out round it, in a steady order; speed comes from the page’s “Speed” detail', () => {
@@ -601,6 +734,59 @@ test('a token’s picture keeps its address while it is unchanged, so the token 
   } finally {
     await putBack(page, 'entities', [[pc.id, was]])
     await putBack(page, 'assets', [['test-token-portrait', null]])
+    await removeMap(page, NAME)
+  }
+})
+
+test('the party on a map is one marker or their own tokens, and the GM turns one into the other with one Undo', async ({ page, world }) => {
+  test.setTimeout(90_000)
+  const NAME = 'Test party ways map'
+  type PinRow = Row & { mapId: string; position: Point; visibility: string; party?: boolean; token?: { side: string } }
+  await open(page, '/')
+  try {
+    const m = await newMap(page, world, NAME)
+    const onMap = async () => (await readAll<PinRow>(page, 'pins')).filter((p) => p.mapId === m.id)
+    // The party marker, GM only, in the square whose middle is (385, 315).
+    await putBack(page, 'pins', [['test-party-marker', { id: 'test-party-marker', worldId: world.id, mapId: m.id, label: 'The party', kind: 'point', position: [385, 315], color: '#4fc3f7', visibility: 'gm', note: '', party: true }]])
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await tokensTool(page)
+    const panel = page.locator('.tokens-panel')
+    const ways = panel.getByRole('group', { name: 'The party on this map' })
+    await expect(ways.getByRole('button', { name: 'One marker' })).toHaveAttribute('aria-pressed', 'true')
+    const size = await panel.locator('.token-list').first().locator('.token-row').count()
+    expect(size).toBeGreaterThan(1)
+
+    // Their own tokens: one for each character, round where the marker stood and hidden as it was; the marker is gone.
+    await ways.getByRole('button', { name: 'Their own tokens' }).click()
+    const apart = page.locator('.undo-toast').filter({ hasText: 'Everyone is on their own token now' })
+    await expect(apart).toContainText(`${size} characters put down where the marker was.`)
+    await expect.poll(async () => (await onMap()).filter((p) => p.token?.side === 'pc').length).toBe(size)
+    const tokens = await onMap()
+    expect(tokens.some((p) => p.party)).toBe(false)
+    expect([...new Set(tokens.map((p) => p.visibility))]).toEqual(['gm'])
+    for (const p of tokens) expect(Math.max(Math.abs(p.position[0] - 385), Math.abs(p.position[1] - 315))).toBeLessThanOrEqual(140)
+    await expect(ways.getByRole('button', { name: 'Their own tokens' })).toHaveAttribute('aria-pressed', 'true')
+    // One Undo: the marker back where it was, and no tokens.
+    await apart.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await onMap()).map((p) => [p.id, p.position])).toEqual([['test-party-marker', [385, 315]]])
+    await expect(ways.getByRole('button', { name: 'One marker' })).toHaveAttribute('aria-pressed', 'true')
+
+    // And back the other way: their tokens become one marker, at their middle (the nearest square's), with one Undo.
+    await ways.getByRole('button', { name: 'Their own tokens' }).click()
+    await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
+    const spread = (await onMap()).filter((p) => p.token)
+    await ways.getByRole('button', { name: 'One marker' }).click()
+    const together = page.locator('.undo-toast').filter({ hasText: 'The party is one marker now, where their tokens stood.' })
+    await expect(together).toBeVisible()
+    await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(0)
+    const marker = (await onMap()).find((p) => p.party)!
+    expect(marker.position).toEqual(partyMiddle({ width: 1050, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } }, spread))
+    // (every token was hidden, so the marker starts hidden too)
+    expect(marker.visibility).toBe('gm')
+    await together.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
+    expect((await onMap()).some((p) => p.party)).toBe(false)
+  } finally {
     await removeMap(page, NAME)
   }
 })

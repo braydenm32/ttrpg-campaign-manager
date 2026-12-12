@@ -9,6 +9,7 @@
 export const TOKEN_SIZES = {
   large: { label: 'Large', squares: 2, times: 1.5 },
   huge: { label: 'Huge', squares: 3, times: 2 },
+  gargantuan: { label: 'Gargantuan', squares: 4, times: 2.5 },
 } as const satisfies Record<string, { label: string; squares: number; times: number }>
 
 export type TokenSize = keyof typeof TOKEN_SIZES

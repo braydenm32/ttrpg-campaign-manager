@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { db, type WorldMap } from '../db'
+import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
+import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readPin, tokenOut, type LivePin } from './livePins'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
@@ -28,10 +28,11 @@ import { JOINED, joinRoom, postOnce } from './live'
  *    carries; if not, "token-no" (GM → players, in the GM's room) says which try and why, by a fixed
  *    word. One that went only part of the way (a wall, the edge of the fog) gets the pins straight away
  *    and then "token-stop", which try and what stopped it, by one of two fixed words.
- * Each "map" with pins also carries who may move each player character's token (their players' user
- * ids, worked out on the GM's device: the rooms are the world's members', unlike the pin itself, which
- * reaches a stranger with the public link too), that token's speed (for the warning on the player's
- * screen), and the GM's rules for moving tokens.
+ * Each "map" with pins also carries who may move each token (a player character's players and anyone
+ * the GM lent it to, by user id, worked out on the GM's device: the rooms are the world's members',
+ * unlike the pin itself, which reaches a stranger with the public link too), that token's speed (for the
+ * warning on the player's screen), in the fight players are told about a foe's rough health word and a
+ * played character's hit points, and the GM's rules for moving tokens.
  * Nothing here is saved: pieces sit over the picture on the player's device until the synced copy
  * catches up with them.
  */
@@ -75,9 +76,19 @@ export interface LiveMapState {
  * turn order does (tableStateFor): its pin says "Ally 1", because the pin reaches a stranger with the
  * public link too, but the table knows who it is. Left out, it is who `players` says plays someone.
  *
+ * `more` (the GM's app only, for the live link): `loans`, the tokens the GM lent to players
+ * (gmScreen.tokenLoans), who may move them too; and `fight`, the fight players are told about
+ * (fightPlayersSee), for a foe's rough health word and a played character's hit points (liveHealth).
+ * None of it is ever on a pin.
+ *
  * Tokens come first, so a map with more pins than a message carries (PINS_MAX) never loses one.
  */
-export async function pinsForPlayers(map: WorldMap | null | undefined, players?: ReadonlyMap<string, readonly string[]>, claimed?: ReadonlySet<string>): Promise<LivePin[]> {
+export async function pinsForPlayers(
+  map: WorldMap | null | undefined,
+  players?: ReadonlyMap<string, readonly string[]>,
+  claimed?: ReadonlySet<string>,
+  more: { loans?: TokenLoans; fight?: Pick<LecternState['combat'], 'combatants'> } = {},
+): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
@@ -104,7 +115,18 @@ export async function pinsForPlayers(map: WorldMap | null | undefined, players?:
     id: p.id,
     label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
     // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
-    ...(isToken(p) ? { token: tokenOut(p.token, moversOf(p, players), (page) => speedOf(page, true), p.entityId ? byId.get(p.entityId) : undefined), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
+    ...(isToken(p)
+      ? {
+          token: tokenOut(
+            p.token,
+            moversOf(p, players, more.loans),
+            (page) => speedOf(page, true),
+            p.entityId ? byId.get(p.entityId) : undefined,
+            liveHealth(p, more.fight?.combatants, !!p.entityId && !!players?.get(p.entityId)?.length),
+          ),
+          ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}),
+        }
+      : {}),
     kind: p.kind,
     position: p.position,
     points: p.points,

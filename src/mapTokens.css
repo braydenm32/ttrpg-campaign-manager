@@ -15,6 +15,17 @@
   white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
+/* A foe's rough health word, under its name (players' screens only): calm colours, and the word is always there. */
+.map-token-health {
+  position: absolute; top: calc(100% + 3px + 1.15 * clamp(10px, .82em, 13px)); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: clamp(9px, .7em, 12px); font-weight: 700; line-height: 1.1; pointer-events: none;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
+}
+.map-token-health.health-unhurt { color: #b9d8b0; }
+.map-token-health.health-hurt { color: #ecd49a; }
+.map-token-health.health-bloodied { color: #f2a99f; }
+.map-token-health.health-down { color: #c9c3bb; font-style: italic; }
+.players-screen .live-map.big .map-token-health { font-size: clamp(.7rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
 .map-token.down { opacity: .45; filter: grayscale(1); }
 .map-token.hidden { border-style: dashed; opacity: .7; background: color-mix(in srgb, var(--c) 18%, #1a1612); }
 .map-token.hidden .map-token-face { opacity: .65; }
@@ -65,6 +76,12 @@
 .token-card header { display: flex; align-items: center; gap: .6em; }
 .token-card header h3 { margin: 0; font-size: 1.05rem; text-transform: none; letter-spacing: 0; color: var(--text); flex: 1; }
 .token-card .token-dot { width: 2.6em; height: 2.6em; font-size: .85em; }
+/* The party as one marker or their own tokens; who can move a token, and the players it can be lent to. */
+.party-way { margin: 0 0 .45em; }
+.party-way p { margin: .35em 0 0; }
+.token-lending p { margin: 0; }
+.token-lend-list { margin-top: .35em; display: flex; flex-direction: column; align-items: flex-start; gap: .2em; }
+.token-card .token-health-note { margin: 0; }
 .token-add { margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
 .token-add .fighter-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
 .token-add .row { gap: .4em; }

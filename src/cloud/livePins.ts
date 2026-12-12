@@ -1,5 +1,5 @@
 import type { LineKind } from '../db'
-import { sideOf, sizeOf, type TokenSide, type TokenSize } from '../mapTokens.ts'
+import { healthIn, hpIn, sideOf, sizeOf, type Health, type TokenHp, type TokenSide, type TokenSize } from '../mapTokens.ts'
 
 /**
  * A pin as it travels on the live link (src/cloud/liveMap.ts), and how one is read when it arrives:
@@ -25,11 +25,15 @@ export interface LivePin {
   party?: boolean
   /**
    * A token (Pin.token, src/mapTokens.ts): drawn as one, its label the name players see, its size from
-   * the pin. `movers` is who may move it (players' user ids), worked out by the GM's app as it sends it
-   * (moversOf), never read from the pin; `speed` (feet, a whole number from 0 to 1000) goes only with a
-   * token that has movers, from its page's "Speed" detail (not a GM-only one), never kept on the pin.
+   * the pin. `movers` is who may move it (players' user ids: its character's players and anyone the GM
+   * lent it to), worked out by the GM's app as it sends it (moversOf), never read from the pin; `speed`
+   * (feet, a whole number from 0 to 1000) goes only with a token that has movers, from its page's "Speed"
+   * detail (not a GM-only one), never kept on the pin. In the fight players are told about (liveHealth):
+   * a foe's token carries `health`, one of four rough words, and a player character's token with players
+   * carries `hp` (whole numbers), drawn only on the devices of the players who play it. Neither is ever on
+   * the pin.
    */
-  token?: { side: TokenSide; fighter?: string; size?: TokenSize; movers?: string[]; speed?: number }
+  token?: { side: TokenSide; fighter?: string; size?: TokenSize; movers?: string[]; speed?: number; health?: Health; hp?: TokenHp }
   /** A token's page, by the GM's id, only when it is a page players can see (for its picture). */
   entityId?: string
 }
@@ -45,17 +49,30 @@ const speedIn = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) &&
 
 /**
  * A token's part of a pin, as it goes out and as it arrives: one of the three sides, a short id, one of
- * the sizes, a few movers, and a speed only with movers. Going out, the movers are the ones the GM's app
- * worked out (`movers`), never any kept on the pin, and the speed is read from its page (`speed`);
- * arriving, the ones the message says (from the GM's room only).
+ * the sizes, a few movers, a speed only with movers, a health word only on a foe's token, and hit points
+ * (whole numbers) only on a player character's token with movers. Going out, the movers are the ones the
+ * GM's app worked out (`movers`), never any kept on the pin, the speed is read from its page (`speed`),
+ * and the health word and hit points are the fight's (`live`, liveHealth); arriving, the ones the message
+ * says (from the GM's room only).
  */
-export function tokenOut<P>(t: unknown, movers: unknown, speed?: (page: P | undefined) => unknown, page?: P): NonNullable<LivePin['token']> {
+export function tokenOut<P>(t: unknown, movers: unknown, speed?: (page: P | undefined) => unknown, page?: P, live?: { health?: unknown; hp?: unknown }): NonNullable<LivePin['token']> {
   const o = (t && typeof t === 'object' ? t : {}) as Record<string, unknown>
+  const side = sideOf(o.side)
   const fighter = text(o.fighter, 80)
   const size = sizeOf(o.size)
   const who = Array.isArray(movers) ? [...new Set(movers.slice(0, 12).map((m) => text(m, 64)).filter(Boolean))] : []
   const feet = who.length ? speedIn(speed ? speed(page) : o.speed) : undefined
-  return { side: sideOf(o.side), ...(fighter ? { fighter } : {}), ...(size ? { size } : {}), ...(who.length ? { movers: who } : {}), ...(feet !== undefined ? { speed: feet } : {}) }
+  const health = side === 'foe' ? healthIn(live ? live.health : o.health) : undefined
+  const hp = side === 'pc' && who.length ? hpIn(live ? live.hp : o.hp) : undefined
+  return {
+    side,
+    ...(fighter ? { fighter } : {}),
+    ...(size ? { size } : {}),
+    ...(who.length ? { movers: who } : {}),
+    ...(feet !== undefined ? { speed: feet } : {}),
+    ...(health ? { health } : {}),
+    ...(hp ? { hp } : {}),
+  }
 }
 
 /** A pin as it arrived: nothing is taken on trust, not even from the GM's room. */

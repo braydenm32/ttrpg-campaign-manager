@@ -8,7 +8,8 @@ import { getRecord, putBack, type Row } from './lib/records'
  *    note (a GM-only pin on the hex) and moves the party in: the marker goes there, the hex and the six
  *    around it are uncovered, it is marked explored, the clock moves on by the ground's time and the
  *    encounter table is rolled, and one Undo takes all of it back;
- *  - players see the lines and numbers and the explored hex, never the ground's colours.
+ *  - players see the lines and numbers and the explored hex, never the ground's colours;
+ *  - on a map with no party marker but the characters' own tokens, the tokens move into the hex instead.
  * Each test puts back what it changed.
  */
 
@@ -164,6 +165,57 @@ test('hexes go on a map; the GM sets a hex’s ground and key note and moves the
     await expect(page.locator('.map-tools').getByRole('button', { name: 'Hexes' })).toHaveCount(0)
   } finally {
     await setView(page, world, 'gm')
+    await putBack(page, 'pins', (await mapPins(page, map.id)).filter((p) => !pinsBefore.has(p.id)).map((p) => [p.id, null]))
+    await putBack(page, 'maps', [[map.id, wasMap]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('with no party marker but the characters’ own tokens, “Move the party here” moves every token into the hex, with one Undo', async ({ page, world }) => {
+  test.setTimeout(90_000)
+  const map = world.map(MAP)
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const wasWorld = (await getRecord(page, 'worlds', world.id))!
+  const wasMap = (await getRecord(page, 'maps', map.id))! as MapRow & { width: number; height: number }
+  const pinsBefore = new Set((await mapPins(page, map.id)).map((p) => p.id))
+  const pcs = world.dump.entities.filter((e) => e.type === 'pc' && e.template !== true).slice(0, 2)
+  // Two characters on their own tokens, near the left edge (the hex picked below is further right).
+  const spots: [number, number][] = [
+    [wasMap.height * 0.5, wasMap.width * 0.12],
+    [wasMap.height * 0.42, wasMap.width * 0.14],
+  ]
+  const tokenAt = async () => (await mapPins(page, map.id)).filter((p) => String(p.id).startsWith('test-hex-token-')).map((p) => JSON.stringify(p.position))
+  try {
+    expect(pcs).toHaveLength(2)
+    expect((await mapPins(page, map.id)).some((p) => p.party)).toBe(false)
+    await putBack(page, 'maps', [[map.id, { ...wasMap, hexes: { size: 40, x: 40, y: 35, lines: true, numbers: true } }]])
+    await putBack(
+      page,
+      'pins',
+      pcs.map((pc, i) => [`test-hex-token-${i}`, { id: `test-hex-token-${i}`, worldId: world.id, mapId: map.id, label: pc.name, kind: 'point', position: spots[i], color: '#4fc3f7', visibility: 'players', note: '', entityId: pc.id, token: { side: 'pc' } }]),
+    )
+    await open(page, `${w}/maps/${map.id}`)
+    await page.locator('.map-tools').getByRole('button', { name: 'Hexes' }).click()
+    const spot = await clearSpot(page, 0.55)
+    await page.mouse.click(spot.x, spot.y)
+    const name = page.locator('.hex-bar .hex-name')
+    await expect(name).toHaveText(/^Hex \d{4}$/)
+    const hex = (await name.textContent())!.slice(4)
+    await page.locator('.hex-bar').getByRole('button', { name: 'Move the party here' }).click()
+    const note = page.locator('.undo-toast').filter({ hasText: `The party is in hex ${hex}` }).first()
+    await expect(note).toBeVisible()
+    // Both tokens stand in that hex (on its middle, fanned out on screen only), and no marker is made.
+    await expect.poll(async () => new Set(await tokenAt()).size).toBe(1)
+    expect(await tokenAt()).not.toContain(JSON.stringify(spots[0]))
+    expect((await mapPins(page, map.id)).some((p) => p.party)).toBe(false)
+    expect(((await getRecord(page, 'maps', map.id)) as MapRow).hexes?.explored).toContain(hex)
+    await expect(page.locator('.hex-bar').getByRole('button', { name: 'The party is here' })).toBeDisabled()
+    // One Undo puts them back where each stood.
+    await note.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(tokenAt).toEqual(spots.map((s) => JSON.stringify(s)))
+    expect(((await getRecord(page, 'maps', map.id)) as MapRow).hexes?.explored ?? []).not.toContain(hex)
+  } finally {
     await putBack(page, 'pins', (await mapPins(page, map.id)).filter((p) => !pinsBefore.has(p.id)).map((p) => [p.id, null]))
     await putBack(page, 'maps', [[map.id, wasMap]])
     await putBack(page, 'worlds', [[world.id, wasWorld]])

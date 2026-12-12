@@ -14,8 +14,11 @@ const PARTY_COLOUR = '#4fc3f7'
 /** The party marker on this map, if it has one (the first, should a second ever arrive by sync). */
 export const partyPinOf = (pins: Pin[]) => pins.find((p) => p.party && p.position)
 
-/** The party carries a light on these maps: their players' picture (with the dark painted on) is made again where it moved. */
-async function relight(mapIds: string[]) {
+/**
+ * The party carries a light on these maps: their players' picture (with the dark painted on) is made
+ * again where it moved, or without it once the marker is taken off (markerToTokens in src/mapTokens.ts).
+ */
+export async function relight(mapIds: string[]) {
   const maps = (await db.maps.bulkGet([...new Set(mapIds)])).filter((m) => m?.fog?.on && m.fog.light?.party)
   if (!maps.length) return
   const { renderPlayerFog } = await import('./fog')
@@ -23,8 +26,12 @@ async function relight(mapIds: string[]) {
 }
 const andRelight = <T>(mapIds: string[], step: Promise<T>) => step.then((r) => (void relight(mapIds), r))
 
-/** Puts the party on the map at a spot: moves its marker there, or puts one down. Returns how to undo it. */
-export async function putParty(map: Pick<WorldMap, 'id' | 'worldId' | 'visibility'>, at: [number, number]): Promise<() => Promise<unknown>> {
+/**
+ * Puts the party on the map at a spot: moves its marker there, or puts one down. Returns how to undo it.
+ * A new marker is shown to players unless `visibility` says it starts GM only (the party's tokens all
+ * hidden, turned into one marker: tokensToMarker in src/mapTokens.ts).
+ */
+export async function putParty(map: Pick<WorldMap, 'id' | 'worldId' | 'visibility'>, at: [number, number], visibility: Pin['visibility'] = 'players'): Promise<() => Promise<unknown>> {
   const had = partyPinOf(await db.pins.where({ mapId: map.id }).toArray())
   if (had) {
     const was = had.position
@@ -33,7 +40,7 @@ export async function putParty(map: Pick<WorldMap, 'id' | 'worldId' | 'visibilit
   }
   const id = newId()
   // Players know where they are: the marker is theirs to see from the start, on a map they can see.
-  await andRelight([map.id], db.pins.add({ id, worldId: map.worldId, mapId: map.id, label: PARTY_LABEL, kind: 'point', position: at, color: PARTY_COLOUR, visibility: 'players', note: '', party: true }))
+  await andRelight([map.id], db.pins.add({ id, worldId: map.worldId, mapId: map.id, label: PARTY_LABEL, kind: 'point', position: at, color: PARTY_COLOUR, visibility, note: '', party: true }))
   return () => andRelight([map.id], db.pins.delete(id))
 }
 

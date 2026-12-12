@@ -5,6 +5,14 @@ import type { World } from '../db'
 
 const NO_ONE: ReadonlySet<string> = new Set()
 
+/** Someone who has joined the world: their user id, name and role ("player", or "gm" for a co-GM). */
+export interface Person {
+  userId: string
+  name: string
+  role: string
+}
+const NO_PEOPLE: Person[] = []
+
 export interface Owner {
   userId: string
   name: string
@@ -20,7 +28,7 @@ export interface Owner {
  */
 export function useCharacterOwners(world: World | undefined | null) {
   const { user } = useAuthSession()
-  const [fetched, setFetched] = useState<{ owners: Map<string, Owner>; members: Set<string> }>()
+  const [fetched, setFetched] = useState<{ owners: Map<string, Owner>; members: Set<string>; people: Person[] }>()
   const memberOf = world?.shared?.memberOf
   const gmCloud = !world?.shared && world?.cloud?.enabled && user ? world.id : undefined
 
@@ -32,6 +40,7 @@ export function useCharacterOwners(world: World | undefined | null) {
       setFetched({
         owners: new Map(claims.map((c) => [c.entityId, { userId: c.userId, name: names.get(c.userId) ?? 'A player', notes: c.notes, mine: false, pending: !c.approved }])),
         members: new Set(members.map((m) => m.userId)),
+        people: members.map((m) => ({ userId: m.userId, name: m.name, role: m.role })),
       })
     } catch {
       // Offline: no ownership info for now.
@@ -48,9 +57,10 @@ export function useCharacterOwners(world: World | undefined | null) {
     const owners = new Map(
       (s.claims ?? []).map((c) => [c.entityId, { userId: c.userId, name: names.get(c.userId) ?? 'A player', notes: c.notes, mine: c.userId === s.me, pending: c.approved === false }]),
     )
-    return { owners, members: new Set((s.members ?? []).map((m) => m.userId)), memberOf, reload: async () => {} }
+    const people = (s.members ?? []).map((m) => ({ userId: m.userId, name: m.name || 'A player', role: m.role }))
+    return { owners, members: new Set((s.members ?? []).map((m) => m.userId)), people, memberOf, reload: async () => {} }
   }
-  // (members: who has joined, by user id, for the GM; empty until the cloud has answered)
-  return { owners: fetched?.owners ?? new Map<string, Owner>(), members: fetched?.members ?? NO_ONE, memberOf: undefined, reload }
+  // (members: who has joined, by user id, for the GM; empty until the cloud has answered; people: the same with their names)
+  return { owners: fetched?.owners ?? new Map<string, Owner>(), members: fetched?.members ?? NO_ONE, people: fetched?.people ?? NO_PEOPLE, memberOf: undefined, reload }
 }
 

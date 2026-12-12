@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Marker, Polyline, useMapEvents } from 'react-leaflet'
 import { db, type Pin } from './db'
 import { gmIdOf, type TableState } from './cloud/table'
-import { dragWords, drawnTimes, fanOut, followDrag, initials, nameOnMap, ringOf, sideOf, sizeOf, viaOf, type TokenGround, type TokenSide, type TokenSize } from './mapTokens.ts'
+import { dragWords, drawnTimes, fanOut, followDrag, HEALTH_WORDS, healthIn, initials, nameOnMap, ringOf, sideOf, sizeOf, viaOf, type Health, type TokenGround, type TokenSide, type TokenSize } from './mapTokens.ts'
 import './mapTokens.css'
 
 /**
@@ -12,10 +12,12 @@ import './mapTokens.css'
  * app, the GM's map, a player's own view of a map, and the shown live map (which the table screen
  * uses too). A round token in its coloured ring, with the page's picture inside when this viewer has
  * that page and it has one (else initials), the name players see under it, a gold ring pulsing round
- * whoever's turn it is, and on the GM's screen a dashed ring for one players can't see. A Large or Huge
- * token is drawn bigger; tokens that share a square or hex are fanned out a little so each can be seen
- * and picked. While one is dragged (the GM's map, a player's own token), the way it has gone is drawn
- * as a line, with a chip by it saying how far (and warning past its speed).
+ * whoever's turn it is, and on the GM's screen a dashed ring for one players can't see. A Large, Huge or
+ * Gargantuan token is drawn bigger; tokens that share a square or hex are fanned out a little so each can
+ * be seen and picked. On players' screens a foe in the fight they are told about has a rough word under
+ * its name (Unhurt, Hurt, Bloodied, Down), from the live link alone. While one is dragged (the GM's map, a
+ * player's own token), the way it has gone is drawn as a line, with a chip by it saying how far (in its
+ * own turn in a fight, all of that turn) and warning past its speed.
  */
 
 type Point = [number, number]
@@ -41,10 +43,17 @@ export interface TokenView {
   mine?: boolean
   /** Moved here and waiting for the GM's app to say so: drawn see-through. */
   waiting?: boolean
-  /** Large or Huge (PinToken.size): drawn bigger, and on a map with squares it covers more of them. */
+  /** Large, Huge or Gargantuan (PinToken.size): drawn bigger, and on a map with squares it covers more of them. */
   size?: TokenSize
   /** Its speed in feet, for the warning while it is dragged (none: DEFAULT_SPEED). */
   speed?: number
+  /**
+   * The feet it has already moved this turn, in its own turn in a fight (feetThisTurn: the tally this
+   * device keeps of its own drags), so the chip counts the whole turn. None: each drag counts on its own.
+   */
+  before?: number
+  /** How hurt a foe is, in a rough word under its name (players' screens: only from the live link, LivePin.token.health). */
+  health?: Health
 }
 
 /** The token a pin is, for a screen to draw: the caller decides its name, picture and rings. */
@@ -75,7 +84,10 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   const url = safeUrl(picture)
   const face = url ? `<img src="${escape(url)}" alt="" draggable="false">` : `<span>${escape(initials(t.name))}</span>`
   const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', t.mine && 'mine', t.waiting && 'waiting', url && 'has-picture'].filter(Boolean).join(' ')
-  return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span></div>`
+  // (a foe's rough health word under its name: one of four fixed words, never anything that came over the wire)
+  const health = healthIn(t.health)
+  const word = health ? `<span class="map-token-health health-${health}">${HEALTH_WORDS[health]}</span>` : ''
+  return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}${health ? ` (${HEALTH_WORDS[health]})` : ''}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span>${word}</div>`
 }
 
 /**
@@ -210,7 +222,7 @@ export function TokensLayer({
       const d = dragging.current
       if (!d || d.id !== t.id) return
       d.path = follow(t, d.path, at)
-      const words = ground && dragWords(ground.way, d.path, at, t.speed, t.mine ? 'your' : 'its')
+      const words = ground && dragWords(ground.way, d.path, at, t.speed, t.mine ? 'your' : 'its', t.before)
       shown.set(words ? { line: ground!.way.kind === 'scale' ? [...d.path, at] : d.path, at, colour: ringOf(t.side, t.color), words, lift: pxOf(t) / 2 + 8 } : undefined)
     },
     end: (t: TokenView, at: Point): Point[] => {
@@ -293,8 +305,13 @@ function TokenMarker({
 }) {
   const html = tokenHtml(t, size, picture, picked)
   // (made again only when it looks different, so a drag isn't broken by a redraw)
-  // (a player's own token takes a touch on the map shown to them, where other markers let it through to the map)
-  const icon = useMemo(() => L.divIcon({ className: t.mine ? 'map-token-icon mine' : 'map-token-icon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), [html, size, t.mine])
+  // (a player's own token takes a touch on the map shown to them, where other markers let it through to
+  // the map, and so does a foe with a health word, to be looked at in the strip)
+  const health = !!healthIn(t.health)
+  const icon = useMemo(
+    () => L.divIcon({ className: ['map-token-icon', t.mine && 'mine', health && 'has-health'].filter(Boolean).join(' '), html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
+    [html, size, t.mine, health],
+  )
   return (
     <Marker
       position={drawnAt}

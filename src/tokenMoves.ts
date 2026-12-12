@@ -1,7 +1,7 @@
-import type { LecternState, Pin, Session, TokenRules, World, WorldMap } from './db'
+import type { LecternState, Pin, Session, TokenLoans, TokenRules, World, WorldMap } from './db'
 import { pinRevealed } from './fog'
 import type { Segment } from './mapLight'
-import { cellOf, middleOf, moversOf, sameCell, spotsOf, stepsBetween, tokenForPlayers } from './mapTokens.ts'
+import { cellOf, fighterOf, middleOf, moversOf, sameCell, spotsOf, stepsBetween, tokenForPlayers } from './mapTokens.ts'
 
 /**
  * Players moving their own tokens on a map shown to them (round 1 of "tokens on shared maps", part B).
@@ -20,7 +20,8 @@ import { cellOf, middleOf, moversOf, sameCell, spotsOf, stepsBetween, tokenForPl
  *
  * Nothing here is taken on trust: a try is read field by field (readMove), and one sender is heard at
  * most a few times a second (listenLimit). Who may move a token is worked out on the GM's device from
- * who plays whom (moversOf), never from the message and never from the pin.
+ * who plays whom and the tokens the GM lent out (moversOf, gmScreen.tokenLoans), never from the message
+ * and never from the pin.
  */
 
 /** Why a try was turned down: the only words a "token-no" can carry. */
@@ -311,6 +312,8 @@ export interface MoveCase {
   forPlayers: ReadonlySet<string>
   /** Who plays whom: page id → the user ids of its approved players. */
   players: ReadonlyMap<string, readonly string[]>
+  /** The tokens the GM lent to players (gmScreen.tokenLoans), as the GM's own world says at the time of the try. */
+  loans?: TokenLoans
   /** The world's members, by user id. */
   members: ReadonlySet<string>
   rules: TokenRules | undefined
@@ -330,10 +333,13 @@ export type MoveVerdict = { ok: true; at: [number, number]; stopped?: StopWhy } 
  * square, or a Large token's corner, as the GM's own drag puts it). In order:
  *  1. the map is the one shown (to this player, if it is shown to some only), players can see it, and
  *     the token is on it, a token players get right now (marked for them, not under the fog);
- *  2. the sender is one of the token's players as this device works them out (moversOf: never from the
- *     message, never from the pin) and a member of the world;
+ *  2. the sender may move the token as this device works it out (moversOf: one of its character's
+ *     players, or someone the GM lent it to; never from the message, never from the pin) and is a member
+ *     of the world;
  *  3. "Hold still" is off;
- *  4. in a fight with "only on their own turn" on, whoever's turn it is is a character the sender plays;
+ *  4. in a fight with "only on their own turn" on, whoever's turn it is is a character the sender plays,
+ *     or is the very combatant this token stands for (fighterOf: a lent pet or hireling moves on its own
+ *     turn too, by whoever may move it);
  *  5. the spot is inside the map's picture;
  *  6. its way there, walked a step at a time (walkTo), crosses no wall, stays on the picture and goes
  *     under no fog (a token there would vanish from players' screens): it stops at the last spot it
@@ -349,12 +355,14 @@ export function judgeMove(c: MoveCase): MoveVerdict {
   const { map, pin, move } = c
   if (!map || map.visibility !== 'players' || (c.shownTo?.length && !c.shownTo.includes(move.uid))) return { ok: false, why: 'not-shown' }
   if (!pin?.token || pin.mapId !== map.id || pin.kind !== 'point' || !pin.position || !c.forPlayers.has(pin.id) || !tokenForPlayers(pin, map.fog)) return { ok: false, why: 'gone' }
-  if (!moversOf(pin, c.players).includes(move.uid) || !c.members.has(move.uid)) return { ok: false, why: 'not-yours' }
+  if (!moversOf(pin, c.players, c.loans).includes(move.uid) || !c.members.has(move.uid)) return { ok: false, why: 'not-yours' }
   if (c.rules?.hold) return { ok: false, why: 'hold' }
   const turn = c.fight?.activeId ? c.fight.combatants.find((x) => x.id === c.fight!.activeId) : undefined
   if (turn && !c.rules?.anyTurn) {
     const theirs = !!turn.entityId && !!c.players.get(turn.entityId)?.includes(move.uid)
-    if (!theirs) return { ok: false, why: 'turn' }
+    // (the sender may move this token: step 2)
+    const its = fighterOf(pin, c.fight!.combatants)?.id === turn.id
+    if (!theirs && !its) return { ok: false, why: 'turn' }
   }
   const [y, x] = move.to
   if (!Number.isFinite(y) || !Number.isFinite(x) || y < 0 || x < 0 || y > map.height || x > map.width) return { ok: false, why: 'outside' }

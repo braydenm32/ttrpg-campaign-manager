@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { gmIdOf, liveSessionOf, useMarksFromOtherWindows, useTable } from './cloud/table'
+import { gmIdOf, liveSessionOf, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
@@ -61,6 +61,17 @@ const ELSEWHERE_AFTER = 5000
 
 /** How often who plays whom is asked again while a map is up, and the least time between asks for a stranger's try. */
 const WHO_PLAYS_EVERY = 60_000
+
+/**
+ * What the GM's app adds to the live pins besides who plays whom, read from the GM's own world as it is
+ * stored now: the tokens lent to players (gmScreen.tokenLoans) and the fight players are told about (the
+ * live session's, fightPlayersSee), for foes' health words and played characters' hit points.
+ */
+async function liveMore(worldId: string, sessionId = liveSessionOf(worldId)) {
+  const w = await db.worlds.get(worldId)
+  const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
+  return { loans: w?.gmScreen?.tokenLoans, fight }
+}
 
 /** A picture's version: when its file last changed (how a player's app and the GM's tell which copy each has). */
 const versionOf = (a: Pick<Asset, 'createdAt' | 'updatedAt'> | undefined) => a?.updatedAt ?? a?.createdAt ?? 0
@@ -222,7 +233,7 @@ export function LiveMapHost({ world }: { world: World }) {
     let waiting: ReturnType<typeof setTimeout> | undefined
     // Closed (the map taken down, or another shown): a judgement still under way writes and says nothing.
     let closed = false
-    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed)
+    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed, await liveMore(world.id))
     const rulesNow = () => rulesOut(now.current.tokenRules)
     const sendWhole = async () => {
       sentWhole = Date.now()
@@ -278,7 +289,9 @@ export function LiveMapHost({ world }: { world: World }) {
       const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
       // The walls as players get the map (never the GM's own drawing): phones are never sent them.
       const walls = m ? (await wallsOf(m)).walls : []
-      const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, rules: r.tokenRules, fight, move, walls })
+      // The tokens the GM lent out, as the GM's own world says now (never from the try).
+      const loans = w?.gmScreen?.tokenLoans
+      const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, loans, rules: r.tokenRules, fight, move, walls })
       // (taken down, or another showing, while it was being judged: nothing more)
       const gone = () => closed || now.current.showingId !== shown
       if (!verdict.ok) return gone() ? undefined : void h.no(move.n, verdict.why)
@@ -351,8 +364,15 @@ export function LiveMapHost({ world }: { world: World }) {
   }, [map])
 
   // A pin revealed, hidden, moved or renamed reaches players' screens at once too (a token a player
-  // moved among them), and so does a change to who may move a token or to the GM's rules for it.
-  const pins = useLiveQuery(async () => (cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed), rules: JSON.parse(rulesKey) }) : ''), [cloud, here, map, players, claimed, rulesKey])
+  // moved among them), and so does a change to who may move a token (a claim, a loan) or to the GM's
+  // rules for it, and a hit point or a fight that changes a foe's health word or a character's hit
+  // points (the session and the world are read here, so a change to them is looked at again; only a
+  // change to what players would get is sent).
+  const liveId = useLiveSession(world.id)
+  const pins = useLiveQuery(
+    async () => (cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey) }) : ''),
+    [cloud, here, map, players, claimed, rulesKey, liveId, world.id],
+  )
   useEffect(() => {
     if (!pins || !map) return
     const t = setTimeout(async () => {
@@ -439,8 +459,13 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const gmAsset = memberOf && showing.assetId ? gmIdOf(showing.assetId) : undefined
   const live = useLiveMap(memberOf, gmAsset)
   const { use, at, gap } = usablePatches(live?.patches ?? EMPTY, picture?.version ?? 0)
-  // (on the GM's own device, a table screen say, a claimed character is named as the live link names it)
-  const ownPins = useLiveQuery(() => pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined), [map, own, worldId])
+  // (on the GM's own device, a table screen say, a claimed character is named as the live link names it,
+  // and a foe's health word comes from the fight the table screen follows, as players are told of it)
+  const liveId = useLiveSession(worldId)
+  const ownPins = useLiveQuery(async () => {
+    const fight = own ? fightPlayersSee(await ownTableSession(worldId, liveId), await db.worlds.get(worldId)) : undefined
+    return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight })
+  }, [map, own, worldId, liveId])
   const pins = live?.pins ?? ownPins ?? []
   // Before the picture itself has arrived (a slow connection), the whole of it sent live will do.
   const wholeSize = useImageSize(!map && !picture ? use.find((p) => p.whole)?.url : undefined)
@@ -513,7 +538,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     return (
       <div className="live-map-wrap fill">
         {memberOf && world && !big ? (
-          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0}>
+          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground}>
             {(moves) => view({ play: moves, fill: true })}
           </PlayableMap>
         ) : (

@@ -5,10 +5,10 @@ import { offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
-import { readPin } from '../src/cloud/livePins'
-import type { MapFog, Pin } from '../src/db'
+import { readPin, tokenOut } from '../src/cloud/livePins'
+import type { Combatant, MapFog, Pin } from '../src/db'
 import type { Segment } from '../src/mapLight'
-import { moversOf, playersOf } from '../src/mapTokens.ts'
+import { lentTo, liveHealth, moversOf, playersOf, withLoan } from '../src/mapTokens.ts'
 import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, readStop, rulesOut, STOP_WORDS, walkTo, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 
 /**
@@ -19,20 +19,26 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * the sender among the token's players as the GM's device works them out, never from the try or the
  * pin, Hold still, the turn rule, inside the picture, then its way walked a square at a time, stopped by
  * walls and the fog), the snap to the middle of a square, what a try (with its way), a "no", a "stop",
- * the rules and a live pin may hold when they arrive, how often one sender is heard, and who may move a
- * token (an approved claim on a player character, nothing kept on the pin).
+ * the rules and a live pin may hold when they arrive, how often one sender is heard, who may move a
+ * token (an approved claim on a player character, or the GM's loan, nothing kept on the pin; a lent token
+ * moves on its own turn too), and how hurt a token is on the live link (a foe's word, a played
+ * character's hit points, only in a fight players are told about).
  *
  * In the app, the GM's side (a pretend cloud says who plays whom; pretend live rooms): Show players
  * sends who may move each player character's token (and the rules), never keeping it on the pin; a
  * try heard in the GM's inbox moves the token to the middle of its square (one into the fog only as
  * far as its edge, then a fixed word says so), and every other try is answered in the GM's room with
- * a fixed word; the switches in the Tokens bar; at most ten tries a
- * second from one sender; no full-screen map on the GM's own device.
+ * a fixed word; the switches in the Tokens bar; a foe's health word and Wren's hit points go out in the
+ * fight players are told about (again when a hit point changes what they say), and the card says what
+ * players see; Wren lent to Ash on her card, Ash moving her on her own turn, and Undo taking the loan
+ * back; at most ten tries a second from one sender; no full-screen map on the GM's own device.
  *
  * In the app, a player's side (a joined player's copy, pretend live rooms): the shown map opens full
  * screen over where they were, their own token (white outline) drags, waits faint, turns solid when the
  * GM's app says so, springs back with a note when turned down or unanswered, Undo asks to put it back;
- * Hold still and the turn rule stop the drag with a note; the turn chip; Back, the button to go back to
+ * Hold still and the turn rule stop the drag with a note; the turn chip; a foe's health word (and in the
+ * strip when tapped) and their own hit points; in their own turn the chip adding up the turn's moves
+ * (Undo takes one off, a new turn starts again); Back, the button to go back to
  * it, a new showing opening it again, a banner instead while they're typing, and closing when the GM
  * stops showing.
  *
@@ -40,7 +46,8 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * rooms): on a drawn battle map with a wall, a player's drag across it stops at the wall, their phone
  * says so (and showed how far they went, past their speed, while dragging), a try straight at the wall
  * is turned down, and Undo takes it back; the GM's own drag goes anywhere, and Size on the token's card
- * makes it Large. Each test puts back what it changed (the GM's side has a browser profile of its own).
+ * makes it Large; a hireling's token lent to the player on its card is theirs to drag, and lands where
+ * they put it. Each test puts back what it changed (the GM's side has a browser profile of its own).
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -248,7 +255,8 @@ test('a try, a “no”, a “stop”, the rules and a live pin are read field b
   const pin = (token: object) => readPin({ id: 't', label: 'Wren', kind: 'point', position: [1, 2], color: '#4fc3f7', token: { side: 'pc', movers: ['u-sam'], ...token } })?.token
   expect(pin({ size: 'large', speed: 30 })).toEqual({ side: 'pc', size: 'large', movers: ['u-sam'], speed: 30 })
   expect(pin({ size: 'huge', speed: 0 })).toEqual({ side: 'pc', size: 'huge', movers: ['u-sam'], speed: 0 })
-  for (const bad of [{ size: 'gargantuan', speed: 30.5 }, { size: '<b>', speed: -5 }, { size: 2, speed: 1001 }, { size: null, speed: '30' }, { speed: Infinity }]) expect(pin(bad), JSON.stringify(bad)).toEqual({ side: 'pc', movers: ['u-sam'] })
+  expect(pin({ size: 'gargantuan' })).toEqual({ side: 'pc', size: 'gargantuan', movers: ['u-sam'] })
+  for (const bad of [{ size: 'colossal', speed: 30.5 }, { size: '<b>', speed: -5 }, { size: 2, speed: 1001 }, { size: null, speed: '30' }, { speed: Infinity }]) expect(pin(bad), JSON.stringify(bad)).toEqual({ side: 'pc', movers: ['u-sam'] })
   // (a speed goes only with a token someone may move)
   expect(readPin({ id: 't', label: 'E1', kind: 'point', position: [1, 2], color: '#e57373', token: { side: 'foe', speed: 30 } })?.token).toEqual({ side: 'foe' })
   for (const bad of [null, 'move', { ...ok, to: [1] }, { ...ok, to: ['1', 2] }, { ...ok, to: [Infinity, 1] }, { ...ok, to: [1e9, 1] }, { ...ok, pin: 'x'.repeat(81) }, { ...ok, uid: 'x'.repeat(65) }, { ...ok, n: undefined }, { ...ok, uid: 42 }])
@@ -288,6 +296,109 @@ test('who may move a token: the players of a player character, by an approved cl
   expect(moversOf(FOE, players)).toEqual([])
   expect(moversOf({ ...WREN, entityId: 'bram' }, players)).toEqual([])
   expect(moversOf(WREN, undefined)).toEqual([])
+})
+
+test('a token lent to a player: they may move it as its own players may, on its own turn too, and a loan for a token that is gone counts for nothing', () => {
+  // The GM's loans (gmScreen.tokenLoans): the foe lent to Ash, Wren to Kit as well as Sam.
+  const loans = { 't-foe': ['u-ash'], 't-wren': ['u-kit', 'u-sam'], 't-gone': ['u-sam'] }
+  expect(moversOf(FOE, PLAYERS, loans)).toEqual(['u-ash'])
+  expect(moversOf(WREN, PLAYERS, loans)).toEqual(['u-sam', 'u-kit'])
+  expect(moversOf(FOE, PLAYERS, undefined)).toEqual([])
+  // (only user ids, a few at most, and nothing of an object's own make-up)
+  expect(lentTo({ x: ['u-1', 'u-1', 7, '', 'u-2'] } as unknown as Record<string, string[]>, 'x')).toEqual(['u-1', 'u-2'])
+  expect(lentTo({ x: Array.from({ length: 20 }, (_, i) => `u-${i}`) }, 'x')).toHaveLength(12)
+  expect(lentTo({}, 'constructor')).toEqual([])
+  expect(lentTo({ x: 'u-1' } as unknown as Record<string, string[]>, 'x')).toEqual([])
+  // Lending and taking back: a loan for a pin that is gone is dropped on the way, and none left keeps nothing.
+  const alive = (id: string) => id !== 't-gone'
+  expect(withLoan(loans, 't-foe', 'u-sam', true, alive)).toEqual({ 't-foe': ['u-ash', 'u-sam'], 't-wren': ['u-kit', 'u-sam'] })
+  expect(withLoan(loans, 't-foe', 'u-ash', false, alive)).toEqual({ 't-wren': ['u-kit', 'u-sam'] })
+  expect(withLoan({ 't-foe': ['u-ash'] }, 't-foe', 'u-ash', false, alive)).toBeUndefined()
+  expect(withLoan(undefined, 't-gone', 'u-ash', true, alive)).toBeUndefined()
+  // (lent twice is lent once)
+  expect(withLoan({ 't-foe': ['u-ash'] }, 't-foe', 'u-ash', true, alive)).toEqual({ 't-foe': ['u-ash'] })
+
+  // The referee: the player it is lent to may move it, and no one else; it reads the loans it is handed
+  // (the GM's own, at the time of the try), never anything in the try.
+  const pet = token('t-pet', 'ally', [105, 105], { entityId: 'pet' })
+  const lent = { 't-pet': ['u-ash'] }
+  const c = (more: Partial<MoveCase> = {}) => base({ pin: pet, forPlayers: new Set(['t-pet']), loans: lent, move: { uid: 'u-ash', to: [175, 175] }, ...more })
+  expect(judgeMove(c())).toEqual({ ok: true, at: [175, 175] })
+  expect(why(c({ move: { uid: 'u-sam', to: [175, 175] } }))).toBe('not-yours')
+  expect(why(c({ loans: undefined }))).toBe('not-yours')
+  expect(why(c({ loans: { 't-gone': ['u-ash'] } }))).toBe('not-yours')
+  // (lent to someone who isn't a member: no)
+  expect(why(c({ members: new Set(['u-sam']) }))).toBe('not-yours')
+  // A lent token players can't see yet still can't be moved.
+  expect(why(c({ pin: { ...pet, visibility: 'gm' } }))).toBe('gone')
+  expect(why(c({ pin: { ...pet, position: [595, 600] } }))).toBe('gone')
+  // The turn rule, both ways: on the turn of a character the sender plays (Ash plays Isolde), or on the
+  // pet's own turn (the very combatant it stands for); not on anyone else's.
+  const fight = (activeId: string) => ({
+    activeId,
+    combatants: [
+      { id: 'c-foe', name: 'Bandit', init: 18, side: 'foe' as const, conditions: [] },
+      { id: 'c-pet', name: 'Pip', init: 16, side: 'ally' as const, conditions: [], entityId: 'pet' },
+      { id: 'c-wren', name: 'Wren', init: 15, side: 'pc' as const, conditions: [], entityId: 'wren' },
+      { id: 'c-isolde', name: 'Isolde', init: 9, side: 'pc' as const, conditions: [], entityId: 'isolde' },
+    ],
+  })
+  expect(why(c({ fight: fight('c-isolde') }))).toBe('ok')
+  expect(why(c({ fight: fight('c-pet') }))).toBe('ok')
+  expect(why(c({ fight: fight('c-wren') }))).toBe('turn')
+  expect(why(c({ fight: fight('c-foe') }))).toBe('turn')
+  // (its own turn lets only someone who may move it: Sam, on the pet's turn, still can't)
+  expect(why(c({ fight: fight('c-pet'), move: { uid: 'u-sam', to: [175, 175] } }))).toBe('not-yours')
+  // A token put down for one combatant of a page two share stands for that one alone.
+  const twin = token('t-pet', 'ally', [105, 105], { entityId: 'pet', token: { side: 'ally', fighter: 'c-pet2' } })
+  const twins = { activeId: 'c-pet', combatants: [...fight('c-pet').combatants, { id: 'c-pet2', name: 'Pip', init: 2, side: 'ally' as const, conditions: [], entityId: 'pet' }] }
+  expect(why(c({ pin: twin, fight: twins }))).toBe('turn')
+  expect(why(c({ pin: twin, fight: { ...twins, activeId: 'c-pet2' } }))).toBe('ok')
+  // Sam's own character on a lent token's turn: still Sam's turn rule, as before.
+  expect(why(base({ fight: fight('c-pet'), loans: lent }))).toBe('turn')
+})
+
+test('how hurt a token is goes only on the live link: a foe’s word, a played character’s own hit points, and only in a fight players are told about', () => {
+  const combatants = [
+    { id: 'c-foe', name: 'Bandit', init: 18, side: 'foe', conditions: [], hp: 5, maxHp: 20, entityId: 'bandit' },
+    { id: 'c-wren', name: 'Wren', init: 12, side: 'pc', conditions: [], hp: 18, maxHp: 24, tempHp: 5, entityId: 'wren' },
+    { id: 'c-mule', name: 'Mule', init: 10, side: 'ally', conditions: [], hp: 3, maxHp: 11, entityId: 'mule' },
+  ] as Combatant[]
+  const world = { id: 'w' }
+  const session = (more: object = {}) => ({ worldId: 'w', lectern: { sceneText: '', presentIds: [], rolls: [], timers: [], combat: { round: 1, activeId: 'c-foe', combatants }, ...more } }) as unknown as Parameters<typeof fightPlayersSee>[0]
+  // What the GM's app sends of each token (pinsForPlayers: moversOf, then liveHealth on the fight players see).
+  const out = (pin: Pin, fight: ReturnType<typeof fightPlayersSee>) => {
+    const movers = moversOf(pin, PLAYERS)
+    return tokenOut(pin.token, movers, undefined, undefined, liveHealth(pin, fight?.combatants, !!pin.entityId && !!PLAYERS.get(pin.entityId)?.length))
+  }
+  const foe = token('t-bandit', 'foe', [105, 245], { entityId: 'bandit' })
+  const mule = token('t-mule', 'ally', [105, 105], { entityId: 'mule' })
+  const unplayed = token('t-tam', 'pc', [175, 105], { entityId: 'tam' })
+  const fight = fightPlayersSee(session(), world)
+  expect(out(foe, fight)).toEqual({ side: 'foe', health: 'bloodied' })
+  expect(out(WREN, fight)).toEqual({ side: 'pc', movers: ['u-sam'], hp: { now: 18, most: 24, temp: 5 } })
+  // Foes only get a word; an ally and a character no one plays get nothing.
+  expect(out(mule, fight)).toEqual({ side: 'ally' })
+  expect(out(unplayed, fight)).toEqual({ side: 'pc' })
+  // A token lent out that isn't a player character carries no hit points.
+  expect(tokenOut(mule.token, ['u-ash'], undefined, undefined, liveHealth(mule, fight?.combatants, true))).toEqual({ side: 'ally', movers: ['u-ash'] })
+  // No fight players are told about (the Lectern sharing nothing, the curtain down): neither.
+  for (const none of [fightPlayersSee(session({ share: { off: true } }), world), fightPlayersSee(session(), { id: 'w', screen: { curtain: true } } as Parameters<typeof fightPlayersSee>[1])]) {
+    expect(none).toBeUndefined()
+    expect(out(foe, none)).toEqual({ side: 'foe' })
+    expect(out(WREN, none)).toEqual({ side: 'pc', movers: ['u-sam'] })
+  }
+  // Arriving: a made-up word or bad hit points are dropped; a word only on a foe, hit points only on a character someone moves.
+  const read = (token: object) => readPin({ id: 't', label: 'X', kind: 'point', position: [1, 2], color: '#e57373', token })?.token
+  expect(read({ side: 'foe', health: 'bloodied' })).toEqual({ side: 'foe', health: 'bloodied' })
+  for (const bad of ['dying', '<b>Down</b>', 3, null, ['down']]) expect(read({ side: 'foe', health: bad }), JSON.stringify(bad)).toEqual({ side: 'foe' })
+  expect(read({ side: 'ally', health: 'hurt' })).toEqual({ side: 'ally' })
+  expect(read({ side: 'pc', movers: ['u-sam'], health: 'hurt' })).toEqual({ side: 'pc', movers: ['u-sam'] })
+  expect(read({ side: 'pc', movers: ['u-sam'], hp: { now: 18, most: 24, temp: 5 } })).toEqual({ side: 'pc', movers: ['u-sam'], hp: { now: 18, most: 24, temp: 5 } })
+  for (const bad of [{ now: 18.5, most: 24 }, { now: 18, most: 0 }, { now: '18', most: 24 }, { most: 24 }, 'HP 18 / 24', [18, 24]])
+    expect(read({ side: 'pc', movers: ['u-sam'], hp: bad }), JSON.stringify(bad)).toEqual({ side: 'pc', movers: ['u-sam'] })
+  expect(read({ side: 'pc', hp: { now: 18, most: 24 } })).toEqual({ side: 'pc' })
+  expect(read({ side: 'foe', movers: ['u-sam'], hp: { now: 18, most: 24 } })).toEqual({ side: 'foe', movers: ['u-sam'] })
 })
 
 // ---------- in the app: the GM's side ----------
@@ -330,8 +441,23 @@ const readAll = <T,>(p: Page, store: string) =>
     store,
   ) as Promise<T[]>
 
+/** Rows written straight in the page, then told to the app as Dexie in another tab tells it (by their ids and the indexes they are found by). */
+async function save(p: Page, table: 'pins' | 'sessions', rows: Row[]) {
+  await putRows(p, table, rows)
+  await p.evaluate(
+    ({ table, rows }) => {
+      const by = table === 'pins' ? ['mapId', 'worldId', 'entityId'] : ['worldId', 'campaignId', 'number']
+      const one = (k: unknown) => ({ from: k, to: k, d: 1, l: null, r: null })
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      for (const r of rows) bc.postMessage({ [`idb://ttrpg-campaign-manager/${table}/`]: one(r.id), ...Object.fromEntries(by.filter((i) => r[i] !== undefined).map((i) => [`idb://ttrpg-campaign-manager/${table}/${i}`, one(r[i])])) })
+      bc.close()
+    },
+    { table, rows },
+  )
+}
+
 test('the GM’s app is the referee: a player’s try moves their own token, any other try gets a fixed word back', async ({ browser }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   let context: BrowserContext | undefined
   try {
     context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
@@ -514,6 +640,69 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     expect(noes().filter((x) => ['t1', 't7', 't9a', 't9b', 't9c', 't10', 't11'].includes(String(x[1])))).toEqual([])
     expect(stops()).toHaveLength(1)
 
+    // In the fight players are told about, the live pins say how hurt the foe looks (its token stands for
+    // it) and Wren's own hit points, and go again when a hit point changes what they say; never on the pin.
+    const hurt = (foeHp: number, activeId = 'c-wren', more: object = {}) => ({
+      ...session,
+      lectern: { ...session.lectern, ...more, combat: { ...fight(activeId), combatants: fight(activeId).combatants.map((c) => (c.id === 'c-foe' ? { ...c, hp: foeHp, maxHp: 20 } : { ...c, hp: 18, maxHp: 24 })) } },
+    })
+    const sentToken = (id: string) => (lastMap()?.pins as (Sent & { token?: object })[] | undefined)?.find((x) => x.id === id)?.token
+    await save(page, 'pins', [{ ...(await getRecord(page, 'pins', 'test-t-foe'))!, token: { side: 'foe', fighter: 'c-foe' } }])
+    await save(page, 'sessions', [hurt(8)])
+    await expect.poll(() => sentToken('test-t-foe')).toEqual({ side: 'foe', fighter: 'c-foe', health: 'bloodied' })
+    await expect.poll(() => sentToken('test-t-wren')).toEqual({ side: 'pc', movers: ['u-sam'], hp: { now: 18, most: 24 } })
+    // (Isolde has a player but isn't in the fight: no hit points for her)
+    expect(sentToken('test-t-isolde')).toEqual({ side: 'pc', movers: ['u-ash'] })
+    // A change that says nothing new sends nothing.
+    const mapsSent = () => gm.sent.filter((x) => x.event === 'map' && Array.isArray(x.payload.pins)).length
+    const sendsBefore = mapsSent()
+    await save(page, 'sessions', [hurt(9)])
+    await page.waitForTimeout(1000)
+    expect(mapsSent()).toBe(sendsBefore)
+    // The Lectern sharing nothing: no fight for players, so neither goes.
+    await save(page, 'sessions', [hurt(8, 'c-wren', { share: { off: true } })])
+    await expect.poll(() => sentToken('test-t-foe')).toEqual({ side: 'foe', fighter: 'c-foe' })
+    expect(sentToken('test-t-wren')).toEqual({ side: 'pc', movers: ['u-sam'] })
+    await save(page, 'sessions', [hurt(20)])
+    await expect.poll(() => sentToken('test-t-foe')).toEqual({ side: 'foe', fighter: 'c-foe', health: 'unhurt' })
+    expect((await getRecord(page, 'pins', 'test-t-foe'))!.token).toEqual({ side: 'foe', fighter: 'c-foe' })
+    expect((await getRecord(page, 'pins', 'test-t-wren'))!.token).toEqual({ side: 'pc' })
+    // The foe's card says what players see.
+    const panel = page.locator('.tokens-panel')
+    const card = panel.locator('.token-card')
+    await panel.locator('.token-row').filter({ hasText: /Bandit|Enemy 1/ }).getByRole('button').first().click()
+    await expect(card.locator('.token-health-note')).toHaveText('Players see: Unhurt')
+
+    // Lending: Wren's card says who moves her, and lets the GM lend her to Ash too (never on the pin).
+    // (the offer to post a link for the group sits over the foot of the card: put away)
+    await page.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
+    await panel.locator('.token-row').filter({ hasText: 'Wren' }).getByRole('button').first().click()
+    await expect(card.locator('.token-movers')).toHaveText('Moved by: Sam')
+    await expect(card.getByRole('checkbox', { name: 'Let Sam move this' })).toHaveCount(0)
+    // (a click: the box follows the saved loan a moment later)
+    await card.getByRole('checkbox', { name: 'Let Ash move this' }).click()
+    await expect(card.getByRole('checkbox', { name: 'Let Ash move this' })).toBeChecked()
+    await expect(card.locator('.token-movers')).toHaveText('Moved by: Sam, and lent to Ash')
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/token-lent-gm.png` })
+    await expect.poll(async () => ((await getRecord(page, 'worlds', wid))!.gmScreen as { tokenLoans?: object }).tokenLoans).toEqual({ 'test-t-wren': ['u-ash'] })
+    await expect.poll(() => sentToken('test-t-wren')).toEqual({ side: 'pc', movers: ['u-sam', 'u-ash'], hp: { now: 18, most: 24 } })
+    expect((await getRecord(page, 'pins', 'test-t-wren'))!.token).toEqual({ side: 'pc' })
+    // Ash moves her on her own turn (the very combatant her token stands for), not on the foe's.
+    await tryMove('t13', 'test-t-wren', [400, 100], 'u-ash')
+    await expect.poll(() => at('test-t-wren')).toEqual([385, 105])
+    await save(page, 'sessions', [hurt(20, 'c-foe')])
+    await tryMove('t14', 'test-t-wren', [400, 300], 'u-ash')
+    await answered('t14', 'turn')
+    await save(page, 'sessions', [hurt(20)])
+    // Undo takes the loan back: Ash can't move her any more.
+    await page.locator('.undo-toast').filter({ hasText: 'Ash can move “Wren” now.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'worlds', wid))!.gmScreen as { tokenLoans?: object }).tokenLoans).toBeUndefined()
+    await expect(card.locator('.token-movers')).toHaveText('Moved by: Sam')
+    await expect.poll(() => sentToken('test-t-wren')).toEqual({ side: 'pc', movers: ['u-sam'], hp: { now: 18, most: 24 } })
+    await tryMove('t15', 'test-t-wren', [400, 300], 'u-ash')
+    await answered('t15', 'not-yours')
+    expect(await at('test-t-wren')).toEqual([385, 105])
+
     // Made-up senders are dropped before they count: forty-five of them don't stop Sam's next try, and get no answer.
     await page.waitForTimeout(1100)
     for (let i = 0; i < 45; i++) await tryMove(`x${i}`, 'test-t-wren', [100, 100], `u-made-up-${i}`)
@@ -645,15 +834,16 @@ test('on a player’s own device a shown map opens full screen, and they move th
 
     // The GM's app says what's on the map, and who may move what: Wren is Sam's.
     await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${CLOUD}`)
-    const pins = (wren: Point, rules: object = { turns: true }) =>
+    // (in a fight the GM's app also sends how hurt the foe looks, and the hit points of each played character)
+    const pins = (wren: Point, rules: object = { turns: true }, hurt = false) =>
       rt.say(`table:${CLOUD}`, 'map', {
         asset: 'tm-picture',
         v: 1,
         rules,
         pins: [
-          { id: 'tm-t-wren', label: 'Wren', kind: 'point', position: wren, color: '#4fc3f7', token: { side: 'pc', movers: ['u-sam'] }, entityId: 'tm-wren' },
-          { id: 'tm-t-isolde', label: 'Isolde', kind: 'point', position: [595, 245], color: '#81c784', token: { side: 'pc', movers: ['u-ash'] } },
-          { id: 'tm-t-foe', label: 'Enemy 1', kind: 'point', position: [105, 595], color: '#e57373', token: { side: 'foe' } },
+          { id: 'tm-t-wren', label: 'Wren', kind: 'point', position: wren, color: '#4fc3f7', token: { side: 'pc', movers: ['u-sam'], ...(hurt ? { hp: { now: 18, most: 24, temp: 5 } } : {}) }, entityId: 'tm-wren' },
+          { id: 'tm-t-isolde', label: 'Isolde', kind: 'point', position: [595, 245], color: '#81c784', token: { side: 'pc', movers: ['u-ash'], ...(hurt ? { hp: { now: 3, most: 30 } } : {}) } },
+          { id: 'tm-t-foe', label: 'Enemy 1', kind: 'point', position: [105, 595], color: '#e57373', token: { side: 'foe', ...(hurt ? { health: 'bloodied' } : {}) } },
         ],
       })
     pins([595, 105])
@@ -757,6 +947,77 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await expect(layer.locator('.turn-chip.yours')).toHaveText('Your turn, Wren')
     await expect(layer.locator('.leaflet-marker-draggable')).toHaveCount(1)
     await expect(strip).not.toContainText('You can move on your turn.')
+
+    // How hurt the foe looks: a word under its name (never only a colour), and in the strip when tapped.
+    // Their own character's hit points in the strip; nobody else's is drawn.
+    await expect(layer.locator('.map-token-health')).toHaveCount(0)
+    pins([595, 105], { turns: true }, true)
+    const word = layer.locator('.map-token-health')
+    await expect(word).toHaveCount(1)
+    await expect(word).toHaveText('Bloodied')
+    await expect(word).toHaveClass(/health-bloodied/)
+    await expect(strip.locator('.you-hp')).toHaveText('HP 18 / 24 +5')
+    await expect(strip.locator('.tag')).toHaveText('Poisoned')
+    await expect(layer).not.toContainText('3 / 30')
+    await layer.locator('.map-token-icon.has-health').click()
+    const looked = strip.locator('.play-strip-looked')
+    await expect(looked).toContainText('Enemy 1')
+    await expect(looked).toContainText('Bloodied')
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/foe-health-phone.png` })
+    await looked.getByRole('button', { name: 'Put Enemy 1 away' }).click()
+    await expect(looked).toHaveCount(0)
+
+    // In Wren's own turn her moves add up toward her speed: 10 ft, then 10 more is 20 ft this turn.
+    const chip = layer.locator('.token-drag-chip')
+    const dragOpen = async (from: Point, to: Point) => {
+      const a = await onScreen(page, from)
+      const b = await onScreen(page, to)
+      await page.mouse.move(a.x, a.y)
+      await page.mouse.down()
+      await page.mouse.move(b.x, b.y, { steps: 6 })
+    }
+    const turnTries = moves().length
+    await dragOpen([595, 105], [455, 105])
+    await expect(chip).toHaveText('10 ft this turn · 2 squares')
+    await page.mouse.up()
+    await expect.poll(() => moves().length).toBe(turnTries + 1)
+    pins([455, 105], { turns: true }, true)
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    await dragOpen([455, 105], [315, 105])
+    await expect(chip).toHaveText('20 ft this turn · 4 squares')
+    await page.mouse.up()
+    await expect.poll(() => moves().length).toBe(turnTries + 2)
+    pins([315, 105], { turns: true }, true)
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    // Undo takes the last move's feet off again.
+    await strip.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => moves().length).toBe(turnTries + 3)
+    pins([455, 105], { turns: true }, true)
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    await dragOpen([455, 105], [385, 105])
+    await expect(chip).toHaveText('15 ft this turn · 3 squares')
+    await page.mouse.up()
+    await expect.poll(() => moves().length).toBe(turnTries + 4)
+    pins([385, 105], { turns: true }, true)
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    // A new turn starts from nothing (the foe's, then Wren's again next round).
+    table('c-foe')
+    await expect(layer.locator('.turn-chip')).toHaveText('Enemy 1’s turn')
+    rt.say(`table:${CLOUD}`, 'table', {
+      session: { id: 's1', number: 3, title: 'Into the barrow', campaignId: '' },
+      combat: { round: 3, turnId: 'c-wren', order: [{ id: 'c-foe', name: 'Enemy 1', side: 'foe', tokens: ['tm-t-foe'] }, { id: 'c-wren', name: 'Wren Ashdown', side: 'pc', entityId: 'tm-wren', tokens: ['tm-t-wren'] }] },
+      sentAt: Date.now(),
+    })
+    await expect(layer.locator('.turn-chip.yours')).toHaveText('Your turn, Wren')
+    await dragOpen([385, 105], [315, 105])
+    await expect(chip).toHaveText('5 ft this turn · 1 square')
+    await page.mouse.up()
+    await expect.poll(() => moves().length).toBe(turnTries + 5)
+    pins([315, 105], { turns: true }, true)
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    // Out of the fight: a word and hit points no more, and each drag on its own.
+    pins([595, 105])
+    await expect(layer.locator('.map-token-health')).toHaveCount(0)
 
     // Back: where they were, with a way back to the map while it's up; a reload doesn't bring it up again.
     await layer.getByRole('button', { name: 'Back' }).click()
@@ -1014,6 +1275,37 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     await host.locator('.undo-toast').filter({ hasText: 'is Large now' }).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(host, 'pins', 'tm-t-wren'))!.token).toEqual({ side: 'pc' })
     expect(await gmAt()).toEqual([175, 105])
+
+    // Lending: a hireling's token, lent to Sam on its card ("Let Sam move this"), is Sam's to drag too.
+    await save(host, 'pins', [{ id: 'tm-t-pip', worldId: wid, mapId: map.id, label: 'Pip', kind: 'point', position: [595, 385], color: '#cfd8dc', visibility: 'players', note: '', token: { side: 'ally' } }])
+    const pipRow = host.locator('.tokens-panel .token-row').filter({ hasText: 'Pip' })
+    // (the offer to post a link for the group sits over the foot of the card: put away)
+    await host.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
+    await pipRow.getByRole('button').first().click()
+    await expect(card.getByRole('heading')).toHaveText('Pip')
+    await expect(card.locator('.token-movers')).toHaveText('Only you can move it.')
+    await card.getByRole('checkbox', { name: 'Let Sam move this' }).click()
+    await expect(card.getByRole('checkbox', { name: 'Let Sam move this' })).toBeChecked()
+    await expect(card.locator('.token-movers')).toHaveText('Lent to Sam')
+    const sentPip = () => (maps().at(-1)?.payload.pins as Sent[] | undefined)?.find((x) => x.id === 'tm-t-pip')
+    await expect.poll(() => sentPip()?.token).toEqual({ side: 'ally', movers: ['u-sam'] })
+    expect((await getRecord(host, 'pins', 'tm-t-pip'))!.token).toEqual({ side: 'ally' })
+    // Sam's phone: Pip is theirs to move now, said to be lent in the strip.
+    await expect(mine).toHaveCount(2)
+    await expect(layer.locator('.play-strip')).toContainText('lent to you')
+    const pipAt = async () => (await getRecord(host, 'pins', 'tm-t-pip'))!.position
+    await drag(page, [595, 385], [455, 385])
+    await expect.poll(() => moves().at(-1)?.payload.pin).toBe('tm-t-pip')
+    // The GM's app lets it go there, and the phone shows it standing there.
+    await expect.poll(pipAt).toEqual([455, 385])
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    await expect.poll(() => sentPip()?.position).toEqual([455, 385])
+    // Taken back (unticked): Pip isn't Sam's to move any more.
+    await card.getByRole('checkbox', { name: 'Let Sam move this' }).click()
+    await expect(card.getByRole('checkbox', { name: 'Let Sam move this' })).not.toBeChecked()
+    await expect(card.locator('.token-movers')).toHaveText('Only you can move it.')
+    await expect.poll(() => sentPip()?.token).toEqual({ side: 'ally' })
+    await expect(mine).toHaveCount(1)
   } finally {
     clearInterval(relay)
     await context?.close()

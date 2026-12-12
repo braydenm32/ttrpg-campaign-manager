@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef } from 'react'
 import { TimerList, timeLeft, TurnOrder, useNow } from './atTheTable'
-import { linkAsPlayer, localIdOf, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
+import { linkAsPlayer, localIdOf, ownTableSession, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
 import { db, type Entity, type World } from './db'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
@@ -38,23 +38,12 @@ export interface ScreenInfo {
   rolls: TableRoll[]
 }
 
-/**
- * The session this device's table screen follows: the one the GM is running live, as players'
- * phones get it, when there is one; else one started and not marked played with a fight or timers
- * up, the one started last; else the last one started and not played (for the title alone).
- */
+/** What the table screen shows of the session it follows (ownTableSession), through the same filter players' phones get. */
 export function useOwnTable(world: World) {
   const liveId = useLiveSession(world.id)
   return useLiveQuery(async () => {
     if (world.shared) return null
-    const open = (await db.sessions.where({ worldId: world.id }).toArray())
-      .filter((s) => !s.playedAt && !!s.lectern)
-      .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.number - a.number)
-    // Only a session that has started: a fight carried on to the next session (marked played with
-    // the fight still going) waits for that night, and the TV goes back to its title card meanwhile.
-    const busy = open.filter((s) => !!s.startedAt && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
-    const live = liveId ? await db.sessions.get(liveId) : undefined
-    const session = live && live.worldId === world.id && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!s.startedAt))
+    const session = await ownTableSession(world.id, liveId)
     if (!session) return null
     const ids = (session.lectern!.combat?.combatants ?? []).flatMap((c) => (c.entityId ? [c.entityId] : []))
     if (session.lectern!.sceneId) ids.push(session.lectern!.sceneId)
