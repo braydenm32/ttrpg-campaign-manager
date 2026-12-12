@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable } from './cloud/table'
+import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
@@ -16,7 +16,8 @@ import { useOwnTable } from './screenTable'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, type FogRendered } from './fog'
 import { tokenWallsOf } from './mapWalls'
-import { lookOf, marksOn, rulerWords, type MarkBy, type MarkToken, type Point } from './tableMarks'
+import { rulerWords, type MarkToken, type Point } from './tableMarks'
+import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
 import './liveMap.css'
 
@@ -496,25 +497,19 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // Lines drawn and rulers on this map (src/tableMarks.ts), each in the colour this device works out for
   // whoever made it; players' hidden while the GM has "Can draw" off (heard with the map, or on the GM's
   // own device from the world).
+  // Only the drawings layer hears the drawings themselves (StoreDrawings: the live table's on a player's
+  // device, the GM's other windows' on the GM's), so a line being drawn doesn't redraw this whole map.
   const noDraw = own ? !!world?.gmScreen?.tokenRules?.noDraw : !!live?.rules?.noDraw
   const me = memberOf ? world?.shared?.me : undefined
-  const { drawings, rulers, people } = marks
   const livePins = live?.pins
   const markTokens = useMemo<MarkToken[]>(
-    () => (livePins ?? ownPins ?? []).flatMap((p) => (p.token ? [{ side: p.token.side, color: p.color, label: p.label, entityId: p.entityId, movers: p.token.movers }] : [])),
+    () => (livePins ?? ownPins ?? []).flatMap((p) => (p.token ? [{ side: p.token.side, color: p.color, label: p.label, entityId: p.entityId }] : [])),
     [livePins, ownPins],
   )
-  const drawn = useMemo(() => {
+  const drawn = useMemo<DrawnOn | undefined>(() => {
     if (!gmMap || !map) return undefined
-    const tokens = markTokens
-    return {
-      lines: marksOn(drawings, gmMap, noDraw),
-      // (with drawing off, a player still sees their own ruler: nobody else does)
-      rulers: noDraw && me ? rulers.filter((r) => r.mapId === gmMap && (r.gm || r.uid === me)) : marksOn(rulers, gmMap, noDraw),
-      look: (m: MarkBy) => lookOf(m, tokens, people),
-      words: (points: readonly Point[]) => rulerWords(map, points),
-    }
-  }, [gmMap, map, markTokens, drawings, rulers, people, noDraw, me])
+    return { source: memberOf ?? windowsKey(worldId), mapId: gmMap, noDraw, me, tokens: markTokens, words: (points: readonly Point[]) => rulerWords(map, points) }
+  }, [gmMap, map, markTokens, noDraw, me, memberOf, worldId])
 
   // Joining the GM's room (the app opening, the phone waking) and a missing piece each say which version this device has.
   const have = useRef(at)
@@ -570,7 +565,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     return (
       <div className="live-map-wrap fill">
         {memberOf && world && !big ? (
-          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground} draw={gmMap && map && drawn ? { mapId: gmMap, size: [map.height, map.width], look: drawn.look } : undefined}>
+          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground} draw={gmMap && map && drawn ? { mapId: gmMap, size: [map.height, map.width], tokens: markTokens } : undefined}>
             {(moves, tools) => view({ play: moves, fill: true, ...tools })}
           </PlayableMap>
         ) : (

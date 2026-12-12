@@ -13,8 +13,7 @@ import { gmIdOf, localIdOf, type MapPing, type MapShape, type TableState } from 
 import { Pings, ShapesLayer } from './mapShapes'
 import { isTurnOf, TokensLayer, type TokenView } from './mapTokens.tsx'
 import { sideOf, sizeOf, type TokenGround } from './mapTokens.ts'
-import { DrawCatcher, DrawingsLayer, TapCatcher, type CatchDrag, type MarksLook } from './mapDrawings'
-import type { Ruler, Stroke } from './tableMarks'
+import { DrawCatcher, StoreDrawings, TapCatcher, type CatchDrag, type DrawnOn } from './mapDrawings'
 
 /**
  * A shown map, drawn: the players' picture, the pieces heard live laid over it where they belong,
@@ -80,10 +79,10 @@ export default function LiveMapView({
   play?: TokenPlay
   /** Fills the box it is in (the full-screen map on a player's phone) instead of taking the map's own shape. */
   fill?: boolean
-  /** Lines drawn and rulers on this map (src/tableMarks.ts), with how each looks and what a ruler says. */
-  drawn?: { lines: readonly Stroke[]; rulers: readonly Ruler[] } & MarksLook
-  /** A player's Draw or Ruler on: a drag draws or measures instead of moving the map (src/mapDrawings.tsx). */
-  catcher?: { on: boolean; drag: CatchDrag }
+  /** Lines drawn and rulers on this map (src/tableMarks.ts): which store, which map, and what a ruler says (StoreDrawings hears them itself). */
+  drawn?: DrawnOn
+  /** A player's Draw or Ruler on: a drag draws or measures instead of moving the map (src/mapDrawings.tsx), a line being drawn in their colour. */
+  catcher?: { on: boolean; drag: CatchDrag; colour?: string }
   /** A player's Ping on: a tap on the map lands here. */
   onTapMap?: (at: [number, number]) => void
 }) {
@@ -165,8 +164,8 @@ export default function LiveMapView({
       {grid && <GridLines grid={grid} width={w} height={h} />}
       {hx && hexMap && <HexLines map={hexMap} hx={hx} />}
       <ShapesLayer shapes={shapes} />
-      {drawn && <DrawingsLayer lines={drawn.lines} rulers={drawn.rulers} size={size} look={drawn.look} words={drawn.words} />}
-      {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} />}
+      {drawn && <StoreDrawings {...drawn} size={size} />}
+      {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} colour={catcher.colour} />}
       {onTapMap && <TapCatcher onTap={onTapMap} />}
       <Pings pings={pings} />
       {marks.map((p) => {

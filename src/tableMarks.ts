@@ -19,11 +19,16 @@ import { distanceText, pathPixels, scaleOf, toDistance } from './travel'
  *
  * Every message is read field by field as it arrives (readStroke, readWipe, readRuler): fixed words for
  * the pen and the way, at most 200 points a line (a long freehand line is thinned evenly before it is
- * sent: thin) and 20 a ruler, every point a pair of finite numbers kept inside the picture, ids of a
- * sensible length. At most 40 lines of each pen a person on a map (the oldest goes), and so many in
- * all. Realtime can't prove who sent a message, so a player's app could draw or wipe as another
- * player: nothing worse is possible (nothing crashes, nothing grows without end, nothing is drawn
- * off the map), and only the GM's room can wipe everyone's.
+ * sent: thin) and 60 a ruler (never thinned: past 60 clicks the first 59 and the last, rulerPoints),
+ * every point a pair of finite numbers kept inside the picture and rounded to a tenth (roundPoints,
+ * when it is sent and when it is read), ids of a sensible length. At most 40 lines of each pen a
+ * person on a map and 80 in all (past either, that person's own oldest goes), and so many on the
+ * device in all (past that, a new line is refused: nobody else's ever goes to make room). Realtime
+ * can't prove who sent a message, so a player's app could draw or wipe as another player: nothing
+ * worse is possible (nothing crashes, nothing grows without end, nothing is drawn off the map), and
+ * only the GM's room can wipe everyone's. A GM's marks go by that GM's own user id (only GMs can send
+ * in the GM's room), so two GMs drawing together each keep their own lines and ruler; both are drawn
+ * in the GM's gold under "GM".
  */
 
 export type Point = [number, number]
@@ -34,11 +39,13 @@ export const DRAW_WAYS: readonly DrawWay[] = ['free', 'line', 'arrow']
 
 /** The most points a line may have (a longer freehand line is thinned evenly before it is sent). */
 export const MOST_POINTS = 200
-/** The most points a ruler may have. */
-export const MOST_RULER_POINTS = 20
-/** The most lines of one pen one person may have on a map: past it, the oldest goes. */
+/** The most points a ruler may have (never thinned: past it, the first 59 and the last go, rulerPoints). */
+export const MOST_RULER_POINTS = 60
+/** The most lines of one pen one person may have on a map: past it, their oldest goes. */
 export const MOST_LINES_EACH = 40
-/** The most lines a device keeps in all, whoever drew them. */
+/** The most lines one person may have on this device, every map and pen together: past it, their oldest goes. */
+export const MOST_LINES_PERSON = 2 * MOST_LINES_EACH
+/** The most lines a device keeps in all, whoever drew them: past it, a new line is refused (nobody else's goes to make room). */
 export const MOST_LINES = 1000
 /** How long a pointer's line stays once finished, the last second of it fading. */
 export const POINTER_FOR = 4000
@@ -54,7 +61,7 @@ const ID_MAX = 64
 const MAP_ID_MAX = 80
 const BIG = 1e6
 
-/** Who made a mark: the GM (the GM's room), or a player by their user id (the members' room). */
+/** Who made a mark: a GM (the GM's room, with that GM's own user id when their app says it), or a player by their user id (the members' room). */
 export interface MarkBy {
   gm?: boolean
   uid?: string
@@ -83,21 +90,32 @@ export interface Ruler extends MarkBy {
   time: number
 }
 
-/** One person, whoever they are: the GM, or a player's user id. */
-export const personOf = (m: MarkBy) => (m.gm ? 'gm' : `u:${m.uid ?? ''}`)
+/** Who made a mark, just that: a GM (with their user id when known) or a player's user id. */
+export const markBy = (m: MarkBy): MarkBy => (m.gm ? { gm: true, ...(m.uid ? { uid: m.uid } : {}) } : { uid: m.uid })
+
+/** One person, whoever they are: a GM by their user id (an app that doesn't say it is one more), or a player by theirs. */
+export const personOf = (m: MarkBy) => (m.gm ? `gm:${m.uid ?? ''}` : `u:${m.uid ?? ''}`)
 
 // ---------- reading what arrives ----------
 
 /** A word of a sensible length: anything else is nothing (never cut short, so two long ids can't become one). */
 const word = (x: unknown, max: number) => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : '')
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+/** A number rounded to a tenth (a tenth of a map point is far finer than any screen draws). */
+const tenth = (n: number) => Math.round(n * 10) / 10 || 0
 
-/** A point as it arrived: a pair of finite numbers (not absurd), kept inside the picture when its size ([height, width]) is known. */
+/** Points rounded to a tenth: how a line or a ruler is sent (and read: pointIn), so a message stays small. */
+export const roundPoints = (points: readonly Point[]): Point[] => points.map(([y, x]) => [tenth(y), tenth(x)])
+
+/** A request id as it arrived (a catch-up's "hello" and its answer): a word of 64 at most, else nothing. */
+export const reqIn = (x: unknown) => word(x, ID_MAX)
+
+/** A point as it arrived: a pair of finite numbers (not absurd), kept inside the picture when its size ([height, width]) is known, rounded to a tenth. */
 export function pointIn(v: unknown, size?: Point): Point | undefined {
   if (!Array.isArray(v) || v.length !== 2) return undefined
   const [y, x] = v as unknown[]
   if (typeof y !== 'number' || typeof x !== 'number' || !Number.isFinite(y) || !Number.isFinite(x) || Math.abs(y) > BIG || Math.abs(x) > BIG) return undefined
-  return size ? [clamp(y, 0, size[0]), clamp(x, 0, size[1])] : [y, x]
+  return size ? [tenth(clamp(y, 0, size[0])), tenth(clamp(x, 0, size[1]))] : [tenth(y), tenth(x)]
 }
 
 /** Points as they arrived: only the first `most` are read, and only those that are points. */
@@ -154,7 +172,7 @@ export function readWipe(p: unknown): Wipe | undefined {
   return w.ids || w.all || w.mine ? w : undefined
 }
 
-/** A ruler as it arrived: its map and two to twenty points, or "off" (its owner let go or left the tool). */
+/** A ruler as it arrived: its map and two to sixty points (only the first 60 read, as rulerPoints sends them), or "off" (its owner let go or left the tool). */
 export function readRuler(p: unknown, size?: Point): { mapId: string; points: Point[] } | 'off' | undefined {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined
   const o = p as Record<string, unknown>
@@ -178,30 +196,47 @@ export function stillUp(list: readonly Stroke[], now = Date.now()): Stroke[] {
   return out.length === list.length ? (list as Stroke[]) : out
 }
 
+/** A ruler's points as they are sent: all of them up to 60 (never thinned, so every screen says the same distance), past that the first 59 and the last. */
+export const rulerPoints = (points: readonly Point[]): Point[] => (points.length <= MOST_RULER_POINTS ? [...points] : [...points.slice(0, MOST_RULER_POINTS - 1), points[points.length - 1]])
+
+/** How many lines may be kept: of one pen a person on a map, a person in all, and in all. */
+export interface LineCaps {
+  each: number
+  person: number
+  all: number
+}
+const CAPS: LineCaps = { each: MOST_LINES_EACH, person: MOST_LINES_PERSON, all: MOST_LINES }
+
 /**
  * A line heard (or drawn here) kept: a newer copy of one already here takes its place (only from the
  * same person: someone else's id is left alone), a finished line never grows again, and each person
- * keeps at most MOST_LINES_EACH of each pen on a map (the oldest goes), MOST_LINES in all.
+ * keeps at most MOST_LINES_EACH of each pen on a map and MOST_LINES_PERSON in all (past either, their
+ * own oldest goes). Past MOST_LINES on the device the new line is refused: nobody else's line ever
+ * goes to make room for it.
  */
-export function keepStroke(list: readonly Stroke[], s: Stroke, now = Date.now()): Stroke[] {
+export function keepStroke(list: readonly Stroke[], s: Stroke, now = Date.now(), caps: LineCaps = CAPS): Stroke[] {
   const who = personOf(s)
   const had = list.find((x) => x.id === s.id)
   if (had && (personOf(had) !== who || had.mapId !== s.mapId || had.pen !== s.pen)) return list as Stroke[]
   if (had?.done && !s.done) return list as Stroke[]
   const next: Stroke = { ...s, time: now, ...(s.done ? { doneAt: had?.doneAt ?? now } : {}) }
   let out = stillUp(had ? list.map((x) => (x.id === s.id ? next : x)) : [...list, next], now)
-  const same = out.filter((x) => x.mapId === s.mapId && x.pen === s.pen && personOf(x) === who)
-  if (same.length > MOST_LINES_EACH) {
-    const gone = new Set(same.slice(0, same.length - MOST_LINES_EACH).map((x) => x.id))
+  // (only the sender's own lines are ever let go here, the oldest first)
+  const theirs = (keep: (x: Stroke) => boolean, most: number) => {
+    const same = out.filter((x) => personOf(x) === who && keep(x))
+    if (same.length <= most) return
+    const gone = new Set(same.slice(0, same.length - most).map((x) => x.id))
     out = out.filter((x) => !gone.has(x.id))
   }
-  return out.length > MOST_LINES ? out.slice(-MOST_LINES) : out
+  theirs((x) => x.mapId === s.mapId && x.pen === s.pen, caps.each)
+  theirs(() => true, caps.person)
+  return out.length > caps.all && !had ? (list as Stroke[]) : out
 }
 
 /**
- * Lines taken off. The GM's room: "all" takes everyone's on the map, ids take those lines, "mine" the
- * GM's own. Anyone else: only their own lines (as far as anyone can tell who sent it), by id or all of
- * them; "all" from them counts for nothing.
+ * Lines taken off. The GM's room: "all" takes everyone's on the map, ids take those lines, "mine" that
+ * GM's own (by their user id: another GM's stay). Anyone else: only their own lines (as far as anyone
+ * can tell who sent it), by id or all of them; "all" from them counts for nothing.
  */
 export function wipe(list: readonly Stroke[], w: Wipe, from: MarkBy): Stroke[] {
   const out = list.filter((x) => {
@@ -209,7 +244,7 @@ export function wipe(list: readonly Stroke[], w: Wipe, from: MarkBy): Stroke[] {
     if (from.gm) {
       if (w.all) return false
       if (w.ids) return !w.ids.includes(x.id)
-      return !(w.mine && x.gm)
+      return !(w.mine && x.gm && (x.uid ?? '') === (from.uid ?? ''))
     }
     if (x.gm || !from.uid || x.uid !== from.uid) return true
     if (w.ids) return !w.ids.includes(x.id)
@@ -223,7 +258,7 @@ export function keepRuler(list: readonly Ruler[], by: MarkBy, r: { mapId: string
   const who = personOf(by)
   const others = list.filter((x) => personOf(x) !== who && now - x.time < QUIET_FOR)
   if (r === 'off') return others
-  return [...others, { ...(by.gm ? { gm: true } : { uid: by.uid }), mapId: r.mapId, points: r.points.slice(0, MOST_RULER_POINTS), time: now }]
+  return [...others, { ...markBy(by), mapId: r.mapId, points: r.points.slice(0, MOST_RULER_POINTS), time: now }]
 }
 
 /** The rulers to draw now: none not heard of for ten seconds. */
@@ -243,6 +278,32 @@ export function strokeOpacity(s: Pick<Stroke, 'pen' | 'done' | 'doneAt' | 'time'
  */
 export function marksOn<M extends MarkBy & { mapId: string }>(list: readonly M[], mapId: string | undefined, noDraw: boolean | undefined): M[] {
   return mapId ? list.filter((m) => m.mapId === mapId && (m.gm || !noDraw)) : []
+}
+
+// ---------- the catch-up, in parts ----------
+
+/** About the most JSON one part of a catch-up holds (a live message is best kept well under a megabyte). */
+export const PART_MOST = 150_000
+
+/**
+ * A catch-up's lines in parts of at most about `most` characters of JSON each, in order (one part, maybe
+ * empty, at the least: an empty list is news too). A line bigger than a part on its own (it can't be: a
+ * line is a few kilobytes) would go alone.
+ */
+export function inParts<T>(lines: readonly T[], most = PART_MOST): T[][] {
+  const parts: T[][] = [[]]
+  // (a part's JSON: its two brackets, and each line with the comma after it, one comma fewer)
+  let size = 1
+  for (const x of lines) {
+    const n = JSON.stringify(x).length + 1
+    if (size + n > most && parts[parts.length - 1].length) {
+      parts.push([])
+      size = 1
+    }
+    parts[parts.length - 1].push(x)
+    size += n
+  }
+  return parts
 }
 
 // ---------- whose colour, and what a ruler says ----------
@@ -275,8 +336,6 @@ export interface MarkToken {
   color: string
   label: string
   entityId?: string
-  /** Who may move it, as the GM's app worked it out (the live pins; on the GM's own screen, the tokens lent out). */
-  movers?: readonly string[]
 }
 
 /** A page's GM id, from its id on this device (as gmIdOf in src/cloud/table.ts). */
@@ -285,16 +344,16 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 /**
  * A mark's colour and the name by a ruler, worked out by the device that draws it, never taken from the
- * message. The GM's: gold, "GM". A player's: the ring of the player-character token they play on this
- * map (a character of theirs, else one they may move), by that character's first name; with none, the
- * colour their spell shapes get and their name at the table.
+ * message. A GM's: gold, "GM". A player's: the ring of the player-character token on this map of a
+ * character they play themselves (the roster's `plays`: never one merely lent to them), by that
+ * character's first name; with none, the colour their spell shapes get and their name at the table.
  */
 export function lookOf(m: MarkBy, tokens: readonly MarkToken[], people?: MarkPeople): { colour: string; name: string } {
   if (m.gm) return { colour: GM_COLOUR, name: 'GM' }
   const uid = m.uid ?? ''
   const pcs = tokens.filter((t) => sideOf(t.side) === 'pc')
   const plays = new Set((people?.plays.get(uid) ?? []).map(gmId))
-  const t = uid ? (pcs.find((x) => !!x.entityId && plays.has(gmId(x.entityId))) ?? pcs.find((x) => !!x.movers?.includes(uid))) : undefined
+  const t = uid ? pcs.find((x) => !!x.entityId && plays.has(gmId(x.entityId))) : undefined
   const name = (t && firstName(t.label)) || people?.names.get(uid) || 'A player'
   return { colour: t ? ringOf('pc', t.color) : memberColour(uid), name: name.slice(0, 40) }
 }

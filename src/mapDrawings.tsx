@@ -1,10 +1,14 @@
 import L from 'leaflet'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Marker, Pane, Polyline, useMap, useMapEvents } from 'react-leaflet'
-import { putStroke, sendRuler, sendStroke, wipeStrokes } from './cloud/table'
+import { sendRuler, sendStroke, tidyMarks, useMarks, wipeStrokes, type MarkStore } from './cloud/table'
 import { newId } from './db'
 import {
   insidePicture,
+  lookOf,
+  marksOn,
+  personOf,
+  QUIET_FOR,
   RULER_AGAIN,
   rulerChip,
   rulersUp,
@@ -15,6 +19,7 @@ import {
   thin,
   type DrawWay,
   type MarkBy,
+  type MarkToken,
   type Pen,
   type Point,
   type Ruler,
@@ -27,8 +32,14 @@ import {
  * them the same way with DrawingsLayer: the GM's map, a player's full-screen map, the TV, the table
  * screen and the GM's preview. They lie over the picture and the fog, under the pins and tokens, and
  * never catch a touch, so a token can always be dragged through them. DrawCatcher turns a drag on the
- * map into a line or a ruler (the phone's Draw and Ruler, the GM's Draw), with no pan and no token
- * moved; two fingers still pinch and move the map.
+ * map into a line or a ruler (the phone's Draw and Ruler, the GM's Draw), with no pan, no token moved and
+ * no pin opened; two fingers still pinch and move the map.
+ *
+ * Only StoreDrawings (the layer) and the few buttons that count lines (useLineCounts) hear the drawings
+ * store (useMarks in src/cloud/table.ts), so a line being drawn never redraws a whole map screen. The
+ * line being drawn on this device is drawn by the catcher itself as the finger moves (Leaflet alone, no
+ * React), and goes to the store only as often as it is sent (eight times a second); the layer leaves
+ * that one line to the catcher until it is finished.
  */
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -44,6 +55,10 @@ export interface MarksLook {
 /** A line's width on screen, in pixels, and the arrow head's length. */
 const WIDTH = 4
 const HEAD = 16
+const lineStyle = (colour: string, opacity = 1) => ({ color: colourOf(colour), weight: WIDTH, opacity, lineCap: 'round' as const, lineJoin: 'round' as const })
+
+/** The lines being drawn on this device right now, by id: the catcher draws each itself until it is finished. */
+const drawingHere = new Set<string>()
 
 /** The two sides of an arrow's head, in map points, `len` long at the end of the line. */
 function headOf(points: readonly Point[], len: number): Point[] | undefined {
@@ -61,25 +76,37 @@ function headOf(points: readonly Point[], len: number): Point[] | undefined {
  * The lines and rulers on one map, drawn: each in the colour this device works out for whoever made it,
  * a pointer's line fading once finished, a ruler dashed with a chip by its end ("Bram · 30 ft"; none
  * on a map that can't be measured). `skipRulerOf` leaves out one person's ruler (the GM's own map draws
- * the GM's ruler itself).
+ * that GM's ruler itself). It looks again only while something is still changing (a pointer's line
+ * fading, a ruler up, a line whose sender may go quiet), and `tidy` lets go of what has gone.
  */
-export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf }: { lines: readonly Stroke[]; rulers: readonly Ruler[]; size: Point; skipRulerOf?: MarkBy } & MarksLook) {
+export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf, tidy }: { lines: readonly Stroke[]; rulers: readonly Ruler[]; size: Point; skipRulerOf?: MarkBy; tidy?: () => void } & MarksLook) {
   const map = useMap()
   const [zoom, setZoom] = useState(() => map.getZoom())
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
-  // A pointer's line fades over its last second (the screen is redrawn often while one does), and a
-  // ruler or a line whose sender went quiet goes (looked at every second).
+  // A pointer's line fades over its last second (looked at ten times a second while one is still
+  // showing), and a ruler or a line whose sender went quiet goes (looked at every second while one is up).
   const [now, setNow] = useState(() => Date.now())
-  const fading = lines.some((s) => s.pen === 'pointer' && s.done)
-  const waiting = rulers.length > 0 || lines.some((s) => !s.done)
+  const latest = useRef({ lines, rulers, tidy })
+  useEffect(() => {
+    latest.current = { lines, rulers, tidy }
+  })
+  const fading = lines.some((s) => s.pen === 'pointer' && s.done && strokeOpacity(s, now) > 0)
+  const waiting = rulersUp(rulers, now).length > 0 || lines.some((s) => !s.done && now - s.time < QUIET_FOR)
   useEffect(() => {
     if (!fading && !waiting) return
-    const t = setInterval(() => setNow(Date.now()), fading ? 100 : 1000)
+    const t = setInterval(() => {
+      const at = Date.now()
+      setNow(at)
+      // (what has gone is let go of in the store too, so nothing keeps this timer going)
+      const l = latest.current
+      if (l.tidy && (stillUp([...l.lines], at).length < l.lines.length || rulersUp(l.rulers, at).length < l.rulers.length)) l.tidy()
+    }, fading ? 100 : 1000)
     return () => clearInterval(t)
   }, [fading, waiting])
   const per = 1 / Math.pow(2, zoom)
-  const up = stillUp([...lines], now)
-  const shownRulers = rulersUp(rulers, now).filter((r) => !skipRulerOf || (skipRulerOf.gm ? !r.gm : r.uid !== skipRulerOf.uid))
+  const up = stillUp([...lines], now).filter((s) => !drawingHere.has(s.id))
+  const skip = skipRulerOf && personOf(skipRulerOf)
+  const shownRulers = rulersUp(rulers, now).filter((r) => personOf(r) !== skip)
   return (
     <>
       <Pane name="table-drawings" style={{ zIndex: 450, pointerEvents: 'none' }}>
@@ -87,8 +114,7 @@ export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf }:
           const opacity = strokeOpacity(s, now)
           if (opacity <= 0) return null
           const pts = insidePicture(s.points, size)
-          const colour = colourOf(look(s).colour)
-          const style = { color: colour, weight: WIDTH, opacity, lineCap: 'round' as const, lineJoin: 'round' as const }
+          const style = lineStyle(look(s).colour, opacity)
           const head = s.way === 'arrow' ? headOf(pts, HEAD * per) : undefined
           return (
             <Fragment key={s.id}>
@@ -114,6 +140,49 @@ export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf }:
   )
 }
 
+/** Which drawings a map screen draws, from which store (StoreDrawings). */
+export interface DrawnOn {
+  /** The store's key: marksKey on the GM's map and a player's, windowsKey on the table screen. */
+  source: string
+  /** The GM's map id. */
+  mapId: string
+  /** "Can draw" off: players' lines and rulers are left off (a player's own ruler stays on their own screen: `me`). */
+  noDraw?: boolean
+  me?: string
+  /** The tokens on the map, for a player's colour and name (lookOf). */
+  tokens: readonly MarkToken[]
+  /** What a ruler says (rulerWords for this map). */
+  words: (points: readonly Point[]) => string | undefined
+  skipRulerOf?: MarkBy
+}
+
+/**
+ * The drawings layer as every map screen has it: it alone hears the drawings store (useMarks), so a
+ * line being drawn redraws only this, never the map screen around it.
+ */
+export function StoreDrawings({ source, mapId, noDraw, me, tokens, words, skipRulerOf, size }: DrawnOn & { size: Point }) {
+  const { drawings, rulers, people } = useMarks(source, (m: MarkStore) => m)
+  const look = useCallback((m: MarkBy) => lookOf(m, tokens, people), [tokens, people])
+  const tidy = useCallback(() => tidyMarks(source), [source])
+  const lines = useMemo(() => marksOn(drawings, mapId, noDraw), [drawings, mapId, noDraw])
+  // (with drawing off, a player still sees their own ruler: nobody else does)
+  const shown = useMemo(() => (noDraw && me ? rulers.filter((r) => r.mapId === mapId && (r.gm || r.uid === me)) : marksOn(rulers, mapId, noDraw)), [rulers, mapId, noDraw, me])
+  return <DrawingsLayer lines={lines} rulers={shown} size={size} look={look} words={words} skipRulerOf={skipRulerOf} tidy={tidy} />
+}
+
+/**
+ * How many lines there are on a map, for the buttons that need it (Undo, Wipe mine, Wipe drawings):
+ * each a plain value, so these buttons are drawn again only when one changes, not with every line.
+ */
+export function useLineCounts(source: string | undefined, mapId: string | undefined, by: MarkBy) {
+  const who = personOf(by)
+  const mineOn = (x: Stroke) => x.mapId === mapId && personOf(x) === who
+  const lastMarker = useMarks(source, (m) => (mapId ? m.drawings.findLast((x) => mineOn(x) && x.pen === 'marker')?.id : undefined))
+  const mine = useMarks(source, (m) => !!mapId && m.drawings.some(mineOn))
+  const any = useMarks(source, (m) => !!mapId && m.drawings.some((x) => x.mapId === mapId))
+  return { lastMarker, mine, any }
+}
+
 /** What a drag on the map does while a tool is on: draws a line or a ruler, or (a tap) puts a ping down. */
 export interface CatchDrag {
   start: (at: Point) => void
@@ -121,18 +190,22 @@ export interface CatchDrag {
   end: () => void
   /** A second finger came down (a pinch): what was begun is let go. */
   cancel: () => void
+  /** A line being drawn: as it is now (its id, its points kept inside the picture, its way), for the catcher to draw itself. */
+  preview?: () => { id: string; points: Point[]; way: DrawWay; pen: Pen } | undefined
 }
 
 /**
- * Turns a drag on the map into a line or a ruler: the map doesn't pan meanwhile and no token moves
- * (a touch on one starts the line), while two fingers still pinch and move the map. Only one finger
- * (or the mouse's main button) draws; a second one cancels what it began. Off: the map is as it was.
+ * Turns a drag on the map into a line or a ruler: the map doesn't pan meanwhile, no token moves and no
+ * pin opens (a touch on one starts the line; clicks and double clicks are caught too, so a short line
+ * over a pin doesn't open it and a double tap doesn't zoom), while two fingers still pinch and move the
+ * map. Only one finger (or the mouse's main button) draws; a second one cancels what it began. A line
+ * being drawn is drawn here (in `colour`) as the finger moves. Off: the map is as it was.
  */
-export function DrawCatcher({ on, drag }: { on: boolean; drag: CatchDrag }) {
+export function DrawCatcher({ on, drag, colour }: { on: boolean; drag: CatchDrag; colour?: string }) {
   const map = useMap()
-  const now = useRef(drag)
+  const now = useRef({ drag, colour })
   useEffect(() => {
-    now.current = drag
+    now.current = { drag, colour }
   })
   useEffect(() => {
     if (!on) return
@@ -146,13 +219,48 @@ export function DrawCatcher({ on, drag }: { on: boolean; drag: CatchDrag }) {
       const ll = map.mouseEventToLatLng(e)
       return [ll.lat, ll.lng]
     }
+    // The line being drawn, drawn here as the finger moves (Leaflet alone: nothing else is redrawn).
+    let drawn: L.Polyline[] = []
+    let drawnId: string | undefined
+    const showLine = () => {
+      const p = now.current.drag.preview?.()
+      if (!p || p.points.length < 2) return
+      if (drawnId !== p.id) {
+        clearLine(false)
+        drawnId = p.id
+        drawingHere.add(p.id)
+      }
+      const per = 1 / Math.pow(2, map.getZoom())
+      const head = p.way === 'arrow' ? headOf(p.points, HEAD * per) : undefined
+      const parts = head ? [p.points, head] : [p.points]
+      const pane = map.getPane('table-drawings') ? 'table-drawings' : undefined
+      while (drawn.length > parts.length) drawn.pop()!.remove()
+      parts.forEach((pts, i) => {
+        if (drawn[i]) drawn[i].setLatLngs(pts)
+        else drawn[i] = L.polyline(pts, { ...lineStyle(now.current.colour ?? ''), interactive: false, ...(pane ? { pane } : {}), className: `table-line-preview ${p.pen}` }).addTo(map)
+      })
+    }
+    /** Lets go of the line drawn here: at once (let go of), or `later`, once the finished line is drawn from the store under it. */
+    const clearLine = (later: boolean) => {
+      if (drawnId) drawingHere.delete(drawnId)
+      drawnId = undefined
+      const was = drawn
+      drawn = []
+      if (later) setTimeout(() => was.forEach((l) => l.remove()), 60)
+      else was.forEach((l) => l.remove())
+    }
     const onDown = (e: PointerEvent) => {
       // (the zoom buttons and anything else on the map's edge stay buttons)
       if ((e.target as Element | null)?.closest?.('.leaflet-control')) return
       if (e.pointerType === 'mouse' && e.button !== 0) return
+      // (a first finger: any other one still counted went up where this didn't hear it)
+      if (e.isPrimary) down.clear()
       down.add(e.pointerId)
       if (down.size > 1) {
-        if (mine !== undefined) now.current.cancel()
+        if (mine !== undefined) {
+          now.current.drag.cancel()
+          clearLine(false)
+        }
         mine = undefined
         return
       }
@@ -164,31 +272,49 @@ export function DrawCatcher({ on, drag }: { on: boolean; drag: CatchDrag }) {
       } catch {
         // (a pointer that is already gone)
       }
-      now.current.start(at(e))
+      now.current.drag.start(at(e))
     }
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== mine) return
       e.preventDefault()
-      now.current.move(at(e))
+      now.current.drag.move(at(e))
+      showLine()
     }
+    // (heard on the whole window: a finger that lifts outside the map must still be let go of)
     const onUp = (e: PointerEvent) => {
       down.delete(e.pointerId)
       if (e.pointerId !== mine) return
       mine = undefined
-      if (e.type === 'pointercancel') now.current.cancel()
-      else now.current.end()
+      if (e.type === 'pointercancel') {
+        now.current.drag.cancel()
+        clearLine(false)
+      } else {
+        now.current.drag.end()
+        clearLine(true)
+      }
+    }
+    // A click or double click on the map while drawing is part of the drawing: it opens no pin and zooms nothing.
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('.leaflet-control')) return
+      e.stopImmediatePropagation()
+      if (e.type === 'dblclick') e.preventDefault()
     }
     box.addEventListener('pointerdown', onDown, true)
     box.addEventListener('pointermove', onMove)
-    box.addEventListener('pointerup', onUp)
-    box.addEventListener('pointercancel', onUp)
+    box.addEventListener('click', onClick, true)
+    box.addEventListener('dblclick', onClick, true)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
       box.removeEventListener('pointerdown', onDown, true)
       box.removeEventListener('pointermove', onMove)
-      box.removeEventListener('pointerup', onUp)
-      box.removeEventListener('pointercancel', onUp)
+      box.removeEventListener('click', onClick, true)
+      box.removeEventListener('dblclick', onClick, true)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       box.classList.remove('drawing-on')
-      if (mine !== undefined) now.current.cancel()
+      if (mine !== undefined) now.current.drag.cancel()
+      clearLine(false)
       if (dragging) map.dragging.enable()
     }
   }, [on, map])
@@ -203,16 +329,14 @@ export interface DrawPlace {
   size: Point
 }
 
-/** How often a line being drawn is shown here (between the messages that send it, so it follows the finger smoothly). */
-const SHOW_EVERY = 30
-
 /**
- * A line being drawn: kept here as it grows, sent at most eight times a second as the whole line so far
- * (a long freehand line thinned evenly to 200 points; a straight line or an arrow its two ends), and once
- * more when it is finished. `done` hears each finished line's id (for Undo).
+ * A line being drawn: drawn here by the catcher as it grows (preview), sent (and kept in the store) at
+ * most eight times a second as the whole line so far (a long freehand line thinned evenly to 200 points;
+ * a straight line or an arrow its two ends), and once more when it is finished. `done` hears each
+ * finished line's id (for Undo).
  */
 export function useStrokeDrag(place: DrawPlace, pen: Pen, way: DrawWay, done?: (id: string) => void): CatchDrag {
-  const cur = useRef<{ id: string; raw: Point[]; shown: number; sent: number; any: boolean; timer?: ReturnType<typeof setTimeout> }>(undefined)
+  const cur = useRef<{ id: string; raw: Point[]; sent: number; any: boolean; timer?: ReturnType<typeof setTimeout> }>(undefined)
   const keep = useRef({ place, pen, way, done })
   useEffect(() => {
     keep.current = { place, pen, way, done }
@@ -235,7 +359,7 @@ export function useStrokeDrag(place: DrawPlace, pen: Pen, way: DrawWay, done?: (
     }
     return {
       start: (at) => {
-        cur.current = { id: newId(), raw: [at], shown: 0, sent: 0, any: false }
+        cur.current = { id: newId(), raw: [at], sent: 0, any: false }
       },
       move: (at) => {
         const c = cur.current
@@ -244,16 +368,15 @@ export function useStrokeDrag(place: DrawPlace, pen: Pen, way: DrawWay, done?: (
         const last = c.raw[c.raw.length - 1]
         if (last && last[0] === at[0] && last[1] === at[1]) return
         c.raw.push(at)
-        const t = Date.now()
-        if (t - c.sent >= SEND_EVERY) send(false)
-        else {
-          if (t - c.shown >= SHOW_EVERY && c.raw.length >= 2) {
-            c.shown = t
-            putStroke(p.key, p.by, line(c.raw))
-          }
-          // (the last of a pause is sent too)
-          c.timer ??= setTimeout(() => send(false), SEND_EVERY)
-        }
+        if (Date.now() - c.sent >= SEND_EVERY) send(false)
+        // (the last of a pause is sent too)
+        else c.timer ??= setTimeout(() => send(false), SEND_EVERY)
+      },
+      preview: () => {
+        const c = cur.current
+        const { place: p, pen: n, way: w } = keep.current
+        if (!c || !p.key || !p.mapId || c.raw.length < 2) return undefined
+        return { id: c.id, points: insidePicture(w === 'free' ? c.raw : [c.raw[0], c.raw[c.raw.length - 1]], p.size), way: w, pen: n }
       },
       end: () => {
         const c = cur.current

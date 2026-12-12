@@ -8,18 +8,25 @@ import { PORT } from './lib/server'
 import { readRules, rulesOut } from '../src/tokenMoves'
 import {
   GM_COLOUR,
+  inParts,
   keepRuler,
   keepStroke,
   lookOf,
   marksOn,
   memberColour,
+  MOST_LINES,
   MOST_LINES_EACH,
+  MOST_LINES_PERSON,
+  MOST_RULER_POINTS,
+  PART_MOST,
   POINTER_FOR,
   QUIET_FOR,
   readRuler,
   readStroke,
   readWipe,
+  roundPoints,
   rulerChip,
+  rulerPoints,
   rulerWords,
   rulersUp,
   stillUp,
@@ -30,6 +37,7 @@ import {
   type Point,
   type Stroke,
 } from '../src/tableMarks'
+import { GM } from './lib/cloud'
 
 /**
  * Drawing on the map being shown and the ruler everyone sees (src/tableMarks.ts, round 3 of "shared
@@ -39,16 +47,23 @@ import {
  * that isn't one of the words, too many points, points off the map, things that aren't numbers, ids too
  * long); a long freehand line thinned evenly to 200 points; at most 40 lines of a pen a person on a map;
  * a pointer's line fading; who may wipe what; a mark's colour and name worked out on the device (never
- * from the message); the rules with "Can draw" off; and what a ruler says, from its points alone.
+ * from the message, never from a token only lent); the rules with "Can draw" off; what a ruler says,
+ * from its points alone; nobody pushing out anyone else's lines (a sender's own oldest go, a full device
+ * refuses); two GMs each keeping their own; points rounded to a tenth and a ruler's 60 points; and the
+ * catch-up split into parts.
  *
  * In the app, with two browsers (the GM's, with a pretend cloud, and a joined player's copy on a phone-sized
  * screen) and pretend live rooms passing what each says to the other: the phone's tools along the bottom;
  * a marker arrow drawn on the phone shows on the GM's map and on the phone again after Back; Undo and
  * "Wipe mine"; the GM's own drawing and "Wipe drawings"; "Can draw" off hides players' lines everywhere
  * and turns the phone's Draw off, and on again brings them back; a pointer's line fades; an app that
- * opens late gets the marker lines; stopping the showing clears them. And the ruler: a player's shows on
- * the GM's map with how far and goes when they let go, and not at all with "Everyone sees it" off; the
- * GM's own ruler reaches the phone the same way.
+ * opens late gets the marker lines; stopping the showing clears them. Over the wire: lines on made-up
+ * maps, from a stranger or with a GM's id in the members' room show nowhere and cost nobody a line; a
+ * second phone opening (its hello with a request id) takes the GM's list while the first phone only adds
+ * to its own and a line wiped there stays wiped; a burst of hellos gets one answer; a line that arrives
+ * before the phone knows of the new showing is kept; a finger lifted off the map and a double click
+ * while drawing. And the ruler: a player's shows on the GM's map with how far and goes when they let go,
+ * and not at all with "Everyone sees it" off; the GM's own ruler reaches the phone the same way.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -83,7 +98,7 @@ test('a drawing, a ruler and a wipe are read field by field as they arrive', () 
 
   expect(readRuler({ mapId: 'm', points: [[1, 2], [3, 4]], who: 'Bram · 300 ft' })).toEqual({ mapId: 'm', points: [[1, 2], [3, 4]] })
   expect(readRuler({ off: true })).toBe('off')
-  expect(readRuler({ mapId: 'm', points: Array.from({ length: 30 }, (_, i) => [i, i]) }) as { points: Point[] }).toHaveProperty('points.length', 20)
+  expect(readRuler({ mapId: 'm', points: Array.from({ length: 90 }, (_, i) => [i, i]) }) as { points: Point[] }).toHaveProperty('points.length', 60)
   expect(readRuler({ mapId: 'm', points: [[-1, 2], [3, 9999]] }, SIZE)).toEqual({ mapId: 'm', points: [[0, 2], [3, 700]] })
   for (const bad of [{ mapId: 'm', points: [[1, 2]] }, { points: [[1, 2], [3, 4]] }, { mapId: 'x'.repeat(81), points: [[1, 2], [3, 4]] }, { mapId: 'm', points: [['a', 2], [3, 4]] }, { off: 'yes' }, null])
     expect(readRuler(bad), JSON.stringify(bad)).toBeUndefined()
@@ -161,14 +176,17 @@ test('a mark’s colour and name are worked out on the device, never taken from 
   const people: MarkPeople = { names: new Map([['u-sam', 'Wren & Bram'], ['u-ash', 'Ash']]), plays: new Map([['u-sam', ['wren@mfeedc0de']], ['u-ash', []]]) }
   const tokens = [
     { side: 'pc', color: '#81C784', label: 'Wren Ashdown', entityId: 'wren' },
-    { side: 'pc', color: '#ba68c8', label: 'Kit', movers: ['u-ash'] },
-    { side: 'foe', color: '#e57373', label: 'Bandit', movers: ['u-kim'] },
+    // (Kit is lent to Ash, a Bandit to Kim: neither is a character they play)
+    { side: 'pc', color: '#ba68c8', label: 'Kit', entityId: 'kit' },
+    { side: 'foe', color: '#e57373', label: 'Bandit' },
   ]
   expect(lookOf({ gm: true }, tokens, people)).toEqual({ colour: GM_COLOUR, name: 'GM' })
-  // The character they play on this map (by its page, whatever device's id it goes by), else a token they may move.
+  expect(lookOf({ gm: true, uid: GM.id }, tokens, people)).toEqual({ colour: GM_COLOUR, name: 'GM' })
+  // The character they play on this map (by its page, whatever device's id it goes by).
   expect(lookOf({ uid: 'u-sam' }, tokens, people)).toEqual({ colour: '#81c784', name: 'Wren' })
-  expect(lookOf({ uid: 'u-ash' }, tokens, people)).toEqual({ colour: '#ba68c8', name: 'Kit' })
-  // No player character of theirs on the map (a foe they may move doesn't count): their own colour and name.
+  // A character only lent to them is not theirs: their own colour and their name at the table.
+  expect(lookOf({ uid: 'u-ash' }, tokens, people)).toEqual({ colour: memberColour('u-ash'), name: 'Ash' })
+  // No player character of theirs on the map: their own colour and name.
   expect(lookOf({ uid: 'u-kim' }, tokens, people)).toEqual({ colour: memberColour('u-kim'), name: 'A player' })
   expect(lookOf({ uid: 'u-ash' }, [], people)).toEqual({ colour: memberColour('u-ash'), name: 'Ash' })
 
@@ -199,11 +217,82 @@ test('what a ruler says is worked out from its points: squares, a scale, hexes, 
   expect(rulerWords(squares, [[0, 0]])).toBeUndefined()
 })
 
+test('nobody can push anyone else’s lines out: a person’s own oldest go first, and past the device’s limit a new line is refused', () => {
+  // The review's case: one GM line and one of Ash's on map A, then 1000 of Sam's over 30 made-up maps.
+  let list: Stroke[] = [stroke('gm1', { uid: GM.id, gm: true, mapId: 'A' }), stroke('ash1', { uid: 'u-ash', mapId: 'A' })]
+  for (let i = 0; i < 1000; i++) list = keepStroke(list, stroke(`sam${i}`, { mapId: `made-up-${i % 30}` }), 1000)
+  expect(list.map((s) => s.id)).toEqual(expect.arrayContaining(['gm1', 'ash1']))
+  // Sam keeps his newest 80, every map and pen together.
+  const sams = list.filter((s) => s.uid === 'u-sam')
+  expect(sams).toHaveLength(MOST_LINES_PERSON)
+  expect(sams.at(-1)!.id).toBe('sam999')
+  expect(list).toHaveLength(MOST_LINES_PERSON + 2)
+  // A full device: 1000 lines from 25 people, 40 each; a new person's line is refused, nobody's goes.
+  let full: Stroke[] = []
+  for (let p = 0; p < 25; p++) for (let i = 0; i < 40; i++) full = keepStroke(full, stroke(`p${p}-${i}`, { uid: `u-${p}`, mapId: 'A' }), 1000)
+  expect(full).toHaveLength(MOST_LINES)
+  expect(keepStroke(full, stroke('new', { uid: 'u-new', mapId: 'A' }), 1000)).toBe(full)
+  // Someone already at their limit still draws: their own oldest goes.
+  const more = keepStroke(full, stroke('p3-new', { uid: 'u-3', mapId: 'A' }), 1000)
+  expect(more).toHaveLength(MOST_LINES)
+  expect(more.some((s) => s.id === 'p3-0')).toBe(false)
+  expect(more.filter((s) => s.uid !== 'u-3')).toEqual(full.filter((s) => s.uid !== 'u-3'))
+  // A line growing never counts twice, even on a full device.
+  const growing = keepStroke(full, stroke('p4-39', { uid: 'u-4', mapId: 'A', points: [[1, 1], [2, 2], [3, 3]] }), 1000)
+  expect(growing).toHaveLength(MOST_LINES)
+})
+
+test('two GMs keep their own: Wipe mine, a ruler’s “off” and the 40-line limit go by each GM’s user id; Wipe drawings still takes everyone’s', () => {
+  const list = [stroke('g1', { uid: 'u-gm1', gm: true }), stroke('g2', { uid: 'u-gm2', gm: true }), stroke('s1')]
+  const ids = (l: Stroke[]) => l.map((s) => s.id)
+  expect(ids(wipe(list, { mine: true, mapId: 'm' }, { gm: true, uid: 'u-gm1' }))).toEqual(['g2', 's1'])
+  expect(ids(wipe(list, { all: true, mapId: 'm' }, { gm: true, uid: 'u-gm2' }))).toEqual([])
+  // A player can't take off a GM's line, whichever.
+  expect(wipe(list, { ids: ['g1', 'g2'] }, { uid: 'u-sam' })).toBe(list)
+  let r = keepRuler([], { gm: true, uid: 'u-gm1' }, { mapId: 'm', points: [[0, 0], [1, 1]] }, 0)
+  r = keepRuler(r, { gm: true, uid: 'u-gm2' }, { mapId: 'm', points: [[0, 0], [2, 2]] }, 0)
+  expect(keepRuler(r, { gm: true, uid: 'u-gm1' }, 'off', 10).map((x) => x.uid)).toEqual(['u-gm2'])
+  let many: Stroke[] = []
+  for (let i = 0; i < 45; i++) many = keepStroke(many, stroke(`a${i}`, { uid: 'u-gm1', gm: true }), 0)
+  many = keepStroke(many, stroke('b0', { uid: 'u-gm2', gm: true }), 0)
+  expect(many.filter((s) => s.uid === 'u-gm1')).toHaveLength(MOST_LINES_EACH)
+  expect(many.some((s) => s.id === 'b0')).toBe(true)
+})
+
+test('points are rounded to a tenth when sent and read; a ruler keeps up to 60 points, past that its first 59 and its last', () => {
+  expect(roundPoints([[1.23456, 2.98], [-0.04, 699.96]])).toEqual([[1.2, 3], [0, 700]])
+  expect(readStroke({ ...line, points: [[1.23456, 2.98765], [3.14159, 4.05]] })!.points).toEqual([[1.2, 3], [3.1, 4.1]])
+  expect(readRuler({ mapId: 'm', points: [[1.26, 2], [3, 4.44]] })).toEqual({ mapId: 'm', points: [[1.3, 2], [3, 4.4]] })
+  // Rounded, a long line is small enough: 200 points of a big map in a few kilobytes.
+  const big = readStroke({ ...line, points: Array.from({ length: 200 }, (): Point => [1000 * Math.random(), 1000 * Math.random()]) })!
+  expect(JSON.stringify(big).length).toBeLessThan(3500)
+  // A ruler is never thinned: 60 clicks go whole, 100 go as the first 59 and the last (and are read so).
+  const clicks = Array.from({ length: 100 }, (_, i): Point => [i, 2 * i])
+  expect(rulerPoints(clicks.slice(0, 60))).toEqual(clicks.slice(0, 60))
+  const sent = rulerPoints(clicks)
+  expect(sent).toHaveLength(MOST_RULER_POINTS)
+  expect(sent.slice(0, 59)).toEqual(clicks.slice(0, 59))
+  expect(sent.at(-1)).toEqual([99, 198])
+  expect((readRuler({ mapId: 'm', points: sent }) as { points: Point[] }).points).toEqual(sent)
+})
+
+test('the catch-up goes in parts of about 150 KB of JSON, in order, that add up to the whole', () => {
+  const lines = Array.from({ length: 1000 }, (_, i) => ({ ...stroke(`l${i}`), points: Array.from({ length: 200 }, (_, j): Point => [123.4 + j, 567.8 + i]) }))
+  const parts = inParts(lines)
+  expect(parts.length).toBeGreaterThan(10)
+  for (const part of parts) expect(JSON.stringify(part).length).toBeLessThanOrEqual(PART_MOST)
+  expect(parts.flat()).toEqual(lines)
+  // Small lists are one part; an empty list is one empty part (an empty list is news too).
+  expect(inParts(lines.slice(0, 3))).toEqual([lines.slice(0, 3)])
+  expect(inParts([])).toEqual([[]])
+})
+
 // ---------- in the app: a joined player's phone and the GM's map ----------
 
 const CLOUD = 'feedc0de-3333-4333-8333-333333333333'
 const TAIL = '@mfeedc0de'
-const COPY = 'member-tablemarks'
+// (named as the app names a joined copy, memberWorldId: the member list and who plays whom are read from it)
+const COPY = `member-${CLOUD}`
 const WREN_RING = '#4fc3f7'
 const GOLD = '#d9ad55'
 
@@ -386,29 +475,64 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
   await expect(page.locator('.live-map-layer')).toBeVisible()
   await expect.poll(() => [...rt.joined]).toContain(`realtime:members:${CLOUD}`)
   // From now on what each says reaches the other, as the server would pass it on (the picture is the one the phone has).
-  let toPhone = Math.max(0, gm.sent.indexOf(maps().at(-1)!))
-  let toGm = 0
+  type Phone = { rt: typeof rt; toPhone: number; toGm: number }
+  const mapFor = (x: (typeof gm.sent)[number]) => ({ asset: 'tm-picture', v: 1, pins: x.payload.pins, rules: x.payload.rules })
+  const phones: Phone[] = [{ rt, toPhone: Math.max(0, gm.sent.indexOf(maps().at(-1)!)), toGm: 0 }]
   const relay = setInterval(() => {
-    for (; toPhone < gm.sent.length; toPhone++) {
-      const x = gm.sent[toPhone]
-      if (x.topic !== `realtime:table:${wid}`) continue
-      if (x.event === 'map' && Array.isArray(x.payload.pins)) rt.say(`table:${CLOUD}`, 'map', { asset: 'tm-picture', v: 1, pins: x.payload.pins, rules: x.payload.rules })
-      if (['draw', 'draw-wipe', 'ruler', 'drawings'].includes(x.event)) rt.say(`table:${CLOUD}`, x.event, x.payload)
-    }
-    for (; toGm < rt.sent.length; toGm++) {
-      const x = rt.sent[toGm]
-      if (x.topic === `realtime:members:${CLOUD}` && ['draw', 'draw-wipe', 'ruler', 'hello'].includes(x.event)) gm.say(`members:${wid}`, x.event, x.payload)
+    for (const ph of phones) {
+      for (; ph.toPhone < gm.sent.length; ph.toPhone++) {
+        const x = gm.sent[ph.toPhone]
+        if (x.topic !== `realtime:table:${wid}`) continue
+        if (x.event === 'map' && Array.isArray(x.payload.pins)) ph.rt.say(`table:${CLOUD}`, 'map', mapFor(x))
+        if (['draw', 'draw-wipe', 'ruler', 'drawings', 'ping'].includes(x.event)) ph.rt.say(`table:${CLOUD}`, x.event, x.payload)
+      }
+      for (; ph.toGm < ph.rt.sent.length; ph.toGm++) {
+        const x = ph.rt.sent[ph.toGm]
+        if (x.topic === `realtime:members:${CLOUD}` && ['draw', 'draw-wipe', 'ruler', 'hello', 'ping'].includes(x.event)) gm.say(`members:${wid}`, x.event, x.payload)
+      }
     }
   }, 50)
   // The phone has the pins (Wren is Sam's to move), so his colour is Wren's ring.
   await expect(page.locator('.live-map-layer .map-token.mine')).toHaveCount(1)
+  const others: BrowserContext[] = []
+  /** A second phone of Sam's (a browser of its own, with its own copy), opening now: its hello reaches the GM's app once `ready` is done. */
+  const addPhone = async (ready?: () => Promise<void>) => {
+    const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
+    others.push(ctx)
+    await ctx.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+    const p2 = await ctx.newPage()
+    await offline(p2)
+    const rt2 = await fakeRealtime(p2)
+    await p2.goto('/')
+    await makeCopy(p2, world.world as Row, map.id)
+    await open(p2, `/w/${COPY}`)
+    await expect(p2.locator('.live-map-layer')).toBeVisible()
+    await expect.poll(() => [...rt2.joined]).toContain(`realtime:table:${CLOUD}`)
+    rt2.say(`table:${CLOUD}`, 'map', mapFor(maps().at(-1)!))
+    await ready?.()
+    // (from now on: its hello, said as it joined, goes to the GM's app, and the answer comes back)
+    phones.push({ rt: rt2, toPhone: gm.sent.length, toGm: 0 })
+    return { page: p2, rt: rt2 }
+  }
   const done = async () => {
     clearInterval(relay)
     await remove()
+    for (const c of others) await c.close()
     await context.close()
   }
-  return { host, gm, rt, wid, w, mapId: map.id, done }
+  /** Waits until everything the GM's app has said so far has been passed on to every phone. */
+  const relayed = async () => {
+    const n = gm.sent.length
+    await expect.poll(() => phones.every((ph) => ph.toPhone >= n)).toBe(true)
+  }
+  return { host, gm, rt, wid, w, mapId: map.id, done, addPhone, relayed }
 }
+
+/** A line as a member's app would send it, on the members' room. */
+const said = (id: string, mapId: string, uid: string, points: Point[] = [[100, 100], [100, 600]]) => ({ id, mapId, pen: 'marker', way: 'free', points, done: true, uid })
+/** Each point of every line or ruler sent is rounded to a tenth. */
+const tenths = (sent: { event: string; payload: Record<string, unknown> }[]) =>
+  sent.filter((x) => x.event === 'draw' || (x.event === 'ruler' && Array.isArray(x.payload.points))).every((x) => (x.payload.points as Point[]).flat().every((n) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6))
 
 test('a player draws on the shown map from their phone: the GM’s map and theirs show it, Undo, Wipe mine, the GM’s own lines, Can draw, a pointer that fades, a late app, and stopping the showing', async ({ browser, page, world }) => {
   test.setTimeout(300_000)
@@ -448,8 +572,16 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     // A marker arrow, starting on Wren's own token: it draws (the token stays where it is).
     await row.getByRole('button', { name: /Marker/ }).click()
     await row.getByRole('button', { name: 'Arrow' }).click()
-    await drag(page, PHONE_MAP, [595, 105], [385, 385])
+    await drag(page, PHONE_MAP, [595, 105], [385, 385], true)
+    // While the finger is down the phone draws the line itself (a line and its head), and the GM's map gets it growing.
+    const preview = layer.locator('.leaflet-table-drawings-pane path.table-line-preview')
+    await expect(preview).toHaveCount(2)
+    expect(await preview.evaluateAll((els) => els.map((e) => e.getAttribute('stroke')))).toEqual([WREN_RING, WREN_RING])
+    await expect(lines(page, '.live-map-layer')).toHaveCount(0)
+    await expect(lines(host, '.map-body')).toHaveCount(2)
+    await page.mouse.up()
     await expect(lines(page, '.live-map-layer')).toHaveCount(2)
+    await expect(preview).toHaveCount(0)
     expect(await colours(page, '.live-map-layer')).toEqual([WREN_RING, WREN_RING])
     // It went growing, under one id, in the members' room with Sam's user id and never a colour; the last finished.
     await expect.poll(() => draws().at(-1)?.payload.done).toBe(true)
@@ -494,7 +626,8 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     expect(await colours(host, '.map-body')).toEqual([GOLD])
     await expect(lines(page, '.live-map-layer')).toHaveCount(1)
     expect(await colours(page, '.live-map-layer')).toEqual([GOLD])
-    expect(gm.sent.filter((x) => x.event === 'draw').every((x) => x.topic === `realtime:table:${wid}` && !('uid' in x.payload))).toBe(true)
+    // (in the GM's room, by the GM's own user id: only GMs can send there)
+    expect(gm.sent.filter((x) => x.event === 'draw').every((x) => x.topic === `realtime:table:${wid}` && x.payload.uid === GM.id)).toBe(true)
     // A player's Wipe mine leaves the GM's lines alone; the GM's Wipe drawings takes everyone's.
     await drag(page, PHONE_MAP, [455, 105], [455, 385])
     await expect(lines(host, '.map-body')).toHaveCount(2)
@@ -524,8 +657,15 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect(row.getByRole('button', { name: /Marker/ })).toHaveCount(0)
     const before = draws().length
     await drag(page, PHONE_MAP, [245, 105], [245, 385])
-    await page.waitForTimeout(500)
+    // (a ping after it: once it has gone out, a line drawn before it would have too)
+    await tools.getByRole('button', { name: 'Ping' }).click()
+    const pinged = rt.sent.filter((x) => x.event === 'ping').length
+    // (the drag above moved the map instead: a spot still on the screen)
+    const at = await spot(page, PHONE_MAP, [385, 245])
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(() => rt.sent.filter((x) => x.event === 'ping').length).toBe(pinged + 1)
     expect(draws().length).toBe(before)
+    await tools.getByRole('button', { name: 'Draw' }).click()
     // (the same switch sits with the players' switches in the Tokens bar)
     await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
     await expect(host.locator('.tokens-bar').getByRole('switch', { name: 'Can draw' })).toHaveAttribute('aria-checked', 'false')
@@ -562,9 +702,146 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await showNow(page, SHOW('test-show-2', t.mapId))
     await expect(layer).toBeVisible()
     await expect(layer.locator('.map-token.mine')).toHaveCount(1)
-    await page.waitForTimeout(500)
-    await expect(lines(page, '.live-map-layer')).toHaveCount(0)
+    // What could bring the lines back is a catch-up from the GM's app: ask for one, and wait until the phone has it
+    // (a line of Ash's said to the phone after the answer: once it shows, the answer was heard first).
+    const answers = gm.sent.filter((x) => x.event === 'drawings').length
+    gm.say(`members:${wid}`, 'hello', { uid: 'u-ash', req: 'after-stop' })
+    await expect.poll(() => gm.sent.filter((x) => x.event === 'drawings').length).toBeGreaterThan(answers)
+    await t.relayed()
+    rt.say(`members:${CLOUD}`, 'draw', said('after-stop-ash', t.mapId, 'u-ash'))
+    await expect(lines(page, '.live-map-layer')).toHaveCount(1)
     await expect(lines(host, '.map-body')).toHaveCount(0)
+    // Every point of every line sent, both ways, was rounded to a tenth.
+    expect(tenths(rt.sent)).toBe(true)
+    expect(tenths(gm.sent)).toBe(true)
+  } finally {
+    await t?.done()
+  }
+})
+
+test('only the shown map’s lines are taken, from members; a late phone’s catch-up adds and never takes away; a wiped line stays wiped; a burst of hellos gets one answer; lines that arrive before a new showing is known are kept', async ({ browser, page, world }) => {
+  test.setTimeout(300_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  let t: Awaited<ReturnType<typeof table>> | undefined
+  try {
+    t = await table(browser, page, world)
+    const { host, gm, rt, wid, mapId } = t
+    const layer = page.locator('.live-map-layer')
+    const tools = layer.getByRole('navigation', { name: 'Map tools' })
+    const answers = () => gm.sent.filter((x) => x.event === 'drawings' && x.topic === `realtime:table:${wid}`)
+
+    // Sam draws a marker line on his phone, the GM one on the map: both on both.
+    await tools.getByRole('button', { name: 'Draw' }).click()
+    const row = layer.getByRole('group', { name: 'Drawing' })
+    await row.getByRole('button', { name: /Marker/ }).click()
+    await drag(page, PHONE_MAP, [455, 105], [455, 385])
+    await host.locator('.map-tools').getByRole('button', { name: 'Draw', exact: true }).click()
+    await host.locator('.draw-bar').getByRole('button', { name: 'Marker' }).click()
+    await drag(host, GM_MAP, [525, 175], [525, 455])
+    await expect(lines(host, '.map-body')).toHaveCount(2)
+    await expect(lines(page, '.live-map-layer')).toHaveCount(2)
+    const gmLine = gm.sent.findLast((x) => x.event === 'draw')!.payload.id as string
+
+    // Two fingers down on the GM's map, the second lifted outside it: the next one-finger drag still draws.
+    await host.evaluate(() => {
+      const box = document.querySelector('.map-body .leaflet-container')!
+      const r = box.getBoundingClientRect()
+      const say = (type: string, pointerId: number, isPrimary: boolean, on: EventTarget) =>
+        on.dispatchEvent(new PointerEvent(type, { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId, isPrimary, pointerType: 'touch', bubbles: true, cancelable: true }))
+      say('pointerdown', 11, true, box)
+      say('pointerdown', 12, false, box)
+      say('pointerup', 11, true, box)
+      say('pointerup', 12, false, document.body)
+    })
+    await drag(host, GM_MAP, [595, 175], [595, 455])
+    await expect(lines(host, '.map-body')).toHaveCount(3)
+    await expect(lines(page, '.live-map-layer')).toHaveCount(3)
+    await host.locator('.draw-bar').getByRole('button', { name: 'Undo' }).click()
+    await expect(lines(host, '.map-body')).toHaveCount(2)
+    await expect(lines(page, '.live-map-layer')).toHaveCount(2)
+    // A double click while drawing doesn't zoom the map. (Zoomed in one step and settled, a double click, then
+    // one step out: back to where it began. Had the double click zoomed, it never could be: a zoom asked for
+    // during another's animation is dropped, and otherwise it would end a step further in.)
+    const wide = (await host.locator(GM_MAP).first().boundingBox())!.width
+    const ratio = async () => Math.round(((await host.locator(GM_MAP).first().boundingBox())!.width / wide) * 10) / 10
+    const settled = () => expect(host.locator('.map-body .leaflet-zoom-anim')).toHaveCount(0)
+    await host.locator('.map-body .leaflet-control-zoom-in').click()
+    await expect.poll(ratio).toBe(2)
+    await settled()
+    const mid = await spot(host, GM_MAP, [245, 455])
+    await host.mouse.dblclick(mid.x, mid.y)
+    await host.locator('.map-body .leaflet-control-zoom-out').click()
+    await expect.poll(ratio).toBe(1)
+    await settled()
+    await expect(lines(host, '.map-body')).toHaveCount(2)
+
+    // In the members' room, on both: lines on made-up maps (from a member), one from someone who isn't a
+    // member, and one with the GM's own id. None shows, and nothing of anyone else's goes. Then a real
+    // line of Ash's on the shown map: once it shows, everything before it was heard.
+    for (const [say, room] of [
+      [gm.say, `members:${wid}`],
+      [rt.say, `members:${CLOUD}`],
+    ] as const) {
+      // (Ash is heard at most a dozen times a second: eight, a ruler, and the real line)
+      for (let i = 0; i < 8; i++) say(room, 'draw', said(`made-up-${i}`, `made-up-map-${i}`, 'u-ash'))
+      say(room, 'draw', said('stranger', mapId, 'u-stranger'))
+      say(room, 'draw', said('posing', mapId, GM.id))
+      say(room, 'ruler', { mapId: 'made-up-map-0', points: [[10, 10], [500, 500]], uid: 'u-ash' })
+      say(room, 'draw', said('ash-ok', mapId, 'u-ash', [[200, 100], [200, 600]]))
+    }
+    await expect(lines(host, '.map-body')).toHaveCount(3)
+    await expect(lines(page, '.live-map-layer')).toHaveCount(3)
+    await expect(host.locator('.map-body .leaflet-table-drawings-pane path.table-ruler')).toHaveCount(0)
+    await expect(layer.locator('.leaflet-table-drawings-pane path.table-ruler')).toHaveCount(0)
+
+    // A line only phone A has (the GM's app missed it), and the GM's line wiped on phone A (the wipe
+    // reached it, not the GM's app).
+    rt.say(`members:${CLOUD}`, 'draw', said('ash-phone-only', mapId, 'u-ash', [[300, 100], [300, 600]]))
+    rt.say(`table:${CLOUD}`, 'draw-wipe', { ids: [gmLine], uid: GM.id })
+    const heardAt = Date.now()
+    await expect(lines(page, '.live-map-layer')).toHaveCount(3)
+    await expect(lines(host, '.map-body')).toHaveCount(3)
+
+    // Phone B opens: its hello carries a request id, and the GM's answer names it. (Only once phone A's
+    // line is more than ten seconds old: an asker keeps lines it heard itself in the last ten seconds.)
+    const before = answers().length
+    const b = await t.addPhone(() => page.waitForTimeout(Math.max(0, heardAt + 10_500 - Date.now())))
+    const bReqs = b.rt.sent.filter((x) => x.event === 'hello').map((x) => x.payload.req as string)
+    expect(bReqs.length).toBeGreaterThan(0)
+    for (const r of bReqs) expect(r).toMatch(/^[\w-]{1,64}$/)
+    await expect.poll(() => answers().slice(before).some((x) => (x.payload.reqs as string[] | undefined)?.some((r) => bReqs.includes(r)))).toBe(true)
+    // Phone B takes it as the whole truth: Sam's, the GM's and Ash's.
+    await expect(lines(b.page, '.live-map-layer')).toHaveCount(3)
+    // Phone A only adds what it lacks: its own line of Ash's stays, and the GM's line it saw wiped doesn't come back
+    // (a line said to it after the answer: once that shows, the answer was heard first).
+    await t.relayed()
+    rt.say(`members:${CLOUD}`, 'draw', said('sentinel', mapId, 'u-ash', [[400, 100], [400, 600]]))
+    await expect(lines(page, '.live-map-layer')).toHaveCount(4)
+    expect(await colours(page, '.live-map-layer')).not.toContain(GOLD)
+
+    // A burst of ten hellos: one answer, naming every one of them, and no other for the next two seconds.
+    const burst = Array.from({ length: 10 }, (_, i) => `burst-${i}`)
+    const n = answers().length
+    for (const req of burst) gm.say(`members:${wid}`, 'hello', { uid: 'u-ash', req })
+    await expect.poll(() => answers().length).toBeGreaterThan(n)
+    const got = answers().slice(n)
+    expect(new Set(got.map((x) => x.payload.answer)).size).toBe(1)
+    expect(got[0].payload.reqs).toEqual(burst)
+    expect(got[0].payload).toMatchObject({ mapId, part: 0, of: 1 })
+    // (the GM's app answers at most once every two seconds: wait those out, and nothing more came)
+    await host.waitForTimeout(2500)
+    expect(new Set(answers().slice(n).map((x) => x.payload.answer)).size).toBe(1)
+
+    // A phone learns of a new showing a moment late: a line on the new showing's map that came first is
+    // kept (here: the phone stops showing, a line arrives for the map, then the map is shown again).
+    await showNow(page, null)
+    await expect(layer).toHaveCount(0)
+    rt.say(`members:${CLOUD}`, 'draw', said('early', mapId, 'u-ash', [[500, 100], [500, 600]]))
+    rt.say(`members:${CLOUD}`, 'draw', said('elsewhere', 'made-up-map-9', 'u-ash', [[500, 100], [500, 600]]))
+    await t.relayed()
+    await showNow(page, SHOW('test-show-3', mapId))
+    await expect(layer).toBeVisible()
+    await expect(lines(page, '.live-map-layer')).toHaveCount(1)
   } finally {
     await t?.done()
   }
@@ -621,10 +898,15 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     const sent = rulers().length
     await drag(page, PHONE_MAP, [455, 105], [455, 525], true)
     await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft')
-    await page.waitForTimeout(600)
+    await page.mouse.up()
+    // (a ping after it: once that has reached the GM's app, any ruler said before it would have too)
+    await tools.getByRole('button', { name: 'Ping' }).click()
+    const at = await spot(page, PHONE_MAP, [175, 595])
+    await page.mouse.click(at.x, at.y)
+    await expect(host.locator('.map-body .map-ping')).not.toHaveCount(0)
     expect(rulers().length).toBe(sent)
     await expect(gmRuler).toHaveCount(0)
-    await page.mouse.up()
+    await tools.getByRole('button', { name: 'Ruler' }).click()
     await share.click()
 
     // The GM's ruler on the map being shown reaches the phone, in gold, "GM · 30 ft", until it is cleared.

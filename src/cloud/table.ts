@@ -1,11 +1,35 @@
 import { liveQuery } from 'dexie'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
 import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
 import { recordingStore } from '../recordingStore'
-import { keepRuler, keepStroke, MOST_LINES, readRuler, readStroke, readWipe, rulersUp, stillUp, uidIn, wipe, type MarkBy, type MarkPeople, type Point, type Ruler, type Stroke, type Wipe } from '../tableMarks'
+import {
+  inParts,
+  keepRuler,
+  keepStroke,
+  markBy,
+  MOST_LINES,
+  readRuler,
+  readStroke,
+  readWipe,
+  reqIn,
+  roundPoints,
+  rulerPoints,
+  rulersUp,
+  SEND_EVERY,
+  stillUp,
+  uidIn,
+  wipe,
+  type LineCaps,
+  type MarkBy,
+  type MarkPeople,
+  type Point,
+  type Ruler,
+  type Stroke,
+  type Wipe,
+} from '../tableMarks'
 import { listenLimit } from '../tokenMoves'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
@@ -37,9 +61,13 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    - "downtime" (GM → players): the GM answered downtime.
  *    - "signal-seen" (GM → players): the GM saw a signal.
  *    - "drawings" (GM → players): the marker lines on the map being shown, with whose each is, for an
- *      app that just opened or woke (it answers "hello", as "shapes" does).
+ *      app that just opened or woke (it answers "hello", which carries a made-up request id; the answer
+ *      names the ids it answers, and comes at most once every two seconds, in parts of about 150 KB).
+ *      Only an app that asked takes it as the whole truth (keeping lines it heard itself in the last
+ *      ten seconds); every other app only adds the lines it didn't have.
  *  Drawing on the map being shown and the ruler everyone sees (src/tableMarks.ts) go both ways, as
- *  pings and shapes do: a player's in the members' room with their user id, the GM's in the GM's room.
+ *  pings and shapes do: a player's in the members' room with their user id, a GM's in the GM's room
+ *  with that GM's own user id (only GMs can send there).
  *    - "draw": a line, growing (the whole line so far under one id, at most eight times a second) and
  *      once more when it is finished. Its colour is never sent: each device works it out.
  *    - "draw-wipe": lines taken off: by id (Undo), all of the sender's own ("Wipe mine"), and only from
@@ -47,7 +75,9 @@ import { listPlayers, memberWorldId, soundsLikeGM } from './players'
  *    - "ruler": someone's ruler, its points alone (each device works out what it says), or "off" when
  *      they let go or leave the tool; one not heard of for ten seconds goes anyway.
  *    A mark from someone who isn't a member of the world (or from a GM, in the members' room) shows
- *    nowhere, and one sender is heard at most a dozen times a second. Realtime can't prove who sent a
+ *    nowhere, nor one for a map that isn't the one being shown (held a few seconds, in case this app
+ *    learns of a new showing late), and one player is heard at most a dozen times a second (the GM's
+ *    room has a limit of its own, so players can't crowd out the GM's marks). Realtime can't prove who sent a
  *    message, so a player's app could draw or wipe as another player: that is accepted (nothing worse
  *    can happen: src/tableMarks.ts reads every field with care and keeps a few lines a person). When the
  *    GM stops showing the map, or shows another, every device lets the drawings go (forShowing).
@@ -219,15 +249,6 @@ interface TableStore {
   pings: MapPing[]
   /** Spell shapes on maps, until cleared. */
   shapes: MapShape[]
-  /**
-   * Lines drawn on the map being shown, until wiped (a pointer's until it fades), each filed under its
-   * map's id here and nowhere else (src/tableMarks.ts): never saved, and let go when the showing changes.
-   */
-  drawings: Stroke[]
-  /** Everyone's ruler on the map being shown: one a person. */
-  rulers: Ruler[]
-  /** Who's who, for the colour and name of a player's marks (from the member list): never from a message. */
-  people?: MarkPeople
   /** For the GM: players' results for called rolls. */
   answers: CallAnswer[]
   /** For a player: the calls answered from here, and the result. */
@@ -245,7 +266,7 @@ interface TableStore {
   sent: Record<string, 'sent' | 'seen'>
 }
 
-const empty: TableStore = { table: null, pings: [], shapes: [], drawings: [], rulers: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
+const empty: TableStore = { table: null, pings: [], shapes: [], heard: 0, recorders: {}, downtime: 0, rolls: [], signals: [], sent: {}, answers: [], answered: {} }
 const stores = new Map<string, TableStore>()
 const listeners = new Map<string, Set<() => void>>()
 const links = new Map<string, { members: LiveRoom; table: LiveRoom; host: boolean }>()
@@ -288,9 +309,68 @@ function update(cloudId: string, fn: (s: TableStore) => TableStore) {
   stores.set(cloudId, after)
   if (after.shapes !== before.shapes) keepShapes(cloudId, after.shapes)
   if (after.shapes !== before.shapes || after.pings !== before.pings) tellTableScreen(cloudId, after, before)
-  // (a line being drawn changes many times a second: the table screen hears it at most ten times a second)
-  else if (after.drawings !== before.drawings || after.rulers !== before.rulers || after.people !== before.people) tellTableScreenSoon(cloudId)
   listeners.get(cloudId)?.forEach((l) => l())
+}
+
+// ---------- drawings and rulers: a small store of their own ----------
+
+/**
+ * Lines drawn and rulers on the map being shown, and who's who for their colours: kept apart from the
+ * rest of the live table, so a line being drawn (several times a second) only redraws what draws it
+ * (src/mapDrawings.tsx) and the few buttons that count lines, never a whole screen.
+ */
+export interface MarkStore {
+  /**
+   * Lines drawn on the map being shown, until wiped (a pointer's until it fades), each filed under its
+   * map's id here and nowhere else (src/tableMarks.ts): never saved, and let go when the showing changes.
+   */
+  drawings: Stroke[]
+  /** Everyone's ruler on the map being shown: one a person. */
+  rulers: Ruler[]
+  /** Who's who, for the colour and name of a player's marks (from the member list): never from a message. */
+  people?: MarkPeople
+}
+const noMarks: MarkStore = { drawings: [], rulers: [] }
+const markStores = new Map<string, MarkStore>()
+const markListeners = new Map<string, Set<() => void>>()
+const marksOf = (key: string) => markStores.get(key) ?? noMarks
+function updateMarks(key: string, fn: (m: MarkStore) => MarkStore) {
+  const before = marksOf(key)
+  const after = fn(before)
+  if (after === before) return
+  markStores.set(key, after)
+  // (a line being drawn changes several times a second: the table screen hears it no more often than the link does)
+  tellTableScreenSoon(key)
+  markListeners.get(key)?.forEach((l) => l())
+}
+
+/**
+ * One thing from the drawings and rulers under a key (marksKey, or windowsKey on the table screen):
+ * `pick` must give back something that only changes when it should (a list as kept, a count, an id),
+ * since the component is drawn again whenever it does.
+ */
+export function useMarks<T>(key: string | undefined, pick: (m: MarkStore) => T): T {
+  const subscribe = useCallback(
+    (l: () => void) => {
+      if (!key) return () => {}
+      const set = markListeners.get(key) ?? new Set()
+      markListeners.set(key, set)
+      set.add(l)
+      return () => set.delete(l)
+    },
+    [key],
+  )
+  return useSyncExternalStore(subscribe, () => pick(key ? marksOf(key) : noMarks))
+}
+
+/** Lets go of faded pointer lines, lines whose sender went quiet, and quiet rulers (the drawings layer's timer, as it sees them). */
+export function tidyMarks(key: string) {
+  updateMarks(key, (m) => {
+    const now = Date.now()
+    const drawings = stillUp(m.drawings, now)
+    const rulers = rulersUp(m.rulers, now)
+    return drawings === m.drawings && rulers.length === m.rulers.length ? m : { ...m, drawings, rulers }
+  })
 }
 
 // ---------- shapes kept through a reload (this tab only) ----------
@@ -344,10 +424,12 @@ function tellTableScreen(key: string, s: TableStore, before?: TableStore) {
   const pings = s.pings.filter((p) => !before?.pings.some((b) => b.id === p.id) && !p.local)
   // Drawings and rulers go with who made each, and who's who as this window knows it, so the table
   // screen works out each one's colour and name itself, as every device does (src/tableMarks.ts).
-  const people = s.people ? { names: [...s.people.names], plays: [...s.people.plays] } : undefined
-  marksOut.postMessage({ worldId, key, shapes, pings, drawings: s.drawings, rulers: rulersUp(s.rulers), people })
+  const m = marksOf(key)
+  const people = m.people ? { names: [...m.people.names], plays: [...m.people.plays] } : undefined
+  marksOut.postMessage({ worldId, key, shapes, pings, drawings: m.drawings, rulers: rulersUp(m.rulers), people })
 }
 const soon = new Map<string, ReturnType<typeof setTimeout>>()
+/** The table screen hears drawings and rulers at most eight times a second, as often as a line being drawn goes on the link. */
 function tellTableScreenSoon(key: string) {
   if (soon.has(key) || !gmWorldOf(key) || !marksOut) return
   soon.set(
@@ -355,12 +437,15 @@ function tellTableScreenSoon(key: string) {
     setTimeout(() => {
       soon.delete(key)
       tellTableScreen(key, get(key), get(key))
-    }, 100),
+    }, SEND_EVERY),
   )
 }
 
-/** Who made a mark, as the GM's windows pass it on (their own device): the GM, or a player's user id. */
-const byIn = (x: Record<string, unknown>): MarkBy => (x.gm === true ? { gm: true } : { uid: uidIn(x.uid) })
+/** Who made a mark, as the GM's windows (their own device) or the GM's catch-up pass it on: a GM (and their user id), or a player's user id. */
+const byIn = (x: Record<string, unknown>): MarkBy => (x.gm === true ? markBy({ gm: true, uid: uidIn(x.uid) }) : { uid: uidIn(x.uid) })
+
+/** Where the table screen keeps the drawings and rulers the GM's other windows on this device have (useMarks). */
+export const windowsKey = (worldId: string) => `windows:${worldId}`
 
 /** Who's who, as the GM's windows pass it on: names and the characters each plays, read with care all the same. */
 function peopleIn(x: unknown): MarkPeople | undefined {
@@ -383,13 +468,22 @@ if (marksOut)
     }
   }
 
-/** For the table screen (a window of its own): the shapes, pings, drawings and rulers the GM's other windows on this device have. */
+/**
+ * For the table screen (a window of its own): the shapes and pings the GM's other windows on this device
+ * have. Their drawings and rulers go into the marks store under windowsKey(worldId), read by the
+ * drawings layer alone (useMarks), so a line being drawn doesn't redraw the whole map.
+ */
 export function useMarksFromOtherWindows(worldId: string, on: boolean) {
   // Shapes by the key they're kept under in the GM's windows (a synced world's and an unsynced one's are apart).
-  const [heard, setHeard] = useState<{ shapes: Record<string, MapShape[]>; pings: MapPing[]; drawings: Record<string, Stroke[]>; rulers: Record<string, Ruler[]>; people: Record<string, MarkPeople | undefined> }>({ shapes: {}, pings: [], drawings: {}, rulers: {}, people: {} })
+  const [heard, setHeard] = useState<{ shapes: Record<string, MapShape[]>; pings: MapPing[] }>({ shapes: {}, pings: [] })
   useEffect(() => {
     if (!on || typeof BroadcastChannel !== 'function') return
     const ch = new BroadcastChannel(MARKS_CHANNEL)
+    // Drawings, rulers and who's who by the key they're kept under in the GM's windows, put together under windowsKey.
+    const byKey: Record<string, MarkStore> = {}
+    // (each window's shapes as last heard, without the time this window stamps on them)
+    const heardShapes: Record<string, string> = {}
+    const shapesKey = (l: MapShape[]) => JSON.stringify(l.map(({ time: _t, ...x }) => x))
     ch.onmessage = (e) => {
       const d = e.data as { worldId?: unknown; key?: unknown; shapes?: unknown; pings?: unknown } | null
       if (d?.worldId !== worldId) return
@@ -425,29 +519,39 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
             return r && r !== 'off' && (by.gm || by.uid) ? [{ ...r, ...by, time: now }] : []
           })
         : []
-      setHeard((h) => ({
-        shapes: { ...h.shapes, [key]: shapes },
-        pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20),
-        drawings: { ...h.drawings, [key]: drawings },
-        rulers: { ...h.rulers, [key]: rulers },
-        people: { ...h.people, [key]: peopleIn(more.people) },
+      // (only when shapes or pings change: drawings alone, the most frequent, don't redraw the map)
+      const shapesNow = shapesKey(shapes)
+      const shapesChanged = heardShapes[key] !== shapesNow
+      heardShapes[key] = shapesNow
+      if (pings.length || shapesChanged)
+        setHeard((h) => ({
+          shapes: { ...h.shapes, [key]: shapes },
+          pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20),
+        }))
+      byKey[key] = { drawings, rulers, people: peopleIn(more.people) }
+      const all = Object.values(byKey)
+      updateMarks(windowsKey(worldId), () => ({
+        drawings: all.flatMap((x) => x.drawings),
+        rulers: all.flatMap((x) => x.rulers),
+        // (one world's: the synced key's when there is one)
+        people: byKey[worldId]?.people ?? all.map((x) => x.people).find(Boolean),
       }))
     }
     ch.postMessage({ ask: worldId })
-    return () => ch.close()
+    windowsHeard.set(worldId, (windowsHeard.get(worldId) ?? 0) + 1)
+    return () => {
+      ch.close()
+      // (the last screen hearing them gone: they go too, as each screen's own list once did)
+      const n = (windowsHeard.get(worldId) ?? 1) - 1
+      if (n > 0) return void windowsHeard.set(worldId, n)
+      windowsHeard.delete(worldId)
+      updateMarks(windowsKey(worldId), () => noMarks)
+    }
   }, [worldId, on])
-  return useMemo(
-    () => ({
-      shapes: Object.values(heard.shapes).flat(),
-      pings: heard.pings,
-      drawings: Object.values(heard.drawings).flat(),
-      rulers: Object.values(heard.rulers).flat(),
-      // (one world's: the synced key's when there is one)
-      people: heard.people[worldId] ?? Object.values(heard.people).find(Boolean),
-    }),
-    [heard, worldId],
-  )
+  return useMemo(() => ({ shapes: Object.values(heard.shapes).flat(), pings: heard.pings }), [heard])
 }
+/** How many screens on this device hear the GM's other windows for each world (useMarksFromOtherWindows). */
+const windowsHeard = new Map<string, number>()
 
 /** The live table for a synced or joined world (its cloud id). */
 export function useTable(cloudId: string | undefined) {
@@ -585,7 +689,8 @@ function setRoster(cloudId: string, roster: Roster) {
   // Players' names and characters, for their drawings and rulers (a GM is never one of them).
   const players = [...roster.names.keys()].filter((uid) => !roster.gms.has(uid))
   const people: MarkPeople = { names: new Map(players.map((uid) => [uid, senderName(cloudId, { uid, said: '' })])), plays: new Map(players.map((uid) => [uid, roster.plays.get(uid) ?? []])) }
-  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named), shapes: s.shapes.some((x) => x.from) ? s.shapes.map(named) : s.shapes, people }))
+  update(cloudId, (s) => ({ ...s, rolls: s.rolls.map(named), pings: s.pings.map(named), shapes: s.shapes.some((x) => x.from) ? s.shapes.map(named) : s.shapes }))
+  updateMarks(cloudId, (m) => ({ ...m, people }))
 }
 
 /** A player's app: the member list and who plays whom come with the joined world, so the names follow it. */
@@ -799,27 +904,56 @@ export function useShapes(key: string | undefined, mapId: string) {
 const showings = new Map<string, { id?: string; mapId?: string }>()
 
 /**
+ * Lines heard for a map that isn't the one being shown, as this device knows it: a phone learns of a
+ * new showing a moment after the GM's app does, so lines on the new map can arrive first. They are held
+ * here a few seconds, never drawn, a few a person and a few in all, and taken in only if that map
+ * becomes the one shown (forShowing). Anything else (made-up map ids) is let go unseen.
+ */
+const held = new Map<string, Stroke[]>()
+const HOLD_FOR = 10_000
+const HELD_CAPS: LineCaps = { each: 10, person: 10, all: 50 }
+const heldNow = (key: string, now = Date.now()) => (held.get(key) ?? []).filter((x) => now - x.time < HOLD_FOR)
+function hold(key: string, s: Stroke) {
+  const now = Date.now()
+  const had = heldNow(key, now)
+  held.set(key, keepStroke(had, s, now, HELD_CAPS))
+}
+
+/** Whether a line or ruler on this map may be kept here: it is the map being shown, or this device doesn't know yet what is (then as it always was). */
+const onShownMap = (key: string, mapId: string) => {
+  const shown = showings.get(key)
+  return !shown || shown.mapId === mapId
+}
+
+/**
  * What is being shown now, as this device knows it (the GM's app from its world, a player's from their
  * copy, the GM's map id): when that changes, the GM stopped showing the map or showed another, so every
- * drawing and ruler here goes. (Filed by map id, so lines could one day stay with a map: not built.)
+ * drawing and ruler here goes, but for those on the new map heard in the last ten seconds (sent before
+ * this device heard of the new showing). (Filed by map id, so lines could one day stay with a map: not built.)
  */
 export function forShowing(key: string, showingId: string | undefined, mapId: string | undefined) {
   const was = showings.get(key)
   showings.set(key, { id: showingId, mapId })
   if (was?.id === showingId) return
-  // (heard first now: only the lines and rulers of the map shown now are kept, if any)
-  const keep = <T extends { mapId: string }>(l: T[]) => (was || !mapId ? [] : l.filter((x) => x.mapId === mapId))
+  const now = Date.now()
+  // (heard first, before this device knew of any showing: all of the shown map's; else those of the last ten seconds)
+  const keep = <T extends { mapId: string; time: number }>(l: T[]) => (mapId ? l.filter((x) => x.mapId === mapId && (!was || now - x.time < HOLD_FOR)) : [])
+  const early = keep(heldNow(key, now))
+  held.set(
+    key,
+    heldNow(key, now).filter((x) => x.mapId !== mapId),
+  )
   if (was) wipedLines.delete(key)
-  update(key, (s) => {
-    const drawings = keep(s.drawings)
-    const rulers = keep(s.rulers)
-    return drawings.length === s.drawings.length && rulers.length === s.rulers.length ? s : { ...s, drawings, rulers }
+  updateMarks(key, (m) => {
+    const drawings = early.reduce((l, s) => keepStroke(l, s, now), keep(m.drawings))
+    const rulers = keep(m.rulers)
+    return drawings.length === m.drawings.length && drawings.every((x, i) => x === m.drawings[i]) && rulers.length === m.rulers.length ? m : { ...m, drawings, rulers }
   })
 }
 
 /**
  * The lines wiped here lately, by id: a message still on its way for one (the rest of a line being drawn
- * as it was wiped) never brings it back. A few hundred a key, the oldest let go.
+ * as it was wiped, or a catch-up) never brings it back. A few hundred a key, the oldest let go.
  */
 const wipedLines = new Map<string, string[]>()
 const WIPED_KEPT = 400
@@ -827,33 +961,51 @@ const isWiped = (key: string, id: string) => !!wipedLines.get(key)?.includes(id)
 
 const withStroke = (key: string, s: Stroke) => {
   if (isWiped(key, s.id)) return
-  update(key, (st) => {
-    const drawings = keepStroke(st.drawings, s)
-    return drawings === st.drawings ? st : { ...st, drawings }
+  updateMarks(key, (m) => {
+    const drawings = keepStroke(m.drawings, s)
+    return drawings === m.drawings ? m : { ...m, drawings }
   })
 }
 
-/** Lines taken off by a wipe (as `wipe` in src/tableMarks.ts says who may), remembered as wiped. */
+/** A line heard from another app: kept when it is on the map being shown, else held a few seconds (hold). */
+function hearStroke(key: string, s: Stroke) {
+  if (isWiped(key, s.id)) return
+  if (onShownMap(key, s.mapId)) withStroke(key, s)
+  else hold(key, s)
+}
+
+/** Lines taken off by a wipe (as `wipe` in src/tableMarks.ts says who may), held ones too, remembered as wiped. */
 function wipeHere(key: string, w: Wipe, by: MarkBy) {
-  update(key, (st) => {
-    const drawings = wipe(st.drawings, w, by)
-    if (drawings === st.drawings) return st
+  const h = held.get(key)
+  if (h) {
+    const left = wipe(h, w, by)
+    if (left !== h) {
+      const kept = new Set(left.map((x) => x.id))
+      wipedLines.set(key, [...(wipedLines.get(key) ?? []), ...h.filter((x) => !kept.has(x.id)).map((x) => x.id)].slice(-WIPED_KEPT))
+      held.set(key, left)
+    }
+  }
+  updateMarks(key, (m) => {
+    const drawings = wipe(m.drawings, w, by)
+    if (drawings === m.drawings) return m
     const kept = new Set(drawings.map((x) => x.id))
-    const gone = st.drawings.filter((x) => !kept.has(x.id)).map((x) => x.id)
+    const gone = m.drawings.filter((x) => !kept.has(x.id)).map((x) => x.id)
     wipedLines.set(key, [...(wipedLines.get(key) ?? []), ...gone].slice(-WIPED_KEPT))
-    return { ...st, drawings }
+    return { ...m, drawings }
   })
 }
 
 /**
- * Listens for drawings and rulers in one room: from the GM's room they're the GM's; from the members'
- * room a player's, only when the user id it says is a player of the world (anyone else's shows nowhere;
- * the GM's app asks who has joined again, `learn`), and one sender is heard at most a dozen times a second.
+ * Listens for drawings and rulers in one room: from the GM's room they're a GM's (by the user id their
+ * app says: only GMs can send there); from the members' room a player's, only when the user id it says
+ * is a player of the world (anyone else's shows nowhere; the GM's app asks who has joined again,
+ * `learn`). Each room has its own limit (`hear`): a player is heard at most a dozen times a second, and
+ * the GM's room is counted apart, so players can't crowd out the GM's marks.
  */
 function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnType<typeof listenLimit>, learn?: (uid: string) => void) {
   const sender = (p: Record<string, unknown>): MarkBy | undefined => {
-    if (fromGM) return hear('gm') ? { gm: true } : undefined
     const uid = uidIn(p?.uid)
+    if (fromGM) return hear(`gm:${uid}`) ? markBy({ gm: true, uid }) : undefined
     if (!isPlayer(cloudId, uid)) {
       learn?.(uid)
       return undefined
@@ -863,7 +1015,7 @@ function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnTy
   r.on('draw', (p) => {
     const by = sender(p)
     const s = by && readStroke(p)
-    if (s) withStroke(cloudId, { ...s, ...by, time: Date.now() })
+    if (s) hearStroke(cloudId, { ...s, ...by, time: Date.now() })
   })
   r.on('draw-wipe', (p) => {
     const by = sender(p)
@@ -873,53 +1025,79 @@ function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnTy
   r.on('ruler', (p) => {
     const by = sender(p)
     const ruler = by && readRuler(p)
-    if (ruler) update(cloudId, (st) => ({ ...st, rulers: keepRuler(st.rulers, by, ruler) }))
+    // (a ruler on a map that isn't shown is dropped: it is said again every few seconds anyway)
+    if (ruler && (ruler === 'off' || onShownMap(cloudId, ruler.mapId))) updateMarks(cloudId, (m) => ({ ...m, rulers: keepRuler(m.rulers, by, ruler) }))
   })
-}
-
-/** A line being drawn here, kept here only (between the messages that send it, so it follows the finger smoothly). */
-export function putStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId' | 'pen' | 'way' | 'points' | 'done'>) {
-  withStroke(key, { ...s, ...(by.gm ? { gm: true } : { uid: by.uid }), time: Date.now() })
 }
 
 /**
  * A line drawn here: kept here, and sent to everyone looking at the map (a player's to the members'
- * room with their user id, the GM's to the GM's room). In a world that isn't synced it goes only to
- * this device's table screen. Its colour is never sent.
+ * room with their user id, a GM's to the GM's room with theirs), its points rounded to a tenth. In a
+ * world that isn't synced it goes only to this device's table screen. Its colour is never sent. While it
+ * is being drawn this is called at most eight times a second (the line between is drawn by the drag
+ * catcher alone, src/mapDrawings.tsx).
  */
 export async function sendStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' | 'mapId' | 'pen' | 'way' | 'points' | 'done'>) {
   // (wiped while it was being drawn: the rest of it goes nowhere)
   if (isWiped(key, s.id)) return true
-  putStroke(key, by, s)
+  const points = roundPoints(s.points)
+  withStroke(key, { ...s, points, ...markBy(by), time: Date.now() })
   const link = links.get(key)
   if (!link) return true
-  const out = { id: s.id, mapId: s.mapId, pen: s.pen, way: s.way, points: s.points, ...(s.done ? { done: true } : {}) }
-  return link.host ? sendAsGM(key, 'draw', out) : send(key, 'draw', { ...out, uid: by.uid })
+  const out = { id: s.id, mapId: s.mapId, pen: s.pen, way: s.way, points, ...(s.done ? { done: true } : {}), ...(by.uid ? { uid: by.uid } : {}) }
+  return link.host ? sendAsGM(key, 'draw', out) : send(key, 'draw', out)
 }
 
-/** Takes lines off here and everywhere: by id (Undo), all of this person's own ("Wipe mine"), or for the GM everyone's on the map ("Wipe drawings"). */
+/** Takes lines off here and everywhere: by id (Undo), all of this person's own ("Wipe mine"), or for a GM everyone's on the map ("Wipe drawings"). */
 export async function wipeStrokes(key: string, by: MarkBy, w: Wipe) {
   wipeHere(key, w, by)
   const link = links.get(key)
   if (!link) return true
-  if (link.host) return sendAsGM(key, 'draw-wipe', w)
+  const uid = by.uid ? { uid: by.uid } : {}
+  if (link.host) return sendAsGM(key, 'draw-wipe', { ...w, ...uid })
   const { all: _all, ...mine } = w
-  return send(key, 'draw-wipe', { ...mine, uid: by.uid })
+  return send(key, 'draw-wipe', { ...mine, ...uid })
 }
 
 /**
  * This person's ruler on a map, or 'off' (they let go, or left the tool): kept here, and with `share`
- * ("Everyone sees it") sent to everyone looking at the map. What it says is never sent: each device works it out.
+ * ("Everyone sees it") sent to everyone looking at the map, its points rounded to a tenth (at most 60:
+ * rulerPoints). What it says is never sent: each device works it out.
  */
 export async function sendRuler(key: string, by: MarkBy, ruler: { mapId: string; points: Point[] } | 'off', share = true) {
-  update(key, (st) => ({ ...st, rulers: keepRuler(st.rulers, by, ruler) }))
+  const r = ruler === 'off' ? ruler : { mapId: ruler.mapId, points: roundPoints(rulerPoints(ruler.points)) }
+  updateMarks(key, (m) => ({ ...m, rulers: keepRuler(m.rulers, by, r) }))
   const link = links.get(key)
   if (!share || !link) return true
-  const out = ruler === 'off' ? { off: true } : ruler
-  return link.host ? sendAsGM(key, 'ruler', out) : send(key, 'ruler', { ...out, uid: by.uid })
+  const out = { ...(r === 'off' ? { off: true } : r), ...(by.uid ? { uid: by.uid } : {}) }
+  return link.host ? sendAsGM(key, 'ruler', out) : send(key, 'ruler', out)
 }
 
-/** A player's app hears the GM's list of the marker lines on the map being shown (it just opened or woke): those take the place of what it had for that map. */
+// ---------- the catch-up: an app that opens or wakes asks the GM's app for the marker lines ----------
+
+/** How long this app's "hello" waits for an answer it takes as the whole truth, and the most request ids an answer names. */
+const ASK_FOR = 10_000
+const MOST_REQS = 20
+/** This app's own requests that haven't been answered yet, by key: their ids, and when the last was made. */
+const asking = new Map<string, { ids: string[]; at: number }>()
+
+/** A new request id for this app's "hello", remembered until an answer names it (or a burst's answer names none). */
+function askNow(key: string) {
+  const req = newId()
+  const was = asking.get(key)
+  asking.set(key, { ids: [...(was && Date.now() - was.at < ASK_FOR ? was.ids : []), req].slice(-4), at: Date.now() })
+  return req
+}
+
+/**
+ * A part of the GM's catch-up: the marker lines on the map being shown. The app that asked (its request
+ * id is among those the answer names, or the answer names none and it asked a moment ago) takes the
+ * first part it hears as the whole truth for that map, keeping lines it heard itself in the last ten
+ * seconds; every other part, and every other app, only adds the lines it doesn't have and never takes
+ * one away (the GM's app may lack some: it reloaded, slept, or didn't know a new player yet). A wiped
+ * line never comes back. A part that is lost on the way just leaves the asker with fewer lines; the
+ * next catch-up or the lines themselves bring them back.
+ */
 function hearDrawingsList(cloudId: string, p: Record<string, unknown>) {
   const mapId = text(p.mapId)
   if (!mapId || !Array.isArray(p.lines)) return
@@ -929,20 +1107,60 @@ function hearDrawingsList(cloudId: string, p: Record<string, unknown>) {
     const by = x && typeof x === 'object' ? byIn(x) : {}
     return s && s.mapId === mapId && (by.gm || by.uid) && !isWiped(cloudId, s.id) ? [{ ...s, ...by, time: now }] : []
   })
-  update(cloudId, (st) => {
+  // (a map that isn't the one shown here: held, as any line for it would be)
+  if (!onShownMap(cloudId, mapId)) return listed.forEach((s) => hold(cloudId, s))
+  const reqs = Array.isArray(p.reqs) ? p.reqs.slice(0, MOST_REQS).map(reqIn).filter(Boolean) : undefined
+  const mine = asking.get(cloudId)
+  const forMe = !!mine && now - mine.at < ASK_FOR && (reqs ? reqs.some((r) => mine.ids.includes(r)) : true)
+  if (forMe) asking.delete(cloudId)
+  updateMarks(cloudId, (m) => {
+    if (!forMe) {
+      const fresh = listed.filter((s) => !m.drawings.some((x) => x.id === s.id))
+      return fresh.length ? { ...m, drawings: fresh.reduce((l, s) => keepStroke(l, s, now), m.drawings) } : m
+    }
     // (a line drawn here or heard a moment ago, that the GM's app may not have had yet, stays)
-    const kept = st.drawings.filter((x) => x.mapId !== mapId || (!listed.some((y) => y.id === x.id) && now - x.time < QUIET_KEEP))
-    return { ...st, drawings: stillUp(listed.reduce((l, s) => keepStroke(l, s, now), kept), now) }
+    const kept = m.drawings.filter((x) => x.mapId !== mapId || (!listed.some((y) => y.id === x.id) && now - x.time < QUIET_KEEP))
+    return { ...m, drawings: stillUp(listed.reduce((l, s) => keepStroke(l, s, now), kept), now) }
   })
 }
 const QUIET_KEEP = 10_000
 
-/** The marker lines on the map being shown, with whose each is, for a player's app that just opened or woke (the GM's app answers "hello"). */
-function drawingsUp(cloudId: string) {
-  const mapId = showings.get(cloudId)?.mapId
-  if (!mapId) return
-  const lines = get(cloudId).drawings.filter((x) => x.mapId === mapId && x.pen === 'marker')
-  void sendAsGM(cloudId, 'drawings', { mapId, lines: lines.map(({ time: _t, doneAt: _d, ...x }) => x) })
+/** The GM's app answers "hello" at most this often, and gathers a burst of them this long before the first answer. */
+const ANSWER_EVERY = 2000
+const GATHER = 250
+
+/**
+ * The GM's app's answer to "hello": the marker lines on the map being shown, with whose each is, in
+ * parts of about 150 KB of JSON (inParts), each naming the request ids it answers. At most once every two
+ * seconds: hellos that come meanwhile are gathered into one answer that names every one of them (or, past
+ * twenty, none: then every app that asked a moment ago takes it as its own), so hello can't make the
+ * GM's app send the list again and again.
+ */
+function drawingsAnswerer(cloudId: string) {
+  let last = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let reqs: string[] = []
+  let anyone = false
+  const answer = () => {
+    timer = undefined
+    last = Date.now()
+    const names = anyone ? undefined : reqs
+    reqs = []
+    anyone = false
+    const mapId = showings.get(cloudId)?.mapId
+    if (!mapId) return
+    const lines = marksOf(cloudId).drawings.filter((x) => x.mapId === mapId && x.pen === 'marker')
+    const parts = inParts(lines.map(({ time: _t, doneAt: _d, ...x }) => x))
+    const answerId = newId()
+    parts.forEach((part, i) => void sendAsGM(cloudId, 'drawings', { mapId, answer: answerId, part: i, of: parts.length, lines: part, ...(names ? { reqs: names } : {}) }))
+  }
+  const hello = (req: string) => {
+    if (req && reqs.length < MOST_REQS) reqs = [...reqs, req]
+    else anyone = true
+    if (timer) return
+    timer = setTimeout(answer, Math.max(GATHER, last + ANSWER_EVERY - Date.now()))
+  }
+  return { hello, stop: () => clearTimeout(timer) }
 }
 
 /**
@@ -1019,7 +1237,8 @@ export function linkAsPlayer(cloudId: string) {
   const link = { members, table, host: false }
   links.set(cloudId, link)
   const stopRoster = watchRoster(cloudId)
-  const hello = async () => void members.send('hello', { uid: await myUserId() })
+  // (with a made-up request id: the GM's app's catch-up of the lines on the map names it, so only this app takes it as the whole truth)
+  const hello = async () => void members.send('hello', { uid: await myUserId(), req: askNow(cloudId) })
   members.on(JOINED, hello)
   // The GM answers in the GM's room, so say hello again once we're in it too.
   table.on(JOINED, hello)
@@ -1043,7 +1262,9 @@ export function linkAsPlayer(cloudId: string) {
     update(cloudId, (s) => (s.sent[id] ? { ...s, sent: { ...s.sent, [id]: 'seen' } } : s))
   })
   // Rolls and pings: the GM's from the GM's room, the other players' from the members' room.
+  // (drawings and rulers: players a dozen a second each; the GM's room counted apart, more generously)
   const hearMark = listenLimit(12, 80)
+  const hearGM = listenLimit(40, 160)
   for (const [r, fromGM] of [
     [table, true],
     [members, false],
@@ -1061,7 +1282,7 @@ export function linkAsPlayer(cloudId: string) {
       if (shape) addShapes(cloudId, [shape])
     })
     r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
-    hearMarks(cloudId, r, fromGM, hearMark)
+    hearMarks(cloudId, r, fromGM, fromGM ? hearGM : hearMark)
   }
   // A phone that opens or wakes hears the marker lines on the map being shown from the GM's app.
   table.on('drawings', (p) => hearDrawingsList(cloudId, p))
@@ -1158,10 +1379,11 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     const shapes = get(cloudId).shapes.filter((x) => !x.local)
     if (shapes.length) void sendAsGM(cloudId, 'shapes', { shapes: shapes.map(({ from, time: _t, local: _l, gm: _g, ...x }) => (from ? { ...x, by: from } : x)) })
   }
+  const drawingsCatchUp = drawingsAnswerer(cloudId)
   members.on('hello', (p) => {
     remind()
     shapesUp()
-    drawingsUp(cloudId)
+    drawingsCatchUp.hello(reqIn(p.req))
     learn(text(p.uid, 64))
   })
   table.on(JOINED, remind)
@@ -1173,7 +1395,9 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     sayRecording(cloudId, recording)
   })
   // Players' rolls and pings from the members' room, and a co-GM's from the GM's room.
+  // (drawings and rulers: players a dozen a second each; the GM's room counted apart, more generously)
   const hearMark = listenLimit(12, 80)
+  const hearGM = listenLimit(40, 160)
   for (const [r, fromGM] of [
     [table, true],
     [members, false],
@@ -1197,7 +1421,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
       learn(shape.from?.uid ?? '')
     })
     r.on('shape-clear', (p) => dropShapes(cloudId, p, fromGM))
-    hearMarks(cloudId, r, fromGM, hearMark, learn)
+    hearMarks(cloudId, r, fromGM, fromGM ? hearGM : hearMark, learn)
   }
   members.on('downtime', () => update(cloudId, (s) => ({ ...s, downtime: Date.now() })))
   const onAnswer = (p: Record<string, unknown>) => {
@@ -1231,6 +1455,7 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
   const beat = setInterval(remind, HEARTBEAT)
   return () => {
     clearInterval(beat)
+    drawingsCatchUp.stop()
     unwatch()
     if (links.get(cloudId) === link) links.delete(cloudId)
     members.leave()

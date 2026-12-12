@@ -63,13 +63,13 @@ import {
   tokensStartHidden,
   tokensToMarker,
   turnKey,
-  lentTo,
   liveHealth,
   type TokenPlace,
   type TurnTally,
 } from '../mapTokens.ts'
-import { DrawCatcher, DrawingsLayer, ShareRulerSwitch, useStrokeDrag, type DrawPlace } from '../mapDrawings'
-import { insidePicture, lookOf, marksOn, MOST_RULER_POINTS, RULER_AGAIN, rulerShared, rulerWords, thin, type DrawWay, type MarkBy, type MarkToken, type Pen, type Point as MarkPoint } from '../tableMarks'
+import { DrawCatcher, ShareRulerSwitch, StoreDrawings, useLineCounts, useStrokeDrag, type DrawnOn, type DrawPlace } from '../mapDrawings'
+import { GM_COLOUR, insidePicture, markBy, RULER_AGAIN, rulerShared, rulerWords, type DrawWay, type MarkBy, type MarkToken, type Pen, type Point as MarkPoint } from '../tableMarks'
+import { useAuthSession } from '../cloud/auth'
 import { isLiveMap } from '../liveMap'
 import { fightPlayersSee } from '../tokenMoves'
 import { useCharacterOwners } from '../players/owners'
@@ -561,30 +561,22 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Lines drawn and rulers on this map while it is the one shown to players (src/tableMarks.ts): the live
   // table keeps them, never the map. Players' are hidden while "Can draw" is off; the GM's own never.
   const shownNow = !!ownWorld && !ownWorld.spread && isLiveMap(ownWorld.showing) && ownWorld.showing?.mapId === map.id
-  const markStore = useTable(marks)
   const noDraw = !!ownWorld?.gmScreen?.tokenRules?.noDraw
-  const loans = ownWorld?.gmScreen?.tokenLoans
-  const drawn = useMemo(() => {
+  // (only the drawings layer and the Draw bar's buttons hear the drawings themselves: StoreDrawings, useLineCounts)
+  const drawn = useMemo<DrawnOn | undefined>(() => {
     if (!shownNow) return undefined
-    // (a player's colour: the character they play on this map, else a token lent to them)
-    const toks: MarkToken[] = tokenPins.map((p) => ({ side: p.token?.side, color: p.color, label: p.label, entityId: p.entityId, movers: lentTo(loans, p.id) }))
-    return {
-      lines: marksOn(markStore.drawings, gmMapId, noDraw),
-      rulers: marksOn(markStore.rulers, gmMapId, noDraw),
-      look: (m: MarkBy) => lookOf(m, toks, markStore.people),
-      words: (points: readonly MarkPoint[]) => rulerWords(map, points),
-    }
-  }, [shownNow, tokenPins, loans, markStore.drawings, markStore.rulers, markStore.people, gmMapId, noDraw, map])
-  // The GM's Draw tool (only on the map being shown): a pen, a way, and a drag that draws in gold.
+    // (a player's colour: the character they play on this map)
+    const tokens: MarkToken[] = tokenPins.map((p) => ({ side: p.token?.side, color: p.color, label: p.label, entityId: p.entityId }))
+    return { source: marks, mapId: gmMapId, noDraw, tokens, words: (points: readonly MarkPoint[]) => rulerWords(map, points) }
+  }, [shownNow, tokenPins, marks, gmMapId, noDraw, map])
+  // The GM's Draw tool (only on the map being shown): a pen, a way, and a drag that draws in gold. A GM's
+  // marks go by their own user id, so two GMs drawing at once each keep their own (Undo, Wipe mine, ruler).
   const [pen, setPen] = useState<Pen>('pointer')
   const [drawWay, setDrawWay] = useState<DrawWay>('free')
-  const asGM = useMemo<MarkBy>(() => ({ gm: true }), [])
+  const gmUid = useAuthSession().user?.id
+  const asGM = useMemo<MarkBy>(() => markBy({ gm: true, uid: gmUid }), [gmUid])
   const drawPlace: DrawPlace = { key: shownNow ? marks : undefined, by: asGM, mapId: gmMapId, size: [map.height, map.width] }
   const strokeDrag = useStrokeDrag(drawPlace, pen, drawWay)
-  const myLines = shownNow ? markStore.drawings.filter((x) => x.gm && x.mapId === gmMapId) : []
-  const myLastMarker = myLines.findLast((x) => x.pen === 'marker')
-  const anyLines = shownNow && markStore.drawings.some((x) => x.mapId === gmMapId)
-  const wipeAll = () => void wipeStrokes(marks, asGM, { all: true, mapId: gmMapId })
   // The GM's ruler on the map being shown goes to everyone looking at it, unless "Everyone sees it" is
   // off here (then it stays on this screen alone, as it always did): said again every few seconds while
   // it is up, and taken away when it is cleared or the Ruler is left.
@@ -592,7 +584,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const sharingRuler = shownNow && rulerShare && tool === 'measure' && measure.length >= 2
   const rulerNow = useRef<MarkPoint[]>(measure)
   const sayRuler = useCallback(() => {
-    const points = insidePicture(thin(rulerNow.current, MOST_RULER_POINTS), [map.height, map.width])
+    // (never thinned, so every screen says the same distance: past 60 clicks the first 59 and the last, rulerPoints)
+    const points = insidePicture(rulerNow.current, [map.height, map.width])
     if (points.length >= 2) void sendRuler(marks, asGM, { mapId: gmMapId, points })
   }, [map.height, map.width, marks, asGM, gmMapId])
   useEffect(() => {
@@ -1154,11 +1147,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             ownWorld.cloud?.enabled ? (
               <>
                 <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
-                {shownNow && (
-                  <button type="button" className="small" onClick={wipeAll} disabled={!anyLines} title="Take off every line drawn on this map, players’ too">
-                    Wipe drawings
-                  </button>
-                )}
+                {shownNow && <WipeDrawingsButton source={marks} mapId={gmMapId} by={asGM} small />}
               </>
             ) : undefined
           }
@@ -1218,15 +1207,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   </button>
                 ))}
               </div>
-              <button type="button" onClick={() => myLastMarker && void wipeStrokes(marks, asGM, { ids: [myLastMarker.id], mapId: gmMapId })} disabled={!myLastMarker} title="Take off your last marker line">
-                <Ico as={ArrowCounterClockwise} /> Undo
-              </button>
-              <button type="button" onClick={() => void wipeStrokes(marks, asGM, { mine: true, mapId: gmMapId })} disabled={!myLines.length} title="Take off every line you drew">
-                Wipe mine
-              </button>
-              <button type="button" onClick={wipeAll} disabled={!anyLines} title="Take off every line on this map, players’ too">
-                Wipe drawings
-              </button>
+              <GmLineButtons source={marks} mapId={gmMapId} by={asGM} />
               <CanDrawSwitch worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
             </>
           )}
@@ -1569,8 +1550,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )}
           <ShapesLayer shapes={shapes} preview={preview} />
-          {drawn && <DrawingsLayer lines={drawn.lines} rulers={drawn.rulers} size={[map.height, map.width]} look={drawn.look} words={drawn.words} skipRulerOf={{ gm: true }} />}
-          {tool === 'draw' && shownNow && <DrawCatcher on drag={strokeDrag} />}
+          {drawn && <StoreDrawings {...drawn} size={[map.height, map.width]} skipRulerOf={asGM} />}
+          {tool === 'draw' && shownNow && <DrawCatcher on drag={strokeDrag} colour={GM_COLOUR} />}
           {tokens.length > 0 && (
             <TokensLayer
               tokens={tokens}
@@ -2804,5 +2785,31 @@ function MapVisibility({ map }: { map: WorldMap }) {
       ]}
       kept={[`${pins.length - shown} GM-only ${pins.length - shown === 1 ? 'pin' : 'pins'}`]}
     />
+  )
+}
+
+/** The Draw bar's Undo, Wipe mine and Wipe drawings: they alone hear how many lines there are (useLineCounts), not the whole map screen. */
+function GmLineButtons({ source, mapId, by }: { source: string; mapId: string; by: MarkBy }) {
+  const { lastMarker, mine } = useLineCounts(source, mapId, by)
+  return (
+    <>
+      <button type="button" onClick={() => lastMarker && void wipeStrokes(source, by, { ids: [lastMarker], mapId })} disabled={!lastMarker} title="Take off your last marker line">
+        <Ico as={ArrowCounterClockwise} /> Undo
+      </button>
+      <button type="button" onClick={() => void wipeStrokes(source, by, { mine: true, mapId })} disabled={!mine} title="Take off every line you drew">
+        Wipe mine
+      </button>
+      <WipeDrawingsButton source={source} mapId={mapId} by={by} />
+    </>
+  )
+}
+
+/** "Wipe drawings": every line on the map being shown, players' too (the Draw bar, and the Tokens bar with the players' switches). */
+function WipeDrawingsButton({ source, mapId, by, small }: { source: string; mapId: string; by: MarkBy; small?: boolean }) {
+  const { any } = useLineCounts(source, mapId, by)
+  return (
+    <button type="button" className={small ? 'small' : undefined} onClick={() => void wipeStrokes(source, by, { all: true, mapId })} disabled={!any} title={small ? 'Take off every line drawn on this map, players’ too' : 'Take off every line on this map, players’ too'}>
+      Wipe drawings
+    </button>
   )
 }

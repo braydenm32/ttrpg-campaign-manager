@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useMe } from './atTheTable'
 import { useAuthSession } from './cloud/auth'
 import { onTokenAnswer, sendTokenMove, type LivePin } from './cloud/liveMap'
-import { gmIdOf, sendPing, useTable, wipeStrokes, type TableState } from './cloud/table'
+import { gmIdOf, sendPing, useMarks, wipeStrokes, type TableState } from './cloud/table'
 import { newId, type Entity, type World } from './db'
 import { Help } from './help'
 import { useAssetUrl } from './hooks'
@@ -13,8 +13,8 @@ import { isTurnOf } from './mapTokens.tsx'
 import { feetOf, feetThisTurn, HEALTH_WORDS, healthIn, initials, NO_TALLY, ringOf, sideOf, tallyMove, turnKey, untallyMove, viaOf, type TokenGround, type TurnTally } from './mapTokens.ts'
 import { HP_KEY } from './players/sheetGlance'
 import { sameSpot, STOP_WORDS, WHY_WORDS, type LiveRules, type StopWhy } from './tokenMoves'
-import { ShareRulerSwitch, useRulerDrag, useStrokeDrag, type CatchDrag, type DrawPlace } from './mapDrawings'
-import { insidePicture, rulerShared, type DrawWay, type MarkBy, type Pen } from './tableMarks'
+import { ShareRulerSwitch, useLineCounts, useRulerDrag, useStrokeDrag, type CatchDrag, type DrawPlace } from './mapDrawings'
+import { insidePicture, lookOf, rulerShared, type DrawWay, type MarkBy, type MarkToken, type Pen } from './tableMarks'
 
 /**
  * A player moving their own tokens on the map their GM is showing (src/tokenMoves.ts has how a try
@@ -89,9 +89,9 @@ const WAYS: { way: DrawWay; label: string }[] = [
   { way: 'arrow', label: 'Arrow' },
 ]
 
-/** What the map's tools hand the map: a drag to draw or measure with, and where a tap pings. */
+/** What the map's tools hand the map: a drag to draw or measure with (a line being drawn in their colour), and where a tap pings. */
 export interface PlayTools {
-  catcher?: { on: boolean; drag: CatchDrag }
+  catcher?: { on: boolean; drag: CatchDrag; colour?: string }
   onTapMap?: (at: Point) => void
 }
 
@@ -114,8 +114,8 @@ export function PlayableMap({
   square: number
   /** Where tokens stand on this map and how a drag is counted (none: a map this device doesn't have). */
   ground?: TokenGround
-  /** Drawing, the ruler and pings on this map (the GM's map id, the picture's size, and how a mark looks here): none on a map this device doesn't have. */
-  draw?: { mapId: string; size: Point; look: (m: MarkBy) => { colour: string; name: string } }
+  /** Drawing, the ruler and pings on this map (the GM's map id, the picture's size, and the tokens a player's colour comes from): none on a map this device doesn't have. */
+  draw?: { mapId: string; size: Point; tokens: readonly MarkToken[] }
   /** The map itself, drawn with what it needs to let them move their tokens, look at the others, and draw, measure or ping. */
   children: (play: TokenPlay | undefined, tools: PlayTools) => ReactNode
 }) {
@@ -138,13 +138,14 @@ export function PlayableMap({
   const strokeDrag = useStrokeDrag(place, pen, way)
   // (with drawing off, their ruler stays on this phone)
   const rulerDrag = useRulerDrag(place, share && !noDraw)
-  const { drawings } = useTable(memberOf)
-  const myLines = canMark ? drawings.filter((x) => !x.gm && x.uid === me && x.mapId === draw!.mapId) : []
-  const lastMarker = myLines.findLast((x) => x.pen === 'marker')
+  // (only how many lines are theirs, not the lines: drawing doesn't redraw this whole map)
+  const { lastMarker, mine: anyMine } = useLineCounts(canMark ? memberOf : undefined, draw?.mapId, by)
+  const people = useMarks(memberOf, (m) => m.people)
+  const colour = draw ? lookOf(by, draw.tokens, people).colour : undefined
   const { who } = useMe(world)
   const tools: PlayTools = canMark
     ? {
-        catcher: tool === 'draw' ? { on: !noDraw, drag: strokeDrag } : tool === 'ruler' ? { on: true, drag: rulerDrag } : undefined,
+        catcher: tool === 'draw' ? { on: !noDraw, drag: strokeDrag, colour } : tool === 'ruler' ? { on: true, drag: rulerDrag } : undefined,
         onTapMap: tool === 'ping' ? (at) => void sendPing(memberOf!, draw!.mapId, insidePicture([at], draw!.size)[0], who) : undefined,
       }
     : {}
@@ -423,11 +424,11 @@ export function PlayableMap({
                   </button>
                 ))}
               </span>
-              <span className="play-colour" style={{ ['--c' as string]: draw!.look(by).colour }} title="Your colour (everyone sees your lines in it)" role="img" aria-label="Your colour" />
-              <button type="button" onClick={() => lastMarker && void wipeStrokes(memberOf!, by, { ids: [lastMarker.id], mapId: draw!.mapId })} disabled={!lastMarker} title="Take off your last marker line">
+              <span className="play-colour" style={{ ['--c' as string]: colour }} title="Your colour (everyone sees your lines in it)" role="img" aria-label="Your colour" />
+              <button type="button" onClick={() => lastMarker && void wipeStrokes(memberOf!, by, { ids: [lastMarker], mapId: draw!.mapId })} disabled={!lastMarker} title="Take off your last marker line">
                 <Ico as={ArrowCounterClockwise} /> Undo
               </button>
-              <button type="button" onClick={() => void wipeStrokes(memberOf!, by, { mine: true, mapId: draw!.mapId })} disabled={!myLines.length} title="Take off every line you drew on this map">
+              <button type="button" onClick={() => void wipeStrokes(memberOf!, by, { mine: true, mapId: draw!.mapId })} disabled={!anyMine} title="Take off every line you drew on this map">
                 Wipe mine
               </button>
             </>
