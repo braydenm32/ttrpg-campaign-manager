@@ -10,7 +10,7 @@ import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
 import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
-import { PlayableMap } from './liveMapPlay'
+import { PlayableMap, type PlayTools } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
 import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
@@ -497,6 +497,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // whoever made it; players' hidden while the GM has "Can draw" off (heard with the map, or on the GM's
   // own device from the world).
   const noDraw = own ? !!world?.gmScreen?.tokenRules?.noDraw : !!live?.rules?.noDraw
+  const me = memberOf ? world?.shared?.me : undefined
   const { drawings, rulers, people } = marks
   const livePins = live?.pins
   const markTokens = useMemo<MarkToken[]>(
@@ -508,11 +509,12 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     const tokens = markTokens
     return {
       lines: marksOn(drawings, gmMap, noDraw),
-      rulers: marksOn(rulers, gmMap, noDraw),
+      // (with drawing off, a player still sees their own ruler: nobody else does)
+      rulers: noDraw && me ? rulers.filter((r) => r.mapId === gmMap && (r.gm || r.uid === me)) : marksOn(rulers, gmMap, noDraw),
       look: (m: MarkBy) => lookOf(m, tokens, people),
       words: (points: readonly Point[]) => rulerWords(map, points),
     }
-  }, [gmMap, map, markTokens, drawings, rulers, people, noDraw])
+  }, [gmMap, map, markTokens, drawings, rulers, people, noDraw, me])
 
   // Joining the GM's room (the app opening, the phone waking) and a missing piece each say which version this device has.
   const have = useRef(at)
@@ -558,7 +560,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   }, [waiting, showing.id])
   if (waiting) return <p className="muted">{slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
-  const view = (more: { play?: TokenPlay; fill?: boolean } = {}) => (
+  const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
       <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
     </Suspense>
@@ -568,8 +570,8 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     return (
       <div className="live-map-wrap fill">
         {memberOf && world && !big ? (
-          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground}>
-            {(moves) => view({ play: moves, fill: true })}
+          <PlayableMap world={world} pins={pins} rules={live?.rules} combat={combat} square={ground?.width ?? 0} ground={ground} draw={gmMap && map && drawn ? { mapId: gmMap, size: [map.height, map.width], look: drawn.look } : undefined}>
+            {(moves, tools) => view({ play: moves, fill: true, ...tools })}
           </PlayableMap>
         ) : (
           view({ fill: true })

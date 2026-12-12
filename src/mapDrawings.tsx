@@ -9,6 +9,7 @@ import {
   rulerChip,
   rulersUp,
   SEND_EVERY,
+  setRulerShared,
   stillUp,
   strokeOpacity,
   thin,
@@ -320,4 +321,30 @@ export function useRulerDrag(place: DrawPlace, share: boolean): CatchDrag {
       cancel: stop,
     }
   }, [])
+}
+
+/** "Everyone sees it", in a ruler's own bar: this device's ruler shared or kept to itself (a setting of the device, on to begin with). */
+export function ShareRulerSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="token-switch ruler-share"
+      aria-checked={on}
+      title="On: everyone looking at this map sees your ruler and how far, while you measure. Off: only you see it."
+      onClick={() => {
+        setRulerShared(!on)
+        onChange(!on)
+      }}
+    >
+      <span className="switch-knob" aria-hidden="true" />
+      Everyone sees it
+    </button>
+  )
+}
+
+/** A tap on the map (the phone's Ping): where it landed. The map still moves with a drag. */
+export function TapCatcher({ onTap }: { onTap: (at: Point) => void }) {
+  useMapEvents({ click: (e) => onTap([e.latlng.lat, e.latlng.lng]) })
+  return null
 }
