@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, Modal, VisibilityBadge } from '../components'
@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, PencilLine, Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, Toolbox, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -38,7 +38,7 @@ import { isPlace } from '../nesting'
 import { PlacePrompt } from '../placePrompt'
 import { askOnPlace, mapKindUnder, pinLink } from '../placeLink'
 import { NewDrawnMap } from '../newDrawnMap'
-import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendShape, useShapes, useTable, type ShapeKind } from '../cloud/table'
+import { clearShapes, gmIdOf, marksKey, useLiveSession, sendPing, sendRuler, sendShape, useShapes, useTable, wipeStrokes, type ShapeKind } from '../cloud/table'
 import {
   convertSpots,
   DEFAULT_SPEED,
@@ -67,13 +67,13 @@ import {
   type TokenPlace,
   type TurnTally,
 } from '../mapTokens.ts'
-import { DrawingsLayer } from '../mapDrawings'
-import { lookOf, marksOn, rulerWords, type MarkBy, type MarkToken, type Point as MarkPoint } from '../tableMarks'
+import { DrawCatcher, DrawingsLayer, ShareRulerSwitch, useStrokeDrag, type DrawPlace } from '../mapDrawings'
+import { insidePicture, lookOf, marksOn, MOST_RULER_POINTS, RULER_AGAIN, rulerShared, rulerWords, thin, type DrawWay, type MarkBy, type MarkToken, type Pen, type Point as MarkPoint } from '../tableMarks'
 import { isLiveMap } from '../liveMap'
 import { fightPlayersSee } from '../tokenMoves'
 import { useCharacterOwners } from '../players/owners'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
-import { TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
+import { CanDrawSwitch, TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
 import { partyOf } from '../sessions'
 import { editLectern, stepTurn } from '../playing'
 import { initiativeOrder } from '../encounters'
@@ -99,7 +99,7 @@ import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 
-type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens'
+type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -572,6 +572,38 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       words: (points: readonly MarkPoint[]) => rulerWords(map, points),
     }
   }, [shownNow, tokenPins, loans, markStore.drawings, markStore.rulers, markStore.people, gmMapId, noDraw, map])
+  // The GM's Draw tool (only on the map being shown): a pen, a way, and a drag that draws in gold.
+  const [pen, setPen] = useState<Pen>('pointer')
+  const [drawWay, setDrawWay] = useState<DrawWay>('free')
+  const asGM = useMemo<MarkBy>(() => ({ gm: true }), [])
+  const drawPlace: DrawPlace = { key: shownNow ? marks : undefined, by: asGM, mapId: gmMapId, size: [map.height, map.width] }
+  const strokeDrag = useStrokeDrag(drawPlace, pen, drawWay)
+  const myLines = shownNow ? markStore.drawings.filter((x) => x.gm && x.mapId === gmMapId) : []
+  const myLastMarker = myLines.findLast((x) => x.pen === 'marker')
+  const anyLines = shownNow && markStore.drawings.some((x) => x.mapId === gmMapId)
+  const wipeAll = () => void wipeStrokes(marks, asGM, { all: true, mapId: gmMapId })
+  // The GM's ruler on the map being shown goes to everyone looking at it, unless "Everyone sees it" is
+  // off here (then it stays on this screen alone, as it always did): said again every few seconds while
+  // it is up, and taken away when it is cleared or the Ruler is left.
+  const [rulerShare, setRulerShare] = useState(rulerShared)
+  const sharingRuler = shownNow && rulerShare && tool === 'measure' && measure.length >= 2
+  const rulerNow = useRef<MarkPoint[]>(measure)
+  const sayRuler = useCallback(() => {
+    const points = insidePicture(thin(rulerNow.current, MOST_RULER_POINTS), [map.height, map.width])
+    if (points.length >= 2) void sendRuler(marks, asGM, { mapId: gmMapId, points })
+  }, [map.height, map.width, marks, asGM, gmMapId])
+  useEffect(() => {
+    rulerNow.current = measure
+    if (sharingRuler) sayRuler()
+  }, [measure, sharingRuler, sayRuler])
+  useEffect(() => {
+    if (!sharingRuler) return
+    const again = setInterval(sayRuler, RULER_AGAIN)
+    return () => {
+      clearInterval(again)
+      void sendRuler(marks, asGM, 'off')
+    }
+  }, [sharingRuler, sayRuler, marks, asGM])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   const realmSpots = useMemo(() => {
@@ -836,6 +868,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               </button>
             )}
             {ownWorld && !building && (
+              <button className={tool === 'draw' ? 'on' : ''} aria-pressed={tool === 'draw'} onClick={() => setTool(tool === 'draw' ? 'select' : 'draw')} title="Draw on the map you’re showing players, for everyone looking at it">
+                <Ico as={PencilLine} /> Draw
+              </button>
+            )}
+            {ownWorld && !building && (
               <button
                 className={tool === 'tokens' ? 'on' : ''}
                 aria-pressed={tool === 'tokens'}
@@ -956,8 +993,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             )}
             {map.drawing && (
               <>
-                <Link className="button" to={`${worldPath(worldId)}/maps/${map.id}/draw`}>
-                  <Ico as={PencilSimple} /> Draw
+                <Link className="button" to={`${worldPath(worldId)}/maps/${map.id}/draw`} title="Change this map in the map builder">
+                  <Ico as={PencilSimple} /> Edit map
                 </Link>
                 <button onClick={() => setExporting(true)} title="Download as a picture or a virtual tabletop file">
                   <Ico as={DownloadSimple} /> Export
@@ -1002,6 +1039,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           isGM={isGM}
           onUndo={() => setMeasure((m) => m.slice(0, -1))}
           onClear={() => setMeasure([])}
+          share={
+            shownNow ? (
+              <span className="row">
+                <ShareRulerSwitch on={rulerShare} onChange={setRulerShare} /> <Help topic="sharedRuler" keep />
+              </span>
+            ) : undefined
+          }
           onJourney={isGM && !world?.shared ? () => {
             // The measured line becomes a trip, its first point where the party sets out.
             setTrip(measure.map((at) => ({ at })))
@@ -1103,7 +1147,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           startHidden={startHidden}
           setStartHidden={setStartHidden}
           // Players move their own tokens through the live link, so only in a world they've joined (synced).
-          players={ownWorld.cloud?.enabled ? <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} /> : undefined}
+          players={
+            ownWorld.cloud?.enabled ? (
+              <>
+                <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
+                {shownNow && (
+                  <button type="button" className="small" onClick={wipeAll} disabled={!anyLines} title="Take off every line drawn on this map, players’ too">
+                    Wipe drawings
+                  </button>
+                )}
+              </>
+            ) : undefined
+          }
           fight={
             editFight && fight && fight.combatants.length > 0 ? (
               <span className="row" role="group" aria-label="The fight">
@@ -1136,6 +1191,42 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           >
             Cancel
           </button>
+        </div>
+      )}
+      {tool === 'draw' && ownWorld && (
+        <div className="map-toolbar measure-bar draw-bar">
+          <strong>Draw</strong> <Help topic="mapDrawing" />
+          {!shownNow ? (
+            <span className="muted small">Drawings are for a map you’re showing players: use Show players on this map first.</span>
+          ) : (
+            <>
+              <div className="segmented" role="group" aria-label="Pen">
+                <button type="button" className={pen === 'pointer' ? 'on' : ''} aria-pressed={pen === 'pointer'} onClick={() => setPen('pointer')} title="A line that fades a few seconds after you finish it">
+                  Pointer
+                </button>
+                <button type="button" className={pen === 'marker' ? 'on' : ''} aria-pressed={pen === 'marker'} onClick={() => setPen('marker')} title="A line that stays until it’s wiped">
+                  Marker
+                </button>
+              </div>
+              <div className="segmented" role="group" aria-label="How it draws">
+                {(['free', 'line', 'arrow'] as const).map((x) => (
+                  <button key={x} type="button" className={drawWay === x ? 'on' : ''} aria-pressed={drawWay === x} onClick={() => setDrawWay(x)}>
+                    {x === 'free' ? 'Free' : x === 'line' ? 'Line' : 'Arrow'}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => myLastMarker && void wipeStrokes(marks, asGM, { ids: [myLastMarker.id], mapId: gmMapId })} disabled={!myLastMarker} title="Take off your last marker line">
+                <Ico as={ArrowCounterClockwise} /> Undo
+              </button>
+              <button type="button" onClick={() => void wipeStrokes(marks, asGM, { mine: true, mapId: gmMapId })} disabled={!myLines.length} title="Take off every line you drew">
+                Wipe mine
+              </button>
+              <button type="button" onClick={wipeAll} disabled={!anyLines} title="Take off every line on this map, players’ too">
+                Wipe drawings
+              </button>
+              <CanDrawSwitch worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
+            </>
+          )}
         </div>
       )}
       {tool === 'ping' && (
@@ -1476,6 +1567,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           <ShapesLayer shapes={shapes} preview={preview} />
           {drawn && <DrawingsLayer lines={drawn.lines} rulers={drawn.rulers} size={[map.height, map.width]} look={drawn.look} words={drawn.words} skipRulerOf={{ gm: true }} />}
+          {tool === 'draw' && shownNow && <DrawCatcher on drag={strokeDrag} />}
           {tokens.length > 0 && (
             <TokensLayer
               tokens={tokens}
