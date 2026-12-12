@@ -16,7 +16,7 @@ test('each screen names itself in the browser tab', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
   await expect(page).toHaveTitle('Ford Street · Atlas · Vael Ardith')
   await open(page, `/w/${world.slug}/clocks`)
-  await expect(page).toHaveTitle('Progress clocks · Story · Vael Ardith')
+  await expect(page).toHaveTitle('Progress clocks · Campaign · Vael Ardith')
 })
 
 test('a Skip to content link comes first and lands on the screen', async ({ page, world, device }) => {
