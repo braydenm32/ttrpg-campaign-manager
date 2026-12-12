@@ -1,8 +1,15 @@
-import { expect, test } from './fixtures'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { expect, open, test } from './fixtures'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { drawn } from './lib/frames'
+import { offline } from './lib/playerCopy'
+import { fakeRealtime } from './lib/realtime'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { PORT } from './lib/server'
 import type { FogShape, MapFog, Pin, WorldMap } from '../src/db'
 import { pinRevealed } from '../src/fog'
 import type { Segment } from '../src/mapLight'
-import { eyeAt, groundOf, isFoe, latticeOf, nextSeen, partyFog, seenCells, sightOf, tokenSpots, wholeMap, type Lattice } from '../src/mapSight'
+import { eyeAt, groundOf, indexWalls, isFoe, latticeOf, nextSeen, partyFog, seenCells, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View } from '../src/mapSight'
 import {
   coverFor,
   eyesOfPlayer,
@@ -364,6 +371,79 @@ test('the message in parts of about 150 KB of JSON that add up to the whole, in 
   expect(read([parts[0], { ...parts[1], id: 'other' }, ...parts.slice(2)])).toBeUndefined()
 })
 
+test('how big it gets: a 50 × 50 squares map of rooms, five characters walking about; and what a step costs on top of Party’s view', () => {
+  // 3500 × 3500 px, squares of 70 (cells of 35: 100 × 100), five by five rooms of ten squares with a doorway of two in each wall
+  const map = squares('own-sizes', { width: 3500, height: 3500 })
+  const L = latticeOf(map)
+  const walls: Segment[] = []
+  for (let k = 1; k < 5; k++)
+    for (let j = 0; j < 5; j++) {
+      const [a, b] = [j * 700, (j + 1) * 700]
+      walls.push([k * 700, a, k * 700, a + 280], [k * 700, a + 420, k * 700, b], [a, k * 700, a + 280, k * 700], [a + 420, k * 700, b, k * 700])
+    }
+  const ix = indexWalls(walls, [0, 0, 3500, 3500])
+  const reach = wholeMap(map)
+  const views = new Map<string, View | undefined>()
+  const viewOf = (e: Eye) => {
+    const k = `${e.x},${e.y}`
+    if (!views.has(k)) views.set(k, viewFrom(e.x, e.y, reach, ix))
+    return views.get(k)
+  }
+  // five characters from the first room, each its own way through the doorways, a square a step
+  const routes: XY[][] = [
+    [[1, 1], [1, 4], [1, 7], [1, 10], [1, 13], [1, 16], [1, 19], [1, 22], [1, 25], [4, 25], [7, 25]],
+    [[2, 2], [5, 2], [8, 2], [11, 5], [14, 5], [17, 5], [20, 5], [23, 5], [26, 5], [29, 5], [32, 5]],
+    [[3, 3], [5, 5], [8, 8], [11, 11], [14, 14], [17, 17], [20, 20], [23, 23], [26, 26], [29, 29], [32, 32]],
+    [[4, 1], [4, 5], [9, 5], [13, 5], [15, 9], [15, 13], [15, 17], [15, 21], [15, 25], [15, 29], [15, 33]],
+    [[1, 6], [5, 6], [5, 12], [5, 15], [9, 15], [12, 15], [15, 15], [18, 15], [22, 15], [25, 15], [25, 19]],
+  ]
+  const at = (sq: XY): XY => [sq[0] * 70 + 35, sq[1] * 70 + 35]
+  let fog: MapFog = { on: true, shapes: [], uncover: 'own' }
+  let partyShapes: FogShape[] = []
+  let party = 0
+  let own = 0
+  const eyesAt = (step: number) => routes.map((r, i) => token(`eye-${i}`, 'pc', at(r[Math.min(step, r.length - 1)]), { position: pt(at(r[Math.min(step, r.length - 1)]), 3500) }))
+  for (let step = 0; step < routes[0].length; step++) {
+    // one character moves at a time
+    for (let who = 0; who < routes.length; who++) {
+      const eyes = eyesAt(step).map((p, i) => (i <= who ? p : eyesAt(Math.max(0, step - 1))[i]))
+      const asEyes = eyes.map((p) => eyeAt(p, 3500, 0, groundOf(map, p)))
+      let t = performance.now()
+      const sees = sightOf(asEyes, ix, reach, undefined, viewOf)
+      partyShapes = nextSeen(partyShapes, L, sees) ?? partyShapes
+      party += performance.now() - t
+      t = performance.now()
+      sightOf(asEyes, ix, reach, undefined, viewOf)
+      const each = asEyes.map((e) => ({ id: e.id, sees: sightOf([e], ix, reach, undefined, viewOf) }))
+      const r = lookOwn(fog, L, each, true)
+      fog = { ...fog, shapes: r.shapes ?? fog.shapes, own: r.own }
+      own += performance.now() - t
+    }
+  }
+  // the party's seen cells are what Party's view would have seen
+  expect(sorted(seenCells(fog.shapes, L))).toEqual(sorted(seenCells(partyShapes, L)))
+  const kept = JSON.stringify(fog.own)
+  const sent = eyesAt(99).map((p) => ({ id: p.id, kind: 'point', position: p.position, token: { side: 'pc' } }))
+  let t = performance.now()
+  const out = ownMessage(fog, L, sent)!
+  const parts = ownParts(out, { id: 'm', asset: 'pic', show: 's' })
+  const building = performance.now() - t
+  t = performance.now()
+  const heard = gatherOwn(JSON.parse(JSON.stringify(parts)).map(readOwnPart).filter(Boolean) as OwnPart[])
+  const cover = coverFor(heard === 'off' ? undefined : heard, ['eye-0'])
+  const reading = performance.now() - t
+  expect(cover).toBeDefined()
+  const said = parts.reduce((n, p) => n + JSON.stringify(p).length, 0)
+  const runs = Object.values(fog.own!.eyes).reduce((n, r) => n + r.length / 3, 0)
+  const cells = [...ownOf(fog.own, L).values()].reduce((n, c) => n + c.size, 0)
+  const steps = routes.length * routes[0].length
+  const sizes = `${seenCells(fog.shapes, L).size} of ${(L.kind === 'grid' && (L.c1 - L.c0 + 1) * (L.r1 - L.r0 + 1)) || 0} cells seen; kept: ${cells} cells of their own in ${runs} runs, ${kept.length} characters of JSON; sent: ${parts.length} part(s), ${said} characters; a step: Party's view ${(party / steps).toFixed(1)} ms, Each their own ${(own / steps).toFixed(1)} ms; the message made in ${building.toFixed(1)} ms, read and its cover worked out on a phone in ${reading.toFixed(1)} ms`
+  test.info().annotations.push({ type: 'sizes', description: sizes })
+  console.log(sizes)
+  expect(parts.length).toBe(1)
+  expect(said).toBeLessThan(60_000)
+})
+
 /** Cell keys as runs (for a made-up record). */
 function toRunsOf(keys: string[]) {
   const out: number[] = []
@@ -492,3 +572,433 @@ test('sent as it changes: the latest only, soon after and a little apart; again 
   expect(said2[0].off).toBe(true)
   s2.stop()
 })
+
+// ---------- in the app ----------
+
+/**
+ * The map in the app: 700 × 700 with squares of 70, drawn with three rooms (a wall across y 350, one
+ * down x 350 below it: the top room T, bottom left L, bottom right R) and a closet in T's top right
+ * corner that no one sees into.
+ */
+const THREE_ROOMS = {
+  background: 'stone',
+  grid: 'square',
+  gridSize: 70,
+  scene: 'battle',
+  style: 'classic',
+  outside: 'ground',
+  groundBase: 'stone',
+  ground: [],
+  shapes: [
+    { id: 'ov-wall-across', kind: 'line', style: 'wall', points: [[0, 350], [700, 350]], smooth: false },
+    { id: 'ov-wall-down', kind: 'line', style: 'wall', points: [[350, 350], [350, 700]], smooth: false },
+    { id: 'ov-closet-side', kind: 'line', style: 'wall', points: [[560, 0], [560, 140]], smooth: false },
+    { id: 'ov-closet-foot', kind: 'line', style: 'wall', points: [[560, 140], [700, 140]], smooth: false },
+  ],
+}
+
+const CLOUD = 'feedc0de-5555-4555-8555-555555555555'
+const TAIL = '@mfeedc0de'
+const COPY = `member-${CLOUD}`
+const SHOW_ID = 'test-show-own'
+
+/** A plain picture w × h with squares drawn on, made in the page, as a PNG. */
+const plainPicture = (p: Page, w: number, h: number) =>
+  p.evaluate(
+    ([w, h]) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#b8a888'
+      ctx.fillRect(0, 0, w, h)
+      ctx.strokeStyle = '#3a3026'
+      for (let x = 0; x <= w; x += 70) ctx.strokeRect(x, 0, 70, h)
+      for (let y = 0; y <= h; y += 70) ctx.strokeRect(0, y, w, 70)
+      return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+    },
+    [w, h],
+  )
+
+/** Everything in a store of the app's database, read in the page. */
+const readAll = <T,>(p: Page, store: string) =>
+  p.evaluate(
+    (store) =>
+      new Promise<unknown[]>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const all = req.result.transaction(store, 'readonly').objectStore(store).getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve(all.result)
+          }
+        }
+      }),
+    store,
+  ) as Promise<T[]>
+
+/** How bright a spot of a file's picture is on average (0 to 255), the 16 px round picture pixel (x, y) of a 700-wide map. */
+function brightness(page: Page, id: string, [x, y]: XY) {
+  return page.evaluate(
+    ({ id, x, y }) =>
+      new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const get = idb.transaction('assets', 'readonly').objectStore('assets').get(id)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = async () => {
+            idb.close()
+            if (!get.result) return resolve(-1)
+            const bmp = await createImageBitmap((get.result as { blob: Blob }).blob)
+            const k = bmp.width / 700
+            const c = document.createElement('canvas')
+            c.width = c.height = 16
+            const ctx = c.getContext('2d')!
+            ctx.drawImage(bmp, (x - 8) * k, (y - 8) * k, 16 * k, 16 * k, 0, 0, 16, 16)
+            const d = ctx.getImageData(0, 0, 16, 16).data
+            let sum = 0
+            for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 3
+            resolve(Math.round(sum / 256))
+          }
+        }
+      }),
+    { id, x, y },
+  )
+}
+
+/** Tells the app in a page that a record changed under it (as another tab would), so it reads it again. */
+const tell = (p: Page, table: string, id: string) =>
+  p.evaluate(
+    ([table, id]) => {
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      bc.postMessage({ [`idb://ttrpg-campaign-manager/${table}/`]: { from: id, to: id, d: 1, l: null, r: null } })
+      bc.close()
+    },
+    [table, id],
+  )
+
+/** Whether a player's screen covers these picture points (its cover is a picture a pixel a cell, over the whole 700 × 700 map). */
+const coveredOn = (p: Page, pts: XY[]) =>
+  p.evaluate(async (pts) => {
+    const el = document.querySelector<HTMLImageElement>('.live-map-layer img.own-cover')
+    if (!el) return pts.map(() => false)
+    const im = new Image()
+    im.src = el.src
+    await im.decode()
+    const c = document.createElement('canvas')
+    c.width = im.width
+    c.height = im.height
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(im, 0, 0)
+    return pts.map(([x, y]) => ctx.getImageData(Math.floor((x / 700) * im.width), Math.floor((y / 700) * im.height), 1, 1).data[3] > 0)
+  }, pts)
+
+/** The names of the tokens on a player's screen. */
+const tokensOn = (p: Page) => p.locator('.live-map-layer .map-token').evaluateAll((els) => els.map((e) => e.getAttribute('title') ?? '').sort())
+
+/**
+ * A player's phone (a browser of its own): their copy of the GM's world with the map up, as `me` has
+ * it (Sam plays Wren, Ash plays Bram, Kim plays no one), offline, with pretend live rooms.
+ */
+async function phoneOf(browser: Browser, gmMapId: string, me: string) {
+  const ctx = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
+  await ctx.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  const page = await ctx.newPage()
+  await offline(page)
+  const rt = await fakeRealtime(page)
+  await page.goto('/')
+  // (the app has made its database: written into before that, it would wait for this page's write)
+  await expect(page.getByRole('button', { name: /New world/ }).first()).toBeVisible({ timeout: 30_000 })
+  const now = Date.now()
+  const show = { id: SHOW_ID, kind: 'image', title: 'Test own view', assetId: `ov-picture${TAIL}`, mapId: `${gmMapId}${TAIL}`, live: true, at: now }
+  const shared = {
+    memberOf: CLOUD,
+    fetchedAt: now,
+    me,
+    members: [
+      { userId: 'u-sam', name: 'Sam', role: 'player' },
+      { userId: 'u-ash', name: 'Ash', role: 'player' },
+      { userId: 'u-kim', name: 'Kim', role: 'player' },
+    ],
+    claims: [
+      { entityId: `ov-wren${TAIL}`, userId: 'u-sam', notes: '', approved: true },
+      { entityId: `ov-bram${TAIL}`, userId: 'u-ash', notes: '', approved: true },
+    ],
+    notes: [],
+    questions: [],
+  }
+  await putBack(page, 'worlds', [[COPY, { id: COPY, name: 'Test own view', description: '', system: '', createdAt: now, updatedAt: now, shared, showing: show, handouts: [show] } as Row]])
+  await putBack(page, 'maps', [[`${gmMapId}${TAIL}`, { id: `${gmMapId}${TAIL}`, worldId: COPY, name: 'Test own view', imageId: `ov-picture${TAIL}`, width: 700, height: 700, visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true }, createdAt: now }]])
+  const pc = (id: string, name: string) => [`${id}${TAIL}`, { id: `${id}${TAIL}`, worldId: COPY, type: 'pc', name, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }] as [string, Row]
+  await putBack(page, 'entities', [pc('ov-wren', 'Wren'), pc('ov-bram', 'Bram')])
+  await page.evaluate(
+    async ({ id, worldId, png }) => {
+      const blob = await (await fetch(`data:image/png;base64,${png}`)).blob()
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const tx = req.result.transaction('assets', 'readwrite')
+          tx.objectStore('assets').put({ id, worldId, name: 'Test own view.png', mime: 'image/png', size: blob.size, blob, tags: [], visibility: 'players', createdAt: 1 })
+          tx.oncomplete = () => {
+            req.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+    },
+    { id: `ov-picture${TAIL}`, worldId: COPY, png: await plainPicture(page, 700, 700) },
+  )
+  return { ctx, page, rt }
+}
+
+test('in the app: Each their own: each player’s phone covers the room the other’s character saw and theirs didn’t, a foe shows only to whoever sees it, a late phone gets its cover, and back to Party’s view or stopping the showing takes it off', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const contexts: BrowserContext[] = []
+  let relay: ReturnType<typeof setInterval> | undefined
+  try {
+    // ---- the GM's side: a synced world where Sam plays Wren and Ash plays Bram, and Kim has joined ----
+    const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+    contexts.push(context)
+    await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+    const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+    await fakeCloud(context, state)
+    const host = await context.newPage()
+    const gm = await fakeRealtime(host)
+    await host.goto('/')
+    await host.getByRole('button', { name: /New world/ }).click()
+    await host.getByLabel('Name').fill('Test own view')
+    await host.getByRole('button', { name: 'Create world' }).click()
+    await host.waitForURL(/\/w\/[^/]+/)
+    const w = new URL(host.url()).pathname.match(/^\/w\/[^/]+/)![0]
+    const worldRow = (await readAll<Row>(host, 'worlds'))[0]
+    const wid = worldRow.id
+    state.worldId = wid
+    const now = Date.now()
+    const page0 = { worldId: wid, type: 'pc', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }
+    await putRows(host, 'entities', [
+      { ...page0, id: 'ov-wren', name: 'Wren' },
+      { ...page0, id: 'ov-bram', name: 'Bram' },
+      { ...page0, id: 'ov-ghost', name: 'Ghost', visibility: 'gm' },
+    ])
+    await putRows(host, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: now }])
+    await putRows(host, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    for (const [uid, name] of [['u-sam', 'Sam'], ['u-ash', 'Ash'], ['u-kim', 'Kim']]) state.world_members.push({ world_id: wid, user_id: uid, display_name: name, role: 'player', created_at: '2026-12-01T10:00:00Z' })
+    state.character_claims.push(
+      { world_id: wid, entity_id: 'ov-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' },
+      { world_id: wid, entity_id: 'ov-bram', user_id: 'u-ash', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' },
+    )
+    await open(host, `${w}/maps`)
+    await host.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test own view.png', mimeType: 'image/png', buffer: Buffer.from(await plainPicture(host, 700, 700), 'base64') })
+    await host.waitForURL(/\/maps\/[^/]+$/)
+    const map = (await readAll<Row & { name: string }>(host, 'maps')).find((m) => m.name === 'Test own view')!
+    const mapId = map.id
+    await patchRecord(host, 'maps', mapId, { visibility: 'players', drawing: THREE_ROOMS })
+    // Both characters in the bottom right room; a foe in the top room; one in the closet; Ghost (a
+    // character the GM keeps hidden) in the bottom left; a GM-only trap and a chest players may see in the top room.
+    const pin = (id: string, at: XY, more: Row | Record<string, unknown>) => ({ id, worldId: wid, mapId, kind: 'point', position: pt(at), color: '#4fc3f7', visibility: 'players', note: '', ...more })
+    await putRows(host, 'pins', [
+      pin('ov-t-wren', [455, 525], { label: 'Wren', token: { side: 'pc' }, entityId: 'ov-wren' }),
+      pin('ov-t-bram', [595, 595], { label: 'Bram', token: { side: 'pc' }, entityId: 'ov-bram', color: '#81c784' }),
+      pin('ov-t-foe', [245, 105], { label: 'Enemy 1', token: { side: 'foe' }, color: '#e57373' }),
+      pin('ov-t-lurker', [630, 70], { label: 'Enemy 2', token: { side: 'foe' }, color: '#e57373' }),
+      pin('ov-t-ghost', [105, 455], { label: 'Ally 1', token: { side: 'pc' }, entityId: 'ov-ghost', visibility: 'gm' }),
+      pin('ov-secret', [105, 105], { label: 'Trap', visibility: 'gm' }),
+      pin('ov-chest', [175, 245], { label: 'Chest' }),
+    ] as Row[])
+    await open(host, `${w}/maps/${mapId}`)
+    const fog = async () => (await getRecord(host, 'maps', mapId))!.fog as MapFog | undefined
+    const L = latticeOf(squares(mapId))
+
+    // "Each their own" before the map goes up: the fog comes on, everything covered but the room they're in.
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    const bar = host.locator('.tokens-bar')
+    const own = bar.getByRole('radio', { name: 'Each their own' })
+    const partys = bar.getByRole('radio', { name: 'Party’s view' })
+    await expect(bar.getByRole('radio', { name: 'By hand' })).toHaveAttribute('aria-checked', 'true')
+    await own.click()
+    await expect(own).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => (await fog())?.uncover).toBe('own')
+    await expect.poll(async () => roomsOpen(await fog())).toEqual({ T: false, L: false, R: true })
+    expect((await fog())!.own).toBeUndefined()
+
+    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(host.locator('.map-live-chip')).toBeVisible()
+    const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
+    const owns = () => gm.sent.filter((x) => x.event === 'own' && x.topic === `realtime:table:${wid}`)
+    await expect.poll(() => maps().at(-1)?.payload.asset ?? '', { timeout: 20_000 }).not.toBe('')
+    // what the GM's app says each character has seen: nothing of their own yet
+    await expect.poll(() => owns().at(-1)?.payload.eyes, { timeout: 20_000 }).toEqual([
+      ['ov-t-bram', []],
+      ['ov-t-wren', []],
+    ])
+
+    // ---- the phones: Sam's (Wren), Ash's (Bram), Kim's (no character) ----
+    type Phone = Awaited<ReturnType<typeof phoneOf>> & { toPhone: number; toGm: number }
+    const phones: Phone[] = []
+    // (a phone hears from the last whole picture the GM's app sent on: as if it had been there for it)
+    const lastWhole = () => gm.sent.findLastIndex((x) => x.event === 'map' && x.payload.whole === true)
+    const addPhone = async (me: string) => {
+      const made = await phoneOf(browser, mapId, me)
+      contexts.push(made.ctx)
+      await open(made.page, `/w/${COPY}`)
+      await expect(made.page.locator('.live-map-layer')).toBeVisible({ timeout: 30_000 })
+      // (passed on to once it is in the GM's room; its ask for the map, said as it joined, goes then too)
+      await expect.poll(() => [...made.rt.joined]).toContain(`realtime:table:${CLOUD}`)
+      const ph = { ...made, toPhone: Math.max(0, lastWhole()), toGm: 0 }
+      phones.push(ph)
+      return ph
+    }
+    // What each says reaches the other, as the server would pass it on: the GM's room to the phones (the
+    // picture and showing as each phone has them), a phone's ask for the map to the GM's app (as one
+    // whose copy of the picture is behind, so it is sent the players' picture with the fog painted on).
+    relay = setInterval(() => {
+      for (const ph of phones) {
+        for (; ph.toPhone < gm.sent.length; ph.toPhone++) {
+          const x = gm.sent[ph.toPhone]
+          if (x.topic !== `realtime:table:${wid}`) continue
+          if (x.event === 'map' && Array.isArray(x.payload.pins)) ph.rt.say(`table:${CLOUD}`, 'map', { ...x.payload, asset: 'ov-picture' })
+          if (x.event === 'own') ph.rt.say(`table:${CLOUD}`, 'own', { ...x.payload, asset: 'ov-picture', show: SHOW_ID })
+        }
+        for (; ph.toGm < ph.rt.sent.length; ph.toGm++) {
+          const x = ph.rt.sent[ph.toGm]
+          const asset = maps().at(-1)?.payload.asset
+          if (x.topic === `realtime:members:${CLOUD}` && x.event === 'map-ask' && asset) gm.say(`members:${wid}`, 'map-ask', { asset, have: 0 })
+        }
+      }
+    }, 50)
+    const sam = await addPhone('u-sam')
+    const ash = await addPhone('u-ash')
+    const kim = await addPhone('u-kim')
+    // Switched on: nothing covered anywhere, both characters on every phone, no foe (it is under the fog).
+    for (const ph of [sam, ash, kim]) await expect.poll(() => tokensOn(ph.page), { timeout: 20_000 }).toEqual(['Bram', 'Wren'])
+    await expect(sam.page.locator('.live-map-layer .map-token.mine')).toHaveCount(1)
+    for (const ph of [sam, ash, kim]) await expect(ph.page.locator('.own-cover')).toHaveCount(0)
+
+    // ---- each goes their own way: Wren into the bottom left room, Bram into the top one (the GM drags them) ----
+    await patchRecord(host, 'pins', 'ov-t-wren', { position: pt([175, 525]) })
+    await patchRecord(host, 'pins', 'ov-t-bram', { position: pt([455, 175]) })
+    await tell(host, 'pins', 'ov-t-wren')
+    await tell(host, 'pins', 'ov-t-bram')
+    await expect.poll(async () => roomsOpen(await fog()), { timeout: 20_000 }).toEqual({ T: true, L: true, R: true })
+    await expect.poll(async () => Object.keys((await fog())?.own?.eyes ?? {}).sort(), { timeout: 20_000 }).toEqual(['ov-t-bram', 'ov-t-wren'])
+    const kept = ownOf((await fog())!.own, L)
+    expect([...kept.get('ov-t-wren')!].every((k) => roomOf(...middle(k)) === 'L')).toBe(true)
+    expect([...kept.get('ov-t-bram')!].every((k) => roomOf(...middle(k)) === 'T')).toBe(true)
+    // the closet stays covered for everyone, and the foe in it with it
+    expect(seenCells((await fog())!.shapes, L).has('18,1')).toBe(false)
+
+    const T: XY = [455, 245]
+    const LEFT: XY = [175, 455]
+    const R: XY = [595, 455]
+    // Sam's phone covers the top room (only Bram saw it), not his own room nor the one both saw; no foe, no chest
+    await expect.poll(() => coveredOn(sam.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([true, false, false])
+    await expect.poll(() => tokensOn(sam.page)).toEqual(['Bram', 'Wren'])
+    await expect(sam.page.locator('.live-map-layer [title="Chest"]')).toHaveCount(0)
+    // Ash's the bottom left room; the foe Bram sees, and the chest, are on his
+    await expect.poll(() => coveredOn(ash.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([false, true, false])
+    await expect.poll(() => tokensOn(ash.page)).toEqual(['Bram', 'Enemy 1', 'Wren'])
+    await expect(ash.page.locator('.live-map-layer [title="Chest"]')).toHaveCount(1)
+    // Kim plays no one here: no cover, everything the party has seen
+    await expect.poll(() => tokensOn(kim.page)).toEqual(['Bram', 'Enemy 1', 'Wren'])
+    expect(await coveredOn(kim.page, [T, LEFT, R])).toEqual([false, false, false])
+    await expect(kim.page.locator('.own-cover')).toHaveCount(0)
+    // The cover lies over the picture exactly, under the tokens.
+    await drawn(sam.page)
+    const pictureBox = (await sam.page.locator('.live-map-layer img.live-picture').boundingBox())!
+    const coverBox = (await sam.page.locator('.live-map-layer img.own-cover').boundingBox())!
+    for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(coverBox[k] - pictureBox[k])).toBeLessThan(2)
+    // The players' picture (the TV's, the preview's, the table screen's) is the party's: both rooms uncovered, the closet not.
+    await expect.poll(async () => { const f = await fog(); return f?.renderedFrom && f.imageId ? await brightness(host, f.imageId, [455, 245]) : -1 }, { timeout: 20_000 }).toBeGreaterThan(100)
+    const pic = (await fog())!.imageId!
+    expect(await brightness(host, pic, [175, 455])).toBeGreaterThan(100)
+    expect(await brightness(host, pic, [630, 70])).toBeLessThan(40)
+    // and the GM's own map has no cover of anyone's
+    await expect(host.locator('.own-cover')).toHaveCount(0)
+    if (process.env.SHOTS_DIR) {
+      await host.screenshot({ path: `${process.env.SHOTS_DIR}/own-view-gm.png` })
+      await sam.page.screenshot({ path: `${process.env.SHOTS_DIR}/own-view-phone-a.png` })
+      await ash.page.screenshot({ path: `${process.env.SHOTS_DIR}/own-view-phone-b.png` })
+    }
+
+    // ---- a phone that opens late (Sam's tablet) gets its cover with the map ----
+    const late = await addPhone('u-sam')
+    await expect.poll(() => coveredOn(late.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([true, false, false])
+    await expect.poll(() => tokensOn(late.page)).toEqual(['Bram', 'Wren'])
+
+    // ---- back to Party's view: the cover goes, nothing seen is lost; Undo puts each one's own back ----
+    const before = (await fog())!
+    await partys.click()
+    await expect.poll(async () => (await fog())?.uncover).toBe('party')
+    expect((await fog())!.own).toBeUndefined()
+    expect((await fog())!.shapes).toEqual(before.shapes)
+    await expect(sam.page.locator('.own-cover')).toHaveCount(0, { timeout: 20_000 })
+    await expect.poll(() => tokensOn(sam.page)).toEqual(['Bram', 'Enemy 1', 'Wren'])
+    await host.locator('.undo-toast').filter({ hasText: 'Party’s view' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await fog())?.uncover).toBe('own')
+    expect((await fog())!.own).toEqual(before.own)
+    expect((await fog())!.shapes).toEqual(before.shapes)
+    await expect.poll(() => coveredOn(sam.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([true, false, false])
+    await expect.poll(() => tokensOn(sam.page)).toEqual(['Bram', 'Wren'])
+
+    // ---- the showing stops: the GM's app says "off", and the cover goes ----
+    const offFrom = gm.sent.length
+    await host.getByRole('button', { name: 'Stop showing' }).first().click()
+    await expect.poll(() => gm.sent.slice(offFrom).some((x) => x.event === 'own' && x.payload.off === true), { timeout: 20_000 }).toBe(true)
+    await expect(sam.page.locator('.own-cover')).toHaveCount(0, { timeout: 20_000 })
+    await expect(ash.page.locator('.own-cover')).toHaveCount(0)
+
+    // ---- the three choices fit the Tokens bar on a laptop, and the phone's Tokens sheet at 390 px ----
+    const choices = bar.locator('.tokens-uncover')
+    const laptop = (await choices.boundingBox())!
+    expect(laptop.x + laptop.width).toBeLessThanOrEqual((await bar.boundingBox())!.x + (await bar.boundingBox())!.width + 1)
+    await host.setViewportSize({ width: 390, height: 844 })
+    await open(host, `${w}/maps/${mapId}`)
+    await host.getByRole('navigation', { name: 'Map tools' }).getByRole('button', { name: 'Tokens' }).click()
+    const sheet = host.getByRole('region', { name: 'Tokens' })
+    await sheet.getByRole('radio', { name: 'Each their own' }).scrollIntoViewIfNeeded()
+    for (const name of ['By hand', 'Party’s view', 'Each their own']) {
+      const b = (await sheet.getByRole('radio', { name }).boundingBox())!
+      expect(b.x, name).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390)
+    }
+    await expect(sheet.getByRole('radio', { name: 'Each their own' })).toHaveAttribute('aria-checked', 'true')
+    expect(await host.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+    // ---- nothing GM-only in anything the GM's app said, in any room, ever ----
+    const everything = JSON.stringify(gm.sent)
+    for (const secret of ['ov-t-ghost', 'ov-ghost', 'ov-secret', 'Trap', 'ov-t-lurker', 'Enemy 2']) expect(everything, secret).not.toContain(secret)
+    const ownSaid = owns()
+    expect(ownSaid.length).toBeGreaterThan(2)
+    const seenNow = seenCells((await fog())!.shapes, L)
+    for (const x of ownSaid) {
+      const text = JSON.stringify(x.payload)
+      for (const user of ['u-sam', 'u-ash', 'u-kim']) expect(text).not.toContain(user)
+      const part = readOwnPart(x.payload)
+      expect(part, text.slice(0, 200)).toBeDefined()
+      expect(Object.keys(x.payload).every((k) => ['id', 'part', 'of', 'asset', 'show', 'off', 'lat', 'eyes', 'foes'].includes(k))).toBe(true)
+      for (const [id, runs] of part!.eyes) {
+        expect(['ov-t-wren', 'ov-t-bram']).toContain(id)
+        // only ground the party had uncovered (it only grew here)
+        expect([...fromRuns(runs)].every((k) => seenNow.has(k))).toBe(true)
+      }
+      for (const [id, by] of part!.foes) {
+        expect(id).toBe('ov-t-foe')
+        expect(by).toEqual(['ov-t-bram'])
+      }
+    }
+  } finally {
+    clearInterval(relay)
+    for (const c of contexts) await c.close().catch(() => {})
+  }
+})
+
+/** Which of the three rooms the fog shows (by a spot in the middle of each). */
+const roomsOpen = (fog: MapFog | undefined) => {
+  const open = (at: XY) => !!fog?.on && pinRevealed(fog, { position: pt(at) })
+  return { T: open([455, 245]), L: open([175, 525]), R: open([525, 525]) }
+}
