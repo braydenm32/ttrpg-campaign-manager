@@ -3,7 +3,7 @@ import { realmNameSpot } from './mapLineKinds'
 import L from 'leaflet'
 import { partyIcon } from './partyIcon'
 import 'leaflet/dist/leaflet.css'
-import { Fragment, useEffect, useMemo } from 'react'
+import { Fragment, useEffect, useMemo, type ReactNode } from 'react'
 import { ImageOverlay, MapContainer, Marker, Pane, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid, WorldMap } from './db'
@@ -36,6 +36,8 @@ export interface TokenPlay {
   waiting: ReadonlyMap<string, [number, number]>
   /** The feet one of their tokens has already moved this turn, in its own turn in a fight (none: each drag counts on its own). */
   turnFeet: (id: string) => number | undefined
+  /** Every token players see may be dragged on this screen (the master screen in the middle of the table, src/masterScreen.tsx), not only one's own. */
+  anyToken?: boolean
 }
 
 export default function LiveMapView({
@@ -59,6 +61,8 @@ export default function LiveMapView({
   drawn,
   catcher,
   onTapMap,
+  extra,
+  zoomButtons = true,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -95,6 +99,10 @@ export default function LiveMapView({
   catcher?: { on: boolean; drag: CatchDrag; colour?: string }
   /** A player's Ping on: a tap on the map lands here. */
   onTapMap?: (at: [number, number]) => void
+  /** More layers inside the map (the master screen's: its GM corner's circle as it is dragged, a spell shape's first point). */
+  extra?: ReactNode
+  /** Leaflet's own + and − (off: the screen has its own, the master screen's corner). */
+  zoomButtons?: boolean
 }) {
   const [h, w] = size
   const hx = useHexes(hexMap ?? { width: w, height: h })
@@ -115,7 +123,7 @@ export default function LiveMapView({
             color: p.color,
             size: sizeOf(p.token.size),
             speed: p.token.speed,
-            before: play?.mine(p.id) ? play.turnFeet(p.id) : undefined,
+            before: play?.mine(p.id) || play?.anyToken ? play.turnFeet(p.id) : undefined,
             health: p.token.health,
             pageId: p.entityId ? localIdOf(memberOf, gmIdOf(p.entityId)) : undefined,
             active: isTurnOf(p, combat),
@@ -135,7 +143,7 @@ export default function LiveMapView({
   }, [marks, w, h])
   return (
     <MapContainer
-      className={`leaflet-map live-map ${big ? 'big' : ''} ${fill ? 'fill' : ''} ${play ? 'play' : ''}`}
+      className={`leaflet-map live-map ${big ? 'big' : ''} ${fill ? 'fill' : ''} ${play ? 'play' : ''} ${play?.anyToken ? 'any-token' : ''}`}
       // On a phone the box takes the map's own shape (as tall as the screen allows), so none of it is wasted.
       style={big || fill ? undefined : { aspectRatio: `${w} / ${h}` }}
       crs={L.CRS.Simple}
@@ -157,7 +165,7 @@ export default function LiveMapView({
     >
       <Fit bounds={bounds} always={!!big} resize={!!fill} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
-      {!big && <ZoomControl position="bottomright" />}
+      {!big && zoomButtons && <ZoomControl position="bottomright" />}
       <RoomForNames pins={marks} />
       {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
@@ -192,6 +200,7 @@ export default function LiveMapView({
       {drawn && <StoreDrawings {...drawn} size={size} />}
       {catcher && <DrawCatcher on={catcher.on} drag={catcher.drag} colour={catcher.colour} />}
       {onTapMap && <TapCatcher onTap={onTapMap} />}
+      {extra}
       <Pings pings={pings} />
       {doors.length > 0 && <PlayersDoors doors={doors} />}
       {marks.map((p) => {

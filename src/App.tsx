@@ -50,6 +50,7 @@ import PartyLoot from './pages/PartyLoot'
 import ReputationPage from './reputation'
 const WorldSettings = lazy(() => import('./pages/WorldSettings'))
 const PrintPage = lazy(() => import('./print'))
+const MasterScreen = lazy(() => import('./masterScreen'))
 import Boards from './pages/Boards'
 const BoardView = lazy(() => import('./pages/BoardView'))
 const Sounds = lazy(() => import('./pages/Sounds'))
@@ -106,6 +107,15 @@ export default function App() {
             }
           />
           <Route path="/screen/:worldId" element={<ScreenRoute />} />
+          {/* The master screen: the map shown, for a touchscreen in the middle of the table (src/masterScreen.tsx). */}
+          <Route
+            path="/master/:worldId"
+            element={
+              <Suspense fallback={<Skeleton />}>
+                <MasterScreen />
+              </Suspense>
+            }
+          />
           <Route path="/w/:worldId" element={<WorldLayout />}>
             <Route index element={<Dashboard />} />
             <Route path=":section" element={<EntityList />} />

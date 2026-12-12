@@ -8,7 +8,7 @@ import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './liv
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
-import { JOINED, joinRoom, postOnce } from './live'
+import { JOINED, joinRoom, postOnce, sendOnce } from './live'
 
 /**
  * The live map: while the GM shows a map (World.showing with a mapId), players' screens follow its
@@ -351,6 +351,25 @@ export function onTokenAnswer(cloudId: string, no: (n: string, why: MoveWhy | 'o
   table.on('token-stop', (p) => {
     const it = readStop(p)
     if (it) stop(it.n, it.why)
+  })
+  return () => table.leave()
+}
+
+/**
+ * The master screen (src/masterScreen.tsx) has taken over keeping a shown map live on its device (it
+ * opened on the map, or a move or a GM corner action was made on it): the GM's other devices hear it in
+ * the GM's room, where only GMs can send, and step down (LiveMapHost). `device` is the sender's own
+ * made-up id (thisDevice in src/fog.ts), so another window of that same device carries on.
+ */
+export const sayLiveHost = (cloudId: string, mapId: string, device: string) => sendOnce(tableRoom(cloudId), 'live-host', { mapId: mapId.slice(0, 80), device: device.slice(0, 40) })
+
+/** Calls fn when a master screen says its device keeps a map live now (sayLiveHost): the map's id and that device's id, read with care. */
+export function onLiveHost(cloudId: string, fn: (mapId: string, device: string) => void) {
+  const table = joinRoom(tableRoom(cloudId))
+  table.on('live-host', (p) => {
+    const mapId = typeof p.mapId === 'string' && p.mapId.length <= 80 ? p.mapId : ''
+    const device = typeof p.device === 'string' && p.device.length <= 40 ? p.device : ''
+    if (mapId && device) fn(mapId, device)
   })
   return () => table.leave()
 }

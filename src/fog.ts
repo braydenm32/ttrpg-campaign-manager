@@ -270,6 +270,27 @@ export function sightWrote(mapId: string, shapesKey: string) {
   return had === hashOf(shapesKey)
 }
 
+const DEVICE_KEY = 'atlas.deviceId'
+let deviceMemory: string | undefined
+
+/**
+ * This device's own made-up id, kept on the device only (never in a world): the master screen says it
+ * when it takes over keeping a map live (src/masterScreen.tsx), so the GM's other windows on this same
+ * device, which share its localStorage and so already count as this device, don't step down.
+ */
+export function thisDevice() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY)
+    if (!id) {
+      id = newId()
+      localStorage.setItem(DEVICE_KEY, id)
+    }
+    return id
+  } catch {
+    return (deviceMemory ??= newId())
+  }
+}
+
 /** Calls fn when which device keeps a map live may have changed. */
 export function onFogHostChange(fn: () => void) {
   hostListeners.add(fn)

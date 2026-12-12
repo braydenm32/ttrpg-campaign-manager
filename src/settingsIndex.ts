@@ -66,6 +66,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('game', 'Game tools on or off', 'hide game tools worldbuilding session quests clocks table campaign building', 'features', 'game'),
   entry('ai', 'AI tools on or off', 'hide ai tools artificial intelligence claude archivist transcription recap no ai', 'features', 'ai'),
   entry('players-ask', 'Players ask the Archivist', 'archivist players ask questions ai claude cap spend', 'features', 'players-ask'),
+  entry('master-pin', 'Master screen PIN', 'master screen pin gm corner lock touchscreen table tv code password digits', 'features', 'master-pin', true),
   entry('features', 'Stories, hexcrawl, soundboard, Look it up', 'stories story writer hexcrawl hexes soundboard syrinscape music look it up rules srd map packs features tools', 'features'),
   // The world
   entry('name', 'World name and description', 'name rename title description', 'world', 'name'),

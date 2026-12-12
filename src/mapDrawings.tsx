@@ -125,7 +125,7 @@ export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf, t
         })}
         {shownRulers.map((r) => {
           const pts = insidePicture(r.points, size)
-          return <Polyline key={`r:${r.gm ? 'gm' : r.uid}`} positions={pts} interactive={false} pathOptions={{ color: colourOf(look(r).colour), weight: 3, dashArray: '10 8', lineCap: 'round' }} className="table-ruler" />
+          return <Polyline key={`r:${personOf(r)}`} positions={pts} interactive={false} pathOptions={{ color: colourOf(look(r).colour), weight: 3, dashArray: '10 8', lineCap: 'round' }} className="table-ruler" />
         })}
       </Pane>
       {shownRulers.map((r) => {
@@ -134,7 +134,7 @@ export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf, t
         const chip = rulerChip(name, words(pts))
         if (!chip) return null
         const icon = L.divIcon({ className: 'ruler-chip-at', html: `<span class="ruler-chip" style="--c:${colourOf(colour)}">${esc(chip)}</span>`, iconSize: [0, 0] })
-        return <Marker key={`c:${r.gm ? 'gm' : r.uid}`} position={pts[pts.length - 1]} icon={icon} interactive={false} keyboard={false} zIndexOffset={2000} />
+        return <Marker key={`c:${personOf(r)}`} position={pts[pts.length - 1]} icon={icon} interactive={false} keyboard={false} zIndexOffset={2000} />
       })}
     </>
   )
@@ -166,7 +166,7 @@ export function StoreDrawings({ source, mapId, noDraw, me, tokens, words, skipRu
   const tidy = useCallback(() => tidyMarks(source), [source])
   const lines = useMemo(() => marksOn(drawings, mapId, noDraw), [drawings, mapId, noDraw])
   // (with drawing off, a player still sees their own ruler: nobody else does)
-  const shown = useMemo(() => (noDraw && me ? rulers.filter((r) => r.mapId === mapId && (r.gm || r.uid === me)) : marksOn(rulers, mapId, noDraw)), [rulers, mapId, noDraw, me])
+  const shown = useMemo(() => (noDraw && me ? rulers.filter((r) => r.mapId === mapId && ((r.gm && !r.table) || (!r.table && r.uid === me))) : marksOn(rulers, mapId, noDraw)), [rulers, mapId, noDraw, me])
   return <DrawingsLayer lines={lines} rulers={shown} size={size} look={look} words={words} skipRulerOf={skipRulerOf} tidy={tidy} />
 }
 

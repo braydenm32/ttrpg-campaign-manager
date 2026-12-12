@@ -11,10 +11,11 @@ import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
-import { ArrowSquareOut, Cards, CaretLeft, Clock, DeviceMobile, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
+import { ArrowSquareOut, Cards, CaretLeft, Clock, DeviceMobile, DeviceTablet, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { playerLabel, useWorldPlayers } from './players/Secrets'
 import { Modal, useDialog } from './components'
-import { screenPath, worldPath } from './paths'
+import { masterPath, screenPath, worldPath } from './paths'
+import { useBuilding } from './building'
 import { askToReveal, useReview } from './reveal'
 import { saveFailed, toast } from './undo'
 import { offerGroupPost } from './groupPost'
@@ -960,6 +961,7 @@ export function ShowingBanner({ world }: { world: World }) {
       <Link className="button" to={screenPath(world.id)} target="_blank">
         Table screen
       </Link>
+      <MasterScreenLink world={world} />
       {anything && (
         <button
           className="primary"
@@ -971,6 +973,24 @@ export function ShowingBanner({ world }: { world: World }) {
       )}
       <Help topic="stopShowing" />
     </div>
+  )
+}
+
+/**
+ * "Master screen" beside "Table screen" (src/masterScreen.tsx): a window of its own, for a touchscreen or
+ * TV in the middle of the table that everyone can reach. The GM's own, never in a worldbuilding world.
+ */
+function MasterScreenLink({ world, icon }: { world: World; icon?: boolean }) {
+  const building = useBuilding(world)
+  if (building || world.shared) return null
+  return icon ? (
+    <Link className="button show-tv" to={masterPath(world.id)} target="_blank" aria-label="Open the master screen (a touchscreen on the table)" title="Open the master screen: the map you show, for a touchscreen in the middle of the table that everyone can reach">
+      <Ico as={DeviceTablet} />
+    </Link>
+  ) : (
+    <Link className="button" to={masterPath(world.id)} target="_blank" title="The map you show, for a touchscreen in the middle of the table that everyone can reach">
+      Master screen
+    </Link>
   )
 }
 
@@ -1479,6 +1499,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId
           >
             <Ico as={ArrowSquareOut} />
           </Link>
+          <MasterScreenLink world={world} icon />
         </>
       }
     >

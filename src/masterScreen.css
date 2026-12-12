@@ -1,0 +1,219 @@
+/*
+ * The master screen (src/masterScreen.tsx): the whole window, the map edge to edge, with the dock
+ * (src/masterDock.tsx), the card saying whose turn it is and the GM corner (src/gmCorner.tsx) laid over
+ * it, each in its own corner or edge so none covers another. Big targets for fingers across a table.
+ */
+.master-screen {
+  --gold: #e0b354;
+  --ink: #f3e7cc;
+  --panel: rgb(24 21 30 / .94);
+  --line: #3a3343;
+  --edge: 16px;
+  /* What the dock takes along its edge (64 px buttons in an 8 px bar, and the gap round it). */
+  --dock-room: 112px;
+  --room-t: 0px;
+  --room-b: 0px;
+  /* The GM corner's panel and notes sit above the GM button, and above the dock when it is at the foot. */
+  --corner-b: max(100px, calc(var(--room-b) + 12px));
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0d0c10;
+  color: var(--ink);
+  font-size: 1.05rem;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.master-screen.on-map.dock-bottom { --room-b: var(--dock-room); }
+.master-screen.on-map.dock-top { --room-t: var(--dock-room); }
+/* The corner is open: a gold ring round the whole screen, so everyone sees the GM is at it. */
+.master-screen.corner-open::after {
+  content: ''; position: fixed; inset: 0; z-index: 1300; pointer-events: none;
+  border: 5px solid var(--gold); box-shadow: inset 0 0 22px rgb(224 179 84 / .4);
+}
+.master-screen button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* The ordinary table screen, when no map is shown live. */
+.master-table { position: absolute; inset: 0; }
+
+/* The map, edge to edge. */
+.master-map { position: absolute; inset: 0; display: flex; }
+.master-map > .live-map { flex: 1; height: auto; min-height: 0; max-height: none; border-radius: 0; }
+.master-loading { margin: auto; }
+/* Every token players see takes a finger here (on a phone only one's own does), with Move on. */
+.master-map.tool-move .live-map .leaflet-marker-icon.map-token-icon { pointer-events: auto; cursor: grab; }
+
+/* ---------- the card: the map's name, whose turn it is and who is next ---------- */
+.master-card {
+  position: absolute; z-index: 1000; display: flex; align-items: center; gap: .8em;
+  max-width: min(26rem, calc(100vw - 2 * var(--edge) - 120px)); padding: .7em .9em .7em 1.1em; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 22px rgb(0 0 0 / .45);
+}
+.master-card.at-top-left { top: var(--edge); left: var(--edge); }
+.master-card.at-top-right { top: var(--edge); right: var(--edge); }
+.master-card.at-bottom-left { bottom: var(--edge); left: var(--edge); }
+.master-card-words { display: flex; flex-direction: column; gap: .25em; min-width: 0; }
+.master-card-words strong { font-family: var(--font-display, inherit); font-variant: small-caps; letter-spacing: .03em; font-size: 1.15em; color: #f0dfb4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.master-card-turn { display: inline-flex; align-items: center; gap: .4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.master-card-turn svg { flex: none; color: #4fc3f7; font-size: 1.3em; }
+.master-full {
+  flex: none; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 12px;
+  background: rgb(255 255 255 / .06); color: var(--ink); border: 1px solid var(--line); font-size: 1.3rem;
+}
+
+/* ---------- the dock ---------- */
+.master-dock-wrap { position: absolute; z-index: 1100; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.master-dock-wrap > * { pointer-events: auto; }
+.master-dock-wrap.edge-bottom { bottom: var(--edge); left: 50%; transform: translateX(-50%); flex-direction: column-reverse; }
+.master-dock-wrap.edge-top { top: var(--edge); left: 50%; transform: translateX(-50%); flex-direction: column; }
+.master-dock-wrap.edge-left { left: var(--edge); top: 50%; transform: translateY(-50%); flex-direction: row; }
+.master-dock-wrap.edge-right { right: var(--edge); top: 50%; transform: translateY(-50%); flex-direction: row-reverse; }
+.master-dock {
+  display: flex; align-items: stretch; gap: 6px; padding: 8px; border-radius: 22px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 28px rgb(0 0 0 / .5);
+}
+.edge-left > .master-dock, .edge-right > .master-dock { flex-direction: column; }
+.master-dock-button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 76px; min-height: 64px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--line);
+  background: rgb(255 255 255 / .05); color: var(--ink); font-size: .95rem; font-weight: 600; line-height: 1.1;
+}
+.master-dock-button svg { font-size: 1.6rem; }
+.master-dock-button.on { background: var(--gold); border-color: var(--gold); color: #1b1508; }
+.master-dock-button:disabled, .master-dock-button.off { opacity: .42; }
+.master-dock-grip {
+  display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; border-radius: 12px;
+  background: transparent; border: none; color: #a9a092; font-size: 1.4rem; cursor: grab; touch-action: none;
+}
+.edge-bottom .master-dock-grip, .edge-top .master-dock-grip { width: 36px; }
+.edge-left .master-dock-grip, .edge-right .master-dock-grip { height: 36px; }
+.master-dock-help { display: grid; place-items: center; padding: 0 2px; }
+/* Where the dock will go while its grip is dragged: that edge lights up. */
+.master-dock-aim { position: absolute; z-index: 1090; pointer-events: none; background: rgb(224 179 84 / .22); border: 3px dashed var(--gold); border-radius: 18px; }
+.master-dock-aim.edge-bottom { left: 10%; right: 10%; bottom: 8px; height: 96px; }
+.master-dock-aim.edge-top { left: 10%; right: 10%; top: 8px; height: 96px; }
+.master-dock-aim.edge-left { top: 10%; bottom: 10%; left: 8px; width: 104px; }
+.master-dock-aim.edge-right { top: 10%; bottom: 10%; right: 8px; width: 104px; }
+
+/* Beside the dock, towards the middle: a short note, and the tool's own choices. */
+.master-dock-beside { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.edge-bottom > .master-dock-beside { flex-direction: column-reverse; }
+.edge-left > .master-dock-beside { align-items: flex-start; }
+.edge-right > .master-dock-beside { align-items: flex-end; }
+.master-dock-options {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px; border-radius: 16px;
+  max-width: min(46rem, calc(100vw - 2 * var(--edge) - 220px)); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 22px rgb(0 0 0 / .45);
+}
+.edge-left .master-dock-options, .edge-right .master-dock-options { max-width: min(20rem, calc(100vw - 160px)); justify-content: flex-start; }
+.master-dock-options button { min-height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .35em; padding: .2em .8em; color: var(--ink); background: rgb(255 255 255 / .05); border: 1px solid var(--line); border-radius: 10px; }
+.master-dock-options button:disabled { opacity: .45; }
+.master-dock-options .segmented { border-color: var(--line); border-radius: 10px; }
+.master-dock-options .segmented button { border: none; border-radius: 0; background: transparent; }
+.master-dock-options .segmented button.on { background: var(--gold); color: #1b1508; }
+.master-option-name { display: inline-flex; align-items: center; gap: .3em; }
+.master-option-hint { color: #cfc5b2; font-size: .95rem; }
+.master-feet { display: inline-flex; align-items: center; gap: 6px; }
+.master-feet span { min-width: 3.6em; text-align: center; font-weight: 600; }
+.master-note { margin: 0; padding: .55em 1em; border-radius: 12px; background: rgb(20 18 26 / .95); color: var(--ink); border: 1px solid var(--gold); box-shadow: 0 4px 16px rgb(0 0 0 / .45); text-align: center; max-width: min(30rem, calc(100vw - 2 * var(--edge) - 220px)); }
+
+/* ---------- the GM corner ---------- */
+.gm-corner { position: absolute; inset: 0; z-index: 1200; pointer-events: none; }
+.gm-corner > * { pointer-events: auto; }
+.gm-corner > .master-toast-wrap { pointer-events: none; }
+.gm-corner-buttons { position: absolute; bottom: var(--edge); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.gm-corner.at-bottom-right .gm-corner-buttons { right: var(--edge); }
+.gm-corner.at-bottom-left .gm-corner-buttons { left: var(--edge); }
+.gm-corner-button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 2px solid var(--line);
+  background: var(--panel); color: #cfc5b2; font-size: .85rem; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / .5);
+}
+.gm-corner-button svg { font-size: 1.5rem; }
+.gm-corner.open .gm-corner-button { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 0 4px rgb(224 179 84 / .3), 0 6px 20px rgb(0 0 0 / .5); }
+.gm-corner-buttons .master-full { width: 56px; height: 56px; border-radius: 50%; background: var(--panel); }
+
+.gm-corner-panel, .gm-corner-tool, .gm-corner-nopin { position: absolute; bottom: var(--corner-b); }
+.gm-corner.at-bottom-right :is(.gm-corner-panel, .gm-corner-tool, .gm-corner-nopin) { right: var(--edge); }
+.gm-corner.at-bottom-left :is(.gm-corner-panel, .gm-corner-tool, .gm-corner-nopin) { left: var(--edge); }
+.gm-corner-panel {
+  width: min(24rem, calc(100vw - 2 * var(--edge))); max-height: calc(100vh - var(--corner-b) - var(--room-t) - 2 * var(--edge)); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 22px; box-sizing: border-box;
+  background: rgb(26 23 32 / .97); border: 2px solid var(--gold); box-shadow: 0 12px 36px rgb(0 0 0 / .6);
+}
+.gm-corner-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.gm-corner-panel h2 { margin: 0; font-size: 1.35rem; display: inline-flex; align-items: center; gap: .3em; color: var(--ink); }
+.gm-corner-lock { min-height: 52px; display: inline-flex; align-items: center; gap: .4em; padding: 0 1em; border-radius: 14px; border: 2px solid var(--gold); background: transparent; color: var(--gold); font-weight: 700; font-size: 1.05rem; }
+.gm-corner-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 8px 14px; box-sizing: border-box; text-align: left;
+  border-radius: 14px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: var(--ink);
+}
+.gm-corner-row > svg { flex: none; font-size: 1.7rem; }
+.gm-corner-row > span:not(.gm-corner-pill) { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.gm-corner-row strong { font-size: 1.08rem; }
+.gm-corner-row small { color: #cfc5b2; font-size: .9rem; }
+/* (a button's words don't wrap elsewhere in the app; a row's line may) */
+.gm-corner-row, .gm-corner-tool { white-space: normal; }
+.gm-corner-row:disabled { opacity: .5; }
+.gm-corner-pill { flex: none; padding: .2em .7em; border-radius: 999px; border: 1px solid var(--line); font-size: .85rem; font-weight: 700; color: #cfc5b2; }
+.gm-corner-switch.on .gm-corner-pill { background: var(--gold); border-color: var(--gold); color: #1b1508; }
+.gm-corner-tool {
+  display: flex; align-items: center; gap: 12px; max-width: min(28rem, calc(100vw - 2 * var(--edge))); padding: 10px 12px 10px 16px; box-sizing: border-box;
+  border-radius: 18px; background: rgb(26 23 32 / .97); border: 2px solid var(--gold); box-shadow: 0 8px 26px rgb(0 0 0 / .55);
+}
+.gm-corner-tool > svg { flex: none; font-size: 1.6rem; color: var(--gold); }
+.gm-corner-tool > span { display: flex; flex-direction: column; min-width: 0; }
+.gm-corner-tool small { color: #cfc5b2; }
+.gm-corner-tool button { flex: none; min-height: 52px; min-width: 72px; border-radius: 12px; background: var(--gold); color: #1b1508; border: none; font-weight: 700; }
+.gm-corner-nopin {
+  display: flex; align-items: center; gap: 8px; margin: 0; max-width: min(22rem, calc(100vw - 2 * var(--edge))); padding: 10px 8px 10px 14px; box-sizing: border-box;
+  border-radius: 14px; background: rgb(26 23 32 / .97); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / .5);
+}
+.gm-corner-nopin button { flex: none; min-width: 44px; min-height: 44px; color: var(--ink); }
+
+/* The screen's own note, by the corner and clear of its panel. */
+.master-toast-wrap { position: absolute; bottom: var(--corner-b); display: flex; }
+.gm-corner.at-bottom-right .master-toast-wrap { right: var(--edge); justify-content: flex-end; }
+.gm-corner.at-bottom-left .master-toast-wrap { left: var(--edge); justify-content: flex-start; }
+.gm-corner.with-panel.at-bottom-right .master-toast-wrap { right: calc(var(--edge) * 2 + min(24rem, calc(100vw - 2 * var(--edge)))); }
+.gm-corner.with-panel.at-bottom-left .master-toast-wrap { left: calc(var(--edge) * 2 + min(24rem, calc(100vw - 2 * var(--edge)))); }
+.gm-corner.with-tool .master-toast-wrap, .gm-corner:has(.gm-corner-nopin) .master-toast-wrap { bottom: calc(var(--corner-b) + 84px); }
+.master-toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: min(26rem, calc(100vw - 2 * var(--edge))); padding: 10px 10px 10px 16px; box-sizing: border-box;
+  border-radius: 14px; background: rgb(20 18 26 / .97); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(0 0 0 / .55);
+}
+.master-toast button { flex: none; min-height: 48px; min-width: 72px; border-radius: 10px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-weight: 700; }
+/* With the panel open on a narrow screen there is no room beside it: the note goes over the panel's top instead. */
+@media (max-width: 860px) {
+  .gm-corner.with-panel .master-toast-wrap { right: var(--edge) !important; left: auto; bottom: auto; top: var(--edge); }
+  .gm-corner.with-panel.at-bottom-left .master-toast-wrap { left: var(--edge) !important; right: auto !important; }
+}
+
+/* The PIN pad, big enough for a finger. */
+.master-pin-backdrop { z-index: 1400; }
+.master-pin-pad {
+  width: min(24rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; padding: 22px 24px 24px; border-radius: 24px;
+  background: #1c1922; color: var(--ink, #f3e7cc); border: 1px solid #3a3343; box-shadow: 0 16px 48px rgb(0 0 0 / .6); outline: none; user-select: none;
+}
+.master-pin-pad h2 { margin: 0 0 .3em; display: flex; align-items: center; gap: .4em; font-size: 1.5rem; }
+.master-pin-why { margin: 0 0 .8em; color: #cfc5b2; }
+.master-pin-dots { display: flex; justify-content: center; gap: 16px; margin: 6px 0; }
+.master-pin-dots span { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #e0b354; box-sizing: border-box; }
+.master-pin-dots span.on { background: #e0b354; }
+.master-pin-note { min-height: 2.6em; margin: 4px 0 8px; text-align: center; color: #f0b9a6; font-size: .95rem; }
+.master-pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.master-pin-keys button { min-height: 72px; border-radius: 16px; border: 1px solid #3a3343; background: rgb(255 255 255 / .05); color: inherit; font-size: 1.9rem; font-weight: 600; }
+.master-pin-keys button.word { font-size: 1.05rem; font-weight: 500; color: #cfc5b2; }
+.master-pin-keys button:disabled { opacity: .45; }
+.master-pin-open { width: 100%; min-height: 56px; margin-top: 12px; }
+
+/* At another device's address, or a player's: one calm line. */
+.master-away { min-height: 100vh; display: grid; place-items: center; padding: 2em; background: #0d0c10; color: #f3e7cc; text-align: center; font-size: 1.2rem; }
+
+/* A small screen (a tablet held upright): the dock's buttons a little narrower, still 64 px tall. */
+@media (max-width: 860px) {
+  .master-dock-button { width: 64px; font-size: .88rem; }
+  .master-dock { gap: 4px; padding: 7px; }
+}
+@media (max-height: 640px) {
+  .edge-left .master-dock-button, .edge-right .master-dock-button { min-height: 64px; }
+}

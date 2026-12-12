@@ -208,6 +208,8 @@ export interface MapPing {
   who: string
   /** From the GM (drawn in the GM's colour). */
   gm?: boolean
+  /** From the master screen in the middle of the table (the GM's room, src/masterScreen.tsx): drawn in the table's grey. */
+  table?: boolean
   /** When it arrived, on this device's clock. */
   time: number
   /** A player's ping: who sent it, so its name can be looked up again. */
@@ -236,6 +238,8 @@ export interface MapShape {
   who: string
   /** Placed by the GM (drawn in the GM's colour). */
   gm?: boolean
+  /** Placed at the master screen in the middle of the table (src/masterScreen.tsx): drawn in the table's grey, under "Table". */
+  table?: boolean
   /** Only on this device: a GM's shape on a map players can't see, or a world that isn't synced. */
   local?: boolean
   /** A player's shape: who placed it, so its name can be looked up again and only they (or the GM) can clear it. */
@@ -441,8 +445,8 @@ function tellTableScreenSoon(key: string) {
   )
 }
 
-/** Who made a mark, as the GM's windows (their own device) or the GM's catch-up pass it on: a GM (and their user id), or a player's user id. */
-const byIn = (x: Record<string, unknown>): MarkBy => (x.gm === true ? markBy({ gm: true, uid: uidIn(x.uid) }) : { uid: uidIn(x.uid) })
+/** Who made a mark, as the GM's windows (their own device) or the GM's catch-up pass it on: the master screen or a GM (and the GM's user id), or a player's user id. */
+const byIn = (x: Record<string, unknown>): MarkBy => (x.table === true ? markBy({ table: true, uid: uidIn(x.uid) }) : x.gm === true ? markBy({ gm: true, uid: uidIn(x.uid) }) : { uid: uidIn(x.uid) })
 
 /** Where the table screen keeps the drawings and rulers the GM's other windows on this device have (useMarks). */
 export const windowsKey = (worldId: string) => `windows:${worldId}`
@@ -495,10 +499,10 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
             if (!s) return []
             const from = x.from as Record<string, unknown> | undefined
             const uid = text(from?.uid, 64)
-            return [{ ...s, gm: x.gm === true || undefined, who: text(x.who, 40) || s.who, ...(uid ? { from: { uid, said: text(from?.said, 40) } } : {}) }]
+            return [{ ...s, gm: x.gm === true || undefined, table: x.table === true || undefined, who: text(x.who, 40) || s.who, ...(uid ? { from: { uid, said: text(from?.said, 40) } } : {}) }]
           })
         : []
-      const pings = Array.isArray(d.pings) ? d.pings.flatMap((x) => readPing(worldId, x as Record<string, unknown>, true) ?? []).map((p, i) => ({ ...p, gm: (d.pings as MapPing[])[i]?.gm, who: text((d.pings as MapPing[])[i]?.who, 40) || p.who })) : []
+      const pings = Array.isArray(d.pings) ? d.pings.flatMap((x) => readPing(worldId, x as Record<string, unknown>, true) ?? []).map((p, i) => ({ ...p, gm: (d.pings as MapPing[])[i]?.gm, table: (d.pings as MapPing[])[i]?.table === true || undefined, who: text((d.pings as MapPing[])[i]?.who, 40) || p.who })) : []
       // Drawings and rulers, read as anything arriving is (each keeps who made it, its time is this window's).
       const more = d as { drawings?: unknown; rulers?: unknown; people?: unknown }
       const now = Date.now()
@@ -507,7 +511,7 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
             const s = readStroke(x)
             if (!s) return []
             const by = byIn(x)
-            if (!by.gm && !by.uid) return []
+            if (!by.gm && !by.table && !by.uid) return []
             const doneAt = typeof x.doneAt === 'number' && Number.isFinite(x.doneAt) ? Math.min(now, x.doneAt) : undefined
             return [{ ...s, ...by, time: now, ...(s.done ? { doneAt: doneAt ?? now } : {}) }]
           })
@@ -516,7 +520,7 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
         ? more.rulers.slice(0, 40).flatMap((x: Record<string, unknown>) => {
             const r = readRuler(x)
             const by = byIn(x)
-            return r && r !== 'off' && (by.gm || by.uid) ? [{ ...r, ...by, time: now }] : []
+            return r && r !== 'off' && (by.gm || by.table || by.uid) ? [{ ...r, ...by, time: now }] : []
           })
         : []
       // (only when shapes or pings change: drawings alone, the most frequent, don't redraw the map)
@@ -813,7 +817,8 @@ function readPing(cloudId: string, p: Record<string, unknown>, fromGM: boolean):
   const at = p.at as unknown[]
   if (!text(p.id) || !text(p.mapId) || !Array.isArray(at) || at.length !== 2) return null
   const from = fromGM ? undefined : senderOf(p)
-  return { id: text(p.id), mapId: text(p.mapId), at: [num(at[0]), num(at[1])], who: from ? senderName(cloudId, from) : text(p.who, 40) || 'GM', gm: fromGM, time: Date.now(), from }
+  // (only the GM's room can say a ping is the master screen's)
+  return { id: text(p.id), mapId: text(p.mapId), at: [num(at[0]), num(at[1])], who: from ? senderName(cloudId, from) : text(p.who, 40) || 'GM', gm: fromGM, ...(fromGM && p.table === true ? { table: true } : {}), time: Date.now(), from }
 }
 
 const SHAPE_KINDS: ShapeKind[] = ['circle', 'cone', 'line', 'square']
@@ -843,6 +848,8 @@ function readShape(cloudId: string, p: Record<string, unknown>, fromGM: boolean,
     label: text(p.label, 30),
     who: sender ? senderName(cloudId, sender) : text(p.who, 40) || 'GM',
     gm: !sender || undefined,
+    // (only the GM's room can say a shape is the master screen's)
+    ...(!sender && p.table === true ? { table: true } : {}),
     ...(sender ? { from: sender } : {}),
     time: Date.now(),
   }
@@ -876,7 +883,9 @@ function dropShapes(cloudId: string, p: Record<string, unknown>, fromGM: boolean
  */
 export async function sendShape(key: string, shape: Omit<MapShape, 'id' | 'time' | 'gm' | 'from' | 'local'>, onlyHere = false) {
   const link = links.get(key)
-  const own = { ...shape, id: newId(), gm: !!link?.host || key.startsWith('local:') || undefined }
+  const gm = !!link?.host || key.startsWith('local:')
+  // (the master screen's: only from the GM's own app, src/masterScreen.tsx)
+  const own = { ...shape, id: newId(), gm: gm || undefined, table: (gm && shape.table) || undefined }
   const uid = link && !link.host ? await myUserId() : undefined
   update(key, (s) => ({ ...s, shapes: [...s.shapes, { ...own, time: Date.now(), ...(onlyHere ? { local: true } : {}), ...(uid ? { from: { uid, said: shape.who } } : {}) }].slice(-SHAPES_KEPT) }))
   if (onlyHere || !link) return true
@@ -1005,7 +1014,8 @@ function wipeHere(key: string, w: Wipe, by: MarkBy) {
 function hearMarks(cloudId: string, r: LiveRoom, fromGM: boolean, hear: ReturnType<typeof listenLimit>, learn?: (uid: string) => void) {
   const sender = (p: Record<string, unknown>): MarkBy | undefined => {
     const uid = uidIn(p?.uid)
-    if (fromGM) return hear(`gm:${uid}`) ? markBy({ gm: true, uid }) : undefined
+    // (the master screen's marks come in the GM's room too, as a person of their own: src/masterScreen.tsx)
+    if (fromGM) return hear(`gm:${uid}`) ? markBy({ gm: true, uid, table: p?.table === true }) : undefined
     if (!isPlayer(cloudId, uid)) {
       learn?.(uid)
       return undefined
@@ -1045,7 +1055,7 @@ export async function sendStroke(key: string, by: MarkBy, s: Pick<Stroke, 'id' |
   const link = links.get(key)
   if (!link) return true
   const out = { id: s.id, mapId: s.mapId, pen: s.pen, way: s.way, points, ...(s.done ? { done: true } : {}), ...(by.uid ? { uid: by.uid } : {}) }
-  return link.host ? sendAsGM(key, 'draw', out) : send(key, 'draw', out)
+  return link.host ? sendAsGM(key, 'draw', { ...out, ...(by.table ? { table: true } : {}) }) : send(key, 'draw', out)
 }
 
 /** Takes lines off here and everywhere: by id (Undo), all of this person's own ("Wipe mine"), or for a GM everyone's on the map ("Wipe drawings"). */
@@ -1054,8 +1064,9 @@ export async function wipeStrokes(key: string, by: MarkBy, w: Wipe) {
   const link = links.get(key)
   if (!link) return true
   const uid = by.uid ? { uid: by.uid } : {}
-  if (link.host) return sendAsGM(key, 'draw-wipe', { ...w, ...uid })
   const { all: _all, ...mine } = w
+  // (the master screen's own: never everyone's)
+  if (link.host) return sendAsGM(key, 'draw-wipe', by.table ? { ...mine, ...uid, table: true } : { ...w, ...uid })
   return send(key, 'draw-wipe', { ...mine, ...uid })
 }
 
@@ -1070,7 +1081,7 @@ export async function sendRuler(key: string, by: MarkBy, ruler: { mapId: string;
   const link = links.get(key)
   if (!share || !link) return true
   const out = { ...(r === 'off' ? { off: true } : r), ...(by.uid ? { uid: by.uid } : {}) }
-  return link.host ? sendAsGM(key, 'ruler', out) : send(key, 'ruler', out)
+  return link.host ? sendAsGM(key, 'ruler', { ...out, ...(by.table ? { table: true } : {}) }) : send(key, 'ruler', out)
 }
 
 // ---------- the catch-up: an app that opens or wakes asks the GM's app for the marker lines ----------
@@ -1183,9 +1194,10 @@ const addPing = (cloudId: string, ping: MapPing) =>
  * Points at a spot on a map for everyone looking at it. With `onlyHere` (a GM's ping on a map players
  * can't see) it shows on this screen and goes nowhere, so players are never sent that map's id.
  */
-export async function sendPing(cloudId: string, mapId: string, at: [number, number], who: string, onlyHere = false) {
+export async function sendPing(cloudId: string, mapId: string, at: [number, number], who: string, onlyHere = false, table = false) {
   const link = links.get(cloudId)
-  const ping = { id: newId(), mapId, at, who, gm: !!link?.host }
+  // (`table`: the master screen's, src/masterScreen.tsx; only the GM's own app may say so)
+  const ping = { id: newId(), mapId, at, who, gm: !!link?.host, ...(table && (!!link?.host || cloudId.startsWith('local:')) ? { table: true } : {}) }
   addPing(cloudId, { ...ping, time: Date.now(), ...(onlyHere ? { local: true } : {}) })
   if (onlyHere) return true
   const out = { ...ping, uid: await myUserId() }
