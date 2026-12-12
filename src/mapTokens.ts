@@ -1,4 +1,5 @@
-import { db, newId, type Combatant, type Entity, type MapFog, type Pin, type PinToken, type Session, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type MapFog, type Pin, type PinToken, type Session, type WorldMap } from './db'
+import { reachesPlayer, withheldCampaigns } from './campaignRule'
 import { pinRevealed } from './fog'
 import { gridOf, squareMiddle, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
@@ -121,23 +122,54 @@ export function numbered(word: 'Enemy' | 'Ally', onMap: Pick<Pin, 'label'>[]): s
   return `${word} ${n}`
 }
 
-const seen = (page: Entity | undefined) => !!page && page.visibility === 'players' && !page.template
+/** A world's campaigns as the campaign rule needs them (src/campaignRule.ts). */
+export type TokenCampaigns = Pick<Campaign, 'id' | 'visibility'>[]
 
 /**
- * The name players see on a token, by the turn order's rule (tableStateFor in src/cloud/table.ts): a
- * player character whose page they can see, or one a player has claimed, by the page's name; a page
- * they can't see (on any side) as "Enemy N" or "Ally N", never by its name; any other name as it is,
- * unless the Lectern hides names (then a foe or ally is numbered too). `name` is the combatant's
- * name, or the name typed for a quick token. A combatant whose page (`entityId`) can't be found here
- * (not read yet, a template, gone) counts as one players can't see: never named.
+ * Whether every player (and a stranger with the public link) may be told about a page: revealed to
+ * players, and not one the campaign rule holds back from anyone (src/campaignRule.ts, `withheld_campaigns`
+ * on the server). The most it holds back is from a player with no character, so a page that reaches
+ * them reaches everyone: a page of no campaign, or of one that is gone, is the shared world's; one of a
+ * campaign is safe only when the world has fewer than two campaigns players can see and that campaign
+ * isn't hidden. A player character always goes (as the rule says). Without the campaigns (not read),
+ * a page of a campaign counts as one players can't see.
  */
-export function playersName(f: { side: TokenSide; name: string; page?: Entity; entityId?: string; claimed?: boolean; hideNames?: boolean }, onMap: Pick<Pin, 'label'>[]): string {
-  const claimed = f.side === 'pc' && !!f.page && !!f.claimed
-  if (f.side === 'pc' && f.page && (seen(f.page) || claimed)) return f.page.name.trim().slice(0, 80) || 'A hero'
-  const secret = (!!f.page && !seen(f.page) && !claimed) || (!f.page && !!f.entityId)
+function seen(page: Entity | undefined, campaigns: TokenCampaigns | undefined) {
+  if (!page || page.visibility !== 'players' || page.template) return false
+  if (page.type === 'pc' || !page.campaignId) return true
+  return !!campaigns && reachesPlayer(page, withheldCampaigns(campaigns, []))
+}
+
+/**
+ * The name players see on a token, kept on the pin (so it also reaches a stranger with the public
+ * link), by the turn order's rule (tableStateFor in src/cloud/table.ts): a player character whose page
+ * everyone can see, by the page's name; a page they can't see (on any side), or one the campaign rule
+ * keeps from some player, as "Enemy N" or "Ally N", never by its name; any other name as it is, unless
+ * the Lectern hides names (then a foe or ally is numbered too). A character a player has claimed whose
+ * page is still GM only is "Ally N" here too: its name goes only on the members' live link
+ * (pinsForPlayers), never on the pin. `name` is the combatant's name, or the name typed for a quick
+ * token. A combatant whose page (`entityId`) can't be found here (not read yet, a template, gone)
+ * counts as one players can't see: never named. `campaigns` are the world's (see seen).
+ */
+export function playersName(f: { side: TokenSide; name: string; page?: Entity; entityId?: string; hideNames?: boolean; campaigns?: TokenCampaigns }, onMap: Pick<Pin, 'label'>[]): string {
+  if (f.side === 'pc' && f.page && seen(f.page, f.campaigns)) return f.page.name.trim().slice(0, 80) || 'A hero'
+  const secret = (!!f.page && !seen(f.page, f.campaigns)) || (!f.page && !!f.entityId)
   const unnamed = secret || (!!f.hideNames && f.side !== 'pc')
   if (unnamed) return numbered(f.side === 'foe' ? 'Enemy' : 'Ally', onMap)
   return (f.name.trim() || f.page?.name.trim() || 'Token').slice(0, 80)
+}
+
+/**
+ * The name written under a token on a map: a player character goes by their first name there ("Borrin"
+ * for "Borrin Halt"), so a party standing together stays readable; everyone else by the whole name, and
+ * so does a name whose last word is a number ("Ally 2", never just "Ally") or that is one word.
+ */
+export function nameOnMap(t: { name: string; side: TokenSide }) {
+  const name = t.name.trim().slice(0, 60)
+  const words = name.split(/\s+/)
+  const first = words[0]
+  if (words.length < 2 || /^\d+$/.test(words[words.length - 1])) return name
+  return t.side === 'pc' && first.length >= 3 ? first : name
 }
 
 /** The combatant a token stands for in this fight: by its own combatant, else by its page when that page is one combatant's only. */
@@ -167,8 +199,11 @@ export interface TokenPlace {
   onMap: Pin[]
   /** The fight in the session in hand (its combatants), if any. */
   fighters: Combatant[]
-  /** Characters players have claimed (named even while their pages are GM only). */
-  claimed: Set<string>
+  /**
+   * The world's campaigns, for the campaign rule (see seen). placeToken, placePartyTokens and
+   * convertSpots read them again from the database, so a list on screen that hasn't loaded can't name anyone.
+   */
+  campaigns?: TokenCampaigns
   /** The Lectern's "hide names" (Show players › what players see). */
   hideNames: boolean
   /** New tokens that aren't player characters start Hidden from players (a setting of the device). */
@@ -198,7 +233,7 @@ export function newToken(cx: TokenPlace, at: [number, number], who: TokenWho, on
     id: newId(),
     worldId: cx.map.worldId,
     mapId: cx.map.id,
-    label: playersName({ ...who, claimed: !!who.page && cx.claimed.has(who.page.id), hideNames: cx.hideNames }, onMap),
+    label: playersName({ ...who, hideNames: cx.hideNames, campaigns: cx.campaigns }, onMap),
     kind: 'point',
     position: tokenSpot(cx.map, at),
     color: colourFor(who.side, onMap),
@@ -225,8 +260,12 @@ export function tokenAlready(cx: Pick<TokenPlace, 'onMap' | 'fighters'>, who: Pi
   return who.page ? cx.onMap.find((t) => t.entityId === who.page!.id) : undefined
 }
 
+/** The world's campaigns as they are stored now, for the name players see (see seen). */
+const campaignsNow = async (cx: TokenPlace): Promise<TokenPlace> => ({ ...cx, campaigns: await db.campaigns.where({ worldId: cx.map.worldId }).toArray() })
+
 /** Puts a token down at a spot, or moves the one already there for them. Returns how to undo it, and whether one moved. */
-export async function placeToken(cx: TokenPlace, at: [number, number], who: TokenWho): Promise<{ id: string; moved: boolean; undo: () => Promise<unknown> }> {
+export async function placeToken(place: TokenPlace, at: [number, number], who: TokenWho): Promise<{ id: string; moved: boolean; undo: () => Promise<unknown> }> {
+  const cx = await campaignsNow(place)
   const had = tokenAlready(cx, who)
   if (had) {
     const was = { position: had.position, token: had.token }
@@ -259,7 +298,8 @@ function around(cx: TokenPlace, at: [number, number], n: number): [number, numbe
 }
 
 /** "Put the whole party down": every character not on the map yet, on the squares round a spot. One Undo takes them all off. */
-export async function placePartyTokens(cx: TokenPlace, at: [number, number], party: Entity[]): Promise<{ count: number; undo: () => Promise<unknown> }> {
+export async function placePartyTokens(place: TokenPlace, at: [number, number], party: Entity[]): Promise<{ count: number; undo: () => Promise<unknown> }> {
+  const cx = await campaignsNow(place)
   const todo = party.filter((pc) => !tokenAlready(cx, { page: pc }))
   const spots = around(cx, at, todo.length)
   const made: Pin[] = []
@@ -275,29 +315,38 @@ export async function placePartyTokens(cx: TokenPlace, at: [number, number], par
  * Once, when the GM opens a map: a combatant of the session in hand still standing on it the old way
  * (Combatant.spot, before tokens) gets a token there instead, and the old spot is cleared. One a
  * token already stands for just loses the old spot. Returns how many tokens it made.
+ *
+ * What to make is decided inside the transaction, from the session and the map's tokens as they are
+ * stored then, so two tabs or devices opening the map at once never make two tokens for one combatant
+ * (the second finds the spots cleared, or the tokens there).
  */
-export async function convertSpots(cx: TokenPlace, session: Pick<Session, 'id'>): Promise<number> {
-  const old = cx.fighters.filter((c) => c.spot?.mapId === cx.map.id && Array.isArray(c.spot.at))
-  if (!old.length) return 0
-  // Their pages as they are stored (so a page is never missed because a list on screen hasn't loaded yet).
-  const ids = [...new Set(old.flatMap((c) => (c.entityId ? [c.entityId] : [])))]
-  const pages = new Map((await db.entities.bulkGet(ids)).flatMap((e) => (e ? [[e.id, e] as const] : [])))
-  const made: Pin[] = []
-  for (const c of old) {
-    const page = c.entityId ? pages.get(c.entityId) : undefined
-    if (tokenAlready({ onMap: [...cx.onMap, ...made], fighters: cx.fighters }, { fighter: c.id, page })) continue
-    made.push(newToken(cx, c.spot!.at, { side: sideOf(c.side), name: c.name, page, entityId: c.entityId, fighter: c.id }, [...cx.onMap, ...made]))
-  }
-  await db.transaction('rw', db.pins, db.sessions, async () => {
+export async function convertSpots(place: TokenPlace, session: Pick<Session, 'id'>): Promise<number> {
+  if (!place.fighters.some((c) => c.spot?.mapId === place.map.id && Array.isArray(c.spot.at))) return 0
+  return db.transaction('rw', [db.pins, db.sessions, db.entities, db.campaigns], async () => {
+    const stored = await db.sessions.get(session.id)
+    const fighters = stored?.lectern?.combat?.combatants ?? []
+    const old = fighters.filter((c) => c.spot?.mapId === place.map.id && Array.isArray(c.spot.at))
+    if (!old.length) return 0
+    const onMap = tokensOf(await db.pins.where({ mapId: place.map.id }).toArray())
+    const cx: TokenPlace = { ...place, onMap, fighters, campaigns: await db.campaigns.where({ worldId: place.map.worldId }).toArray() }
+    // Their pages as they are stored (so a page is never missed because a list on screen hasn't loaded yet).
+    const ids = [...new Set(old.flatMap((c) => (c.entityId ? [c.entityId] : [])))]
+    const pages = new Map((await db.entities.bulkGet(ids)).flatMap((e) => (e ? [[e.id, e] as const] : [])))
+    const made: Pin[] = []
+    for (const c of old) {
+      const page = c.entityId ? pages.get(c.entityId) : undefined
+      if (tokenAlready({ onMap: [...onMap, ...made], fighters }, { fighter: c.id, page })) continue
+      made.push(newToken(cx, c.spot!.at, { side: sideOf(c.side), name: c.name, page, entityId: c.entityId, fighter: c.id }, [...onMap, ...made]))
+    }
     if (made.length) await db.pins.bulkAdd(made)
     await db.sessions
       .where('id')
       .equals(session.id)
       .modify((s) => {
-        for (const c of s.lectern?.combat?.combatants ?? []) if (c.spot?.mapId === cx.map.id) delete c.spot
+        for (const c of s.lectern?.combat?.combatants ?? []) if (c.spot?.mapId === place.map.id) delete c.spot
       })
+    return made.length
   })
-  return made.length
 }
 
 // ---------- what players get ----------
@@ -336,6 +385,11 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
     }
   }
   return out
+}
+
+/** Tokens before everything else (each keeping its order), so a cap on how many pins go out never cuts a token. */
+export function tokensFirst<P>(pins: P[], isToken: (p: P) => boolean): P[] {
+  return [...pins.filter(isToken), ...pins.filter((p) => !isToken(p))]
 }
 
 // ---------- a setting of the device ----------

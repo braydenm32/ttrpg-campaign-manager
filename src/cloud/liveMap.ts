@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LineKind, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { moversOf, sideOf, type TokenSide } from '../mapTokens.ts'
+import { moversOf, sideOf, tokensFirst, type TokenSide } from '../mapTokens.ts'
 import { listenLimit, readMove, readNo, readRules, type LiveRules, type MoveWhy, type TokenMove } from '../tokenMoves'
 import { JOINED, joinRoom, postOnce } from './live'
 
@@ -89,8 +89,15 @@ export interface LiveMapState {
  * page is revealed to everyone. On a player's own device the world's copy is already filtered, so
  * this changes nothing there. `players` (page id → user ids, the GM's app only, for the live link)
  * says who plays each character, so a player character's token goes out with who may move it.
+ *
+ * `claimed` (the characters players have claimed, approved: on the GM's device only, for the live
+ * link and the table screen) names a claimed character's token whose page is still GM only, as the
+ * turn order does (tableStateFor): its pin says "Ally 1", because the pin reaches a stranger with the
+ * public link too, but the table knows who it is. Left out, it is who `players` says plays someone.
+ *
+ * Tokens come first, so a map with more pins than a message carries (PINS_MAX) never loses one.
  */
-export async function pinsForPlayers(map: WorldMap | null | undefined, players?: ReadonlyMap<string, readonly string[]>): Promise<LivePin[]> {
+export async function pinsForPlayers(map: WorldMap | null | undefined, players?: ReadonlyMap<string, readonly string[]>, claimed?: ReadonlySet<string>): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
@@ -106,12 +113,17 @@ export async function pinsForPlayers(map: WorldMap | null | undefined, players?:
       const q = theirs && pinAt(theirs, calendar, now)
       return q && (q === p || pinRevealed(fog, q)) ? [q] : []
     })
-  const pages = new Map((await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])).flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
-  return pins.map((p) => ({
+  const linked = await db.entities.bulkGet([...new Set(pins.flatMap((p) => (p.entityId ? [p.entityId] : [])))])
+  const pages = new Map(linked.flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
+  // Claimed characters whose pages players can't all see: named on the live link only.
+  const known = claimed ?? new Set(players?.keys() ?? [])
+  const claimedNames = new Map(linked.flatMap((e) => (e && e.type === 'pc' && !e.template && !pages.has(e.id) && known.has(e.id) && e.name.trim() ? [[e.id, e.name.trim().slice(0, 80)] as const] : [])))
+  const isToken = (p: (typeof pins)[number]) => !!p.token && p.kind === 'point' && !!p.position
+  const out = tokensFirst(pins, isToken).map((p) => ({
     id: p.id,
-    label: p.label || (p.entityId && pages.get(p.entityId)) || '',
+    label: (isToken(p) && sideOf(p.token!.side) === 'pc' && p.entityId && claimedNames.get(p.entityId)) || p.label || (p.entityId && pages.get(p.entityId)) || '',
     // A token is all the pin says about it (nothing on it is GM only), and its page only when players have it.
-    ...(p.token && p.kind === 'point' && p.position ? { token: tokenOut(p.token, moversOf(p, players)), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
+    ...(isToken(p) ? { token: tokenOut(p.token, moversOf(p, players)), ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}) } : {}),
     kind: p.kind,
     position: p.position,
     points: p.points,
@@ -122,6 +134,7 @@ export async function pinsForPlayers(map: WorldMap | null | undefined, players?:
     piece: !!p.pieceId || undefined,
     party: (p.party && !!p.position) || undefined,
   }))
+  return out.slice(0, PINS_MAX)
 }
 
 const tableRoom = (cloudId: string) => `table:${cloudId}`
@@ -324,9 +337,16 @@ export interface MapMessage {
  * The GM's side of a shown map: `send` says something to every player, `onAsk` is called when a
  * player's app says which version of a picture it has, and `onMove` with each player's try at moving
  * a token (read field by field, and at most a few a second from one sender: see listenLimit), which
- * `no` turns down. Returns a function that closes it.
+ * `no` turns down. A try from someone `who.member` doesn't know is dropped before it is counted (so
+ * made-up ids can't use up what everyone together may send) and goes to `who.stranger` instead, with
+ * no answer. Returns a function that closes it.
  */
-export function hostLiveMap(cloudId: string, onAsk: (asset: string, have: number) => void, onMove?: (move: TokenMove) => void) {
+export function hostLiveMap(
+  cloudId: string,
+  onAsk: (asset: string, have: number) => void,
+  onMove?: (move: TokenMove) => void,
+  who?: { member: (uid: string) => boolean; stranger: (uid: string) => void },
+) {
   const table = joinRoom(tableRoom(cloudId))
   const members = joinRoom(membersRoom(cloudId))
   // Only GMs may listen in the inbox (a server without it just doesn't let anyone in).
@@ -338,7 +358,9 @@ export function hostLiveMap(cloudId: string, onAsk: (asset: string, have: number
   const hear = listenLimit()
   inbox?.on('token-move', (p) => {
     const move = readMove(p)
-    if (move && hear(move.uid)) onMove!(move)
+    if (!move) return
+    if (who && !who.member(move.uid)) return who.stranger(move.uid)
+    if (hear(move.uid)) onMove!(move)
   })
   return {
     send: (m: MapMessage) => table.send('map', m),

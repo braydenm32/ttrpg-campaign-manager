@@ -835,6 +835,17 @@ export function ShowingPopup({ world }: { world: World }) {
           <button type="button" className="primary" onClick={() => setJump({ key: liveMap.id, now: true })}>
             Open the map
           </button>
+          {/* (closed as Back closes it: the button to go back to it then opens the map itself) */}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              setJump({ key: liveMap.id, now: true })
+              close()
+            }}
+          >
+            Later
+          </button>
         </div>
       )
     return <LiveMapLayer showing={liveMap} worldId={world.id} onBack={close} />
@@ -849,22 +860,32 @@ export function ShowingPopup({ world }: { world: World }) {
 /**
  * A live map on a player's own device, full screen over wherever they were: a bar with Back, the map's
  * title as players know it and a Live light, the map filling the rest (drag and pinch), and their own
- * tokens to move with the strip along the bottom (src/liveMapPlay.tsx). Escape is Back too.
+ * tokens to move with the strip along the bottom (src/liveMapPlay.tsx). Escape is Back too (after a
+ * help tip pinned open, which it closes first). It takes the focus (on Back) while it's open and gives
+ * it back to where it was when it closes.
  */
 function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId: string; onBack: () => void }) {
   const back = useRef(onBack)
+  const backButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     back.current = onBack
   })
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-backdrop') && back.current()
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-backdrop, .help[data-pinned]') && back.current()
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [])
+  useEffect(() => {
+    const was = document.activeElement
+    backButton.current?.focus()
+    return () => {
+      if (was instanceof HTMLElement && was.isConnected) was.focus()
+    }
+  }, [])
   return (
-    <section className="live-map-layer" aria-label={`Map: ${showing.title}`}>
+    <section className="live-map-layer" role="dialog" aria-modal="true" aria-label={`Map: ${showing.title}`}>
       <header className="live-map-layer-bar">
-        <button type="button" className="ghost live-map-back" onClick={onBack}>
+        <button type="button" className="ghost live-map-back" onClick={onBack} ref={backButton}>
           <Ico as={CaretLeft} /> Back
         </button>
         <h2>{showing.title}</h2>

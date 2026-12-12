@@ -3,7 +3,7 @@ import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
 import type { Combatant, Entity, MapFog, Pin } from '../src/db'
-import { ALLY_COLOUR, colourFor, FOE_COLOUR, fighterOf, initials, newToken, numbered, PC_COLOURS, playersName, ringOf, sideOf, tokenFor, tokenForPlayers, tokensOf, type TokenPlace } from '../src/mapTokens.ts'
+import { ALLY_COLOUR, colourFor, FOE_COLOUR, fighterOf, initials, nameOnMap, newToken, numbered, PC_COLOURS, playersName, ringOf, sideOf, tokenFor, tokenForPlayers, tokensFirst, tokensOf, type TokenPlace } from '../src/mapTokens.ts'
 
 /**
  * Tokens on maps (src/mapTokens.ts, the layer in src/mapTokens.tsx, the GM's panel in
@@ -35,11 +35,12 @@ test('the name players see on a token: a page they can’t see is “Enemy N” 
   const secretPc = page('ash', 'Ash', 'gm', 'pc')
   const duke = page('duke', 'The Pale Duke', 'gm')
   const ord = page('ord', 'Captain Ord', 'players')
-  // A player character players can see, or one a player has claimed: by its name.
+  // A player character players can see: by its name.
   expect(playersName({ side: 'pc', name: 'Wren the Bold', page: wren }, [])).toBe('Wren')
-  expect(playersName({ side: 'pc', name: 'Ash', page: secretPc, claimed: true }, [])).toBe('Ash')
-  // One nobody has claimed and players can't see: on the party's side, unnamed.
+  // One players can't see, claimed or not: on the party's side, unnamed (the pin reaches a stranger with
+  // the public link; a claimed one is named on the members' live link instead, by pinsForPlayers).
   expect(playersName({ side: 'pc', name: 'Ash', page: secretPc }, [])).toBe('Ally 1')
+  expect(playersName({ side: 'pc', name: 'Ash', page: secretPc, claimed: true } as Parameters<typeof playersName>[0], [])).toBe('Ally 1')
   // A page players can't see, on either side: numbered after the tokens the map already has.
   expect(playersName({ side: 'foe', name: 'The Pale Duke', page: duke }, labels('Enemy 1', 'Enemy 3', 'Ally 2'))).toBe('Enemy 2')
   expect(playersName({ side: 'ally', name: 'The Pale Duke', page: duke }, labels('Enemy 1'))).toBe('Ally 1')
@@ -54,10 +55,34 @@ test('the name players see on a token: a page they can’t see is “Enemy N” 
   expect(playersName({ side: 'foe', name: 'Bandit', hideNames: true }, labels('Enemy 1'))).toBe('Enemy 2')
   expect(playersName({ side: 'ally', name: 'Captain Ord', page: ord, hideNames: true }, [])).toBe('Ally 1')
   expect(playersName({ side: 'pc', name: 'Wren', page: wren, hideNames: true }, [])).toBe('Wren')
+  // The campaign rule (src/campaignRule.ts): a page of a campaign is named only when no player is held back from it.
+  const one = [{ id: 'c1', visibility: 'players' as const }]
+  const two = [...one, { id: 'c2', visibility: 'players' as const }]
+  const hidden = [{ id: 'c1', visibility: 'gm' as const }]
+  const inC1 = page('ord1', 'Captain Ord', 'players', 'npc', { campaignId: 'c1' })
+  expect(playersName({ side: 'foe', name: 'Captain Ord', page: inC1, campaigns: one }, [])).toBe('Captain Ord')
+  expect(playersName({ side: 'foe', name: 'Captain Ord', page: inC1, campaigns: two }, [])).toBe('Enemy 1')
+  expect(playersName({ side: 'ally', name: 'Captain Ord', page: inC1, campaigns: hidden }, [])).toBe('Ally 1')
+  // (one of a campaign that is gone, or of none, is the shared world's; campaigns not read: never named)
+  expect(playersName({ side: 'foe', name: 'Captain Ord', page: page('o', 'Captain Ord', 'players', 'npc', { campaignId: 'gone' }), campaigns: two }, [])).toBe('Captain Ord')
+  expect(playersName({ side: 'foe', name: 'Captain Ord', page: ord, campaigns: two }, [])).toBe('Captain Ord')
+  expect(playersName({ side: 'foe', name: 'Captain Ord', page: inC1 }, [])).toBe('Enemy 1')
+  // A player character always goes, whatever its campaign.
+  expect(playersName({ side: 'pc', name: 'Wren', page: page('w2', 'Wren', 'players', 'pc', { campaignId: 'c1' }), campaigns: two }, [])).toBe('Wren')
   // Only "Enemy" and a whole number is a number taken.
   expect(numbered('Enemy', labels('Enemy', 'Enemy 1x', 'enemy 1', 'Ally 1'))).toBe('Enemy 1')
   expect(initials('Enemy 12')).toBe('E12')
   expect(initials('Black Pudding')).toBe('BP')
+  // Under a token on the map: a player character by their first name, never "Ally" for "Ally 2".
+  expect(nameOnMap({ side: 'pc', name: 'Borrin Halt' })).toBe('Borrin')
+  expect(nameOnMap({ side: 'pc', name: 'Ally 2' })).toBe('Ally 2')
+  expect(nameOnMap({ side: 'pc', name: 'Wren' })).toBe('Wren')
+  expect(nameOnMap({ side: 'pc', name: 'Al Halt' })).toBe('Al Halt')
+  expect(nameOnMap({ side: 'foe', name: 'Black Pudding' })).toBe('Black Pudding')
+  expect(nameOnMap({ side: 'ally', name: 'Ally 1' })).toBe('Ally 1')
+  // A map with more pins than a live message carries never loses a token.
+  const many = [{ t: false, n: 1 }, { t: true, n: 2 }, { t: false, n: 3 }, { t: true, n: 4 }]
+  expect(tokensFirst(many, (p) => p.t).map((p) => p.n)).toEqual([2, 4, 1, 3])
 })
 
 test('a token’s ring is only ever a plain colour, its side one of three, and each character gets its own colour', () => {
@@ -102,7 +127,7 @@ test('a new token: in the middle of its square, hidden unless it is a player cha
     map: { id: 'm', worldId: 'w', width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true } },
     onMap: [],
     fighters: [],
-    claimed: new Set(['wren']),
+    campaigns: [],
     hideNames: false,
     startHidden: true,
   }
@@ -284,7 +309,9 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     expect(JSON.stringify(await tokensOn(page, m.id))).not.toContain(secret.name)
     // The GM's own screen says who they really are, and marks the hidden ones.
     await expect(page.locator('.map-token.hidden')).toHaveCount(2)
-    expect((await page.locator('.map-token .map-token-name').allTextContents()).sort()).toEqual([pc.name, secret.name, 'Lurker', 'Sneak'].sort())
+    // (a player character by their first name under the token; the panel keeps whole names)
+    const first = pc.name.split(' ')[0]
+    expect((await page.locator('.map-token .map-token-name').allTextContents()).sort()).toEqual([first, secret.name, 'Lurker', 'Sneak'].sort())
     const row = panel.locator('.token-row').filter({ hasText: secret.name })
     await expect(row).toContainText('Hidden')
 
@@ -317,7 +344,7 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     // The table screen draws those two as tokens (and nothing else as a pin).
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .map-token')).toHaveCount(2)
-    expect((await tv.locator('.live-map .map-token-name').allTextContents()).sort()).toEqual([pc.name, 'Enemy 1'].sort())
+    expect((await tv.locator('.live-map .map-token-name').allTextContents()).sort()).toEqual([first, 'Enemy 1'].sort())
     await expect(tv.locator('.live-map .leaflet-marker-icon:not(.map-token-icon)')).toHaveCount(0)
     const onTv = await tv.locator('.players-screen').innerHTML()
     for (const never of [secret.name, 'Lurker', 'Sneak']) expect(onTv, `“${never}”`).not.toContain(never)
@@ -341,11 +368,17 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     await expect(page.locator('.map-key-list li')).toHaveCount(1)
     await expect(page.locator('.map-key-list')).toContainText('Test well')
 
+    // A token is not where a page is on a map: the character's page doesn't list this map.
+    await open(page, `/w/${world.slug}/p/${pc.id}`)
+    await expect(page.getByRole('heading', { name: pc.name }).first()).toBeVisible()
+    await page.waitForTimeout(500)
+    await expect(page.getByRole('link', { name: `On ${NAME}` })).toHaveCount(0)
+
     // The GM's view as a player: the same two tokens, by the names players know.
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/maps/${m.id}`)
     await expect(page.locator('.map-token')).toHaveCount(2)
-    expect((await page.locator('.map-token-name').allTextContents()).sort()).toEqual([pc.name, 'Enemy 1'].sort())
+    expect((await page.locator('.map-token-name').allTextContents()).sort()).toEqual([first, 'Enemy 1'].sort())
     await expect(page.locator('.tokens-panel')).toHaveCount(0)
     const seen = await page.locator('.leaflet-container').innerHTML()
     for (const never of [secret.name, 'Lurker', 'Sneak']) expect(seen, `“${never}”`).not.toContain(never)
@@ -354,6 +387,60 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     await setView(page, world, 'gm')
     await page.evaluate(() => localStorage.removeItem('atlas.tokensStartHidden'))
     await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await removeMap(page, NAME)
+  }
+})
+
+test('a token’s picture keeps its address while it is unchanged, so the token isn’t drawn again', async ({ page, world }) => {
+  const NAME = 'Test token picture map'
+  const pc = world.dump.entities.find((e) => e.type === 'pc' && e.visibility === 'players' && real(e))!
+  await open(page, '/')
+  const was = (await getRecord(page, 'entities', pc.id))!
+  try {
+    const m = await newMap(page, world, NAME)
+    // A portrait for the character, and its token on the map.
+    await page.evaluate(async ({ worldId }) => {
+      const c = document.createElement('canvas')
+      c.width = c.height = 64
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#4fc3f7'
+      ctx.fillRect(0, 0, 64, 64)
+      const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const tx = req.result.transaction('assets', 'readwrite')
+          tx.objectStore('assets').put({ id: 'test-token-portrait', worldId, name: 'portrait.png', mime: 'image/png', size: blob.size, blob, tags: [], visibility: 'players', createdAt: 1 })
+          tx.oncomplete = () => {
+            req.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      })
+    }, { worldId: world.id })
+    await patchRecord(page, 'entities', pc.id, { imageId: 'test-token-portrait' })
+    await putBack(page, 'pins', [['test-token-pic', { id: 'test-token-pic', worldId: world.id, mapId: m.id, label: pc.name, kind: 'point', position: [595, 105], color: PC_COLOURS[0], visibility: 'players', note: '', entityId: pc.id, token: { side: 'pc' } }]])
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    const img = page.locator('.map-token img')
+    await expect(img).toHaveCount(1)
+    const src = await img.getAttribute('src')
+    expect(src).toMatch(/^blob:/)
+    await img.evaluate((el) => ((el as HTMLElement).dataset.mark = 'still'))
+    // The page changes (not its picture): the pictures are read again, and the same address is kept.
+    await patchRecord(page, 'entities', pc.id, { summary: `${String(was.summary ?? '')} (changed)` })
+    await page.evaluate((id) => {
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      bc.postMessage({ 'idb://ttrpg-campaign-manager/entities/': { from: id, to: id, d: 1, l: null, r: null } })
+      bc.close()
+    }, pc.id)
+    await page.waitForTimeout(800)
+    await expect(img).toHaveAttribute('src', src!)
+    await expect(img).toHaveAttribute('data-mark', 'still')
+  } finally {
+    await putBack(page, 'entities', [[pc.id, was]])
+    await putBack(page, 'assets', [['test-token-portrait', null]])
     await removeMap(page, NAME)
   }
 })
@@ -382,7 +469,13 @@ test('combatants that stood on a map the old way become tokens, once, when the G
     await patchRecord(page, 'sessions', session.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...lectern, combat: fight } })
     await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: session.id })
 
-    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    // Opened in two tabs at once: each looks again inside its own save, so one token each all the same.
+    const other = await page.context().newPage()
+    await other.goto('/')
+    await other.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: session.id })
+    await Promise.all([open(page, `/w/${world.slug}/maps/${m.id}`), open(other, `/w/${world.slug}/maps/${m.id}`)])
+    await page.waitForTimeout(800)
+    await other.close()
     const made = async () => Object.fromEntries((await tokensOn(page, m.id)).map((t) => [t.token.fighter, { label: t.label, at: t.position, visibility: t.visibility, page: t.entityId ?? null, side: t.token.side }]))
     // Where each stood, by the name players know; the fight hasn't started, so only the character is out in the open.
     await expect.poll(made).toEqual({

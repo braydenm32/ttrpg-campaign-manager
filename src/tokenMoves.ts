@@ -1,4 +1,4 @@
-import type { LecternState, Pin, TokenRules, WorldMap } from './db'
+import type { LecternState, Pin, Session, TokenRules, World, WorldMap } from './db'
 import { pinRevealed } from './fog'
 import { moversOf, tokenForPlayers, tokenSpot } from './mapTokens.ts'
 
@@ -105,6 +105,19 @@ export function listenLimit(each = 10, all = 40, span = 1000) {
   }
 }
 
+/**
+ * The fight the turn rule is judged on: exactly the one players are told about (tableStateFor in
+ * src/cloud/table.ts), so nobody is ever refused "It isn't your turn" for a fight they can't see. Only
+ * the session the GM is live with (never one merely in hand), and none while its Lectern shares nothing
+ * (`share.off`), the curtain is down (`World.screen.curtain`), or the fight hasn't started or has no one
+ * left standing.
+ */
+export function fightPlayersSee(session: Pick<Session, 'worldId' | 'lectern'> | undefined, world: Pick<World, 'id' | 'screen'> | undefined): MoveCase['fight'] {
+  if (!session || !world || session.worldId !== world.id || session.lectern?.share?.off || world.screen?.curtain) return undefined
+  const fight = session.lectern?.combat
+  return fight?.activeId && fight.combatants?.some((c) => !c.defeated) ? fight : undefined
+}
+
 /** Everything the referee knows when a try arrives, all of it from the GM's own device. */
 export interface MoveCase {
   /** The map shown to players now (none: nothing is shown, or not a map this device has). */
@@ -120,7 +133,7 @@ export interface MoveCase {
   /** The world's members, by user id. */
   members: ReadonlySet<string>
   rules: TokenRules | undefined
-  /** The fight in the session in hand (the live one, else the one in hand), if there is one. */
+  /** The fight players are told about (fightPlayersSee), if there is one. */
   fight?: Pick<LecternState['combat'], 'activeId' | 'combatants'>
   /** The try: who says they sent it, and where to. Its pin is `pin` above. */
   move: Pick<TokenMove, 'uid' | 'to'>

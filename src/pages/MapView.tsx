@@ -43,8 +43,6 @@ import { gridOf, tokenSize } from '../mapSquares'
 import { convertSpots, fighterOf, placePartyTokens, tokenFor, placeToken, realName, setTokensStartHidden, sideOf, tokenPatch, tokenSpot, tokensOf, tokensStartHidden, type TokenPlace } from '../mapTokens.ts'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
 import { TokenRulesSwitches, TokensBar, TokensPanel, type Armed } from '../mapTokensPanel'
-import { useCharacterOwners } from '../players/owners'
-import { claimedCharacters } from '../cloud/players'
 import { partyOf } from '../sessions'
 import { editLectern, stepTurn } from '../playing'
 import { initiativeOrder } from '../encounters'
@@ -426,7 +424,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const foesFirst = !!(fight && fightRule(fight, system).foesWinTies)
   const fightOrder = useMemo(() => (fight ? initiativeOrder(fight.combatants, foesFirst) : []), [fight, foesFirst])
   const editFight = fight && fightSession ? editLectern(fightSession.id) : undefined
-  // Tokens: what the next click puts down, the device's "New tokens start hidden", and who plays whom.
+  // Tokens: what the next click puts down, and the device's "New tokens start hidden".
   const [armed, setArmed] = useState<Armed>()
   const [startHidden, setStartHiddenNow] = useState(tokensStartHidden)
   const setStartHidden = (on: boolean) => {
@@ -434,14 +432,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     setTokensStartHidden(on)
   }
   const tokensOn = tool === 'tokens' && !!ownWorld && !building
-  const { owners } = useCharacterOwners(tokensOn ? ownWorld : undefined)
-  const approved = [...owners].filter(([, o]) => !o.pending && o.userId)
   const party = useMemo(() => (ownWorld && !building ? partyOf(entities, (fightSession ?? inHand)?.campaignId, { activeOnly: true }) : []), [ownWorld, building, entities, fightSession, inHand])
   const tokenPlace = (): TokenPlace => ({
     map,
     onMap: tokenPins,
     fighters: fight?.combatants ?? [],
-    claimed: approved.length ? new Set(approved.map(([id]) => id)) : claimedCharacters(worldId),
     hideNames: !!fightSession?.lectern?.share?.hideNames,
     startHidden,
   })

@@ -6,10 +6,10 @@ import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS,
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
 import { gmIdOf, liveSessionOf, useMarksFromOtherWindows, useTable } from './cloud/table'
+import { claimedCharacters } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
-import { useFrameContext } from './Sidebar'
 import { playersOf, tokenPatch } from './mapTokens.ts'
-import { judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
+import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
 import { PlayableMap } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
@@ -59,6 +59,9 @@ function useHostHere(mapId: string | undefined) {
 
 /** A fog change seen this long after this device last touched it came from another device. */
 const ELSEWHERE_AFTER = 5000
+
+/** How often who plays whom is asked again while a map is up, and the least time between asks for a stranger's try. */
+const WHO_PLAYS_EVERY = 60_000
 
 /** A picture's version: when its file last changed (how a player's app and the GM's tell which copy each has). */
 const versionOf = (a: Pick<Asset, 'createdAt' | 'updatedAt'> | undefined) => a?.updatedAt ?? a?.createdAt ?? 0
@@ -185,15 +188,30 @@ export function LiveMapHost({ world }: { world: World }) {
   const { owners, members, reload: askWhoPlays } = useCharacterOwners(cloud ? world : undefined)
   const playersKey = JSON.stringify([...playersOf([...owners].map(([entityId, o]) => ({ entityId, userId: o.userId, pending: o.pending })))].sort())
   const players = useMemo(() => new Map<string, string[]>(JSON.parse(playersKey)), [playersKey])
+  // Characters players have claimed, named on the live link even while their pages are GM only (as
+  // the turn order names them: TableHost): as the cloud said, else as this device last heard.
+  const claimedKey = players.size ? [...players.keys()].sort().join(',') : [...claimedCharacters(world.id)].sort().join(',')
+  const claimed = useMemo(() => new Set(claimedKey ? claimedKey.split(',') : []), [claimedKey])
   // The GM's switches, as players' apps need them: they go with every list of pins.
   const tokenRules = world.gmScreen?.tokenRules
   const rulesKey = JSON.stringify(rulesOut(tokenRules))
-  const frame = useFrameContext()
   // What the referee reads when a player's try arrives (kept fresh without opening the rooms again).
-  const now = useRef({ players, members, tokenRules, shownTo: showing?.to, inHand: frame?.inHandId, askWhoPlays, asked: 0 })
+  const now = useRef({ players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays, asked: 0 })
   useEffect(() => {
-    now.current = { ...now.current, players, members, tokenRules, shownTo: showing?.to, inHand: frame?.inHandId, askWhoPlays }
+    now.current = { ...now.current, players, claimed, members, tokenRules, shownTo: showing?.to, showingId, askWhoPlays }
   })
+  // Who plays whom is asked again each time a map goes up (a claim approved, or a player who joined,
+  // since the last time), and every minute while it's up, so they can move their token without a reload.
+  const askedFor = useRef(showingId)
+  useEffect(() => {
+    if (!cloud || !showingId || !here) return
+    if (askedFor.current !== showingId) {
+      askedFor.current = showingId
+      void askWhoPlays()
+    }
+    const again = setInterval(() => void now.current.askWhoPlays(), WHO_PLAYS_EVERY)
+    return () => clearInterval(again)
+  }, [cloud, showingId, here, askWhoPlays])
 
   // What the last copy made here was painted from, to know which part the next one changes.
   const last = useRef<{ mapId: string; version: number; shapes: FogShape[]; base: string }>(undefined)
@@ -203,7 +221,9 @@ export function LiveMapHost({ world }: { world: World }) {
     let sentWhole = 0
     let sentVersion = 0
     let waiting: ReturnType<typeof setTimeout> | undefined
-    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players)
+    // Closed (the map taken down, or another shown): a judgement still under way writes and says nothing.
+    let closed = false
+    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed)
     const rulesNow = () => rulesOut(now.current.tokenRules)
     const sendWhole = async () => {
       sentWhole = Date.now()
@@ -234,34 +254,43 @@ export function LiveMapHost({ world }: { world: World }) {
         sentVersion = v
         void sendWhole().catch(() => {})
       }, Math.max(0, sentWhole + WHOLE_EVERY - Date.now()))
-    }, (move) => void referee(move).catch(() => {}))
+    }, (move) => void referee(move).catch(() => {}), {
+      member: (uid) => now.current.members.has(uid),
+      // Someone this app hasn't heard of (a player who joined since?): not answered and not counted, but
+      // the cloud is asked again (at most once a minute), for their next try.
+      stranger: () => {
+        if (Date.now() - now.current.asked < WHO_PLAYS_EVERY) return
+        now.current.asked = Date.now()
+        void now.current.askWhoPlays()
+      },
+    })
     // A player's try at moving their own token: this app keeps the map live, so it judges it
     // (src/tokenMoves.ts). Realtime can't prove who sent it: the user id is only what the sender's app
     // says, so a player's app could put another player's on. Who may move the token is worked out
     // here (never taken from the try or the pin), and the GM sees every move and can drag it back.
     const referee = async (move: TokenMove) => {
       const r = now.current
-      const [m, pin] = await Promise.all([db.maps.get(mapId), db.pins.get(move.pin)])
-      const forPlayers = new Set((await pinsForPlayers(m, r.players)).map((p) => p.id))
-      // The fight of the session in hand: the one live to players, else the one the GM has in hand.
-      const sessionId = liveSessionOf(world.id) ?? r.inHand
-      const session = sessionId ? await db.sessions.get(sessionId) : undefined
-      const fight = session?.worldId === world.id ? session.lectern?.combat : undefined
+      const shown = r.showingId
+      const [m, pin, w] = await Promise.all([db.maps.get(mapId), db.pins.get(move.pin), db.worlds.get(world.id)])
+      const forPlayers = new Set((await pinsForPlayers(m, r.players, r.claimed)).map((p) => p.id))
+      // The fight players are told about: the live session's only, and none while its Lectern shares
+      // nothing or the curtain is down (as tableStateFor sends it).
+      const sessionId = liveSessionOf(world.id)
+      const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
       const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, rules: r.tokenRules, fight, move })
-      if (!verdict.ok) {
-        // Someone this app hasn't heard of: the cloud is asked again (at most once a minute), for their next try.
-        if (verdict.why === 'not-yours' && !r.members.has(move.uid) && Date.now() - r.asked > 60_000) {
-          now.current.asked = Date.now()
-          void r.askWhoPlays()
-        }
-        return void h.no(move.n, verdict.why)
-      }
+      // (taken down, or another showing, while it was being judged: nothing more)
+      const gone = () => closed || now.current.showingId !== shown
+      if (!verdict.ok) return gone() ? undefined : void h.no(move.n, verdict.why)
       // Already standing there: the pins go out again, so their app knows it's done.
       if (sameSpot(pin!.position, verdict.at, 1e-6)) {
         const id = m && playersCopyId(m)
-        if (id) void h.send({ asset: id, v: versionOf(await db.assets.get(id)), pins: await pinsNow(), rules: rulesNow() })
+        if (!id) return
+        const v = versionOf(await db.assets.get(id))
+        const pins = await pinsNow()
+        if (!gone()) void h.send({ asset: id, v, pins, rules: rulesNow() })
         return
       }
+      if (gone()) return
       // An ordinary move, as the GM's own drag makes it: the next "map" carries it to every screen.
       await db.pins.update(pin!.id, tokenPatch(pin!, { position: verdict.at }))
     }
@@ -285,6 +314,7 @@ export function LiveMapHost({ world }: { world: World }) {
       })()
     })
     return () => {
+      closed = true
       stop()
       clearTimeout(waiting)
       h.close()
@@ -309,7 +339,7 @@ export function LiveMapHost({ world }: { world: World }) {
 
   // A pin revealed, hidden, moved or renamed reaches players' screens at once too (a token a player
   // moved among them), and so does a change to who may move a token or to the GM's rules for it.
-  const pins = useLiveQuery(async () => (cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players), rules: JSON.parse(rulesKey) }) : ''), [cloud, here, map, players, rulesKey])
+  const pins = useLiveQuery(async () => (cloud && here && map ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed), rules: JSON.parse(rulesKey) }) : ''), [cloud, here, map, players, claimed, rulesKey])
   useEffect(() => {
     if (!pins || !map) return
     const t = setTimeout(async () => {
@@ -394,7 +424,8 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const gmAsset = memberOf && showing.assetId ? gmIdOf(showing.assetId) : undefined
   const live = useLiveMap(memberOf, gmAsset)
   const { use, at, gap } = usablePatches(live?.patches ?? EMPTY, picture?.version ?? 0)
-  const ownPins = useLiveQuery(() => pinsForPlayers(map), [map])
+  // (on the GM's own device, a table screen say, a claimed character is named as the live link names it)
+  const ownPins = useLiveQuery(() => pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined), [map, own, worldId])
   const pins = live?.pins ?? ownPins ?? []
   // Before the picture itself has arrived (a slow connection), the whole of it sent live will do.
   const wholeSize = useImageSize(!map && !picture ? use.find((p) => p.whole)?.url : undefined)

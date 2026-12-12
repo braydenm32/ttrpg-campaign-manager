@@ -657,7 +657,7 @@ export const HELP = {
   ping:
     'Point at a spot on the map. Everyone looking at the same map sees a pulsing ring there for a few seconds, with your name: you and your players, whenever the world is synced (you don’t need to be live). On a map that’s still GM only, the ring shows on your screen alone and nothing is sent to players.',
   mapTokens:
-    'Tokens are the people standing on this map: the party, the combatants and anyone else. With Tokens on, the panel lists the party (“Put on the map”, or “Put the whole party down” for everyone at once on the squares round one spot) and everyone else, and “Add a token” puts down one of tonight’s combatants (click the map, and the next one is picked for you, so a whole fight goes down tap after tap), any page, or just a name. A token stands in the middle of a square, a square across, on a map with squares. Drag one to move it; click one for its card: what players call it, Hidden from players, its page, Take off the map, and damage and healing for a combatant. Player characters are out in the open; anyone else starts hidden (a dashed ring) while “New tokens start hidden” is on. Players see the tokens you show on a map they can see, never one under the fog, by the name under “Players see” (“Enemy 1” for someone whose page they don’t know). A gold ring goes round whoever’s turn it is, here and on their screens.',
+    'Tokens are the people standing on this map: the party, the combatants and anyone else. With Tokens on, the panel lists the party (“Put on the map”, or “Put the whole party down” for everyone at once on the squares round one spot) and everyone else, and “Add a token” puts down one of tonight’s combatants (click the map, and the next one is picked for you, so a whole fight goes down tap after tap), any page, or just a name. A token stands in the middle of a square, a square across, on a map with squares. Drag one to move it; click one for its card: what players call it, Hidden from players, its page, Take off the map, and damage and healing for a combatant. Player characters are out in the open; anyone else starts hidden (a dashed ring) while “New tokens start hidden” is on. Players see the tokens you show on a map they can see, never one under the fog, by the name under “Players see” (“Enemy 1” for someone whose page they don’t know). That name is fixed when the token is put down: change it in “Players see” on its card. A gold ring goes round whoever’s turn it is, here and on their screens.',
   movingTokens:
     'While this map is on players’ screens (“Show players”), each player can drag their own character’s token on their phone. Their move shows on your map and everyone’s within a second, so you can always drag it back. Nobody can move a token onto a spot still under the fog. “Hold still” stops players moving their tokens for now (you still can). “In a fight, only on their own turn” lets a player move only on their character’s turn while a fight is going; turn it off to let them move any time. A player can move a token only while your app is open with the map up.',
   mapShapes:
@@ -910,6 +910,8 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
       ref={ref}
       className="help"
       data-topic={topic}
+      // (pinned open: a full-screen layer leaves Escape to it, LiveMapLayer in src/showing.tsx)
+      data-pinned={pinned || undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
     >

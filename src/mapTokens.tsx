@@ -1,10 +1,10 @@
 import L from 'leaflet'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Marker, useMapEvents } from 'react-leaflet'
 import { db, type Pin } from './db'
 import { gmIdOf, type TableState } from './cloud/table'
-import { initials, ringOf, sideOf, type TokenSide } from './mapTokens.ts'
+import { initials, nameOnMap, ringOf, sideOf, type TokenSide } from './mapTokens.ts'
 import './mapTokens.css'
 
 /**
@@ -66,10 +66,15 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   const url = safeUrl(picture)
   const face = url ? `<img src="${escape(url)}" alt="" draggable="false">` : `<span>${escape(initials(t.name))}</span>`
   const cls = ['map-token', `side-${side}`, t.active && 'active', t.down && 'down', t.hidden && 'hidden', picked && 'picked', t.mine && 'mine', t.waiting && 'waiting', url && 'has-picture'].filter(Boolean).join(' ')
-  return `<div class="${cls}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(t.name.slice(0, 60))}</span></div>`
+  return `<div class="${cls}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span></div>`
 }
 
-/** The pictures of the pages tokens show, as addresses on this device (made once, let go when no longer needed). */
+/**
+ * The pictures of the pages tokens show, as addresses on this device. An address is kept for as long as
+ * its picture is needed and unchanged (by the file's id and version), so a token isn't drawn again (and
+ * a drag in progress isn't broken) each time the list is read again; one no longer needed is let go,
+ * and all of them when the map closes.
+ */
 function useTokenPictures(pageIds: string[]) {
   const key = [...new Set(pageIds)].sort().join(',')
   const assets = useLiveQuery(async () => {
@@ -79,13 +84,34 @@ function useTokenPictures(pageIds: string[]) {
     const files = await db.assets.bulkGet(pics.map(([, a]) => a))
     return pics.flatMap(([page], i) => (files[i]?.blob && files[i]!.mime.startsWith('image/') ? [[page, files[i]!] as const] : []))
   }, [key])
+  // file id and version → its address, made here
+  const made = useRef(new Map<string, string>())
   const [urls, setUrls] = useState<Map<string, string>>(new Map())
   useEffect(() => {
-    const made = new Map((assets ?? []).map(([page, a]) => [page, URL.createObjectURL(a.blob)]))
+    if (!assets) return
+    const had = made.current
+    const now = new Map<string, string>()
+    const byPage = new Map<string, string>()
+    for (const [page, a] of assets) {
+      const id = `${a.id}:${a.updatedAt ?? a.createdAt ?? 0}`
+      const url = now.get(id) ?? had.get(id) ?? URL.createObjectURL(a.blob)
+      now.set(id, url)
+      byPage.set(page, url)
+    }
+    for (const [id, url] of had) if (!now.has(id)) URL.revokeObjectURL(url)
+    made.current = now
+    // (the same addresses as before: nothing to draw again)
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUrls(made)
-    return () => made.forEach((u) => URL.revokeObjectURL(u))
+    setUrls((was) => (was.size === byPage.size && [...byPage].every(([p, u]) => was.get(p) === u) ? was : byPage))
   }, [assets])
+  // Leaving the map lets them all go.
+  useEffect(() => {
+    const all = made
+    return () => {
+      all.current.forEach((u) => URL.revokeObjectURL(u))
+      all.current = new Map()
+    }
+  }, [])
   return urls
 }
 

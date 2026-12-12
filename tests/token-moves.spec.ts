@@ -7,7 +7,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import type { MapFog, Pin } from '../src/db'
 import { moversOf, playersOf } from '../src/mapTokens.ts'
-import { judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, rulesOut, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
+import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, readRules, rulesOut, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 
 /**
  * Players moving their own tokens on a map shown to them (src/tokenMoves.ts), and the map going full
@@ -120,6 +120,34 @@ test('the referee moves a token to the middle of a square, and only for one of i
   expect(WHY_WORDS['no-answer']).toBe('That didn’t reach your GM. Their map may not be open right now.')
 })
 
+test('the turn rule is judged only on the fight players are told about', () => {
+  const combatants = [
+    { id: 'c-foe', name: 'Bandit', init: 18, side: 'foe', conditions: [] },
+    { id: 'c-wren', name: 'Wren', init: 12, side: 'pc', conditions: [], entityId: 'wren' },
+  ]
+  const world = { id: 'w' }
+  const session = (more: object = {}, combat: object = {}) => ({ worldId: 'w', lectern: { sceneText: '', presentIds: [], rolls: [], timers: [], combat: { round: 1, activeId: 'c-foe', combatants, ...combat }, ...more } }) as unknown as Parameters<typeof fightPlayersSee>[0]
+  // The live session's fight, on the foe's turn: not Wren's to move.
+  const fight = fightPlayersSee(session(), world)
+  expect(fight?.activeId).toBe('c-foe')
+  expect(why(base({ fight }))).toBe('turn')
+  // Players are told of no fight: no live session, its Lectern shares nothing, the curtain is down,
+  // another world's session, a fight not started, or no one left standing. Then a move is a move.
+  for (const none of [
+    fightPlayersSee(undefined, world),
+    fightPlayersSee(session({ share: { off: true } }), world),
+    fightPlayersSee(session(), { id: 'w', screen: { curtain: true } } as Parameters<typeof fightPlayersSee>[1]),
+    fightPlayersSee(session(), { id: 'other' }),
+    fightPlayersSee(session({}, { activeId: undefined }), world),
+    fightPlayersSee(session({}, { combatants: combatants.map((c) => ({ ...c, defeated: true })) }), world),
+  ]) {
+    expect(none).toBeUndefined()
+    expect(why(base({ fight: none }))).toBe('ok')
+  }
+  // (hiding names or conditions still tells them of the fight)
+  expect(fightPlayersSee(session({ share: { hideNames: true } }), world)?.activeId).toBe('c-foe')
+})
+
 test('a try, a “no” and the rules are read field by field, and one sender is heard at most ten times a second', () => {
   const ok = { pin: 't-wren', to: [400, 300], uid: 'u-sam', n: 'n1' }
   // Anything else in the message is left behind (it can't say who may move the token).
@@ -224,7 +252,9 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     state.worldId = wid
     const now = Date.now()
     const wren = { id: 'test-wren', worldId: wid, type: 'pc', name: 'Wren', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [{ key: 'HP', value: '21' }], createdAt: now, updatedAt: now }
-    await putRows(page, 'entities', [wren])
+    // Isolde: a player character still GM only, that Ash will play (claimed once the map is up).
+    const isolde = { ...wren, id: 'test-isolde', name: 'Isolde', visibility: 'gm', fields: [] }
+    await putRows(page, 'entities', [wren, isolde])
     // A campaign, so the game tools (Tokens among them) are there.
     await putRows(page, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: now }])
     await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
@@ -246,6 +276,8 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
       pin('test-t-wren', 'Wren', [595, 105], { side: 'pc' }, { entityId: wren.id }),
       // A foe that an early test build marked as Sam's to move: that counts for nothing.
       pin('test-t-foe', 'Enemy 1', [105, 595], { side: 'foe', movers: ['u-sam'] }, { color: '#e57373' }),
+      // (a character whose page is GM only is "Ally 1" on its pin, as playersName writes it: the pin reaches strangers too)
+      pin('test-t-isolde', 'Ally 1', [595, 385], { side: 'pc' }, { entityId: isolde.id, color: '#81c784' }),
     ])
     await open(page, `${w}/maps/${map.id}`)
     await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
@@ -255,10 +287,30 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}`).at(-1)?.payload
     const sentPins = () => (lastMap()?.pins as Sent[] | undefined)?.map((x) => [x.label, x.token?.movers ?? null, x.position]).sort()
     await expect.poll(sentPins, { timeout: 20_000 }).toEqual([
+      ['Ally 1', null, [595, 385]],
       ['Enemy 1', null, [105, 595]],
       ['Wren', ['u-sam'], [595, 105]],
     ])
     expect(lastMap()?.rules).toEqual({ turns: true })
+
+    // Ash's claim on Isolde is approved while the map is up; the GM shows it again: who plays whom is
+    // asked again, so Ash may move her token, and the members' live link names her (never her pin).
+    state.character_claims.push({ world_id: wid, entity_id: isolde.id, user_id: 'u-ash', player_notes: '', approved: true, claimed_at: '2026-12-01T11:00:00Z' })
+    const shown = (await getRecord(page, 'worlds', wid))!.showing as Row
+    await patchRecord(page, 'worlds', wid, { showing: { ...shown, id: 'test-shown-again' } })
+    await page.evaluate((id) => {
+      const bc = new BroadcastChannel('x-storagemutated-1')
+      bc.postMessage({ 'idb://ttrpg-campaign-manager/worlds/': { from: id, to: id, d: 1, l: null, r: null } })
+      bc.close()
+    }, wid)
+    await expect.poll(sentPins, { timeout: 20_000 }).toEqual([
+      ['Enemy 1', null, [105, 595]],
+      ['Isolde', ['u-ash'], [595, 385]],
+      ['Wren', ['u-sam'], [595, 105]],
+    ])
+    // (her page is GM only: no page id goes with her)
+    expect((lastMap()?.pins as (Sent & { entityId?: string })[]).find((x) => x.id === 'test-t-isolde')?.entityId).toBeUndefined()
+    expect((await getRecord(page, 'pins', 'test-t-isolde'))!.label).toBe('Ally 1')
     // ... and is never kept on the pin.
     expect((await getRecord(page, 'pins', 'test-t-wren'))!.token).toEqual({ side: 'pc' })
     // No full-screen map on the GM's own device.
@@ -324,9 +376,23 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     })
     const session = { id: 'test-fight', worldId: wid, campaignId, number: 99, title: 'Test fight', date: '', notes: '', recap: '', visibility: 'gm', entityIds: [], recordings: [], startedAt: now, lectern: { sceneText: '', presentIds: [], rolls: [], timers: [], combat: fight('c-foe') } }
     await putRows(page, 'sessions', [session])
+    // Not live yet (only in hand): players are told of no fight, so it isn't anyone's turn for them.
+    await tryMove('t9a', 'test-t-wren', [400, 100])
+    await expect.poll(() => at('test-t-wren')).toEqual([385, 105])
     await page.evaluate(([w, s]) => sessionStorage.setItem(`codex.liveSession.${w}`, s), [wid, session.id])
-    await tryMove('t9', 'test-t-wren', [400, 100])
+    await tryMove('t9', 'test-t-wren', [400, 300])
     await answered('t9', 'turn')
+    // The Lectern sharing nothing, or the curtain down: no fight for players, so no turn rule either.
+    await putRows(page, 'sessions', [{ ...session, lectern: { ...session.lectern, share: { off: true } } }])
+    await tryMove('t9b', 'test-t-wren', [400, 300])
+    await expect.poll(() => at('test-t-wren')).toEqual([385, 315])
+    await putRows(page, 'sessions', [session])
+    const curtainUp = await patchRecord(page, 'worlds', wid, { screen: { curtain: true } })
+    await tryMove('t9c', 'test-t-wren', [100, 100])
+    await expect.poll(() => at('test-t-wren')).toEqual([105, 105])
+    await putBack(page, 'worlds', [[wid, curtainUp]])
+    await tryMove('t9d', 'test-t-wren', [400, 300])
+    await answered('t9d', 'turn')
     // Off: any time.
     await turns.click()
     await expect(turns).toHaveAttribute('aria-checked', 'false')
@@ -339,7 +405,14 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await putRows(page, 'sessions', [{ ...session, lectern: { ...session.lectern, combat: fight('c-wren') } }])
     await tryMove('t11', 'test-t-wren', [400, 300])
     await expect.poll(() => at('test-t-wren')).toEqual([385, 315])
-    expect(noes().filter((x) => ['t1', 't10', 't11'].includes(String(x[1])))).toEqual([])
+    expect(noes().filter((x) => ['t1', 't9a', 't9b', 't9c', 't10', 't11'].includes(String(x[1])))).toEqual([])
+
+    // Made-up senders are dropped before they count: forty-five of them don't stop Sam's next try, and get no answer.
+    await page.waitForTimeout(1100)
+    for (let i = 0; i < 45; i++) await tryMove(`x${i}`, 'test-t-wren', [100, 100], `u-made-up-${i}`)
+    await tryMove('t12', 'test-t-wren', [100, 300])
+    await expect.poll(() => at('test-t-wren')).toEqual([105, 315])
+    expect(noes().filter((x) => String(x[1]).startsWith('x'))).toEqual([])
 
     // Fifteen tries at once from one sender: ten are heard.
     await page.waitForTimeout(1100)
@@ -452,8 +525,11 @@ test('on a player’s own device a shown map opens full screen, and they move th
     // Straight to the map, full screen: Back, its title as players know it, and Live.
     const layer = page.locator('.live-map-layer')
     await expect(layer).toBeVisible()
+    // A box of its own for a screen reader, with the focus on Back.
+    await expect(page.getByRole('dialog', { name: 'Map: The Glass Barrow' })).toBeVisible()
     await expect(layer.getByRole('heading', { name: 'The Glass Barrow' })).toBeVisible()
     await expect(layer.getByRole('button', { name: 'Back' })).toBeVisible()
+    await expect(layer.getByRole('button', { name: 'Back' })).toBeFocused()
     await expect(layer.locator('.live-map-live')).toHaveText('Live')
     await expect(layer.locator('.live-picture')).toBeVisible()
     const box = (await layer.boundingBox())!
@@ -583,12 +659,22 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await layer.getByRole('button', { name: 'Back' }).click()
     await expect(layer).toHaveCount(0)
 
-    // Shown again (a new showing): straight back to it.
+    // Shown again (a new showing): straight back to it, and the focus goes back where it was when it closes.
+    await page.locator('#main-content').focus()
     await showNow(page, SHOW('test-show-2'))
+    await expect(layer).toBeVisible()
+    await expect(layer.getByRole('button', { name: 'Back' })).toBeFocused()
+    // A help tip pinned open: Escape closes the tip first, then the map. (The pins again: the reload forgot them.)
+    pins([595, 105])
+    await layer.locator('.play-strip .help-button').first().click()
+    await expect(layer.locator('.help-bubble')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(layer.locator('.help-bubble')).toHaveCount(0)
     await expect(layer).toBeVisible()
     // Escape is Back too.
     await page.keyboard.press('Escape')
     await expect(layer).toHaveCount(0)
+    await expect(page.locator('#main-content')).toBeFocused()
 
     // Typing when the next one arrives: a banner offers it instead of taking them away.
     await page.keyboard.press('Control+k')
@@ -602,6 +688,20 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await expect(search).toHaveValue('Wren')
     await page.keyboard.press('Escape')
     await banner.getByRole('button', { name: 'Open the map' }).click()
+    await expect(layer).toBeVisible()
+    await layer.getByRole('button', { name: 'Back' }).click()
+    await expect(layer).toHaveCount(0)
+
+    // Later: the banner goes for that showing, and the button brings the map back while it's up.
+    await page.keyboard.press('Control+k')
+    await search.fill('Wren')
+    await showNow(page, SHOW('test-show-4'))
+    await expect(banner).toContainText('Your GM put a map up.')
+    await page.keyboard.press('Escape')
+    await banner.getByRole('button', { name: 'Later' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(layer).toHaveCount(0)
+    await reopen.click()
     await expect(layer).toBeVisible()
 
     // The GM stops showing: it closes by itself.
