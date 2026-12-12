@@ -15,7 +15,8 @@
 import { db, type Pin, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, ownView, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { wallsOf } from './mapWalls'
 import { darkFeet, eyesFor, pagesOf } from './partyEyes'
@@ -33,6 +34,11 @@ export interface Sight {
   seen: (spots: XY[]) => boolean
   spots: (p: { position: XY; token?: Pin['token'] }) => XY[]
   L: Lattice
+  /**
+   * In "Each their own" (src/ownView.ts): what each eye sees on its own, by its pin id, from the same
+   * views as `sees` (nothing worked out twice).
+   */
+  each?: EyeSight[]
 }
 
 /** A short fingerprint of some text (two hashes, so two different texts all but never share one). */
@@ -128,10 +134,13 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
       if (!views.has(k)) views.set(k, viewFrom(e.x, e.y, reach, ix))
       return views.get(k)
     }
-    const sees = sightOf(eyesFor(map, pins, mine, pages), ix, reach, dark, viewOf)
+    const eyes = eyesFor(map, pins, mine, pages)
+    const sees = sightOf(eyes, ix, reach, dark, viewOf)
+    // (each eye on its own: the same views, kept above)
+    const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf) })) : undefined
     // (an eye that moved on: its old view goes)
     for (const k of [...views.keys()]) if (!used.has(k)) views.delete(k)
-    const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map) }
+    const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map), ...(each ? { each } : {}) }
     kept.set(map.id, { key, inputs, walls: wk, reach, ix, views, sight })
     return sight
   })()

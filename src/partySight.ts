@@ -19,8 +19,9 @@ import type { Table } from 'dexie'
 import { db, type GmScreen, type MapFog, type Pin, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
-import { byHandFog, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, partyFog, partyView, uncoveredAt, withDark } from './mapSight'
+import { byHandFog, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, type Uncovering } from './mapSight'
 import { tokenPatch } from './mapTokens'
+import { lookOwn } from './ownView'
 import { hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
 
 export { partyView }
@@ -31,10 +32,10 @@ const listedAnywhere = (map: Pick<WorldMap, 'fog'> | undefined) => Array.isArray
 
 // ---------- what was last worked out here ----------
 
-/** Everything a working out reads besides the sight: the fog's shapes, the foes and the list of those out of sight. */
+/** Everything a working out reads besides the sight: the fog's shapes, the foes, the list of those out of sight and what each character has seen (Each their own). */
 function allKey(map: WorldMap, pins: Pin[]) {
   const foes = pins.filter((p) => p.token && p.token.side !== 'pc' && p.token.side !== 'ally').map((p) => [p.id, p.position ?? null, p.visibility, p.token?.size ?? null])
-  return hashOf(JSON.stringify([map.fog?.shapes ?? [], foes, map.fog?.unseen ?? null]))
+  return hashOf(JSON.stringify([map.fog?.shapes ?? [], foes, map.fog?.unseen ?? null, map.fog?.own ?? null]))
 }
 
 /** What this device last worked out for a map: the sight's key and everything's. */
@@ -65,17 +66,35 @@ function writeDone(mapId: string, done: Done) {
 
 /**
  * The fog and the foes once the party has looked (pure): the fog to write (or undefined) and the foes to
- * hide and show. Without `cells` only the foes are looked at (the fog's shapes stay as they are).
+ * hide and show. Without `cells` only the foes are looked at (the fog's shapes stay as they are). In
+ * "Each their own" (`own`, src/ownView.ts) what each character has seen is kept up in the same look and
+ * written with it (lookOwn: the party's seen cells come from the same tests); `own` false (the switch
+ * itself) leaves it be, so what is uncovered when it is switched on is everyone's.
  */
-function looked(fog: MapFog, pins: Pin[], s: Sight, cells = true) {
-  const shapes = cells ? nextSeen(fog.shapes, s.L, s.sees) : undefined
-  const next: MapFog = shapes ? { ...fog, shapes } : fog
+function looked(fog: MapFog, pins: Pin[], s: Sight, cells = true, own = false) {
+  let shapes: MapFog['shapes'] | undefined
+  let next: MapFog = fog
+  let ownChanged = false
+  if (own && s.each) {
+    const r = lookOwn(fog, s.L, s.each, cells)
+    shapes = r.shapes
+    if (shapes || r.changed) {
+      next = { ...fog, ...(shapes ? { shapes } : {}) }
+      if (r.own) next.own = r.own
+      else delete next.own
+      ownChanged = r.changed
+    }
+  } else {
+    shapes = cells ? nextSeen(fog.shapes, s.L, s.sees) : undefined
+    if (shapes) next = { ...fog, shapes }
+  }
+  if (next === fog) next = { ...fog }
   const foes = foesNow(pins, next, s.seen, s.spots)
   if (foes) {
     if (foes.unseen) next.unseen = foes.unseen
     else delete next.unseen
   }
-  return { fog: shapes || foes ? next : undefined, hide: foes?.hide ?? [], show: foes?.show ?? [] }
+  return { fog: shapes || foes || ownChanged ? next : undefined, hide: foes?.hide ?? [], show: foes?.show ?? [] }
 }
 
 /** Writes foes hidden or shown by the rule (inside a transaction on pins). */
@@ -147,7 +166,7 @@ async function once(mapId: string): Promise<'done' | 'again'> {
     // Any other change (the fog by hand, a foe moved, shown or hidden) is only looked at for the foes.
     // (A cover taken away needs no new look: what it covered is still in the seen cells before it, or
     // in a later look that found it seen.)
-    const r = looked(m.fog, now, cur, last?.s !== cur.key)
+    const r = looked(m.fog, now, cur, last?.s !== cur.key, ownView(m))
     if (r.fog) {
       // An automatic write: it never claims the map for this device (see sightWroteHere).
       if (shapesKeyOf(r.fog) !== shapesKeyOf(m.fog)) sightWroteHere(mapId, r.fog)
@@ -256,18 +275,48 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
 
 // ---------- the choice ----------
 
+/** Writes how a map is uncovered between Party's view and Each their own, and what each character has seen (none: nothing). */
+const putOwn = (mapId: string, uncover: 'party' | 'own', own: MapFog['own']) =>
+  db.maps
+    .where('id')
+    .equals(mapId)
+    .modify((x) => {
+      if (!x.fog || !partyView(x)) return
+      x.fog.uncover = uncover
+      if (own) x.fog.own = own
+      else delete x.fog.own
+    })
+
 /**
- * Switches a map to Party's view (`party`) or back to By hand. Party's view: a map whose fog isn't in use
- * gets it, everything covered but what the party sees now; one in use keeps what is uncovered and adds
- * what they see, in the same write. By hand: everything uncovered stays, and every foe the rule put
- * out of sight is shown again. Returns Undo, which puts back only what the switch changed (a door
- * opened or a light moved since stays as it is now).
+ * Switches how a map is uncovered: Party's view (`party`), Each their own (`own`, src/ownView.ts) or
+ * back to By hand (`hand`). From By hand: a map whose fog isn't in use gets it, everything covered but
+ * what the party sees now; one in use keeps what is uncovered and adds what they see, in the same
+ * write (nothing is anybody's own yet: everything uncovered then is everyone's). Between Party's view
+ * and Each their own only the choice changes (what is uncovered stays; leaving Each their own forgets
+ * what each character had seen of their own). By hand: everything uncovered stays, and every foe the
+ * rule put out of sight is shown again. Returns Undo, which puts back only what the switch changed (a
+ * door opened or a light moved since stays as it is now).
  */
-export async function setUncover(mapId: string, party: boolean): Promise<(() => Promise<void>) | undefined> {
+export async function setUncover(mapId: string, to: Uncovering): Promise<(() => Promise<void>) | undefined> {
   const map = await db.maps.get(mapId)
-  if (!map || partyView(map) === party) return undefined
+  if (!map || uncoveringOf(map) === to) return undefined
   fogChangedHere(mapId)
-  if (!party) {
+  if (to !== 'hand' && partyView(map)) {
+    let before: MapFog | undefined
+    await db.transaction('rw', db.maps, async () => {
+      const m = await db.maps.get(mapId)
+      if (!m?.fog || !partyView(m)) return
+      before = m.fog
+      await putOwn(mapId, to, undefined)
+    })
+    if (!before) return undefined
+    const was = before
+    return async () => {
+      fogChangedHere(mapId)
+      await db.transaction('rw', db.maps, () => putOwn(mapId, was.uncover === 'own' ? 'own' : 'party', was.own))
+    }
+  }
+  if (to === 'hand') {
     let before: MapFog | undefined
     let shown: string[] = []
     await db.transaction('rw', db.maps, db.pins, async () => {
@@ -301,6 +350,7 @@ export async function setUncover(mapId: string, party: boolean): Promise<(() => 
           .modify((x) => {
             if (!x.fog) return
             x.fog.uncover = was.uncover
+            if (was.own) x.fog.own = was.own
             const list = [...new Set([...(x.fog.unseen ?? []), ...back])]
             if (list.length) x.fog.unseen = list
           })
@@ -312,13 +362,13 @@ export async function setUncover(mapId: string, party: boolean): Promise<(() => 
   for (let tries = 0; tries < 3 && !written; tries++) {
     const m0 = await db.maps.get(mapId)
     if (!m0 || partyView(m0)) return undefined
-    await sightNow({ ...m0, fog: partyFog(m0.fog) })
+    await sightNow({ ...m0, fog: partyFog(m0.fog, to) })
     let gone = false
     await db.transaction('rw', [db.maps, db.pins, db.worlds, db.entities], async () => {
       const m = await db.maps.get(mapId)
       if (!m || partyView(m)) return void (gone = true)
       const pins = await db.pins.where({ mapId }).toArray()
-      const at = { ...m, fog: partyFog(m.fog) }
+      const at = { ...m, fog: partyFog(m.fog, to) }
       // (moved or changed meanwhile: worked out again)
       const s = await sightThen(at, pins)
       if (!s) return
@@ -355,7 +405,7 @@ export async function setUncover(mapId: string, party: boolean): Promise<(() => 
         .modify((x) => {
           // Only what the switch changed goes back: the fog's switch, its shapes, the choice, the list of
           // foes out of sight, and the lighting's own fog; doors, lights and walls stay as they are now.
-          const { imageId, renderedFrom: _r, uncover: _u, unseen: _s, ...now } = x.fog ?? { on: false, shapes: [] }
+          const { imageId, renderedFrom: _r, uncover: _u, unseen: _s, own: _o, ...now } = x.fog ?? { on: false, shapes: [] }
           const fog: MapFog = { ...now, on: was?.on ?? false, shapes: was?.shapes ?? [] }
           if (imageId && !made) fog.imageId = imageId
           if (was?.uncover) fog.uncover = was.uncover

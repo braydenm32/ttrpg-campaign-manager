@@ -320,7 +320,13 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         imageId: id(m.imageId),
         playerImageId: opt(m.playerImageId),
         locationId: opt(m.locationId),
-        fog: m.fog && { ...m.fog, imageId: opt(m.fog.imageId), renderedFrom: undefined },
+        fog: m.fog && {
+          ...m.fog,
+          imageId: opt(m.fog.imageId),
+          renderedFrom: undefined,
+          // what each character's token has seen of its own (Each their own) goes with the token's new id
+          own: m.fog.own?.eyes && typeof m.fog.own.eyes === 'object' ? { ...m.fog.own, eyes: Object.fromEntries(Object.entries(m.fog.own.eyes).map(([k, v]) => [id(k), v])) } : undefined,
+        },
         // the uploaded picture a map is drawn on is a file of the backup too
         ...(m.drawing ? { drawing: m.drawing.underlay ? { ...m.drawing, underlay: { imageId: id(m.drawing.underlay.imageId) } } : m.drawing } : {}),
       })),

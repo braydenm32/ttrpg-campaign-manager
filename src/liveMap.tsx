@@ -2,7 +2,7 @@ import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type MapMessage, type MapPatch } from './cloud/liveMap'
+import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
 import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
@@ -15,7 +15,11 @@ import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from '
 import { PlayableMap, type PlayTools } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
-import { db, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
+import { db, newId, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
+import { isBuilding } from './building'
+import { ownView, partyView } from './mapSight'
+import { coverFor, eyesOfPlayer, latticeFits, ownSender, playsOf, seenOnPhone } from './ownView'
+import { useAuthSession } from './cloud/auth'
 import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, type FogRendered } from './fog'
 import { tokenWallsOf } from './mapWalls'
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
@@ -237,6 +241,11 @@ export function LiveMapHost({ world }: { world: World }) {
   // What the last copy made here was painted from, to know which part the next one changes.
   const last = useRef<{ mapId: string; version: number; shapes: FogShape[]; base: string }>(undefined)
   const host = useRef<ReturnType<typeof hostLiveMap>>(undefined)
+  // Each their own (src/ownView.ts): what each character has seen goes out as it changes (ownSender),
+  // the latest kept here for a host opened later; `party` says whether the map is in Party's view at
+  // all (a player's app that asks is then told "off" too, in case it missed it).
+  const own = useRef<ReturnType<typeof ownSender>>(undefined)
+  const ownLatest = useRef<{ key: string; asset: string; show: string; party: boolean }>(undefined)
   useEffect(() => {
     if (!cloud || !mapId || !here) return
     let sentWhole = 0
@@ -267,6 +276,8 @@ export function LiveMapHost({ world }: { world: World }) {
       const id = m && playersCopyId(m)
       // Another picture: they get the one shown now with the world, like anything else shown.
       if (!id || id !== askedFor) return
+      // (and what each character has seen, once more, for an app that has just opened or woken)
+      sayOwn.again(!!ownLatest.current?.party)
       const v = versionOf(await db.assets.get(id))
       if (have >= v) return void h.send({ asset: id, v, pins: await pinsNow(), rules: rulesNow(), doors: await doorsNow() })
       // Behind: the whole picture, small. Several players asking at once get one answer between them.
@@ -341,6 +352,10 @@ export function LiveMapHost({ world }: { world: World }) {
       }
     }
     host.current = h
+    const sayOwn = ownSender((part) => h.own(part), newId)
+    own.current = sayOwn
+    const latest = ownLatest.current
+    if (latest) sayOwn.set(latest.key === 'off' ? undefined : JSON.parse(latest.key), latest.key, { asset: latest.asset, show: latest.show })
     const stop = onPlayerFogRendered((r) => {
       if (r.mapId !== mapId) return
       // Only when the copy before this one is the very one whose shapes are remembered here (another tab may have made one since).
@@ -363,6 +378,9 @@ export function LiveMapHost({ world }: { world: World }) {
       closed = true
       stop()
       clearTimeout(waiting)
+      // (players' apps take the cover off: the map is no longer shown from here)
+      sayOwn.stop()
+      own.current = undefined
       h.close()
       host.current = undefined
     }
@@ -406,6 +424,23 @@ export function LiveMapHost({ world }: { world: World }) {
     // Only when the list players would see changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pins])
+
+  // Each their own (src/ownView.ts): who has seen what of the uncovered map, and who sees each foe now,
+  // worked out from exactly the pins players get (so every id in it is one they have) and the sight kept
+  // on this device. Nothing in a worldbuilding world, where Party's view isn't worked out either.
+  const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
+  const building = campaigns === undefined || isBuilding(world, campaigns)
+  const ownWant = useLiveQuery(async () => {
+    if (!pins || !map || building || !ownView(map)) return 'off'
+    const out = await ownForPlayers(map, (JSON.parse(pins) as { pins: LivePin[] }).pins)
+    return out ? JSON.stringify(out) : 'off'
+  }, [pins, map, building])
+  const party = !building && partyView(map ?? undefined)
+  useEffect(() => {
+    if (!ownWant || !want || !showingId) return
+    ownLatest.current = { key: ownWant, asset: want, show: showingId, party }
+    own.current?.set(ownWant === 'off' ? undefined : JSON.parse(ownWant), ownWant, { asset: want, show: showingId })
+  }, [ownWant, want, showingId, party])
   return null
 }
 
@@ -489,7 +524,8 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     const fight = own ? fightPlayersSee(await ownTableSession(worldId, liveId), await db.worlds.get(worldId)) : undefined
     return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight })
   }, [map, own, worldId, liveId])
-  const pins = live?.pins ?? ownPins ?? []
+  const livePins = live?.pins
+  const allPins = useMemo(() => livePins ?? ownPins ?? [], [livePins, ownPins])
   // Before the picture itself has arrived (a slow connection), the whole of it sent live will do.
   const wholeSize = useImageSize(!map && !picture ? use.find((p) => p.whole)?.url : undefined)
   const size: [number, number] | undefined = map ? [map.height, map.width] : (picture?.size ?? wholeSize)
@@ -499,11 +535,25 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const sizeKey = size ? `${size[0]},${size[1]}` : ''
   // (on a dark map, only the doors players see lit: the map and its pins are read here, so a light or the party moving counts)
   const ownDoors = useLiveQuery(async () => (own && map ? doorsForPlayers(map) : []), [own, map])
-  const doors = useMemo(() => {
+  const allDoors = useMemo(() => {
     if (!sizeKey) return []
     if (memberOf) return readDoors(liveDoors, sizeKey.split(',').map(Number) as [number, number])
     return ownDoors ?? []
   }, [memberOf, liveDoors, sizeKey, ownDoors])
+  // Each their own (src/ownView.ts), on a joined player's own screen (never a TV): what the GM's app
+  // said each character has seen, for this showing; covered, what others saw and their own character
+  // didn't, and nothing on it drawn but the characters and allies (and the table's own marks). With no
+  // character of their own on the map, they see what the party has seen.
+  const { user } = useAuthSession()
+  const uid = memberOf ? (user?.id ?? world?.shared?.me) : undefined
+  const heard = memberOf && !big && size && live?.own?.show === showing.id && latticeFits(live.own.lat, size) ? live.own : undefined
+  const claims = world?.shared?.claims
+  const plays = useMemo(() => playsOf({ claims }, uid), [claims, uid])
+  const mineKey = heard ? eyesOfPlayer(allPins, { uid, plays }).join('\n') : ''
+  const cover = useMemo(() => coverFor(heard, mineKey ? mineKey.split('\n') : []), [heard, mineKey])
+  const seen = useMemo(() => seenOnPhone(heard, allPins, allDoors, mineKey ? mineKey.split('\n') : [], cover, uid), [heard, allPins, allDoors, mineKey, cover, uid])
+  const pins = seen.pins
+  const doors = seen.doors
   const isNow = world?.showing?.id === showing.id
   // Spell shapes and pings on this map: from the live table on a player's device, from the GM's other
   // windows on the GM's (the table screen is a window of its own). Only for a map this device knows.
@@ -524,7 +574,6 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // device, the GM's other windows' on the GM's), so a line being drawn doesn't redraw this whole map.
   const noDraw = own ? !!world?.gmScreen?.tokenRules?.noDraw : !!live?.rules?.noDraw
   const me = memberOf ? world?.shared?.me : undefined
-  const livePins = live?.pins
   const markTokens = useMemo<MarkToken[]>(
     () => (livePins ?? ownPins ?? []).flatMap((p) => (p.token ? [{ side: p.token.side, color: p.color, label: p.label, entityId: p.entityId }] : [])),
     [livePins, ownPins],
@@ -580,7 +629,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).
