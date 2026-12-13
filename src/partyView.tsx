@@ -109,7 +109,7 @@ function useNoWalls(map: WorldMap | undefined) {
 const seesWords = (n: number, unit: string) => `${n} ${n === 1 && unit === 'miles' ? 'mile' : unit}`
 
 /**
- * "They see [ ] ft" beside Uncovering, on a map with no walls (MapFog.sees, in the map's measure: feet on
+ * "They see [ ] ft" on the Tokens bar while Party's view is on, on a map with no walls (MapFog.sees, in the map's measure: feet on
  * squares, miles on hexes, else its scale's unit). Empty: as far as the map goes.
  */
 function TheySee({ map, unit }: { map: WorldMap; unit: string }) {

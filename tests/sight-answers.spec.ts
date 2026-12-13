@@ -834,7 +834,7 @@ test('in the app 32a: a token lent to a player uncovers the map in Party’s vie
   }
 })
 
-test('in the app 33a: “They see … ft” beside Uncovering on a map with no walls: switched on with a number, only what is within reach is uncovered; emptied, all of it; a smaller number covers nothing; miles on hexes; no box on a map with walls, whose left-behind number counts for nothing; the Tokens bar keeps its rows at 1366 px', async ({ browser }) => {
+test('in the app 33a: “They see … ft” on the Tokens bar on a map with no walls: switched on with a number, only what is within reach is uncovered; emptied, all of it; a smaller number covers nothing; miles on hexes; no box on a map with walls, whose left-behind number counts for nothing; the Tokens bar keeps its rows at 1366 px', async ({ browser }) => {
   test.setTimeout(180_000)
   let context: BrowserContext | undefined
   try {
