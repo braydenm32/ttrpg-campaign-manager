@@ -14,7 +14,7 @@
  */
 import { db, type Pin, type WorldMap } from './db'
 import { lightOn } from './fog'
-import { litAt, type Segment } from './mapLight'
+import { carriedLights, litAt, type Segment } from './mapLight'
 import { eyesOf, indexWalls, latticeOf, ownView, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
@@ -57,14 +57,18 @@ export function hashOf(s: string) {
  * What the party's sight depends on besides the walls, as a fingerprint: the map's size, squares, hexes
  * and scale (feet to pixels, for sight in the dark), the fog on or off, the choice (Each their own
  * too: its sight keeps each eye's own test), the doors and the light, the party marker (it can carry a
- * light), and each eye's spot, size and sight in the dark (feet).
+ * light), each eye's spot, size and sight in the dark (feet), and the lights tokens carry that reach
+ * players (where each carrier stands and how far its light reaches: a carrier moved, hidden or shown
+ * changes what is lit). Foes are in it only as carriers of a light players get.
  */
 export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyes = eyesOf(pins).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
-  // (Each their own adds its own word at the end, so the fingerprint of any other map is the one the version before made)
-  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...(ownView(map) ? ['each'] : [])]))
+  const carried = carriedLights(map, f?.light, pins).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
+  // (Each their own adds its own word at the end, and so do carried lights, so the fingerprint of any other map is the one the version before made)
+  const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : [])]
+  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...more]))
 }
 
 /** The walls' fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */
@@ -122,7 +126,8 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const busy = working.get(map.id)
   if (busy?.key === key) return busy.run
   const run = (async (): Promise<Sight> => {
-    const light = await lightOn(map, undefined, false)
+    // (the very pins the key was made of: a carrier's light is where they say it is)
+    const light = await lightOn(map, undefined, false, pins)
     const dark = light?.level === 'dark' ? litAt(light.lights, light.walls) : undefined
     const reach = wholeMap(map)
     const prev = kept.get(map.id)

@@ -1303,6 +1303,13 @@ export interface MapFog {
    * back to By hand or its fog comes off. A foe hidden and not listed here is hidden by the GM's own choice.
    */
   unseen?: string[]
+  /**
+   * "They see … ft" (src/partyView.tsx), in Party's view on a map with no walls at all (noWalls in
+   * src/mapSight.ts): how far each eye sees, in the map's own measure (sightMeasure: feet on squares,
+   * miles on hexes, else its scale's unit). None: the whole map. On a map with walls it counts for
+   * nothing. Kept in the fog, which never reaches players.
+   */
+  sees?: number
 }
 
 /**
@@ -1321,6 +1328,13 @@ export interface MapLight {
   lights: LightSource[]
   /** The light the party carries, on the party marker. */
   party?: { kind: string; bright: number; dim: number }
+  /**
+   * What each token carries ("Carries" on its card, src/mapTokensPanel.tsx): token pin id → a kind of
+   * light (a key of LIGHT_KINDS in src/mapLight.ts), its reach worked out on the map as it is. Kept here,
+   * in the fog, never on the pin: a token's light counts only while players get the token (carriedOf,
+   * carriedLights). None: the token carries nothing.
+   */
+  carried?: Record<string, string>
   /** Fog was switched on only for the lighting: daylight switches it off again. */
   fogForLight?: boolean
 }

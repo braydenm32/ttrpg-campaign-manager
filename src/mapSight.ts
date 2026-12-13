@@ -931,12 +931,19 @@ export function listedFoes(pins: FoePin[], unseen: unknown): string[] {
  * a character sees again is shown (`show`, and off the list), a shown foe no one sees in uncovered map is
  * hidden (`hide`, and onto the list). A foe the GM hid (hidden and not listed) is left alone, and so is
  * one in covered map (the fog keeps it back already). Undefined when nothing changes, the list included.
+ *
+ * `carries` (a foe that carries a light: MapLight.carried): the sight was worked out with the lights of
+ * the foes shown then, and a foe put out of sight takes its light with it. So when this look hides one,
+ * it shows nobody: a foe it would show may have been seen only by that light, and the next look (worked
+ * out without it) decides. The lights of foes already out of sight never count, so nothing goes round
+ * in a circle: hiding only takes light away, showing only adds it.
  */
 export function foesNow(
   pins: FoePin[],
   fog: Pick<MapFog, 'on' | 'shapes' | 'unseen'>,
   seen: (spots: XY[]) => boolean,
   spotsOf: (p: FoePin & { position: XY }) => XY[],
+  carries?: (id: string) => boolean,
 ): { show: string[]; hide: string[]; unseen: string[] | undefined } | undefined {
   const listed = new Set(listedFoes(pins, fog.unseen))
   const show: string[] = []
@@ -952,6 +959,10 @@ export function foesNow(
       hide.push(p.id)
       listed.add(p.id)
     }
+  }
+  if (carries && show.length && hide.some(carries)) {
+    for (const id of show) listed.add(id)
+    show.length = 0
   }
   const unseen = listed.size ? [...listed] : undefined
   const same = JSON.stringify(unseen ?? []) === JSON.stringify(Array.isArray(fog.unseen) ? fog.unseen : [])

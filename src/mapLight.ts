@@ -8,7 +8,7 @@
  * Map points are [y, x] with y counting up from the bottom, like pins and fog shapes; the sums
  * below work in picture pixels (x right, y down), as the map builder does.
  */
-import type { LightSource, MapFog, MapLight, WorldMap } from './db'
+import type { LightSource, MapFog, MapLight, Pin, WorldMap } from './db'
 
 export type { LightSource, MapLight }
 type XY = [number, number]
@@ -65,16 +65,87 @@ export function lightsOf(light: MapLight | undefined): LightSource[] {
 }
 
 /**
- * Every light on the map, in picture pixels: the GM's, the party's (on the party marker) and the
- * drawn pieces that give light (`pieces`, from the map builder's torches and braziers).
+ * Every light on the map, in picture pixels: the GM's, the party's (on the party marker), the drawn
+ * pieces that give light (`pieces`, from the map builder's torches and braziers) and the lights tokens
+ * carry (`carried`, carriedLights: only tokens players get).
  */
-export function allLights(map: Pick<WorldMap, 'height'>, light: MapLight, party: XY | undefined, pieces: { at: XY; range: number }[] = []) {
-  const out: { x: number; y: number; bright: number; dim: number }[] = []
+export function allLights(map: Pick<WorldMap, 'height'>, light: MapLight, party: XY | undefined, pieces: { at: XY; range: number }[] = [], carried: Lit[] = []) {
+  const out: Lit[] = []
   for (const l of lightsOf(light)) out.push({ x: l.at[1], y: map.height - l.at[0], bright: l.bright, dim: l.dim })
   const p = light.party
   if (party && p && isLightKind(p.kind)) out.push({ x: party[1], y: map.height - party[0], bright: num(p.bright), dim: num(p.dim) })
   for (const s of pieces) out.push({ x: s.at[0], y: s.at[1], bright: s.range / 2, dim: s.range / 2 })
+  for (const c of carried) out.push({ x: c.x, y: c.y, bright: c.bright, dim: c.dim })
   return out.filter((l) => l.bright + l.dim > 0)
+}
+
+/** A light in picture pixels: where it is, and how far its bright light and then its dim light reach. */
+export type Lit = { x: number; y: number; bright: number; dim: number }
+
+// ---------- lights tokens carry ----------
+
+/** The most tokens one map may have carrying a light (a fog from another device or a backup may say more: the rest carry nothing). */
+const MOST_CARRIED = 400
+
+/**
+ * What each token carries ("Carries" on its card: MapLight.carried, pin id → a kind of light), read
+ * with care (the fog can come from another device or a backup): ids of a sensible length, and only the
+ * kinds the Light bar offers (LIGHT_KINDS); anything else carries nothing.
+ */
+export function carriedOf(light: Pick<MapLight, 'carried'> | undefined): Map<string, LightKind> {
+  const out = new Map<string, LightKind>()
+  const c = light?.carried
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return out
+  for (const id of Object.keys(c)) {
+    if (out.size >= MOST_CARRIED) break
+    const k = c[id]
+    if (id.length > 0 && id.length <= 80 && isLightKind(k)) out.set(id, k)
+  }
+  return out
+}
+
+/**
+ * What tokens carry with one token's set to `kind` (none: it carries nothing): an entry for a pin that is
+ * gone from the map (`alive` says which are still on it) is dropped on the way. None left: undefined
+ * (nothing kept).
+ */
+export function withCarried(light: Pick<MapLight, 'carried'> | undefined, pinId: string, kind: LightKind | undefined, alive: (pinId: string) => boolean): Record<string, LightKind> | undefined {
+  const out: Record<string, LightKind> = {}
+  for (const [id, k] of carriedOf(light)) if (id !== pinId && alive(id)) out[id] = k
+  if (kind && isLightKind(kind) && pinId && alive(pinId)) out[pinId] = kind
+  return Object.keys(out).length ? out : undefined
+}
+
+/** The light with what each token carries kept under new pin ids (`id`: old id → new, a backup coming back), read with care; none: no `carried`. */
+export function carriedTo(light: MapLight, id: (old: string) => string): MapLight {
+  const { carried: _c, ...rest } = light
+  const kinds = carriedOf(light)
+  return kinds.size ? { ...rest, carried: Object.fromEntries([...kinds].map(([k, v]) => [id(k), v])) } : rest
+}
+
+/**
+ * Whether a token's light reaches players: a point token players get (shown, not kept for one player
+ * only). A hidden token carries none, and nor does a foe Party's view has put out of sight (it is
+ * hidden), so a light never gives away something hidden.
+ */
+export const carriesForPlayers = (p: Pick<Pin, 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>): p is typeof p & { position: XY } =>
+  !!p.token && p.kind === 'point' && !!p.position && p.visibility === 'players' && !p.secretForYou
+
+/**
+ * The lights tokens carry that reach players, in picture pixels: one at each carrier's spot (where it
+ * stands: its position, which is where tokenSpot put it, and the very point its eye looks from) with its
+ * kind's reach on this map (lightOf), in the order of the pins' ids, so two reads of one map agree.
+ */
+export function carriedLights(map: Parameters<typeof pixelsPerFoot>[0], light: Pick<MapLight, 'carried'> | undefined, pins: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>[]): (Lit & { id: string })[] {
+  const kinds = carriedOf(light)
+  if (!kinds.size) return []
+  return pins
+    .filter((p) => kinds.has(p.id) && carriesForPlayers(p))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((p) => {
+      const l = lightOf(kinds.get(p.id)!, p.position!, map, p.id)
+      return { id: p.id, x: p.position![1], y: map.height - p.position![0], bright: l.bright, dim: l.dim }
+    })
 }
 
 /** Polylines (open, or closed when `closed`) as wall segments. */
@@ -260,10 +331,16 @@ function paintLevel(
   ctx.restore()
 }
 
-/** What the lit picture depends on besides the fog shapes, as a short text (kept in fogKey). */
-export function lightKey(light: MapLight | undefined, party: XY | undefined, walls: string) {
+/**
+ * What the lit picture depends on besides the fog shapes, as a short text (kept in fogKey): with the
+ * lights tokens carry (`carried`, carriedLights: where each carrier stands and how far its light
+ * reaches), so the picture is made again when a carrier moves, is hidden or shown, or changes its light.
+ */
+export function lightKey(light: MapLight | undefined, party: XY | undefined, walls: string, carried: Lit[] = []) {
   if (!light || (light.level !== 'dim' && light.level !== 'dark')) return ''
-  const s = JSON.stringify([light.level, lightsOf(light).map((l) => [l.at, l.bright, l.dim]), light.party ? [light.party.bright, light.party.dim, party] : 0, walls])
+  // (nothing carried: the text the version before made, so a map with no carried light keeps its key)
+  const tokens = carried.length ? [carried.map((c) => [c.x, c.y, c.bright, c.dim])] : []
+  const s = JSON.stringify([light.level, lightsOf(light).map((l) => [l.at, l.bright, l.dim]), light.party ? [light.party.bright, light.party.dim, party] : 0, walls, ...tokens])
   let h = 0
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
   return `L${h}`

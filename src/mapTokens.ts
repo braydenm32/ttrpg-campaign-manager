@@ -1,6 +1,7 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapFog, type MapHexes, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapFog, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { carriedOf, withCarried, type LightKind } from './mapLight'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
-import { pinRevealed } from './fog'
+import { fogChangedHere, pinRevealed } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
@@ -173,6 +174,35 @@ export async function setTokenLoan(worldId: string, pinId: string, userId: strin
         x.updatedAt = Date.now()
       })
   })
+}
+
+/**
+ * What a token carries ("Carries" on its card): kept in the map's fog (MapLight.carried), never on the
+ * pin, and only while it differs from nothing; an entry for a token gone from the map is dropped on the
+ * way (withCarried). A light only reaches players while they get the token (carriedLights). Returns what
+ * it carried before, to put back.
+ */
+export async function setCarried(mapId: string, pinId: string, kind: LightKind | undefined): Promise<LightKind | undefined> {
+  let was: LightKind | undefined
+  fogChangedHere(mapId)
+  await db.transaction('rw', db.maps, db.pins, async () => {
+    const m = await db.maps.get(mapId)
+    if (!m) return
+    const alive = new Set((await db.pins.where({ mapId }).toArray()).map((p) => p.id))
+    was = carriedOf(m.fog?.light).get(pinId)
+    const next = withCarried(m.fog?.light, pinId, kind, (id) => alive.has(id))
+    await db.maps
+      .where('id')
+      .equals(mapId)
+      .modify((x) => {
+        if (!next && !x.fog?.light?.carried) return
+        const light: MapLight = { level: 'day', lights: [], ...x.fog?.light }
+        if (next) light.carried = next
+        else delete light.carried
+        x.fog = { on: false, shapes: [], ...x.fog, light }
+      })
+  })
+  return was
 }
 
 /** Who plays whom, from the claims the GM's app knows (only approved ones): page id → user ids. */

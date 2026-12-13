@@ -21,6 +21,7 @@ import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './
 import { darkFeet, pagesOf } from './partyEyes'
 import { byHandFog, characterTokens, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
 import { sideOf, tokenPatch } from './mapTokens'
+import { carriedOf } from './mapLight'
 import { lookOwn } from './ownView'
 import { hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
 
@@ -101,7 +102,8 @@ function looked(fog: MapFog, pins: Pin[], s: Sight, cells = true, own = false) {
     }
   }
   if (next === fog) next = { ...fog }
-  const foes = foesNow(pins, next, s.seen, s.spots)
+  const kinds = carriedOf(fog.light)
+  const foes = foesNow(pins, next, s.seen, s.spots, (id) => kinds.has(id))
   if (foes) {
     if (foes.unseen) next.unseen = foes.unseen
     else delete next.unseen
@@ -257,6 +259,8 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
   if (!map || !partyView(map)) return write()
   await sightNow(map).catch(() => undefined)
   let out: { v: T } | undefined
+  // (foes this write put out of sight for now that carry a light: looked at again below, with it)
+  let carriers: string[] = []
   await db.transaction('rw', [...new Set([db.maps, db.pins, db.worlds, db.entities, ...more])], async () => {
     const before = new Map((await db.pins.where({ mapId }).toArray()).map((p) => [p.id, p]))
     out = { v: await write() }
@@ -268,7 +272,8 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
     let show: string[] = []
     let unseen: string[] | undefined
     if (s) {
-      const r = foesNow(pins, m.fog, s.seen, s.spots)
+      const kinds = carriedOf(m.fog.light)
+      const r = foesNow(pins, m.fog, s.seen, s.spots, (id) => kinds.has(id))
       if (!r) return
       ;({ hide, show, unseen } = r)
     } else {
@@ -276,6 +281,8 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
       hide = pins.filter((p) => isFoe(p) && p.visibility === 'players' && uncoveredAt(fog.shapes, p.position) && moved(before.get(p.id), p)).map((p) => p.id)
       if (!hide.length) return
       unseen = [...new Set([...listedFoes(pins, fog.unseen), ...hide])]
+      const kinds = carriedOf(fog.light)
+      carriers = hide.filter((id) => kinds.has(id))
     }
     await setFoes(pins, hide, 'gm')
     await setFoes(pins, show, 'players')
@@ -288,7 +295,48 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
         else delete x.fog.unseen
       })
   })
+  if (carriers.length) await seeCarriersAgain(mapId, carriers).catch(() => undefined)
   return out!.v
+}
+
+/**
+ * Foes a write put out of sight for now (sightWrite: the sight wasn't the one for the map as written)
+ * that carry a light. Hidden, they carry none (a hidden token's light never counts), so the next look
+ * could never find one seen by its own light, though it was shown, light and all, when it was written
+ * there. So they are looked at once more as they were written: the sight worked out with them shown (and
+ * their lights), and in one transaction each one still out of sight where it was put is shown again if
+ * a character sees it then. Nothing else is decided here (the next look decides every foe, as always),
+ * and if anything changed meanwhile nothing is written.
+ */
+async function seeCarriersAgain(mapId: string, ids: string[]) {
+  const asShown = (pins: Pin[], back: ReadonlySet<string>) => pins.map((p) => (back.has(p.id) ? { ...p, visibility: 'players' as const } : p))
+  const m0 = await db.maps.get(mapId)
+  if (!m0?.fog || !partyView(m0)) return
+  const back0 = new Set(listedFoes(await db.pins.where({ mapId }).toArray(), m0.fog.unseen).filter((id) => ids.includes(id)))
+  if (!back0.size) return
+  await sightNow(m0, asShown(await db.pins.where({ mapId }).toArray(), back0))
+  await db.transaction('rw', [db.maps, db.pins, db.worlds, db.entities], async () => {
+    const m = await db.maps.get(mapId)
+    if (!m?.fog || !partyView(m)) return
+    const now = await db.pins.where({ mapId }).toArray()
+    const back = new Set(listedFoes(now, m.fog.unseen).filter((id) => back0.has(id)))
+    if (back.size !== back0.size) return
+    const shown = asShown(now, back)
+    const s = await sightThen(m, shown)
+    if (!s) return
+    const seen = shown.filter((p) => back.has(p.id) && isFoe(p) && s.seen(s.spots(p))).map((p) => p.id)
+    if (!seen.length) return
+    await setFoes(now, seen, 'players')
+    await db.maps
+      .where('id')
+      .equals(mapId)
+      .modify((x) => {
+        if (!x.fog?.unseen) return
+        const list = x.fog.unseen.filter((id) => !seen.includes(id))
+        if (list.length) x.fog.unseen = list
+        else delete x.fog.unseen
+      })
+  })
 }
 
 // ---------- the choice ----------

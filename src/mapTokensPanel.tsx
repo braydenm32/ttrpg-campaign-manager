@@ -9,6 +9,8 @@ import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
+import { carriedOf, isLightKind, LIGHT_KINDS, type LightKind } from './mapLight'
+import { LightKindOptions } from './mapLightBar'
 import {
   cleanToken,
   fighterOf,
@@ -20,6 +22,7 @@ import {
   realName,
   resizedSpot,
   ringOf,
+  setCarried,
   setTokenLoan,
   sideOf,
   sizeOf,
@@ -308,7 +311,7 @@ export function TokensPanel({
                   </button>
                 ))}
               </div>
-              {carriedLight && <p className="muted small">The light the party carries goes with the marker only: on their own tokens, no one carries it for now.</p>}
+              {carriedLight && <p className="muted small">The light the party carries goes with the marker only: on their own tokens, each carries what its card says.</p>}
             </div>
           )}
           {party.length ? (
@@ -478,6 +481,30 @@ export function TokensPanel({
 }
 
 /**
+ * "Carries: Nothing, Torch, Lantern…" on a token's card: the light it carries, of the kinds the Light bar
+ * offers the party (LIGHT_KINDS), kept in the map's fog (setCarried), never on the pin. It lights the map
+ * for players only while they get the token (not hidden, not out of sight), and only once the map is dim
+ * or dark; on a map in daylight it waits.
+ */
+function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: string }) {
+  const kind = carriedOf(map.fog?.light).get(token.id) ?? ''
+  const set = async (to: LightKind | undefined) => {
+    const was = await setCarried(map.id, token.id, to)
+    const says = to ? `“${name}” carries a ${LIGHT_KINDS[to].label.toLowerCase()}.` : `“${name}” carries no light.`
+    toast(says, () => setCarried(map.id, token.id, was))
+  }
+  return (
+    <label className="token-carries">
+      Carries <Help topic="tokenCarries" />
+      <select value={kind} onChange={(e) => void set(isLightKind(e.target.value) ? e.target.value : undefined)} aria-label="The light this token carries">
+        <option value="">Nothing</option>
+        <LightKindOptions />
+      </select>
+    </label>
+  )
+}
+
+/**
  * The picked token: who it is, the name players see, its size, hidden or not, what players see of its
  * health, who can move it, its page, taking it off, and a combatant's hit points.
  */
@@ -548,6 +575,7 @@ function TokenCard({
           ))}
         </select>
       </label>
+      <TokenCarries map={map} token={token} name={name} />
       <label className="inline-check">
         <input
           type="checkbox"

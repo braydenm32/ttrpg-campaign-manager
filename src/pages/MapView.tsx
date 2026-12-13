@@ -90,7 +90,7 @@ import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { addLight, DarkLayer, LightBar, LightMarkers } from '../mapLightBar'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
-import { lit, type LightKind } from '../mapLight'
+import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
 import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
@@ -646,12 +646,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   }
   // the party carries a light: where its marker is (and whether players see it) is part of the picture too
   const partyLight = fog?.light?.party ? `${partyPin?.position ?? ''}|${partyPin?.visibility ?? ''}` : ''
+  // ...and so is each light a token carries: where its carrier stands, while players get it (carriedLights)
+  const carriedLight = fog?.light && carriedOf(fog.light).size ? JSON.stringify(carriedLights(map, fog.light, tokenPins)) : ''
   useEffect(() => {
     if (!isGM || !fog) return flushFog()
     fogPending.current = map.id
     const t = setTimeout(flushFog, 1500)
     return () => clearTimeout(t)
-  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId, partyLight])
+  }, [isGM, fog, fogShapes, map.id, map.imageId, map.playerImageId, partyLight, carriedLight])
   useEffect(() => () => flushFog(), [])
 
   // several shapes made in one go (a room, a dragged trail) share an id prefix, so one Undo takes them all back
