@@ -15,7 +15,7 @@
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { carriedLights, litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, ownView, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, ownView, partyView, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { wallsOf } from './mapWalls'
@@ -61,14 +61,17 @@ export function hashOf(s: string) {
  * players (where each carrier stands and how far its light reaches: a carrier moved, hidden or shown
  * changes what is lit). Foes are in it only as carriers of a light players get, or as eyes when lent
  * to a player (`loans`, the GM's gmScreen.tokenLoans: a loan given or taken back changes the eyes).
+ * And "They see" (seesOf) with the measure it is in (sightMeasure: a scale bar drawn on the map counts),
+ * which counts only on a map with no walls (the walls are the other fingerprint).
  */
 export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyes = eyesOf(pins, loans).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
   const carried = carriedLights(map, f?.light, pins).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
-  // (Each their own adds its own word at the end, and so do carried lights, so the fingerprint of any other map is the one the version before made)
-  const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : [])]
+  // (Each their own adds its own word at the end, and so do carried lights and "They see", so the fingerprint of any other map is the one the version before made)
+  const sees = seesOf(f)
+  const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : []), ...(sees !== undefined ? [['sees', sees, sightMeasure(map) ?? null]] : [])]
   return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...more]))
 }
 
@@ -132,6 +135,8 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
     const light = await lightOn(map, undefined, false, pins)
     const dark = light?.level === 'dark' ? litAt(light.lights, light.walls) : undefined
     const reach = wholeMap(map)
+    // ("They see", on a map with no walls: views still reach the whole map, so a new number works nothing out again)
+    const far = seesFar(map, walls)
     const prev = kept.get(map.id)
     const same = !!prev && prev.walls === wk && prev.reach === reach
     const ix = same ? prev.ix : indexWalls(walls, [0, 0, map.width, map.height])
@@ -143,10 +148,10 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
       if (!views.has(k)) views.set(k, viewFrom(e.x, e.y, reach, ix))
       return views.get(k)
     }
-    const eyes = eyesFor(map, pins, mine, pages, loans)
-    const sees = sightOf(eyes, ix, reach, dark, viewOf)
+    const eyes = eyesFor(map, pins, mine, pages, loans, far)
+    const sees = sightOf(eyes, ix, reach, dark, viewOf, far)
     // (each eye on its own: the same views, kept above)
-    const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf) })) : undefined
+    const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf, far) })) : undefined
     // (an eye that moved on: its old view goes)
     for (const k of [...views.keys()]) if (!used.has(k)) views.delete(k)
     const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map), ...(each ? { each } : {}) }

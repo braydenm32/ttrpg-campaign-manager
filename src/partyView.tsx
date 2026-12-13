@@ -5,11 +5,12 @@
  * PartySightHost (src/partySightHost.tsx).
  */
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { db, type Entity, type Pin, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf, uncoveringOf, type Uncovering } from './mapSight'
-import { setTokenDark, setUncover } from './partySight'
+import { darkFeetOf, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { wallsOf } from './mapWalls'
+import { setSees, setTokenDark, setUncover } from './partySight'
 import { toast } from './undo'
 import './partyView.css'
 
@@ -43,10 +44,12 @@ const CHOICES: [Uncovering, string][] = [
   ['own', 'Each their own'],
 ]
 
-/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches. */
+/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches, with "They see" beside it where it counts. */
 export function UncoverChoice({ map }: { map: WorldMap }) {
   const now = uncoveringOf(map)
   const [busy, setBusy] = useState(false)
+  const measure = now !== 'hand' ? sightMeasure(map) : undefined
+  const bare = useNoWalls(measure ? map : undefined)
   const choose = async (to: Uncovering) => {
     if (to === now || busy) return
     setBusy(true)
@@ -70,7 +73,71 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
           </button>
         ))}
       </span>
+      {measure && bare && <TheySee map={map} unit={measure.unit} />}
     </span>
+  )
+}
+
+/** Whether a map has no walls at all (noWalls, on wallsOf with the doors as they are now); undefined while it is being read, or with no map. */
+function useNoWalls(map: WorldMap | undefined) {
+  const [none, setNone] = useState<{ map: WorldMap; none: boolean }>()
+  useEffect(() => {
+    if (!map) return
+    let gone = false
+    void wallsOf(map)
+      .then(({ walls }) => {
+        if (!gone) setNone({ map, none: noWalls(walls) })
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [map])
+  return map && none?.map.id === map.id ? none.none : undefined
+}
+
+/** How a number of "They see" reads in a note: "30 ft", "2 miles", "1 mile". */
+const seesWords = (n: number, unit: string) => `${n} ${n === 1 && unit === 'miles' ? 'mile' : unit}`
+
+/**
+ * "They see [ ] ft" beside Uncovering, on a map with no walls (MapFog.sees, in the map's measure: feet on
+ * squares, miles on hexes, else its scale's unit). Empty: as far as the map goes.
+ */
+function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
+  const now = seesOf(map.fog)
+  const [draft, setDraft] = useState<string>()
+  const shown = draft ?? (now !== undefined ? String(now) : '')
+  const save = async () => {
+    if (draft === undefined) return
+    const n = draft.trim() === '' ? undefined : Number(draft)
+    setDraft(undefined)
+    if (n !== undefined && (!Number.isFinite(n) || n < 0)) return
+    const next = seesOf({ sees: n })
+    if (next === now) return
+    const was = await setSees(map.id, next)
+    toast(next !== undefined ? `On this map the characters see ${seesWords(next, unit)} round them.` : 'On this map the characters see as far as the map goes.', () => setSees(map.id, was).then(() => undefined))
+  }
+  return (
+    <label className="tokens-sees">
+      They see <Help topic="theySee" />
+      <input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={SEES_MOST}
+        step={unit === 'ft' ? 5 : 'any'}
+        value={shown}
+        placeholder="all"
+        aria-label={`They see, in ${unit} (empty: as far as the map goes)`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') setDraft(undefined)
+        }}
+      />{' '}
+      {unit}
+    </label>
   )
 }
 

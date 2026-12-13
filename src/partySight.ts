@@ -19,7 +19,7 @@ import type { Table } from 'dexie'
 import { db, type GmScreen, type MapFog, type Pin, type TokenLoans, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
-import { byHandFog, eyeTokens, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
+import { byHandFog, eyeTokens, foesBack, seesOf, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
 import { lentTo, sideOf, tokenPatch } from './mapTokens'
 import { carriedOf } from './mapLight'
 import { lookOwn } from './ownView'
@@ -524,6 +524,33 @@ export async function fogOff(mapId: string) {
         x.fog = { ...byHandFog({ shapes: [], ...x.fog, on: false }) }
       })
   })
+}
+
+// ---------- how far they see, on a map with no walls ----------
+
+/**
+ * Sets "They see" on a map (MapFog.sees, in the map's measure: sightMeasure; none or 0: as far as the
+ * map goes), cleaned by seesOf. What the party has seen stays: a smaller number forgets nothing, and the
+ * next look (PartySightHost hears the map change) works out the rest. Returns what it was, to put back.
+ */
+export async function setSees(mapId: string, n: number | undefined): Promise<number | undefined> {
+  let was: number | undefined
+  fogChangedHere(mapId)
+  await db.transaction('rw', db.maps, async () => {
+    const m = await db.maps.get(mapId)
+    if (!m?.fog) return
+    was = seesOf(m.fog)
+    const v = seesOf({ sees: n })
+    await db.maps
+      .where('id')
+      .equals(mapId)
+      .modify((x) => {
+        if (!x.fog) return
+        if (v === undefined) delete x.fog.sees
+        else x.fog.sees = v
+      })
+  })
+  return was
 }
 
 // ---------- a foe's Hidden switch, and sees in the dark ----------

@@ -27,6 +27,7 @@ import { inside, type Segment } from './mapLight'
 import { gridOf, tokenSize } from './mapSquares'
 import { lentTo } from './mapTokens'
 import { TOKEN_SIZES } from './tokenSizes'
+import { scaleOf } from './travel'
 
 type XY = [number, number]
 
@@ -483,15 +484,64 @@ function seesFrom(v: View, x: number, y: number) {
 /** How far a view has to reach to see the whole map from anywhere on it. */
 export const wholeMap = (map: Pick<WorldMap, 'width' | 'height'>) => Math.hypot(map.width, map.height) * 1.01 + 1
 
+// ---------- how far they see, on a map with no walls ----------
+
+/**
+ * Whether a map has no walls at all: the light's walls as wallsOf gives them (src/mapWalls.ts: the
+ * drawing's walls, solid pieces and doors, a .dd2vtt map's walls and doors, and the fog's own walls,
+ * with the doors as they stand now: an open one is no wall) are none. The one test for "They see".
+ */
+export const noWalls = (walls: readonly unknown[]) => walls.length === 0
+
+/** The most "They see" may be, in the map's measure. */
+export const SEES_MOST = 10_000
+
+/** "They see" (MapFog.sees) as it may be used: a number above 0 and at most SEES_MOST, to a hundredth; else none (the whole map). */
+export function seesOf(fog: Pick<MapFog, 'sees'> | undefined): number | undefined {
+  const v = fog?.sees
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.round(Math.min(SEES_MOST, v) * 100) / 100
+  return n > 0 ? n : undefined
+}
+
+/**
+ * The measure "They see" is given in on a map, and how many picture pixels one of it is: feet on a map
+ * with squares (`grid.feet` a square, else 5); miles on a map with hexes (`hexes.miles` from one hex's
+ * middle to the next one's, else 6, as the ruler counts them); else the map's scale as the ruler takes it
+ * (scaleOf in src/travel.ts: the GM's scale, else a scale bar drawn on the map). None on a map with no
+ * measure at all (no box: seen as far as the map goes).
+ */
+export function sightMeasure(map: Pick<WorldMap, 'grid' | 'drawing' | 'hexes' | 'scale'>): { unit: string; px: number } | undefined {
+  const g = gridOf(map as WorldMap)
+  if (g) return { unit: 'ft', px: g.size / (g.feet && g.feet > 0 ? g.feet : 5) }
+  const h = readHexes(map.hexes)
+  if (h) return { unit: 'miles', px: (Math.sqrt(3) * h.size) / (h.miles ?? 6) }
+  const s = scaleOf(map)
+  return s && s.pixels > 0 && s.distance > 0 && s.unit ? { unit: s.unit, px: s.pixels / s.distance } : undefined
+}
+
+/**
+ * How far each eye sees, in picture pixels, a straight line from where it stands: "They see" times the
+ * map's measure, only on a map with no walls (noWalls: `walls`, as wallsOf gives them) that has a measure
+ * and a number set. Else undefined: as far as the map goes (with walls, the walls stop it).
+ */
+export function seesFar(map: Pick<WorldMap, 'fog' | 'grid' | 'drawing' | 'hexes' | 'scale'>, walls: readonly unknown[]): number | undefined {
+  const n = seesOf(map.fog)
+  if (n === undefined || !noWalls(walls)) return undefined
+  const m = sightMeasure(map)
+  return m ? n * m.px : undefined
+}
+
 /**
  * What the party sees, as a test of a picture point: where an eye stands (its own ground, always), or
  * in some eye's view (reaching `reach`) with nothing between: a straight line from the eye to the point
  * that meets no wall (blocked, against every wall). On a dark map (`litForPlayers`: whether a point is
  * lit in the players' picture, litAt) only where that is lit, or within that eye's "Sees in the dark".
  * `views` (optional) gives an eye's view when it is kept from before (the sight on the GM's device
- * keeps each eye's, src/sightNow.ts); else each is worked out here.
+ * keeps each eye's, src/sightNow.ts); else each is worked out here. `far` ("They see" on a map with no
+ * walls, seesFar): an eye sees nothing further from it than that, a straight line (its own ground aside).
  */
-export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number, litForPlayers?: (x: number, y: number) => boolean, views?: (e: Eye, ix: WallIndex) => View | undefined) {
+export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number, litForPlayers?: (x: number, y: number) => boolean, views?: (e: Eye, ix: WallIndex) => View | undefined, far?: number) {
   const ix = Array.isArray(walls) ? indexOf(walls) : walls
   const looks = eyes.flatMap((e) => {
     const v = views ? views(e, ix) : viewFrom(e.x, e.y, reach, ix)
@@ -499,11 +549,13 @@ export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number
   })
   const grounds = eyes.flatMap((e) => e.own ?? []).filter((p) => p.length >= 3)
   const clear = (v: View, x: number, y: number) => !blocked(ix, v.x, v.y, x, y)
+  const far2 = far !== undefined && far >= 0 ? far * far : Infinity
   return (x: number, y: number) => {
     if (grounds.some((p) => inside(p, x, y))) return true
     // in view but only seen if it is lit (a dark map, outside that eye's sight in the dark)
     let lit: View[] | undefined
     for (const { e, v } of looks) {
+      if ((x - e.x) ** 2 + (y - e.y) ** 2 > far2) continue
       if (!seesFrom(v, x, y)) continue
       if (!litForPlayers || (e.dark > 0 && Math.hypot(x - e.x, y - e.y) <= e.dark)) {
         if (clear(v, x, y)) return true
