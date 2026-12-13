@@ -944,6 +944,10 @@ export function forShowing(key: string, showingId: string | undefined, mapId: st
   const was = showings.get(key)
   showings.set(key, { id: showingId, mapId })
   if (was?.id === showingId) return
+  // This window's own lines are complete for the new showing if it knew what was shown before (it saw
+  // this one begin); else (it opened on a shown map) it asks for the catch-up first (askCatchUp).
+  caught.set(key, { show: showingId, done: !!was || !showingId })
+  askCatchUp(key)
   const now = Date.now()
   // (heard first, before this device knew of any showing: all of the shown map's; else those of the last ten seconds)
   const keep = <T extends { mapId: string; time: number }>(l: T[]) => (mapId ? l.filter((x) => x.mapId === mapId && (!was || now - x.time < HOLD_FOR)) : [])
@@ -1124,6 +1128,8 @@ function hearDrawingsList(cloudId: string, p: Record<string, unknown>) {
   const mine = asking.get(cloudId)
   const forMe = !!mine && now - mine.at < ASK_FOR && (reqs ? reqs.some((r) => mine.ids.includes(r)) : true)
   if (forMe) asking.delete(cloudId)
+  // (a GM's window that asked: its own lines are complete once this is in, so it may answer others)
+  if (forMe) queueMicrotask(() => caughtNow(cloudId))
   updateMarks(cloudId, (m) => {
     if (!forMe) {
       const fresh = listed.filter((s) => !m.drawings.some((x) => x.id === s.id))
@@ -1172,6 +1178,86 @@ function drawingsAnswerer(cloudId: string) {
     timer = setTimeout(answer, Math.max(GATHER, last + ANSWER_EVERY - Date.now()))
   }
   return { hello, stop: () => clearTimeout(timer) }
+}
+
+// ---------- which of the GM's windows answers a catch-up ----------
+//
+// Each window of the GM's device has its own lines and shapes as it heard them. Only the window that
+// keeps the shown map live (LiveMapHost's Web Lock atlas-live, holdLiveMap) answers an app's "hello",
+// and only once its own are complete: it has been open since the showing began, or its own catch-up
+// has been answered (or CATCH_UP_WAIT has passed with no answer). So the master screen opened late
+// never answers a phone with a partial list.
+
+/** The map each key's window does the live work for (src/liveMap.tsx), if any. */
+const liveHolder = new Map<string, string>()
+/** This window's own catch-up for each key's showing: the showing, whether its lines are complete, and when it asked. */
+const caught = new Map<string, { show?: string; done: boolean; asked?: number }>()
+/** Shapes asked for and not yet heard (the GM's room's "shapes" is taken in only then). */
+const wantShapes = new Map<string, number>()
+/** Each key's host link's way to answer the hellos waiting, once this window may. */
+const flushers = new Map<string, () => void>()
+/** How long a window that asked for the catch-up waits for an answer before its own lines count as complete. */
+const CATCH_UP_WAIT = 3000
+
+/** Whether this window's lines and shapes are complete for what is shown now. */
+const caughtUp = (key: string) => {
+  const c = caught.get(key)
+  return !c || c.show !== showings.get(key)?.id || c.done
+}
+
+/** Whether this window answers a catch-up now: it keeps the shown map live, and its own lines are complete. */
+const answersCatchUp = (key: string) => {
+  const mapId = showings.get(key)?.mapId
+  return !!mapId && liveHolder.get(key) === mapId && caughtUp(key)
+}
+
+/** This window's own catch-up is done (answered, or waited for long enough): hellos waiting are answered. */
+function caughtNow(key: string) {
+  const c = caught.get(key)
+  if (!c || c.done) return
+  c.done = true
+  flushers.get(key)?.()
+}
+
+/**
+ * A GM's window that opened on a shown map asks for the catch-up once, as a late phone does ("hello" in
+ * the members' room with a made-up request id), and takes the answer in as a phone does
+ * (hearDrawingsList, and the shapes list once). Nothing while its link isn't up: asked when it joins.
+ */
+function askCatchUp(key: string) {
+  const link = links.get(key)
+  const c = caught.get(key)
+  if (!link?.host || !c || c.done || c.asked || !link.members.connected()) return
+  c.asked = Date.now()
+  wantShapes.set(key, c.asked)
+  void myUserId().then((uid) => link.members.send('hello', { uid, req: askNow(key) }))
+  setTimeout(() => caught.get(key) === c && caughtNow(key), CATCH_UP_WAIT)
+}
+
+/**
+ * The window keeping a map live says so here (LiveMapHost, while it holds the Web Lock), so this
+ * window answers the catch-up for it. Returns a function that takes it back.
+ */
+export function holdLiveMap(key: string, mapId: string) {
+  liveHolder.set(key, mapId)
+  flushers.get(key)?.()
+  return () => {
+    if (liveHolder.get(key) === mapId) liveHolder.delete(key)
+  }
+}
+
+/**
+ * The shapes still up, as the GM's app that answered a hello has them: taken in by a player's app, and
+ * by a GM's window only while it waits for its own catch-up. The list is the GM's app's, so one
+ * cleared meanwhile goes; a shape placed here a moment ago stays.
+ */
+function hearShapesList(cloudId: string, p: { shapes?: unknown }) {
+  if (!Array.isArray(p.shapes)) return
+  const listed = p.shapes.slice(0, SHAPES_KEPT).flatMap((x: Record<string, unknown>) => {
+    const by = x?.by as Record<string, unknown> | undefined
+    return readShape(cloudId, x, true, by && typeof by === 'object' ? { uid: text(by.uid, 64) || undefined, said: text(by.said, 40) } : undefined) ?? []
+  })
+  update(cloudId, (s) => ({ ...s, shapes: [...listed, ...s.shapes.filter((x) => !listed.some((y) => y.id === x.id) && (x.local || Date.now() - x.time < 10_000))].slice(-SHAPES_KEPT) }))
 }
 
 /**
@@ -1300,14 +1386,7 @@ export function linkAsPlayer(cloudId: string) {
   table.on('drawings', (p) => hearDrawingsList(cloudId, p))
   // A phone that opens or wakes hears every shape still up from the GM's app (players' ones with whose they are).
   // That list is the GM's app's, so one cleared meanwhile goes; a shape placed here a moment ago stays.
-  table.on<{ shapes?: unknown }>('shapes', (p) => {
-    if (!Array.isArray(p.shapes)) return
-    const listed = p.shapes.slice(0, SHAPES_KEPT).flatMap((x: Record<string, unknown>) => {
-      const by = x?.by as Record<string, unknown> | undefined
-      return readShape(cloudId, x, true, by && typeof by === 'object' ? { uid: text(by.uid, 64) || undefined, said: text(by.said, 40) } : undefined) ?? []
-    })
-    update(cloudId, (s) => ({ ...s, shapes: [...listed, ...s.shapes.filter((x) => !listed.some((y) => y.id === x.id) && (x.local || Date.now() - x.time < 10_000))].slice(-SHAPES_KEPT) }))
-  })
+  table.on<{ shapes?: unknown }>('shapes', (p) => hearShapesList(cloudId, p))
   return () => {
     if (links.get(cloudId) === link) links.delete(cloudId)
     stopRoster()
@@ -1392,13 +1471,49 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
     if (shapes.length) void sendAsGM(cloudId, 'shapes', { shapes: shapes.map(({ from, time: _t, local: _l, gm: _g, ...x }) => (from ? { ...x, by: from } : x)) })
   }
   const drawingsCatchUp = drawingsAnswerer(cloudId)
+  // While a map is shown live, the lines and shapes go only from the window that keeps it live, once its
+  // own are complete (answersCatchUp): hellos heard meanwhile wait (a few seconds at most), then are answered together.
+  let waiting: string[] = []
+  let shapesToo = false
+  let given: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    if (!answersCatchUp(cloudId) || (!waiting.length && !shapesToo)) return
+    clearTimeout(given)
+    given = undefined
+    if (shapesToo) shapesUp()
+    shapesToo = false
+    for (const req of waiting.splice(0)) drawingsCatchUp.hello(req)
+  }
+  flushers.set(cloudId, flush)
   members.on('hello', (p) => {
     remind()
-    shapesUp()
-    drawingsCatchUp.hello(reqIn(p.req))
     learn(text(p.uid, 64))
+    // (no map shown live: the shapes, from every GM window, as ever; else only from a window that may
+    // answer, now or in a moment: one standing by drops it)
+    const mapId = showings.get(cloudId)?.mapId
+    if (!mapId) return shapesUp()
+    if (liveHolder.get(cloudId) !== mapId) return
+    waiting = [...waiting, reqIn(p.req)].slice(-MOST_REQS - 1)
+    shapesToo = true
+    flush()
+    if (waiting.length && !given)
+      given = setTimeout(() => {
+        given = undefined
+        waiting = []
+        shapesToo = false
+      }, CATCH_UP_WAIT + 2000)
   })
   table.on(JOINED, remind)
+  // This window opened on a shown map: it asks for the lines and shapes once its link is up, and takes the answer in.
+  members.on(JOINED, () => askCatchUp(cloudId))
+  table.on(JOINED, () => askCatchUp(cloudId))
+  table.on('drawings', (p) => hearDrawingsList(cloudId, p))
+  table.on<{ shapes?: unknown }>('shapes', (p) => {
+    const asked = wantShapes.get(cloudId)
+    if (asked === undefined || Date.now() - asked > ASK_FOR) return
+    wantShapes.delete(cloudId)
+    hearShapesList(cloudId, p)
+  })
   // Players hear at once when a recording starts or stops.
   let recording = recordingHere(cloudId)
   const unwatch = recordingStore.subscribe(() => {
@@ -1465,8 +1580,11 @@ export function linkAsHost(cloudId: string, current: () => TableState | null) {
   })
   // Players stop showing "playing now" (and "being recorded") if they hear nothing for a few minutes, so say it again now and then (only while live or recording).
   const beat = setInterval(remind, HEARTBEAT)
+  askCatchUp(cloudId)
   return () => {
     clearInterval(beat)
+    clearTimeout(given)
+    if (flushers.get(cloudId) === flush) flushers.delete(cloudId)
     drawingsCatchUp.stop()
     unwatch()
     if (links.get(cloudId) === link) links.delete(cloudId)

@@ -1,12 +1,11 @@
 import { underlayOf } from './mapDrawing'
-import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { askForMap, hostLiveMap, onLiveHost, onTableJoined, sayLiveHost, watchLiveMap, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { forShowing, gmIdOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
+import { forShowing, gmIdOf, holdLiveMap, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { doorsForPlayers, readDoors } from './cloud/livePins'
 import { useCharacterOwners } from './players/owners'
@@ -22,6 +21,7 @@ import { ownView } from './mapSight'
 import { coverFor, eyesOfPlayer, latticeFits, ownSender, playsOf, seenOnPhone } from './ownView'
 import { useAuthSession } from './cloud/auth'
 import { fogChangedElsewhere, fogChangedHere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, onPlayerFogRenderedElsewhere, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, thisDevice, type FogRenderedElsewhere } from './fog'
+import { LIVE_PIN_TABLES, useWritesTo } from './deviceWrites'
 import { claimHere, DEAD_GRACE, hostLooksGone, noteClaimHeard, onClaimHeard, releaseWait, takesOverAfterRelease } from './liveHost'
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
@@ -68,9 +68,6 @@ function useHostHere(mapId: string | undefined) {
 
 /** A fog change seen this long after this device last touched it came from another device. */
 const ELSEWHERE_AFTER = 5000
-
-/** What the live pins are made from: a write to any of these in any window of this device works them out again (useWritesTo). */
-export const LIVE_PIN_TABLES = ['pins', 'maps', 'sessions', 'worlds', 'entities'] as const
 
 /** How often who plays whom is asked again while a map is up, and the least time between asks for a stranger's try. */
 const WHO_PLAYS_EVERY = 60_000
@@ -191,36 +188,6 @@ function useLiveLock(mapId: string | undefined) {
 
 
 /**
- * A number that goes up a moment after any window of this device writes to one of these tables (as
- * Dexie tells every window), for a live query to depend on. Dexie's own watch of a query can miss a
- * write made in another window (one query's cached reads shared with another's), and the window keeping
- * a map live, or the master screen, must never wait for an unrelated change to send or draw a move made
- * in the other.
- */
-export function useWritesTo(tables: readonly string[], on = true) {
-  const [n, setN] = useState(0)
-  const key = tables.join(',')
-  useEffect(() => {
-    if (!on) return
-    const watched = key.split(',')
-    let soon: ReturnType<typeof setTimeout> | undefined
-    const heard = (parts: Record<string, unknown>) => {
-      if (soon || !Object.keys(parts ?? {}).some((k) => watched.includes(k.split('/')[3]))) return
-      soon = setTimeout(() => {
-        soon = undefined
-        setN((x) => x + 1)
-      }, 50)
-    }
-    Dexie.on('storagemutated', heard)
-    return () => {
-      Dexie.on('storagemutated').unsubscribe(heard)
-      clearTimeout(soon)
-    }
-  }, [key, on])
-  return n
-}
-
-/**
  * For the GM, wherever they are in their world, while a map is on players' screens. Draws nothing.
  *  - Remakes the players' copy a moment after the fog changes (the players' screen on this device,
  *    a TV say, reads that copy).
@@ -249,6 +216,8 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
   const here = since > 0
   const holder = useLiveLock(mapId)
   const hosting = here && holder
+  // The window holding the lock answers an app's catch-up of the lines and shapes (src/cloud/table.ts).
+  useEffect(() => (holder && mapId ? holdLiveMap(marksAt, mapId) : undefined), [holder, mapId, marksAt])
 
   // The fog changed on another device (it came in by sync): that device keeps the map live now. (Not
   // what Party's view wrote on this device: an automatic write claims nothing, src/partySight.ts.)

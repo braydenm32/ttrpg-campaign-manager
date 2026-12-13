@@ -1479,7 +1479,6 @@ test('one device, two windows (the GM’s own and the master screen) on one real
     const spotIn = (x: { payload: Record<string, unknown> }) => (x.payload.pins as { id: string; position?: Point }[]).find((p) => p.id === 'test-t-wren')?.position
 
     // A try that is turned down (Sam moving the foe): one answer, from one window, and nothing written.
-    const before = hub.everything().length
     expect(hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-foe', to: [455, 315], uid: 'u-sam', n: 'test-no-1' })).toBe(2)
     await expect.poll(() => hub.everything().filter((x) => x.event === 'token-no' && x.payload.n === 'test-no-1').length).toBe(1)
     await master.waitForTimeout(2000)
@@ -1495,7 +1494,7 @@ test('one device, two windows (the GM’s own and the master screen) on one real
     expect(await writes(), 'one write').toBe(1)
     const moved = mapLists(m).filter((x) => String(spotIn(x)) === '595,175')
     expect(moved.length, 'one list for the change').toBe(1)
-    expect(hub.everything().slice(before).filter((x) => x.event === 'token-no' || x.event === 'token-stop').map((x) => x.payload.n)).toEqual(['test-no-1'])
+    expect(hub.everything().filter((x) => (x.event === 'token-no' || x.event === 'token-stop') && String(x.payload.n).startsWith('test-')).map((x) => x.payload.n)).toEqual(['test-no-1'])
 
     // A move made at the master screen: written there, and sent at once by the window keeping the map live.
     await dragOn(master, [595, 175], [595, 245])
@@ -1528,6 +1527,60 @@ test('one device, two windows (the GM’s own and the master screen) on one real
     expect(mapLists(m).filter((x) => String(spotIn(x)) === '595,315').length).toBe(1)
     void w
   } finally {
+    await made?.context.close()
+  }
+})
+
+test('the master screen opened late asks for the lines and shapes made before, and has them; only the window keeping the map live answers a catch-up, and a late phone gets the whole list from the master screen alone', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  let other: BrowserContext | undefined
+  try {
+    made = await gmShowing(browser, { name: 'Test catch up', drawing: WALLED, pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }] })
+    const m = made
+    const { page, hub, wid, mapId } = m
+    await patchRecord(page, 'maps', mapId, { grid: { size: 70, x: 0, y: 0, lines: false } })
+    // Sam draws a marker line and puts down a shape before the master screen opens: the GM's window has them.
+    await expect.poll(() => hub.inRoom(`members:${wid}`)).toBeGreaterThan(0)
+    hub.say(`members:${wid}`, 'draw', { id: 'test-sam-early', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
+    hub.say(`members:${wid}`, 'shape', { id: 'test-sam-shape', mapId, kind: 'square', at: [350, 350], size: 140, label: '10 ft', who: 'Wren', uid: 'u-sam' })
+    await expect(page.locator('.leaflet-table-drawings-pane path.table-line')).toHaveCount(1)
+    await expect(page.locator('path.map-shape')).toHaveCount(1)
+
+    // The master screen opens: it asks once, the GM's window (keeping the map live) answers, and both are on it.
+    const { master } = await openMaster(m)
+    await expect(lines(master)).toHaveCount(1)
+    await expect(master.locator('.master-map path.map-shape')).toHaveCount(1)
+    const asked = hub.everything().filter((x) => x.event === 'hello' && x.from === 'master window')
+    expect(asked).toHaveLength(1)
+    const req = asked[0].payload.req as string
+    const answers = (r: string) => hub.everything().filter((x) => x.event === 'drawings' && (x.payload.reqs as string[] | undefined)?.includes(r))
+    expect(answers(req).map((x) => x.from)).toEqual(['gm window'])
+
+    // An app's hello while both windows are open: one answer, from the window keeping the map live.
+    hub.say(`members:${wid}`, 'hello', { uid: 'u-sam', req: 'test-req-1' })
+    await expect.poll(() => answers('test-req-1').length).toBe(1)
+    await master.waitForTimeout(3500)
+    expect(answers('test-req-1').map((x) => x.from)).toEqual(['gm window'])
+    expect(hub.everything().filter((x) => x.event === 'shapes').every((x) => x.from === 'gm window')).toBe(true)
+
+    // The GM's window closes: the master screen takes over, and a phone that opens now gets the whole
+    // list from it (Sam's line from before it opened included) and the shape.
+    await page.close()
+    await expect.poll(() => hostWords(m).filter((x) => x.from === 'master window').length, { timeout: 10_000 }).toBe(1)
+    const { context, phone } = await phoneOf(browser, { ...m, page: master })
+    other = context
+    await expect(phone.locator('.live-map-layer .leaflet-table-drawings-pane path.table-line')).toHaveCount(1, { timeout: 15_000 })
+    const phoneAsked = hub.everything().filter((x) => x.event === 'hello' && x.from === 'phone').map((x) => x.payload.req as string)
+    expect(phoneAsked.length).toBeGreaterThan(0)
+    const toPhone = hub.everything().filter((x) => x.event === 'drawings' && (x.payload.reqs as string[] | undefined)?.some((r) => phoneAsked.includes(r)))
+    expect(new Set(toPhone.map((x) => x.from))).toEqual(new Set(['master window']))
+    expect(toPhone.flatMap((x) => (x.payload.lines as { id: string }[]).map((l) => l.id))).toContain('test-sam-early')
+    const shapesToPhone = hub.everything().filter((x) => x.event === 'shapes' && x.from === 'master window')
+    expect(shapesToPhone.length).toBeGreaterThan(0)
+    expect(JSON.stringify(shapesToPhone.at(-1)!.payload)).toContain('test-sam-shape')
+  } finally {
+    await other?.close()
     await made?.context.close()
   }
 })
