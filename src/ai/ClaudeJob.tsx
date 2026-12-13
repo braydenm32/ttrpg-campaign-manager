@@ -50,6 +50,7 @@ function ClaudeJobWithAi({
   disabled,
   extra,
   priceKey,
+  progress,
 }: {
   worldId: string
   /** Stays the same for the same job, e.g. "prep:<session id>", so the panel finds it again. */
@@ -65,6 +66,11 @@ function ClaudeJobWithAi({
   extra?: ReactNode
   /** Changes when what would be sent changes, so the price on the button is worked out again. */
   priceKey?: string
+  /**
+   * What to say while Claude writes, from the answer so far ("3 changes so far"), for a job whose
+   * answer is made for the app to read (JSON), not for the GM. Without it the answer shows as it comes.
+   */
+  progress?: (text: string) => string
 }) {
   const settings = useAiSettings()
   const key = settings.anthropicKey.trim()
@@ -159,7 +165,8 @@ function ClaudeJobWithAi({
               Stop
             </button>
           </div>
-          {writing.text ? <pre className="recap-stream">{writing.text}</pre> : <progress />}
+          {writing.text && !progress ? <pre className="recap-stream">{writing.text}</pre> : <progress />}
+          {writing.text && progress && <p className="muted small">{progress(writing.text)}</p>}
         </div>
       ) : (
         <div className="row wrap">

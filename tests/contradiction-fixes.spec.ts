@@ -1,7 +1,7 @@
 import { expect, open, test } from './fixtures'
 import { getRecord, putBack } from './lib/records'
 import type { Entity, Session } from '../src/db'
-import { changeOf, issueSettled, readFixes, swapText, type Amendment } from '../src/ai/contradictionFixes'
+import { changeOf, checkProgress, fixProgress, issueSettled, readFixes, swapText, type Amendment } from '../src/ai/contradictionFixes'
 
 /**
  * “Fix with Claude” on the Archivist's contradiction check (src/ai/contradictionFixes.ts), on a laptop.
@@ -199,4 +199,12 @@ test('session changes wait for the pages, then ask; “Whole text” shows the p
     await putBack(page, 'entities', [[gerda.id, before]])
     await page.evaluate((k) => localStorage.removeItem(k), key)
   }
+})
+
+test('while Claude writes, the screen says how far it has got, never the answer’s code', () => {
+  expect(fixProgress('')).toBe('Claude is working out the changes…')
+  expect(fixProgress('```json\n[{"issue":1,"page":"Virelle","part":"text"')).toBe('Claude has proposed 1 change so far…')
+  expect(fixProgress('[{"issue":1,"page":"A"},{"issue":1,"session":19},{"issue":2,"note":"x"}')).toBe('Claude has proposed 2 changes and 1 note so far…')
+  expect(checkProgress('- **One**: a\n- **Two**: b')).toBe('Claude has found 2 so far…')
+  expect(checkProgress('')).toBe('Claude is reading your world…')
 })

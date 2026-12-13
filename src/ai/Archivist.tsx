@@ -23,7 +23,7 @@ import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { describeStep, findPages, MARKUP_NOTE, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
 import { TextArea } from '../stretch'
-import { changeOf, differ, fixInstructions, issueSettled, namedIn, pagesFirst, PART_WORDS, readFixes, targetOf, wholeOf, type Amendment, type FixRound, type Target } from './contradictionFixes'
+import { changeOf, checkProgress, differ, fixProgress, fixInstructions, issueSettled, namedIn, pagesFirst, PART_WORDS, readFixes, targetOf, wholeOf, type Amendment, type FixRound, type Target } from './contradictionFixes'
 
 /**
  * The Archivist: Claude, reading the GM's own world. Ask it anything about your notes, or have it
@@ -308,6 +308,7 @@ interface CheckResult {
 
 const NONE = 'No contradictions found.'
 
+
 /** Splits Claude's list into one problem per bullet: "- **Title**: what's wrong…". */
 export function parseIssues(text: string): Issue[] {
   const items: string[] = []
@@ -523,6 +524,7 @@ ${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessi
         build={build}
         disabled={scope === 'page' && !page}
         priceKey={`${scope}:${page?.id ?? ''}:${entities.length}`}
+        progress={checkProgress}
         extra={
           <>
             <select value={scope} onChange={(e) => setScope(e.target.value as 'all' | 'page')} aria-label="What to check">
@@ -649,6 +651,7 @@ ${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessi
                 label={fixes ? 'Ask again' : 'Fix with Claude'}
                 build={buildFix}
                 priceKey={`${result.at}:${contextKey}:${entities.length}`}
+                progress={fixProgress}
                 onResult={(text) => {
                   const r = latest.current
                   if (!r) return
