@@ -36,7 +36,7 @@ import {
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
 import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
-import { SeesInTheDark, UncoverChoice } from './partyView'
+import { SeesInTheDark, TheySeeBox, UncoverChoice } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
 
@@ -83,6 +83,8 @@ export function TokensBar({
       <label className="inline-check small" title="Tokens you put down that aren’t player characters start hidden from players, until you show them">
         <input type="checkbox" checked={startHidden} onChange={(e) => setStartHidden(e.target.checked)} /> New tokens start hidden
       </label>
+      {/* ("They see", for Party's view on a map with no walls: on this line, where it fits) */}
+      <TheySeeBox map={map} />
       {players && (
         <span className="tokens-players" role="group" aria-label="What players may do">
           {players}

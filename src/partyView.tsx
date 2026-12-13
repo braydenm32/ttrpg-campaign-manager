@@ -44,12 +44,10 @@ const CHOICES: [Uncovering, string][] = [
   ['own', 'Each their own'],
 ]
 
-/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches, with "They see" beside it where it counts. */
+/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches. */
 export function UncoverChoice({ map }: { map: WorldMap }) {
   const now = uncoveringOf(map)
   const [busy, setBusy] = useState(false)
-  const measure = now !== 'hand' ? sightMeasure(map) : undefined
-  const bare = useNoWalls(measure ? map : undefined)
   const choose = async (to: Uncovering) => {
     if (to === now || busy) return
     setBusy(true)
@@ -73,9 +71,20 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
           </button>
         ))}
       </span>
-      {measure && bare && <TheySee map={map} unit={measure.unit} />}
     </span>
   )
+}
+
+/**
+ * "They see [ ] ft" in the Tokens bar, while Party's view or Each their own is on a map with no walls
+ * and a measure (sightMeasure); nothing otherwise. On the bar's first line, after "New tokens start
+ * hidden": beside Uncovering it took the bar to a third line on a 1366 px laptop with the players'
+ * switches showing.
+ */
+export function TheySeeBox({ map }: { map: WorldMap }) {
+  const measure = uncoveringOf(map) !== 'hand' ? sightMeasure(map) : undefined
+  const bare = useNoWalls(measure ? map : undefined)
+  return measure && bare ? <TheySee map={map} unit={measure.unit} /> : null
 }
 
 /** Whether a map has no walls at all (noWalls, on wallsOf with the doors as they are now); undefined while it is being read, or with no map. */
@@ -121,6 +130,7 @@ function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
     <label className="tokens-sees">
       They see <Help topic="theySee" />
       <input
+        className="hp-input"
         type="number"
         inputMode="decimal"
         min={0}
