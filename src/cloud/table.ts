@@ -11,6 +11,7 @@ import {
   keepStroke,
   markBy,
   MOST_LINES,
+  personOf,
   readRuler,
   readStroke,
   readWipe,
@@ -415,6 +416,12 @@ export const marksKey = (worldId: string, cloudId: string | undefined) => cloudI
 /** Shapes and pings, passed between the windows of the GM's device (for the table screen's live map). */
 const MARKS_CHANNEL = 'codex.mapMarks'
 const marksOut = typeof BroadcastChannel === 'function' ? new BroadcastChannel(MARKS_CHANNEL) : undefined
+/**
+ * This window, as the windows that hear it tell it apart: two of the GM's windows keep a world's marks
+ * under the same key (the GM's map and the master screen in a world with no cloud), and each one's own
+ * must not take the place of the other's.
+ */
+const marksWindow = newId()
 /** The world a marks key is for, when this device is its GM's (only then does a TV window here need telling). */
 const gmWorldOf = (key: string) => (key.startsWith('local:') ? key.slice(6) : links.get(key)?.host ? key : undefined)
 
@@ -430,7 +437,7 @@ function tellTableScreen(key: string, s: TableStore, before?: TableStore) {
   // screen works out each one's colour and name itself, as every device does (src/tableMarks.ts).
   const m = marksOf(key)
   const people = m.people ? { names: [...m.people.names], plays: [...m.people.plays] } : undefined
-  marksOut.postMessage({ worldId, key, shapes, pings, drawings: m.drawings, rulers: rulersUp(m.rulers), people })
+  marksOut.postMessage({ worldId, key, from: marksWindow, shapes, pings, drawings: m.drawings, rulers: rulersUp(m.rulers), people })
 }
 const soon = new Map<string, ReturnType<typeof setTimeout>>()
 /** The table screen hears drawings and rulers at most eight times a second, as often as a line being drawn goes on the link. */
@@ -489,9 +496,11 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
     const heardShapes: Record<string, string> = {}
     const shapesKey = (l: MapShape[]) => JSON.stringify(l.map(({ time: _t, ...x }) => x))
     ch.onmessage = (e) => {
-      const d = e.data as { worldId?: unknown; key?: unknown; shapes?: unknown; pings?: unknown } | null
+      const d = e.data as { worldId?: unknown; key?: unknown; from?: unknown; shapes?: unknown; pings?: unknown } | null
       if (d?.worldId !== worldId) return
+      // Kept by the key and the window that sent it: two windows with the same key each keep their own.
       const key = text(d.key)
+      const slot = `${key}\n${text(d.from, 64)}`
       // A player's shape keeps its own colour and name here (not the GM's gold).
       const shapes = Array.isArray(d.shapes)
         ? d.shapes.flatMap((x: Record<string, unknown>) => {
@@ -525,20 +534,28 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
         : []
       // (only when shapes or pings change: drawings alone, the most frequent, don't redraw the map)
       const shapesNow = shapesKey(shapes)
-      const shapesChanged = heardShapes[key] !== shapesNow
-      heardShapes[key] = shapesNow
+      const shapesChanged = heardShapes[slot] !== shapesNow
+      heardShapes[slot] = shapesNow
       if (pings.length || shapesChanged)
         setHeard((h) => ({
-          shapes: { ...h.shapes, [key]: shapes },
+          shapes: { ...h.shapes, [slot]: shapes },
           pings: [...h.pings.filter((p) => Date.now() - p.time < 10_000), ...pings].slice(-20),
         }))
-      byKey[key] = { drawings, rulers, people: peopleIn(more.people) }
+      byKey[slot] = { drawings, rulers, people: peopleIn(more.people) }
       const all = Object.values(byKey)
+      // (a line or a ruler two windows both have, as the GM's windows of a synced world do, once: a
+      // finished line before one still growing, else the longer)
+      const lines = new Map<string, Stroke>()
+      for (const x of all.flatMap((k) => k.drawings)) {
+        const had = lines.get(x.id)
+        if (!had || (!!x.done && !had.done) || (!!x.done === !!had.done && x.points.length > had.points.length)) lines.set(x.id, x)
+      }
+      const up = new Map(all.flatMap((k) => k.rulers).map((r) => [personOf(r), r] as const))
       updateMarks(windowsKey(worldId), () => ({
-        drawings: all.flatMap((x) => x.drawings),
-        rulers: all.flatMap((x) => x.rulers),
+        drawings: [...lines.values()],
+        rulers: [...up.values()],
         // (one world's: the synced key's when there is one)
-        people: byKey[worldId]?.people ?? all.map((x) => x.people).find(Boolean),
+        people: Object.entries(byKey).find(([k]) => k.split('\n')[0] === worldId)?.[1].people ?? all.map((x) => x.people).find(Boolean),
       }))
     }
     ch.postMessage({ ask: worldId })
@@ -552,7 +569,8 @@ export function useMarksFromOtherWindows(worldId: string, on: boolean) {
       updateMarks(windowsKey(worldId), () => noMarks)
     }
   }, [worldId, on])
-  return useMemo(() => ({ shapes: Object.values(heard.shapes).flat(), pings: heard.pings }), [heard])
+  // (a shape two windows both have, once)
+  return useMemo(() => ({ shapes: [...new Map(Object.values(heard.shapes).flat().map((x) => [x.id, x] as const)).values()], pings: heard.pings }), [heard])
 }
 /** How many screens on this device hear the GM's other windows for each world (useMarksFromOtherWindows). */
 const windowsHeard = new Map<string, number>()

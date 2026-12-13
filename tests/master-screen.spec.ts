@@ -12,7 +12,7 @@ import { readDatabase, type World } from './lib/world'
 import { PORT } from './lib/server'
 import { cardCorner, lockCorner, nearestEdge } from '../src/masterDock'
 import { afterTry, hasPin, makePin, MOST_WRONG, nextWait, pinLength, pinMatches, pinShape, WAIT_FOR, waitFor, waitLeft, waitWords, type Tries } from '../src/masterPin'
-import { lookOf, markBy, marksOn, personOf, TABLE_COLOUR, TABLE_NAME, wipe } from '../src/tableMarks'
+import { GM_COLOUR, lookOf, markBy, marksOn, personOf, TABLE_COLOUR, TABLE_NAME, wipe } from '../src/tableMarks'
 import { judgeMove, STOP_WORDS, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 import { claimTime, DEAD_GRACE, HOST_QUIET, hostLooksGone, onClaimHeard, outranks, RELEASE_WAIT, releaseWait, takesOverAfterRelease, type Claim } from '../src/liveHost'
 import type { MapFog, Pin } from '../src/db'
@@ -1317,6 +1317,57 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
  * the realtime server would.
  */
 /** Sam's phone, a device of its own on the same realtime server: it hears what every GM page says in the rooms it joins. */
+test('a world with no cloud: the master screen keeps its own lines when the GM draws on their map in another window, and shows the GM’s too', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Test local')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
+    const wid = (await readAll<Row>(page, 'worlds'))[0].id
+    await putRows(page, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: Date.now() }])
+    await page.goto(`${w}/maps`)
+    await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test local.png', mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+    await page.waitForURL(/\/maps\/[^/]+$/)
+    const map = (await readAll<Row>(page, 'maps'))[0]
+    await patchRecord(page, 'maps', map.id, { visibility: 'players' })
+    await page.goto(`${w}/maps/${map.id}`)
+    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    const master = await context.newPage()
+    await master.goto(w.replace(/^\/w\//, '/master/'))
+    await expect(master.locator('.master-map .leaflet-image-layer')).toBeVisible({ timeout: 20_000 })
+    const strokes = (p: Page, scope: string) => p.locator(`${scope} .leaflet-table-drawings-pane path.table-line`).evaluateAll((els) => els.map((e) => e.getAttribute('stroke')))
+    // The table draws a marker line at the master screen: "Table", in stone grey.
+    await dock(master, 'Draw').click()
+    await master.locator('.master-dock-options').getByRole('button', { name: /Marker/ }).click()
+    await dragOn(master, [455, 105], [455, 385])
+    await expect.poll(() => strokes(master, '.master-map')).toEqual([TABLE_COLOUR])
+    // The GM draws on their own map in the other window: the master screen shows it beside its own (each
+    // window's marks are kept apart, though both are kept under the world's one key on this device).
+    await page.locator('.map-tools').getByRole('button', { name: 'Draw', exact: true }).click()
+    await page.locator('.draw-bar').getByRole('button', { name: 'Marker' }).click()
+    await drawn(page)
+    const box = (await page.locator('.map-body .leaflet-image-layer').first().boundingBox())!
+    const at = ([y, x]: Point) => ({ x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height })
+    await page.mouse.move(at([315, 105]).x, at([315, 105]).y)
+    await page.mouse.down()
+    await page.mouse.move(at([315, 245]).x, at([315, 245]).y, { steps: 6 })
+    await page.mouse.move(at([315, 385]).x, at([315, 385]).y, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await strokes(master, '.master-map')).sort()).toEqual([GM_COLOUR, TABLE_COLOUR].sort())
+    // ... and its own line is still there a while later.
+    await master.waitForTimeout(1000)
+    expect((await strokes(master, '.master-map')).sort()).toEqual([GM_COLOUR, TABLE_COLOUR].sort())
+  } finally {
+    await context.close()
+  }
+})
+
 async function phoneOf(browser: Browser, m: Made) {
   const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
