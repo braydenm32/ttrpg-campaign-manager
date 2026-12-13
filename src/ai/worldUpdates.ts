@@ -3,6 +3,7 @@ import { nameIndex } from '../links'
 import { gmBlock } from '../Markdown'
 import { RELATION_KINDS } from '../relations'
 import { moveReputation, type Move } from '../reputation'
+import { salvage } from './salvage'
 
 /**
  * Keeping the world up to date from a session. Claude reads the transcript next to the list of
@@ -37,33 +38,6 @@ Names can be known pages or pages you list as new. Leave out the player characte
 const THREAD_MOVES = { raised: 'open', moved: 'active', resolved: 'done', dropped: 'dropped' } as const
 
 const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
-
-/**
- * The suggestions in a JSON list that doesn't quite parse (a stray comma, or a reply cut off part
- * way): each {…} is read on its own, so one bad one doesn't lose the rest.
- */
-function salvage(text: string): unknown[] {
-  const out: unknown[] = []
-  let depth = 0
-  let start = -1
-  let inString = false
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (inString) {
-      if (c === '\\') i++
-      else if (c === '"') inString = false
-    } else if (c === '"') inString = true
-    else if (c === '{' && depth++ === 0) start = i
-    else if (c === '}' && depth > 0 && --depth === 0) {
-      try {
-        out.push(JSON.parse(text.slice(start, i + 1)))
-      } catch {
-        // Not readable on its own either: skip just this one.
-      }
-    }
-  }
-  return out
-}
 
 /**
  * Reads the JSON list from Claude's reply, keeping only well-formed suggestions. `readable` is false

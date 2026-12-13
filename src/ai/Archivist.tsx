@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { aiHidden, withoutAi } from './hidden'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Books, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
-import { db, type Entity, type Session, type World } from '../db'
+import { db, LIFE_STATUS, saveEntity, type Entity, type Session, type World } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useGameSystem } from '../gameSystem'
 import { Ico } from '../icons'
 import { Markdown, findBacklinks } from '../Markdown'
-import { worldPath } from '../paths'
+import { pagePath, worldPath } from '../paths'
+import { useWords, type Words } from '../building'
 import { useViewMode } from '../viewMode'
 import { Empty, Skeleton } from '../components'
 import { toast } from '../undo'
@@ -22,6 +23,7 @@ import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { describeStep, findPages, MARKUP_NOTE, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
 import { TextArea } from '../stretch'
+import { changeOf, differ, fixInstructions, issueSettled, namedIn, pagesFirst, PART_WORDS, readFixes, targetOf, wholeOf, type Amendment, type FixRound, type Target } from './contradictionFixes'
 
 /**
  * The Archivist: Claude, reading the GM's own world. Ask it anything about your notes, or have it
@@ -298,6 +300,10 @@ interface CheckResult {
   scope: string
   issues: Issue[]
   dismissed: string[]
+  /** What the GM wrote under each contradiction (issue id → words), for “Fix with Claude”. */
+  context?: Record<string, string>
+  /** The changes Claude proposed, and what the GM did with each. */
+  fixes?: FixRound
 }
 
 const NONE = 'No contradictions found.'
@@ -360,13 +366,24 @@ function neighbours(page: Entity, entities: Entity[]) {
 
 function Continuity({ world, entities, sessions }: { world: World; entities: Entity[]; sessions: Session[] }) {
   const game = useGameSystem(world)
+  const words = useWords()
   const [result, setResult] = useState<CheckResult | undefined>(() => loadCheck(world.id))
   const [scope, setScope] = useState<'all' | 'page'>('all')
   const [pageName, setPageName] = useState('')
   const page = scope === 'page' ? pageByName(pageName, entities) : undefined
+  // The newest result, for a change used (or undone) after the screen has moved on.
+  const latest = useRef(result)
+  useEffect(() => {
+    latest.current = result
+  })
   const update = (r: CheckResult) => {
+    latest.current = r
     setResult(r)
     saveCheck(world.id, r)
+  }
+  const patch = (fn: (r: CheckResult) => CheckResult) => {
+    const r = latest.current ?? loadCheck(world.id)
+    if (r) update(fn(r))
   }
 
   const build = () => {
@@ -398,6 +415,101 @@ ${MARKUP_NOTE}`
   }
 
   const shown = result?.issues.filter((i) => !result.dismissed.includes(i.id)) ?? []
+  const context = result?.context ?? {}
+  const fixes = result?.fixes
+
+  /** "Fix with Claude": every contradiction still listed, numbered as on the full list, with the GM's context. */
+  const buildFix = () => {
+    const all = result?.issues ?? []
+    const listed = all.map((i, n) => ({ i, n: n + 1 })).filter(({ i }) => shown.includes(i))
+    const named = namedIn(
+      listed.flatMap(({ i }) => [i.text, context[i.id] ?? '']),
+      entities,
+      sessions,
+    )
+    const system = `You fix continuity problems in a tabletop roleplaying game master's world notes. A check found the contradictions below, and under some of them the GM wrote context of their own. The GM's context is the final word on what is true in their world: follow it over anything the notes say and over the fix the check suggested. Where the GM wrote nothing, fix it the way the check suggested, if the notes make clear which side is right.
+
+Propose exact changes to named parts of named pages, and only when a session's own recap or notes are what's wrong, to that session as well. The GM looks over each change before anything is saved, and may edit it. Read any page you need with read_pages before changing it, and copy the wording you replace exactly as it is written.
+
+${fixInstructions()}
+
+${worldHeader(world, game)}
+${MARKUP_NOTE}`
+    const prompt = `The contradictions:
+
+${listed.map(({ i, n }) => `${n}. **${i.title}**: ${i.text}${context[i.id]?.trim() ? `\n   The GM's context: ${context[i.id].trim().replace(/\s*\n\s*/g, ' ')}` : ''}`).join('\n\n')}
+
+The pages they name, in full:
+
+${named.pages.map((e) => pageText(e, world, entities)).join('\n\n---\n\n') || '(none named)'}${named.sessions.length ? `\n\nThe sessions they name:\n\n${named.sessions.map((s) => sessionText(s, world)).join('\n\n---\n\n')}` : ''}
+
+Every page in the world (read any of it with read_pages):
+${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessionIndex(sessions)}` : ''}`
+    return { system, prompt, tools: worldTools(world, entities, sessions), describe: describeStep, model: MODEL, maxTokens: 16000, expectOut: 3000 }
+  }
+
+  /** Uses one change: worked out again against the page as it is now, saved, with Undo. */
+  const applyFix = async (a: Amendment, replace: string) => {
+    const t = targetOf(a, entities, sessions)
+    const fresh: Target | undefined =
+      t?.kind === 'page'
+        ? await db.entities.get(t.page.id).then((page) => page && { kind: 'page' as const, page })
+        : t && (await db.sessions.get(t.session.id).then((session) => session && { kind: 'session' as const, session }))
+    if (!fresh) return toast('That page isn’t there any more.')
+    const c = changeOf(a, fresh, replace, entities)
+    if (!c.ok) return toast(c.why)
+    let undoWrite: () => Promise<unknown>
+    if (fresh.kind === 'page') {
+      const before = fresh.page
+      await saveEntity({ ...(c.next as Entity), updatedAt: Date.now() })
+      undoWrite = () => saveEntity({ ...before, updatedAt: Date.now() })
+    } else {
+      // Only the box that changed, so nothing else on the session is written over.
+      const before = fresh.session
+      const next = c.next as Session
+      const key = (['recap', 'happened', 'notes'] as const).find((k) => next[k] !== before[k])
+      if (key) await db.sessions.update(before.id, { [key]: next[key] } as Partial<Pick<Session, 'recap' | 'happened' | 'notes'>>)
+      undoWrite = async () => (key ? db.sessions.update(before.id, { [key]: before[key] } as Partial<Pick<Session, 'recap' | 'happened' | 'notes'>>) : undefined)
+    }
+    let closed = false
+    patch((r) => {
+      const amendments = (r.fixes?.amendments ?? []).map((x) => (x.id === a.id ? { ...x, replace, state: 'used' as const } : x))
+      closed = issueSettled(amendments, a.issue) && !r.dismissed.includes(a.issue)
+      return { ...r, fixes: r.fixes && { ...r.fixes, amendments }, dismissed: closed ? [...r.dismissed, a.issue] : r.dismissed }
+    })
+    const name = fresh.kind === 'page' ? fresh.page.name : `Session ${fresh.session.number}`
+    toast(`${name}: ${PART_WORDS[a.part].toLowerCase()} changed${closed ? ', and that contradiction is done' : ''}.`, async () => {
+      await undoWrite()
+      patch((r) => ({
+        ...r,
+        fixes: r.fixes && { ...r.fixes, amendments: r.fixes.amendments.map((x) => (x.id === a.id ? { ...x, state: undefined } : x)) },
+        dismissed: closed ? r.dismissed.filter((d) => d !== a.issue) : r.dismissed,
+      }))
+    })
+  }
+  const skipFix = (a: Amendment, state?: 'skipped') =>
+    patch((r) => {
+      const amendments = (r.fixes?.amendments ?? []).map((x) => (x.id === a.id ? { ...x, state } : x))
+      // Everything for it decided, something used: that contradiction is done.
+      const closed = !!state && issueSettled(amendments, a.issue) && !r.dismissed.includes(a.issue)
+      return { ...r, fixes: r.fixes && { ...r.fixes, amendments }, dismissed: closed ? [...r.dismissed, a.issue] : r.dismissed }
+    })
+  const editFix = (a: Amendment, replace: string) =>
+    patch((r) => ({ ...r, fixes: r.fixes && { ...r.fixes, amendments: r.fixes.amendments.map((x) => (x.id === a.id ? { ...x, replace } : x)) } }))
+
+  /** Contradictions whose session changes the GM asked to see before the pages were done. */
+  const [askedEarly, setAskedEarly] = useState<string[]>([])
+  /** How a change is shown: the passage alone, or the whole text before and after (a choice of this device). */
+  const [look, setLook] = useState<'passage' | 'whole'>(() => (localStorage.getItem('atlas.fixLook') === 'whole' ? 'whole' : 'passage'))
+  const pickLook = (l: 'passage' | 'whole') => {
+    setLook(l)
+    try {
+      localStorage.setItem('atlas.fixLook', l)
+    } catch {
+      // Storage blocked: the choice lasts until the page closes.
+    }
+  }
+  const contextKey = shown.map((i) => `${i.id}:${(context[i.id] ?? '').length}`).join()
   return (
     <section className="continuity">
       <p className="muted small">
@@ -429,47 +541,266 @@ ${MARKUP_NOTE}`
             )}
           </>
         }
-        onResult={(text) =>
+        onResult={(text) => {
+          const issues = text.includes(NONE) ? [] : readIssues(text)
+          // What the GM wrote under a contradiction found again stays with it.
+          const was = latest.current?.context ?? {}
+          const kept = Object.fromEntries(issues.filter((i) => was[i.id]?.trim()).map((i) => [i.id, was[i.id]]))
           update({
             at: Date.now(),
             scope: page ? page.name : 'The whole world',
-            issues: text.includes(NONE) ? [] : readIssues(text),
-            dismissed: result?.dismissed ?? [],
+            issues,
+            dismissed: latest.current?.dismissed ?? [],
+            context: kept,
           })
-        }
+        }}
       />
       {result && (
         <div className="continuity-results">
           <h3>
             {result.scope}, checked {new Date(result.at).toLocaleDateString()}
           </h3>
+          {fixes && fixes.amendments.length > 0 && shown.length > 0 && (
+            <div className="segmented small fix-look" role="group" aria-label="How changes are shown">
+              <button className={look === 'passage' ? 'on' : ''} onClick={() => pickLook('passage')}>
+                Just the change
+              </button>
+              <button className={look === 'whole' ? 'on' : ''} onClick={() => pickLook('whole')}>
+                Whole text
+              </button>
+            </div>
+          )}
           {shown.length === 0 ? (
             <p className="muted">
               <Ico as={Check} /> {result.issues.length ? 'You’ve dealt with everything it found.' : 'No contradictions found.'}
             </p>
           ) : (
-            shown.map((i) => (
-              <div key={i.id} className="card continuity-issue">
-                <div className="row spread">
-                  <strong>
-                    <Ico as={Sparkle} /> {i.title}
-                  </strong>
-                  <button className="ghost small" title="Fixed, or not a problem: hide it" onClick={() => update({ ...result, dismissed: [...result.dismissed, i.id] })}>
-                    <Ico as={X} /> Done
-                  </button>
+            shown.map((i) => {
+              const { pages: forPages, sessions: forSessions, pagesDone } = pagesFirst(fixes?.amendments ?? [], i.id)
+              const sessionsOpen = forSessions.length > 0 && (pagesDone || askedEarly.includes(i.id))
+              const card = (a: Amendment) => <FixCard key={a.id} a={a} look={look} world={world} entities={entities} sessions={sessions} words={words} onUse={applyFix} onSkip={skipFix} onEdit={editFix} />
+              return (
+                <div key={i.id} className="card continuity-issue">
+                  <div className="row spread">
+                    <strong>
+                      <Ico as={Sparkle} /> {i.title}
+                    </strong>
+                    <button className="ghost small" title="Fixed, or not a problem: hide it" onClick={() => update({ ...result, dismissed: [...result.dismissed, i.id] })}>
+                      <Ico as={X} /> Done
+                    </button>
+                  </div>
+                  <Markdown text={i.text} entities={entities} worldId={world.id} showSecrets />
+                  <TextArea
+                    box="continuity-context"
+                    rows={2}
+                    value={context[i.id] ?? ''}
+                    onChange={(e) => patch((r) => ({ ...r, context: { ...(r.context ?? {}), [i.id]: e.target.value } }))}
+                    placeholder="Anything Claude should know? Which version is right, what really happened…"
+                    aria-label={`Your context for “${i.title}”`}
+                  />
+                  {fixes?.notes[i.id] && (
+                    <div className="continuity-note small">
+                      <Ico as={ChatCircleText} /> <Markdown text={fixes.notes[i.id]} entities={entities} worldId={world.id} showSecrets />
+                    </div>
+                  )}
+                  {forPages.map(card)}
+                  {forSessions.length > 0 && !sessionsOpen && (
+                    <p className="continuity-sessions muted small">
+                      Claude also suggests {forSessions.length === 1 ? 'a change' : `${forSessions.length} changes`} to the session notes. You’ll be asked about {forSessions.length === 1 ? 'it' : 'them'} once the pages are done.{' '}
+                      <button className="link small" onClick={() => setAskedEarly((x) => [...x, i.id])}>
+                        Show {forSessions.length === 1 ? 'it' : 'them'} now
+                      </button>
+                    </p>
+                  )}
+                  {sessionsOpen && (
+                    <div className="continuity-sessions">
+                      {forSessions.some((a) => !a.state) && (
+                        <div className="row spread small">
+                          <strong>{forPages.length ? 'Also change the session notes to match?' : 'Change the session notes?'}</strong>
+                          <button className="ghost small" onClick={() => forSessions.filter((a) => !a.state).forEach((a) => skipFix(a, 'skipped'))}>
+                            No, leave the sessions
+                          </button>
+                        </div>
+                      )}
+                      {forSessions.map(card)}
+                    </div>
+                  )}
                 </div>
-                <Markdown text={i.text} entities={entities} worldId={world.id} showSecrets />
-              </div>
-            ))
+              )
+            })
           )}
           {result.dismissed.length > 0 && (
             <button className="link small" onClick={() => update({ ...result, dismissed: [] })}>
               Show the {result.dismissed.length} you hid
             </button>
           )}
+          {shown.length > 0 && (
+            <div className="continuity-fix">
+              <h3>
+                Fix with Claude <Help topic="continuityFix" />
+              </h3>
+              <p className="muted small">
+                Claude reads the {shown.length === 1 ? 'contradiction' : `${shown.length} contradictions`} above, with what you wrote under {shown.length === 1 ? 'it' : 'them'}, and proposes changes to the pages. Nothing is saved until you use a change.
+              </p>
+              <ClaudeJob
+                worldId={world.id}
+                jobId={`continuity-fix:${world.id}`}
+                jobTitle="Fixes for contradictions"
+                label={fixes ? 'Ask again' : 'Fix with Claude'}
+                build={buildFix}
+                priceKey={`${result.at}:${contextKey}:${entities.length}`}
+                onResult={(text) => {
+                  const r = latest.current
+                  if (!r) return
+                  const round = readFixes(text, r.issues.map((i) => i.id))
+                  update({ ...r, fixes: round })
+                }}
+              />
+              {fixes?.unread && (
+                <div className="card">
+                  <p className="small muted">Claude’s answer wasn’t in the usual shape, so here it is as it came:</p>
+                  <Markdown text={fixes.unread} entities={entities} worldId={world.id} showSecrets />
+                </div>
+              )}
+              {fixes && !fixes.unread && !fixes.amendments.length && !Object.keys(fixes.notes).length && <p className="muted small">Claude proposed no changes.</p>}
+            </div>
+          )}
         </div>
       )}
     </section>
+  )
+}
+
+/** “Whole text”: the part as it reads now and as it would read, side by side, the change marked in each. */
+function WholeText({ a, before, after }: { a: Amendment; before: Target; after: Target }) {
+  const d = differ(wholeOf(a, before), wholeOf(a, after))
+  // A long text opens scrolled to the change, in both boxes.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    for (const p of box.current?.querySelectorAll<HTMLElement>('p') ?? []) {
+      const mark = p.querySelector<HTMLElement>('del, ins')
+      if (mark) p.scrollTop = Math.max(0, mark.offsetTop - 48)
+    }
+  }, [d.head.length])
+  return (
+    <div className="fix-whole" ref={box}>
+      <div>
+        <span className="muted small">Now</span>
+        <p>
+          {d.head}
+          <del>{d.was}</del>
+          {d.tail}
+        </p>
+      </div>
+      <div>
+        <span className="muted small">With the change</span>
+        <p>
+          {d.head}
+          <ins>{d.now}</ins>
+          {d.tail}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** One change Claude proposes: the words it replaces, the new words to edit, and Use this or Skip. */
+function FixCard({
+  a,
+  look,
+  world,
+  entities,
+  sessions,
+  words,
+  onUse,
+  onSkip,
+  onEdit,
+}: {
+  a: Amendment
+  look: 'passage' | 'whole'
+  world: World
+  entities: Entity[]
+  sessions: Session[]
+  words: Words
+  onUse: (a: Amendment, replace: string) => Promise<unknown>
+  onSkip: (a: Amendment, state?: 'skipped') => void
+  onEdit: (a: Amendment, replace: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const target = targetOf(a, entities, sessions)
+  const change = target ? changeOf(a, target, a.replace, entities) : ({ ok: false, why: `There’s no ${a.session !== undefined ? `session ${a.session}` : `page called “${a.page}”`}.` } as const)
+  const name = target?.kind === 'page' ? target.page.name : target ? `Session ${target.session.number}: ${target.session.title}` : (a.page ?? `Session ${a.session}`)
+  const to = target?.kind === 'page' ? pagePath(world.id, target.page.id) : target ? `${worldPath(world.id)}/s/${target.session.id}` : undefined
+  const part = a.part === 'detail' ? `Detail “${a.detail}”` : PART_WORDS[a.part]
+  if (a.state)
+    return (
+      <div className="continuity-amend done small">
+        <span>
+          {a.state === 'used' ? <Ico as={Check} /> : null} {name}, {part.toLowerCase()}: {a.state === 'used' ? 'changed' : 'skipped'}
+        </span>
+        {a.state === 'skipped' && (
+          <button className="link small" onClick={() => onSkip(a)}>
+            Bring it back
+          </button>
+        )}
+      </div>
+    )
+  const readers = change.ok ? change.readers : undefined
+  return (
+    <div className="continuity-amend">
+      <div className="row spread small">
+        <span>
+          {to ? <Link to={to}>{name}</Link> : name} · {part}
+        </span>
+        {readers && (
+          <span className={`readers-chip${readers === 'gm' ? '' : ' warn'}`}>
+            {readers === 'gm' ? words.hidden : readers === 'some' ? `Only some ${words.them} see this part` : words.shown}
+          </span>
+        )}
+      </div>
+      {change.ok ? (
+        <>
+          {look === 'whole' && target ? (
+            <WholeText a={a} before={target} after={{ ...target, [target.kind]: change.next } as Target} />
+          ) : change.old ? (
+            <del className="continuity-old">{change.old}</del>
+          ) : (
+            <p className="muted small">{a.part === 'detail' ? 'A new detail.' : 'Added at the end.'}</p>
+          )}
+          {a.part === 'status' ? (
+            <select value={a.replace.trim().toLowerCase()} onChange={(e) => onEdit(a, e.target.value)} aria-label="Alive or dead">
+              {Object.entries(LIFE_STATUS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <TextArea box="continuity-new" rows={Math.min(8, Math.max(2, Math.ceil(a.replace.length / 90)))} value={a.replace} onChange={(e) => onEdit(a, e.target.value)} aria-label="The new wording" />
+          )}
+        </>
+      ) : (
+        <p className="error small">{change.why}</p>
+      )}
+      {a.why && <p className="muted small">{a.why}</p>}
+      <div className="row">
+        {change.ok && (
+          <button
+            className="primary small"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true)
+              void onUse(a, a.replace).finally(() => setBusy(false))
+            }}
+          >
+            <Ico as={Check} /> Use this
+          </button>
+        )}
+        <button className="ghost small" onClick={() => onSkip(a, 'skipped')}>
+          Skip
+        </button>
+      </div>
+    </div>
   )
 }
 

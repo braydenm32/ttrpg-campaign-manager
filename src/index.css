@@ -1567,6 +1567,32 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .continuity-results h3 { margin: .5em 0 0; }
 .continuity-issue { margin: 0; }
 .continuity-issue .markdown p { margin: .35em 0 0; }
+.continuity-issue .stretch { display: block; margin-top: .6em; }
+.continuity-issue .stretch textarea { width: 100%; }
+.continuity-note { display: flex; gap: .4em; align-items: flex-start; margin-top: .6em; padding: .5em .7em; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.continuity-note .markdown p:first-child { margin-top: 0; }
+.continuity-amend { display: flex; flex-direction: column; gap: .4em; margin-top: .7em; padding: .7em .8em; border: 1px solid var(--border); border-radius: 8px; }
+.continuity-amend.done { flex-direction: row; justify-content: space-between; align-items: center; padding: .4em .8em; opacity: .8; }
+.continuity-amend .stretch { margin-top: 0; }
+.continuity-old { display: block; white-space: pre-wrap; opacity: .75; text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent); }
+.readers-chip { font-size: .8em; padding: .1em .55em; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); white-space: nowrap; }
+.readers-chip.warn { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text, color-mix(in srgb, var(--accent) 80%, var(--text))); }
+.continuity-sessions { margin-top: .7em; }
+.continuity-sessions > .row { align-items: center; gap: .6em; }
+.fix-look { align-self: flex-start; }
+.fix-whole { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; }
+.fix-whole > div { min-width: 0; padding: .5em .7em; border-radius: 6px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.fix-whole p { margin: .2em 0 0; white-space: pre-wrap; max-height: 18em; overflow: auto; overflow-wrap: anywhere; position: relative; }
+.fix-whole del { background: color-mix(in srgb, var(--danger) 18%, transparent); text-decoration-color: var(--danger); }
+.fix-whole ins { background: color-mix(in srgb, var(--accent) 22%, transparent); text-decoration: none; }
+@media (max-width: 640px) { .fix-whole { grid-template-columns: 1fr; } }
+@media (max-width: 800px) {
+  .continuity-issue > .row > button, .continuity-amend button, .continuity-sessions button, .fix-look button { min-height: 44px; min-width: 44px; }
+  .continuity-sessions .link { display: inline-flex; align-items: center; }
+}
+.continuity-fix { display: flex; flex-direction: column; gap: .5em; margin-top: .8em; }
+.continuity-fix h3 { margin: 0; }
+.continuity-fix .claude-job button { white-space: normal; max-width: 100%; }
 .prep-helper { margin: .75em 0 1.25em; }
 .prep-helper h3 { margin-top: 0; }
 .prep-suggestion h4 { margin: .75em 0 .25em; }
