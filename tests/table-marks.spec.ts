@@ -337,6 +337,8 @@ const SHOW = (id: string, mapId: string) => ({ id, kind: 'image', title: 'The Gl
 
 /** A joined player's copy of the GM's world with its battle map up (the GM's map id, as the server's copy renames it): Sam plays Wren. */
 async function makeCopy(page: Page, base: Row, mapId: string) {
+  // (an earlier test in this worker's browser may have pressed Back on the same showing id: that is remembered on the device)
+  await page.evaluate((key) => localStorage.removeItem(key), `codex.seenShowing.${COPY}`)
   const { cloud: _c, showing: _s, handouts: _h, spread: _p, gmScreen: _g, ...rest } = base
   const shared = {
     memberOf: CLOUD,
