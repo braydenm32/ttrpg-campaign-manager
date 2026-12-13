@@ -335,3 +335,18 @@ export function pagesFirst(amendments: Amendment[], issue: string) {
   const sessions = mine.filter((a) => a.session !== undefined)
   return { pages, sessions, pagesDone: pages.every((a) => a.state) }
 }
+
+/** While the check writes: how many it has found so far, never the list itself. */
+export function checkProgress(text: string) {
+  const n = text.split('\n').filter((l) => /^([-*]|\d+[.)])\s+\S/.test(l)).length
+  return n ? `Claude has found ${n} so far…` : 'Claude is reading your world…'
+}
+
+/** While “Fix with Claude” writes: how many changes and notes so far, never the JSON. */
+export function fixProgress(text: string) {
+  const changes = (text.match(/"(?:page|session)"\s*:/g) ?? []).length
+  const notes = (text.match(/"note"\s*:/g) ?? []).length
+  if (!changes && !notes) return 'Claude is working out the changes…'
+  const words = [changes ? `${changes} change${changes === 1 ? '' : 's'}` : '', notes ? `${notes} note${notes === 1 ? '' : 's'}` : ''].filter(Boolean)
+  return `Claude has proposed ${words.join(' and ')} so far…`
+}
