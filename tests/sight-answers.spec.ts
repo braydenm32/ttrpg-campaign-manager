@@ -1055,6 +1055,95 @@ test('in the app 31a and 33a: a backup keeps what each token carries under its n
   }
 })
 
+/** Takes the worlds with these ids, and everything in them, off the page's database (a test's own worlds). */
+const dropWorlds = (page: Page, ids: string[]) =>
+  page.evaluate(
+    (ids) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const tables = ['worlds', 'campaigns', 'entities', 'maps', 'pins', 'sessions', 'assets', 'boards', 'sounds', 'history']
+          const tx = idb.transaction(tables, 'readwrite')
+          for (const t of tables) {
+            const all = tx.objectStore(t).getAll()
+            all.onsuccess = () => {
+              for (const r of all.result as { id: string; worldId?: string }[]) if (ids.includes(t === 'worlds' ? r.id : (r.worldId ?? ''))) tx.objectStore(t).delete(r.id)
+            }
+          }
+          tx.oncomplete = () => {
+            idb.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    ids,
+  )
+
+test('in the app S4: a restored world keeps its foes out of sight (the list under the new pin ids), “Sees in the dark” by the new pin ids and the GM’s own hooks by the new page ids; loans to the old world’s players don’t come along; and the same through a backup of that', async ({ page }) => {
+  const W = crypto.randomUUID()
+  const [map, wren, gob, pet, page_, asset] = Array.from({ length: 6 }, () => crypto.randomUUID())
+  const now = Date.now()
+  const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  const hook = { id: 'h1', text: 'Owes the ferryman', at: now }
+  const backup = {
+    format: 'campaign-codex-world',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    world: { id: W, name: 'Test Sight Backup', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [], rolls: [], tokenDark: { [wren]: 60 }, tokenLoans: { [pet]: ['u-sam'] }, hooks: { [page_]: [hook] } } },
+    campaigns: [],
+    entities: [{ id: page_, worldId: W, type: 'pc', name: 'Wren', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }],
+    maps: [{ id: map, worldId: W, name: 'Map', imageId: asset, width: 700, height: 700, visibility: 'gm', grid: { size: 70, x: 0, y: 0, lines: true }, createdAt: now, fog: { on: true, uncover: 'party', shapes: [], unseen: [gob] } }],
+    pins: [
+      { id: wren, worldId: W, mapId: map, label: 'Wren', kind: 'point', position: [350, 350], color: '#000', visibility: 'players', note: '', token: { side: 'pc' }, entityId: page_ },
+      { id: gob, worldId: W, mapId: map, label: 'Enemy 1', kind: 'point', position: [105, 105], color: '#000', visibility: 'gm', note: '', token: { side: 'foe' } },
+      { id: pet, worldId: W, mapId: map, label: 'Ally 1', kind: 'point', position: [595, 595], color: '#000', visibility: 'players', note: '', token: { side: 'ally' } },
+    ],
+    sounds: [],
+    boards: [],
+    sessions: [],
+    assets: [{ id: asset, worldId: W, name: 'dot.png', mime: 'image/png', size: 68, tags: [], visibility: 'gm', createdAt: now, data: dot }],
+  }
+  const worldIds = async () => new Set((await readAll<Row>(page, 'worlds')).map((x) => x.id as string))
+  const check = async (worldId: string) => {
+    const m = (await readAll<Row & { fog?: MapFog }>(page, 'maps')).find((x) => x.worldId === worldId)!
+    const pins = (await readAll<Row & { label: string }>(page, 'pins')).filter((x) => x.worldId === worldId)
+    const idOf = (label: string) => pins.find((x) => x.label === label)!.id as string
+    const pc = (await readAll<Row & { name: string }>(page, 'entities')).find((x) => x.worldId === worldId && x.name === 'Wren')!
+    const w = (await readAll<Row & { gmScreen?: { tokenDark?: unknown; tokenLoans?: unknown; hooks?: unknown } }>(page, 'worlds')).find((x) => x.id === worldId)!
+    expect(idOf('Enemy 1')).not.toBe(gob)
+    // still out of sight by the rule (hidden and listed), never hidden by the GM's own hand
+    expect(m.fog?.unseen).toEqual([idOf('Enemy 1')])
+    expect(pins.find((x) => x.label === 'Enemy 1')!.visibility).toBe('gm')
+    expect(w.gmScreen?.tokenDark).toEqual({ [idOf('Wren')]: 60 })
+    expect(w.gmScreen?.hooks).toEqual({ [pc.id as string]: [hook] })
+    expect(w.gmScreen?.tokenLoans).toBeUndefined()
+  }
+  const made: string[] = []
+  try {
+    await open(page, '/')
+    const had = await worldIds()
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'test.codex.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+    await expect.poll(async () => [...(await worldIds())].filter((x) => !had.has(x)).length).toBe(1)
+    const first = [...(await worldIds())].find((x) => !had.has(x))!
+    made.push(first)
+    await check(first)
+    await open(page, `/w/${first}/settings?tab=data`)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download backup/ }).first().click()])
+    await open(page, '/')
+    const before = await worldIds()
+    await page.locator('input[type=file]').first().setInputFiles(await download.path())
+    await expect.poll(async () => [...(await worldIds())].filter((x) => !before.has(x)).length).toBe(1)
+    const second = [...(await worldIds())].find((x) => !before.has(x))!
+    made.push(second)
+    await check(second)
+  } finally {
+    await dropWorlds(page, made)
+  }
+})
+
 test('in the app 32a: a token lent to a player uncovers the map in Party’s view and gets “Sees in the dark” from its page; the loan taken back, it uncovers nothing more', async ({ browser }) => {
   test.setTimeout(180_000)
   let context: BrowserContext | undefined
