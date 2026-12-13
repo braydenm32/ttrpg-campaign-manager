@@ -402,8 +402,9 @@ interface Made {
  * The GM's own browser: a new world (pretend cloud and live rooms) where Sam has joined and plays Wren,
  * a 700 × 700 battle map drawn as `drawing` with these pins on it, shown to players from the map's page.
  */
-async function gmShowing(browser: Browser, o: { name: string; drawing: object; fog?: object; pages?: Row[]; pins: Row[]; session?: (wid: string) => Row; viewport?: { width: number; height: number }; touch?: boolean; campaign?: boolean }): Promise<Made> {
+async function gmShowing(browser: Browser, o: { name: string; drawing: object; fog?: object; pages?: Row[]; pins: Row[]; session?: (wid: string) => Row; viewport?: { width: number; height: number }; touch?: boolean; campaign?: boolean; init?: () => void }): Promise<Made> {
   const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: o.viewport ?? { width: 1366, height: 860 }, ...(o.touch ? { hasTouch: true } : {}) })
+  if (o.init) await context.addInitScript(o.init)
   await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
   const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
   await fakeCloud(context, state)
@@ -1169,6 +1170,196 @@ test('in Party’s view an out-of-sight foe is never on the master screen, and R
     await expect(master.locator('.map-token')).toHaveCount(1)
     await nothingSecret(master, rt.sent)
     expect(await allText(master)).not.toContain('Enemy 2')
+  } finally {
+    await made?.context.close()
+  }
+})
+
+/**
+ * For addInitScript: every pin row a window's database holds after a write (put, add or a cursor's
+ * update), noted when the write's transaction is done, in window.pinRows (id, position, visibility), so a
+ * test sees each stored state however short-lived. Each window keeps its own.
+ */
+function recordPinRows() {
+  const w = window as unknown as { pinRows: { id: unknown; position: unknown; visibility: unknown }[] }
+  w.pinRows = []
+  const open = new WeakMap<IDBTransaction, Map<unknown, Record<string, unknown>>>()
+  const keep = (store: IDBObjectStore, value: unknown) => {
+    if (store.name !== 'pins' || !value || typeof value !== 'object') return
+    const tx = store.transaction
+    let rows = open.get(tx)
+    if (!rows) {
+      const made = new Map<unknown, Record<string, unknown>>()
+      rows = made
+      open.set(tx, made)
+      tx.addEventListener('complete', () => {
+        for (const v of made.values()) w.pinRows.push({ id: v.id, position: v.position, visibility: v.visibility })
+      })
+    }
+    const v = value as Record<string, unknown>
+    rows.set(v.id, JSON.parse(JSON.stringify(v)))
+  }
+  for (const name of ['put', 'add'] as const) {
+    const was = IDBObjectStore.prototype[name]
+    IDBObjectStore.prototype[name] = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      keep(this, value)
+      return was.call(this, value, key)
+    }
+  }
+  const update = IDBCursor.prototype.update
+  IDBCursor.prototype.update = function (value: unknown) {
+    if (this.source instanceof IDBObjectStore) keep(this.source, value)
+    return update.call(this, value)
+  }
+}
+const pinRows = (p: Page) => p.evaluate(() => (window as unknown as { pinRows: { id: string; position?: Point; visibility?: string }[] }).pinRows)
+
+/** A battle map with one short wall, down picture x 350 from the top edge to y 490 (map y 210): open below it. */
+const SHORT_WALL = { ...WALLED, shapes: [{ id: 'test-short', kind: 'line', style: 'wall', points: [[350, 0], [350, 490]], smooth: false }] }
+const ALL_UNCOVERED = { id: 'test-all', mode: 'reveal', points: [[0, 0], [0, 700], [700, 700], [700, 0]] }
+
+test('in Party’s view, locked: a foe dragged at the table behind a wall goes out of sight in that very write (never stored or sent shown there), and the GM dragging it back where Wren sees it shows it again in its write', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  try {
+    // Wren left of the short wall, a foe below her that she sees (map units [y up from the bottom, x]).
+    const FOE: Point = [105, 245]
+    const BEHIND: Point = [105, 595]
+    made = await gmShowing(browser, {
+      name: 'Test sight table drag',
+      drawing: SHORT_WALL,
+      fog: { on: true, uncover: 'party', shapes: [ALL_UNCOVERED] },
+      init: recordPinRows,
+      pins: [
+        { id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-foe', label: 'Enemy 1', position: FOE, token: { side: 'foe' }, color: '#e57373' },
+      ],
+    })
+    const { page, hub, mapId } = made
+    const unseen = async () => ((await getRecord(page, 'maps', mapId))!.fog as { unseen?: string[] }).unseen ?? []
+    await expect.poll(() => made!.heard()?.map((p) => p.id).sort(), { timeout: 20_000 }).toEqual(['test-t-foe', 'test-t-wren'])
+    const { master } = await openMaster(made)
+    await expect(master.locator('.map-token')).toHaveCount(2)
+    const lists = () => hub.everything().filter((x) => x.event === 'map' && x.topic === `realtime:table:${made!.wid}` && Array.isArray(x.payload.pins))
+    const rowsOf = async (since: [number, number]) => [...(await pinRows(page)).slice(since[0]), ...(await pinRows(master)).slice(since[1])].filter((r) => r.id === 'test-t-foe')
+    const mark = async (): Promise<[number, number]> => [(await pinRows(page)).length, (await pinRows(master)).length]
+
+    // Locked, the table drags it under the wall's end and on behind it (the referee lets it: no wall in
+    // the way); Wren can't see there: out of sight, in the same write as the move.
+    let since = await mark()
+    let from = lists().length
+    await dragOn(master, FOE, BEHIND, [[105, 420]])
+    await expect.poll(() => at(page, 'test-t-foe'), { timeout: 20_000 }).toEqual(BEHIND)
+    expect((await pinRow(page, 'test-t-foe')).visibility).toBe('gm')
+    expect(await unseen()).toEqual(['test-t-foe'])
+    await expect(master.locator('.map-token')).toHaveCount(1)
+    await master.waitForTimeout(1500)
+    let rows = await rowsOf(since)
+    expect(rows.length, 'the move was written').toBeGreaterThan(0)
+    for (const r of rows) if (JSON.stringify(r.position) === JSON.stringify(BEHIND)) expect(r.visibility, 'never stored shown behind the wall').toBe('gm')
+    for (const x of lists().slice(from)) expect((x.payload.pins as { id: string }[]).map((p) => p.id)).not.toContain('test-t-foe')
+
+    // The table can't drag it back: the master screen draws only what players get. The GM drags it back
+    // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
+    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
+    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    since = await mark()
+    from = lists().length
+    const onLaptop = async ([y, x]: Point) => {
+      const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+      return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
+    }
+    const a = await onLaptop(BEHIND)
+    const b = await onLaptop(FOE)
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 })
+    await page.mouse.move(b.x, b.y, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => at(page, 'test-t-foe'), { timeout: 20_000 }).toEqual(FOE)
+    expect((await pinRow(page, 'test-t-foe')).visibility).toBe('players')
+    expect(await unseen()).toEqual([])
+    await expect(master.locator('.map-token')).toHaveCount(2)
+    rows = await rowsOf(since)
+    for (const r of rows) if (JSON.stringify(r.position) === JSON.stringify(FOE)) expect(r.visibility, 'never stored hidden where Wren sees it').toBe('players')
+    await expect.poll(() => (lists().at(-1)?.payload.pins as { id: string }[]).map((p) => p.id).sort()).toEqual(['test-t-foe', 'test-t-wren'])
+  } finally {
+    await made?.context.close()
+  }
+})
+
+test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal what’s here on the master screen and unticking Hidden on the laptop give the same answer (seen by the eyes’ clear line alone: in line, out; behind a wall, stays hidden)', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  try {
+    // Wren above the wall in the dark (no light, no darkvision); Enemy 1 on her side, Enemy 2 below the
+    // wall; both carry a torch and both are hidden by the GM.
+    made = await gmShowing(browser, {
+      name: 'Test sight carriers',
+      drawing: WALLED,
+      fog: { on: true, uncover: 'party', shapes: [ALL_UNCOVERED], light: { level: 'dark', lights: [], carried: { 'test-t-a': 'torch', 'test-t-b': 'torch' } } },
+      pins: [
+        { id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-a', label: 'Enemy 1', position: [595, 455], token: { side: 'foe' }, color: '#e57373', visibility: 'gm' },
+        { id: 'test-t-b', label: 'Enemy 2', position: [245, 105], token: { side: 'foe' }, color: '#e57373', visibility: 'gm' },
+      ],
+    })
+    const { page, wid, mapId } = made
+    const fogNow = async () => (await getRecord(page, 'maps', mapId))!.fog as { unseen?: string[]; shapes: { id: string }[] }
+    // (the first look done: Wren's own ground seen)
+    await expect.poll(async () => (await fogNow()).shapes.some((s) => s.id.startsWith('seen:')), { timeout: 20_000 }).toBe(true)
+    await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), masterPin: await makePin('2468') } })
+    const { master } = await openMaster(made)
+    await expect(master.locator('.map-token')).toHaveCount(1)
+    await master.locator('.gm-corner-button').click()
+    await typePin(master, '2468')
+    await row(master, 'Reveal what’s here').click()
+
+    // The master screen: Enemy 1 comes out (in a clear line from Wren, lit by its own torch) ...
+    let p = await onMaster(master, [595, 455])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText(/^1 thing appeared\.\s*Undo$/)
+    expect((await pinRow(page, 'test-t-a')).visibility).toBe('players')
+    expect((await fogNow()).unseen ?? []).toEqual([])
+    await expect(master.locator('.map-token')).toHaveCount(2)
+    // ... and Enemy 2, behind the wall, is left exactly as it was, with the words of an empty spot.
+    await expect(toast(master)).toHaveCount(0, { timeout: 12_000 })
+    p = await onMaster(master, [245, 105])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText('Nothing hidden here.')
+    expect((await pinRow(page, 'test-t-b')).visibility).toBe('gm')
+    expect((await fogNow()).unseen ?? []).toEqual([])
+    await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
+    await master.locator('.gm-corner-panel').getByRole('button', { name: 'Lock' }).click()
+
+    // The laptop: Hidden ticked on Enemy 1 and unticked again, then unticked on Enemy 2: the same answers.
+    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
+    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    const card = page.locator('.token-card')
+    const hidden = card.getByRole('checkbox', { name: 'Hidden from players' })
+    const openCard = async (name: string) => {
+      if (await card.isVisible()) await card.getByRole('button', { name: 'Close the token’s card' }).click()
+      await page.locator('.token-row').filter({ hasText: name }).getByRole('button').first().click()
+    }
+    await openCard('Enemy 1')
+    await hidden.click()
+    await expect.poll(async () => (await pinRow(page, 'test-t-a')).visibility).toBe('gm')
+    await expect(master.locator('.map-token')).toHaveCount(1)
+    await hidden.click()
+    await expect.poll(async () => (await pinRow(page, 'test-t-a')).visibility).toBe('players')
+    expect((await fogNow()).unseen ?? []).toEqual([])
+    await expect(master.locator('.map-token')).toHaveCount(2)
+    await openCard('Enemy 2')
+    await hidden.click()
+    // (unticked, the rule decides: no clear line, so out of sight, by the rule now)
+    await expect.poll(async () => (await fogNow()).unseen ?? []).toEqual(['test-t-b'])
+    expect((await pinRow(page, 'test-t-b')).visibility).toBe('gm')
+    await expect(card.locator('.token-out-of-sight')).toBeVisible()
+    await master.waitForTimeout(1500)
+    await expect(master.locator('.map-token')).toHaveCount(2)
+    expect((await pinRow(page, 'test-t-a')).visibility).toBe('players')
   } finally {
     await made?.context.close()
   }

@@ -1,11 +1,14 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapFog, type MapHexes, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { carriedOf, withCarried, type LightKind } from './mapLight'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
-import { pinRevealed } from './fog'
+import { fogChangedHere } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
-import { isFoe, partyView } from './mapSight'
+import { foeSeenBy, isFoe, partyView } from './mapSight'
 import { putParty, relight } from './partyMarker'
+import { lentTo } from './tokenLoans'
+import { tokenForPlayers } from './fogReveal'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { sightNow } from './sightNow'
 import { distanceText } from './travel'
@@ -127,11 +130,8 @@ export function moversOf(t: Pick<Pin, 'id' | 'token' | 'entityId'>, players: Rea
   return [...new Set([...own, ...lentTo(loans, t.id)])]
 }
 
-/** The players a token is lent to (gmScreen.tokenLoans), as they may be used: user ids only, a few at most. */
-export function lentTo(loans: TokenLoans | undefined, pinId: string): string[] {
-  const list = loans && typeof loans === 'object' && Object.hasOwn(loans, pinId) ? loans[pinId] : undefined
-  return Array.isArray(list) ? [...new Set(list.filter((u): u is string => typeof u === 'string' && !!u && u.length <= 64))].slice(0, 12) : []
-}
+/** The players a token is lent to (src/tokenLoans.ts, where the sight's sums read it too). */
+export { lentTo }
 
 /**
  * The GM's loans with one player let move a token (`on`) or not any more: a loan for a pin that is
@@ -173,6 +173,35 @@ export async function setTokenLoan(worldId: string, pinId: string, userId: strin
         x.updatedAt = Date.now()
       })
   })
+}
+
+/**
+ * What a token carries ("Carries" on its card): kept in the map's fog (MapLight.carried), never on the
+ * pin, and only while it differs from nothing; an entry for a token gone from the map is dropped on the
+ * way (withCarried). A light only reaches players while they get the token (carriedLights). Returns what
+ * it carried before, to put back.
+ */
+export async function setCarried(mapId: string, pinId: string, kind: LightKind | undefined): Promise<LightKind | undefined> {
+  let was: LightKind | undefined
+  fogChangedHere(mapId)
+  await db.transaction('rw', db.maps, db.pins, async () => {
+    const m = await db.maps.get(mapId)
+    if (!m) return
+    const alive = new Set((await db.pins.where({ mapId }).toArray()).map((p) => p.id))
+    was = carriedOf(m.fog?.light).get(pinId)
+    const next = withCarried(m.fog?.light, pinId, kind, (id) => alive.has(id))
+    await db.maps
+      .where('id')
+      .equals(mapId)
+      .modify((x) => {
+        if (!next && !x.fog?.light?.carried) return
+        const light: MapLight = { level: 'day', lights: [], ...x.fog?.light }
+        if (next) light.carried = next
+        else delete light.carried
+        x.fog = { on: false, shapes: [], ...x.fog, light }
+      })
+  })
+  return was
 }
 
 /** Who plays whom, from the claims the GM's app knows (only approved ones): page id → user ids. */
@@ -848,9 +877,8 @@ export async function convertSpots(place: TokenPlace, session: Pick<Session, 'id
 
 // ---------- what players get ----------
 
-/** Whether players get this token as it stands: marked for them, not one player's alone, and not under the fog. */
-export const tokenForPlayers = (t: Pick<Pin, 'visibility' | 'secretForYou' | 'position' | 'points'>, fog: MapFog | undefined) =>
-  t.visibility === 'players' && !t.secretForYou && pinRevealed(fog?.on ? fog : undefined, t)
+/** Whether players get this token as it stands: marked for them, not one player's alone, and not under the fog (src/fogReveal.ts, where the light's sums read it too). */
+export { tokenForPlayers }
 
 /**
  * For the turn order players get (tableStateFor): which tokens stand for each combatant of a
@@ -873,7 +901,7 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
     // On a Party's view map, as the live pins have them: a shown foe in uncovered map that no character
     // sees isn't one players get (pinsForPlayers in src/cloud/liveMap.ts); if it can't be worked out, no foe.
     const sight = partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
-    const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && sight.seen(sight.spots(t)))
+    const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && foeSeenBy(sight, m.fog)(t))
     // As players have them today (a token is no different from any pin there).
     const here = tokens.flatMap((t) => {
       if (t.mapId !== mapId || !tokenForPlayers(t, m.fog) || unseen(t)) return []

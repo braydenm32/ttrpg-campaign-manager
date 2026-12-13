@@ -11,7 +11,7 @@ import { pinRevealed } from '../src/fog'
 import type { Segment } from '../src/mapLight'
 import {
   byHandFog,
-  characterTokens,
+  eyeTokens,
   eyeAt,
   groundOf,
   indexWalls,
@@ -272,7 +272,7 @@ test('a character’s token hidden for a while keeps what it saw (it doesn’t g
   // The GM hides Bram's token (not an eye now, not sent to players), and Wren moves about her room meanwhile.
   const hidden = { ...b, visibility: 'gm' } as typeof b
   const a2 = { ...a, position: pt([315, 525]) }
-  r = lookOwn(fog, L, eachOf(map, THREE, [a2]), true, characterTokens([a2, hidden]).map((p) => p.id))
+  r = lookOwn(fog, L, eachOf(map, THREE, [a2]), true, eyeTokens([a2, hidden]).map((p) => p.id))
   fog = { ...fog, shapes: r.shapes ?? fog.shapes, own: r.own }
   // Bram's own stays exactly as it was (it doesn't grow while hidden), Wren's only grows
   expect(sorted(ownOf(fog.own, L).get('b')!)).toEqual(sorted(before.get('b')!))
@@ -502,13 +502,14 @@ test('the live message: the cells each character players get has seen, only of u
     .filter((p) => !isFoe(p) || tokenSpots(map, p as Pin & { position: XY }).some(([x, y]) => party(x, y)))
     .map((p) => ({ id: p.id, kind: p.kind, position: p.position, entityId: p.entityId, token: p.token ? { side: p.token.side } : undefined }))
   expect(sent.map((p) => p.id).sort()).toEqual(['ov-a', 'ov-b', 'ov-foe'])
-  // who plays whom, as the GM's app knows it (approved claims: Sam plays Wren, Ash Bram, Kim the hidden Ghost); a loan is never among them
+  // who plays whom, as the GM's app knows it (approved claims: Sam plays Wren, Ash Bram, Kim the hidden Ghost); no loans here
+  // (a token's borrowers join its `by`: tests/sight-answers.spec.ts)
   const players = new Map([
     ['wren', ['u-sam']],
     ['bram', ['u-ash']],
     ['ghost', ['u-kim']],
   ])
-  const pages = new Map(characterTokens(pins).map((p) => [p.id, p.entityId] as const))
+  const pages = new Map(eyeTokens(pins).map((p) => [p.id, p.entityId] as const))
   const { out, parts, heard } = throughTheAir(fog, L, sent, each, map, { players, pages })
   // the eyes players get, and the hidden one's cells (the stale ones a tampered backup gave it) all together under OTHERS
   expect(out!.eyes.map(([id]) => id)).toEqual(['ov-a', 'ov-b', OTHERS])
@@ -583,7 +584,7 @@ test('a phone: under its cover no pin, region or door badge is drawn, a foe only
   expect(forPhone(heard, pins, doors, { uid: 'u-kim', plays: new Set() })).toEqual({ pins, doors, cover: undefined, mine: [] })
 })
 
-test('“Mine” is the characters a player plays themselves, by an approved claim: never a token lent to them, nor someone else’s', () => {
+test('“Mine” is what the GM’s app says (the approved players and the borrowers of each eye), else the characters a player plays themselves by an approved claim: never someone else’s', () => {
   const claims = [
     { entityId: 'wren@mfeedc0de', userId: 'u-sam', approved: true },
     { entityId: 'tam@mfeedc0de', userId: 'u-sam', approved: false },
@@ -595,7 +596,7 @@ test('“Mine” is the characters a player plays themselves, by an approved cla
   const pins: SentPin[] = [
     { id: 'tw', kind: 'point', position: [1, 1], entityId: 'wren', token: { side: 'pc', movers: ['u-sam'] } },
     { id: 'tt', kind: 'point', position: [1, 1], entityId: 'tam', token: { side: 'pc', movers: [] } },
-    // Bram's token lent to Sam: he may move it, but it isn't his character's eyes
+    // Bram's token lent to Sam: he may move it; with nothing said by the GM's app the roster's claims alone decide, so not his
     { id: 'tb', kind: 'point', position: [1, 1], entityId: 'bram', token: { side: 'pc', movers: ['u-ash', 'u-sam'] } },
     // a hireling lent to him
     { id: 'th', kind: 'point', position: [1, 1], token: { side: 'ally', movers: ['u-sam'] } },
@@ -614,10 +615,24 @@ test('“Mine” is the characters a player plays themselves, by an approved cla
   ])
   expect(eyesOfPlayer([...pins, hal], { uid: 'u-kim', plays: new Set() }, by)).toEqual(['th2'])
   expect(eyesOfPlayer([...pins, hal], { uid: 'u-kim', plays: new Set() })).toEqual([])
-  // Sam may move Bram's token (lent) and the roster wouldn't count it anyway; the GM's app says Ash plays it, not Sam
+  // the GM's app says Ash plays Bram and names nobody else: not Sam's, whatever his device thinks he plays
   expect(eyesOfPlayer([...pins, hal], { uid: 'u-sam', plays: new Set(['wren', 'bram']) }, by)).toEqual(['tw', 'tw2'])
   // no user id on this device: only what the roster says, never what the GM's app said
   expect(eyesOfPlayer([...pins, hal], { uid: undefined, plays: new Set(['wren']) }, by)).toEqual(['tw', 'tw2'])
+
+  // 32a: a token lent to a player is one of their eyes when the GM's app says so (its `by` names the borrowers
+  // beside the approved players): Bram's token lent to Sam, and the hireling lent to him, are his; still Ash's too.
+  const lent = new Map([
+    ['th2', ['u-kim']],
+    ['tb', ['u-ash', 'u-sam']],
+    ['th', ['u-sam']],
+  ])
+  expect(eyesOfPlayer([...pins, hal], { uid: 'u-sam', plays }, lent)).toEqual(['tw', 'tb', 'th', 'tw2'])
+  expect(eyesOfPlayer([...pins, hal], { uid: 'u-ash', plays: playsOf({ claims }, 'u-ash') }, lent)).toEqual(['tb'])
+  // and never Kim's, who plays only Hal
+  expect(eyesOfPlayer([...pins, hal], { uid: 'u-kim', plays: new Set() }, lent)).toEqual(['th2'])
+  // a hireling the GM's app said nothing about is nobody's eye, whoever may move it
+  expect(eyesOfPlayer([...pins, hal], { uid: 'u-sam', plays }, by)).not.toContain('th')
 })
 
 test('the message in parts of about 150 KB of JSON that add up to the whole, in any order; one part missing or disagreeing makes nothing', () => {
@@ -1115,7 +1130,7 @@ async function phoneOf(browser: Browser, gmMapId: string, me: string) {
   return { ctx, page, rt }
 }
 
-test('in the app: Each their own: each player’s phone covers the room the other’s character saw and theirs didn’t, a foe shows only to whoever sees it, a late phone gets its cover, a character hidden for a while keeps its own, one whose page is GM only gets its player a cover, and a map out of Each their own takes it off with no word but the rules', async ({ browser }) => {
+test('in the app: Each their own: each player’s phone covers the room the other’s character saw and theirs didn’t (a token lent to a player counting as theirs), a foe shows only to whoever sees it, a late phone gets its cover, a character hidden for a while keeps its own, one whose page is GM only gets its player a cover, and a map out of Each their own takes it off with no word but the rules', async ({ browser }) => {
   test.setTimeout(300_000)
   const contexts: BrowserContext[] = []
   let relay: ReturnType<typeof setInterval> | undefined
@@ -1198,17 +1213,18 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await expect.poll(() => maps().at(-1)?.payload.asset ?? '', { timeout: 20_000 }).not.toBe('')
     // every list of pins says the map is in Each their own
     expect((maps().at(-1)!.payload.rules as { each?: boolean }).each).toBe(true)
-    // what the GM's app says each character has seen: nothing of their own yet; and who plays each (approved claims, never the loan)
+    // what the GM's app says each character has seen: nothing of their own yet; and who plays each (approved
+    // claims, and since 32a the members a token is lent to: Kim beside Ash for Bram)
     await expect.poll(() => owns().at(-1)?.payload.eyes, { timeout: 20_000 }).toEqual([
       ['ov-t-bram', []],
       ['ov-t-wren', []],
     ])
     await expect.poll(() => owns().at(-1)?.payload.by, { timeout: 20_000 }).toEqual([
-      ['ov-t-bram', ['u-ash']],
+      ['ov-t-bram', ['u-ash', 'u-kim']],
       ['ov-t-wren', ['u-sam']],
     ])
 
-    // ---- the phones: Sam's (Wren), Ash's (Bram), Kim's (Hal, not on the map yet) ----
+    // ---- the phones: Sam's (Wren), Ash's (Bram), Kim's (Bram lent to her; Hal, not on the map yet) ----
     type Phone = Awaited<ReturnType<typeof phoneOf>> & { toPhone: number; toGm: number; deafUntil: number; asks: number }
     const phones: Phone[] = []
     // (a phone hears from the last whole picture the GM's app sent on: as if it had been there for it)
@@ -1300,11 +1316,11 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await expect.poll(() => coveredOn(ash.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([false, true, false])
     await expect.poll(() => tokensOn(ash.page)).toEqual(['Bram', 'Enemy 1', 'Wren'])
     await expect(ash.page.locator('.live-map-layer [title="Chest"]')).toHaveCount(1)
-    // Kim has no character on the map (Bram is only lent to her): no cover, everything the party has seen
+    // Kim has no character of her own on the map, but Bram is lent to her (32a): his eyes are hers, so her
+    // phone covers what only Wren saw, as Ash's does, and the foe Bram sees is on it; Sam's still covers Bram's room
     await heardLatest(kim)
+    await expect.poll(() => coveredOn(kim.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([false, true, false])
     await expect.poll(() => tokensOn(kim.page)).toEqual(['Bram', 'Enemy 1', 'Wren'])
-    expect(await coveredOn(kim.page, [T, LEFT, R])).toEqual([false, false, false])
-    await expect(kim.page.locator('.own-cover')).toHaveCount(0)
     // The cover lies over the picture exactly, under the tokens.
     await drawn(sam.page)
     const pictureBox = (await sam.page.locator('.live-map-layer img.live-picture').boundingBox())!
@@ -1373,9 +1389,11 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await heardLatest(sam)
     await expect.poll(() => tokensOn(sam.page)).toEqual(['Wren'])
     expect(await coveredOn(sam.page, [T, LEFT, R])).toEqual([true, false, false])
-    // Ash's character is off the map for now: he sees all the party has seen (35a)
+    // Ash's character is off the map for now: he sees all the party has seen (35a), and so does Kim, who borrows it
     await heardLatest(ash)
     await expect(ash.page.locator('.own-cover')).toHaveCount(0)
+    await heardLatest(kim)
+    await expect(kim.page.locator('.own-cover')).toHaveCount(0)
     // shown again: everything as before
     await patchRecord(host, 'pins', 'ov-t-bram', { visibility: 'players' })
     await tell(host, 'pins', 'ov-t-bram')
@@ -1414,7 +1432,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await expect.poll(() => coveredOn(sam.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([true, false, false])
     expect(gm.sent.slice(fromHere).some((x) => x.event === 'own')).toBe(true)
 
-    // ---- Hal, Kim's character whose page the GM keeps to themselves, put down in the bottom right room: Kim's phone covers what Wren and Bram saw ----
+    // ---- Hal, Kim's character whose page the GM keeps to themselves, put down in the bottom right room: Kim's phone covers what only Wren saw (Bram, lent to her, saw the top room) ----
     await putRows(host, 'pins', [pin('ov-t-hal', [595, 595], { label: 'Ally 1', token: { side: 'pc' }, entityId: 'ov-hal', color: '#ba68c8' })] as Row[])
     // (a new row: what reads the map's pins by its id is told too)
     await tell(host, 'pins', 'ov-t-hal', ['mapId', mapId])
@@ -1422,14 +1440,14 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await expect.poll(() => (maps().at(-1)?.payload.pins as { id: string; entityId?: string }[] | undefined)?.find((p) => p.id === 'ov-t-hal'), { timeout: 20_000 }).toMatchObject({ id: 'ov-t-hal' })
     expect((maps().at(-1)!.payload.pins as { id: string; entityId?: string }[]).find((p) => p.id === 'ov-t-hal')!.entityId).toBeUndefined()
     await expect.poll(() => owns().at(-1)?.payload.by, { timeout: 20_000 }).toEqual([
-      ['ov-t-bram', ['u-ash']],
+      ['ov-t-bram', ['u-ash', 'u-kim']],
       ['ov-t-hal', ['u-kim']],
       ['ov-t-wren', ['u-sam']],
     ])
     await heardLatest(kim)
-    await expect.poll(() => coveredOn(kim.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([true, true, false])
-    // the foe only Bram sees isn't on hers; the three characters are
-    await expect.poll(() => tokensOn(kim.page)).toEqual(['Bram', 'Hal', 'Wren'])
+    await expect.poll(() => coveredOn(kim.page, [T, LEFT, R]), { timeout: 20_000 }).toEqual([false, true, false])
+    // the foe Bram sees is on hers (Bram's eyes are hers); the three characters are
+    await expect.poll(() => tokensOn(kim.page)).toEqual(['Bram', 'Enemy 1', 'Hal', 'Wren'])
 
     // ---- no frame on Sam's phone showed a cover picture not ready to draw while covers came and changed ----
     const frames = await sam.page.evaluate(() => (window as unknown as { coverGaps: number; coverFrames: number }).coverFrames)
@@ -1442,7 +1460,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     const ownSaid = owns()
     expect(ownSaid.length).toBeGreaterThan(4)
     const seenNow = seenCells((await fog())!.shapes, L)
-    const players: Record<string, string[]> = { 'ov-t-wren': ['u-sam'], 'ov-t-bram': ['u-ash'], 'ov-t-hal': ['u-kim'] }
+    const players: Record<string, string[]> = { 'ov-t-wren': ['u-sam'], 'ov-t-bram': ['u-ash', 'u-kim'], 'ov-t-hal': ['u-kim'] }
     for (const x of ownSaid) {
       const text = JSON.stringify(x.payload)
       const part = readOwnPart(x.payload)
@@ -1453,7 +1471,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
         // only ground the party had uncovered (it only grew here)
         expect([...fromRuns(runs)].every((k) => seenNow.has(k))).toBe(true)
       }
-      // who plays an eye: exactly its approved players, beside that eye; never Kim for Bram (only lent to her)
+      // who plays an eye: exactly its approved players and the members it is lent to, beside that eye
       for (const [id, uids] of part!.by) expect(uids).toEqual(players[id])
       // the only user ids anywhere in it are those
       const ids = text.match(/u-[a-z]+/g) ?? []

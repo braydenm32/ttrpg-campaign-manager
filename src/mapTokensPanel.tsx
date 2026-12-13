@@ -9,6 +9,7 @@ import { Help } from './help'
 import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
+import { carriedOf, isLightKind, LIGHT_KINDS, type LightKind } from './mapLight'
 import {
   cleanToken,
   fighterOf,
@@ -20,6 +21,7 @@ import {
   realName,
   resizedSpot,
   ringOf,
+  setCarried,
   setTokenLoan,
   sideOf,
   sizeOf,
@@ -33,7 +35,7 @@ import {
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
 import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
-import { SeesInTheDark, UncoverChoice } from './partyView'
+import { SeesInTheDark, TheySeeBox, UncoverChoice } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
 
@@ -80,6 +82,8 @@ export function TokensBar({
       <label className="inline-check small" title="Tokens you put down that aren’t player characters start hidden from players, until you show them">
         <input type="checkbox" checked={startHidden} onChange={(e) => setStartHidden(e.target.checked)} /> New tokens start hidden
       </label>
+      {/* ("They see", for Party's view on a map with no walls: on this line, where it fits) */}
+      <TheySeeBox map={map} />
       {players && (
         <span className="tokens-players" role="group" aria-label="What players may do">
           {players}
@@ -308,7 +312,7 @@ export function TokensPanel({
                   </button>
                 ))}
               </div>
-              {carriedLight && <p className="muted small">The light the party carries goes with the marker only: on their own tokens, no one carries it for now.</p>}
+              {carriedLight && <p className="muted small">The light the party carries goes with the marker only: on their own tokens, each carries what its card says.</p>}
             </div>
           )}
           {party.length ? (
@@ -478,6 +482,37 @@ export function TokensPanel({
 }
 
 /**
+ * "Carries: Nothing, Torch, Lantern…" on a token's card: the light it carries, of the kinds the Light bar
+ * offers the party (LIGHT_KINDS), kept in the map's fog (setCarried), never on the pin. It lights the map
+ * for players only while they get the token (not hidden, not out of sight), and only once the map is dim
+ * or dark; on a map in daylight it waits.
+ */
+function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: string }) {
+  const kind = carriedOf(map.fog?.light).get(token.id) ?? ''
+  const set = async (to: LightKind | undefined) => {
+    const was = await setCarried(map.id, token.id, to)
+    // (one pattern for every kind, its name as the pick-list shows it)
+    const says = to ? `“${name}” now carries: ${LIGHT_KINDS[to].label}.` : `“${name}” now carries nothing.`
+    toast(says, () => setCarried(map.id, token.id, was))
+  }
+  return (
+    <label className="token-carries">
+      Carries <Help topic="tokenCarries" />
+      <select value={kind} onChange={(e) => void set(isLightKind(e.target.value) ? e.target.value : undefined)} aria-label="The light this token carries">
+        <option value="">Nothing</option>
+        {/* the very list the Light bar offers for the party's light (LIGHT_KINDS), by the same names; read
+            here rather than through the Light bar, which this card would otherwise load with the app */}
+        {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+          <option key={k} value={k}>
+            {LIGHT_KINDS[k].label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+/**
  * The picked token: who it is, the name players see, its size, hidden or not, what players see of its
  * health, who can move it, its page, taking it off, and a combatant's hit points.
  */
@@ -548,6 +583,7 @@ function TokenCard({
           ))}
         </select>
       </label>
+      <TokenCarries map={map} token={token} name={name} />
       <label className="inline-check">
         <input
           type="checkbox"
@@ -564,7 +600,8 @@ function TokenCard({
       </label>
       {unseen && <p className="muted small token-out-of-sight">Out of sight: players see it when a character does.</p>}
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
-      {sideOf(side) === 'pc' && <SeesInTheDark map={map} token={token} page={page} />}
+      {/* (a player character's token, or one lent to a player: both are the party's eyes in Party's view) */}
+      {(sideOf(side) === 'pc' || lentTo(movers?.loans, token.id).length > 0) && <SeesInTheDark map={map} token={token} page={page} />}
       {health && !hidden && (
         <p className="muted small token-health-note">
           {/* (the numbers are the GM's own: only on this screen, never on the live link) */}

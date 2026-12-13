@@ -8,6 +8,7 @@ import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
 import { saveFile } from './saveFile'
 import { ownView, withoutOwn } from './mapSight'
+import { carriedTo } from './mapLight'
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -236,6 +237,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
     return ids.get(old)!
   }
   const opt = (old?: string) => (old ? id(old) : undefined)
+  // Something the GM keeps by page or pin id: under the new ids (anything else in a backup's place for it: nothing).
+  const byNewIds = <V,>(r: Record<string, V> | undefined) => (r && typeof r === 'object' && !Array.isArray(r) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k), v])) : undefined)
   // Pictures in text point at files by id, and the files get new ids. Line endings come in as plain
   // \n, so a stray \r can't end a secret passage for the server and not for the app.
   const pics = <T extends string | undefined>(t: T): T =>
@@ -288,6 +291,12 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         // Each hex map's hexcrawl: by its map, with its encounter table (the hexes are named by their numbers, which stay).
         hexcrawl: b.world.gmScreen.hexcrawl && Object.fromEntries(Object.entries(b.world.gmScreen.hexcrawl).map(([k, c]) => [id(k), { ...c, tableId: opt(c?.tableId) }])),
         storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),
+        // The GM's own wants and hooks by the character's page, and "Sees in the dark" by the token's pin.
+        hooks: byNewIds(b.world.gmScreen.hooks),
+        tokenDark: byNewIds(b.world.gmScreen.tokenDark),
+        // Who each token is lent to are the old world's players, as with who a page or pin was shown to:
+        // a copy starts with no loans.
+        tokenLoans: undefined,
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))
@@ -325,10 +334,14 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
           ...withoutOwn(m.fog),
           imageId: opt(m.fog.imageId),
           renderedFrom: undefined,
+          // the foes out of sight by Party's view's rule, under their tokens' new ids (else each would read as hidden by the GM's own hand)
+          unseen: Array.isArray(m.fog.unseen) ? m.fog.unseen.filter((x): x is string => typeof x === 'string').map(id) : undefined,
           // Each their own, only on a map in it (anything of it left elsewhere counts for nothing), and what
           // each character's token has seen of its own goes with the token's new id
           ...(ownView(m) ? { each: true as const } : {}),
           ...(ownView(m) && m.fog.own?.eyes && typeof m.fog.own.eyes === 'object' && !Array.isArray(m.fog.own.eyes) ? { own: { ...m.fog.own, eyes: Object.fromEntries(Object.entries(m.fog.own.eyes).map(([k, v]) => [id(k), v])) } } : {}),
+          // what each token carries goes with the token's new id (only what carriedOf reads: kinds of light)
+          ...(m.fog.light ? { light: carriedTo(m.fog.light, id) } : {}),
         },
         // the uploaded picture a map is drawn on is a file of the backup too
         ...(m.drawing ? { drawing: m.drawing.underlay ? { ...m.drawing, underlay: { imageId: id(m.drawing.underlay.imageId) } } : m.drawing } : {}),

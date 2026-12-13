@@ -5,11 +5,12 @@
  * PartySightHost (src/partySightHost.tsx).
  */
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { db, type Entity, type Pin, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf, uncoveringOf, type Uncovering } from './mapSight'
-import { setTokenDark, setUncover } from './partySight'
+import { darkFeetOf, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { wallsOf } from './mapWalls'
+import { setSees, setTokenDark, setUncover } from './partySight'
 import { toast } from './undo'
 import './partyView.css'
 
@@ -71,6 +72,83 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
         ))}
       </span>
     </span>
+  )
+}
+
+/**
+ * "They see [ ] ft" in the Tokens bar, while Party's view or Each their own is on a map with no walls
+ * and a measure (sightMeasure); nothing otherwise. On the bar's first line, after "New tokens start
+ * hidden": beside Uncovering it took the bar to a third line on a 1366 px laptop with the players'
+ * switches showing.
+ */
+export function TheySeeBox({ map }: { map: WorldMap }) {
+  const measure = uncoveringOf(map) !== 'hand' ? sightMeasure(map) : undefined
+  const bare = useNoWalls(measure ? map : undefined)
+  return measure && bare ? <TheySee map={map} unit={measure.unit} /> : null
+}
+
+/** Whether a map has no walls at all (noWalls, on wallsOf with the doors as they are now); undefined while it is being read, or with no map. */
+function useNoWalls(map: WorldMap | undefined) {
+  const [none, setNone] = useState<{ map: WorldMap; none: boolean }>()
+  useEffect(() => {
+    if (!map) return
+    let gone = false
+    void wallsOf(map)
+      .then(({ walls }) => {
+        if (!gone) setNone({ map, none: noWalls(walls) })
+      })
+      .catch(() => undefined)
+    return () => {
+      gone = true
+    }
+  }, [map])
+  return map && none?.map.id === map.id ? none.none : undefined
+}
+
+/** How a number of "They see" reads in a note: "30 ft", "2 miles", "1 mile". */
+const seesWords = (n: number, unit: string) => `${n} ${n === 1 && unit === 'miles' ? 'mile' : unit}`
+
+/**
+ * "They see [ ] ft" on the Tokens bar while Party's view is on, on a map with no walls (MapFog.sees, in the map's measure: feet on
+ * squares, miles on hexes, else its scale's unit). Empty: as far as the map goes.
+ */
+function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
+  const now = seesOf(map.fog)
+  const [draft, setDraft] = useState<string>()
+  const shown = draft ?? (now !== undefined ? String(now) : '')
+  const save = async () => {
+    if (draft === undefined) return
+    // (empty, or 0, means as far as the map goes: the number is taken off and the box shows empty)
+    const typed = draft.trim() === '' ? 0 : Number(draft)
+    setDraft(undefined)
+    if (!Number.isFinite(typed) || typed < 0) return
+    const next = typed === 0 ? undefined : seesOf({ sees: typed })
+    if (next === now) return
+    const was = await setSees(map.id, next)
+    toast(next !== undefined ? `On this map the characters see ${seesWords(next, unit)} round them.` : 'On this map the characters see as far as the map goes.', () => setSees(map.id, was).then(() => undefined))
+  }
+  return (
+    <label className="tokens-sees">
+      They see <Help topic="theySee" />
+      <input
+        className="hp-input"
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={SEES_MOST}
+        step={unit === 'ft' ? 5 : 'any'}
+        value={shown}
+        placeholder="all"
+        aria-label={`They see, in ${unit} (empty or 0: as far as the map goes)`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') setDraft(undefined)
+        }}
+      />{' '}
+      {unit}
+    </label>
   )
 }
 

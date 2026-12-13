@@ -10,3 +10,10 @@
 .token-card .token-dark b { font-weight: 600; }
 .token-card .token-dark input { width: 5.5em; }
 .token-card .token-out-of-sight { font-style: italic; }
+/* "They see [ ] ft" on the Tokens bar's first line, on a map with no walls: one short piece that never breaks,
+   its box the bars' small number box (hp-input, as the Shapes bar's), so the line keeps its height. */
+.tokens-bar .tokens-sees { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+.tokens-bar .tokens-sees .hp-input { width: 4.2em; flex: none; line-height: 1.25; padding-top: .1em; padding-bottom: .1em; }
+@media (min-width: 801px) {
+  .tokens-bar .tokens-sees { font-size: .88rem; }
+}

@@ -3,7 +3,7 @@
  * alone, with nothing to load, so they can be checked without a page; the device side (when it is
  * worked out, the writes, Undo) is src/partySight.ts.
  *
- *  - Whose eyes: `eyesOf`, the one list (player characters' tokens players can see).
+ *  - Whose eyes: `eyesOf`, the one list (player characters' tokens, and tokens lent to a player, that players can see).
  *  - What an eye sees: the ground it stands on (`groundOf`), and from the token's middle in a straight
  *    line until a wall (the light's walls, every one of them however many: `WallIndex`, `blocked`),
  *    reaching the whole map; on a dark map only what is lit for players, plus what is within the
@@ -21,11 +21,13 @@
  * Map points are [y, x] with y counting up from the bottom, like pins and fog shapes; the sums work in
  * picture pixels (x right, y down), as src/mapLight.ts does.
  */
-import type { Entity, FogShape, MapFog, MapHexes, Pin, WorldMap } from './db'
+import type { Entity, FogShape, MapFog, MapHexes, Pin, TokenLoans, WorldMap } from './db'
 import { hexAt, hexCorners, hexMiddle, hexesOn, readHexes } from './hexGrid'
-import { inside, type Segment } from './mapLight'
+import { carriedOf, inside, type Segment } from './mapLight'
 import { gridOf, tokenSize } from './mapSquares'
+import { lentTo } from './tokenLoans'
 import { TOKEN_SIZES } from './tokenSizes'
+import { scaleOf } from './travel'
 
 type XY = [number, number]
 
@@ -42,12 +44,20 @@ const MOST_CELLS = 160_000
 type EyePin = Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>
 
 /**
- * The tokens whose eyes uncover the map: player characters' tokens players can see (shown, not kept for
- * one player only). Not whether it stands in uncovered map: a token put down in the dark sees round it
- * like any other. The one place that says so (tokens lent to a player may join them one day).
+ * Whether a token can be an eye: a point token on the map that is a player character's, or one the GM
+ * has lent to at least one player ("Let … move this" on its card: gmScreen.tokenLoans, read through
+ * lentTo, whoever it is lent to), shown or hidden.
  */
-export function eyesOf<P extends EyePin>(pins: P[]): (P & { position: XY })[] {
-  return pins.filter((p): p is P & { position: XY } => !!p.token && p.token.side === 'pc' && p.kind === 'point' && !!p.position && p.visibility === 'players' && !p.secretForYou)
+const canBeEye = (p: Pick<Pin, 'id' | 'token' | 'kind' | 'position'>, loans: TokenLoans | undefined) => !!p.token && p.kind === 'point' && !!p.position && (p.token.side === 'pc' || lentTo(loans, p.id).length > 0)
+
+/**
+ * The tokens whose eyes uncover the map: player characters' tokens, and tokens the GM has lent to a
+ * player (`loans`, the GM's gmScreen.tokenLoans: a pet, a hireling, a charmed foe), that players can see
+ * (shown, not kept for one player only). Not whether it stands in uncovered map: a token put down in the
+ * dark sees round it like any other. The one place that says so.
+ */
+export function eyesOf<P extends EyePin>(pins: P[], loans?: TokenLoans): (P & { position: XY })[] {
+  return pins.filter((p): p is P & { position: XY } => canBeEye(p, loans) && p.visibility === 'players' && !p.secretForYou)
 }
 
 /**
@@ -474,15 +484,64 @@ function seesFrom(v: View, x: number, y: number) {
 /** How far a view has to reach to see the whole map from anywhere on it. */
 export const wholeMap = (map: Pick<WorldMap, 'width' | 'height'>) => Math.hypot(map.width, map.height) * 1.01 + 1
 
+// ---------- how far they see, on a map with no walls ----------
+
+/**
+ * Whether a map has no walls at all: the light's walls as wallsOf gives them (src/mapWalls.ts: the
+ * drawing's walls, solid pieces and doors, a .dd2vtt map's walls and doors, and the fog's own walls,
+ * with the doors as they stand now: an open one is no wall) are none. The one test for "They see".
+ */
+export const noWalls = (walls: readonly unknown[]) => walls.length === 0
+
+/** The most "They see" may be, in the map's measure. */
+export const SEES_MOST = 10_000
+
+/** "They see" (MapFog.sees) as it may be used: a number above 0 and at most SEES_MOST, to a hundredth; else none (the whole map). */
+export function seesOf(fog: Pick<MapFog, 'sees'> | undefined): number | undefined {
+  const v = fog?.sees
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.round(Math.min(SEES_MOST, v) * 100) / 100
+  return n > 0 ? n : undefined
+}
+
+/**
+ * The measure "They see" is given in on a map, and how many picture pixels one of it is: feet on a map
+ * with squares (`grid.feet` a square, else 5); miles on a map with hexes (`hexes.miles` from one hex's
+ * middle to the next one's, else 6, as the ruler counts them); else the map's scale as the ruler takes it
+ * (scaleOf in src/travel.ts: the GM's scale, else a scale bar drawn on the map). None on a map with no
+ * measure at all (no box: seen as far as the map goes).
+ */
+export function sightMeasure(map: Pick<WorldMap, 'grid' | 'drawing' | 'hexes' | 'scale'>): { unit: string; px: number } | undefined {
+  const g = gridOf(map as WorldMap)
+  if (g) return { unit: 'ft', px: g.size / (g.feet && g.feet > 0 ? g.feet : 5) }
+  const h = readHexes(map.hexes)
+  if (h) return { unit: 'miles', px: (Math.sqrt(3) * h.size) / (h.miles ?? 6) }
+  const s = scaleOf(map)
+  return s && s.pixels > 0 && s.distance > 0 && s.unit ? { unit: s.unit, px: s.pixels / s.distance } : undefined
+}
+
+/**
+ * How far each eye sees, in picture pixels, a straight line from where it stands: "They see" times the
+ * map's measure, only on a map with no walls (noWalls: `walls`, as wallsOf gives them) that has a measure
+ * and a number set. Else undefined: as far as the map goes (with walls, the walls stop it).
+ */
+export function seesFar(map: Pick<WorldMap, 'fog' | 'grid' | 'drawing' | 'hexes' | 'scale'>, walls: readonly unknown[]): number | undefined {
+  const n = seesOf(map.fog)
+  if (n === undefined || !noWalls(walls)) return undefined
+  const m = sightMeasure(map)
+  return m ? n * m.px : undefined
+}
+
 /**
  * What the party sees, as a test of a picture point: where an eye stands (its own ground, always), or
  * in some eye's view (reaching `reach`) with nothing between: a straight line from the eye to the point
  * that meets no wall (blocked, against every wall). On a dark map (`litForPlayers`: whether a point is
  * lit in the players' picture, litAt) only where that is lit, or within that eye's "Sees in the dark".
  * `views` (optional) gives an eye's view when it is kept from before (the sight on the GM's device
- * keeps each eye's, src/sightNow.ts); else each is worked out here.
+ * keeps each eye's, src/sightNow.ts); else each is worked out here. `far` ("They see" on a map with no
+ * walls, seesFar): an eye sees nothing further from it than that, a straight line (its own ground aside).
  */
-export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number, litForPlayers?: (x: number, y: number) => boolean, views?: (e: Eye, ix: WallIndex) => View | undefined) {
+export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number, litForPlayers?: (x: number, y: number) => boolean, views?: (e: Eye, ix: WallIndex) => View | undefined, far?: number) {
   const ix = Array.isArray(walls) ? indexOf(walls) : walls
   const looks = eyes.flatMap((e) => {
     const v = views ? views(e, ix) : viewFrom(e.x, e.y, reach, ix)
@@ -490,11 +549,13 @@ export function sightOf(eyes: Eye[], walls: Segment[] | WallIndex, reach: number
   })
   const grounds = eyes.flatMap((e) => e.own ?? []).filter((p) => p.length >= 3)
   const clear = (v: View, x: number, y: number) => !blocked(ix, v.x, v.y, x, y)
+  const far2 = far !== undefined && far >= 0 ? far * far : Infinity
   return (x: number, y: number) => {
     if (grounds.some((p) => inside(p, x, y))) return true
     // in view but only seen if it is lit (a dark map, outside that eye's sight in the dark)
     let lit: View[] | undefined
     for (const { e, v } of looks) {
+      if ((x - e.x) ** 2 + (y - e.y) ** 2 > far2) continue
       if (!seesFrom(v, x, y)) continue
       if (!litForPlayers || (e.dark > 0 && Math.hypot(x - e.x, y - e.y) <= e.dark)) {
         if (clear(v, x, y)) return true
@@ -927,28 +988,69 @@ export function listedFoes(pins: FoePin[], unseen: unknown): string[] {
 }
 
 /**
+ * Whether a foe is seen by the eyes' clear line alone (S1): on a dark map in Party's view, a foe that
+ * carries a light ("Carries" on its card: MapLight.carried), that the GM has not hidden himself (shown,
+ * or out of sight by the rule: hidden and listed) and that stands on uncovered map, is lit by its own
+ * light, so whether it is seen is decided by a clear line from an eye to it (its views, and "They see"
+ * where that applies), never by what else is lit. That needs no light, so it is decided first; its light
+ * then counts for players exactly while it is seen (carriesForSight in src/sightNow.ts), and the rest
+ * (cells, the other foes) is worked out with it. A foe in covered map is left to the fog and carries
+ * nothing there (carriesForPlayers); any other foe goes by the party's sight as a whole.
+ */
+export function seenByLine(fog: MapFog | undefined, p: FoePin & Pick<Pin, 'secretForYou'>): boolean {
+  const secret = !!p.secretForYou
+  if (!fog?.on || fog.uncover !== 'party' || fog.light?.level !== 'dark' || !isFoe(p)) return false
+  if (!carriedOf(fog.light).has(p.id)) return false
+  const shown = p.visibility === 'players' && !secret
+  const listed = p.visibility === 'gm' && Array.isArray(fog.unseen) && fog.unseen.includes(p.id)
+  return (shown || listed) && uncoveredAt(fog.shapes, p.position)
+}
+
+/**
+ * Whether a foe is seen where it stands, by the one rule every path uses (the look, sightWrite, the live
+ * pins, the turn order's tokens, the master screen's Reveal what's here): one seenByLine says carries its
+ * own light by the eyes' clear line (`clear`), any other by the party's sight (`seen`). `fog`: the map's
+ * fog the foe is decided on.
+ */
+export const foeSeenBy =
+  (s: { seen: (spots: XY[]) => boolean; clear: (spots: XY[]) => boolean; spots: (p: { position: XY; token?: Pin['token'] }) => XY[] }, fog: MapFog | undefined) =>
+  (p: FoePin & Pick<Pin, 'secretForYou'> & { position: XY }) =>
+    (seenByLine(fog, p) ? s.clear : s.seen)(s.spots(p))
+
+/**
  * What Party's view does to the foes on a map, once the fog holds what the party has seen: a listed foe
  * a character sees again is shown (`show`, and off the list), a shown foe no one sees in uncovered map is
  * hidden (`hide`, and onto the list). A foe the GM hid (hidden and not listed) is left alone, and so is
  * one in covered map (the fog keeps it back already). Undefined when nothing changes, the list included.
+ * `seen`: whether a foe is seen where it stands (foeSeenBy: a foe carrying its own light by the eyes'
+ * clear line alone, which the sight's lights were worked out with, so hiding or showing one never
+ * changes what the sight said: no loop, and no foe held back for another).
+ *
+ * `lent` (a token the GM lent to a player: one of the party's eyes, eyesOf): never put out of sight by
+ * the rule (an eye always sees its own ground), and one the rule had put out of sight before it was lent
+ * is shown again and taken off the list.
  */
-export function foesNow(
-  pins: FoePin[],
+export function foesNow<P extends FoePin>(
+  pins: P[],
   fog: Pick<MapFog, 'on' | 'shapes' | 'unseen'>,
-  seen: (spots: XY[]) => boolean,
-  spotsOf: (p: FoePin & { position: XY }) => XY[],
+  seen: (p: P & { position: XY }) => boolean,
+  lent?: (id: string) => boolean,
 ): { show: string[]; hide: string[]; unseen: string[] | undefined } | undefined {
   const listed = new Set(listedFoes(pins, fog.unseen))
   const show: string[] = []
   const hide: string[] = []
   for (const p of pins) {
-    if (!isFoe(p)) continue
+    if (!isFoeOf(p)) continue
+    if (lent?.(p.id)) {
+      if (p.visibility === 'gm' && listed.delete(p.id)) show.push(p.id)
+      continue
+    }
     if (p.visibility === 'gm') {
-      if (listed.has(p.id) && seen(spotsOf(p))) {
+      if (listed.has(p.id) && seen(p)) {
         show.push(p.id)
         listed.delete(p.id)
       }
-    } else if (p.visibility === 'players' && (!fog.on || uncoveredAt(fog.shapes, p.position)) && !seen(spotsOf(p))) {
+    } else if (p.visibility === 'players' && (!fog.on || uncoveredAt(fog.shapes, p.position)) && !seen(p)) {
       hide.push(p.id)
       listed.add(p.id)
     }
@@ -957,6 +1059,9 @@ export function foesNow(
   const same = JSON.stringify(unseen ?? []) === JSON.stringify(Array.isArray(fog.unseen) ? fog.unseen : [])
   return show.length || hide.length || !same ? { show, hide, unseen } : undefined
 }
+
+/** isFoe, keeping the rest of what the pin is. */
+const isFoeOf = <P extends FoePin>(p: P): p is P & { position: XY } => isFoe(p)
 
 /** The foes to show again when the map leaves Party's view (back to By hand, or its fog taken off): every listed one still hidden. */
 export const foesBack = (pins: FoePin[], fog: Pick<MapFog, 'unseen'> | undefined) => listedFoes(pins, fog?.unseen)
@@ -992,10 +1097,11 @@ export function withoutOwn(fog: MapFog): MapFog {
 }
 
 /**
- * A player character's tokens on a map, shown or hidden (an eye now or not: eyesOf): what each has seen
- * of its own in Each their own is kept while it is one of these (src/ownView.ts lookOwn).
+ * The tokens on a map that can be eyes, shown or hidden (an eye now or not: eyesOf): player characters'
+ * tokens and tokens the GM has lent to a player (`loans`). What each has seen of its own in Each their own
+ * is kept while it is one of these (src/ownView.ts lookOwn); a loan taken back, and its entry goes.
  */
-export const characterTokens = <P extends Pick<Pin, 'id' | 'token' | 'kind' | 'position'>>(pins: P[]) => pins.filter((p) => !!p.token && p.token.side === 'pc' && p.kind === 'point' && !!p.position)
+export const eyeTokens = <P extends Pick<Pin, 'id' | 'token' | 'kind' | 'position'>>(pins: P[], loans?: TokenLoans) => pins.filter((p) => canBeEye(p, loans))
 
 /** The id of the fog shape that uncovers the whole map when the fog is on only for the lighting (src/mapLightBar.tsx). */
 const LIGHT_ALL = 'light:all'

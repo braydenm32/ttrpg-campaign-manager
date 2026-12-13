@@ -1,7 +1,7 @@
-import { db, newId, type FogShape, type MapFog, type WorldMap } from './db'
+import { db, newId, type FogShape, type MapFog, type Pin, type WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
-import { allLights, lightKey, lit, paintDark } from './mapLight'
+import { allLights, carriedLights, carriedOf, lightKey, lit, paintDark } from './mapLight'
 import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
@@ -11,7 +11,7 @@ import { noteClaimHere } from './liveHost'
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
  * image: the GM's device paints the fog onto a copy of the picture and that copy is what's shared,
  * so a covered room can't be found by opening the file. Pins under the fog are held back on the
- * server too (public.fog_point_revealed in supabase/migrations, which mirrors pointRevealed here).
+ * server too (public.fog_point_revealed in supabase/migrations, which mirrors pointRevealed, src/fogReveal.ts).
  */
 
 /** Largest side of the players' picture, in pixels; bigger maps are scaled down to keep uploads small. */
@@ -20,29 +20,8 @@ const PLAYER_IMAGE_MAX = 4096
 const OVERLAY_MAX = 2048
 export const FOG_COLOR = '#0d0d12'
 
-/** Whether a point [y, x] is uncovered: the last shape that contains it decides. */
-export function pointRevealed(shapes: FogShape[], [y, x]: [number, number]) {
-  let revealed = false
-  for (const s of shapes) if (inPolygon(s.points, y, x)) revealed = s.mode === 'reveal'
-  return revealed
-}
-
-function inPolygon(pts: [number, number][], y: number, x: number) {
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [yi, xi] = pts[i]
-    const [yj, xj] = pts[j]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
-/** Whether players would see a pin on a fogged map: a point pin under the fog is hidden, a region shows if any corner is uncovered. */
-export function pinRevealed(fog: MapFog | undefined, pin: { position?: [number, number]; points?: [number, number][] }) {
-  if (!fog?.on) return true
-  if (pin.position) return pointRevealed(fog.shapes, pin.position)
-  return !!pin.points?.some((p) => pointRevealed(fog.shapes, p))
-}
+// (whether players get a pin under the fog: the sums alone, in src/fogReveal.ts, so the light's sums can ask too)
+export { pinRevealed, pointRevealed } from './fogReveal'
 
 export const rectShape = (a: [number, number], b: [number, number], mode: FogShape['mode']): FogShape => ({
   id: newId(),
@@ -120,9 +99,21 @@ function loadImage(blob: Blob) {
 export const playersImageId = (map: WorldMap) => map.playerImageId ?? map.imageId
 
 /** Where the party marker stands on a map (a map point), for the light the party carries. */
-async function partyAt(mapId: string) {
+async function partyAt(mapId: string, pins?: Pin[]) {
   // a party marker players can't see carries no light either (its light would show where it is)
-  return (await db.pins.where({ mapId }).toArray()).find((p) => p.party && p.position && p.visibility === 'players')?.position
+  return partyOf(pins ?? (await db.pins.where({ mapId }).toArray()))
+}
+const partyOf = (pins: Pin[]) => pins.find((p) => p.party && p.position && p.visibility === 'players')?.position
+
+/**
+ * The lights the map's tokens carry that reach players (carriedLights in src/mapLight.ts: only tokens
+ * players get now, so a hidden token, a foe out of sight or a token under the fog carries none), in
+ * picture pixels. The pins are read only when a token carries something (`pins`: as already read, else
+ * read here). `counts`: which carriers count instead (the party's sight, src/sightNow.ts).
+ */
+async function carriedOn(map: WorldMap, pins?: Pin[], counts?: Parameters<typeof carriedLights>[3]) {
+  if (!lit(map.fog) || !carriedOf(map.fog.light).size) return []
+  return carriedLights(map, map.fog.light, pins ?? (await db.pins.where({ mapId: map.id }).toArray()), counts)
 }
 
 /** A short fingerprint of some text. */
@@ -154,25 +145,31 @@ export async function fogKey(map: WorldMap) {
   let h = 0
   for (let i = 0; i < shapes.length; i++) h = (h * 31 + shapes.charCodeAt(i)) | 0
   // (doors stop light or let it through: a map with none, none set by the GM and none drawn open keeps the key it had)
-  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []) + doorsText(map.fog, map.drawing))) : ''
+  // (and the lights tokens carry: where each carrier stands, so the picture is made again as it moves)
+  const light = lit(map.fog) ? lightKey(map.fog.light, map.fog.light.party ? await partyAt(map.id) : undefined, hashOf(JSON.stringify(map.fog.walls ?? []) + doorsText(map.fog, map.drawing)), await carriedOn(map)) : ''
   return `${id}:${base?.updatedAt ?? base?.createdAt ?? 0}:${base?.size ?? 0}${light}:${h}`
 }
 
 /**
  * What light needs to know about a lit map, in picture pixels: the walls it stops at (wallsOf) and
- * every light on it. Torches and braziers drawn on the map give light unless they're GM only. The
- * players' picture is painted with it, and the door badges players get on a dark map go by it
- * (doorsForPlayers in src/cloud/livePins.ts). (`load`: the art library, for checking without a page.)
- * `dim` (unless `withDim` is false): on a dark map in Party's view, where the party sees in the dark,
- * shown as dim as the dim level shows it (paintDark).
+ * every light on it. Torches and braziers drawn on the map give light unless they're GM only, and a
+ * token carries its light ("Carries" on its card) only while players get it. The players' picture is
+ * painted with it, the GM's see-through dark too, the door badges players get on a dark map go by it
+ * (doorsForPlayers in src/cloud/livePins.ts), and so does what the party sees on a dark map in Party's
+ * view (src/sightNow.ts). (`load`: the art library, for checking without a page.) `dim` (unless
+ * `withDim` is false): on a dark map in Party's view, where the party sees in the dark, shown as dim as
+ * the dim level shows it (paintDark). `pins`: the map's pins when they are to hand (the sight passes the
+ * very pins it is worked out for), else read here; `counts`: which tokens' carried lights count, when not
+ * those players get now (the sight's own rule, src/sightNow.ts).
  */
-export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1], withDim = true) {
+export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1], withDim = true, pins?: Pin[], counts?: Parameters<typeof carriedLights>[3]) {
   if (!lit(map.fog)) return undefined
-  // (the party marker first: read inside a live query, it is watched)
-  const party = map.fog.light.party ? await partyAt(map.id) : undefined
+  // (the party marker and the carriers first: read inside a live query, they are watched)
+  const party = map.fog.light.party ? await partyAt(map.id, pins) : undefined
+  const carried = await carriedOn(map, pins, counts)
   const eyes = withDim ? await seeInTheDark(map) : []
   const { walls, pieces } = await wallsOf(map, load)
-  return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces), dim: darkPatches(eyes, walls) }
+  return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces, carried), dim: darkPatches(eyes, walls) }
 }
 
 /** The GM's view of the dark: lighter than the players', to work under it. A picture to lay over the map, or undefined when the map isn't lit. */

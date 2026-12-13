@@ -18,6 +18,7 @@ import { useOwnTable } from './screenTable'
 import { db, newId, type Asset, type FogShape, type Showing, type World, type WorldMap } from './db'
 import { isBuilding } from './building'
 import { ownView } from './mapSight'
+import { carriedLights, carriedOf, lit } from './mapLight'
 import { coverFor, eyesOfPlayer, latticeFits, ownSender, playsOf, seenOnPhone } from './ownView'
 import { useAuthSession } from './cloud/auth'
 import { fogChangedElsewhere, fogChangedHere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, onPlayerFogRenderedElsewhere, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, thisDevice, type FogRenderedElsewhere } from './fog'
@@ -328,7 +329,10 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
     if (was && pinsHere && was !== pinsHere) suspect.current?.()
   }, [pinsHere])
 
-  // The fog changed: the players' copy is remade at once, not when the GM next pauses.
+  // The fog changed: the players' copy is remade at once, not when the GM next pauses. So it is when a
+  // token carrying a light moves, is hidden or shown (read only while one carries a light; fogKey holds them).
+  const carriesLight = hosting && !!map && lit(map.fog) && carriedOf(map.fog.light).size > 0
+  const carriedAt = useLiveQuery(async () => (carriesLight && map ? JSON.stringify(carriedLights(map, map.fog?.light, await db.pins.where({ mapId: map.id }).toArray())) : ''), [carriesLight, map])
   useEffect(() => {
     if (!hosting || !map?.fog?.on) return
     let gone = false
@@ -341,7 +345,7 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
       gone = true
       clearTimeout(timer)
     }
-  }, [map, hosting])
+  }, [map, hosting, carriedAt])
 
   // Fog switched on or off (or the first GM-only piece drawn) since it went up: what's shown follows to the picture players get now.
   const want = map ? playersCopyId(map) : undefined

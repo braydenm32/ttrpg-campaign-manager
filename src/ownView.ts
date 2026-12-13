@@ -22,14 +22,15 @@
  *    of runs in the map's cells (latticeOf), with the fingerprint of those cells (`latticeKey`; squares
  *    moved or resized carry each one's cells over by their middles).
  *  - To the phones (`ownMessage`, `ownParts`, `readOwnPart`, `gatherOwn`): the cells' shape, each eye's
- *    cells (only eyes players get, only cells the party has uncovered), the cells of characters' tokens
- *    players don't get now, all together under OTHERS (never whose or how many), who plays each eye (the
- *    user ids of its approved players, as the token's movers already carry them), and for each foe
+ *    cells (only eyes players get, only cells the party has uncovered), the cells of the other tokens that
+ *    can be eyes but players don't get now, all together under OTHERS (never whose or how many), whose
+ *    each eye is (the user ids of its character's approved players and of the players the GM lent it to,
+ *    as the token's movers already carry them), and for each foe
  *    players get, which of those eyes see it now. Never a hidden token, a foe out of sight or covered
  *    ground. Whether the map is in Each their own at all goes with every list of pins (`each` in the
  *    rules, src/tokenMoves.ts), so a phone drops its cover the moment a map message says otherwise.
  *  - On a player's phone (`eyesOfPlayer`, `coverOf`, `forPhone`): their own eyes are the player
- *    characters' tokens of characters they play themselves (never one only lent to them); with none on
+ *    characters' tokens of characters they play themselves and the tokens the GM lent to them; with none on
  *    the map nothing is covered (question 35, answer a); otherwise every cell some other character saw
  *    and none of theirs did is covered, and nothing standing on it is drawn but the other characters'
  *    tokens and allies (question 36, answer a) and the table's own marks.
@@ -228,10 +229,10 @@ export function ownOut(own: ReadonlyMap<string, ReadonlySet<string>>, L: Lattice
  *
  * With `cells` (what the party sees may have changed): a cell no one had seen that eyes see now is new
  * for the party (a seen cell) and each of those eyes' own; a cell some character saw since the switch
- * that an eye sees now becomes that eye's too. `keep`: the map's player characters' tokens now
- * (characterTokens, src/mapSight.ts), each of which keeps what it had whether it is an eye now or not
- * (one the GM hid for a while doesn't grow, and loses nothing); a token gone from the map, or no longer
- * a character's, is forgotten. Always: every cell the party's seen cells no longer hold (a hand cover,
+ * that an eye sees now becomes that eye's too. `keep`: the map's tokens that can be eyes now (eyeTokens,
+ * src/mapSight.ts: player characters' tokens and tokens lent to a player), each of which keeps what it
+ * had whether it is an eye now or not (one the GM hid for a while doesn't grow, and loses nothing); a
+ * token gone from the map, no longer a character's or no longer lent, is forgotten. Always: every cell the party's seen cells no longer hold (a hand cover,
  * Cover all) or the GM's own shapes uncover (everyone's) is forgotten. `shapes`: the fog's new list
  * when its seen cells changed. `changed`: whether what each has seen is not what the fog keeps (then
  * `own` is written, undefined meaning none).
@@ -313,8 +314,10 @@ export interface SentPin {
   token?: { side?: unknown; size?: unknown; movers?: unknown }
 }
 
-/** A player character's token players get (an eye, as the GM's device counts eyes: eyesOf). */
+/** A player character's token players get (an eye, as the GM's device counts eyes: eyesOf, with the tokens lent to a player). */
 const isEyePin = (p: SentPin) => p.kind === 'point' && !!p.position && p.token?.side === 'pc'
+/** A token players get that the GM lent to a player (`lent`: pin id → the user ids, lentTo): an eye too. */
+const isLentPin = (p: SentPin, lent: ReadonlyMap<string, readonly string[]> | undefined) => p.kind === 'point' && !!p.position && !!p.token && !!lent?.get(p.id)?.length
 /** A foe's token players get. */
 const isFoePin = (p: SentPin) => p.kind === 'point' && !!p.position && !!p.token && p.token.side !== 'pc' && p.token.side !== 'ally'
 
@@ -323,33 +326,34 @@ export interface OwnOut {
   lat: OwnLattice
   eyes: [string, Runs][]
   foes: [string, string[]][]
-  /** Each eye's players (approved claims), by its id: only for an eye someone plays. */
+  /** Each eye's players (approved claims, and the players it is lent to), by its id: only for an eye someone plays or borrows. */
   by: [string, string[]][]
 }
 
 /**
  * What players' phones are told (built on the GM's device as it sends, from the map as it is now):
  * `sent` is exactly the pins players get on the live link (pinsForPlayers), so every pin id in it is the
- * id of a pin they already have: its player characters' tokens (eyes) with the cells each has seen, only
- * those the party has uncovered (the seen cells; never covered ground); the cells of every other
- * character's token on the map (one the GM hid for a while, one under the fog), also only uncovered
- * ones, all together under OTHERS; who plays each eye (`players`: page id → the user ids of its approved
- * players, as the GM's app knows them; `pages`: each token's page, by pin id, from the GM's own pins;
- * never a token lent to someone), at most BY_MOST each, as LivePin.token.movers already carries them; and
- * its foes, each with those eyes that see it now (`seeNow`: the sight kept on the GM's device). Nothing
- * else of the fog, the pins or the players. Undefined for a map not in "Each their own".
+ * id of a pin they already have: its eyes (player characters' tokens, and tokens lent to a player:
+ * `lent`, pin id → the user ids, lentTo) with the cells each has seen, only those the party has uncovered
+ * (the seen cells; never covered ground); the cells of every other token on the map that can be an eye
+ * (one the GM hid for a while, one under the fog), also only uncovered ones, all together under OTHERS;
+ * whose each eye is (`players`: page id → the user ids of its approved players, as the GM's app knows
+ * them, for a player character's token; `pages`: each token's page, by pin id, from the GM's own pins;
+ * then the players it is lent to), at most BY_MOST each, as LivePin.token.movers already carries them;
+ * and its foes, each with those eyes that see it now (`seeNow`: the sight kept on the GM's device).
+ * Nothing else of the fog, the pins or the players. Undefined for a map not in "Each their own".
  */
 export function ownMessage(
   fog: Pick<MapFog, 'on' | 'shapes' | 'own' | 'uncover' | 'each'> | undefined,
   L: Lattice,
   sent: readonly SentPin[],
   seeNow?: { each?: readonly EyeSight[]; spots: (p: { position: XY; token?: Pin['token'] }) => XY[] },
-  who?: { players: ReadonlyMap<string, readonly string[]>; pages: ReadonlyMap<string, string | undefined> },
+  who?: { players: ReadonlyMap<string, readonly string[]>; pages: ReadonlyMap<string, string | undefined>; lent?: ReadonlyMap<string, readonly string[]> },
 ): OwnOut | undefined {
   if (!fog || !ownView({ fog: fog as MapFog })) return undefined
   const party = seenCells(fog.shapes, L)
   const own = ownOf(fog.own, L)
-  const eyesOut = sent.filter(isEyePin).slice(0, MOST_EYES - 1)
+  const eyesOut = sent.filter((p) => isEyePin(p) || isLentPin(p, who?.lent)).slice(0, MOST_EYES - 1)
   const ids = new Set(eyesOut.map((p) => p.id))
   const theirs = (cells: Iterable<string>) => toRuns([...cells].filter((k) => party.has(k)))
   const eyes = eyesOut.map((p): [string, Runs] => [p.id, theirs(own.get(p.id) ?? [])])
@@ -359,8 +363,10 @@ export function ownMessage(
   const rest = theirs(others)
   if (rest.length) eyes.push([OTHERS, rest])
   const by = eyesOut.flatMap((p): [string, string[]][] => {
-    const page = who?.pages.get(p.id)
-    const list = page ? [...new Set((who?.players.get(page) ?? []).filter((u) => !!word(u, UID_MAX)))].slice(0, BY_MOST) : []
+    // (as moversOf: its character's approved players, then whoever the GM lent it to)
+    const page = isEyePin(p) ? who?.pages.get(p.id) : undefined
+    const claims = page ? (who?.players.get(page) ?? []) : []
+    const list = [...new Set([...claims, ...(who?.lent?.get(p.id) ?? [])].filter((u) => !!word(u, UID_MAX)))].slice(0, BY_MOST)
     return list.length ? [[p.id, list]] : []
   })
   const each = (seeNow?.each ?? []).filter((e) => ids.has(e.id))
@@ -640,19 +646,21 @@ export function playsOf(shared: { claims?: { entityId: string; userId: string; a
 
 /**
  * A player's own eyes on the map, by the GM's pin id: the player characters' tokens of characters they
- * play themselves, never a token only lent to them. Who plays an eye is what the GM's app said
- * (`by`: its approved players' user ids, sent with the cells, so a character whose page players can't
- * see, and whose token so comes without its page, counts too); for an eye it said nothing about, the
- * roster's own claims by the token's page (as lookOf in src/tableMarks.ts names a player's colour). The
- * one place that says so (tokens lent to them would be one more test here).
+ * play themselves, and the tokens the GM lent to them. Whose an eye is is what the GM's app said
+ * (`by`: its character's approved players and the players it is lent to, by user id, sent with the
+ * cells, so a character whose page players can't see, and whose token so comes without its page, counts
+ * too); a token that isn't a player character's is an eye only by `by`; for a character's token it said
+ * nothing about, the roster's own claims by the token's page (as lookOf in src/tableMarks.ts names a
+ * player's colour). The one place that says so.
  */
 export function eyesOfPlayer(pins: readonly SentPin[], who: PhoneOf, by?: ReadonlyMap<string, readonly string[]>): string[] {
   const plays = (p: SentPin) => {
     const said = by?.get(gmId(p.id))
     if (said) return !!who.uid && said.includes(who.uid)
-    return !!p.entityId && who.plays.has(gmId(p.entityId))
+    return isEyePin(p) && !!p.entityId && who.plays.has(gmId(p.entityId))
   }
-  return pins.filter((p) => isEyePin(p) && plays(p)).map((p) => gmId(p.id))
+  const eye = (p: SentPin) => isEyePin(p) || (p.kind === 'point' && !!p.position && !!p.token && !!by?.has(gmId(p.id)))
+  return pins.filter((p) => eye(p) && plays(p)).map((p) => gmId(p.id))
 }
 
 /** Where a map point [y up from the bottom, x] is among the cells: its index, or -1 off them. */
