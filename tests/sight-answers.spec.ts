@@ -838,12 +838,16 @@ test('in the app 31a: on a dark map in Party’s view, “Carries: Torch” on a
     expect(open_(await fog(), NEAR)).toBe(true)
 
     // A hidden scout with a lantern and the goblin (out of sight) with a torch: neither lights anything,
-    // and the goblin stays out of sight.
+    // and the goblin stays out of sight. In the same write a candle goes down in the far corner of the
+    // room above, so the players' picture is surely made again: the one looked at has the candle in it.
     const f0 = (await fog())!
-    await patchRecord(host, 'maps', mapId, { fog: { ...f0, light: { ...f0.light!, carried: { ...f0.light!.carried, 'test-t-scout': 'lantern', 'test-t-gob': 'torch' } } } })
+    const CANDLE: XY = [35, 35]
+    await patchRecord(host, 'maps', mapId, {
+      fog: { ...f0, light: { ...f0.light!, lights: [...f0.light!.lights, { id: 'test-candle', kind: 'candle', at: pt(CANDLE), bright: 70, dim: 70 }], carried: { ...f0.light!.carried, 'test-t-scout': 'lantern', 'test-t-gob': 'torch' } } },
+    })
     await tell(host, 'maps', mapId)
-    await host.waitForTimeout(2500)
-    p = await playersPicture(host, fog)
+    p = await playersPicture(host, fog, p.v)
+    await expect.poll(() => brightness(host, p.id, CANDLE), { timeout: 20_000 }).toBeGreaterThan(40)
     expect(await brightness(host, p.id, [455, 630])).toBeLessThan(25)
     expect(await brightness(host, p.id, GOB)).toBeLessThan(25)
     expect((await getRecord(host, 'pins', 'test-t-gob'))!.visibility).toBe('gm')
