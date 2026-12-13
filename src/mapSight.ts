@@ -25,7 +25,7 @@ import type { Entity, FogShape, MapFog, MapHexes, Pin, TokenLoans, WorldMap } fr
 import { hexAt, hexCorners, hexMiddle, hexesOn, readHexes } from './hexGrid'
 import { inside, type Segment } from './mapLight'
 import { gridOf, tokenSize } from './mapSquares'
-import { lentTo } from './mapTokens'
+import { lentTo } from './tokenLoans'
 import { TOKEN_SIZES } from './tokenSizes'
 import { scaleOf } from './travel'
 

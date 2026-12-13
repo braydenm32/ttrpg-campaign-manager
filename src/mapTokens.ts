@@ -7,6 +7,7 @@ import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { isFoe, partyView } from './mapSight'
 import { putParty, relight } from './partyMarker'
+import { lentTo } from './tokenLoans'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { sightNow } from './sightNow'
 import { distanceText } from './travel'
@@ -128,11 +129,8 @@ export function moversOf(t: Pick<Pin, 'id' | 'token' | 'entityId'>, players: Rea
   return [...new Set([...own, ...lentTo(loans, t.id)])]
 }
 
-/** The players a token is lent to (gmScreen.tokenLoans), as they may be used: user ids only, a few at most. */
-export function lentTo(loans: TokenLoans | undefined, pinId: string): string[] {
-  const list = loans && typeof loans === 'object' && Object.hasOwn(loans, pinId) ? loans[pinId] : undefined
-  return Array.isArray(list) ? [...new Set(list.filter((u): u is string => typeof u === 'string' && !!u && u.length <= 64))].slice(0, 12) : []
-}
+/** The players a token is lent to (src/tokenLoans.ts, where the sight's sums read it too). */
+export { lentTo }
 
 /**
  * The GM's loans with one player let move a token (`on`) or not any more: a loan for a pin that is
