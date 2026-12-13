@@ -50,7 +50,12 @@ import PartyLoot from './pages/PartyLoot'
 import ReputationPage from './reputation'
 const WorldSettings = lazy(() => import('./pages/WorldSettings'))
 const PrintPage = lazy(() => import('./print'))
-const MasterScreen = lazy(() => import('./masterScreen'))
+// The master screen is loaded with the app, as the table screen is, and never with lazy(): it shares so
+// much with the first screens (Show players, the table, the clock) that a lazy one makes the builder cut
+// those out of the first file into files of their own, whose styles then load BEFORE index.css. Rules
+// that count on coming after it (.arrange-modal over .modal, say) then lose. tests/style-order.spec.ts
+// fails when the order styles load in changes.
+import MasterScreen from './masterScreen'
 import Boards from './pages/Boards'
 const BoardView = lazy(() => import('./pages/BoardView'))
 const Sounds = lazy(() => import('./pages/Sounds'))
