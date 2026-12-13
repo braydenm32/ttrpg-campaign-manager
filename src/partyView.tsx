@@ -118,10 +118,11 @@ function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
   const shown = draft ?? (now !== undefined ? String(now) : '')
   const save = async () => {
     if (draft === undefined) return
-    const n = draft.trim() === '' ? undefined : Number(draft)
+    // (empty, or 0, means as far as the map goes: the number is taken off and the box shows empty)
+    const typed = draft.trim() === '' ? 0 : Number(draft)
     setDraft(undefined)
-    if (n !== undefined && (!Number.isFinite(n) || n < 0)) return
-    const next = seesOf({ sees: n })
+    if (!Number.isFinite(typed) || typed < 0) return
+    const next = typed === 0 ? undefined : seesOf({ sees: typed })
     if (next === now) return
     const was = await setSees(map.id, next)
     toast(next !== undefined ? `On this map the characters see ${seesWords(next, unit)} round them.` : 'On this map the characters see as far as the map goes.', () => setSees(map.id, was).then(() => undefined))
@@ -138,7 +139,7 @@ function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
         step={unit === 'ft' ? 5 : 'any'}
         value={shown}
         placeholder="all"
-        aria-label={`They see, in ${unit} (empty: as far as the map goes)`}
+        aria-label={`They see, in ${unit} (empty or 0: as far as the map goes)`}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => void save()}
         onKeyDown={(e) => {

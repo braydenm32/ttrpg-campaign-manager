@@ -472,6 +472,20 @@ test('33a: the measure “They see” is in, the number as it may be used, and t
   expect(inputsKey(squares('m', { fog: { on: true, uncover: 'party', shapes: [] } }), [], feet)).not.toBe(k30)
 })
 
+test('M4: the sight’s key holds “They see” only on a map with no walls (the only one it counts on)', () => {
+  const pins = [token('w', 'pc', [105, 105])]
+  const feet = new Map<string, number>()
+  const at = (sees: number | undefined, bare: boolean) => inputsKey(squares('m', { fog: { on: true, uncover: 'party', shapes: [], ...(sees ? { sees } : {}) } }), pins, feet, undefined, bare)
+  // no walls: a new number is a new sight
+  expect(at(30, true)).not.toBe(at(60, true))
+  expect(at(30, true)).not.toBe(at(undefined, true))
+  // walls: the number counts for nothing, so it changes nothing
+  expect(at(30, false)).toBe(at(60, false))
+  expect(at(30, false)).toBe(at(undefined, false))
+  // (with none set, the key is the one the version before made, walls or not)
+  expect(at(undefined, false)).toBe(at(undefined, true))
+})
+
 test('33a: on a squares map with no walls and 30 ft, exactly the cells whose middle is within 30 ft of a character, and its own square; empty, the whole map; a smaller number forgets nothing', () => {
   const map = squares('m', { fog: { on: true, uncover: 'party', shapes: [], sees: 30 } })
   const L = latticeOf(map)
@@ -789,8 +803,14 @@ test('in the app 31a: on a dark map in Party’s view, “Carries: Torch” on a
     const card = host.locator('.token-card')
     const carries = card.getByRole('combobox', { name: 'The light this token carries' })
     await expect(carries).toHaveValue('')
+    // (M6: one pattern for every kind, its name as the pick-list shows it)
+    await carries.selectOption('spell')
+    await expect(host.locator('.undo-toast')).toContainText('“Wren” now carries: Light (the spell).')
+    await carries.selectOption('')
+    await expect(host.locator('.undo-toast')).toContainText('“Wren” now carries nothing.')
+    await expect.poll(async () => (await fog())?.light?.carried ?? null).toBeNull()
     await carries.selectOption('torch')
-    await expect(host.locator('.undo-toast')).toContainText('“Wren” carries a torch.')
+    await expect(host.locator('.undo-toast')).toContainText('“Wren” now carries: Torch.')
     await expect.poll(async () => (await fog())?.light?.carried).toEqual({ 'test-t-wren': 'torch' })
     expect(JSON.stringify(await getRecord(host, 'pins', 'test-t-wren'))).not.toContain('torch')
     // Lit within its 40 ft and in view: uncovered, the goblin seen and shown again; behind the short
@@ -1253,6 +1273,20 @@ test('in the app 33a: “They see … ft” on the Tokens bar on a map with no w
     await expect.poll(async () => (await fog())?.sees).toBe(15)
     await host.waitForTimeout(2000)
     expect([open_(await fog(), OUT), open_(await fog(), [665, 105])]).toEqual([true, true])
+    // 0 is empty, on purpose (M3): the number taken off, the box empty, as far as the map goes.
+    await box.fill('0')
+    await box.press('Enter')
+    await expect(host.locator('.undo-toast')).toContainText('see as far as the map goes')
+    await expect.poll(async () => (await fog())?.sees ?? null).toBeNull()
+    await expect(box).toHaveValue('')
+    // Its tip says so, and that a token lent to a player uncovers too (M7).
+    await bar.locator('.tokens-sees .help-button').hover()
+    await expect(host.getByRole('tooltip')).toContainText('Leave it empty to see the whole map')
+    await expect(host.getByRole('tooltip')).toContainText('Each character, and each token you lent to a player, uncovers')
+    await host.mouse.move(5, 5)
+    await box.fill('15')
+    await box.press('Enter')
+    await expect.poll(async () => (await fog())?.sees).toBe(15)
 
     // A map with hexes and no squares: miles.
     await patchRecord(host, 'maps', mapId, { grid: null, hexes: { size: 40, x: 40, y: 40, miles: 6 } })

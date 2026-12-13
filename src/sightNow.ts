@@ -15,7 +15,7 @@
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { carriedLights, carriesForPlayers, lit, litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, noWalls, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { wallsOf } from './mapWalls'
@@ -68,9 +68,10 @@ export function hashOf(s: string) {
  * changes what is lit). Foes are in it only as carriers of a light players get, or as eyes when lent
  * to a player (`loans`, the GM's gmScreen.tokenLoans: a loan given or taken back changes the eyes).
  * And "They see" (seesOf) with the measure it is in (sightMeasure: a scale bar drawn on the map counts),
- * which counts only on a map with no walls (the walls are the other fingerprint).
+ * only on a map with no walls (`bare`: noWalls of the walls the other fingerprint is made of), the only
+ * one it counts on, so on a map with walls a new number works nothing out again.
  */
-export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans) {
+export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans, bare = true) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyePins = eyesOf(pins, loans)
@@ -80,7 +81,7 @@ export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>,
   const ways = carryWays(map, eyePins)
   const carried = lit(f) && f.light.level === 'dark' ? carriedLights(map, f.light, pins, (p) => !!ways(p)).map((c) => [c.id, c.x, c.y, c.bright, c.dim, ways(pins.find((p) => p.id === c.id)!)]) : []
   // (Each their own adds its own word at the end, and so do carried lights and "They see", so the fingerprint of any other map is the one the version before made)
-  const sees = seesOf(f)
+  const sees = bare ? seesOf(f) : undefined
   const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : []), ...(sees !== undefined ? [['sees', sees, sightMeasure(map) ?? null]] : [])]
   return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...more]))
 }
@@ -150,6 +151,8 @@ export function wallsKeyOf(walls: Segment[], pieces: { at: XY; range: number }[]
 interface Kept {
   key: string
   inputs: string
+  /** Whether the walls it was worked out with were none (noWalls): "They see" counts in `inputs` only then. */
+  bare: boolean
   clear: string
   walls: string
   reach: number
@@ -172,8 +175,9 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const mine = world?.gmScreen?.tokenDark
   const loans = world?.gmScreen?.tokenLoans
   const pages = await pagesOf(pins, loans)
-  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans), loans)
   const { walls, pieces } = await wallsOf(map)
+  const bare = noWalls(walls)
+  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans), loans, bare)
   const wk = wallsKeyOf(walls, pieces)
   const key = `${inputs}|${wk}`
   const had = kept.get(map.id)
@@ -210,7 +214,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
     // (an eye that moved on: its old view goes)
     for (const k of [...views.keys()]) if (!used.has(k)) views.delete(k)
     const sight: Sight = { key, inputs, sees, seen: (at) => at.some(([x, y]) => sees(x, y)), clear: clearAt, spots, L: latticeOf(map), ...(each ? { each } : {}) }
-    kept.set(map.id, { key, inputs, clear: clearKey(map, pins, loans), walls: wk, reach, ix, views, sight })
+    kept.set(map.id, { key, inputs, bare, clear: clearKey(map, pins, loans), walls: wk, reach, ix, views, sight })
     return sight
   })()
   working.set(map.id, { key, run })
@@ -228,7 +232,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
  */
 export function sightIfCurrent(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans): Sight | undefined {
   const k = kept.get(map.id)
-  return k && partyView(map) && k.inputs === inputsKey(map, pins, feet, loans) ? k.sight : undefined
+  return k && partyView(map) && k.inputs === inputsKey(map, pins, feet, loans, k.bare) ? k.sight : undefined
 }
 
 /**

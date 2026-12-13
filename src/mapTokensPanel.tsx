@@ -491,7 +491,8 @@ function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: s
   const kind = carriedOf(map.fog?.light).get(token.id) ?? ''
   const set = async (to: LightKind | undefined) => {
     const was = await setCarried(map.id, token.id, to)
-    const says = to ? `“${name}” carries a ${LIGHT_KINDS[to].label.toLowerCase()}.` : `“${name}” carries no light.`
+    // (one pattern for every kind, its name as the pick-list shows it)
+    const says = to ? `“${name}” now carries: ${LIGHT_KINDS[to].label}.` : `“${name}” now carries nothing.`
     toast(says, () => setCarried(map.id, token.id, was))
   }
   return (
