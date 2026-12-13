@@ -1,6 +1,6 @@
 import { expect, open, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
-import { allLights, lightOf, lightShape, pixelsPerFoot } from '../src/mapLight'
+import { allLights, inside, lightOf, lightShape, litAt, pixelsPerFoot, type Segment } from '../src/mapLight'
 
 /**
  * Light on maps (item 35), on a laptop.
@@ -30,6 +30,52 @@ test.describe('without a browser', () => {
     const shape = lightShape(700, 700, 560, [[900, 0, 900, 1400]])
     expect(Math.max(...shape.map(([x]) => x))).toBeLessThanOrEqual(900.01)
     expect(Math.min(...shape.map(([x]) => x))).toBeLessThan(150)
+  })
+
+  test('S3: a wall above, below, left or right of a light stops it: nothing behind it is lit, and what is in front still is', () => {
+    // The reviewer's case: a light at (0, 0) reaching 300, one wall from (−50, −100) to (50, −100).
+    const wall: Segment = [-50, -100, 50, -100]
+    // (every point that is wrong, said at the end: one look per point would take too long)
+    const wrong: string[] = []
+    // (the light's shape, and litAt, which paints and counts by it: both must say the same)
+    const lightAt = (at: [number, number], walls: Segment[]) => {
+      const shape = lightShape(at[0], at[1], 300, walls)
+      const counted = litAt([{ x: at[0], y: at[1], bright: 150, dim: 150 }], walls)
+      return (x: number, y: number) => {
+        const a = inside(shape, x, y)
+        if (counted(x, y) !== a) wrong.push(`litAt disagrees at (${x}, ${y})`)
+        return a
+      }
+    }
+    const reviewer = lightAt([0, 0], [wall])
+    expect(reviewer(0, -150)).toBe(false)
+    expect(reviewer(-60, -200)).toBe(false)
+    expect(reviewer(0, -50)).toBe(true)
+    expect(reviewer(0, 150)).toBe(true)
+    // The same wall turned to every side of the light, and the light away from the picture's corner:
+    // every point in the wall's shadow is dark, every point the light reaches unshadowed is lit.
+    const turn = ([x, y]: [number, number], k: number): [number, number] => (k === 0 ? [x, y] : k === 1 ? [-y, x] : k === 2 ? [-x, -y] : [y, -x])
+    for (const at of [[0, 0], [700, 700]] as [number, number][]) {
+      for (let k = 0; k < 4; k++) {
+        const [ax, ay] = turn([-50, -100], k)
+        const [bx, by] = turn([50, -100], k)
+        const w: Segment = [at[0] + ax, at[1] + ay, at[0] + bx, at[1] + by]
+        const lit = lightAt(at, [w])
+        for (let sx = -290; sx <= 290; sx += 10)
+          for (let sy = -290; sy <= 290; sy += 10) {
+            if (Math.hypot(sx, sy) > 295) continue
+            // (in the frame of the wall above: behind it is above y = −100 and within the lines from the light through its ends)
+            const [ux, uy] = turn([sx, sy], (4 - k) % 4)
+            const shadowed = uy < -101 && Math.abs(ux) < (-uy / 100) * 50 - 1
+            const clear = uy > -99 || Math.abs(ux) > (-uy / 100) * 50 + 1
+            const x = at[0] + sx
+            const y = at[1] + sy
+            if (shadowed && lit(x, y)) wrong.push(`(${sx}, ${sy}) behind a wall on side ${k} of the light at (${at}) is lit`)
+            else if (clear && !lit(x, y)) wrong.push(`(${sx}, ${sy}) in front of a wall on side ${k} of the light at (${at}) is dark`)
+          }
+      }
+    }
+    expect(wrong).toEqual([])
   })
 })
 

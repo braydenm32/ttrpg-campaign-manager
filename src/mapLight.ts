@@ -196,6 +196,12 @@ function near([ax, ay, bx, by]: Segment, x: number, y: number, r: number) {
 const MOST_WALLS = 1500
 const MOST_CORNERS = 400
 
+/** An angle as 0..2π (lightShape's round). */
+const oneRound = (a: number) => {
+  const t = a % (Math.PI * 2)
+  return t < 0 ? t + Math.PI * 2 : t
+}
+
 /**
  * What a light at (x, y) reaches out to r, stopped by the walls: a polygon in picture pixels. Rays go
  * out all round, and either side of each wall end nearby, so the edge of a shadow is sharp.
@@ -217,8 +223,11 @@ export function lightShape(x: number, y: number, r: number, walls: Segment[]): X
       [bx, by],
     ]) {
       if (Math.hypot(px - x, py - y) > r) continue
+      // (atan2 is −π..π: every angle, the two either side of a corner too, is brought into the round's
+      // 0..2π, so the outline goes round once in order; else it went round the upper half twice and let
+      // light through a wall above the light)
       const a = Math.atan2(py - y, px - x)
-      angles.push(a - 1e-4, a, a + 1e-4)
+      angles.push(oneRound(a - 1e-4), oneRound(a), oneRound(a + 1e-4))
     }
   angles.sort((a, b) => a - b)
   return angles.map((a) => {
