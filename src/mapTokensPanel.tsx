@@ -592,7 +592,8 @@ function TokenCard({
       </label>
       {unseen && <p className="muted small token-out-of-sight">Out of sight: players see it when a character does.</p>}
       {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
-      {sideOf(side) === 'pc' && <SeesInTheDark map={map} token={token} page={page} />}
+      {/* (a player character's token, or one lent to a player: both are the party's eyes in Party's view) */}
+      {(sideOf(side) === 'pc' || lentTo(movers?.loans, token.id).length > 0) && <SeesInTheDark map={map} token={token} page={page} />}
       {health && !hidden && (
         <p className="muted small token-health-note">
           {/* (the numbers are the GM's own: only on this screen, never on the live link) */}

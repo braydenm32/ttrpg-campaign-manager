@@ -12,7 +12,7 @@
  * text for it). Each eye's view is kept by where it stands (for the same walls), so when one character
  * steps only that one is worked out again.
  */
-import { db, type Pin, type WorldMap } from './db'
+import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { carriedLights, litAt, type Segment } from './mapLight'
 import { eyesOf, indexWalls, latticeOf, ownView, partyView, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
@@ -59,12 +59,13 @@ export function hashOf(s: string) {
  * too: its sight keeps each eye's own test), the doors and the light, the party marker (it can carry a
  * light), each eye's spot, size and sight in the dark (feet), and the lights tokens carry that reach
  * players (where each carrier stands and how far its light reaches: a carrier moved, hidden or shown
- * changes what is lit). Foes are in it only as carriers of a light players get.
+ * changes what is lit). Foes are in it only as carriers of a light players get, or as eyes when lent
+ * to a player (`loans`, the GM's gmScreen.tokenLoans: a loan given or taken back changes the eyes).
  */
-export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>) {
+export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
-  const eyes = eyesOf(pins).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
+  const eyes = eyesOf(pins, loans).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
   const carried = carriedLights(map, f?.light, pins).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
   // (Each their own adds its own word at the end, and so do carried lights, so the fingerprint of any other map is the one the version before made)
   const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : [])]
@@ -116,8 +117,9 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const pins = given ?? (await db.pins.where({ mapId: map.id }).toArray())
   const world = await db.worlds.get(map.worldId)
   const mine = world?.gmScreen?.tokenDark
-  const pages = await pagesOf(pins)
-  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages))
+  const loans = world?.gmScreen?.tokenLoans
+  const pages = await pagesOf(pins, loans)
+  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans), loans)
   const { walls, pieces } = await wallsOf(map)
   const wk = wallsKeyOf(walls, pieces)
   const key = `${inputs}|${wk}`
@@ -141,7 +143,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
       if (!views.has(k)) views.set(k, viewFrom(e.x, e.y, reach, ix))
       return views.get(k)
     }
-    const eyes = eyesFor(map, pins, mine, pages)
+    const eyes = eyesFor(map, pins, mine, pages, loans)
     const sees = sightOf(eyes, ix, reach, dark, viewOf)
     // (each eye on its own: the same views, kept above)
     const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf) })) : undefined
@@ -162,9 +164,9 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
 /**
  * The sight kept for a map if it is still the one for the map and pins as they are (by `inputs` alone:
  * a quick sum, for inside a write's transaction; the walls were checked by sightNow just before), else
- * undefined. `feet`: each eye's sight in the dark, as darkFeet gives it.
+ * undefined. `feet`: each eye's sight in the dark, as darkFeet gives it; `loans`: the GM's tokenLoans.
  */
-export function sightIfCurrent(map: WorldMap, pins: Pin[], feet: Map<string, number>): Sight | undefined {
+export function sightIfCurrent(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans): Sight | undefined {
   const k = kept.get(map.id)
-  return k && partyView(map) && k.inputs === inputsKey(map, pins, feet) ? k.sight : undefined
+  return k && partyView(map) && k.inputs === inputsKey(map, pins, feet, loans) ? k.sight : undefined
 }

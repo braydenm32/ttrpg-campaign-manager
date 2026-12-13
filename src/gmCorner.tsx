@@ -9,6 +9,7 @@ import { Help } from './help'
 import { HEX_KEY_LAYER } from './hexcrawl'
 import { Ico } from './icons'
 import { isFoe, partyView } from './mapSight'
+import { lentTo } from './mapTokens'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { afterTry, hasPin, keepTries, MOST_WRONG, nextWait, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitFor, waitLeft, waitWords, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
@@ -121,11 +122,14 @@ export const revealable = (p: Pick<Pin, 'kind' | 'position' | 'visibility' | 'pa
 /**
  * Of these hidden pins, the ones players would get right now were each shown: the very sum pinsForPlayers
  * makes for a pin with "Players can see this" (src/cloud/liveMap.ts): uncovered by the fog, its day come
- * (as players have it, where it stands today), and in Party's view a foe only while a character sees it.
+ * (as players have it, where it stands today), and in Party's view a foe only while a character sees it
+ * (one lent to a player is one of the party's eyes once shown, so it always sees itself).
  */
 async function wouldShow(map: WorldMap, hidden: Pin[]) {
   const fog = map.fog?.on ? map.fog : undefined
-  const calendar = (await db.worlds.get(map.worldId))?.calendar
+  const world = await db.worlds.get(map.worldId)
+  const calendar = world?.calendar
+  const loans = world?.gmScreen?.tokenLoans
   const now = nowDay(calendar)
   // (the sight is asked for whether there is anything to look at or not, so a spot with hidden things
   // takes no longer to answer than an empty one)
@@ -136,7 +140,7 @@ async function wouldShow(map: WorldMap, hidden: Pin[]) {
     const theirs = playersPin(shown, calendar)
     const q = theirs && pinAt(theirs, calendar, now)
     if (!q || (q !== shown && !pinRevealed(fog, q))) return false
-    return sight === undefined || !isFoe(q) || (!!sight && sight.seen(sight.spots(q)))
+    return sight === undefined || !isFoe(q) || (!!sight && (lentTo(loans, q.id).length > 0 || sight.seen(sight.spots(q))))
   })
 }
 

@@ -1,9 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
-import { characterTokens, isFoe, latticeOf, ownView, partyView } from '../mapSight'
+import { isFoe, latticeOf, ownView, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
+import { lentTo, liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
@@ -436,15 +436,19 @@ export function onWorldChanged(cloudId: string, fn: () => void) {
 /**
  * What players' apps are told in Each their own about the map shown (ownMessage, src/ownView.ts), from
  * `sent`, exactly the pins they get now (pinsForPlayers), who plays each character (`players`: page id
- * → the approved players' user ids, as for the tokens' movers; never a loan), and the sight kept on this
- * device; undefined for a map not in it. If the sight can't be worked out, no foe is said to be seen by anyone.
+ * → the approved players' user ids, as for the tokens' movers), the GM's loans (gmScreen.tokenLoans: a
+ * token lent to a player is that player's eye too), and the sight kept on this device; undefined for a
+ * map not in it. If the sight can't be worked out, no foe is said to be seen by anyone.
  */
 export async function ownForPlayers(map: WorldMap | null | undefined, sent: readonly LivePin[], players?: ReadonlyMap<string, readonly string[]>): Promise<OwnOut | undefined> {
   if (!map || map.visibility !== 'players' || !ownView(map)) return undefined
   const sight = await sightNow(map).catch(() => undefined)
-  // (each character's token's page, from the GM's own pins: the live link sends it only for a page players can see)
-  const pages = new Map(characterTokens(await db.pins.where({ mapId: map.id }).toArray()).map((p) => [p.id, p.entityId] as const))
-  return ownMessage(map.fog, sight?.L ?? latticeOf(map), sent, sight ? { each: sight.each, spots: sight.spots } : undefined, players ? { players, pages } : undefined)
+  const loans = (await db.worlds.get(map.worldId))?.gmScreen?.tokenLoans
+  const mine = await db.pins.where({ mapId: map.id }).toArray()
+  // (each token's page, from the GM's own pins: the live link sends it only for a page players can see)
+  const pages = new Map(mine.map((p) => [p.id, p.entityId] as const))
+  const lent = new Map(mine.flatMap((p) => (p.token ? [[p.id, lentTo(loans, p.id)] as const] : [])).filter(([, l]) => l.length > 0))
+  return ownMessage(map.fog, sight?.L ?? latticeOf(map), sent, sight ? { each: sight.each, spots: sight.spots } : undefined, { players: players ?? new Map(), pages, lent })
 }
 
 /** What the GM's app says about the map it's showing: see the top of this file. Only ever cut from the players' copy. */

@@ -3,7 +3,7 @@
  * alone, with nothing to load, so they can be checked without a page; the device side (when it is
  * worked out, the writes, Undo) is src/partySight.ts.
  *
- *  - Whose eyes: `eyesOf`, the one list (player characters' tokens players can see).
+ *  - Whose eyes: `eyesOf`, the one list (player characters' tokens, and tokens lent to a player, that players can see).
  *  - What an eye sees: the ground it stands on (`groundOf`), and from the token's middle in a straight
  *    line until a wall (the light's walls, every one of them however many: `WallIndex`, `blocked`),
  *    reaching the whole map; on a dark map only what is lit for players, plus what is within the
@@ -21,10 +21,11 @@
  * Map points are [y, x] with y counting up from the bottom, like pins and fog shapes; the sums work in
  * picture pixels (x right, y down), as src/mapLight.ts does.
  */
-import type { Entity, FogShape, MapFog, MapHexes, Pin, WorldMap } from './db'
+import type { Entity, FogShape, MapFog, MapHexes, Pin, TokenLoans, WorldMap } from './db'
 import { hexAt, hexCorners, hexMiddle, hexesOn, readHexes } from './hexGrid'
 import { inside, type Segment } from './mapLight'
 import { gridOf, tokenSize } from './mapSquares'
+import { lentTo } from './mapTokens'
 import { TOKEN_SIZES } from './tokenSizes'
 
 type XY = [number, number]
@@ -42,12 +43,20 @@ const MOST_CELLS = 160_000
 type EyePin = Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>
 
 /**
- * The tokens whose eyes uncover the map: player characters' tokens players can see (shown, not kept for
- * one player only). Not whether it stands in uncovered map: a token put down in the dark sees round it
- * like any other. The one place that says so (tokens lent to a player may join them one day).
+ * Whether a token can be an eye: a point token on the map that is a player character's, or one the GM
+ * has lent to at least one player ("Let … move this" on its card: gmScreen.tokenLoans, read through
+ * lentTo, whoever it is lent to), shown or hidden.
  */
-export function eyesOf<P extends EyePin>(pins: P[]): (P & { position: XY })[] {
-  return pins.filter((p): p is P & { position: XY } => !!p.token && p.token.side === 'pc' && p.kind === 'point' && !!p.position && p.visibility === 'players' && !p.secretForYou)
+const canBeEye = (p: Pick<Pin, 'id' | 'token' | 'kind' | 'position'>, loans: TokenLoans | undefined) => !!p.token && p.kind === 'point' && !!p.position && (p.token.side === 'pc' || lentTo(loans, p.id).length > 0)
+
+/**
+ * The tokens whose eyes uncover the map: player characters' tokens, and tokens the GM has lent to a
+ * player (`loans`, the GM's gmScreen.tokenLoans: a pet, a hireling, a charmed foe), that players can see
+ * (shown, not kept for one player only). Not whether it stands in uncovered map: a token put down in the
+ * dark sees round it like any other. The one place that says so.
+ */
+export function eyesOf<P extends EyePin>(pins: P[], loans?: TokenLoans): (P & { position: XY })[] {
+  return pins.filter((p): p is P & { position: XY } => canBeEye(p, loans) && p.visibility === 'players' && !p.secretForYou)
 }
 
 /**
@@ -937,6 +946,10 @@ export function listedFoes(pins: FoePin[], unseen: unknown): string[] {
  * it shows nobody: a foe it would show may have been seen only by that light, and the next look (worked
  * out without it) decides. The lights of foes already out of sight never count, so nothing goes round
  * in a circle: hiding only takes light away, showing only adds it.
+ *
+ * `lent` (a token the GM lent to a player: one of the party's eyes, eyesOf): never put out of sight by
+ * the rule (an eye always sees its own ground), and one the rule had put out of sight before it was lent
+ * is shown again and taken off the list.
  */
 export function foesNow(
   pins: FoePin[],
@@ -944,12 +957,19 @@ export function foesNow(
   seen: (spots: XY[]) => boolean,
   spotsOf: (p: FoePin & { position: XY }) => XY[],
   carries?: (id: string) => boolean,
+  lent?: (id: string) => boolean,
 ): { show: string[]; hide: string[]; unseen: string[] | undefined } | undefined {
   const listed = new Set(listedFoes(pins, fog.unseen))
   const show: string[] = []
   const hide: string[] = []
+  // (lent foes shown again: not by anyone's sight, so never held back for a light)
+  const back: string[] = []
   for (const p of pins) {
     if (!isFoe(p)) continue
+    if (lent?.(p.id)) {
+      if (p.visibility === 'gm' && listed.delete(p.id)) back.push(p.id)
+      continue
+    }
     if (p.visibility === 'gm') {
       if (listed.has(p.id) && seen(spotsOf(p))) {
         show.push(p.id)
@@ -964,6 +984,7 @@ export function foesNow(
     for (const id of show) listed.add(id)
     show.length = 0
   }
+  show.push(...back)
   const unseen = listed.size ? [...listed] : undefined
   const same = JSON.stringify(unseen ?? []) === JSON.stringify(Array.isArray(fog.unseen) ? fog.unseen : [])
   return show.length || hide.length || !same ? { show, hide, unseen } : undefined
@@ -1003,10 +1024,11 @@ export function withoutOwn(fog: MapFog): MapFog {
 }
 
 /**
- * A player character's tokens on a map, shown or hidden (an eye now or not: eyesOf): what each has seen
- * of its own in Each their own is kept while it is one of these (src/ownView.ts lookOwn).
+ * The tokens on a map that can be eyes, shown or hidden (an eye now or not: eyesOf): player characters'
+ * tokens and tokens the GM has lent to a player (`loans`). What each has seen of its own in Each their own
+ * is kept while it is one of these (src/ownView.ts lookOwn); a loan taken back, and its entry goes.
  */
-export const characterTokens = <P extends Pick<Pin, 'id' | 'token' | 'kind' | 'position'>>(pins: P[]) => pins.filter((p) => !!p.token && p.token.side === 'pc' && p.kind === 'point' && !!p.position)
+export const eyeTokens = <P extends Pick<Pin, 'id' | 'token' | 'kind' | 'position'>>(pins: P[], loans?: TokenLoans) => pins.filter((p) => canBeEye(p, loans))
 
 /** The id of the fog shape that uncovers the whole map when the fog is on only for the lighting (src/mapLightBar.tsx). */
 const LIGHT_ALL = 'light:all'

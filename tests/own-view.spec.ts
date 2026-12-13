@@ -11,7 +11,7 @@ import { pinRevealed } from '../src/fog'
 import type { Segment } from '../src/mapLight'
 import {
   byHandFog,
-  characterTokens,
+  eyeTokens,
   eyeAt,
   groundOf,
   indexWalls,
@@ -272,7 +272,7 @@ test('a character’s token hidden for a while keeps what it saw (it doesn’t g
   // The GM hides Bram's token (not an eye now, not sent to players), and Wren moves about her room meanwhile.
   const hidden = { ...b, visibility: 'gm' } as typeof b
   const a2 = { ...a, position: pt([315, 525]) }
-  r = lookOwn(fog, L, eachOf(map, THREE, [a2]), true, characterTokens([a2, hidden]).map((p) => p.id))
+  r = lookOwn(fog, L, eachOf(map, THREE, [a2]), true, eyeTokens([a2, hidden]).map((p) => p.id))
   fog = { ...fog, shapes: r.shapes ?? fog.shapes, own: r.own }
   // Bram's own stays exactly as it was (it doesn't grow while hidden), Wren's only grows
   expect(sorted(ownOf(fog.own, L).get('b')!)).toEqual(sorted(before.get('b')!))
@@ -508,7 +508,7 @@ test('the live message: the cells each character players get has seen, only of u
     ['bram', ['u-ash']],
     ['ghost', ['u-kim']],
   ])
-  const pages = new Map(characterTokens(pins).map((p) => [p.id, p.entityId] as const))
+  const pages = new Map(eyeTokens(pins).map((p) => [p.id, p.entityId] as const))
   const { out, parts, heard } = throughTheAir(fog, L, sent, each, map, { players, pages })
   // the eyes players get, and the hidden one's cells (the stale ones a tampered backup gave it) all together under OTHERS
   expect(out!.eyes.map(([id]) => id)).toEqual(['ov-a', 'ov-b', OTHERS])

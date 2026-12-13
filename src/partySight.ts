@@ -16,11 +16,11 @@
  */
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
-import { db, type GmScreen, type MapFog, type Pin, type WorldMap } from './db'
+import { db, type GmScreen, type MapFog, type Pin, type TokenLoans, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
-import { byHandFog, characterTokens, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
-import { sideOf, tokenPatch } from './mapTokens'
+import { byHandFog, eyeTokens, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
+import { lentTo, sideOf, tokenPatch } from './mapTokens'
 import { carriedOf } from './mapLight'
 import { lookOwn } from './ownView'
 import { hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
@@ -35,15 +35,24 @@ const listedAnywhere = (map: Pick<WorldMap, 'fog'> | undefined) => Array.isArray
 
 /**
  * Everything a working out reads besides the sight: the fog's shapes, the foes and the list of those out
- * of sight; in Each their own also what each character has seen and which characters' tokens are on the
- * map (shown or not), and nothing more for any other map, so its fingerprint is the one the version
- * before made (two tabs of this device on either version don't take each other's for news).
+ * of sight; in Each their own also what each character has seen and which tokens that can be eyes are on
+ * the map (shown or not: eyeTokens, characters' and those lent to a player); and the tokens on the map
+ * lent to a player (a foe lent is never out of sight), only when there are any. Nothing more for any
+ * other map, so its fingerprint is the one the version before made (two tabs of this device on either
+ * version don't take each other's for news). `loans`: the GM's gmScreen.tokenLoans.
  */
-function allKey(map: WorldMap, pins: Pin[]) {
+function allKey(map: WorldMap, pins: Pin[], loans: TokenLoans | undefined) {
   const foes = pins.filter((p) => p.token && p.token.side !== 'pc' && p.token.side !== 'ally').map((p) => [p.id, p.position ?? null, p.visibility, p.token?.size ?? null])
-  const own = ownView(map) ? [map.fog?.own ?? null, characterTokens(pins).map((p) => p.id)] : []
-  return hashOf(JSON.stringify([map.fog?.shapes ?? [], foes, map.fog?.unseen ?? null, ...own]))
+  const own = ownView(map) ? [map.fog?.own ?? null, eyeTokens(pins, loans).map((p) => p.id)] : []
+  const lent = pins.filter((p) => p.token && lentTo(loans, p.id).length > 0).map((p) => p.id)
+  return hashOf(JSON.stringify([map.fog?.shapes ?? [], foes, map.fog?.unseen ?? null, ...own, ...(lent.length ? [['lent', lent]] : [])]))
 }
+
+/** The GM's loans (gmScreen.tokenLoans) of a map's world, as stored now. */
+const loansOf = async (map: Pick<WorldMap, 'worldId'>) => (await db.worlds.get(map.worldId))?.gmScreen?.tokenLoans
+
+/** Whether a token is lent to a player (an eye: never out of sight), by the GM's loans. */
+const lentBy = (loans: TokenLoans | undefined) => (id: string) => lentTo(loans, id).length > 0
 
 /** What this device last worked out for a map: the sight's key and everything's. */
 interface Done {
@@ -75,17 +84,17 @@ function writeDone(mapId: string, done: Done) {
  * The fog and the foes once the party has looked (pure): the fog to write (or undefined) and the foes to
  * hide and show. Without `cells` only the foes are looked at (the fog's shapes stay as they are). In
  * "Each their own" (`own`, src/ownView.ts) what each character has seen is kept up in the same look and
- * written with it (lookOwn: the party's seen cells come from the same tests; every character's token on
- * the map keeps its own, an eye now or not); `own` false (the switch itself) leaves it be, so what is
- * uncovered when it is switched on is everyone's. Anything of Each their own left on a map not in it
- * goes in the same write (ownLeftOver).
+ * written with it (lookOwn: the party's seen cells come from the same tests; every token on the map that
+ * can be an eye keeps its own, an eye now or not); `own` false (the switch itself) leaves it be, so what
+ * is uncovered when it is switched on is everyone's. Anything of Each their own left on a map not in it
+ * goes in the same write (ownLeftOver). `loans`: the GM's gmScreen.tokenLoans (lent tokens are eyes).
  */
-function looked(fog: MapFog, pins: Pin[], s: Sight, cells = true, own = false) {
+function looked(fog: MapFog, pins: Pin[], s: Sight, loans: TokenLoans | undefined, cells = true, own = false) {
   let shapes: MapFog['shapes'] | undefined
   let next: MapFog = fog
   let ownChanged = false
   if (own && s.each) {
-    const r = lookOwn(fog, s.L, s.each, cells, characterTokens(pins).map((p) => p.id))
+    const r = lookOwn(fog, s.L, s.each, cells, eyeTokens(pins, loans).map((p) => p.id))
     shapes = r.shapes
     if (shapes || r.changed) {
       next = { ...fog, ...(shapes ? { shapes } : {}) }
@@ -103,7 +112,7 @@ function looked(fog: MapFog, pins: Pin[], s: Sight, cells = true, own = false) {
   }
   if (next === fog) next = { ...fog }
   const kinds = carriedOf(fog.light)
-  const foes = foesNow(pins, next, s.seen, s.spots, (id) => kinds.has(id))
+  const foes = foesNow(pins, next, s.seen, s.spots, (id) => kinds.has(id), lentBy(loans))
   if (foes) {
     if (foes.unseen) next.unseen = foes.unseen
     else delete next.unseen
@@ -134,7 +143,8 @@ const pinsAfter = (pins: Pin[], hide: string[], show: string[]) => pins.map((p) 
 /** The sight as stored now, if the one kept in memory is still it (read inside a transaction on maps, pins, worlds and entities). */
 async function sightThen(map: WorldMap, pins: Pin[]) {
   const world = await db.worlds.get(map.worldId)
-  return sightIfCurrent(map, pins, darkFeet(pins, world?.gmScreen?.tokenDark, await pagesOf(pins)))
+  const loans = world?.gmScreen?.tokenLoans
+  return sightIfCurrent(map, pins, darkFeet(pins, world?.gmScreen?.tokenDark, await pagesOf(pins, loans), loans), loans)
 }
 
 /** One at a time per map, across this device's tabs. */
@@ -172,7 +182,7 @@ async function once(mapId: string): Promise<'done' | 'again'> {
   const s = await sightNow(map, pins)
   if (!s) return 'done'
   const last = readDone(mapId)
-  if (last?.s === s.key && last.a === allKey(map, pins)) return 'done'
+  if (last?.s === s.key && last.a === allKey(map, pins, await loansOf(map))) return 'done'
   let done: Done | undefined
   let dark = false
   const out = await db.transaction('rw', [db.maps, db.pins, db.worlds, db.entities], async () => {
@@ -181,12 +191,13 @@ async function once(mapId: string): Promise<'done' | 'again'> {
     const now = await db.pins.where({ mapId }).toArray()
     const cur = await sightThen(m, now)
     if (!cur) return 'again' as const
+    const loans = await loansOf(m)
     // Cells are added only when what the party sees may have changed: a cover the GM made by hand over
     // what they still see stays covered until they see it again (a token moves, a door, the light...).
     // Any other change (the fog by hand, a foe moved, shown or hidden) is only looked at for the foes.
     // (A cover taken away needs no new look: what it covered is still in the seen cells before it, or
     // in a later look that found it seen.)
-    const r = looked(m.fog, now, cur, last?.s !== cur.key, ownView(m))
+    const r = looked(m.fog, now, cur, loans, last?.s !== cur.key, ownView(m))
     if (r.fog) {
       // An automatic write: it never claims the map for this device (see sightWroteHere).
       if (shapesKeyOf(r.fog) !== shapesKeyOf(m.fog)) sightWroteHere(mapId, r.fog)
@@ -195,7 +206,7 @@ async function once(mapId: string): Promise<'done' | 'again'> {
       await setFoes(now, r.show, 'players')
     }
     const after = r.fog ? { ...m, fog: r.fog } : m
-    done = { s: cur.key, a: allKey(after, pinsAfter(now, r.hide, r.show)) }
+    done = { s: cur.key, a: allKey(after, pinsAfter(now, r.hide, r.show), loans) }
     dark = m.fog.light?.level === 'dark'
     return 'done' as const
   })
@@ -268,17 +279,19 @@ export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more
     if (!m?.fog || !partyView(m)) return
     const pins = await db.pins.where({ mapId }).toArray()
     const s = await sightThen(m, pins)
+    const lent = lentBy(await loansOf(m))
     let hide: string[]
     let show: string[] = []
     let unseen: string[] | undefined
     if (s) {
       const kinds = carriedOf(m.fog.light)
-      const r = foesNow(pins, m.fog, s.seen, s.spots, (id) => kinds.has(id))
+      const r = foesNow(pins, m.fog, s.seen, s.spots, (id) => kinds.has(id), lent)
       if (!r) return
       ;({ hide, show, unseen } = r)
     } else {
       const fog = m.fog
-      hide = pins.filter((p) => isFoe(p) && p.visibility === 'players' && uncoveredAt(fog.shapes, p.position) && moved(before.get(p.id), p)).map((p) => p.id)
+      // (a token lent to a player is one of the eyes: never out of sight)
+      hide = pins.filter((p) => isFoe(p) && !lent(p.id) && p.visibility === 'players' && uncoveredAt(fog.shapes, p.position) && moved(before.get(p.id), p)).map((p) => p.id)
       if (!hide.length) return
       unseen = [...new Set([...listedFoes(pins, fog.unseen), ...hide])]
       const kinds = carriedOf(fog.light)
@@ -444,7 +457,7 @@ export async function setUncover(mapId: string, to: Uncovering): Promise<(() => 
       const s = await sightThen(at, pins)
       if (!s) return
       written = { before: m.fog, hadPicture: !!m.fog?.imageId }
-      const r = looked(at.fog, pins, s)
+      const r = looked(at.fog, pins, s, await loansOf(m))
       await putFog(mapId, r.fog ?? at.fog)
       await setFoes(pins, r.hide, 'gm')
       await setFoes(pins, r.show, 'players')
