@@ -77,7 +77,9 @@ function madeWorld(): WorldRows {
           { name: `${S} gm detail`, kind: 'text', gm: true },
           { name: `${S} detail nobody has`, kind: 'text' },
         ],
-      }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } } },
+      }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
+      // Who the GM lent a token to (it is one of the party's eyes in Party's view): the GM's own.
+      tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] } },
     partyFields: [`${S} party field`],
     handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
     showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
@@ -185,6 +187,9 @@ function madeWorld(): WorldRows {
         on: true,
         imageId: 'asset-fog-players',
         walls: [[[1, 1]]],
+        // What each token carries (31a) and how far the characters see on a map with no walls (33a): inside the fog.
+        light: { level: 'dark', lights: [], carried: { [`${S}-carrier`]: 'torch' } },
+        sees: 30,
         shapes: [
           {
             id: 'f',
@@ -287,7 +292,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden']) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'carried', 'sees', 'light'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
   // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
   expect(text).not.toMatch(/5000|6000|777/)

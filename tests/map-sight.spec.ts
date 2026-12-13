@@ -1038,7 +1038,7 @@ test('in the app: on a dark map a character sees only as far as “Sees in the d
   }
 })
 
-test('in the app: a foe put where no character sees it never reaches players there, however slow the sum (the GM’s drag, a lent foe’s move), and Hidden, the bin, the fog box and Remove fog keep the rule', async ({ browser }) => {
+test('in the app: a foe put where no character sees it never reaches players there, however slow the sum (the GM’s drag); a foe lent to a player is one of the eyes until the loan is taken back (32a); and Hidden, the bin, the fog box and Remove fog keep the rule', async ({ browser }) => {
   test.setTimeout(240_000)
   let context: BrowserContext | undefined
   try {
@@ -1064,7 +1064,7 @@ test('in the app: a foe put where no character sees it never reaches players the
     const { page: host, gm, wid, mapId, fog, sent } = it
     await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
     // Party's view with everything uncovered by hand, and 1600 tiny walls in the next room (so the
-    // party's sight takes its time); Enemy 2 lent to Sam.
+    // party's sight takes its time).
     const tiny = Array.from({ length: 1600 }, (_, i) => {
       const x = 10 + (i % 80) * 8.5
       const y = 15 + Math.floor(i / 80) * 12
@@ -1073,9 +1073,6 @@ test('in the app: a foe put where no character sees it never reaches players the
     const all: FogShape = { id: 'all', mode: 'reveal', points: [[0, 0], [700, 0], [700, 700], [0, 700]] }
     await patchRecord(host, 'maps', mapId, { fog: { on: true, uncover: 'party', walls: tiny, shapes: [all] } })
     await tell(host, 'maps', mapId)
-    const worldRow = (await getRecord(host, 'worlds', wid))!
-    await patchRecord(host, 'worlds', wid, { gmScreen: { pages: [], rolls: [], ...(worldRow.gmScreen as object), tokenLoans: { 'test-t-foe2': ['u-sam'] } } })
-    await tell(host, 'worlds', wid)
     await expect.poll(() => sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-foe', 'test-t-foe2', 'test-t-wren'])
     const pin = async (id: string) => (await getRecord(host, 'pins', id)) as Row & { position: XY; visibility: string }
     // Every "map" message players were sent from `from` on, and every write of the pin row since `wrote`:
@@ -1103,7 +1100,7 @@ test('in the app: a foe put where no character sees it never reaches players the
     await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
     await settled()
     let from = gm.sent.length
-    let wrote = (await pinWrites(host)).length
+    const wrote = (await pinWrites(host)).length
     const a = await onGmScreen(host, FOE)
     const b = await onGmScreen(host, HIDE)
     await host.mouse.move(a.x, a.y)
@@ -1118,17 +1115,37 @@ test('in the app: a foe put where no character sees it never reaches players the
     await host.waitForTimeout(1500)
     await neverThere('test-t-foe', HIDE, from, wrote)
 
-    // Sam moves Enemy 2 (lent to him) behind it too, through the GM's app: the same.
+    // Enemy 2 lent to Sam: a token lent to a player is one of the party's eyes (32a), and from where it
+    // stands (below the short wall's end) it sees Enemy 1 behind the wall: shown again, off the list.
     await settled()
-    from = gm.sent.length
-    wrote = (await pinWrites(host)).length
+    const worldRow = (await getRecord(host, 'worlds', wid))!
+    await patchRecord(host, 'worlds', wid, { gmScreen: { pages: [], rolls: [], ...(worldRow.gmScreen as object), tokenLoans: { 'test-t-foe2': ['u-sam'] } } })
+    await tell(host, 'worlds', wid)
+    await expect.poll(async () => (await pin('test-t-foe')).visibility, { timeout: 20_000 }).toBe('players')
+    expect((await fog())!.unseen ?? []).toEqual([])
+    await expect.poll(() => sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-foe', 'test-t-foe2', 'test-t-wren'])
+    // Sam moves Enemy 2 behind the wall too, through the GM's app: an eye always sees its own ground, so it
+    // is never put out of sight; both stay shown and off the list.
+    await settled()
     await gm.say(`gm:${wid}`, 'token-move', { pin: 'test-t-foe2', to: pt(HIDE2), uid: 'u-sam', n: 'test-slow-1' })
     await expect.poll(async () => (await pin('test-t-foe2')).position, { timeout: 20_000 }).toEqual(pt(HIDE2))
-    expect((await pin('test-t-foe2')).visibility).toBe('gm')
+    await expect.poll(() => sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-foe', 'test-t-foe2', 'test-t-wren'])
+    expect([(await pin('test-t-foe')).visibility, (await pin('test-t-foe2')).visibility]).toEqual(['players', 'players'])
+    expect((await fog())!.unseen ?? []).toEqual([])
+    // The loan taken back: Enemy 2 is a foe like any other, and no character sees either foe: both out of
+    // sight and listed, and no list of pins players are sent from then on carries Enemy 2.
+    await settled()
+    from = gm.sent.length
+    const lentRow = (await getRecord(host, 'worlds', wid))!
+    await patchRecord(host, 'worlds', wid, { gmScreen: { ...(lentRow.gmScreen as object), tokenLoans: {} } })
+    await tell(host, 'worlds', wid)
+    await expect.poll(async () => (await pin('test-t-foe2')).visibility, { timeout: 20_000 }).toBe('gm')
     expect((await fog())!.unseen?.sort()).toEqual(['test-t-foe', 'test-t-foe2'])
     await expect.poll(() => sent()?.map((x) => x.id)).toEqual(['test-t-wren'])
-    await host.waitForTimeout(1500)
-    await neverThere('test-t-foe2', HIDE2, from, wrote)
+    await settled()
+    for (const x of gm.sent.slice(from).filter((m) => m.event === 'map' && m.topic === `realtime:table:${wid}`)) {
+      expect(((x.payload.pins ?? []) as { id: string }[]).map((p) => p.id)).not.toContain('test-t-foe2')
+    }
 
     // Hidden ticked on Enemy 1: hidden by the GM's own hand now, off the list.
     const card = host.locator('.token-card')
