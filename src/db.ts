@@ -588,6 +588,19 @@ export interface GmScreen {
    * dropped the next time one is written (withDark).
    */
   tokenDark?: Record<string, number>
+  /**
+   * The master screen's PIN (src/masterPin.ts), which opens its GM corner: never the digits, only a
+   * salted SHA-256 of them, so a backup file doesn't show it. The GM's own (player_view never sends
+   * gmScreen). None: no PIN set, and the corner can't be opened.
+   */
+  masterPin?: MasterPin
+}
+
+/** A PIN as it is kept: a random salt and the SHA-256 of the salt and the digits, both in hex, and how many digits it has (so the pad knows when it is typed in full). */
+export interface MasterPin {
+  salt: string
+  hash: string
+  length?: number
 }
 
 /**

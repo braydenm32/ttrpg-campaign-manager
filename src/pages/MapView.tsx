@@ -85,6 +85,7 @@ import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { ExportMap } from '../ExportMap'
 import { toClassic, underlayOf } from '../mapDrawing'
+import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { addLight, DarkLayer, LightBar, LightMarkers } from '../mapLightBar'
 import { doorsOf, fileWallsOf } from '../mapDoors'
@@ -654,18 +655,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   useEffect(() => () => flushFog(), [])
 
   // several shapes made in one go (a room, a dragged trail) share an id prefix, so one Undo takes them all back
-  const addFogShapes = (shapes: ReturnType<typeof rectShape>[]) => {
-    const group = newId()
-    const added = shapes.length > 1 ? shapes.map((s, i) => ({ ...s, id: `${group}:${i}` })) : shapes
-    // This device keeps the map live on players' screens while it's shown (see fogChangedHere).
-    fogChangedHere(map.id)
-    return db.maps
-      .where('id')
-      .equals(map.id)
-      .modify((m) => {
-        m.fog = { on: true, ...m.fog, shapes: [...(m.fog?.shapes ?? []), ...added] }
-      })
-  }
+  // (src/fogAt.ts, which the master screen's GM corner uses too; this device keeps the map live from now on)
+  const addFogShapes = (shapes: ReturnType<typeof rectShape>[]) => addFogShapesTo(map.id, shapes)
   const fogRadius = Math.max(map.width, map.height) * fogSize
   // a drag with the circle tool uncovers a trail of circles; the click that ends it adds nothing more
   const strokeEnded = useRef(0)
@@ -677,17 +668,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Room tool: the room's floor (stopping at walls and doors) becomes fog shapes like any other
   const fogRoom = async (pos: [number, number]) => {
     setRoomNote('')
-    if (!drawnRooms && fileWalls.length) {
-      const { wallFogShapes } = await import('../mapArt/roomFog')
-      const found = wallFogShapes(fileWalls, map.width, map.height, pos, fogMode, map.grid?.size)
-      if (found === 'open') setRoomNote('The walls don’t close that spot in. Click inside a room, or use Shape.')
-      else await addFogShapes(found)
-      return
-    }
-    if (!exportDrawing) return
-    const { roomFogShapes } = await import('../mapArt/roomFog')
-    const found = roomFogShapes(exportDrawing, map.width, map.height, pos, fogMode)
-    if (found === 'none') setRoomNote('That isn’t inside a room. Click on a room’s floor.')
+    const found = await roomShapesAt(map, pos, fogMode, { drawing: exportDrawing, drawn: drawnRooms, fileWalls, any: hasRooms })
+    if (found === 'no-rooms') return
+    if (found === 'open') setRoomNote('The walls don’t close that spot in. Click inside a room, or use Shape.')
+    else if (found === 'none') setRoomNote('That isn’t inside a room. Click on a room’s floor.')
     else if (found === 'secret') setRoomNote('That’s a secret room the players haven’t found yet. Mark its door as found first.')
     else await addFogShapes(found)
   }

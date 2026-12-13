@@ -1,0 +1,12 @@
+/* World settings › Features › Master screen: the PIN box (src/masterPinBox.tsx). */
+.master-pin-box { display: grid; gap: 8px; margin-top: 4px; }
+.master-pin-title { margin: 0; display: inline-flex; align-items: center; gap: .3em; }
+.master-pin-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.master-pin-form > label:not(.inline-check) { display: flex; flex-direction: column; gap: 4px; flex: 0 1 12rem; min-width: 9rem; }
+.master-pin-form > label:not(.inline-check) input { width: 100%; box-sizing: border-box; letter-spacing: .15em; }
+.master-pin-form > label.inline-check { min-height: 40px; }
+.master-pin-form > small { flex-basis: 100%; }
+.master-pin-set { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.master-pin-problem { margin: 0; color: var(--danger); }
+/* A PIN box: a text box drawn as dots, so the browser never offers to save it as a password. */
+.master-pin-dots-box { -webkit-text-security: disc; }

@@ -9,6 +9,7 @@ import {
   CastleTurret,
   Compass,
   Desk,
+  DeviceTablet,
   DiceFive,
   DotsThreeOutline,
   Toolbox,
@@ -24,6 +25,7 @@ import {
   HandPalm,
   Hourglass,
   ListChecks,
+  LockKey,
   MapTrifold,
   MegaphoneSimple,
   MusicNotes,
@@ -51,7 +53,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react'
 import type { EntityType } from './db'
-import { screenPath, sectionType, worldPath } from './paths'
+import { masterPath, screenPath, sectionType, worldPath } from './paths'
 
 /**
  * The world's menus, in one place. Every way around a world is listed here: the areas (the
@@ -473,6 +475,17 @@ export const MORE_GROUPS: MoreGroup[] = [
         keywords: 'tv second screen show players players’ screen players screen',
       },
       {
+        id: 'master',
+        game: true,
+        label: 'Master screen (a touchscreen on the table)',
+        icon: DeviceTablet,
+        to: (f) => masterPath(f.worldId),
+        who: own,
+        external: true,
+        blurb: 'Opens in a new window: the map you show, as players see it, for a touchscreen everyone at the table can reach.',
+        keywords: 'master screen touchscreen touch screen tabletop table tv middle of the table move tokens gm corner pin',
+      },
+      {
         id: 'scratchpad',
         game: true,
         label: 'Group notes',
@@ -671,6 +684,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
   { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now while the GM is live' },
+  { path: '/master/:worldId', from: 'More › Master screen (the GM), and “Master screen” beside “Table screen” while showing something' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
   { path: '/w/:worldId/chronicle', from: 'old links to the Chronicle: it’s now “What changed” in each session’s Wrap up, so this opens the latest one' },
@@ -870,6 +884,7 @@ export const TOOLS: NavTool[] = [
   { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
   // ——— Elsewhere for the GM ———
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
+  { id: 'gmcorner', label: 'GM corner (master screen)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the master screen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale shared ruler everyone sees it' },

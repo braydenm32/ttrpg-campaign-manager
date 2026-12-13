@@ -80,10 +80,10 @@ export function outline(s: Pick<MapShape, 'kind' | 'at' | 'to' | 'size' | 'width
 
 /** The GM's shapes are gold; each player's have a colour of their own (from who placed them: the sum is in src/tableMarks.ts, which drawings share). */
 export { shapeColour } from './tableMarks'
-import { shapeColour } from './tableMarks'
+import { shapeColour, TABLE_COLOUR, TABLE_NAME } from './tableMarks'
 
-/** "Wren’s 20 ft cone". */
-export const shapeName = (s: Pick<MapShape, 'who' | 'label' | 'kind' | 'gm'>) => `${s.gm ? 'GM' : s.who}’s ${s.label ? `${s.label} ` : ''}${s.kind}`
+/** "Wren’s 20 ft cone" (the master screen's say "Table’s"). */
+export const shapeName = (s: Pick<MapShape, 'who' | 'label' | 'kind' | 'gm' | 'table'>) => `${s.table ? TABLE_NAME : s.gm ? 'GM' : s.who}’s ${s.label ? `${s.label} ` : ''}${s.kind}`
 
 /** The shapes on a map, see-through so the map shows under them, each with who placed it on hover. */
 export function ShapesLayer({ shapes, preview }: { shapes: MapShape[]; preview?: Pick<MapShape, 'kind' | 'at' | 'to' | 'size' | 'width'> }) {
@@ -129,7 +129,7 @@ export function Pings({ pings }: { pings: MapPing[] }) {
   return (
     <>
       {fresh.map((p) => (
-        <Marker key={p.id} position={p.at} icon={pingIcon(p.gm)} interactive={false}>
+        <Marker key={p.id} position={p.at} icon={pingIcon(p.gm, p.table)} interactive={false}>
           <Tooltip permanent direction="top" offset={[0, -18]} className="ping-name">
             {p.who}
           </Tooltip>
@@ -139,4 +139,8 @@ export function Pings({ pings }: { pings: MapPing[] }) {
   )
 }
 const PING_FOR = 5000
-const pingIcon = (gm?: boolean) => L.divIcon({ className: '', html: `<div class="map-ping${gm ? ' gm' : ''}"><span></span><span></span></div>`, iconSize: [40, 40], iconAnchor: [20, 20] })
+// (the master screen's ping in the table's grey, set on the rings themselves: no new rule for the map's own styles)
+const pingIcon = (gm?: boolean, table?: boolean) => {
+  const ring = table ? `<span style="border-color:${TABLE_COLOUR}"></span>` : '<span></span>'
+  return L.divIcon({ className: '', html: `<div class="map-ping${gm && !table ? ' gm' : ''}${table ? ' table' : ''}">${ring}${ring}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] })
+}

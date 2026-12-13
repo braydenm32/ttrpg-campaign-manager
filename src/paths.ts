@@ -241,6 +241,8 @@ export const idHere = (id: string, tail: string) => id.replace(COPY_TAIL, '') + 
 export const worldPath = (worldId: string) => `/w/${worldSlug.get(worldId) ?? worldId}`
 /** The table screen (for a TV, or a player's own laptop): a window of its own, outside the world's menus. */
 export const screenPath = (worldId: string) => `/screen${worldPath(worldId).slice(2)}`
+/** The master screen (a touchscreen in the middle of the table, src/masterScreen.tsx): a window of its own, outside the world's menus, only for the GM. */
+export const masterPath = (worldId: string) => `/master${worldPath(worldId).slice(2)}`
 export const pagePath = (worldId: string, entityId: string) => `${worldPath(worldId)}/p/${pageSlug.get(entityId) ?? entityId}`
 /** The Stories screen, one story (its id is in the address, like a map's), or one chapter of it. */
 export const storyPath = (worldId: string, storyId?: string, chapterId?: string) =>

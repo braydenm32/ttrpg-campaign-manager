@@ -32,7 +32,7 @@ import {
 } from './mapTokens.ts'
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
-import { outOfSight, partyView, setFoeHidden, sightWrite } from './partySight'
+import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
 import { SeesInTheDark, UncoverChoice } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
@@ -554,15 +554,10 @@ function TokenCard({
           checked={hidden && !unseen}
           onChange={async (e) => {
             const on = e.target.checked
-            // In Party's view a foe's Hidden is the GM's own choice; unticked, the rule decides again at once.
-            if (partyView(map) && sideOf(side) === 'foe') {
-              const undo = await setFoeHidden(map.id, token.id, on)
-              toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” when a character does.`, undo)
-              return
-            }
-            const was = token.visibility
-            await db.pins.update(token.id, tokenPatch(token, { visibility: on ? 'gm' : 'players' }))
-            toast(on ? `“${name}” is hidden from players.` : `Players see “${token.label}” now.`, () => sightWrite(map.id, () => db.pins.update(token.id, { visibility: was })))
+            // In Party's view a foe's Hidden is the GM's own choice; unticked, the rule decides again at once (setTokenHidden).
+            const foe = partyView(map) && sideOf(side) === 'foe'
+            const undo = await setTokenHidden(map, token, on)
+            toast(on ? `“${name}” is hidden from players.` : foe ? `Players see “${token.label}” when a character does.` : `Players see “${token.label}” now.`, undo)
           }}
         />{' '}
         Hidden from players

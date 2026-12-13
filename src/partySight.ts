@@ -20,7 +20,7 @@ import { db, type GmScreen, type MapFog, type Pin, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
 import { byHandFog, characterTokens, foesBack, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
-import { tokenPatch } from './mapTokens'
+import { sideOf, tokenPatch } from './mapTokens'
 import { lookOwn } from './ownView'
 import { hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
 
@@ -514,6 +514,19 @@ export async function setFoeHidden(mapId: string, pinId: string, hidden: boolean
         })
     })
   }
+}
+
+/**
+ * A token's "Hidden from players", as the token card's box sets it (and the master screen's "Reveal
+ * what's here", src/gmCorner.tsx): in Party's view a foe's goes through setFoeHidden (unticked, the rule
+ * decides again at once: a foe no character sees goes out of sight); anything else is a plain write.
+ * Returns what puts it back.
+ */
+export async function setTokenHidden(map: Pick<WorldMap, 'id' | 'fog'>, token: Pin, hidden: boolean): Promise<() => Promise<unknown>> {
+  if (partyView(map) && sideOf(token.token?.side) === 'foe') return setFoeHidden(map.id, token.id, hidden)
+  const was = token.visibility
+  await db.pins.update(token.id, tokenPatch(token, { visibility: hidden ? 'gm' : 'players' }))
+  return () => sightWrite(map.id, () => db.pins.update(token.id, { visibility: was }))
 }
 
 /**

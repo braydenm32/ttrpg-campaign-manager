@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowsCounterClockwise, Books, ChatCircleDots, Hexagon, MagnifyingGlass, MusicNotes, PenNib, Stack } from '@phosphor-icons/react'
+import { ArrowsCounterClockwise, Books, ChatCircleDots, DeviceTablet, Hexagon, MagnifyingGlass, MusicNotes, PenNib, Stack } from '@phosphor-icons/react'
 import type { World } from './db'
 import { FeatureRow } from './featureRow'
 import { GameToolsSettings, useBuilding, useWords } from './building'
@@ -8,6 +8,9 @@ import { aiHidden, HideAiSettings } from './ai/hidden'
 import { PlayersAskSettings } from './ai/playersAsk'
 import { oneShotOf } from './oneShot'
 import { worldPath } from './paths'
+import { MasterPinBox } from './masterPinBox'
+import { hasPin } from './masterPin'
+import { Help } from './help'
 
 /**
  * World settings › Features: every big tool in one list, each with a line on what it is for, where
@@ -81,6 +84,23 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
             help="hexcrawl"
             setUp={{ to: `${w}/maps`, label: 'Maps' }}
           />
+        )}
+        {!building && (
+          <FeatureRow
+            id="master-pin"
+            icon={DeviceTablet}
+            name="Master screen"
+            pitch={
+              <>
+                A touchscreen on the table that shows the map you’re showing, as players see it, for everyone to move tokens on. Open it from More, or beside Table screen while you show something; its GM corner opens with your PIN. <Help topic="gmCorner" />
+              </>
+            }
+            kept="world"
+            help="masterScreen"
+            status={hasPin(world.gmScreen?.masterPin) ? 'PIN set' : 'No PIN'}
+          >
+            <MasterPinBox world={world} />
+          </FeatureRow>
         )}
         {!building && (
           <FeatureRow

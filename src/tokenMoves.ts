@@ -368,6 +368,13 @@ export interface MoveCase {
   move: Pick<TokenMove, 'uid' | 'to' | 'via'>
   /** The map's walls as players get it, in picture pixels (tokenWallsOf in src/mapWalls.ts); none: nothing stops it but the fog. */
   walls?: readonly Segment[]
+  /**
+   * A drag at the master screen in the middle of the table (src/masterScreen.tsx), with its GM corner
+   * locked: anyone there may move any token players get, so there is no sender to check (no showing's
+   * list, no movers, no members), and in a fight only the token whose turn it is moves (fighterOf).
+   * Every other step is the same.
+   */
+  table?: boolean
 }
 
 /** Allowed: where the token stands now (`stopped`: it went only part of the way), or turned down, and why. */
@@ -398,13 +405,14 @@ export type MoveVerdict = { ok: true; at: [number, number]; stopped?: StopWhy } 
  */
 export function judgeMove(c: MoveCase): MoveVerdict {
   const { map, pin, move } = c
-  if (!map || map.visibility !== 'players' || (c.shownTo?.length && !c.shownTo.includes(move.uid))) return { ok: false, why: 'not-shown' }
+  if (!map || map.visibility !== 'players' || (!c.table && c.shownTo?.length && !c.shownTo.includes(move.uid))) return { ok: false, why: 'not-shown' }
   if (!pin?.token || pin.mapId !== map.id || pin.kind !== 'point' || !pin.position || !c.forPlayers.has(pin.id) || !tokenForPlayers(pin, map.fog)) return { ok: false, why: 'gone' }
-  if (!moversOf(pin, c.players, c.loans).includes(move.uid) || !c.members.has(move.uid)) return { ok: false, why: 'not-yours' }
+  if (!c.table && (!moversOf(pin, c.players, c.loans).includes(move.uid) || !c.members.has(move.uid))) return { ok: false, why: 'not-yours' }
   if (c.rules?.hold) return { ok: false, why: 'hold' }
   const turn = c.fight?.activeId ? c.fight.combatants.find((x) => x.id === c.fight!.activeId) : undefined
   if (turn && !c.rules?.anyTurn) {
-    const theirs = !!turn.entityId && !!c.players.get(turn.entityId)?.includes(move.uid)
+    // (at the master screen nobody is the sender: only the token's own turn counts)
+    const theirs = !c.table && !!turn.entityId && !!c.players.get(turn.entityId)?.includes(move.uid)
     // (the sender may move this token: step 2)
     const its = fighterOf(pin, c.fight!.combatants)?.id === turn.id
     if (!theirs && !its) return { ok: false, why: 'turn' }

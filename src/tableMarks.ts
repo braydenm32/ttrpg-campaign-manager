@@ -61,9 +61,15 @@ const ID_MAX = 64
 const MAP_ID_MAX = 80
 const BIG = 1e6
 
-/** Who made a mark: a GM (the GM's room, with that GM's own user id when their app says it), or a player by their user id (the members' room). */
+/**
+ * Who made a mark: a GM (the GM's room, with that GM's own user id when their app says it), the table's
+ * master screen (the GM's room too, with that GM's user id: `table`, a person of its own, src/masterScreen.tsx),
+ * or a player by their user id (the members' room).
+ */
 export interface MarkBy {
   gm?: boolean
+  /** Made at the master screen in the middle of the table: never a GM's own mark, never a player's. */
+  table?: boolean
   uid?: string
 }
 
@@ -90,11 +96,11 @@ export interface Ruler extends MarkBy {
   time: number
 }
 
-/** Who made a mark, just that: a GM (with their user id when known) or a player's user id. */
-export const markBy = (m: MarkBy): MarkBy => (m.gm ? { gm: true, ...(m.uid ? { uid: m.uid } : {}) } : { uid: m.uid })
+/** Who made a mark, just that: the table's master screen (with the GM's user id), a GM (with their user id when known) or a player's user id. */
+export const markBy = (m: MarkBy): MarkBy => (m.table ? { table: true, ...(m.uid ? { uid: m.uid } : {}) } : m.gm ? { gm: true, ...(m.uid ? { uid: m.uid } : {}) } : { uid: m.uid })
 
-/** One person, whoever they are: a GM by their user id (an app that doesn't say it is one more), or a player by theirs. */
-export const personOf = (m: MarkBy) => (m.gm ? `gm:${m.uid ?? ''}` : `u:${m.uid ?? ''}`)
+/** One person, whoever they are: the master screen of a GM's account, a GM by their user id (an app that doesn't say it is one more), or a player by theirs. */
+export const personOf = (m: MarkBy) => (m.table ? `table:${m.uid ?? ''}` : m.gm ? `gm:${m.uid ?? ''}` : `u:${m.uid ?? ''}`)
 
 // ---------- reading what arrives ----------
 
@@ -235,18 +241,21 @@ export function keepStroke(list: readonly Stroke[], s: Stroke, now = Date.now(),
 
 /**
  * Lines taken off. The GM's room: "all" takes everyone's on the map, ids take those lines, "mine" that
- * GM's own (by their user id: another GM's stay). Anyone else: only their own lines (as far as anyone
- * can tell who sent it), by id or all of them; "all" from them counts for nothing.
+ * GM's own (by their user id: another GM's and the master screen's stay). Anyone else (a player, or the
+ * master screen, which is the table's and not the GM's): only their own lines (as far as anyone can tell
+ * who sent it), by id or all of them; "all" from them counts for nothing.
  */
 export function wipe(list: readonly Stroke[], w: Wipe, from: MarkBy): Stroke[] {
+  const who = personOf(from)
   const out = list.filter((x) => {
     if (w.mapId && x.mapId !== w.mapId) return true
-    if (from.gm) {
+    if (from.gm && !from.table) {
       if (w.all) return false
       if (w.ids) return !w.ids.includes(x.id)
-      return !(w.mine && x.gm && (x.uid ?? '') === (from.uid ?? ''))
+      return !(w.mine && personOf(x) === who)
     }
-    if (x.gm || !from.uid || x.uid !== from.uid) return true
+    // (the master screen of a world that isn't synced has no user id: it is still one person, the table)
+    if ((!from.uid && !from.table) || personOf(x) !== who) return true
     if (w.ids) return !w.ids.includes(x.id)
     return !w.mine
   })
@@ -273,11 +282,11 @@ export function strokeOpacity(s: Pick<Stroke, 'pen' | 'done' | 'doneAt' | 'time'
 
 /**
  * The marks drawn on a map: its own lines and rulers, and while the GM has "Can draw" off (`noDraw`)
- * none of players' (their marker lines are kept, and come back when it is on again). The GM's own
- * marks are never hidden.
+ * none of players' or the master screen's (their marker lines are kept, and come back when it is on
+ * again). The GM's own marks are never hidden.
  */
 export function marksOn<M extends MarkBy & { mapId: string }>(list: readonly M[], mapId: string | undefined, noDraw: boolean | undefined): M[] {
-  return mapId ? list.filter((m) => m.mapId === mapId && (m.gm || !noDraw)) : []
+  return mapId ? list.filter((m) => m.mapId === mapId && ((m.gm && !m.table) || !noDraw)) : []
 }
 
 // ---------- the catch-up, in parts ----------
@@ -310,6 +319,9 @@ export function inParts<T>(lines: readonly T[], most = PART_MOST): T[][] {
 
 /** The GM's marks are gold (as their spell shapes and pings are). */
 export const GM_COLOUR = '#d9ad55'
+/** The master screen's marks (the table's, whoever's finger): one fixed stone grey, under "Table". */
+export const TABLE_COLOUR = '#d6d1c4'
+export const TABLE_NAME = 'Table'
 const PLAYER_COLOURS = ['#4fc3f7', '#81c784', '#ba68c8', '#ff8a65', '#f06292', '#4db6ac']
 
 /** A player's own colour where they have no token to take it from: the same one their spell shapes get (from their user id). */
@@ -319,9 +331,9 @@ export function memberColour(key: string) {
   return PLAYER_COLOURS[Math.abs(h) % PLAYER_COLOURS.length]
 }
 
-/** The GM's shapes are gold; each player's have a colour of their own (from who placed them). */
-export function shapeColour(s: { gm?: boolean; from?: { uid?: string }; who: string }) {
-  return s.gm ? GM_COLOUR : memberColour(s.from?.uid ?? s.who)
+/** The GM's shapes are gold, the master screen's stone grey; each player's have a colour of their own (from who placed them). */
+export function shapeColour(s: { gm?: boolean; table?: boolean; from?: { uid?: string }; who: string }) {
+  return s.table ? TABLE_COLOUR : s.gm ? GM_COLOUR : memberColour(s.from?.uid ?? s.who)
 }
 
 /** Who's who at the table, as this device knows it: each member's name (by user id) and the characters they play (page ids). */
@@ -344,11 +356,12 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 /**
  * A mark's colour and the name by a ruler, worked out by the device that draws it, never taken from the
- * message. A GM's: gold, "GM". A player's: the ring of the player-character token on this map of a
+ * message. The master screen's: stone grey, "Table". A GM's: gold, "GM". A player's: the ring of the player-character token on this map of a
  * character they play themselves (the roster's `plays`: never one merely lent to them), by that
  * character's first name; with none, the colour their spell shapes get and their name at the table.
  */
 export function lookOf(m: MarkBy, tokens: readonly MarkToken[], people?: MarkPeople): { colour: string; name: string } {
+  if (m.table) return { colour: TABLE_COLOUR, name: TABLE_NAME }
   if (m.gm) return { colour: GM_COLOUR, name: 'GM' }
   const uid = m.uid ?? ''
   const pcs = tokens.filter((t) => sideOf(t.side) === 'pc')

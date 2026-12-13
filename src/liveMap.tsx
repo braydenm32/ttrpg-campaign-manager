@@ -2,16 +2,16 @@ import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { askForMap, hostLiveMap, onTableJoined, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
+import { askForMap, hostLiveMap, onLiveHost, onTableJoined, sayLiveHost, watchLiveMap, onWorldChanged, ownForPlayers, PATCH_MAX_CHARS, pinsForPlayers, usablePatches, useLiveMap, type LivePin, type MapMessage, type MapPatch } from './cloud/liveMap'
 import { refreshJoinedWorldNow } from './cloud/share'
 import { schedule } from './cloud/sync'
-import { forShowing, gmIdOf, liveSessionOf, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
+import { forShowing, gmIdOf, holdLiveMap, marksKey, ownTableSession, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey } from './cloud/table'
 import { claimedCharacters } from './cloud/players'
 import { doorsForPlayers, readDoors } from './cloud/livePins'
 import { useCharacterOwners } from './players/owners'
-import { playersOf, tokenGround, tokenPatch } from './mapTokens.ts'
-import { sightWrite } from './partySight'
-import { fightPlayersSee, judgeMove, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
+import { playersOf, tokenGround } from './mapTokens.ts'
+import { fightPlayersSee, rulesOut, sameSpot, type TokenMove } from './tokenMoves'
+import { fightFor, judgeTry, moveToken, type FightFrom } from './tableReferee'
 import { PlayableMap, type PlayTools } from './liveMapPlay'
 import type { TokenPlay } from './liveMapView'
 import { useOwnTable } from './screenTable'
@@ -20,8 +20,9 @@ import { isBuilding } from './building'
 import { ownView } from './mapSight'
 import { coverFor, eyesOfPlayer, latticeFits, ownSender, playsOf, seenOnPhone } from './ownView'
 import { useAuthSession } from './cloud/auth'
-import { fogChangedElsewhere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, type FogRendered } from './fog'
-import { tokenWallsOf } from './mapWalls'
+import { fogChangedElsewhere, fogChangedHere, fogHereSince, fogKey, mapPictureIds, onFogHostChange, onPlayerFogRendered, onPlayerFogRenderedElsewhere, playersCopyId, renderPlayerFog, shapesKeyOf, sightWrote, thisDevice, type FogRenderedElsewhere } from './fog'
+import { LIVE_PIN_TABLES, useWritesTo } from './deviceWrites'
+import { claimHere, DEAD_GRACE, hostLooksGone, noteClaimHeard, onClaimHeard, releaseWait, takesOverAfterRelease } from './liveHost'
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
@@ -74,11 +75,11 @@ const WHO_PLAYS_EVERY = 60_000
 /**
  * What the GM's app adds to the live pins besides who plays whom, read from the GM's own world as it is
  * stored now: the tokens lent to players (gmScreen.tokenLoans) and the fight players are told about (the
- * live session's, fightPlayersSee), for foes' health words and played characters' hit points.
+ * live session's, fightPlayersSee; on the master screen the one the table screen follows: fightFor),
+ * for foes' health words and played characters' hit points.
  */
-async function liveMore(worldId: string, sessionId = liveSessionOf(worldId)) {
-  const w = await db.worlds.get(worldId)
-  const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
+async function liveMore(worldId: string, from: FightFrom = 'live') {
+  const { fight, world: w } = await fightFor(worldId, from)
   return { loans: w?.gmScreen?.tokenLoans, fight }
 }
 
@@ -117,13 +118,12 @@ function cutPiece(source: CanvasImageSource, width: number, height: number, px: 
   return undefined
 }
 
-/** The part of the picture that differs between two lists of fog shapes, in canvas pixels: the box round every shape added or taken away. */
-function changedBox(before: FogShape[], after: FogShape[], r: Pick<FogRendered, 'canvas' | 'scale'>): [number, number, number, number] | undefined {
+/** The part of the picture that differs between two lists of fog shapes, in canvas pixels (`scale` of them a map unit): the box round every shape added or taken away. */
+function changedBox(before: FogShape[], after: FogShape[], width: number, height: number, scale: number): [number, number, number, number] | undefined {
   const was = new Set(before.map((s) => s.id))
   const now = new Set(after.map((s) => s.id))
   const changed = [...after.filter((s) => !was.has(s.id)), ...before.filter((s) => !now.has(s.id))]
   if (!changed.length) return undefined
-  const { width, height } = r.canvas
   let x0 = width
   let y0 = height
   let x1 = 0
@@ -131,8 +131,8 @@ function changedBox(before: FogShape[], after: FogShape[], r: Pick<FogRendered, 
   for (const s of changed)
     for (const [y, x] of s.points) {
       // Map coordinates count up from the bottom; the picture counts down from the top (as in paintFog).
-      const px = x * r.scale
-      const py = height - y * r.scale
+      const px = x * scale
+      const py = height - y * scale
       x0 = Math.min(x0, px)
       x1 = Math.max(x1, px)
       y0 = Math.min(y0, py)
@@ -144,6 +144,49 @@ function changedBox(before: FogShape[], after: FogShape[], r: Pick<FogRendered, 
   return box[2] > box[0] && box[3] > box[1] ? box : undefined
 }
 
+/** A players' copy this window knows what it was painted from: to send only the part the next one changes. */
+type Copy = { mapId: string; version: number; shapes: FogShape[]; base: string }
+const COPIES_KEPT = 4
+const withCopy = (list: Copy[], c: Copy) => [...list.filter((x) => !(x.mapId === c.mapId && x.version === c.version)), c].slice(-COPIES_KEPT)
+
+/**
+ * Whether this window is the one of its device that keeps a shown map live (the Web Lock
+ * `atlas-live:<map>`): the first window to ask holds it, the others wait in line and the next takes it
+ * the moment that one goes (closed, or the map taken down there), so two windows of a device (the GM's
+ * own and the master screen's, or two GM tabs) never both send, judge or answer. With no Web Locks in
+ * the browser every window does, as before.
+ */
+function useLiveLock(mapId: string | undefined) {
+  const [held, setHeld] = useState<string>()
+  useEffect(() => {
+    if (!mapId) return
+    if (typeof navigator === 'undefined' || !navigator.locks) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHeld(mapId)
+      return () => setHeld(undefined)
+    }
+    let over = false
+    let letGo: () => void = () => {}
+    const gone = new Promise<void>((r) => (letGo = r))
+    const ask = new AbortController()
+    navigator.locks
+      .request(`atlas-live:${mapId}`, { signal: ask.signal }, async () => {
+        if (over) return
+        setHeld(mapId)
+        await gone
+      })
+      .catch(() => {})
+    return () => {
+      over = true
+      ask.abort()
+      letGo()
+      setHeld(undefined)
+    }
+  }, [mapId])
+  return !!mapId && held === mapId
+}
+
+
 /**
  * For the GM, wherever they are in their world, while a map is on players' screens. Draws nothing.
  *  - Remakes the players' copy a moment after the fog changes (the players' screen on this device,
@@ -153,7 +196,8 @@ function changedBox(before: FogShape[], after: FogShape[], r: Pick<FogRendered, 
  *    they may see, and answers a player's app that is behind with the whole picture, small.
  * Only the players' copy is ever read here, never the GM's picture.
  */
-export function LiveMapHost({ world }: { world: World }) {
+export function LiveMapHost({ world, table }: { world: World; /** On the master screen (src/masterScreen.tsx): a device with no session live in it, so the fight is the one the table screen follows (fightFor). */ table?: boolean }) {
+  const fightFrom: FightFrom = table ? 'table' : 'live'
   const showing = isLiveMap(world.showing) && !world.spread ? world.showing! : undefined
   const showingId = showing?.id
   const shownAsset = showing?.assetId
@@ -166,9 +210,14 @@ export function LiveMapHost({ world }: { world: World }) {
   const drawOn = showing?.mapId
   useEffect(() => forShowing(marksAt, showingId, drawOn), [marksAt, showingId, drawOn])
   // Only the device that showed the map or last changed its fog keeps it live, so two GM devices
-  // never make and upload the same copy at once.
+  // never make and upload the same copy at once; and of its windows only one does the work (holder: the
+  // Web Lock atlas-live:<map>), the others standing by to take over when it goes (src/liveHost.ts).
   const since = useHostHere(mapId)
   const here = since > 0
+  const holder = useLiveLock(mapId)
+  const hosting = here && holder
+  // The window holding the lock answers an app's catch-up of the lines and shapes (src/cloud/table.ts).
+  useEffect(() => (holder && mapId ? holdLiveMap(marksAt, mapId) : undefined), [holder, mapId, marksAt])
 
   // The fog changed on another device (it came in by sync): that device keeps the map live now. (Not
   // what Party's view wrote on this device: an automatic write claims nothing, src/partySight.ts.)
@@ -181,9 +230,107 @@ export function LiveMapHost({ world }: { world: World }) {
     if (here && Date.now() - since > ELSEWHERE_AFTER && !sightWrote(mapId, shapesKey)) fogChangedElsewhere(mapId)
   }, [mapId, shapesKey, here, since])
 
+  // This device's claim on the map (src/liveHost.ts: the GM showed it or changed its fog here, or the
+  // master screen opened on it or moved something on it, in whichever window) is said in the GM's room
+  // by the window doing the work: when it begins keeping the map live (as soon as the room has joined,
+  // however long that takes) and again each time the room connects after a dropped connection, so the
+  // GM's other devices step down at once rather than when a fog change reaches them by sync seconds
+  // later. Never for each move: a device already keeping the map live has nothing new to say.
+  useEffect(() => {
+    if (!cloud || !mapId || !hosting) return
+    const me = thisDevice()
+    let saying: (() => void) | undefined
+    const stop = onTableJoined(world.id, () => {
+      const at = claimHere(mapId)
+      if (!at) return
+      saying?.()
+      saying = sayLiveHost(world.id, { mapId, device: me, at })
+    })
+    return () => {
+      stop()
+      saying?.()
+    }
+  }, [cloud, mapId, hosting, world.id])
+  // What another of the GM's devices says (only GMs can send in that room; another window of this very
+  // device shares this device's note): a claim that outranks this device's own steps it down, one that
+  // doesn't (that device never heard this one's, or its clock is behind) has this device's said once
+  // more; and a device letting the map go has this one take it over after a random wait, unless another
+  // claims it meanwhile. Heard by the window doing the work for this device, keeping the map live or not.
+  const claimHeard = useRef(0)
+  useEffect(() => {
+    if (!cloud || !mapId || !holder) return
+    const me = thisDevice()
+    const show = showingId
+    let wait: ReturnType<typeof setTimeout> | undefined
+    let again: (() => void) | undefined
+    const keptHere = () => (fogHereSince(mapId) ?? 0) > 0
+    const stop = onLiveHost(world.id, (w) => {
+      if (w.mapId !== mapId || w.device === me) return
+      if (w.at !== undefined) noteClaimHeard(mapId, w.at)
+      if (w.released) {
+        if (keptHere() || wait) return
+        const heardAt = Date.now()
+        wait = setTimeout(() => {
+          wait = undefined
+          if (now.current.showingId !== show) return
+          if (takesOverAfterRelease({ here: keptHere(), releaseHeard: heardAt, claimHeard: claimHeard.current })) fogChangedHere(mapId)
+        }, releaseWait())
+        return
+      }
+      claimHeard.current = Date.now()
+      const mine = keptHere() ? { at: claimHere(mapId), device: me } : undefined
+      const what = onClaimHeard(keptHere(), mine, { at: w.at ?? Number.POSITIVE_INFINITY, device: w.device })
+      if (what === 'down') fogChangedElsewhere(mapId)
+      else if (what === 'again' && mine) {
+        again?.()
+        again = sayLiveHost(world.id, { mapId, device: me, at: mine.at })
+      }
+    })
+    return () => {
+      stop()
+      clearTimeout(wait)
+      again?.()
+    }
+  }, [cloud, mapId, holder, world.id, showingId])
+  // Not keeping the map live, while it is shown: if no device has sent players a list of it for
+  // HOST_QUIET and a player's try arrives or the pins this device would send change, the device keeping
+  // it live has gone to sleep or lost its connection, and this one takes it over (after DEAD_GRACE, if
+  // still nothing is heard). Only by the window doing the work for this device.
+  const suspect = useRef<() => void>(undefined)
+  useEffect(() => {
+    if (!cloud || !mapId || !holder || here || !showingId) return
+    let heardMap = Date.now()
+    let grace: ReturnType<typeof setTimeout> | undefined
+    const check = () => {
+      if (grace || !hostLooksGone(heardMap, Date.now())) return
+      grace = setTimeout(() => {
+        grace = undefined
+        if (now.current.showingId === showingId && hostLooksGone(heardMap, Date.now()) && !((fogHereSince(mapId) ?? 0) > 0)) fogChangedHere(mapId)
+      }, DEAD_GRACE)
+    }
+    suspect.current = check
+    const stop = watchLiveMap(world.id, { map: () => (heardMap = Date.now()), tried: check })
+    return () => {
+      stop()
+      clearTimeout(grace)
+      suspect.current = undefined
+    }
+  }, [cloud, mapId, holder, here, showingId, world.id])
+  // (the pins as this device has them: a change made here, or by sync, while nobody is heard keeping the map live)
+  const pinsHere = useLiveQuery(
+    async () => (cloud && mapId && holder && !here ? JSON.stringify((await db.pins.where({ mapId }).toArray()).map((p) => [p.id, p.position, p.points, p.visibility, p.label])) : ''),
+    [cloud, mapId, holder, here],
+  )
+  const pinsBefore = useRef<string>(undefined)
+  useEffect(() => {
+    const was = pinsBefore.current
+    pinsBefore.current = pinsHere
+    if (was && pinsHere && was !== pinsHere) suspect.current?.()
+  }, [pinsHere])
+
   // The fog changed: the players' copy is remade at once, not when the GM next pauses.
   useEffect(() => {
-    if (!here || !map?.fog?.on) return
+    if (!hosting || !map?.fog?.on) return
     let gone = false
     let timer: ReturnType<typeof setTimeout> | undefined
     void fogKey(map).then((key) => {
@@ -194,7 +341,7 @@ export function LiveMapHost({ world }: { world: World }) {
       gone = true
       clearTimeout(timer)
     }
-  }, [map, here])
+  }, [map, hosting])
 
   // Fog switched on or off (or the first GM-only piece drawn) since it went up: what's shown follows to the picture players get now.
   const want = map ? playersCopyId(map) : undefined
@@ -236,30 +383,30 @@ export function LiveMapHost({ world }: { world: World }) {
   // since the last time), and every minute while it's up, so they can move their token without a reload.
   const askedFor = useRef(showingId)
   useEffect(() => {
-    if (!cloud || !showingId || !here) return
+    if (!cloud || !showingId || !hosting) return
     if (askedFor.current !== showingId) {
       askedFor.current = showingId
       void askWhoPlays()
     }
     const again = setInterval(() => void now.current.askWhoPlays(), WHO_PLAYS_EVERY)
     return () => clearInterval(again)
-  }, [cloud, showingId, here, askWhoPlays])
+  }, [cloud, showingId, hosting, askWhoPlays])
 
-  // What the last copy made here was painted from, to know which part the next one changes.
-  const last = useRef<{ mapId: string; version: number; shapes: FogShape[]; base: string }>(undefined)
+  // What the last few copies were painted from (made in this window or another of this device), to know which part the next one changes.
+  const copies = useRef<Copy[]>([])
   const host = useRef<ReturnType<typeof hostLiveMap>>(undefined)
   // Each their own (src/ownView.ts): what each character has seen goes out as it changes (ownSender),
   // the latest kept here for a host opened later.
   const own = useRef<ReturnType<typeof ownSender>>(undefined)
   const ownLatest = useRef<{ key: string; asset: string; show: string }>(undefined)
   useEffect(() => {
-    if (!cloud || !mapId || !here) return
+    if (!cloud || !mapId || !hosting) return
     let sentWhole = 0
     let sentVersion = 0
     let waiting: ReturnType<typeof setTimeout> | undefined
     // Closed (the map taken down, or another shown): a judgement still under way writes and says nothing.
     let closed = false
-    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed, await liveMore(world.id))
+    const pinsNow = async () => pinsForPlayers(await db.maps.get(mapId), now.current.players, now.current.claimed, await liveMore(world.id, fightFrom))
     const rulesNow = (m: WorldMap | undefined) => rulesOut(now.current.tokenRules, eachHere(m, now.current.building))
     // The doors the GM opened or shut that players see a badge for (they go with every list of pins).
     const doorsNow = async () => doorsForPlayers(await db.maps.get(mapId))
@@ -311,21 +458,11 @@ export function LiveMapHost({ world }: { world: World }) {
     const referee = async (move: TokenMove) => {
       const r = now.current
       const shown = r.showingId
-      const [m, pin, w] = await Promise.all([db.maps.get(mapId), db.pins.get(move.pin), db.worlds.get(world.id)])
-      const forPlayers = new Set((await pinsForPlayers(m, r.players, r.claimed)).map((p) => p.id))
-      // The fight players are told about: the live session's only, and none while its Lectern shares
-      // nothing or the curtain is down (as tableStateFor sends it).
-      const sessionId = liveSessionOf(world.id)
-      const fight = fightPlayersSee(sessionId ? await db.sessions.get(sessionId) : undefined, w)
-      // What stops a token on the map as players get it (never the GM's own drawing): phones are never
-      // sent it. Worked out from the map as this screen holds it, the same object until the map changes,
-      // so the walls are worked out again only then; but a door opened or shut a moment ago (this screen
-      // may not have the map again yet) counts at once, from the map as stored now.
-      const held = r.map && m && r.map.id === m.id && JSON.stringify(r.map.fog?.doors ?? null) === JSON.stringify(m.fog?.doors ?? null) ? r.map : m
-      const walls = held ? await tokenWallsOf(held) : []
-      // The tokens the GM lent out, as the GM's own world says now (never from the try).
-      const loans = w?.gmScreen?.tokenLoans
-      const verdict = judgeMove({ map: m, shownTo: r.shownTo, pin, forPlayers, players: r.players, members: r.members, loans, rules: r.tokenRules, fight, move, walls })
+      // Judged on everything as this device has it now (src/tableReferee.ts, the master screen's referee
+      // too): the fight players are told about (the live session's only, and none while its Lectern shares
+      // nothing or the curtain is down, as tableStateFor sends it), the walls as players get the map, and
+      // the tokens the GM lent out as the GM's own world says now (never from the try).
+      const { verdict, pin, map: m } = await judgeTry({ worldId: world.id, mapId, move, rules: r.tokenRules, fightFrom, held: r.map, players: r.players, claimed: r.claimed, members: r.members, shownTo: r.shownTo })
       // (taken down, or another showing, while it was being judged: nothing more)
       const gone = () => closed || now.current.showingId !== shown
       if (!verdict.ok) return gone() ? undefined : void h.no(move.n, verdict.why)
@@ -342,7 +479,7 @@ export function LiveMapHost({ world }: { world: World }) {
       if (gone()) return
       // An ordinary move, as the GM's own drag makes it: the next "map" carries it to every screen. (On a
       // Party's view map a lent foe that no character sees there goes out of sight in the same write.)
-      await sightWrite(mapId, () => db.pins.update(pin!.id, tokenPatch(pin!, { position: verdict.at })))
+      await moveToken(mapId, pin!, verdict.at)
       // Only part of the way: the pins go out now (when the players' picture is known here; else with
       // the next "map"), then their app is told why it stopped there.
       if (verdict.stopped) {
@@ -362,27 +499,45 @@ export function LiveMapHost({ world }: { world: World }) {
     own.current = sayOwn
     const latest = ownLatest.current
     if (latest && latest.key !== 'off') sayOwn.set(JSON.parse(latest.key), latest.key, { asset: latest.asset, show: latest.show })
-    const stop = onPlayerFogRendered((r) => {
-      if (r.mapId !== mapId) return
-      // Only when the copy before this one is the very one whose shapes are remembered here (another tab may have made one since).
-      const before = last.current?.mapId === mapId && last.current.base === r.base && last.current.version === r.prev ? last.current.shapes : undefined
-      last.current = { mapId, version: r.version, shapes: r.shapes, base: r.base }
+    // A new players' copy: the part that changed goes to players at once, with the pins.
+    const sendCopy = (r: FogRenderedElsewhere, source: CanvasImageSource, width: number, height: number) => {
+      // Only when the copy before this one is one whose shapes are remembered here (another device may have made one since).
+      const before = copies.current.find((c) => c.mapId === mapId && c.base === r.base && c.version === r.prev)?.shapes
+      copies.current = withCopy(copies.current, { mapId, version: r.version, shapes: r.shapes, base: r.base })
       // The piece is cut now, while the copy is in hand; without the shapes it was last made from (or
       // with a new map picture under it), all of it counts as changed.
-      const { width, height } = r.canvas
-      const box = before ? changedBox(before, r.shapes, r) : undefined
+      const box = before ? changedBox(before, r.shapes, width, height, r.scale) : undefined
       // Nearly all of it changed: all of it is sent, so nothing heard before has to be kept under it.
       const px = box && (box[2] - box[0]) * (box[3] - box[1]) <= 0.9 * width * height ? box : undefined
-      const piece = cutPiece(r.canvas, width, height, px ?? [0, 0, width, height])
+      const piece = cutPiece(source, width, height, px ?? [0, 0, width, height])
       void (async () => {
         const ok = piece && (await h.send({ asset: r.imageId, v: r.version, prev: px ? r.prev : 0, ...piece, whole: !px || undefined, pins: await pinsNow(), rules: rulesNow(await db.maps.get(mapId)), doors: await doorsNow() }))
         // A soft piece (or none that arrived) is put right by the copy itself, so that goes up now.
         if (!ok || piece?.soft) schedule(200)
       })()
+    }
+    const stop = onPlayerFogRendered((r) => {
+      if (r.mapId === mapId) sendCopy(r, r.canvas, r.canvas.width, r.canvas.height)
+    })
+    // One made in another window of this device (a fog tool there, Party's view worked out there, a
+    // light that moved): read from the database, as long as it is still the newest.
+    const stopElsewhere = onPlayerFogRenderedElsewhere((r) => {
+      if (r.mapId !== mapId) return
+      void (async () => {
+        const asset = await db.assets.get(r.imageId)
+        if (closed || !asset || versionOf(asset) !== r.version) return
+        const bitmap = await createImageBitmap(asset.blob)
+        try {
+          if (!closed) sendCopy(r, bitmap, bitmap.width, bitmap.height)
+        } finally {
+          bitmap.close()
+        }
+      })().catch(() => {})
     })
     return () => {
       closed = true
       stop()
+      stopElsewhere()
       clearTimeout(waiting)
       // (nothing is said to players' apps: what they heard belongs to this showing, and whether the map is
       // in Each their own goes with every list of pins, from whichever device keeps it live next)
@@ -391,7 +546,7 @@ export function LiveMapHost({ world }: { world: World }) {
       h.close()
       host.current = undefined
     }
-  }, [cloud, mapId, world.id, here])
+  }, [cloud, mapId, world.id, hosting, fightFrom])
 
   // A copy made elsewhere (before the map went up, or in another tab): if it's up to date, the shapes it was made from are the ones on the map.
   useEffect(() => {
@@ -400,8 +555,8 @@ export function LiveMapHost({ world }: { world: World }) {
     let gone = false
     void Promise.all([fogKey(map), db.assets.get(imageId)]).then(([key, asset]) => {
       const version = versionOf(asset)
-      if (gone || map.fog?.renderedFrom !== key || (last.current?.mapId === map.id && last.current.version >= version)) return
-      last.current = { mapId: map.id, version, shapes: map.fog.shapes, base: key.slice(0, key.lastIndexOf(':')) }
+      if (gone || map.fog?.renderedFrom !== key || copies.current.some((c) => c.mapId === map.id && c.version >= version)) return
+      copies.current = withCopy(copies.current, { mapId: map.id, version, shapes: map.fog.shapes, base: key.slice(0, key.lastIndexOf(':')) })
     })
     return () => {
       gone = true
@@ -416,11 +571,13 @@ export function LiveMapHost({ world }: { world: World }) {
   // (on a dark map, a light put down, moved or taken away, or the party marker carrying a light moving,
   // since only doors players see lit get a badge: the map and its pins are read here).
   const liveId = useLiveSession(world.id)
+  const wrote = useWritesTo(LIVE_PIN_TABLES, hosting)
   const pins = useLiveQuery(
     async () =>
       // (not before it is known whether this is a worldbuilding world: the rules say whether the map is in Each their own)
-      cloud && here && map && campaigns !== undefined ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, liveId)), rules: JSON.parse(rulesKey), doors: await doorsForPlayers(map) }) : '',
-    [cloud, here, map, players, claimed, rulesKey, liveId, world.id, campaigns],
+      // (looked at again when the session this tab is live with changes: liveId)
+      cloud && hosting && map && campaigns !== undefined ? JSON.stringify({ pins: await pinsForPlayers(map, players, claimed, await liveMore(world.id, fightFrom)), rules: JSON.parse(rulesKey), doors: await doorsForPlayers(map) }) : '',
+    [cloud, hosting, map, players, claimed, rulesKey, liveId, world.id, campaigns, fightFrom, wrote],
   )
   useEffect(() => {
     if (!pins || !map) return
@@ -452,7 +609,7 @@ export function LiveMapHost({ world }: { world: World }) {
 // ---------- on players' screens ----------
 
 /** A stored picture once the browser has read it: its address, size and version. The one before stays up until the next is ready. */
-function useLoadedPicture(asset: Asset | undefined) {
+export function useLoadedPicture(asset: Asset | undefined) {
   const [loaded, setLoaded] = useState<{ id: string; url: string; version: number; size: [number, number] }>()
   const urls = useRef(new Set<string>())
   useEffect(() => {
