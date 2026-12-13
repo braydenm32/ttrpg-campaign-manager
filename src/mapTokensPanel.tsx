@@ -10,7 +10,6 @@ import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
 import { carriedOf, isLightKind, LIGHT_KINDS, type LightKind } from './mapLight'
-import { LightKindOptions } from './mapLightBar'
 import {
   cleanToken,
   fighterOf,
@@ -500,7 +499,13 @@ function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: s
       Carries <Help topic="tokenCarries" />
       <select value={kind} onChange={(e) => void set(isLightKind(e.target.value) ? e.target.value : undefined)} aria-label="The light this token carries">
         <option value="">Nothing</option>
-        <LightKindOptions />
+        {/* the very list the Light bar offers for the party's light (LIGHT_KINDS), by the same names; read
+            here rather than through the Light bar, which this card would otherwise load with the app */}
+        {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+          <option key={k} value={k}>
+            {LIGHT_KINDS[k].label}
+          </option>
+        ))}
       </select>
     </label>
   )

@@ -159,7 +159,11 @@ export function LightBar({
               }}
             >
               <option value="">No light</option>
-              <LightKindOptions />
+              {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIGHT_KINDS[k].label}
+                </option>
+              ))}
             </select>
           </label>
           {picked ? (
@@ -200,22 +204,6 @@ export function LightBar({
         </>
       )}
     </div>
-  )
-}
-
-/**
- * The kinds of light someone can carry, by name (LIGHT_KINDS): the party's light here, and what a token
- * carries on its card (src/mapTokensPanel.tsx), so the two offer the very same lights.
- */
-export function LightKindOptions() {
-  return (
-    <>
-      {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
-        <option key={k} value={k}>
-          {LIGHT_KINDS[k].label}
-        </option>
-      ))}
-    </>
   )
 }
 
