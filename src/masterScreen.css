@@ -162,6 +162,8 @@
 .gm-corner-row small { color: #cfc5b2; font-size: .9rem; }
 /* (a button's words don't wrap elsewhere in the app; a row's line may) */
 .gm-corner-row, .gm-corner-tool { white-space: normal; }
+/* Its words stay inside its tile whatever they are: a long name with no space in it breaks where it must. */
+.gm-corner-row > span:not(.gm-corner-pill), .gm-corner-tool > span { overflow-wrap: anywhere; }
 .gm-corner-row:disabled { opacity: .5; }
 .gm-corner-pill { flex: none; padding: .2em .7em; border-radius: 999px; border: 1px solid var(--line); font-size: .85rem; font-weight: 700; color: #cfc5b2; }
 .gm-corner-switch.on .gm-corner-pill { background: var(--gold); border-color: var(--gold); color: #1b1508; }

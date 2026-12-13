@@ -1811,6 +1811,29 @@ async function laidOut(p: Page, parts: Record<string, string>, why: string) {
   return boxes.length
 }
 
+/**
+ * The words that run past the edge of their own tile: for every tile (`tiles`) inside `within`, each run
+ * of words in it is measured as it is drawn, line by line. None is the answer wanted.
+ */
+async function wordsOutside(p: Page, within: string, tiles: string) {
+  return p.locator(within).first().evaluate((root, sel) => {
+    const out: string[] = []
+    for (const tile of root.querySelectorAll<HTMLElement>(sel)) {
+      const box = tile.getBoundingClientRect()
+      const walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent?.trim()) continue
+        const range = document.createRange()
+        range.selectNodeContents(n)
+        for (const r of range.getClientRects()) {
+          if (r.width && (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)) out.push(`“${n.textContent.trim()}” in “${tile.textContent?.trim().slice(0, 40)}”`)
+        }
+      }
+    }
+    return out
+  }, tiles)
+}
+
 test('the dock goes to every edge by its grip and is remembered; nothing overlaps or is cut off on a TV, a laptop and a tablet either way up', async ({ browser }) => {
   test.setTimeout(300_000)
   let made: Made | undefined
@@ -1893,6 +1916,7 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
         while (!(await master.locator('.master-dock-wrap').getAttribute('class'))!.includes(`edge-${edge}`)) await master.locator('.master-dock-grip').click()
         await drawn(master)
         expect(await laidOut(master, parts, `${width}×${height}, dock ${edge}, the corner open`)).toBe(4)
+        expect(await wordsOutside(master, '.gm-corner-panel', '.gm-corner-row, header'), `${width}×${height}, dock ${edge}: words past the edge of their tile in the open corner`).toEqual([])
       }
       // A corner tool in use: its bar in place of the panel.
       await row(master, 'Reveal what’s here').click()
@@ -1900,6 +1924,7 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
         while (!(await master.locator('.master-dock-wrap').getAttribute('class'))!.includes(`edge-${edge}`)) await master.locator('.master-dock-grip').click()
         await drawn(master)
         expect(await laidOut(master, parts, `${width}×${height}, dock ${edge}, a corner tool`)).toBe(4)
+        expect(await wordsOutside(master, '.master-screen', '.gm-corner-tool'), `${width}×${height}, dock ${edge}: words past the edge of a corner tool’s bar`).toEqual([])
       }
       await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
       await master.locator('.gm-corner-panel').getByRole('button', { name: 'Lock' }).click()
