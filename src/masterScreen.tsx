@@ -13,6 +13,7 @@ import { onPulled, pulledAt, schedule, syncStore } from './cloud/sync'
 import { clearShapes, marksKey, ownTableSession, sendPing, sendShape, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey, wipeStrokes, type MapPing, type MapShape, type ShapeKind, type TableState } from './cloud/table'
 import { Skeleton } from './components'
 import { db, newId, type Showing, type World, type WorldMap } from './db'
+import { isBuilding } from './building'
 import { ErrorBoundary } from './ErrorBoundary'
 import { fogChangedElsewhere, fogChangedHere, fogHereSince, playersCopyId, thisDevice } from './fog'
 import { takeFogShapes } from './fogAt'
@@ -39,6 +40,7 @@ import { insidePicture, rulerWords, TABLE_COLOUR, TABLE_NAME, type DrawWay, type
 import { fightFor, judgeTry, moveToken } from './tableReferee'
 import { fightPlayersSee, sameSpot, STOP_WORDS, WHY_WORDS } from './tokenMoves'
 import { PlayersScreen } from './tvScreen'
+import { dismissToast, onToastChange } from './undo'
 import { ForcePlayerView } from './viewMode'
 import './liveMap.css'
 import './masterScreen.css'
@@ -66,7 +68,13 @@ export default function MasterRoute() {
   const { world } = useWorld()
   // Only the GM's own copy of a world (the owner's, a co-GM's, or one with no cloud on the GM's device).
   const mine = !!world && !world.shared
-  const name = mine ? world.name : undefined
+  // ... and never a worldbuilding world (src/building.tsx: no campaign, or "Hide game tools"), where the
+  // screen isn't offered: its address gives one line, as a player's device gets. (Waits for the count,
+  // so a world with no campaign never shows the screen on the way in.)
+  const worldId = world?.id
+  const campaigns = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
+  const building = mine && isBuilding(world, campaigns)
+  const name = mine && !building ? world.name : undefined
   useEffect(() => {
     if (!name) return
     const before = document.title
@@ -75,11 +83,11 @@ export default function MasterRoute() {
       document.title = before
     }
   }, [name])
-  if (world === undefined) return <Skeleton />
-  if (!mine)
+  if (world === undefined || (mine && campaigns === undefined)) return <Skeleton />
+  if (!mine || building)
     return (
       <div className="master-away">
-        <p role="status">The master screen opens from your GM’s own app.</p>
+        <p role="status">{building ? 'The master screen is for a world with a game in it.' : 'The master screen opens from your GM’s own app.'}</p>
       </div>
     )
   return (
@@ -146,6 +154,24 @@ function MasterScreen({ world }: { world: World }) {
   const [folded, setFolded] = useState(false)
   const [edge, setEdge] = useDockEdge()
   const { note, say, clear } = useMasterToast()
+  // The app's own note (src/undo.tsx), raised by shared code the corner calls (Next turn's "… has run out"
+  // names a foe as the GM knows it): never drawn on this page, and dropped as it is raised, so none waits
+  // to show on the Desk after Leave.
+  useEffect(() => {
+    dismissToast()
+    const stop = onToastChange(() => dismissToast())
+    return () => {
+      stop()
+      dismissToast()
+    }
+  }, [])
+  // No browser menu on a long press or a right click anywhere on the page (src/masterScreen.css does the
+  // rest: no callout, no words picked, no pinch of the page).
+  useEffect(() => {
+    const no = (e: Event) => e.preventDefault()
+    document.addEventListener('contextmenu', no, true)
+    return () => document.removeEventListener('contextmenu', no, true)
+  }, [])
 
   // This device keeps the map live from now on (src/fog.ts): the window of this device doing that work
   // says so in the GM's room and the GM's other devices step down (src/liveHost.ts, src/liveMap.tsx).
@@ -306,6 +332,7 @@ function MasterScreen({ world }: { world: World }) {
         tool={cornerTool}
         setTool={setCornerTool}
         map={map}
+        fight={!!fight}
         turn={fight ? nextTurn : undefined}
         onNext={async () => {
           if (!fight) return
@@ -358,6 +385,8 @@ const REVEAL_PX = 40
 const NOTE_FOR = 4500
 /** A move that never shows up on the map lets go of its token after this long. */
 const WAIT_AT_MOST = 6000
+/** Undo takes back the moves made at this screen, the latest first: at most this many. */
+const UNDO_MOST = 10
 
 /** A circle being dragged for Uncover or Cover again, kept apart so only it is drawn again at each step. */
 function circleStore() {
@@ -702,16 +731,23 @@ function MasterMap({
       waitAt(id, to)
       setTimeout(() => setWaiting((w) => (w.get(id) === to ? new Map([...w].filter(([k]) => k !== id)) : w)), WAIT_AT_MOST)
       claim(map.id)
+      // An Undo that can't be done (turned down, or the token gone) leaves the list, so the moves before it
+      // can still be taken back; the note says why, as for any move.
+      const dropUndo = () => undoes && setUndos((u) => u.filter((x) => x.n !== undoes))
       let at = to
       try {
         if (r.open) {
           const pin = await db.pins.get(id)
-          if (!pin?.token || pin.mapId !== map.id || !pin.position) return unwait(id)
+          if (!pin?.token || pin.mapId !== map.id || !pin.position) {
+            dropUndo()
+            return unwait(id)
+          }
           await moveToken(map.id, pin, to)
         } else {
           const { verdict, pin } = await judgeTry({ worldId: world.id, mapId: map.id, move: { pin: id, to, via }, rules: r.rules, fightFrom: 'table', held: r.map, table: true })
           if (!verdict.ok) {
             unwait(id)
+            dropUndo()
             return tell(WHY_WORDS[verdict.why])
           }
           at = verdict.at
@@ -721,6 +757,7 @@ function MasterMap({
         }
       } catch {
         unwait(id)
+        dropUndo()
         return tell(WHY_WORDS.other)
       }
       schedule(200)
@@ -731,7 +768,7 @@ function MasterMap({
         return
       }
       if (turn) setTally((t) => tallyMove(t, turn, { id: n, pin: id, feet: feetOf(ground, got, lp.token?.size) }))
-      setUndos((u) => [...u, { n, pin: id, from, path: got }].slice(-50))
+      setUndos((u) => [...u, { n, pin: id, from, path: got }].slice(-UNDO_MOST))
     },
     [claim, map.id, world.id, ground, near, tell, unwait, waitAt],
   )

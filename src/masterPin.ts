@@ -6,15 +6,22 @@ import { db, type GmScreen, type MasterPin } from './db'
  * (GmScreen.masterPin), which player_view never sends, and never as the digits: only a random salt and
  * the SHA-256 of the salt and the digits (crypto.subtle), so a backup file doesn't show it. Wrong tries
  * are counted on the device that is tried (localStorage, never in the world): five wrong in a row and
- * the pad waits 30 seconds.
+ * the pad waits 30 seconds, and each five more wrong after that 1, 2 and then 5 minutes (5 minutes from
+ * then on); a right PIN starts again from nothing.
  */
 
 export const PIN_SHORTEST = 4
 export const PIN_LONGEST = 8
 /** Wrong tries in a row before the pad waits. */
 export const MOST_WRONG = 5
-/** How long the pad waits after MOST_WRONG wrong tries in a row. */
-export const WAIT_FOR = 30_000
+/** How long the pad waits the first time MOST_WRONG wrong tries are made in a row, then each MOST_WRONG more: the last from then on. */
+export const WAITS = [30_000, 60_000, 120_000, 300_000] as const
+/** The first wait. */
+export const WAIT_FOR = WAITS[0]
+/** How long the pad waits the `n`th time (1: the first) MOST_WRONG wrong tries have been made since the last right PIN. */
+export const waitFor = (n: number) => WAITS[Math.min(Math.max(1, Math.floor(n)), WAITS.length) - 1]
+/** A wait in words: "30 seconds", "1 minute", "5 minutes". */
+export const waitWords = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} seconds` : ms === 60_000 ? '1 minute' : `${Math.round(ms / 60_000)} minutes`)
 
 /** Whether these are digits a PIN may be: 4 to 8 of them, nothing else. */
 export const pinShape = (digits: string) => new RegExp(`^[0-9]{${PIN_SHORTEST},${PIN_LONGEST}}$`).test(digits)
@@ -65,18 +72,31 @@ export async function setMasterPin(worldId: string, digits: string | undefined) 
 
 // ---------- wrong tries, on this device ----------
 
-/** Wrong tries in a row on this device, and until when the pad waits (none: it doesn't). */
+/**
+ * Wrong tries on this device since the last wait (or the last right PIN), how many times the pad has
+ * waited since the last right PIN (`waits`, none: not yet), and until when it waits now (none: it doesn't).
+ */
 export interface Tries {
   wrong: number
+  waits?: number
   until?: number
 }
 
-/** After a try: a right one starts again from nothing; a wrong one counts, and the fifth makes the pad wait 30 seconds (and starts the count again). */
+/**
+ * After a try: a right one starts again from nothing; a wrong one counts, and each fifth makes the pad
+ * wait (30 seconds, then 1, 2 and 5 minutes, waitFor) and starts the count of five again.
+ */
 export function afterTry(t: Tries, right: boolean, now = Date.now()): Tries {
   if (right) return { wrong: 0 }
   const wrong = t.wrong + 1
-  return wrong >= MOST_WRONG ? { wrong: 0, until: now + WAIT_FOR } : { wrong }
+  const was = t.waits ?? 0
+  if (wrong < MOST_WRONG) return { wrong, ...(was ? { waits: was } : {}) }
+  const waits = was + 1
+  return { wrong: 0, waits, until: now + waitFor(waits) }
 }
+
+/** How long the pad will wait after the next MOST_WRONG wrong tries in a row. */
+export const nextWait = (t: Tries) => waitFor((t.waits ?? 0) + 1)
 
 /** How long the pad still waits, in milliseconds (0: it doesn't). */
 export const waitLeft = (t: Tries, now = Date.now()) => (t.until && t.until > now ? t.until - now : 0)
@@ -89,11 +109,13 @@ export function triesHere(worldId: string): Tries {
   try {
     const raw = localStorage.getItem(triesKey(worldId))
     if (raw) {
-      const o = JSON.parse(raw) as { wrong?: unknown; until?: unknown }
+      const o = JSON.parse(raw) as { wrong?: unknown; waits?: unknown; until?: unknown }
       const wrong = typeof o.wrong === 'number' && Number.isInteger(o.wrong) && o.wrong >= 0 && o.wrong < MOST_WRONG ? o.wrong : 0
-      // (a wait longer than WAIT_FOR from now can only be a clock put back: it waits WAIT_FOR at most)
-      const until = typeof o.until === 'number' && Number.isFinite(o.until) ? Math.min(o.until, Date.now() + WAIT_FOR) : undefined
-      return { wrong, ...(until ? { until } : {}) }
+      // (anything odd counts as the most there can be: storage turned strange never makes the pad wait less)
+      const waits = o.waits === undefined ? 0 : typeof o.waits === 'number' && Number.isInteger(o.waits) && o.waits >= 0 ? Math.min(o.waits, 1000) : WAITS.length
+      // (a wait longer than its own from now can only be a clock put back: it waits that long at most)
+      const until = typeof o.until === 'number' && Number.isFinite(o.until) ? Math.min(o.until, Date.now() + waitFor(waits)) : undefined
+      return { wrong, ...(waits ? { waits } : {}), ...(until ? { until } : {}) }
     }
     return { wrong: 0 }
   } catch {
@@ -104,7 +126,7 @@ export function triesHere(worldId: string): Tries {
 export function keepTries(worldId: string, t: Tries) {
   memory.set(worldId, t)
   try {
-    if (!t.wrong && !t.until) localStorage.removeItem(triesKey(worldId))
+    if (!t.wrong && !t.until && !t.waits) localStorage.removeItem(triesKey(worldId))
     else localStorage.setItem(triesKey(worldId), JSON.stringify(t))
   } catch {
     // Storage blocked: this page remembers.

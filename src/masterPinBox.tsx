@@ -11,6 +11,16 @@ import './masterPinBox.css'
  * (src/masterPin.ts). Typed twice, or once with Show ticked; Change and Remove once it is set. Only the
  * owner (or a co-GM) of the world sees it: World settings is the GM's, and the PIN is kept in gmScreen.
  */
+
+/**
+ * The PIN boxes keep the digits hidden without being password boxes, so the browser doesn't offer to
+ * save the PIN as a password (a plain text box drawn as dots, `-webkit-text-security`). A browser that
+ * can't draw a text box as dots gets a password box (with autocomplete off) rather than showing the digits.
+ */
+const dotsDrawn = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc')
+const hiddenBox = { type: dotsDrawn ? 'text' : 'password', className: dotsDrawn ? 'master-pin-dots-box' : undefined } as const
+/** Tells the browser and password keepers to leave these boxes be. */
+const noKeeping = { autoComplete: 'off', 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-form-type': 'other' } as const
 export function MasterPinBox({ world }: { world: World }) {
   const kept = world.gmScreen?.masterPin
   const set = hasPin(kept)
@@ -84,9 +94,9 @@ export function MasterPinBox({ world }: { world: World }) {
           <label>
             {set ? 'New PIN' : 'PIN'}
             <input
-              type={show ? 'text' : 'password'}
+              {...(show ? { type: 'text' } : hiddenBox)}
+              {...noKeeping}
               inputMode="numeric"
-              autoComplete="new-password"
               maxLength={PIN_LONGEST}
               value={pin}
               onChange={(e) => {
@@ -99,7 +109,7 @@ export function MasterPinBox({ world }: { world: World }) {
           {!show && (
             <label>
               Again
-              <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={PIN_LONGEST} value={again} onChange={(e) => setAgain(digits(e.target.value))} />
+              <input {...hiddenBox} {...noKeeping} inputMode="numeric" maxLength={PIN_LONGEST} value={again} onChange={(e) => setAgain(digits(e.target.value))} />
             </label>
           )}
           <label className="inline-check">

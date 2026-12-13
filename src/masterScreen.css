@@ -32,6 +32,15 @@
   border: 5px solid var(--gold); box-shadow: inset 0 0 22px rgb(224 179 84 / .4);
 }
 .master-screen button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/*
+ * Nothing on the screen is the browser's to act on: no long-press menu or callout, no words picked, and no
+ * pinch or pan of the page (the menu itself is turned away in src/masterScreen.tsx). The map keeps its own
+ * pan and pinch (Leaflet does them itself); what scrolls (the corner's panel, the PIN pad, the table
+ * screen's page) keeps an upright scroll by a finger anywhere on it, and nothing else.
+ */
+.master-screen, .master-screen * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.master-screen, .master-screen :not(.live-map, .live-map *) { touch-action: none; }
+.master-screen :is(.gm-corner-panel, .master-pin-pad, .players-screen), .master-screen :is(.gm-corner-panel, .master-pin-pad, .players-screen) * { touch-action: pan-y; }
 
 /* The ordinary table screen, when no map is shown live. */
 .master-table { position: absolute; inset: 0; }

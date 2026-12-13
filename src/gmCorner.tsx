@@ -10,7 +10,7 @@ import { HEX_KEY_LAYER } from './hexcrawl'
 import { Ico } from './icons'
 import { isFoe, partyView } from './mapSight'
 import { nowDay, pinAt, playersPin } from './mapTime'
-import { afterTry, hasPin, keepTries, MOST_WRONG, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitLeft, type Tries } from './masterPin'
+import { afterTry, hasPin, keepTries, MOST_WRONG, nextWait, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitFor, waitLeft, waitWords, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
 import { sightNow } from './sightNow'
 
@@ -194,10 +194,16 @@ export const REVEAL_ANSWER_AFTER = 700
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
+/** What is left of the pad's wait: "29" (seconds), or "1:45" past a minute. */
+const leftWords = (ms: number) => {
+  const s = Math.ceil(ms / 1000)
+  return s < 60 ? `${s}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 /**
  * The big number pad: dots for each digit typed, Cancel and Delete. With the PIN's length known it tries
- * as soon as that many are typed; every try counts (five wrong in a row and the pad waits 30 seconds, on
- * this device), so a tap-by-tap guess can't go uncounted.
+ * as soon as that many are typed; every try counts (five wrong in a row and the pad waits 30 seconds, each
+ * five more 1, 2 and then 5 minutes, on this device), so a tap-by-tap guess can't go uncounted.
  */
 export function PinPad({ world, onRight, onCancel }: { world: World; onRight: () => void; onCancel: () => void }) {
   const kept = world.gmScreen?.masterPin
@@ -225,7 +231,7 @@ export function PinPad({ world, onRight, onCancel }: { world: World; onRight: ()
     setChecking(false)
     setDigits('')
     if (right) return onRight()
-    setNote(t.until ? '' : MOST_WRONG - t.wrong <= 2 ? `That isn’t the PIN. ${MOST_WRONG - t.wrong} more wrong and the pad waits 30 seconds.` : 'That isn’t the PIN.')
+    setNote(t.until ? '' : MOST_WRONG - t.wrong <= 2 ? `That isn’t the PIN. ${MOST_WRONG - t.wrong} more wrong and the pad waits ${waitWords(nextWait(t))}.` : 'That isn’t the PIN.')
   }
   const press = (k: string) => {
     if (waiting || checking) return
@@ -256,7 +262,7 @@ export function PinPad({ world, onRight, onCancel }: { world: World; onRight: ()
           ))}
         </div>
         <p className="master-pin-note" role="status">
-          {waiting ? `Five wrong tries in a row. The pad waits 30 seconds: ${Math.ceil(left / 1000)} left.` : note}
+          {waiting ? `${(tries.waits ?? 1) > 1 ? 'Five more wrong tries' : 'Five wrong tries in a row'}. The pad waits ${waitWords(waitFor(tries.waits ?? 1))}: ${leftWords(left)} left.` : note}
         </p>
         <div className="master-pin-keys">
           {KEYS.map((k) => (
@@ -290,8 +296,9 @@ export type CornerSpot = 'bottom-right' | 'bottom-left'
 
 /**
  * The round "GM" button and, once the PIN is right, the panel. `map` is the map shown (none: the ordinary
- * table screen, where the map's own tools aren't offered). `turn` is the fight players are told about,
- * in the words they are told it ("Now Wren, then Enemy 1"; none: no such fight, so no Next turn).
+ * table screen, where the map's own tools aren't offered). `fight`: players are told of a fight, so Next
+ * turn is offered; `turn` says whose turn it is in the words players are told it ("Now Wren, then Enemy 1";
+ * none when that can't be worked out, as when the one whose turn it is has been marked defeated).
  */
 export function GmCorner({
   world,
@@ -302,6 +309,7 @@ export function GmCorner({
   tool,
   setTool,
   map,
+  fight,
   turn,
   onNext,
   hold,
@@ -321,6 +329,7 @@ export function GmCorner({
   tool: CornerTool | undefined
   setTool: (t: CornerTool | undefined) => void
   map: WorldMap | undefined
+  fight: boolean
   turn: string | undefined
   onNext: () => void
   hold: boolean
@@ -392,12 +401,12 @@ export function GmCorner({
             </span>
             <span className="gm-corner-pill">{hold ? 'On' : 'Off'}</span>
           </button>
-          {turn && (
+          {fight && (
             <button type="button" className="gm-corner-row" onClick={onNext}>
               <Ico as={CaretRight} />
               <span>
                 <strong>Next turn</strong>
-                <small>{turn}</small>
+                {turn && <small>{turn}</small>}
               </span>
             </button>
           )}

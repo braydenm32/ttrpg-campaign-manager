@@ -5,13 +5,13 @@ import { expect, test } from './fixtures'
 import { allText } from './lib/checks'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
-import { fakeRealtime, realtimeHub } from './lib/realtime'
+import { realtimeHub } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { readDatabase, type World } from './lib/world'
 import { PORT } from './lib/server'
 import { cardCorner, lockCorner, nearestEdge } from '../src/masterDock'
-import { afterTry, hasPin, makePin, MOST_WRONG, pinLength, pinMatches, pinShape, WAIT_FOR, waitLeft } from '../src/masterPin'
+import { afterTry, hasPin, makePin, MOST_WRONG, nextWait, pinLength, pinMatches, pinShape, WAIT_FOR, waitFor, waitLeft, waitWords, type Tries } from '../src/masterPin'
 import { lookOf, markBy, marksOn, personOf, TABLE_COLOUR, TABLE_NAME, wipe } from '../src/tableMarks'
 import { judgeMove, STOP_WORDS, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
 import { claimTime, DEAD_GRACE, HOST_QUIET, hostLooksGone, onClaimHeard, outranks, RELEASE_WAIT, releaseWait, takesOverAfterRelease, type Claim } from '../src/liveHost'
@@ -22,7 +22,7 @@ import type { MapFog, Pin } from '../src/db'
  * app in a locked-down page at /master/<world>, showing the live map as players see it.
  *
  * Without a browser: the PIN as it is kept (a salt and a hash, never the digits; five wrong in a row and
- * the pad waits 30 seconds), the referee for a drag at the table (no "whose is it", the turn rule only
+ * the pad waits 30 seconds, then longer), the referee for a drag at the table (no "whose is it", the turn rule only
  * for the token whose turn it is), the table's own marks ("Table", in stone grey, its own Undo and
  * Wipe mine, hidden while Can draw is off), and where the dock, the card and the GM button go.
  *
@@ -47,7 +47,7 @@ const SHOTS = process.env.SHOTS_DIR
 
 // ---------- without a browser ----------
 
-test('the PIN is kept as a salt and a hash, never the digits; five wrong in a row and the pad waits 30 seconds', async () => {
+test('the PIN is kept as a salt and a hash, never the digits; five wrong in a row and the pad waits 30 seconds, then 1, 2 and 5 minutes for each five more, until the right PIN', async () => {
   expect(pinShape('1234')).toBe(true)
   expect(pinShape('12345678')).toBe(true)
   expect(pinShape('123')).toBe(false)
@@ -74,16 +74,34 @@ test('the PIN is kept as a salt and a hash, never the digits; five wrong in a ro
   expect(pinLength({ ...kept, length: 12 })).toBeUndefined()
   expect(pinLength({ salt: kept.salt, hash: kept.hash })).toBeUndefined()
   // Wrong tries in a row: the fifth makes the pad wait 30 seconds, a right one starts again.
-  let t = { wrong: 0 } as { wrong: number; until?: number }
+  let t: Tries = { wrong: 0 }
   for (let i = 1; i < MOST_WRONG; i++) {
     t = afterTry(t, false, 1000)
     expect(t).toEqual({ wrong: i })
   }
+  expect(nextWait(t)).toBe(30_000)
   t = afterTry(t, false, 1000)
-  expect(t).toEqual({ wrong: 0, until: 1000 + WAIT_FOR })
+  expect(t).toEqual({ wrong: 0, waits: 1, until: 1000 + WAIT_FOR })
   expect(waitLeft(t, 1000)).toBe(30_000)
   expect(waitLeft(t, 1000 + WAIT_FOR)).toBe(0)
   expect(afterTry({ wrong: 3 }, true)).toEqual({ wrong: 0 })
+  // Each five more wrong waits longer: 1 minute, 2, then 5, and 5 from then on; a right PIN clears it all.
+  const waited: number[] = [WAIT_FOR]
+  for (let round = 2; round <= 6; round++) {
+    const from = 10_000 * round
+    for (let i = 1; i < MOST_WRONG; i++) {
+      t = afterTry(t, false, from)
+      expect(t).toEqual({ wrong: i, waits: round - 1 })
+    }
+    t = afterTry(t, false, from)
+    expect(t.wrong).toBe(0)
+    expect(t.waits).toBe(round)
+    waited.push(t.until! - from)
+  }
+  expect(waited).toEqual([30_000, 60_000, 120_000, 300_000, 300_000, 300_000])
+  expect([waitFor(0), waitFor(1), waitFor(2), waitFor(3), waitFor(4), waitFor(99)]).toEqual([30_000, 30_000, 60_000, 120_000, 300_000, 300_000])
+  expect([waitWords(30_000), waitWords(60_000), waitWords(120_000), waitWords(300_000)]).toEqual(['30 seconds', '1 minute', '2 minutes', '5 minutes'])
+  expect(afterTry({ wrong: 2, waits: 4 }, true)).toEqual({ wrong: 0 })
 })
 
 test('which device keeps the map live: a later claim outranks (a tie goes to the larger device id), a claim is never before one heard, a release is taken over after up to 2 s unless a claim is heard, and a quiet 20 s makes a try a sign the device keeping it is gone', () => {
@@ -734,6 +752,14 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
     await page.goto(`${w}/settings?tab=features`)
     const box = page.locator('#settings-master-pin')
     await expect(box).toContainText('No PIN')
+    // Digits drawn as dots, in boxes that aren't password boxes and ask for no autocomplete, so the
+    // browser doesn't offer to keep the PIN as a saved password.
+    for (const label of ['PIN', 'Again']) {
+      const input = box.getByLabel(label, { exact: true })
+      expect(await input.getAttribute('type')).toBe('text')
+      expect(await input.getAttribute('autocomplete')).toBe('off')
+      expect(await input.evaluate((e) => getComputedStyle(e).getPropertyValue('-webkit-text-security'))).toBe('disc')
+    }
     await box.getByLabel('PIN', { exact: true }).fill('924613')
     await box.getByLabel('Again').fill('924610')
     await expect(box.getByRole('alert')).toHaveText('The two PINs aren’t the same.')
@@ -813,7 +839,24 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
     await expect(pad(master).getByRole('button', { name: '9', exact: true })).toBeDisabled()
     await pad(master).getByRole('button', { name: 'Cancel' }).click()
     // (the test doesn't wait the whole 30 seconds: the wait is cut to a second on this device)
-    await master.evaluate((wid) => localStorage.setItem(`atlas.masterPinTries.${wid}`, JSON.stringify({ wrong: 0, until: Date.now() + 1000 })), wid)
+    const cut = (waits: number) => master.evaluate(([wid, waits]) => localStorage.setItem(`atlas.masterPinTries.${wid}`, JSON.stringify({ wrong: 0, waits, until: Date.now() + 1000 })), [wid, waits] as const)
+    expect(JSON.parse(tries!).waits).toBe(1)
+    await cut(1)
+    await gmButton.click()
+    await expect(pad(master).getByRole('button', { name: '9', exact: true })).toBeEnabled({ timeout: 5_000 })
+    // Five more wrong: the pad waits longer, a minute, and says so before and after.
+    for (let i = 1; i < 5; i++) {
+      await typePin(master, '111111')
+      await expect(pad(master).locator('.master-pin-note')).toHaveText(5 - i <= 2 ? `That isn’t the PIN. ${5 - i} more wrong and the pad waits 1 minute.` : 'That isn’t the PIN.')
+    }
+    await typePin(master, '111111')
+    await expect(pad(master).locator('.master-pin-note')).toHaveText(/^Five more wrong tries\. The pad waits 1 minute: (1:00|59) left\.$/)
+    await expect(pad(master).getByRole('button', { name: '9', exact: true })).toBeDisabled()
+    const longer = JSON.parse((await master.evaluate((wid) => localStorage.getItem(`atlas.masterPinTries.${wid}`), wid))!)
+    expect(longer.waits).toBe(2)
+    expect(longer.until).toBeGreaterThan(Date.now() + 50_000)
+    await pad(master).getByRole('button', { name: 'Cancel' }).click()
+    await cut(2)
     await gmButton.click()
     await expect(pad(master).getByRole('button', { name: '9', exact: true })).toBeEnabled({ timeout: 5_000 })
     // The right PIN: the panel, open until Lock, with a gold ring round the screen.
@@ -960,6 +1003,119 @@ test('the GM corner open: a drag goes through walls (not after Lock); Uncover a 
     await typePin(master, '2468')
     await row(master, 'Leave the master screen').click()
     await master.waitForURL(/\/w\/[^/]+$/)
+  } finally {
+    await made?.context.close()
+  }
+})
+
+test('at the table: no browser menu on a long press or right click, no pinch of the page; a note the app raises (a foe’s condition running out under its real name) never shows, not even after Leave; Next turn stays when whose turn it is can’t be named; a refused Undo leaves the list, and Undo keeps the last 10 moves', async ({ browser }) => {
+  test.setTimeout(300_000)
+  let made: Made | undefined
+  try {
+    // A fight on the foe's turn, the foe with a condition about to run out.
+    const fight = FIGHT('test-wren', 'c-bandit')
+    fight.combatants = fight.combatants.map((c) => (c.id === 'c-bandit' ? { ...c, conditions: ['Poisoned 1'] as never[] } : c))
+    made = await gmShowing(browser, {
+      name: 'Test minors',
+      drawing: ROOMS,
+      fog: { on: true, shapes: [{ id: 'test-room-a', mode: 'reveal', points: ROOM_A }] },
+      pages: [VEX],
+      pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }],
+      session: (wid) => ({ ...FIGHT_SESSION(wid), lectern: { sceneText: '', presentIds: [], rolls: [], timers: [], combat: fight } }),
+    })
+    const { page, wid } = made
+    await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), masterPin: await makePin('8642') } })
+    const { master, rt } = await openMaster(made)
+
+    // The browser's own menu is turned away everywhere on the page, and nothing there takes a pinch or
+    // picks words; only the map pans and zooms (by itself), and a panel that scrolls scrolls up and down.
+    const menu = (sel: string) =>
+      master.locator(sel).first().evaluate((e) => {
+        const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
+        e.dispatchEvent(ev)
+        return ev.defaultPrevented
+      })
+    for (const sel of ['.master-dock', '.master-card', '.gm-corner-button', '.master-map .leaflet-container', '.master-map .map-token']) expect(await menu(sel), sel).toBe(true)
+    const style = (sel: string) => master.locator(sel).first().evaluate((e) => ({ touch: getComputedStyle(e).touchAction, select: getComputedStyle(e).userSelect }))
+    for (const sel of ['.master-screen', '.master-dock', '.master-dock-button', '.master-card', '.gm-corner-button']) expect(await style(sel), sel).toEqual({ touch: 'none', select: 'none' })
+
+    // Next turn from the corner: the foe's Poisoned runs out, and the app's own note about it (with the
+    // name only the GM knows) is never on this page...
+    await master.locator('.gm-corner-button').click()
+    await typePin(master, '8642')
+    const panel = master.locator('.gm-corner-panel')
+    await expect(panel).toBeVisible()
+    expect(await style('.gm-corner-panel')).toEqual({ touch: 'pan-y', select: 'none' })
+    expect(await style('.gm-corner-row')).toEqual({ touch: 'pan-y', select: 'none' })
+    await expect(row(master, 'Next turn')).toContainText('Now Enemy 1, then Wren')
+    await row(master, 'Next turn').click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', 'test-fight'))!.lectern as { combat: { activeId: string } }).combat.activeId).toBe('c-wren')
+    await expect(master.locator('.master-card')).toContainText('Wren’s turn · then Enemy 1')
+    await master.waitForTimeout(600)
+    for (const t of ['run out', 'Poisoned', 'Vex']) expect((await allText(master)).toLowerCase(), t).not.toContain(t.toLowerCase())
+    await nothingSecret(master, rt.sent)
+    await panel.getByRole('button', { name: 'Lock' }).click()
+
+    // Locked, on Wren's turn. Two moves, then Hold still: Undo is turned down, and leaves the list (it
+    // doesn't stand in the way of the move before it), with the words a phone shows.
+    await dragOn(master, [595, 105], [525, 105])
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([525, 105])
+    await dragOn(master, [525, 105], [525, 175])
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([525, 175])
+    const rules = async (tokenRules: object) => change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), tokenRules } })
+    await rules({ hold: true })
+    await master.waitForTimeout(300)
+    await dock(master, 'Undo').click()
+    await expect(note(master)).toHaveText(WHY_WORDS.hold)
+    expect(await at(page, 'test-t-wren')).toEqual([525, 175])
+    await expect(dock(master, 'Undo')).toBeEnabled()
+    await rules({})
+    await master.waitForTimeout(300)
+    // (the move before it is what Undo takes back now: Wren goes back where she started)
+    await dock(master, 'Undo').click()
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 105])
+    await expect(dock(master, 'Undo')).toBeDisabled()
+
+    // Eleven moves, to and fro: Undo takes back the last 10, and no more.
+    const spots: Point[] = [
+      [595, 105],
+      [525, 105],
+    ]
+    for (let i = 1; i <= 11; i++) {
+      await dragOn(master, spots[(i + 1) % 2], spots[i % 2])
+      await expect.poll(() => at(page, 'test-t-wren')).toEqual(spots[i % 2])
+    }
+    for (let i = 10; i >= 1; i--) {
+      await expect(dock(master, 'Undo')).toBeEnabled()
+      await dock(master, 'Undo').click()
+      await expect.poll(() => at(page, 'test-t-wren')).toEqual(spots[i % 2])
+    }
+    await expect(dock(master, 'Undo')).toBeDisabled()
+    expect(await at(page, 'test-t-wren')).toEqual([525, 105])
+
+    // The one whose turn it is marked defeated: the turn order can't name the turn, and Next turn is still
+    // offered, plainly; it moves the fight on to the next one standing.
+    const down = FIGHT('test-wren', 'c-bandit')
+    down.combatants[1] = { ...down.combatants[1], defeated: true } as (typeof down.combatants)[number]
+    const session = (await getRecord(page, 'sessions', 'test-fight'))!
+    await change(page, 'sessions', 'test-fight', { lectern: { ...(session.lectern as object), combat: down } })
+    await expect(master.locator('.master-card-turn')).toHaveCount(0)
+    await master.locator('.gm-corner-button').click()
+    await typePin(master, '8642')
+    await expect(row(master, 'Next turn')).toHaveText('Next turn')
+    await row(master, 'Next turn').click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', 'test-fight'))!.lectern as { combat: { activeId: string } }).combat.activeId).toBe('c-wren')
+    await expect(master.locator('.master-card')).toContainText('Wren’s turn')
+    await expect(row(master, 'Next turn')).toContainText('Now Wren')
+
+    // ... nor does it wait for the Desk: Leave, and no note from the table follows the GM there.
+    await row(master, 'Leave the master screen').click()
+    await master.waitForURL(/\/w\/[^/]+$/)
+    // (the Desk drawn, the app's own notes with it; looked at once, not waited on: a note goes by itself)
+    await expect(master.getByRole('heading', { name: /Test minors/i }).first()).toBeVisible()
+    await master.waitForTimeout(1000)
+    expect(await master.locator('.undo-toast').count()).toBe(0)
+    expect(await master.locator('body').evaluate((b) => b.textContent ?? '')).not.toMatch(/run out|Vex/)
   } finally {
     await made?.context.close()
   }
@@ -1462,7 +1618,7 @@ test('one device, two windows (the GM’s own and the master screen) on one real
       session: FIGHT_SESSION,
     })
     const m = made
-    const { page, hub, wid, mapId, w } = m
+    const { page, hub, wid, w } = m
     // The GM goes live with the fight's session in their own window (as the Lectern's switch does), so
     // players are told of it, and the table screen follows the same one.
     await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: wid, s: 'test-fight' })
@@ -1702,7 +1858,7 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
   }
 })
 
-test('a player’s device at the master screen’s address gets one line, and a worldbuilding world offers no master screen; a GM’s world offers it beside Table screen and in More', async ({ browser }) => {
+test('a player’s device at the master screen’s address gets one line, and a worldbuilding world offers no master screen and its address gets one line too; a GM’s world offers it beside Table screen and in More', async ({ browser }) => {
   test.setTimeout(180_000)
   let made: Made | undefined
   try {
@@ -1749,6 +1905,14 @@ test('a player’s device at the master screen’s address gets one line, and a 
     await page.goto(`${b}/more`)
     await expect(page.getByRole('heading').first()).toBeVisible()
     await expect(page.getByText('Master screen', { exact: false })).toHaveCount(0)
+    // Its address typed in: the one line a player's device gets, in words of its own, never the screen.
+    const typed = await context.newPage()
+    await typed.goto(b.replace(/^\/w\//, '/master/'))
+    await expect(typed.locator('.master-away')).toHaveText('The master screen is for a world with a game in it.')
+    await typed.waitForTimeout(800)
+    await expect(typed.locator('.master-screen, .master-map, .gm-corner-button, .master-dock, .leaflet-container')).toHaveCount(0)
+    expect((await typed.locator('body').innerText()).trim()).toBe('The master screen is for a world with a game in it.')
+    await typed.close()
     void wid
   } finally {
     await made?.context.close()
