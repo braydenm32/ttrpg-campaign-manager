@@ -8,8 +8,10 @@ import { leaksIn, secretsOf } from './lib/secrets'
  * The TV (the table screen) and the GM's control of it at the top of the Lectern's Show players
  * (laptop only, with a pretend cloud: nothing leaves the machine):
  *  - the curtain: the TV shows the title card, what the GM shows waits behind it (it isn't sent
- *    anywhere), phones get no fight while it's down, and opening it puts it all up;
- *  - the pieces: switched on and off, arranged by hand on the live copy, saved as a layout and put
+ *    anywhere), phones get no fight while it's down, the pieces can be arranged behind it with what
+ *    waits up on the copy, and opening it puts it all up;
+ *  - the pieces: switched on and off, arranged by hand on the live copy (nothing saved until “Use
+ *    this layout”), saved as a layout and put
  *    up again, and the TV shows them where they were put;
  *  - with every piece on, the TV (player view) still shows nothing the GM keeps to themselves.
  * Each test puts back what it changed.
@@ -79,6 +81,25 @@ test('the curtain: the TV shows the title card, a picture waits behind it, phone
     await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.held?.showing?.title).toBe(person.name)
     expect((await worldOf(page, world.id)).screen?.curtain).toBe(true)
 
+    // Arranged behind the curtain: the copy shows the screen as it will be, with the picture up; the curtain stays down.
+    await panel.getByRole('button', { name: 'Arrange' }).click()
+    await expect(panel.locator('.tv-arrange-note')).toContainText('The curtain stays down')
+    await expect(panel.getByRole('button', { name: 'Open the curtain' })).toHaveCount(0)
+    await expect(copy.locator('.title-card')).toHaveCount(0)
+    await expect(copy.locator('.screen-show')).toContainText(person.name)
+    await panel.getByRole('button', { name: /^What you show\. Drag to move it/ }).focus()
+    await page.keyboard.press('Shift+ArrowRight')
+    await page.keyboard.press('Shift+ArrowDown')
+    expect((await worldOf(page, world.id)).screen?.spots).toBeUndefined()
+    await panel.getByRole('button', { name: 'Use this layout' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).screen?.spots?.show).toMatchObject({ x: 7, y: 17 })
+    const held = await worldOf(page, world.id)
+    expect(held.screen?.curtain).toBe(true)
+    expect(held.showing ?? null).toBeNull()
+    expect(held.gmScreen?.held?.showing?.title).toBe(person.name)
+    await expect(toast(page)).toContainText('ready behind the curtain')
+    await expect(copy.locator('.title-card')).toBeVisible()
+
     // Opened:the picture goes up, the fight goes back to phones.
     await panel.getByRole('button', { name: 'Open the curtain' }).click()
     await expect.poll(async () => (await worldOf(page, world.id)).showing?.title).toBe(person.name)
@@ -123,26 +144,35 @@ test('the pieces: switched on, arranged on the live copy, saved as a layout and 
     await expect(copy.locator('.screen-party-hp')).toHaveCount(0)
     await expect(panel.getByRole('checkbox', { name: /With their hit points/ })).not.toBeChecked()
 
-    // Arranged by hand: every piece starts where the screen would put it, then moves.
+    // Arranged by hand: every piece starts where the screen would put it, then moves, on this screen only.
     await panel.getByRole('button', { name: 'Arrange' }).click()
-    await expect.poll(async () => Object.keys((await worldOf(page, world.id)).screen?.spots ?? {}).length).toBeGreaterThan(4)
+    await expect(panel.locator('.tv-arrange-note')).toContainText('Only you see this')
     const title = panel.getByRole('button', { name: /^Title\. Drag to move it/ })
-    const from = (await worldOf(page, world.id)).screen!.spots!.title
+    const spotOf = async (name: RegExp) => {
+      const b = (await panel.getByRole('button', { name }).boundingBox())!
+      const c = (await copy.boundingBox())!
+      return { x: ((b.x - c.x) / c.width) * 100, y: ((b.y - c.y) / c.height) * 100 }
+    }
+    const from = await spotOf(/^Title\. Drag to move it/)
     await title.focus()
     await page.keyboard.press('Shift+ArrowRight')
     await page.keyboard.press('Shift+ArrowDown')
-    await expect.poll(async () => (await worldOf(page, world.id)).screen?.spots?.title).toMatchObject({ x: from.x + 5, y: from.y + 5 })
+    await expect.poll(async () => (await spotOf(/^Title\. Drag to move it/)).x).toBeGreaterThan(from.x + 4)
     // Dragged with the mouse: a tenth of the copy's width moves it a tenth of the screen.
     const party = panel.getByRole('button', { name: /^The party\. Drag to move it/ })
-    const partyFrom = (await worldOf(page, world.id)).screen!.spots!.party
+    const partyFrom = await spotOf(/^The party\. Drag to move it/)
     const box = (await party.boundingBox())!
     const width = (await copy.boundingBox())!.width
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
     await page.mouse.move(box.x + box.width / 2 + width / 10, box.y + box.height / 2 - 20, { steps: 5 })
     await page.mouse.up()
-    await expect.poll(async () => (await worldOf(page, world.id)).screen?.spots?.party?.x ?? 0).toBeGreaterThan(partyFrom.x + 8)
-    await panel.getByRole('button', { name: 'Done arranging' }).click()
+    await expect.poll(async () => (await spotOf(/^The party\. Drag to move it/)).x).toBeGreaterThan(partyFrom.x + 8)
+    // Nothing of it has reached the table screen (or players) yet.
+    expect((await worldOf(page, world.id)).screen?.spots).toBeUndefined()
+    await panel.getByRole('button', { name: 'Use this layout' }).click()
+    await expect.poll(async () => (await worldOf(page, world.id)).screen?.spots?.title).toMatchObject({ x: 7, y: 7 })
+    expect((await worldOf(page, world.id)).screen!.spots!.party!.x).toBeGreaterThan(10)
 
     // Saved as a layout, then the screen left to itself, then the layout put up again.
     await panel.getByRole('button', { name: 'Save this layout' }).click()
@@ -163,7 +193,7 @@ test('the pieces: switched on, arranged on the live copy, saved as a layout and 
     await expect(piece).toContainText(`Session ${s1.number}`)
     const stage = (await page.locator('.tv-stage').boundingBox())!
     const at = (await piece.boundingBox())!
-    expect(Math.abs((at.x - stage.x) / stage.width - (from.x + 5) / 100)).toBeLessThan(0.01)
+    expect(Math.abs((at.x - stage.x) / stage.width - 0.07)).toBeLessThan(0.01)
     await expect(page.locator('.tv-stage .tv-piece.piece-party .screen-party li').first()).toBeVisible()
   } finally {
     await putBack(page, 'sessions', [[s1.id, session]])
