@@ -1183,3 +1183,124 @@ test('in the app 33a: “They see … ft” on the Tokens bar on a map with no w
     await context?.close()
   }
 })
+
+/** The Web Locks the browser holds and waits for, by name, as a page of the app's origin sees them. */
+const locksNow = (p: Page) =>
+  p.evaluate(async () => {
+    const q = await navigator.locks.query()
+    return { held: (q.held ?? []).map((l) => l.name ?? ''), pending: (q.pending ?? []).map((l) => l.name ?? '') }
+  })
+const howMany = (names: string[], name: string) => names.filter((n) => n === name).length
+
+test('in the app S2: while a window of this version looks after a map, a tab of the version before (asking for “atlas-sight:<id>” and waiting, as it did) never gets it; two windows of this version take turns, one leaving the map hands the old name on with no gap, and closing the last lets it go', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let context: BrowserContext | undefined
+  try {
+    // Wren in the room above the long wall; a foe in the room below, by the short wall's end. Party's view, nothing uncovered yet.
+    const it = await gmMap(
+      browser,
+      'Test old tab',
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: pt([105, 105]), token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-gob', label: 'Enemy 1', position: pt([175, 630]), color: '#e57373', token: { side: 'foe' } },
+      ],
+      { more: { fog: { on: true, uncover: 'party', shapes: [] } } },
+    )
+    context = it.context
+    const { page: one, mapId, fog, path } = it
+    const OLD = `atlas-sight:${mapId}`
+    const GUARD = `atlas-sight-guard:${mapId}`
+    const OWN = `atlas-sight-2:${mapId}`
+    await expect.poll(async () => open_(await fog(), [105, 105]), { timeout: 20_000 }).toBe(true)
+    await expect.poll(async () => howMany((await locksNow(one)).held, OLD)).toBe(1)
+    const move = async (p: Page, id: string, at: XY) => {
+      await patchRecord(p, 'pins', id, { position: pt(at) })
+      await tell(p, 'pins', id)
+    }
+
+    // A tab of the version before on the same device: it asks for the old name exactly as it did (and
+    // waits), and would count a look when it got it.
+    const old = await context.newPage()
+    await old.goto('/privacy.html')
+    await old.evaluate((name) => {
+      const w = window as unknown as { looks: number }
+      w.looks = 0
+      void navigator.locks.request(name, async () => {
+        w.looks++
+      })
+    }, OLD)
+    const looks = () => old.evaluate(() => (window as unknown as { looks: number }).looks)
+
+    // Wren walks into the room below: this window works it out; the old tab gets nothing.
+    await move(one, 'test-t-wren', [105, 455])
+    await expect.poll(async () => open_(await fog(), [105, 630]), { timeout: 20_000 }).toBe(true)
+    await one.waitForTimeout(1000)
+    expect(await looks()).toBe(0)
+
+    // A second window of this version on the same map: one holds the old name, the other waits its turn
+    // to (never behind the old tab), and the work goes under this version's own lock, in turn.
+    const two = await context.newPage()
+    await open(two, path)
+    await expect(two.locator('.leaflet-image-layer').first()).toBeVisible()
+    await expect
+      .poll(async () => {
+        const l = await locksNow(one)
+        return [howMany(l.held, OLD), howMany(l.pending, OLD), howMany(l.held, GUARD), howMany(l.pending, GUARD)]
+      })
+      .toEqual([1, 1, 1, 1])
+    await move(two, 'test-t-wren', [595, 455])
+    await expect.poll(async () => open_(await fog(), [630, 400]), { timeout: 20_000 }).toBe(true)
+    await move(one, 'test-t-wren', [525, 525])
+    await move(two, 'test-t-wren', [595, 455])
+    await expect
+      .poll(async () => {
+        const l = await locksNow(one)
+        return howMany(l.held, OWN) + howMany(l.pending, OWN)
+      }, { timeout: 20_000 })
+      .toBe(0)
+    expect(await looks()).toBe(0)
+
+    // The first window leaves the map (within the app): the second takes the old name from it, with no
+    // moment it is free, and works the map out alone (a foe put where Wren can't see goes out of sight).
+    await one.getByRole('navigation', { name: 'Atlas' }).getByRole('link', { name: 'Maps' }).click()
+    await one.waitForURL(/\/maps$/)
+    await expect
+      .poll(async () => {
+        const l = await locksNow(two)
+        return [howMany(l.held, OLD), howMany(l.held, GUARD), howMany(l.pending, GUARD)]
+      })
+      .toEqual([1, 1, 0])
+    await move(two, 'test-t-gob', [105, 350])
+    await expect.poll(async () => (await getRecord(two, 'pins', 'test-t-gob'))!.visibility, { timeout: 20_000 }).toBe('gm')
+    await two.waitForTimeout(1000)
+    expect(await looks()).toBe(0)
+
+    // The last window of this version that looks after the map closes: the old name goes with it.
+    await two.close()
+    await expect.poll(looks, { timeout: 10_000 }).toBe(1)
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app S2: where Web Locks are missing, Party’s view is worked out as before', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let context: BrowserContext | undefined
+  try {
+    const it = await gmMap(browser, 'Test no locks', [{ id: 'test-wren', type: 'pc', name: 'Wren' }], [{ id: 'test-t-wren', label: 'Wren', position: pt([105, 105]), token: { side: 'pc' }, entityId: 'test-wren' }], {
+      init: () => Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined, configurable: true }),
+      more: { fog: { on: true, uncover: 'party', shapes: [] } },
+    })
+    context = it.context
+    const { page, fog } = it
+    expect(await page.evaluate(() => typeof navigator.locks)).toBe('undefined')
+    await expect.poll(async () => open_(await fog(), [105, 105]), { timeout: 20_000 }).toBe(true)
+    expect(open_(await fog(), [105, 630])).toBe(false)
+    await patchRecord(page, 'pins', 'test-t-wren', { position: pt([105, 455]) })
+    await tell(page, 'pins', 'test-t-wren')
+    await expect.poll(async () => open_(await fog(), [105, 630]), { timeout: 20_000 }).toBe(true)
+  } finally {
+    await context?.close()
+  }
+})

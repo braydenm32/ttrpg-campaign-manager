@@ -150,10 +150,62 @@ async function sightThen(map: WorldMap, pins: Pin[]) {
   return sightIfCurrent(map, pins, darkFeet(pins, world?.gmScreen?.tokenDark, await pagesOf(pins, loans), loans), loans)
 }
 
-/** One at a time per map, across this device's tabs. */
+/** This version's own one at a time per map, across this device's windows (a name the version before never asks for). */
+export const sightLock = (mapId: string) => `atlas-sight-2:${mapId}`
+/**
+ * The name the version before took for its one at a time (and waits for: request with no ifAvailable, at
+ * most one waiting request a map in each of its tabs). Held by keepOldTabsOut while a window of this
+ * version looks after the map, so a tab still on the version before never gets it and writes nothing.
+ */
+export const oldSightLock = (mapId: string) => `atlas-sight:${mapId}`
+/** Which one of this device's windows of this version holds the old name for a map (keepOldTabsOut): one at a time, in turn. */
+export const guardLock = (mapId: string) => `atlas-sight-guard:${mapId}`
+/** How long a window that stops looking after a map keeps the old name, at most, for the next window of this version to take it. */
+const HAND_ON = 3000
+
+/** One at a time per map, across this device's windows of this version (sightLock). */
 function locked<T>(mapId: string, fn: () => Promise<T>): Promise<T> {
-  if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request(`atlas-sight:${mapId}`, fn) as Promise<T>
+  if (typeof navigator !== 'undefined' && navigator.locks) return navigator.locks.request(sightLock(mapId), fn) as Promise<T>
   return fn()
+}
+
+/**
+ * While this window looks after a map (PartySightHost), a tab of the same device still on the version
+ * before is kept from working its sight out: it would do it by older rules (no "They see", no carried
+ * lights, no lent eyes) and the two would undo each other's writes. The version before waits for
+ * `atlas-sight:<id>` (oldSightLock) before each look, so this window holds that name. Of this device's
+ * windows of this version one holds it at a time: each waits its turn for guardLock (a name only this
+ * version asks for, so the windows take turns and none is kept waiting by a tab of the version before),
+ * and the one whose turn it is takes the old name at once (steal: a look of the version before already
+ * under way finishes, and no other begins). Leaving, it lets guardLock go first when another window of
+ * this version waits for it, which then takes the old name from it, so there is no moment the old name is
+ * free; with none waiting the old name goes at once, and closing the window lets everything go. The work
+ * itself is under sightLock, never under these, so no window waits for its looks on the guard. Where Web
+ * Locks are missing, nothing (and the version before ran without a lock there too). Returns what stops it.
+ */
+export function keepOldTabsOut(mapId: string): () => void {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (!locks) return () => {}
+  const waiting = new AbortController()
+  let stop!: () => void
+  const stopped = new Promise<void>((r) => (stop = r))
+  void locks
+    .request(guardLock(mapId), { signal: waiting.signal }, async () => {
+      let letGo!: () => void
+      const holding = new Promise<void>((r) => (letGo = r))
+      // (taken from another holder ends this window's hold: only the next guard ever takes it)
+      const old = locks.request(oldSightLock(mapId), { steal: true }, () => holding).catch(() => undefined)
+      await stopped
+      const next = ((await locks.query().catch(() => undefined))?.pending ?? []).some((l) => l.name === guardLock(mapId))
+      if (!next) return letGo()
+      void old.then(letGo)
+      setTimeout(letGo, HAND_ON)
+    })
+    .catch(() => undefined)
+  return () => {
+    waiting.abort()
+    stop()
+  }
 }
 
 /**

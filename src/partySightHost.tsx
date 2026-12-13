@@ -9,7 +9,7 @@ import { db, type World } from './db'
 import { fogHereSince, onFogHostChange } from './fog'
 import { isLiveMap, useShownMap } from './liveMap'
 import { eyesOf, worksOutHere } from './mapSight'
-import { isOpenHere, onOpenChange, watched, workOutSight } from './partySight'
+import { isOpenHere, keepOldTabsOut, onOpenChange, watched, workOutSight } from './partySight'
 
 /** Bumps when a map is opened or closed here, the device keeping a map live changes, or this tab comes to the front or goes behind. */
 let version = 0
@@ -57,8 +57,13 @@ export function PartySightHost({ world }: { world: World }) {
   )
 }
 
-/** One map: a moment after anything the party's sight depends on changes, it is worked out (if this tab still looks after it). */
+/**
+ * One map: a moment after anything the party's sight depends on changes, it is worked out (if this tab
+ * still looks after it). While it is mounted a tab of this device still on the version before is kept
+ * from working it out (keepOldTabsOut).
+ */
 function PartySight({ mapId, shownId }: { mapId: string; shownId: string | undefined }) {
+  useEffect(() => keepOldTabsOut(mapId), [mapId])
   // Read here so a change to any of them is heard: the map, its pins, the GM's numbers and loans (the world) and the eyes' pages.
   const heard = useLiveQuery(async () => {
     const map = await db.maps.get(mapId)
