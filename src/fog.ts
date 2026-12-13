@@ -5,6 +5,7 @@ import { allLights, lightKey, lit, paintDark } from './mapLight'
 import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
+import { noteClaimHere } from './liveHost'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -204,9 +205,14 @@ const hostListeners = new Set<() => void>()
 const tellHosts = () => hostListeners.forEach((l) => l())
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key?.startsWith('atlas.liveMapHost.') && tellHosts())
 
-/** This device showed the map, or just changed its fog: it keeps the map live from now on. */
+/**
+ * This device showed the map, or just changed its fog (or the master screen opened on it or moved
+ * something on it): it keeps the map live from now on. The claim's time is noted too (src/liveHost.ts),
+ * for the word this device's window keeping the map live says in the GM's room.
+ */
 export function fogChangedHere(mapId: string) {
   const now = Date.now()
+  noteClaimHere(mapId, now)
   hostMemory.set(mapId, now)
   try {
     localStorage.setItem(hostKey(mapId), String(now))
@@ -323,6 +329,32 @@ export function onPlayerFogRendered(fn: (r: FogRendered) => void) {
   return () => void renderedListeners.delete(fn)
 }
 
+/** A players' copy made in another window of this device: all but the picture itself, which is read from the database. */
+export type FogRenderedElsewhere = Omit<FogRendered, 'canvas'>
+
+/**
+ * Copies made here are said to this device's other windows (all but the picture), so the one window
+ * that keeps the map live for the device (src/liveMap.tsx, the Web Lock atlas-live) sends players the
+ * part that changed wherever the copy was made (a fog tool, Party's view, a light that moved).
+ */
+const RENDERED_CHANNEL = 'atlas.fogRendered'
+const renderedOut = typeof BroadcastChannel === 'function' ? new BroadcastChannel(RENDERED_CHANNEL) : undefined
+/** This window's own mark on what it says (a channel opened in this same window hears it too). */
+const thisWindow = Math.random().toString(36).slice(2)
+
+/** Calls fn each time another window of this device makes a players' copy of a fogged map. Returns a function that stops it. */
+export function onPlayerFogRenderedElsewhere(fn: (r: FogRenderedElsewhere) => void) {
+  if (typeof BroadcastChannel !== 'function') return () => {}
+  const ch = new BroadcastChannel(RENDERED_CHANNEL)
+  ch.onmessage = (e) => {
+    const r = e.data as (Partial<FogRenderedElsewhere> & { from?: string }) | null
+    if (!r || r.from === thisWindow || typeof r.mapId !== 'string' || typeof r.imageId !== 'string' || typeof r.version !== 'number' || typeof r.prev !== 'number' || typeof r.scale !== 'number' || !Array.isArray(r.shapes) || typeof r.base !== 'string') return
+    const { from: _from, ...told } = r
+    fn(told as FogRenderedElsewhere)
+  }
+  return () => ch.close()
+}
+
 /** One at a time per map, across this device's tabs too, so two never make the same copy at once. */
 const rendering = new Map<string, Promise<unknown>>()
 function oneAtATime<T>(mapId: string, fn: () => Promise<T>): Promise<T> {
@@ -413,6 +445,12 @@ async function renderFogNow(mapId: string) {
       } catch (e) {
         console.error(e)
       }
+    }
+    try {
+      const { canvas: _canvas, ...told } = rendered
+      renderedOut?.postMessage({ ...told, from: thisWindow })
+    } catch {
+      // (a window closing: the copy itself syncs, and the next change sends the part)
     }
   } finally {
     URL.revokeObjectURL(img.src)

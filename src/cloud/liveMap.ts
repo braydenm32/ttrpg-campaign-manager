@@ -8,7 +8,7 @@ import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './liv
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
-import { JOINED, joinRoom, postOnce, sendOnce } from './live'
+import { JOINED, joinRoom, postOnce } from './live'
 
 /**
  * The live map: while the GM shows a map (World.showing with a mapId), players' screens follow its
@@ -355,24 +355,73 @@ export function onTokenAnswer(cloudId: string, no: (n: string, why: MoveWhy | 'o
   return () => table.leave()
 }
 
-/**
- * A device has taken over keeping a shown map live (the master screen, src/masterScreen.tsx, opened on
- * the map, or a move or a GM corner action was made on it; or the GM changed its fog on a device while
- * the map was up there, LiveMapHost): the GM's other devices hear it in the GM's room, where only GMs
- * can send, and step down (LiveMapHost). `device` is the sender's own made-up id (thisDevice in
- * src/fog.ts), so another window of that same device carries on.
- */
-export const sayLiveHost = (cloudId: string, mapId: string, device: string) => sendOnce(tableRoom(cloudId), 'live-host', { mapId: mapId.slice(0, 80), device: device.slice(0, 40) })
+/** What a GM's device says in the GM's room about keeping a shown map live (src/liveHost.ts). */
+export interface LiveHostWord {
+  mapId: string
+  /** The device's own made-up id (thisDevice in src/fog.ts): another window of that same device carries on. */
+  device: string
+  /** When it claimed the map (claimTime: its clock, never before a claim it heard); none from a device that doesn't say. */
+  at?: number
+  /** It lets the map go (its last window on the world closed): another GM device takes it over. */
+  released?: boolean
+}
 
-/** Calls fn when a GM's device says it keeps a map live now (sayLiveHost): the map's id and that device's id, read with care. */
-export function onLiveHost(cloudId: string, fn: (mapId: string, device: string) => void) {
+/**
+ * Says in the GM's room, where only GMs can send, that this device keeps a shown map live now (a claim,
+ * src/liveHost.ts), or lets it go (`released`). Said as soon as the room has joined, however long that
+ * takes, and once; `said` is called when it went out. Returns a function that drops it if it hasn't gone yet.
+ */
+export function sayLiveHost(cloudId: string, w: LiveHostWord, said?: () => void) {
+  const table = joinRoom(tableRoom(cloudId))
+  const payload = { mapId: w.mapId.slice(0, 80), device: w.device.slice(0, 40), ...(w.at !== undefined ? { at: w.at } : {}), ...(w.released ? { released: true } : {}) }
+  let over = false
+  let trying = false
+  const go = async () => {
+    if (over || trying || !table.connected()) return
+    trying = true
+    const ok = await table.send('live-host', payload)
+    trying = false
+    if (!ok || over) return
+    over = true
+    said?.()
+    table.leave()
+  }
+  table.on(JOINED, () => void go())
+  void go()
+  return () => {
+    if (over) return
+    over = true
+    table.leave()
+  }
+}
+
+/** Calls fn when a GM's device says it keeps a map live now, or lets it go (sayLiveHost), read with care. */
+export function onLiveHost(cloudId: string, fn: (w: LiveHostWord) => void) {
   const table = joinRoom(tableRoom(cloudId))
   table.on('live-host', (p) => {
     const mapId = typeof p.mapId === 'string' && p.mapId.length <= 80 ? p.mapId : ''
     const device = typeof p.device === 'string' && p.device.length <= 40 ? p.device : ''
-    if (mapId && device) fn(mapId, device)
+    const at = typeof p.at === 'number' && Number.isFinite(p.at) && p.at > 0 ? p.at : undefined
+    if (mapId && device) fn({ mapId, device, ...(at !== undefined ? { at } : {}), ...(p.released === true ? { released: true } : {}) })
   })
   return () => table.leave()
+}
+
+/**
+ * For a GM's device that isn't keeping a shown map live (src/liveHost.ts): `map` each time a device
+ * keeping a map live is heard (a list of the map, an answer to a try, a cover in Each their own: only
+ * such a device sends those), and `tried` each time a player's try arrives in the GM's inbox (nothing in
+ * it is read: a device keeping the map live judges it).
+ */
+export function watchLiveMap(cloudId: string, heard: { map: () => void; tried: () => void }) {
+  const table = joinRoom(tableRoom(cloudId))
+  const inbox = joinRoom(inboxRoom(cloudId))
+  for (const kind of ['map', 'token-no', 'token-stop', 'own']) table.on(kind, () => heard.map())
+  inbox.on('token-move', () => heard.tried())
+  return () => {
+    table.leave()
+    inbox.leave()
+  }
 }
 
 /** Calls fn when the GM's app says the world changed in the cloud (a newer copy of the picture may be there). */

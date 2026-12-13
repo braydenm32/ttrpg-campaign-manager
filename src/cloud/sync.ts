@@ -106,6 +106,42 @@ export const syncStore = {
   },
 }
 
+// ---------- when each world was last pulled on this device ----------
+
+const pulledKey = (worldId: string) => `atlas.pulled.${worldId}`
+const pulledMemory = new Map<string, number>()
+const pulledListeners = new Set<() => void>()
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key?.startsWith('atlas.pulled.') && pulledListeners.forEach((l) => l()))
+
+/** A world's changes were just pulled here (in whichever tab of this device syncs): noted on the device, for a page that waits for it (the master screen). */
+function notePulled(worldId: string) {
+  const now = Date.now()
+  pulledMemory.set(worldId, now)
+  try {
+    localStorage.setItem(pulledKey(worldId), String(now))
+  } catch {
+    // Storage blocked: this tab remembers.
+  }
+  pulledListeners.forEach((l) => l())
+}
+
+/** When a world's changes were last pulled on this device (0: not that this device knows). */
+export function pulledAt(worldId: string) {
+  try {
+    const v = Number(localStorage.getItem(pulledKey(worldId)))
+    if (v > 0) return v
+  } catch {
+    // Storage blocked: what this tab remembers.
+  }
+  return pulledMemory.get(worldId) ?? 0
+}
+
+/** Calls fn when a world's changes may have just been pulled on this device (any tab). Returns a function that stops it. */
+export function onPulled(fn: () => void) {
+  pulledListeners.add(fn)
+  return () => void pulledListeners.delete(fn)
+}
+
 // ---------- helpers ----------
 
 /** JSON with sorted keys, so the same data always gives the same fingerprint (the cloud reorders keys). */
@@ -1593,6 +1629,7 @@ async function syncAll() {
           await pullWorld(id)
           await retryMissing(id)
         })
+        notePulled(id)
         gotSomewhere()
         const readAt = Date.now()
         // A file that couldn't upload is tried again on the next few syncs, and files are only found by reading everything.

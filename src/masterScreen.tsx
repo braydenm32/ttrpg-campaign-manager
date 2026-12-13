@@ -9,19 +9,19 @@ import { useAuthSession } from './cloud/auth'
 import { pinsForPlayers, sayLiveHost, type LivePin } from './cloud/liveMap'
 import { doorsForPlayers } from './cloud/livePins'
 import { claimedCharacters } from './cloud/players'
-import { schedule } from './cloud/sync'
+import { onPulled, pulledAt, schedule, syncStore } from './cloud/sync'
 import { clearShapes, marksKey, ownTableSession, sendPing, sendShape, useLiveSession, useMarksFromOtherWindows, useTable, windowsKey, wipeStrokes, type MapPing, type MapShape, type ShapeKind, type TableState } from './cloud/table'
 import { Skeleton } from './components'
 import { db, newId, type Showing, type World, type WorldMap } from './db'
 import { ErrorBoundary } from './ErrorBoundary'
-import { fogChangedHere, playersCopyId, thisDevice } from './fog'
+import { fogChangedElsewhere, fogChangedHere, fogHereSince, playersCopyId, thisDevice } from './fog'
 import { takeFogShapes } from './fogAt'
 import { useGameSystem } from './gameSystem'
 import { fogHere, GmCorner, REVEAL_ANSWER_AFTER, revealNear, revealWords, useMasterToast, type CornerTool } from './gmCorner'
 import { Help } from './help'
 import { useWorld } from './hooks'
 import { Ico } from './icons'
-import { isLiveMap, LiveMapHost, useLoadedPicture, useShownMap } from './liveMap'
+import { isLiveMap, LIVE_PIN_TABLES, LiveMapHost, useLoadedPicture, useShownMap, useWritesTo } from './liveMap'
 import type { TokenPlay } from './liveMapView'
 import { underlayOf } from './mapDrawing'
 import { useLineCounts, useRulerDrag, useStrokeDrag, type CatchDrag, type DrawnOn, type DrawPlace } from './mapDrawings'
@@ -99,6 +99,40 @@ function turnNames(combat: TableState['combat'] | undefined) {
   return { now: order[i].name, next: order.length > 1 ? order[(i + 1) % order.length].name : undefined }
 }
 
+/** Away (hidden) longer than this, the master screen claims the map again when it is back in front. */
+const AWAY_FOR = 20_000
+/** How long it waits for a pull while this device can't sync (offline, signed out, or sync in trouble). */
+const OFFLINE_WAIT = 5000
+
+/**
+ * Resolves once this world's changes have been pulled on this device (in any tab) at or after `since`,
+ * or once this device has been unable to sync for OFFLINE_WAIT, or at once for a world with no cloud.
+ */
+function afterPull(worldId: string, cloud: boolean, since: number, ask: { over: boolean }) {
+  return new Promise<void>((resolve) => {
+    if (!cloud) return resolve()
+    let cant = 0
+    let left = false
+    const done = () => {
+      if (left) return
+      left = true
+      stop()
+      clearInterval(every)
+      resolve()
+    }
+    const look = () => {
+      if (ask.over || pulledAt(worldId) >= since) return done()
+      const s = syncStore.get().status
+      const stuck = (typeof navigator !== 'undefined' && navigator.onLine === false) || s === 'offline' || s === 'error' || s === 'off'
+      cant = stuck ? cant || Date.now() : 0
+      if (cant && Date.now() - cant >= OFFLINE_WAIT) done()
+    }
+    const stop = onPulled(look)
+    const every = setInterval(look, 500)
+    look()
+  })
+}
+
 function MasterScreen({ world }: { world: World }) {
   const navigate = useNavigate()
   const cloud = !!world.cloud?.enabled
@@ -112,37 +146,108 @@ function MasterScreen({ world }: { world: World }) {
   const [edge, setEdge] = useDockEdge()
   const { note, say, clear } = useMasterToast()
 
-  // This device keeps the map live from now on (src/fog.ts), and the GM's other devices hear so in the
-  // GM's room and step down (src/liveMap.tsx). Another window of this device shares this device's note.
-  const claim = useCallback(
-    (mapId: string) => {
-      fogChangedHere(mapId)
-      if (cloud) void sayLiveHost(world.id, mapId, thisDevice())
-    },
-    [cloud, world.id],
-  )
+  // This device keeps the map live from now on (src/fog.ts): the window of this device doing that work
+  // says so in the GM's room and the GM's other devices step down (src/liveHost.ts, src/liveMap.tsx).
+  const claim = useCallback((mapId: string) => fogChangedHere(mapId), [])
   const mapId = map?.id
+  // On opening on a shown map, once this world's changes have been pulled on this device since the page
+  // opened (the sync the app starts with, in this tab or another; or after a few seconds when it can't
+  // sync), so a copy that is behind never sends players an older fog.
   useEffect(() => {
-    if (mapId) claim(mapId)
-  }, [mapId, claim])
+    if (!mapId) return
+    const ask = { over: false }
+    void afterPull(world.id, cloud, Math.floor(performance.timeOrigin), ask).then(() => !ask.over && claim(mapId))
+    return () => {
+      ask.over = true
+    }
+  }, [mapId, cloud, world.id, claim])
+  // Back in front after a while away (the screen slept, or the window was hidden): claimed again, as on
+  // opening, once the changes made meanwhile have been pulled (sync reads the world when the app comes back).
+  useEffect(() => {
+    if (!mapId) return
+    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0
+    const ask = { over: false }
+    const seen = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = hiddenAt || Date.now()
+        return
+      }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0
+      hiddenAt = 0
+      if (away > AWAY_FOR) void afterPull(world.id, cloud, Date.now(), ask).then(() => !ask.over && claim(mapId))
+    }
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      ask.over = true
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [mapId, cloud, world.id, claim])
+  // Closed for good while this device keeps the map live and no other window of it has the world open
+  // (none holds or waits for the Web Lock atlas-live): the GM's other devices hear that it lets the map
+  // go, and one takes it over (src/liveHost.ts). Best effort: a closing page may not get it out, and then
+  // the next try or change on another device takes it over (HOST_QUIET).
+  useEffect(() => {
+    if (!cloud || !mapId || typeof navigator === 'undefined' || !navigator.locks) return
+    const name = `atlas-live:${mapId}`
+    let others = true
+    const look = () =>
+      void navigator.locks
+        .query()
+        .then((q) => {
+          others = [...(q.held ?? []), ...(q.pending ?? [])].filter((l) => l.name === name).length > 1
+        })
+        .catch(() => {})
+    look()
+    const every = setInterval(look, 5000)
+    const gone = (e: PageTransitionEvent) => {
+      if (e.persisted || others || !((fogHereSince(mapId) ?? 0) > 0)) return
+      sayLiveHost(world.id, { mapId, device: thisDevice(), released: true })
+      // (and this device no longer keeps it: a window opened here later doesn't take it back on its own)
+      fogChangedElsewhere(mapId)
+    }
+    window.addEventListener('pagehide', gone)
+    return () => {
+      clearInterval(every)
+      window.removeEventListener('pagehide', gone)
+    }
+  }, [cloud, mapId, world.id])
 
-  // Keep the screen awake while it's up, where the browser allows it.
+  // Keep the screen awake while it's up, where the browser allows it: asked again each time the page
+  // comes back in front (the browser lets it go while the page is hidden), and let go on leaving.
   useEffect(() => {
-    let lock: { release: () => Promise<void> } | undefined
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }
-    nav.wakeLock?.request('screen').then(
-      (l) => (lock = l),
-      () => {},
-    )
-    return () => void lock?.release()
+    let lock: { release: () => Promise<void>; addEventListener?: (t: 'release', f: () => void) => void } | undefined
+    let over = false
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<NonNullable<typeof lock>> } }
+    const ask = () => {
+      if (over || lock || document.visibilityState !== 'visible' || !nav.wakeLock) return
+      nav.wakeLock.request('screen').then(
+        (l) => {
+          if (over) return void l.release().catch(() => {})
+          lock = l
+          l.addEventListener?.('release', () => {
+            if (lock === l) lock = undefined
+          })
+        },
+        () => {},
+      )
+    }
+    ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      over = true
+      document.removeEventListener('visibilitychange', ask)
+      void lock?.release().catch(() => {})
+    }
   }, [])
 
   // The fight players are told about (the session the table screen follows), for the card and Next turn.
   const liveId = useLiveSession(world.id)
+  // (looked at again after any write on this device: one made in the GM's own window is never missed)
+  const wrote = useWritesTo(LIVE_PIN_TABLES)
   const fight = useLiveQuery(async () => {
     const s = await ownTableSession(world.id, liveId)
     return s && fightPlayersSee(s, await db.worlds.get(world.id)) ? { id: s.id, campaignId: s.campaignId } : null
-  }, [world.id, liveId])
+  }, [world.id, liveId, wrote])
   const system = useGameSystem(world, fight?.campaignId)
   const table = useOwnTable(world)
   const combat = fight ? table?.combat : undefined
@@ -405,18 +510,25 @@ function MasterMap({
   const picture = useLoadedPicture(asset && asset.id === assetId ? asset : undefined)
   // The pins players get, as the table screen gets them (a claimed character named, a foe's health word
   // in the fight players are told about), each token with the speed of a page players can see.
+  // (worked out again after any write on this device, so a move judged in the GM's own window is drawn
+  // here at once; kept as text, so a write that changes nothing here redraws nothing)
   const liveId = useLiveSession(world.id)
-  const pins = useLiveQuery(async () => {
+  const wrote = useWritesTo(LIVE_PIN_TABLES)
+  const pinsText = useLiveQuery(async () => {
     const { fight } = await fightFor(world.id, 'table')
     const out = await pinsForPlayers(map, undefined, claimedCharacters(world.id), { fight })
     const ids = [...new Set(out.flatMap((p) => (p.token && p.entityId ? [p.entityId] : [])))]
     const pages = new Map((await db.entities.bulkGet(ids)).flatMap((e) => (e ? [[e.id, e] as const] : [])))
-    return out.map((p): LivePin => {
-      const feet = p.token && p.entityId ? speedOf(pages.get(p.entityId), true) : undefined
-      return feet === undefined || !p.token ? p : { ...p, token: { ...p.token, speed: feet } }
-    })
-  }, [map, world.id, liveId])
-  const doors = useLiveQuery(() => doorsForPlayers(map), [map])
+    return JSON.stringify(
+      out.map((p): LivePin => {
+        const feet = p.token && p.entityId ? speedOf(pages.get(p.entityId), true) : undefined
+        return feet === undefined || !p.token ? p : { ...p, token: { ...p.token, speed: feet } }
+      }),
+    )
+  }, [map, world.id, liveId, wrote])
+  const pins = useMemo(() => (pinsText ? (JSON.parse(pinsText) as LivePin[]) : undefined), [pinsText])
+  const doorsText = useLiveQuery(async () => JSON.stringify(await doorsForPlayers(map)), [map, wrote])
+  const doors = useMemo(() => (doorsText ? (JSON.parse(doorsText) as Awaited<ReturnType<typeof doorsForPlayers>>) : undefined), [doorsText])
 
   // Spell shapes and pings: this device's own (and, synced, what the rooms bring); unsynced, the GM's other windows' too.
   const room = useTable(key)

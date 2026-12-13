@@ -5,7 +5,7 @@ import { expect, test } from './fixtures'
 import { allText } from './lib/checks'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
-import { fakeRealtime } from './lib/realtime'
+import { fakeRealtime, realtimeHub } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { readDatabase, type World } from './lib/world'
@@ -14,6 +14,7 @@ import { cardCorner, lockCorner, nearestEdge } from '../src/masterDock'
 import { afterTry, hasPin, makePin, MOST_WRONG, pinLength, pinMatches, pinShape, WAIT_FOR, waitLeft } from '../src/masterPin'
 import { lookOf, markBy, marksOn, personOf, TABLE_COLOUR, TABLE_NAME, wipe } from '../src/tableMarks'
 import { judgeMove, STOP_WORDS, WHY_WORDS, type MoveCase } from '../src/tokenMoves'
+import { claimTime, DEAD_GRACE, HOST_QUIET, hostLooksGone, onClaimHeard, outranks, RELEASE_WAIT, releaseWait, takesOverAfterRelease, type Claim } from '../src/liveHost'
 import type { MapFog, Pin } from '../src/db'
 
 /**
@@ -83,6 +84,89 @@ test('the PIN is kept as a salt and a hash, never the digits; five wrong in a ro
   expect(waitLeft(t, 1000)).toBe(30_000)
   expect(waitLeft(t, 1000 + WAIT_FOR)).toBe(0)
   expect(afterTry({ wrong: 3 }, true)).toEqual({ wrong: 0 })
+})
+
+test('which device keeps the map live: a later claim outranks (a tie goes to the larger device id), a claim is never before one heard, a release is taken over after up to 2 s unless a claim is heard, and a quiet 20 s makes a try a sign the device keeping it is gone', () => {
+  expect(outranks({ at: 2, device: 'a' }, { at: 1, device: 'b' })).toBe(true)
+  expect(outranks({ at: 1, device: 'b' }, { at: 2, device: 'a' })).toBe(false)
+  expect(outranks({ at: 5, device: 'b' }, { at: 5, device: 'a' })).toBe(true)
+  expect(outranks({ at: 5, device: 'a' }, { at: 5, device: 'b' })).toBe(false)
+  expect(outranks({ at: 1, device: 'a' }, undefined)).toBe(true)
+  // A device whose clock is behind still claims after what it heard.
+  expect(claimTime(1000, 5000)).toBe(5001)
+  expect(claimTime(9000, 5000)).toBe(9000)
+  // Hearing: nothing while not keeping the map; down for a claim that outranks this one; else say this one again.
+  expect(onClaimHeard(false, undefined, { at: 1, device: 'x' })).toBe('none')
+  expect(onClaimHeard(true, { at: 10, device: 'a' }, { at: 20, device: 'b' })).toBe('down')
+  expect(onClaimHeard(true, { at: 30, device: 'a' }, { at: 20, device: 'b' })).toBe('again')
+  for (const r of [0, 0.5, 0.9999, 1, -1, 7]) expect(releaseWait(r)).toBeGreaterThanOrEqual(0), expect(releaseWait(r)).toBeLessThan(RELEASE_WAIT)
+  expect(takesOverAfterRelease({ here: false, releaseHeard: 100, claimHeard: 50 })).toBe(true)
+  expect(takesOverAfterRelease({ here: false, releaseHeard: 100, claimHeard: 150 })).toBe(false)
+  expect(takesOverAfterRelease({ here: true, releaseHeard: 100, claimHeard: 0 })).toBe(false)
+  expect(hostLooksGone(0, HOST_QUIET)).toBe(false)
+  expect(hostLooksGone(0, HOST_QUIET + 1)).toBe(true)
+  expect(DEAD_GRACE).toBeGreaterThan(0)
+})
+
+/**
+ * GM devices passing claims and a release in the GM's room, each message arriving 20 to 300 ms after it
+ * is said, each device's clock off by up to 5 s, each waiting releaseWait after the release: the rules of
+ * src/liveHost.ts as LiveMapHost follows them. Returns who keeps the map in the end and how many words were said.
+ */
+function afterRelease(devices: string[], rand: () => number, skews: number[]) {
+  type Dev = { id: string; skew: number; here: boolean; mine?: Claim; heard: number; claimHeard: number; releaseHeard: number }
+  const devs: Dev[] = devices.map((id, i) => ({ id, skew: skews[i], here: false, heard: 0, claimHeard: -1, releaseHeard: -1 }))
+  type Ev = { t: number; run: () => void }
+  const queue: Ev[] = []
+  let words = 0
+  const at = (t: number, run: () => void) => queue.push({ t, run })
+  let now = 0
+  const say = (from: Dev, c: Claim) => {
+    words++
+    for (const d of devs) if (d !== from) at(now + 20 + rand() * 280, () => hear(d, c))
+  }
+  const hear = (d: Dev, c: Claim) => {
+    d.heard = Math.max(d.heard, c.at)
+    d.claimHeard = now
+    const what = onClaimHeard(d.here, d.mine, c)
+    if (what === 'down') d.here = false
+    else if (what === 'again' && d.mine) say(d, d.mine)
+  }
+  // The device that kept the map lets it go at 0: every other device hears it 20 to 300 ms later.
+  for (const d of devs)
+    at(20 + rand() * 280, () => {
+      d.releaseHeard = now
+      at(now + releaseWait(rand()), () => {
+        if (!takesOverAfterRelease({ here: d.here, releaseHeard: d.releaseHeard, claimHeard: d.claimHeard })) return
+        d.mine = { at: claimTime(1_000_000 + now + d.skew, d.heard), device: d.id }
+        d.here = true
+        say(d, d.mine)
+      })
+    })
+  for (let n = 0; queue.length && n < 10_000; n++) {
+    queue.sort((a, b) => a.t - b.t)
+    const e = queue.shift()!
+    now = e.t
+    e.run()
+  }
+  return { hosts: devs.filter((d) => d.here).map((d) => d.id), words }
+}
+
+test('two (or three) GM devices hearing the same release end with exactly one keeping the map live, whatever their clocks, with no storm of words', () => {
+  let seed = 7
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  for (let i = 0; i < 500; i++) {
+    const n = i % 3 === 0 ? 3 : 2
+    const ids = ['dev-a', 'dev-b', 'dev-c'].slice(0, n)
+    const skews = ids.map(() => (rand() - 0.5) * 10_000)
+    const { hosts, words } = afterRelease(ids, rand, skews)
+    expect(hosts, `trial ${i}`).toHaveLength(1)
+    // Each device claims at most once, and says its claim again at most once for each other device's.
+    expect(words, `trial ${i}`).toBeLessThanOrEqual(n * n)
+  }
+  // Two devices with the same clock that both wait the same time: the larger id keeps it.
+  const same = afterRelease(['dev-a', 'dev-b'], () => 0.5, [0, 0])
+  expect(same.hosts).toEqual(['dev-b'])
 })
 
 const MAP = { id: 'm', visibility: 'players' as const, width: 700, height: 700, grid: { size: 70, x: 0, y: 0, lines: true }, fog: undefined as MapFog | undefined }
@@ -279,16 +363,21 @@ const FIGHT = (wren: string, activeId: string) => ({
   ],
 })
 
+type Hub = ReturnType<typeof realtimeHub>
+type Socket = Awaited<ReturnType<Hub['join']>>
+
 interface Made {
   context: BrowserContext
   page: Page
-  gm: Awaited<ReturnType<typeof fakeRealtime>>
+  /** The pretend realtime server every page of the test shares (src: tests/lib/realtime.ts), as the real one is shared. */
+  hub: Hub
+  gm: Socket
   wid: string
   w: string
   mapId: string
   state: CloudState
   /** The pins in the last list the GM's app (either tab) sent to players. */
-  heard: (rt?: Awaited<ReturnType<typeof fakeRealtime>>) => { id: string; label: string; position?: Point }[] | undefined
+  heard: (rt?: Socket) => { id: string; label: string; position?: Point }[] | undefined
 }
 
 /**
@@ -301,7 +390,8 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
   await fakeCloud(context, state)
   const page = await context.newPage()
-  const gm = await fakeRealtime(page)
+  const hub = realtimeHub()
+  const gm = await hub.join(page, 'gm window')
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill(o.name)
@@ -330,13 +420,13 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   await expect(page.locator('.map-live-chip')).toBeVisible()
   const heard = (rt = gm) => rt.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload.pins as { id: string; label: string; position?: Point }[] | undefined
   await expect.poll(() => heard()?.length, { timeout: 20_000 }).toBeGreaterThan(0)
-  return { context, page, gm, wid, w, mapId: map.id, state, heard }
+  return { context, page, hub, gm, wid, w, mapId: map.id, state, heard }
 }
 
-/** The master screen, opened in a tab of the GM's own browser (as the button beside Table screen opens it). */
+/** The master screen, opened in a tab of the GM's own browser (as the button beside Table screen opens it), on the same realtime server. */
 async function openMaster(m: Made) {
   const master = await m.context.newPage()
-  const rt = await fakeRealtime(master)
+  const rt = await m.hub.join(master, 'master window')
   await master.goto(m.w.replace(/^\/w\//, '/master/'))
   await expect(master.locator('.master-map .leaflet-image-layer')).toBeVisible({ timeout: 20_000 })
   await expect(master).toHaveTitle(/^Master screen · /)
@@ -1014,9 +1104,9 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
     await expect(lines(master)).toHaveAttribute('stroke', TABLE_COLOUR)
 
     // A player's line and ruler, heard in the members' room, show on it too.
-    rt.say(`members:${wid}`, 'draw', { id: 'test-sam-line', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
+    made.hub.say(`members:${wid}`, 'draw', { id: 'test-sam-line', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
     await expect(lines(master)).toHaveCount(2)
-    rt.say(`members:${wid}`, 'ruler', { mapId, points: [[105, 105], [105, 385]], uid: 'u-sam' })
+    made.hub.say(`members:${wid}`, 'ruler', { mapId, points: [[105, 105], [105, 385]], uid: 'u-sam' })
     await expect(master.locator('.master-map .ruler-chip').filter({ hasText: 'Wren' })).toHaveText('Wren · 20 ft')
 
     // Its own ruler: everyone sees it, under "Table".
@@ -1034,18 +1124,18 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
     expect(sent('draw-wipe').at(-1)?.payload.all).toBeUndefined()
 
     // The GM's own "Wipe drawings" (from the GM's map) takes everyone's.
-    rt.say(`table:${wid}`, 'draw-wipe', { all: true, mapId, uid: GM.id })
+    made.hub.say(`table:${wid}`, 'draw-wipe', { all: true, mapId, uid: GM.id })
     await expect(lines(master)).toHaveCount(0)
 
-    // A player's move, judged by this screen's own app (it keeps the map live), shows at once.
-    rt.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: [595, 245], uid: 'u-sam', n: 'test-sam-1' })
+    // A player's move (heard by both windows of the GM's device, judged by the one keeping the map live) shows at once.
+    made.hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: [595, 245], uid: 'u-sam', n: 'test-sam-1' })
     await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 245])
     const wrenBox = async () => (await master.locator('.map-token').first().boundingBox())!
     const spot = await onMaster(master, [595, 245])
     await expect.poll(async () => Math.abs((await wrenBox()).x + (await wrenBox()).width / 2 - spot.x)).toBeLessThan(3)
 
     // Can draw off: Draw and Ruler stay on the dock, off, and a tap says why; players' lines and the table's are off the screen.
-    rt.say(`members:${wid}`, 'draw', { id: 'test-sam-line-2', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
+    made.hub.say(`members:${wid}`, 'draw', { id: 'test-sam-line-2', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
     await expect(lines(master)).toHaveCount(1)
     await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), tokenRules: { noDraw: true } } })
     await expect(dock(master, 'Draw')).toHaveAttribute('aria-disabled', 'true')
@@ -1070,12 +1160,13 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
  * pretend live room of its own: `pass` hands it what the master screen's page said in the GM's room, as
  * the realtime server would.
  */
-async function phoneOf(browser: Browser, m: Made, from: Awaited<ReturnType<typeof fakeRealtime>>) {
+/** Sam's phone, a device of its own on the same realtime server: it hears what every GM page says in the rooms it joins. */
+async function phoneOf(browser: Browser, m: Made) {
   const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
   const phone = await context.newPage()
   await offline(phone)
-  const prt = await fakeRealtime(phone)
+  const prt = await m.hub.join(phone, 'phone')
   await phone.goto('/')
   const world = (await getRecord(m.page, 'worlds', m.wid))! as Row & { name: string; showing: Row & { assetId: string } }
   const map = (await getRecord(m.page, 'maps', m.mapId))! as Row & { name: string; width: number; height: number; grid: object }
@@ -1125,14 +1216,7 @@ async function phoneOf(browser: Browser, m: Made, from: Awaited<ReturnType<typeo
   )
   await phone.goto(`/w/${copy}`)
   await expect(phone.locator('.live-map-layer .live-picture')).toBeVisible({ timeout: 20_000 })
-  // What the master screen's page has said in the GM's room so far, passed on once each.
-  let passed = 0
-  const pass = () => {
-    const out = from.sent.filter((x) => x.topic === `realtime:table:${m.wid}`)
-    for (const x of out.slice(passed)) prt.say(`table:${m.wid}`, x.event, x.payload)
-    passed = out.length
-  }
-  return { context, phone, pass }
+  return { context, phone, prt }
 }
 
 /** Where a token is drawn on a screen, as a spot on its map ([y up from the bottom, x], map units), from the picture's box. */
@@ -1160,23 +1244,17 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
     await patchRecord(page, 'maps', made.mapId, { grid: { size: 70, x: 0, y: 0, lines: false } })
     const { master, rt } = await openMaster(made)
     await expect.poll(() => [...rt.joined]).toContain(`realtime:table:${wid}`)
-    const { context, phone, pass } = await phoneOf(browser, made, rt)
+    const { context, phone } = await phoneOf(browser, made)
     other = context
-    // The phone has the map as the master screen's page last sent it: Wren where she stands.
-    await expect.poll(async () => {
-      pass()
-      return phone.locator('.live-map-layer .map-token').count()
-    }).toBe(1)
+    // The phone has the map as the GM's device last sent it (whichever of its windows keeps it live): Wren where she stands.
+    await expect.poll(() => phone.locator('.live-map-layer .map-token').count(), { timeout: 20_000 }).toBe(1)
     expect(near(await tokenSpotOn(phone, '.live-map-layer', 'Wren'), [595, 105])).toBe(true)
 
     // Wren dragged two squares along at the master screen: the phone has her there.
     await dragOn(master, [595, 105], [595, 245])
     await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 245])
     await expect
-      .poll(async () => {
-        pass()
-        return near(await tokenSpotOn(phone, '.live-map-layer', 'Wren'), [595, 245])
-      })
+      .poll(async () => near(await tokenSpotOn(phone, '.live-map-layer', 'Wren'), [595, 245]))
       .toBe(true)
 
     // A line drawn at the master screen: the phone draws it in the table's grey.
@@ -1185,10 +1263,7 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
     await dragOn(master, [455, 175], [455, 455])
     const phoneLines = phone.locator('.live-map-layer .leaflet-table-drawings-pane path.table-line')
     await expect
-      .poll(async () => {
-        pass()
-        return phoneLines.count()
-      })
+      .poll(() => phoneLines.count())
       .toBe(1)
     await expect(phoneLines).toHaveAttribute('stroke', TABLE_COLOUR)
 
@@ -1196,10 +1271,7 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
     await dock(master, 'Ruler').click()
     await dragOn(master, [595, 525], [385, 525], [], false)
     await expect
-      .poll(async () => {
-        pass()
-        return (await phone.locator('.live-map-layer .ruler-chip').allInnerTexts()).join('|')
-      })
+      .poll(async () => (await phone.locator('.live-map-layer .ruler-chip').allInnerTexts()).join('|'))
       .toBe('Table · 15 ft')
     await expect(phone.locator('.live-map-layer path.table-ruler')).toHaveAttribute('stroke', TABLE_COLOUR)
     await master.mouse.up()
@@ -1209,10 +1281,7 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
     const p = await onMaster(master, [245, 245])
     await master.mouse.click(p.x, p.y)
     await expect
-      .poll(async () => {
-        pass()
-        return (await phone.locator('.live-map-layer .ping-name').allInnerTexts()).join('|')
-      })
+      .poll(async () => (await phone.locator('.live-map-layer .ping-name').allInnerTexts()).join('|'))
       .toBe('Table')
   } finally {
     await other?.close()
@@ -1220,57 +1289,244 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
   }
 })
 
-test('one device keeps the shown map live: the master screen takes it over and says so in the GM’s room; a word from another device steps this one down, and a fog change here takes it back and says so, once', async ({ browser }) => {
+/** What the GM's pages have said in the GM's room about keeping a map live (src/liveHost.ts), page by page. */
+const hostWords = (m: Made) => m.hub.everything().filter((x) => x.event === 'live-host' && x.topic === `realtime:table:${m.wid}`)
+const mapLists = (m: Made) => m.hub.everything().filter((x) => x.event === 'map' && x.topic === `realtime:table:${m.wid}` && Array.isArray(x.payload.pins))
+
+test('one device keeps the shown map live: a claim is said once by the window doing the work; a later claim from another device steps it down, an older one has it say its own again, and a claim here after stepping down takes it back, once', async ({ browser }) => {
   test.setTimeout(180_000)
   let made: Made | undefined
   try {
     made = await gmShowing(browser, { name: 'Test hand over', drawing: WALLED, fog: LEFT(), pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }] })
-    const { page, gm, wid, mapId } = made
+    const m = made
+    const { page, hub, wid, mapId } = m
     const key = `atlas.liveMapHost.${mapId}`
     const held = () => page.evaluate((k) => localStorage.getItem(k), key)
-    const said = (rt: typeof gm) => rt.sent.filter((x) => x.event === 'live-host' && x.topic === `realtime:table:${wid}`).map((x) => x.payload)
-    const maps = (rt: typeof gm) => rt.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}`).length
-    // Shown from the laptop: this device keeps it live.
-    await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
     const device = await page.evaluate(() => localStorage.getItem('atlas.deviceId'))
     expect(device).toBeTruthy()
+    // Shown from the laptop: this device keeps it live, and its window said so, with when.
+    await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
+    await expect.poll(() => hostWords(m).length).toBe(1)
+    const first = hostWords(m)[0]
+    expect(first.from).toBe('gm window')
+    expect(first.payload).toEqual({ mapId, device, at: expect.any(Number) })
 
-    // The master screen opens on it: it says in the GM's room that its device keeps the map live now
-    // (the same device as the laptop's tab here, which carries on: they share the note).
-    const { master, rt } = await openMaster(made)
-    await expect.poll(() => said(rt)).toContainEqual({ mapId, device })
-    expect(Number(await held())).toBeGreaterThan(0)
+    // The master screen opens on it, on the same device: it claims the map (once the world has been
+    // pulled), but the window already doing the work has nothing new to say, and only it sends the map.
+    const { master } = await openMaster(m)
+    await expect.poll(() => master.evaluate((id) => Number(localStorage.getItem(`atlas.liveClaim.${id}`)), mapId)).toBeGreaterThan(first.payload.at as number)
+    await master.waitForTimeout(1500)
+    expect(hostWords(m).length).toBe(1)
+    const listsBefore = mapLists(m).length
+    await change(page, 'pins', 'test-t-wren', { position: [595, 175] })
+    await expect.poll(() => mapLists(m).length).toBeGreaterThan(listsBefore)
+    expect(new Set(mapLists(m).map((x) => x.from))).toEqual(new Set(['gm window']))
 
-    // Another device says it took the map over: this device steps down (both windows), and neither sends the map now.
-    gm.say(`table:${wid}`, 'live-host', { mapId, device: 'test-another-device' })
+    // Another device claims it, later than this one: this device steps down (both windows), and sends nothing.
+    const later = Date.now() + 60_000
+    expect(hub.say(`table:${wid}`, 'live-host', { mapId, device: 'test-another-device', at: later })).toBeGreaterThanOrEqual(2)
     await expect.poll(held).toBeNull()
-    await page.waitForTimeout(1500)
-    const quiet = [maps(gm), maps(rt)]
-    await patchRecord(page, 'pins', 'test-t-wren', { position: [595, 175] })
+    await page.waitForTimeout(1000)
+    const quiet = mapLists(m).length
+    await change(page, 'pins', 'test-t-wren', { position: [595, 245] })
     await page.waitForTimeout(3000)
-    expect([maps(gm), maps(rt)], 'a device that stepped down sends nothing').toEqual(quiet)
-    const hosts = said(gm).length + said(rt).length
-    const laptopSaid = said(gm).length
+    expect(mapLists(m).length, 'a device that stepped down sends nothing').toBe(quiet)
+    expect(hostWords(m).length, 'hearing a claim says nothing').toBe(1)
 
-    // The GM changes the fog on the laptop: it takes the map back at once and says so, once (no back and forth).
+    // The GM changes the fog on the laptop: this device takes the map back and says so once, with a
+    // claim later than the one it heard (its clock is behind that device's), and only its working window sends.
     await page.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
     await page.getByRole('button', { name: 'Cover all', exact: true }).click()
     await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
-    await expect.poll(() => said(gm).slice(laptopSaid)).toContainEqual({ mapId, device })
-    await expect.poll(() => maps(gm) + maps(rt), { timeout: 10_000 }).toBeGreaterThan(quiet[0] + quiet[1])
+    await expect.poll(() => hostWords(m).length).toBe(2)
+    const back = hostWords(m)[1]
+    expect(back.from).toBe('gm window')
+    expect(back.payload.device).toBe(device)
+    expect(back.payload.at as number).toBeGreaterThan(later)
+    await expect.poll(() => mapLists(m).length, { timeout: 10_000 }).toBeGreaterThan(quiet)
+    // More fog changes here: nothing more is said (it already keeps the map live).
+    await page.getByRole('button', { name: 'Uncover all', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Uncover all' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'maps', mapId))!.fog as MapFog).shapes.length).toBe(1)
     await page.waitForTimeout(2500)
-    const after = said(gm).length + said(rt).length
-    await page.waitForTimeout(2500)
-    expect(said(gm).length + said(rt).length, 'no back and forth').toBe(after)
-    expect(after - hosts, 'said by each window of this device at most').toBeLessThanOrEqual(2)
-    expect([...said(gm), ...said(rt)].every((x) => x.mapId === mapId && x.device === device)).toBe(true)
+    expect(hostWords(m).length, 'no word for each change').toBe(2)
 
-    // A word about another map, or from this very device, changes nothing.
-    gm.say(`table:${wid}`, 'live-host', { mapId: 'test-another-map', device: 'test-another-device' })
-    gm.say(`table:${wid}`, 'live-host', { mapId, device })
-    await page.waitForTimeout(1500)
+    // A device whose claim is older than this one's (it never heard it): this device keeps the map and
+    // says its own claim once more, unchanged, so that device steps down; nothing after that.
+    hub.say(`table:${wid}`, 'live-host', { mapId, device: 'test-third-device', at: 1000 })
+    await expect.poll(() => hostWords(m).length).toBe(3)
+    expect(hostWords(m)[2].payload).toEqual(back.payload)
     expect(Number(await held())).toBeGreaterThan(0)
+    // A word about another map, or from this very device, changes nothing and brings no answer.
+    hub.say(`table:${wid}`, 'live-host', { mapId: 'test-another-map', device: 'test-another-device', at: later + 10 })
+    hub.say(`table:${wid}`, 'live-host', { mapId, device, at: later + 10 })
+    await page.waitForTimeout(2500)
+    expect(Number(await held())).toBeGreaterThan(0)
+    expect(hostWords(m).length, 'no back and forth').toBe(3)
     await master.close()
+  } finally {
+    await made?.context.close()
+  }
+})
+
+test('a device that hears another let the map go takes it over within 2 s and says so once (not when another claimed it first); one that hears nothing from the device keeping it for 20 s takes it over at the next try; no storm of words', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  try {
+    made = await gmShowing(browser, { name: 'Test let go', drawing: WALLED, fog: LEFT(), pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }] })
+    const m = made
+    const { page, hub, wid, mapId } = m
+    const held = async () => Number(await page.evaluate((k) => localStorage.getItem(k), `atlas.liveMapHost.${mapId}`))
+    const mine = () => hostWords(m).filter((x) => x.from === 'gm window')
+    await expect.poll(() => mine().length).toBe(1)
+    const stepDown = async (device: string) => {
+      hub.say(`table:${wid}`, 'live-host', { mapId, device, at: Date.now() + 1000 })
+      await expect.poll(held).toBe(0)
+    }
+
+    // Another device took it, then lets it go (its master screen closed): this one takes it back after a
+    // random wait of up to 2 s, says so once, and sends players the map again.
+    await stepDown('test-master-device')
+    const lists = mapLists(m).length
+    const asked = Date.now()
+    hub.say(`table:${wid}`, 'live-host', { mapId, device: 'test-master-device', released: true })
+    await expect.poll(held, { timeout: 5000 }).toBeGreaterThan(0)
+    expect(Date.now() - asked).toBeLessThan(4000)
+    await expect.poll(() => mine().length).toBe(2)
+    await expect.poll(() => mapLists(m).length).toBeGreaterThan(lists)
+    // Nothing more for 10 s: no word storm.
+    await page.waitForTimeout(10_000)
+    expect(mine().length, 'one word for the takeover').toBe(2)
+
+    // Let go again, but another GM device claims it at once: this one stays standing by.
+    await stepDown('test-master-device')
+    hub.say(`table:${wid}`, 'live-host', { mapId, device: 'test-master-device', released: true })
+    hub.say(`table:${wid}`, 'live-host', { mapId, device: 'test-laptop-two', at: Date.now() + 2000 })
+    await page.waitForTimeout(4000)
+    expect(await held(), 'another claimed it first').toBe(0)
+    expect(mine().length).toBe(2)
+
+    // The device keeping it goes quiet (asleep, or off the network). A try within 20 s of the last word
+    // from it changes nothing; nor does one while that device is heard sending the map.
+    const tryMove = (n: string) => expect(hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: [595, 175], uid: 'u-sam', n })).toBeGreaterThan(0)
+    tryMove('test-soon')
+    await page.waitForTimeout(DEAD_GRACE + 1500)
+    expect(await held(), 'too soon to say it is gone').toBe(0)
+    for (let i = 0; i < 6; i++) {
+      hub.say(`table:${wid}`, 'map', {})
+      await page.waitForTimeout(4000)
+    }
+    tryMove('test-heard')
+    await page.waitForTimeout(DEAD_GRACE + 1500)
+    expect(await held(), 'it was heard sending the map').toBe(0)
+    expect(mine().length).toBe(2)
+    // 20 s with nothing from it: the next try has this device take the map over, and say so once.
+    await page.waitForTimeout(HOST_QUIET + 1000)
+    expect(await held()).toBe(0)
+    tryMove('test-gone')
+    await expect.poll(held, { timeout: DEAD_GRACE + 4000 }).toBeGreaterThan(0)
+    await expect.poll(() => mine().length).toBe(3)
+    await page.waitForTimeout(4000)
+    expect(mine().length).toBe(3)
+  } finally {
+    await made?.context.close()
+  }
+})
+
+/** Every write to the pins table any window of this browser makes from now on, as Dexie tells the others (counted in a page of its own). */
+async function pinWrites(p: Page) {
+  await p.evaluate(() => {
+    const w = window as unknown as { testPinWrites: number }
+    w.testPinWrites = 0
+    const bc = new BroadcastChannel('x-storagemutated-1')
+    bc.onmessage = (e) => {
+      if (Object.keys(e.data ?? {}).some((k) => k.startsWith('idb://ttrpg-campaign-manager/pins/'))) w.testPinWrites++
+    }
+  })
+  return () => p.evaluate(() => (window as unknown as { testPinWrites: number }).testPinWrites)
+}
+
+test('one device, two windows (the GM’s own and the master screen) on one realtime server: a player’s try reaches both, and one window answers it, writes it and sends one list of the map per change, with the same health word every time; the other takes over when it closes', async ({ browser }) => {
+  test.setTimeout(240_000)
+  let made: Made | undefined
+  try {
+    made = await gmShowing(browser, {
+      name: 'Test two windows',
+      drawing: WALLED,
+      fog: LEFT(),
+      pages: [VEX],
+      pins: [
+        { id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-foe', label: 'Enemy 1', position: [525, 315], token: { side: 'foe', fighter: 'c-bandit' }, color: '#e57373' },
+      ],
+      session: FIGHT_SESSION,
+    })
+    const m = made
+    const { page, hub, wid, mapId, w } = m
+    // The GM goes live with the fight's session in their own window (as the Lectern's switch does), so
+    // players are told of it, and the table screen follows the same one.
+    await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: wid, s: 'test-fight' })
+    await page.reload()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    const { master, rt } = await openMaster(m)
+    await expect(master.locator('.map-token').filter({ hasText: 'Enemy 1' })).toContainText('Bloodied')
+    // Both windows hear the GM's inbox, as both are open on the world.
+    await expect.poll(() => [m.gm.joined.has(`realtime:gm:${wid}`), rt.joined.has(`realtime:gm:${wid}`)]).toEqual([true, true])
+    await master.waitForTimeout(1500)
+    const health = (x: { payload: Record<string, unknown> }) => (x.payload.pins as { id: string; token?: { health?: string } }[]).find((p) => p.id === 'test-t-foe')?.token?.health
+    const writes = await pinWrites(page)
+    const listsFrom = mapLists(m).length
+    const spotIn = (x: { payload: Record<string, unknown> }) => (x.payload.pins as { id: string; position?: Point }[]).find((p) => p.id === 'test-t-wren')?.position
+
+    // A try that is turned down (Sam moving the foe): one answer, from one window, and nothing written.
+    const before = hub.everything().length
+    expect(hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-foe', to: [455, 315], uid: 'u-sam', n: 'test-no-1' })).toBe(2)
+    await expect.poll(() => hub.everything().filter((x) => x.event === 'token-no' && x.payload.n === 'test-no-1').length).toBe(1)
+    await master.waitForTimeout(2000)
+    expect(hub.everything().filter((x) => x.event === 'token-no' && x.payload.n === 'test-no-1').length, 'one answer').toBe(1)
+    expect(await writes(), 'nothing written').toBe(0)
+    expect(await at(page, 'test-t-foe')).toEqual([525, 315])
+
+    // Sam moves Wren on her turn: one write, and one list of the map with her there, from one window.
+    expect(hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: [595, 175], uid: 'u-sam', n: 'test-yes-1' })).toBe(2)
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 175])
+    await expect.poll(() => mapLists(m).slice(0).filter((x) => String(spotIn(x)) === '595,175').length).toBeGreaterThan(0)
+    await master.waitForTimeout(2500)
+    expect(await writes(), 'one write').toBe(1)
+    const moved = mapLists(m).filter((x) => String(spotIn(x)) === '595,175')
+    expect(moved.length, 'one list for the change').toBe(1)
+    expect(hub.everything().slice(before).filter((x) => x.event === 'token-no' || x.event === 'token-stop').map((x) => x.payload.n)).toEqual(['test-no-1'])
+
+    // A move made at the master screen: written there, and sent at once by the window keeping the map live.
+    await dragOn(master, [595, 175], [595, 245])
+    await expect.poll(() => at(page, 'test-t-wren')).toEqual([595, 245])
+    await expect.poll(() => mapLists(m).filter((x) => String(spotIn(x)) === '595,245').length).toBe(1)
+    await master.waitForTimeout(2000)
+    expect(mapLists(m).filter((x) => String(spotIn(x)) === '595,245').length, 'one list for the change').toBe(1)
+    expect(await writes()).toBe(2)
+    // Every list either window sent since names the foe's health the same way, as the master screen draws it.
+    expect([...new Set(mapLists(m).slice(listsFrom).map(health))]).toEqual(['bloodied'])
+    expect(new Set(mapLists(m).slice(listsFrom).map((x) => x.from)).size, 'one window sends').toBe(1)
+
+    // The window that kept the map live closes: the other takes over (the Web Lock passes to it), and
+    // a try is answered, written and sent once, with the same health word (the master screen follows
+    // the session the table screen follows: the same fight).
+    const sender = mapLists(m).at(-1)!.from
+    const other = sender === 'gm window' ? master : page
+    await (sender === 'gm window' ? page : master).close()
+    await expect.poll(() => hub.inRoom(`gm:${wid}`)).toBe(1)
+    // (the window taking over says this device's claim as it begins: the claim is the device's, unchanged)
+    const otherName = sender === 'gm window' ? 'master window' : 'gm window'
+    await expect.poll(() => hostWords(m).filter((x) => x.from === otherName).length, { timeout: 10_000 }).toBe(1)
+    expect(hub.say(`gm:${wid}`, 'token-move', { pin: 'test-t-wren', to: [595, 315], uid: 'u-sam', n: 'test-yes-2' })).toBe(1)
+    await expect.poll(() => at(other, 'test-t-wren'), { timeout: 15_000 }).toEqual([595, 315])
+    await expect.poll(() => mapLists(m).filter((x) => String(spotIn(x)) === '595,315').length).toBe(1)
+    const last = mapLists(m).filter((x) => String(spotIn(x)) === '595,315')[0]
+    expect(last.from).not.toBe(sender)
+    expect(health(last)).toBe('bloodied')
+    await other.waitForTimeout(1500)
+    expect(mapLists(m).filter((x) => String(spotIn(x)) === '595,315').length).toBe(1)
+    void w
   } finally {
     await made?.context.close()
   }
