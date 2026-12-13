@@ -59,3 +59,26 @@
 @media (max-width: 700px) {
   .handout-row { flex-wrap: wrap; }
 }
+
+/* ——— Rows of buttons keep clear of what's above and below them ———
+   Found by measuring every screen on a laptop and a phone for buttons and boxes that touch (December 2026). */
+/* Generators › A dungeon or a village: the name and size on one line, the two buttons on the next,
+   with room between; the size picker never squeezes (it moves under the name when there's no room). */
+.site-generators { display: flex; flex-direction: column; gap: .8em; }
+.site-generators > p { margin: 0; }
+.site-generators > .row > input { flex: 1 1 14em; }
+.gen-section .row > .segmented { flex: none; }
+/* Generators › Your tables: the Roll line sits clear of the list of tables under it. */
+.table-roller + .gen-table-list { margin-top: 1em; }
+/* A place's page: “Add a place inside” clear of the buttons above it. */
+.add-inside { margin-top: 1em; }
+/* World settings › Example world: “Back it up first” and “Reset the example world” apart. */
+#settings-example > .row + button { margin-top: .6em; }
+/* A session's details: “Use today” clear of the date boxes above it. */
+.details-grid .cal-input + button { margin-top: .3em; align-self: flex-start; }
+/* Lists of pages: the filter line clear of the cards. */
+.list-tools { margin-bottom: 1em; }
+/* The party's purse: a little air between each coin's line of buttons. */
+.coin-lines { gap: .5em; }
+/* A session's plan: the “Add a scene / clue” line clear of the last one. */
+.plan-add { margin-top: .8em; }
