@@ -9,6 +9,7 @@
  * below work in picture pixels (x right, y down), as the map builder does.
  */
 import type { LightSource, MapFog, MapLight, Pin, WorldMap } from './db'
+import { tokenForPlayers } from './fogReveal'
 
 export type { LightSource, MapLight }
 type XY = [number, number]
@@ -124,23 +125,32 @@ export function carriedTo(light: MapLight, id: (old: string) => string): MapLigh
 }
 
 /**
- * Whether a token's light reaches players: a point token players get (shown, not kept for one player
- * only). A hidden token carries none, and nor does a foe Party's view has put out of sight (it is
- * hidden), so a light never gives away something hidden.
+ * Whether a token's light reaches players: a point token players get now (tokenForPlayers, the very test
+ * the live pins make: shown, not kept for one player only, and not under the fog: `fog`, the map's). A
+ * hidden token carries none, nor does a foe Party's view has put out of sight (it is hidden), nor a token
+ * standing in covered map (players don't get it, and a lit circle round its spot would show where it
+ * stands), so a light never gives away something hidden.
  */
-export const carriesForPlayers = (p: Pick<Pin, 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>): p is typeof p & { position: XY } =>
-  !!p.token && p.kind === 'point' && !!p.position && p.visibility === 'players' && !p.secretForYou
+export const carriesForPlayers = (p: Pick<Pin, 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>, fog: MapFog | undefined): p is typeof p & { position: XY } =>
+  !!p.token && p.kind === 'point' && !!p.position && tokenForPlayers(p, fog)
 
 /**
  * The lights tokens carry that reach players, in picture pixels: one at each carrier's spot (where it
  * stands: its position, which is where tokenSpot put it, and the very point its eye looks from) with its
- * kind's reach on this map (lightOf), in the order of the pins' ids, so two reads of one map agree.
+ * kind's reach on this map (lightOf), in the order of the pins' ids, so two reads of one map agree. Which
+ * carriers count: those players get now, by the map's fog (carriesForPlayers); `counts` instead, for the
+ * party's sight, which decides the foes that carry a light first (src/sightNow.ts).
  */
-export function carriedLights(map: Parameters<typeof pixelsPerFoot>[0], light: Pick<MapLight, 'carried'> | undefined, pins: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>[]): (Lit & { id: string })[] {
+export function carriedLights(
+  map: Parameters<typeof pixelsPerFoot>[0] & Pick<WorldMap, 'fog'>,
+  light: Pick<MapLight, 'carried'> | undefined,
+  pins: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>[],
+  counts?: (p: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>) => boolean,
+): (Lit & { id: string })[] {
   const kinds = carriedOf(light)
   if (!kinds.size) return []
   return pins
-    .filter((p) => kinds.has(p.id) && carriesForPlayers(p))
+    .filter((p) => kinds.has(p.id) && !!p.token && p.kind === 'point' && !!p.position && (counts ? counts(p) : carriesForPlayers(p, map.fog)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((p) => {
       const l = lightOf(kinds.get(p.id)!, p.position!, map, p.id)

@@ -14,7 +14,7 @@
  */
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
-import { carriedLights, litAt, type Segment } from './mapLight'
+import { carriedLights, carriesForPlayers, litAt, type Segment } from './mapLight'
 import { eyesOf, indexWalls, latticeOf, ownView, partyView, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
@@ -67,12 +67,24 @@ export function hashOf(s: string) {
 export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans) {
   const f = map.fog
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
-  const eyes = eyesOf(pins, loans).map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
-  const carried = carriedLights(map, f?.light, pins).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
+  const eyePins = eyesOf(pins, loans)
+  const eyes = eyePins.map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
+  const carried = carriedLights(map, f?.light, pins, carriesForSight(map, eyePins)).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
   // (Each their own adds its own word at the end, and so do carried lights and "They see", so the fingerprint of any other map is the one the version before made)
   const sees = seesOf(f)
   const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : []), ...(sees !== undefined ? [['sees', sees, sightMeasure(map) ?? null]] : [])]
   return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...more]))
+}
+
+/**
+ * Which tokens' carried lights count for the party's sight: an eye's always (it stands on ground it
+ * sees: its own ground is uncovered by the very look that works this out, the first one after Party's
+ * view is switched on included), any other token's while players get it now (carriesForPlayers: shown,
+ * and not under the fog).
+ */
+export function carriesForSight(map: Pick<WorldMap, 'fog'>, eyePins: readonly { id: string }[]) {
+  const eyes = new Set(eyePins.map((p) => p.id))
+  return (p: Parameters<typeof carriesForPlayers>[0] & { id: string }) => eyes.has(p.id) || carriesForPlayers(p, map.fog)
 }
 
 /** The walls' fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */
@@ -132,7 +144,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   if (busy?.key === key) return busy.run
   const run = (async (): Promise<Sight> => {
     // (the very pins the key was made of: a carrier's light is where they say it is)
-    const light = await lightOn(map, undefined, false, pins)
+    const light = await lightOn(map, undefined, false, pins, carriesForSight(map, eyesOf(pins, loans)))
     const dark = light?.level === 'dark' ? litAt(light.lights, light.walls) : undefined
     const reach = wholeMap(map)
     // ("They see", on a map with no walls: views still reach the whole map, so a new number works nothing out again)

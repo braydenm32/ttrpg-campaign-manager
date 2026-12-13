@@ -28,7 +28,8 @@ import {
   wholeMap,
 } from '../src/mapSight'
 import { eyesOfPlayer, forPhone, gatherOwn, lookOwn, OTHERS, ownMessage, ownParts, readOwnPart, type EyeSight, type OwnPart, type SentPin } from '../src/ownView'
-import { inputsKey } from '../src/sightNow'
+import { carriesForSight, inputsKey } from '../src/sightNow'
+import { doorsForPlayers } from '../src/cloud/livePins'
 
 /**
  * The owner's answers 31a, 32a and 33a about Party's view: each token's card says what light it carries
@@ -111,12 +112,14 @@ test('31a: what a token carries is read with care, kept only for tokens on the m
   ])
   // A carrier moved, shown or hidden: what the party's sight depends on changes (and nothing else does)
   const feet = new Map<string, number>()
-  const at = (p: Pin[]) => inputsKey({ ...map, fog: { on: true, uncover: 'party', shapes: [], light } }, p, feet)
+  const at = (p: Pin[], shapes: FogShape[] = [ALL]) => inputsKey({ ...map, fog: { on: true, uncover: 'party', shapes, light } }, p, feet)
   const k = at(pins)
   expect(at(pins)).toBe(k)
   expect(at(pins.map((p) => (p.id === 'a' ? { ...p, position: pt([175, 105]) } : p)))).not.toBe(k)
   expect(at(pins.map((p) => (p.id === 'e' ? { ...p, visibility: 'gm' as const } : p)))).not.toBe(k)
   expect(at(pins.map((p) => (p.id === 'b' ? { ...p, position: pt([175, 455]) } : p)))).toBe(k)
+  // (and whether each carrier stands in uncovered map: the foe at (600, 600) covered over, its light goes)
+  expect(at(pins, [ALL, { id: 'c', mode: 'hide', points: [[0, 560], [140, 560], [140, 700], [0, 700]] }])).not.toBe(k)
 })
 
 test('31a: on a dark map a character carrying a torch sees as far as it reaches, walls stopping it; it follows the character, and a hidden token’s or an out-of-sight foe’s light counts for nothing', () => {
@@ -207,6 +210,60 @@ test('31a: a foe carrying a torch that walks out of view on a dark map goes out 
   expect(look(map, one.pins, one.fog, walls, light).r).toBeUndefined()
   // (without holding back, that same look would have shown the other goblin by a light about to go)
   expect(look(map, two, listed, walls, light, undefined, false).r?.show).toEqual(['f2'])
+})
+
+// ---------- B1: a carried light under the fog ----------
+
+/** The left half of a 700 × 700 map uncovered by hand (picture x below 350). */
+const LEFT: FogShape = { id: 'left', mode: 'reveal', points: [[0, 0], [700, 0], [700, 350], [0, 350]] }
+
+test('B1: a token standing in covered map carries no light: nothing round its spot is lit for players, not in the picture, not by litAt, not for a door; uncovered, it lights', async () => {
+  const light: MapLight = { level: 'dark', lights: [], carried: { f: 'lantern' } }
+  const map = squares('m', { fog: { on: true, shapes: [LEFT], light } })
+  // a shown foe with a lantern (30 ft bright, 30 dim: 840 px) on the covered half, at (420, 350)
+  const foe = token('f', 'foe', [420, 350])
+  expect(carriedLights(map, light, [foe])).toEqual([])
+  const lit = litAt(allLights(map, light, undefined, [], carriedLights(map, light, [foe])), [])
+  expect([lit(300, 350), lit(100, 350)]).toEqual([false, false])
+  // a door on the uncovered half, opened by the GM (a .dd2vtt map's door), lit only by that lantern: no badge
+  const door = { ...map, fog: { ...map.fog!, portals: [[[330, 300], [370, 300]]] as [number, number][][], doors: { 0: 'open' as const } } }
+  const lightNow = (pins: Pin[]) => async (m: WorldMap) => ({ level: 'dark' as const, walls: [] as Segment[], lights: allLights(m, m.fog!.light!, undefined, [], carriedLights(m, m.fog!.light, pins)), dim: [] })
+  expect(await doorsForPlayers(door, lightNow([foe]))).toEqual([])
+  // nor by a hidden carrier standing right by it
+  const hidden = token('f', 'foe', [250, 350], { visibility: 'gm' })
+  expect(await doorsForPlayers(door, lightNow([hidden]))).toEqual([])
+  // shown on the uncovered half, the same lantern lights it all, and the door's badge goes
+  const there = token('f', 'foe', [250, 350])
+  expect(carriedLights(map, light, [there])).toHaveLength(1)
+  const litThere = litAt(allLights(map, light, undefined, [], carriedLights(map, light, [there])), [])
+  expect([litThere(300, 350), litThere(100, 350)]).toEqual([true, true])
+  expect(await doorsForPlayers(door, lightNow([there]))).toEqual([{ at: [350, 300], open: true }])
+  // the whole map uncovered: the one on the right lights too (the fog's shapes decide, so the picture's key, which holds them, follows)
+  const all = { ...map, fog: { ...map.fog!, shapes: [ALL] } }
+  expect(carriedLights(all, light, [foe])).toHaveLength(1)
+})
+
+test('B1: in Party’s view a character’s torch always counts for the sight (its own ground is always seen), the first look after it is switched on with the fog not in use too; any other token’s only while players get it', () => {
+  const light: MapLight = { level: 'dark', lights: [], carried: { w: 'torch', s: 'lantern' } }
+  // switched on from a dark map whose fog was on only for the dark: everything covered (partyFog), nothing seen yet
+  const map = squares('m', { fog: { on: true, uncover: 'party', shapes: [], light } })
+  const wren = token('w', 'pc', [105, 175])
+  const scout = token('s', 'ally', [455, 175])
+  const pins = [wren, scout]
+  const counts = carriesForSight(map, eyesOf(pins))
+  expect(carriedLights(map, light, pins, counts).map((c) => c.id)).toEqual(['w'])
+  // (what players get now: neither, both stand in covered map)
+  expect(carriedLights(map, light, pins)).toEqual([])
+  // the first look: lit by her torch and in view, so uncovered at once, 25 ft away; the scout's lantern lights nothing
+  const eyes = eyesOf(pins).map((p) => eyeAt(p, map.height, 0, groundOf(map, p)))
+  const sees = sightOf(eyes, [], wholeMap(map), litAt(allLights(map, light, undefined, [], carriedLights(map, light, pins, counts)), []))
+  const L = latticeOf(map)
+  const shapes = nextSeen([], L, sees)!
+  expect(pointRevealed(shapes, pt([455, 175]))).toBe(true)
+  expect(pointRevealed(shapes, pt([665, 665]))).toBe(false)
+  // after that look her spot is uncovered, so players get her and her torch counts for them too
+  expect(carriedLights({ ...map, fog: { ...map.fog!, shapes } }, light, pins).map((c) => c.id)).toEqual(['s', 'w'])
+  // (the scout stands in what her torch lit: once uncovered, players get it and so its lantern)
 })
 
 // ---------- 32a: tokens lent to a player are eyes ----------
@@ -702,6 +759,35 @@ test('in the app 31a: on a dark map in Party’s view, “Carries: Torch” on a
     await card.getByRole('button', { name: 'Take off the map' }).click()
     await expect.poll(async () => (await fog())?.light?.carried).toEqual({ 'test-t-scout': 'lantern', 'test-t-gob': 'torch' })
     expect(await getRecord(host, 'pins', 'test-t-wren')).toBeFalsy()
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app B1: a foe with a lantern standing in covered map lights nothing on the players’ picture; the fog taken off its spot, it lights', async ({ browser }) => {
+  test.setTimeout(120_000)
+  let context: BrowserContext | undefined
+  try {
+    const light: MapLight = { level: 'dark', lights: [], carried: { 'test-t-gob': 'lantern' } }
+    const it = await gmMap(browser, 'Test covered carrier', [], [{ id: 'test-t-gob', label: 'Enemy 1', position: pt([420, 350]), color: '#e57373', token: { side: 'foe' } }], {
+      drawing: null,
+      more: { grid: { size: 70, x: 0, y: 0, lines: true }, fog: { on: true, shapes: [LEFT], light } },
+    })
+    context = it.context
+    const { page: host, mapId, fog } = it
+    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await expect(host.locator('.map-live-chip')).toBeVisible()
+    // Under the fog: players don't get the goblin, and its lantern lights nothing on their half.
+    let p = await playersPicture(host, fog)
+    expect(await brightness(host, p.id, [300, 350])).toBeLessThan(25)
+    expect(await brightness(host, p.id, [100, 350])).toBeLessThan(25)
+    expect(it.sent()?.map((x) => x.id) ?? []).toEqual([])
+    // The fog taken off its spot (the whole map uncovered): the picture is made again, lit round it.
+    await patchRecord(host, 'maps', mapId, { fog: { ...(await fog())!, shapes: [LEFT, ALL] } })
+    await tell(host, 'maps', mapId)
+    p = await playersPicture(host, fog, p.v)
+    await expect.poll(() => brightness(host, p.id, [300, 350]), { timeout: 20_000 }).toBeGreaterThan(40)
+    await expect.poll(() => it.sent()?.map((x) => x.id), { timeout: 20_000 }).toEqual(['test-t-gob'])
   } finally {
     await context?.close()
   }

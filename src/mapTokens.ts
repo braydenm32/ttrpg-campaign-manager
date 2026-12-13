@@ -1,13 +1,14 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapFog, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
 import { carriedOf, withCarried, type LightKind } from './mapLight'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
-import { fogChangedHere, pinRevealed } from './fog'
+import { fogChangedHere } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { isFoe, partyView } from './mapSight'
 import { putParty, relight } from './partyMarker'
 import { lentTo } from './tokenLoans'
+import { tokenForPlayers } from './fogReveal'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { sightNow } from './sightNow'
 import { distanceText } from './travel'
@@ -876,9 +877,8 @@ export async function convertSpots(place: TokenPlace, session: Pick<Session, 'id
 
 // ---------- what players get ----------
 
-/** Whether players get this token as it stands: marked for them, not one player's alone, and not under the fog. */
-export const tokenForPlayers = (t: Pick<Pin, 'visibility' | 'secretForYou' | 'position' | 'points'>, fog: MapFog | undefined) =>
-  t.visibility === 'players' && !t.secretForYou && pinRevealed(fog?.on ? fog : undefined, t)
+/** Whether players get this token as it stands: marked for them, not one player's alone, and not under the fog (src/fogReveal.ts, where the light's sums read it too). */
+export { tokenForPlayers }
 
 /**
  * For the turn order players get (tableStateFor): which tokens stand for each combatant of a
