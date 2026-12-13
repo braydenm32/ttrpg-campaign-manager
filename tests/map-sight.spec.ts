@@ -461,8 +461,8 @@ test('a foe no one sees is hidden and listed, and shown again when seen; big tok
   const L = latticeOf(map)
   // everything uncovered by hand, the party on the left
   const fog: MapFog = { on: true, shapes: [rect('all', 'reveal', 0, 0, 700, 700)], uncover: 'party' }
-  const seen = (spots: XY[]) => spots.some(([x, y]) => sees(x, y))
-  const spots = (p: Pin & { position: XY }) => tokenSpots(map, p)
+  // (whether a foe is seen: by any of its spots)
+  const seen = (p: Pin & { position: XY }) => tokenSpots(map, p).some(([x, y]) => sees(x, y))
   const pins = [
     token('left', 'foe', [175, 175]),
     token('right', 'foe', [525, 175]),
@@ -474,22 +474,22 @@ test('a foe no one sees is hidden and listed, and shown again when seen; big tok
     token('covered', 'foe', [525, 600]),
   ]
   const covered = { ...fog, shapes: [...fog.shapes, rect('c', 'hide', 420, 560, 700, 700)] }
-  const a = foesNow(pins, covered, seen, spots)!
+  const a = foesNow(pins, covered, seen)!
   expect(a).toEqual({ show: [], hide: ['right'], unseen: ['right'] })
   expect(tokenSpots(map, pins[4])).toHaveLength(4)
   // hidden as asked: now the GM's screen has it hidden and listed; nothing more to do while unseen
   const hiddenNow = pins.map((p) => (a.hide.includes(p.id) ? { ...p, visibility: 'gm' as const } : p))
-  expect(foesNow(hiddenNow, { ...covered, unseen: a.unseen }, seen, spots)).toBeUndefined()
+  expect(foesNow(hiddenNow, { ...covered, unseen: a.unseen }, seen)).toBeUndefined()
   // a character steps round the wall: shown again, off the list; the GM's own hidden foe stays hidden
   const everywhere = () => true
-  expect(foesNow(hiddenNow, { ...covered, unseen: ['right', 'own-gone'] }, everywhere, spots)).toEqual({ show: ['right'], hide: [], unseen: undefined })
+  expect(foesNow(hiddenNow, { ...covered, unseen: ['right', 'own-gone'] }, everywhere)).toEqual({ show: ['right'], hide: [], unseen: undefined })
   // the GM unticks Hidden on a listed foe that no one sees: the rule hides it again at once
   const unticked = hiddenNow.map((p) => (p.id === 'right' ? { ...p, visibility: 'players' as const } : p))
-  expect(foesNow(unticked, { ...covered, unseen: ['right'] }, seen, spots)).toEqual({ show: [], hide: ['right'], unseen: ['right'] })
+  expect(foesNow(unticked, { ...covered, unseen: ['right'] }, seen)).toEqual({ show: [], hide: ['right'], unseen: ['right'] })
   // the GM ticks Hidden on it: their own choice, taken off the list (that is done by the card) and left alone after
-  expect(foesNow(hiddenNow, { ...covered, unseen: [] }, everywhere, spots)).toBeUndefined()
+  expect(foesNow(hiddenNow, { ...covered, unseen: [] }, everywhere)).toBeUndefined()
   // a foe the GM hid on purpose is never shown by the rule
-  expect(foesNow([token('own', 'foe', [100, 100], { visibility: 'gm' })], fog, everywhere, spots)).toBeUndefined()
+  expect(foesNow([token('own', 'foe', [100, 100], { visibility: 'gm' })], fog, everywhere)).toBeUndefined()
   // back to By hand: every listed foe is shown and the list cleared
   const listed = { ...covered, unseen: ['right', 'gone', 'left'] }
   expect(foesBack(hiddenNow, listed)).toEqual(['right'])

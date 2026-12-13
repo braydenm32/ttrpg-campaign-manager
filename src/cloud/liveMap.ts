@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
-import { isFoe, latticeOf, ownView, partyView } from '../mapSight'
+import { foeSeenBy, isFoe, latticeOf, ownView, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
 import { lentTo, liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
@@ -128,7 +128,8 @@ export async function pinsForPlayers(
   // The sight for the map as it is now is waited for (worked out first if it isn't kept), so no pins
   // go out meanwhile; if it can't be worked out, no foe goes.
   const sight = partyView(map) ? await sightNow(map, all).catch(() => null) : undefined
-  const pins = sight === undefined ? shown : shown.filter((p) => !isFoe(p) || (!!sight && sight.seen(sight.spots(p))))
+  // (a foe carrying its own light by the eyes' clear line alone, as the write decided it: foeSeenBy)
+  const pins = sight === undefined ? shown : shown.filter((p) => !isFoe(p) || (!!sight && foeSeenBy(sight, map.fog)(p)))
   const byId = new Map(linked.flatMap((e) => (e ? [[e.id, e] as const] : [])))
   const pages = new Map(linked.flatMap((e) => (e && e.visibility === 'players' && !e.template ? [[e.id, e.name] as const] : [])))
   // Claimed characters whose pages players can't all see: named on the live link only.

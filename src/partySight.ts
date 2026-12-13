@@ -19,11 +19,10 @@ import type { Table } from 'dexie'
 import { db, type GmScreen, type MapFog, type Pin, type TokenLoans, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
-import { byHandFog, eyeTokens, foesBack, seesOf, foesNow, isFoe, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveredAt, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
+import { byHandFog, eyeTokens, foeSeenBy, foesBack, seenByLine, seesOf, foesNow, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
 import { lentTo, sideOf, tokenPatch } from './mapTokens'
-import { carriedOf } from './mapLight'
 import { lookOwn } from './ownView'
-import { hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
+import { clearIfCurrent, hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
 
 export { partyView }
 
@@ -111,8 +110,7 @@ function looked(fog: MapFog, pins: Pin[], s: Sight, loans: TokenLoans | undefine
     }
   }
   if (next === fog) next = { ...fog }
-  const kinds = carriedOf(fog.light)
-  const foes = foesNow(pins, next, s.seen, s.spots, (id) => kinds.has(id), lentBy(loans))
+  const foes = foesNow(pins, next, foeSeenBy(s, next), lentBy(loans))
   if (foes) {
     if (foes.unseen) next.unseen = foes.unseen
     else delete next.unseen
@@ -139,6 +137,11 @@ const putFog = (mapId: string, fog: MapFog) =>
 
 /** The pins as they are once foes are hidden or shown (for the fingerprint of what was written). */
 const pinsAfter = (pins: Pin[], hide: string[], show: string[]) => pins.map((p) => (hide.includes(p.id) ? { ...p, visibility: 'gm' as const } : show.includes(p.id) ? { ...p, visibility: 'players' as const } : p))
+
+/** The eyes' clear line as stored now, if the one kept in memory is still it, though the rest of the sight may not be (read inside a transaction on maps, pins and worlds). */
+async function clearThen(map: WorldMap, pins: Pin[]) {
+  return clearIfCurrent(map, pins, await loansOf(map))
+}
 
 /** The sight as stored now, if the one kept in memory is still it (read inside a transaction on maps, pins, worlds and entities). */
 async function sightThen(map: WorldMap, pins: Pin[]) {
@@ -256,100 +259,53 @@ const moved = (was: Pin | undefined, p: Pin) =>
 
 /**
  * A write that may put a shown foe on a spot of a Party's view map, or show one there (the GM's drag, a
- * player's move the referee allowed, a new token, Hidden unticked, a new size, an Undo of one of them):
- * what the party sees is worked out first (kept in memory: at once unless it is missing or stale), and
- * in the same transaction as the write the rule decides every foe on the map as it then stands, so a
- * foe no character sees is never stored, and never sent, as shown where it is hiding. If the sight
- * isn't the one for the map as written (a character moved in the same write, or the walls changed
- * meanwhile), every foe the write moved or showed in uncovered map goes out of sight for now, and is
- * shown again as soon as a character is found to see it (workOutSight). `more`: the other tables the
- * write reads or writes. Any other map: just the write.
+ * player's move the referee allowed, the master screen's moves, a new token, Hidden unticked, a new size,
+ * a pin back from the bin, an Undo of one of them): what the party sees is worked out first (kept in
+ * memory: at once unless it is missing or stale), and in the same transaction as the write the rule
+ * decides every foe on the map as it then stands (foesNow with foeSeenBy), so a foe no character sees is
+ * never stored, and never sent, as shown where it is hiding. If the sight isn't the one for the map as
+ * written: a foe carrying its own light (seenByLine) is still decided at once by the eyes' clear line
+ * when that is still the one for the map (no eye moved: clearIfCurrent), so moving, showing or hiding
+ * one never writes it hidden and then shown; any other foe the write moved or showed in uncovered map
+ * goes out of sight for now, and is shown again as soon as a character is found to see it
+ * (workOutSight). `more`: the other tables the write reads or writes. Any other map: just the write.
  */
 export async function sightWrite<T>(mapId: string, write: () => Promise<T>, more: Table[] = []): Promise<T> {
   const map = await db.maps.get(mapId)
   if (!map || !partyView(map)) return write()
   await sightNow(map).catch(() => undefined)
   let out: { v: T } | undefined
-  // (foes this write put out of sight for now that carry a light: looked at again below, with it)
-  let carriers: string[] = []
   await db.transaction('rw', [...new Set([db.maps, db.pins, db.worlds, db.entities, ...more])], async () => {
     const before = new Map((await db.pins.where({ mapId }).toArray()).map((p) => [p.id, p]))
     out = { v: await write() }
     const m = await db.maps.get(mapId)
     if (!m?.fog || !partyView(m)) return
     const pins = await db.pins.where({ mapId }).toArray()
-    const s = await sightThen(m, pins)
     const lent = lentBy(await loansOf(m))
-    let hide: string[]
-    let show: string[] = []
-    let unseen: string[] | undefined
-    if (s) {
-      const kinds = carriedOf(m.fog.light)
-      const r = foesNow(pins, m.fog, s.seen, s.spots, (id) => kinds.has(id), lent)
-      if (!r) return
-      ;({ hide, show, unseen } = r)
-    } else {
+    const s = await sightThen(m, pins)
+    let seen: (p: Pin & { position: [number, number] }) => boolean
+    if (s) seen = foeSeenBy(s, m.fog)
+    else {
+      const c = await clearThen(m, pins)
       const fog = m.fog
-      // (a token lent to a player is one of the eyes: never out of sight)
-      hide = pins.filter((p) => isFoe(p) && !lent(p.id) && p.visibility === 'players' && uncoveredAt(fog.shapes, p.position) && moved(before.get(p.id), p)).map((p) => p.id)
-      if (!hide.length) return
-      unseen = [...new Set([...listedFoes(pins, fog.unseen), ...hide])]
-      const kinds = carriedOf(fog.light)
-      carriers = hide.filter((id) => kinds.has(id))
+      // (a foe carrying its own light, by line alone when that is known; any other as it was, unless the
+      // write moved or showed it: then out of sight for now)
+      seen = (p) => (c && seenByLine(fog, p) ? c.clear(c.spots(p)) : p.visibility === 'players' && !moved(before.get(p.id), p))
     }
-    await setFoes(pins, hide, 'gm')
-    await setFoes(pins, show, 'players')
+    const r = foesNow(pins, m.fog, seen, lent)
+    if (!r) return
+    await setFoes(pins, r.hide, 'gm')
+    await setFoes(pins, r.show, 'players')
     await db.maps
       .where('id')
       .equals(mapId)
       .modify((x) => {
         if (!x.fog) return
-        if (unseen?.length) x.fog.unseen = unseen
+        if (r.unseen?.length) x.fog.unseen = r.unseen
         else delete x.fog.unseen
       })
   })
-  if (carriers.length) await seeCarriersAgain(mapId, carriers).catch(() => undefined)
   return out!.v
-}
-
-/**
- * Foes a write put out of sight for now (sightWrite: the sight wasn't the one for the map as written)
- * that carry a light. Hidden, they carry none (a hidden token's light never counts), so the next look
- * could never find one seen by its own light, though it was shown, light and all, when it was written
- * there. So they are looked at once more as they were written: the sight worked out with them shown (and
- * their lights), and in one transaction each one still out of sight where it was put is shown again if
- * a character sees it then. Nothing else is decided here (the next look decides every foe, as always),
- * and if anything changed meanwhile nothing is written.
- */
-async function seeCarriersAgain(mapId: string, ids: string[]) {
-  const asShown = (pins: Pin[], back: ReadonlySet<string>) => pins.map((p) => (back.has(p.id) ? { ...p, visibility: 'players' as const } : p))
-  const m0 = await db.maps.get(mapId)
-  if (!m0?.fog || !partyView(m0)) return
-  const back0 = new Set(listedFoes(await db.pins.where({ mapId }).toArray(), m0.fog.unseen).filter((id) => ids.includes(id)))
-  if (!back0.size) return
-  await sightNow(m0, asShown(await db.pins.where({ mapId }).toArray(), back0))
-  await db.transaction('rw', [db.maps, db.pins, db.worlds, db.entities], async () => {
-    const m = await db.maps.get(mapId)
-    if (!m?.fog || !partyView(m)) return
-    const now = await db.pins.where({ mapId }).toArray()
-    const back = new Set(listedFoes(now, m.fog.unseen).filter((id) => back0.has(id)))
-    if (back.size !== back0.size) return
-    const shown = asShown(now, back)
-    const s = await sightThen(m, shown)
-    if (!s) return
-    const seen = shown.filter((p) => back.has(p.id) && isFoe(p) && s.seen(s.spots(p))).map((p) => p.id)
-    if (!seen.length) return
-    await setFoes(now, seen, 'players')
-    await db.maps
-      .where('id')
-      .equals(mapId)
-      .modify((x) => {
-        if (!x.fog?.unseen) return
-        const list = x.fog.unseen.filter((id) => !seen.includes(id))
-        if (list.length) x.fog.unseen = list
-        else delete x.fog.unseen
-      })
-  })
 }
 
 // ---------- the choice ----------

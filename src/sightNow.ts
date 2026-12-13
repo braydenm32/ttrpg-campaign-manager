@@ -14,8 +14,8 @@
  */
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
-import { carriedLights, carriesForPlayers, litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, ownView, partyView, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { carriedLights, carriesForPlayers, lit, litAt, type Segment } from './mapLight'
+import { eyesOf, indexWalls, latticeOf, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { wallsOf } from './mapWalls'
@@ -32,6 +32,12 @@ export interface Sight {
   sees: (x: number, y: number) => boolean
   /** Whether a token standing on these spots (tokenSpots) is seen. */
   seen: (spots: XY[]) => boolean
+  /**
+   * Whether these spots are in a clear line from an eye, light or none (and within "They see"): how a foe
+   * carrying its own light is seen (seenByLine, foeSeenBy in src/mapSight.ts). The same as `seen` on a map
+   * that isn't dark.
+   */
+  clear: (spots: XY[]) => boolean
   spots: (p: { position: XY; token?: Pin['token'] }) => XY[]
   L: Lattice
   /**
@@ -69,7 +75,10 @@ export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>,
   const party = f?.light?.party ? (pins.find((p) => p.party && p.position && p.visibility === 'players')?.position ?? null) : null
   const eyePins = eyesOf(pins, loans)
   const eyes = eyePins.map((p) => [p.id, p.position, p.token?.size ?? null, feet.get(p.id) ?? 0])
-  const carried = carriedLights(map, f?.light, pins, carriesForSight(map, eyePins)).map((c) => [c.id, c.x, c.y, c.bright, c.dim])
+  // (only on a dark map, the one light the sight looks at: each carrier that may count, how, and where: a
+  // foe carrying its light counts while seen by line alone, so it is here shown or out of sight alike)
+  const ways = carryWays(map, eyePins)
+  const carried = lit(f) && f.light.level === 'dark' ? carriedLights(map, f.light, pins, (p) => !!ways(p)).map((c) => [c.id, c.x, c.y, c.bright, c.dim, ways(pins.find((p) => p.id === c.id)!)]) : []
   // (Each their own adds its own word at the end, and so do carried lights and "They see", so the fingerprint of any other map is the one the version before made)
   const sees = seesOf(f)
   const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : []), ...(sees !== undefined ? [['sees', sees, sightMeasure(map) ?? null]] : [])]
@@ -77,14 +86,42 @@ export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>,
 }
 
 /**
- * Which tokens' carried lights count for the party's sight: an eye's always (it stands on ground it
- * sees: its own ground is uncovered by the very look that works this out, the first one after Party's
- * view is switched on included), any other token's while players get it now (carriesForPlayers: shown,
- * and not under the fog).
+ * How a token's carried light may count for the party's sight: `eye`, one of the party's eyes, always (it
+ * stands on ground it sees: its own ground is uncovered by the very look that works this out, the first
+ * one after Party's view is switched on included); `line`, a foe carrying its own light on a dark map
+ * (seenByLine), while an eye has a clear line to it; `yes`, any other token players get now
+ * (carriesForPlayers: shown, and not under the fog); else not at all.
  */
-export function carriesForSight(map: Pick<WorldMap, 'fog'>, eyePins: readonly { id: string }[]) {
+function carryWays(map: Pick<WorldMap, 'fog'>, eyePins: readonly { id: string }[]) {
   const eyes = new Set(eyePins.map((p) => p.id))
-  return (p: Parameters<typeof carriesForPlayers>[0] & { id: string }) => eyes.has(p.id) || carriesForPlayers(p, map.fog)
+  return (p: Parameters<typeof carriesForPlayers>[0] & { id: string }): 'eye' | 'line' | 'yes' | undefined =>
+    eyes.has(p.id) ? 'eye' : p.position && seenByLine(map.fog, p as Pin & { position: XY }) ? 'line' : carriesForPlayers(p, map.fog) ? 'yes' : undefined
+}
+
+/**
+ * Which tokens' carried lights count for the party's sight (carryWays): an eye's, a foe's carrying its
+ * own light while `clear` says an eye has a clear line to it (left out: none of those), any other token's
+ * while players get it now.
+ */
+export function carriesForSight(map: Pick<WorldMap, 'fog'>, eyePins: readonly { id: string }[], clear?: (p: { position: XY; token?: Pin['token'] }) => boolean) {
+  const ways = carryWays(map, eyePins)
+  return (p: Parameters<typeof carriesForPlayers>[0] & { id: string }) => {
+    const w = ways(p)
+    return w === 'eye' || w === 'yes' || (w === 'line' && !!clear && !!p.position && clear(p as { position: XY; token?: Pin['token'] }))
+  }
+}
+
+/**
+ * What the eyes' clear line depends on (Sight.clear), as a fingerprint: inputsKey without the light, the
+ * party marker, the carriers and each eye's sight in the dark. A write that moves only a foe carrying a
+ * light (or shows or hides one) keeps it, so that foe is decided at once by line alone (sightWrite in
+ * src/partySight.ts) though the lit part changed.
+ */
+export function clearKey(map: WorldMap, pins: Pin[], loans?: TokenLoans) {
+  const f = map.fog
+  const eyes = eyesOf(pins, loans).map((p) => [p.id, p.position, p.token?.size ?? null])
+  const sees = seesOf(f)
+  return hashOf(JSON.stringify(['clear', map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, eyes, sees !== undefined ? [sees, sightMeasure(map) ?? null] : null]))
 }
 
 /** The walls' fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */
@@ -113,6 +150,7 @@ export function wallsKeyOf(walls: Segment[], pieces: { at: XY; range: number }[]
 interface Kept {
   key: string
   inputs: string
+  clear: string
   walls: string
   reach: number
   ix: WallIndex
@@ -143,9 +181,6 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const busy = working.get(map.id)
   if (busy?.key === key) return busy.run
   const run = (async (): Promise<Sight> => {
-    // (the very pins the key was made of: a carrier's light is where they say it is)
-    const light = await lightOn(map, undefined, false, pins, carriesForSight(map, eyesOf(pins, loans)))
-    const dark = light?.level === 'dark' ? litAt(light.lights, light.walls) : undefined
     const reach = wholeMap(map)
     // ("They see", on a map with no walls: views still reach the whole map, so a new number works nothing out again)
     const far = seesFar(map, walls)
@@ -161,13 +196,21 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
       return views.get(k)
     }
     const eyes = eyesFor(map, pins, mine, pages, loans, far)
-    const sees = sightOf(eyes, ix, reach, dark, viewOf, far)
+    // First the eyes' clear line, which needs no light: a foe carrying its own light is seen by it alone,
+    // so its light counts exactly while that line is there (carriesForSight). Then the lit part, with the
+    // very pins the key was made of (a carrier's light is where they say it is), and the rest with it.
+    const clear = sightOf(eyes, ix, reach, undefined, viewOf, far)
+    const clearAt = (spots: XY[]) => spots.some(([x, y]) => clear(x, y))
+    const spots = (p: { position: XY; token?: Pin['token'] }) => tokenSpots(map, p)
+    const light = await lightOn(map, undefined, false, pins, carriesForSight(map, eyesOf(pins, loans), (p) => clearAt(spots(p))))
+    const dark = light?.level === 'dark' ? litAt(light.lights, light.walls) : undefined
+    const sees = dark ? sightOf(eyes, ix, reach, dark, viewOf, far) : clear
     // (each eye on its own: the same views, kept above)
     const each = ownView(map) ? eyes.map((e): EyeSight => ({ id: e.id, sees: sightOf([e], ix, reach, dark, viewOf, far) })) : undefined
     // (an eye that moved on: its old view goes)
     for (const k of [...views.keys()]) if (!used.has(k)) views.delete(k)
-    const sight: Sight = { key, inputs, sees, seen: (spots) => spots.some(([x, y]) => sees(x, y)), spots: (p) => tokenSpots(map, p), L: latticeOf(map), ...(each ? { each } : {}) }
-    kept.set(map.id, { key, inputs, walls: wk, reach, ix, views, sight })
+    const sight: Sight = { key, inputs, sees, seen: (at) => at.some(([x, y]) => sees(x, y)), clear: clearAt, spots, L: latticeOf(map), ...(each ? { each } : {}) }
+    kept.set(map.id, { key, inputs, clear: clearKey(map, pins, loans), walls: wk, reach, ix, views, sight })
     return sight
   })()
   working.set(map.id, { key, run })
@@ -186,4 +229,14 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
 export function sightIfCurrent(map: WorldMap, pins: Pin[], feet: Map<string, number>, loans?: TokenLoans): Sight | undefined {
   const k = kept.get(map.id)
   return k && partyView(map) && k.inputs === inputsKey(map, pins, feet, loans) ? k.sight : undefined
+}
+
+/**
+ * The eyes' clear line kept for a map (Sight.clear, with its spots) if it is still the one for the map
+ * and pins as they are (clearKey: no eye moved, the doors and the map's measure the same), though the
+ * rest of the sight may not be (a foe carrying a light moved): for inside a write's transaction.
+ */
+export function clearIfCurrent(map: WorldMap, pins: Pin[], loans?: TokenLoans): Pick<Sight, 'clear' | 'spots'> | undefined {
+  const k = kept.get(map.id)
+  return k && partyView(map) && k.clear === clearKey(map, pins, loans) ? k.sight : undefined
 }

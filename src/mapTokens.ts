@@ -5,7 +5,7 @@ import { fogChangedHere } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
-import { isFoe, partyView } from './mapSight'
+import { foeSeenBy, isFoe, partyView } from './mapSight'
 import { putParty, relight } from './partyMarker'
 import { lentTo } from './tokenLoans'
 import { tokenForPlayers } from './fogReveal'
@@ -901,7 +901,7 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
     // On a Party's view map, as the live pins have them: a shown foe in uncovered map that no character
     // sees isn't one players get (pinsForPlayers in src/cloud/liveMap.ts); if it can't be worked out, no foe.
     const sight = partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
-    const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && sight.seen(sight.spots(t)))
+    const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && foeSeenBy(sight, m.fog)(t))
     // As players have them today (a token is no different from any pin there).
     const here = tokens.flatMap((t) => {
       if (t.mapId !== mapId || !tokenForPlayers(t, m.fog) || unseen(t)) return []

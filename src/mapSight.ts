@@ -23,7 +23,7 @@
  */
 import type { Entity, FogShape, MapFog, MapHexes, Pin, TokenLoans, WorldMap } from './db'
 import { hexAt, hexCorners, hexMiddle, hexesOn, readHexes } from './hexGrid'
-import { inside, type Segment } from './mapLight'
+import { carriedOf, inside, type Segment } from './mapLight'
 import { gridOf, tokenSize } from './mapSquares'
 import { lentTo } from './tokenLoans'
 import { TOKEN_SIZES } from './tokenSizes'
@@ -988,59 +988,80 @@ export function listedFoes(pins: FoePin[], unseen: unknown): string[] {
 }
 
 /**
+ * Whether a foe is seen by the eyes' clear line alone (S1): on a dark map in Party's view, a foe that
+ * carries a light ("Carries" on its card: MapLight.carried), that the GM has not hidden himself (shown,
+ * or out of sight by the rule: hidden and listed) and that stands on uncovered map, is lit by its own
+ * light, so whether it is seen is decided by a clear line from an eye to it (its views, and "They see"
+ * where that applies), never by what else is lit. That needs no light, so it is decided first; its light
+ * then counts for players exactly while it is seen (carriesForSight in src/sightNow.ts), and the rest
+ * (cells, the other foes) is worked out with it. A foe in covered map is left to the fog and carries
+ * nothing there (carriesForPlayers); any other foe goes by the party's sight as a whole.
+ */
+export function seenByLine(fog: MapFog | undefined, p: FoePin & Pick<Pin, 'secretForYou'>): boolean {
+  const secret = !!p.secretForYou
+  if (!fog?.on || fog.uncover !== 'party' || fog.light?.level !== 'dark' || !isFoe(p)) return false
+  if (!carriedOf(fog.light).has(p.id)) return false
+  const shown = p.visibility === 'players' && !secret
+  const listed = p.visibility === 'gm' && Array.isArray(fog.unseen) && fog.unseen.includes(p.id)
+  return (shown || listed) && uncoveredAt(fog.shapes, p.position)
+}
+
+/**
+ * Whether a foe is seen where it stands, by the one rule every path uses (the look, sightWrite, the live
+ * pins, the turn order's tokens, the master screen's Reveal what's here): one seenByLine says carries its
+ * own light by the eyes' clear line (`clear`), any other by the party's sight (`seen`). `fog`: the map's
+ * fog the foe is decided on.
+ */
+export const foeSeenBy =
+  (s: { seen: (spots: XY[]) => boolean; clear: (spots: XY[]) => boolean; spots: (p: { position: XY; token?: Pin['token'] }) => XY[] }, fog: MapFog | undefined) =>
+  (p: FoePin & Pick<Pin, 'secretForYou'> & { position: XY }) =>
+    (seenByLine(fog, p) ? s.clear : s.seen)(s.spots(p))
+
+/**
  * What Party's view does to the foes on a map, once the fog holds what the party has seen: a listed foe
  * a character sees again is shown (`show`, and off the list), a shown foe no one sees in uncovered map is
  * hidden (`hide`, and onto the list). A foe the GM hid (hidden and not listed) is left alone, and so is
  * one in covered map (the fog keeps it back already). Undefined when nothing changes, the list included.
- *
- * `carries` (a foe that carries a light: MapLight.carried): the sight was worked out with the lights of
- * the foes shown then, and a foe put out of sight takes its light with it. So when this look hides one,
- * it shows nobody: a foe it would show may have been seen only by that light, and the next look (worked
- * out without it) decides. The lights of foes already out of sight never count, so nothing goes round
- * in a circle: hiding only takes light away, showing only adds it.
+ * `seen`: whether a foe is seen where it stands (foeSeenBy: a foe carrying its own light by the eyes'
+ * clear line alone, which the sight's lights were worked out with, so hiding or showing one never
+ * changes what the sight said: no loop, and no foe held back for another).
  *
  * `lent` (a token the GM lent to a player: one of the party's eyes, eyesOf): never put out of sight by
  * the rule (an eye always sees its own ground), and one the rule had put out of sight before it was lent
  * is shown again and taken off the list.
  */
-export function foesNow(
-  pins: FoePin[],
+export function foesNow<P extends FoePin>(
+  pins: P[],
   fog: Pick<MapFog, 'on' | 'shapes' | 'unseen'>,
-  seen: (spots: XY[]) => boolean,
-  spotsOf: (p: FoePin & { position: XY }) => XY[],
-  carries?: (id: string) => boolean,
+  seen: (p: P & { position: XY }) => boolean,
   lent?: (id: string) => boolean,
 ): { show: string[]; hide: string[]; unseen: string[] | undefined } | undefined {
   const listed = new Set(listedFoes(pins, fog.unseen))
   const show: string[] = []
   const hide: string[] = []
-  // (lent foes shown again: not by anyone's sight, so never held back for a light)
-  const back: string[] = []
   for (const p of pins) {
-    if (!isFoe(p)) continue
+    if (!isFoeOf(p)) continue
     if (lent?.(p.id)) {
-      if (p.visibility === 'gm' && listed.delete(p.id)) back.push(p.id)
+      if (p.visibility === 'gm' && listed.delete(p.id)) show.push(p.id)
       continue
     }
     if (p.visibility === 'gm') {
-      if (listed.has(p.id) && seen(spotsOf(p))) {
+      if (listed.has(p.id) && seen(p)) {
         show.push(p.id)
         listed.delete(p.id)
       }
-    } else if (p.visibility === 'players' && (!fog.on || uncoveredAt(fog.shapes, p.position)) && !seen(spotsOf(p))) {
+    } else if (p.visibility === 'players' && (!fog.on || uncoveredAt(fog.shapes, p.position)) && !seen(p)) {
       hide.push(p.id)
       listed.add(p.id)
     }
   }
-  if (carries && show.length && hide.some(carries)) {
-    for (const id of show) listed.add(id)
-    show.length = 0
-  }
-  show.push(...back)
   const unseen = listed.size ? [...listed] : undefined
   const same = JSON.stringify(unseen ?? []) === JSON.stringify(Array.isArray(fog.unseen) ? fog.unseen : [])
   return show.length || hide.length || !same ? { show, hide, unseen } : undefined
 }
+
+/** isFoe, keeping the rest of what the pin is. */
+const isFoeOf = <P extends FoePin>(p: P): p is P & { position: XY } => isFoe(p)
 
 /** The foes to show again when the map leaves Party's view (back to By hand, or its fog taken off): every listed one still hidden. */
 export const foesBack = (pins: FoePin[], fog: Pick<MapFog, 'unseen'> | undefined) => listedFoes(pins, fog?.unseen)

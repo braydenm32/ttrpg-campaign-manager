@@ -13,6 +13,7 @@ import {
   eyeAt,
   eyesOf,
   eyeTokens,
+  foeSeenBy,
   foesNow,
   groundOf,
   latticeOf,
@@ -28,7 +29,7 @@ import {
   wholeMap,
 } from '../src/mapSight'
 import { eyesOfPlayer, forPhone, gatherOwn, lookOwn, OTHERS, ownMessage, ownParts, readOwnPart, type EyeSight, type OwnPart, type SentPin } from '../src/ownView'
-import { carriesForSight, inputsKey } from '../src/sightNow'
+import { carriesForSight, clearKey, inputsKey } from '../src/sightNow'
 import { doorsForPlayers } from '../src/cloud/livePins'
 
 /**
@@ -59,20 +60,40 @@ function sightFor(map: WorldMap, pins: Pin[], walls: Segment[], light?: MapLight
 }
 
 /**
- * One look at the foes, as src/partySight.ts makes it: the sight worked out with the lights tokens carry
- * that players get as the pins stand, then the rule (foesNow). Returns the pins and fog after it, and what
- * it changed (undefined: nothing, so nothing would be written).
+ * The sight as src/sightNow.ts works it out for a map in Party's view (its fog and light as given): the
+ * eyes' clear line first, the carriers that count by it (carriesForSight: an eye's, a foe's carrying
+ * its own light while an eye has a clear line to it, any other token's players get), then the lit part
+ * and what is seen with it.
  */
-function look(map: WorldMap, pins: Pin[], fog: MapFog, walls: Segment[], light: MapLight, loans?: TokenLoans, carries = true) {
-  const sees = sightFor(map, pins, walls, light, loans)
-  const kinds = carriedOf(light)
+function sightAsKept(map: WorldMap, pins: Pin[], walls: Segment[], loans?: TokenLoans) {
+  const eyePins = eyesOf(pins, loans)
+  const eyes = eyePins.map((p) => eyeAt(p, map.height, 0, groundOf(map, p)))
+  const clear = sightOf(eyes, walls, wholeMap(map))
+  const spots = (p: { position: XY; token?: Pin['token'] }) => tokenSpots(map, p)
+  const clearAt = (at: XY[]) => at.some(([x, y]) => clear(x, y))
+  const light = map.fog?.light
+  const lights = light ? carriedLights(map, light, pins, carriesForSight(map, eyePins, (p) => clearAt(spots(p)))) : []
+  const lit = light?.level === 'dark' ? litAt(allLights(map, light, undefined, [], lights), walls) : undefined
+  const sees = lit ? sightOf(eyes, walls, wholeMap(map), lit) : clear
+  return { sees, seen: (at: XY[]) => at.some(([x, y]) => sees(x, y)), clear: clearAt, spots, lights: lights.map((l) => l.id) }
+}
+
+/**
+ * One look at the foes, as src/partySight.ts makes it: the sight as kept (sightAsKept), then the rule
+ * (foesNow, each foe by foeSeenBy). Returns the pins and fog after it, and what it changed (undefined:
+ * nothing, so nothing would be written).
+ */
+function look(map: WorldMap, pins: Pin[], fog: MapFog, walls: Segment[], light: MapLight, loans?: TokenLoans) {
+  const m = { ...map, fog: { ...fog, light } }
+  const s = sightAsKept(m, pins, walls, loans)
   const lent = (id: string) => !!loans?.[id]?.length
-  const r = foesNow(pins, fog, (spots) => spots.some(([x, y]) => sees(x, y)), (p) => tokenSpots(map, p), carries ? (id) => kinds.has(id) : undefined, lent)
-  if (!r) return { pins, fog, r }
+  const r = foesNow(pins, m.fog, foeSeenBy(s, m.fog), lent)
+  if (!r) return { pins, fog, r, lights: s.lights }
   return {
     pins: pins.map((p) => (r.hide.includes(p.id) ? { ...p, visibility: 'gm' as const } : r.show.includes(p.id) ? { ...p, visibility: 'players' as const } : p)),
     fog: { ...fog, unseen: r.unseen },
     r,
+    lights: s.lights,
   }
 }
 
@@ -156,24 +177,25 @@ test('31a: on a dark map a character carrying a torch sees as far as it reaches,
   const litNow = litAt(allLights(map, light, undefined, [], carriedLights(map, light, [moved])), walls)
   expect([litNow(665, 35), litNow(35, 175)]).toEqual([true, false])
 
-  // A scout who carries a lantern but is hidden, and a foe with a torch put out of sight (hidden and
-  // listed): their lights light nothing, for the picture or for the party.
+  // A scout who carries a lantern but is hidden, and a foe with a torch the GM hid himself, in her view
+  // in Party's view: their lights light nothing, for the picture or for the party.
   const scoutLight: MapLight = { level: 'dark', lights: [], carried: { s: 'lantern', f: 'torch' } }
+  const party = { ...map, fog: { on: true, uncover: 'party' as const, shapes: [ALL], light: scoutLight } }
   const pins = [token('w', 'pc', [105, 175]), token('s', 'ally', [455, 175], { visibility: 'gm' }), token('f', 'foe', [245, 245], { visibility: 'gm' })]
-  expect(carriedLights(map, scoutLight, pins)).toEqual([])
-  const dark = sightFor(map, pins, walls, scoutLight)
-  expect([dark(455, 175), dark(245, 245), dark(315, 175)]).toEqual([false, false, false])
+  expect(carriedLights(party, scoutLight, pins)).toEqual([])
+  const dark = sightAsKept(party, pins, walls)
+  expect(dark.lights).toEqual([])
+  expect([dark.sees(455, 175), dark.sees(245, 245), dark.sees(315, 175)]).toEqual([false, false, false])
   // shown, the same scout lights it all up (and so is seen there)
-  const shown = sightFor(
-    map,
+  const shown = sightAsKept(
+    party,
     pins.map((p) => (p.id === 's' ? { ...p, visibility: 'players' as const } : p)),
     walls,
-    scoutLight,
   )
-  expect([shown(455, 175), shown(315, 175)]).toEqual([true, true])
+  expect([shown.sees(455, 175), shown.sees(315, 175)]).toEqual([true, true])
 })
 
-test('31a: a foe carrying a torch that walks out of view on a dark map goes out of sight and takes its light with it; walked back it stays out of sight until a character’s light reaches it; no look shows a foe one only that light showed, and a second look writes nothing', () => {
+test('S1: on a dark map a foe carrying a torch is seen by the eyes’ clear line alone: it walks out of view and goes out of sight, its torch with it; walked back into view in the dark it is shown again, torch and all; one the GM hid stays hidden and lights nothing; every look after the first writes nothing', () => {
   const map = squares('m')
   // a short wall down x 350, from y 420 to y 630
   const walls: Segment[] = [[350, 420, 350, 630]]
@@ -183,33 +205,77 @@ test('31a: a foe carrying a torch that walks out of view on a dark map goes out 
   let pins: Pin[] = [token('w', 'pc', [105, 525]), token('f1', 'foe', [245, 525])]
   let state = look(map, pins, fog, walls, light)
   expect(state.r).toBeUndefined()
-  // It walks behind the wall: out of sight (hidden and listed), its torch gone with it.
+  expect(state.lights).toEqual(['f1'])
+  // It walks behind the wall: out of sight (hidden and listed), its torch gone with it, in the same look.
   pins = pins.map((p) => (p.id === 'f1' ? { ...p, position: pt([455, 525]) } : p))
   state = look(map, pins, fog, walls, light)
   expect(state.r).toEqual({ show: [], hide: ['f1'], unseen: ['f1'] })
-  // The next look, worked out without its torch: nothing changes (no circle).
+  expect(state.lights).toEqual([])
+  // The next look: nothing changes (no circle).
   expect(look(map, state.pins, state.fog, walls, light).r).toBeUndefined()
-  // Walked back into her view while out of sight: in the dark, so still out of sight, and again nothing changes.
+  // Walked back into her clear line while out of sight, to a spot nothing else lights: lit by its own
+  // torch, so shown again at once, torch and all; and the next look changes nothing.
   pins = state.pins.map((p) => (p.id === 'f1' ? { ...p, position: pt([245, 525]) } : p))
   const back = look(map, pins, state.fog, walls, light)
-  expect(back.r).toBeUndefined()
+  expect(back.r).toEqual({ show: ['f1'], hide: [], unseen: undefined })
+  expect(back.lights).toEqual(['f1'])
   expect(look(map, back.pins, back.fog, walls, light).r).toBeUndefined()
-  // Wren lights a lantern: it is seen and shown again, its torch with it, and the next look changes nothing.
-  const lantern: MapLight = { ...light, carried: { f1: 'torch', w: 'lantern' } }
-  const seen = look(map, back.pins, back.fog, walls, lantern)
-  expect(seen.r).toEqual({ show: ['f1'], hide: [], unseen: undefined })
-  expect(look(map, seen.pins, seen.fog, walls, lantern).r).toBeUndefined()
+  // History never matters: shown or out of sight before, at the same spot it ends the same.
+  const shownThere = look(map, pins.map((p) => (p.id === 'f1' ? { ...p, visibility: 'players' as const } : p)), { ...state.fog, unseen: undefined }, walls, light)
+  expect(shownThere.r).toBeUndefined()
+  expect(shownThere.pins).toEqual(back.pins)
 
-  // Two goblins: the one with the torch steps behind the wall while its light still reaches the other,
-  // which hides in the dark in Wren's view (out of sight). The look that hides the torch shows nobody;
-  // the next, without the torch, leaves the other out of sight: it is never shown for a moment.
+  // Two goblins: the one with the torch steps behind the wall while its light would still reach the
+  // other, which stands in the dark in Wren's clear line (out of sight). The torch-bearer is decided by
+  // line alone first (no line: out of sight, no light), so the other is never shown by a light about to go.
   const two: Pin[] = [token('w', 'pc', [105, 525]), token('f1', 'foe', [455, 525]), token('f2', 'foe', [455, 280], { visibility: 'gm' })]
   const listed: MapFog = { ...fog, unseen: ['f2'] }
   const one = look(map, two, listed, walls, light)
-  expect(one.r).toEqual({ show: [], hide: ['f1'], unseen: ['f1', 'f2'] })
+  expect(one.r).toEqual({ show: [], hide: ['f1'], unseen: ['f2', 'f1'] })
   expect(look(map, one.pins, one.fog, walls, light).r).toBeUndefined()
-  // (without holding back, that same look would have shown the other goblin by a light about to go)
-  expect(look(map, two, listed, walls, light, undefined, false).r?.show).toEqual(['f2'])
+  // Back where Wren sees it: both shown in one look (the torch-bearer by line, the other by its light).
+  const both = look(map, one.pins.map((p) => (p.id === 'f1' ? { ...p, position: pt([245, 525]) } : p)), one.fog, walls, light)
+  expect(both.r).toEqual({ show: ['f1', 'f2'], hide: [], unseen: undefined })
+  expect(look(map, both.pins, both.fog, walls, light).r).toBeUndefined()
+
+  // One the GM hid himself (hidden, not listed): stays hidden in her clear line, and its torch lights
+  // nothing (the other goblin, listed in the dark beside it, stays out of sight).
+  const gms: Pin[] = [token('w', 'pc', [105, 525]), token('f1', 'foe', [245, 525], { visibility: 'gm' }), token('f2', 'foe', [245, 455], { visibility: 'gm' })]
+  const hid = look(map, gms, { ...fog, unseen: ['f2'] }, walls, light)
+  expect(hid.r).toBeUndefined()
+  expect(hid.lights).toEqual([])
+  // A foe in covered map is left to the fog and carries nothing there.
+  const coveredFog: MapFog = { ...fog, shapes: [ALL, { id: 'c', mode: 'hide', points: [[70, 210], [210, 210], [210, 280], [70, 280]] }] }
+  const under = look(map, [token('w', 'pc', [105, 525]), token('f1', 'foe', [245, 525])], coveredFog, walls, light)
+  expect(under.r).toBeUndefined()
+  expect(under.lights).toEqual([])
+})
+
+test('S1 + M1: the sight’s key holds carried lights only on a dark map, a foe carrying a light there shown or out of sight alike; the eyes’ clear line keeps its own key through a carrier’s move', () => {
+  const light = (level: MapLight['level']): MapLight => ({ level, lights: [], carried: { f: 'torch', a: 'lantern' } })
+  const feet = new Map<string, number>()
+  const pins: Pin[] = [token('w', 'pc', [105, 105]), token('f', 'foe', [245, 245]), token('a', 'ally', [385, 385])]
+  const moved = pins.map((p) => (p.id === 'f' ? { ...p, position: pt([315, 245]) } : p))
+  const allyMoved = pins.map((p) => (p.id === 'a' ? { ...p, position: pt([455, 385]) } : p))
+  const listed = pins.map((p) => (p.id === 'f' ? { ...p, visibility: 'gm' as const } : p))
+  for (const level of ['day', 'dim'] as const) {
+    const m = squares('m', { fog: { on: true, uncover: 'party', shapes: [ALL], light: light(level) } })
+    // daylight and dim: the sight looks at no light, so a carrier moved keeps the key (no slow path)
+    expect(inputsKey(m, moved, feet)).toBe(inputsKey(m, pins, feet))
+    expect(inputsKey(m, allyMoved, feet)).toBe(inputsKey(m, pins, feet))
+  }
+  const dark = squares('m', { fog: { on: true, uncover: 'party', shapes: [ALL], light: light('dark') } })
+  const k = inputsKey(dark, pins, feet)
+  expect(inputsKey(dark, moved, feet)).not.toBe(k)
+  expect(inputsKey(dark, allyMoved, feet)).not.toBe(k)
+  // out of sight by the rule (hidden and listed): decided by line alone either way, so the same key
+  expect(inputsKey({ ...dark, fog: { ...dark.fog!, unseen: ['f'] } }, listed, feet)).toBe(k)
+  // hidden by the GM (not listed): it lights nothing, so the key changes
+  expect(inputsKey(dark, listed, feet)).not.toBe(k)
+  // the clear line's own key: a foe moved, shown or hidden keeps it; an eye moved doesn't
+  expect(clearKey(dark, moved)).toBe(clearKey(dark, pins))
+  expect(clearKey(dark, listed)).toBe(clearKey(dark, pins))
+  expect(clearKey(dark, pins.map((p) => (p.id === 'w' ? { ...p, position: pt([175, 105]) } : p)))).not.toBe(clearKey(dark, pins))
 })
 
 // ---------- B1: a carried light under the fog ----------
@@ -558,13 +624,19 @@ const tell = (p: Page, table: string, id: string) =>
  * every party's view mark written to the device's storage, in window.sightMarks (as in map-sight.spec).
  */
 function recordWrites() {
-  const w = window as unknown as { pinWrites: { id: unknown; position: unknown; visibility: unknown }[]; sightMarks: string[] }
+  const w = window as unknown as { pinWrites: { id: unknown; position: unknown; visibility: unknown; tx: number }[]; sightMarks: string[] }
   w.pinWrites = []
   w.sightMarks = []
+  // (each write with the number of the transaction it was in, so "one write" can be told from two)
+  const txs = new WeakMap<IDBTransaction, number>()
+  let n = 0
   const keep = (store: IDBObjectStore, value: unknown) => {
     if (store.name !== 'pins' || !value || typeof value !== 'object') return
     const v = value as Record<string, unknown>
-    store.transaction.addEventListener('complete', () => w.pinWrites.push({ id: v.id, position: v.position, visibility: v.visibility }))
+    const t = store.transaction
+    if (!txs.has(t)) txs.set(t, ++n)
+    const tx = txs.get(t)!
+    t.addEventListener('complete', () => w.pinWrites.push({ id: v.id, position: v.position, visibility: v.visibility, tx }))
   }
   const put = IDBObjectStore.prototype.put
   IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
@@ -588,6 +660,27 @@ function recordWrites() {
   }
 }
 const pinWrites = (p: Page) => p.evaluate(() => (window as unknown as { pinWrites: unknown[] }).pinWrites.length)
+/** The pin writes recorded since `from` (a count from pinWrites), of one pin. */
+const writesOf = (p: Page, id: string, from: number) =>
+  p.evaluate(([id, from]) => (window as unknown as { pinWrites: { id: string; position: XY; visibility: string; tx: number }[] }).pinWrites.slice(from as number).filter((w) => w.id === id), [id, from] as const)
+
+/** Where a picture point of the 700 × 700 map is on the GM's screen. */
+async function onGmScreen(p: Page, [x, y]: XY) {
+  await drawn(p)
+  const box = (await p.locator('.leaflet-image-layer').first().boundingBox())!
+  return { x: box.x + (x / 700) * box.width, y: box.y + (y / 700) * box.height }
+}
+
+/** The GM drags a token on their map from one picture point to another. */
+async function gmDrag(p: Page, from: XY, to: XY) {
+  const a = await onGmScreen(p, from)
+  const b = await onGmScreen(p, to)
+  await p.mouse.move(a.x, a.y)
+  await p.mouse.down()
+  await p.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 })
+  await p.mouse.move(b.x, b.y, { steps: 5 })
+  await p.mouse.up()
+}
 const sightMarks = (p: Page) => p.evaluate(() => (window as unknown as { sightMarks: string[] }).sightMarks.length)
 
 /**
@@ -759,6 +852,102 @@ test('in the app 31a: on a dark map in Party’s view, “Carries: Torch” on a
     await card.getByRole('button', { name: 'Take off the map' }).click()
     await expect.poll(async () => (await fog())?.light?.carried).toEqual({ 'test-t-scout': 'lantern', 'test-t-gob': 'torch' })
     expect(await getRecord(host, 'pins', 'test-t-wren')).toBeFalsy()
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app M1: on a daylight map in Party’s view the GM drags a foe carrying a torch to another spot a character sees: its row is written once, shown, and never hidden on the way', async ({ browser }) => {
+  test.setTimeout(120_000)
+  let context: BrowserContext | undefined
+  try {
+    const WREN: XY = [105, 455]
+    const GOB: XY = [245, 595]
+    const TO: XY = [315, 595]
+    const it = await gmMap(
+      browser,
+      'Test daylight carrier',
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-gob', label: 'Enemy 1', position: pt(GOB), color: '#e57373', token: { side: 'foe' } },
+      ],
+      { show: true, init: recordWrites, more: { fog: { on: true, uncover: 'party', shapes: [ALL], light: { level: 'day', lights: [], carried: { 'test-t-gob': 'torch' } } } } },
+    )
+    context = it.context
+    const { page: host } = it
+    await expect.poll(() => it.sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-gob', 'test-t-wren'])
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await host.waitForTimeout(1500)
+    const from = await pinWrites(host)
+    await gmDrag(host, GOB, TO)
+    await expect.poll(async () => (await getRecord(host, 'pins', 'test-t-gob'))!.position).toEqual(pt(TO))
+    await host.waitForTimeout(2500)
+    const rows = await writesOf(host, 'test-t-gob', from)
+    expect(rows.map((r) => [r.visibility, r.position])).toEqual([['players', pt(TO)]])
+  } finally {
+    await context?.close()
+  }
+})
+
+test('in the app S1: on a dark map a foe carrying a torch dragged from out of sight into a character’s clear line is shown, and dragged behind a wall is put out of sight, each in the one write of the drag; two looks with nothing changed write nothing', async ({ browser }) => {
+  test.setTimeout(180_000)
+  let context: BrowserContext | undefined
+  try {
+    const WREN: XY = [105, 455]
+    const HIDE: XY = [525, 385]
+    const SEEN: XY = [245, 595]
+    const it = await gmMap(
+      browser,
+      'Test dark carrier',
+      [{ id: 'test-wren', type: 'pc', name: 'Wren' }],
+      [
+        { id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' },
+        { id: 'test-t-gob', label: 'Enemy 1', position: pt(HIDE), color: '#e57373', token: { side: 'foe' }, visibility: 'gm' },
+      ],
+      { show: true, init: recordWrites, more: { fog: { on: true, uncover: 'party', shapes: [ALL], unseen: ['test-t-gob'], light: { level: 'dark', lights: [], carried: { 'test-t-gob': 'torch' } } } } },
+    )
+    context = it.context
+    const { page: host, fog } = it
+    const pin = async () => (await getRecord(host, 'pins', 'test-t-gob')) as Row & { position: XY; visibility: string }
+    // Behind the short wall, out of sight: its torch lights nothing and it stays out of sight.
+    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await host.waitForTimeout(2000)
+    expect((await pin()).visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-gob'])
+    // Dragged into Wren's clear line, a spot nothing else lights: shown in the drag's own write (lit by its torch).
+    let from = await pinWrites(host)
+    await gmDrag(host, HIDE, SEEN)
+    await expect.poll(async () => (await pin()).position).toEqual(pt(SEEN))
+    await host.waitForTimeout(2500)
+    let rows = await writesOf(host, 'test-t-gob', from)
+    expect(new Set(rows.map((r) => r.tx)).size).toBe(1)
+    expect(rows.at(-1)!.visibility).toBe('players')
+    expect((await pin()).visibility).toBe('players')
+    expect((await fog())!.unseen ?? []).toEqual([])
+    await expect.poll(() => it.sent()?.map((x) => x.id).sort(), { timeout: 20_000 }).toEqual(['test-t-gob', 'test-t-wren'])
+    // Dragged behind the wall again: out of sight in the drag's own write, never written shown there.
+    from = await pinWrites(host)
+    await gmDrag(host, SEEN, HIDE)
+    await expect.poll(async () => (await pin()).position).toEqual(pt(HIDE))
+    await host.waitForTimeout(2500)
+    rows = await writesOf(host, 'test-t-gob', from)
+    expect(new Set(rows.map((r) => r.tx)).size).toBe(1)
+    expect(rows.at(-1)!.visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-gob'])
+    await expect.poll(() => it.sent()?.map((x) => x.id), { timeout: 20_000 }).toEqual(['test-t-wren'])
+    // Two looks with nothing changed (this device's note of what it last worked out taken away first): no pin, no fog written.
+    await host.waitForTimeout(1500)
+    const pinsBefore = await pinWrites(host)
+    const fogBefore = JSON.stringify(await fog())
+    const marks = await sightMarks(host)
+    await host.evaluate((id) => localStorage.removeItem(`atlas.partySight.${id}`), it.mapId)
+    await tell(host, 'maps', it.mapId)
+    await expect.poll(() => sightMarks(host), { timeout: 20_000 }).toBe(marks + 1)
+    await tell(host, 'maps', it.mapId)
+    await host.waitForTimeout(2000)
+    expect(await pinWrites(host)).toBe(pinsBefore)
+    expect(JSON.stringify(await fog())).toBe(fogBefore)
   } finally {
     await context?.close()
   }
