@@ -202,11 +202,51 @@ const oneRound = (a: number) => {
   return t < 0 ? t + Math.PI * 2 : t
 }
 
+/** The walls' own fingerprint, made once per list of walls (wallsOf gives the same list while they are the same). */
+const wallPrints = new WeakMap<Segment[], string>()
+function wallsPrint(walls: Segment[]) {
+  const had = wallPrints.get(walls)
+  if (had) return had
+  let a = walls.length | 0
+  let b = 7
+  for (const w of walls)
+    for (const n of w) {
+      const v = Math.round(n * 1000) | 0
+      a = (Math.imul(a, 31) + v) | 0
+      b = (Math.imul(b, 131) + (v ^ (v >>> 13))) | 0
+    }
+  const print = `${walls.length}.${a.toString(36)}.${b.toString(36)}`
+  wallPrints.set(walls, print)
+  return print
+}
+
+/** Light shapes already worked out, by the light (spot and reach) and the walls' fingerprint: the last SHAPES_KEPT asked for. */
+const shapesKept = new Map<string, XY[]>()
+const SHAPES_KEPT = 64
+
 /**
  * What a light at (x, y) reaches out to r, stopped by the walls: a polygon in picture pixels. Rays go
- * out all round, and either side of each wall end nearby, so the edge of a shadow is sharp.
+ * out all round, and either side of each wall end nearby, so the edge of a shadow is sharp. Kept for
+ * the same light and walls (every reader: the sight, the players' picture, the GM's see-through dark,
+ * the doors players get), so a step works out only the lights that moved; the shape given is shared,
+ * so it is never changed.
  */
 export function lightShape(x: number, y: number, r: number, walls: Segment[]): XY[] {
+  const key = `${wallsPrint(walls)}|${x}|${y}|${r}`
+  const had = shapesKept.get(key)
+  if (had) {
+    // (the one asked for longest ago goes first)
+    shapesKept.delete(key)
+    shapesKept.set(key, had)
+    return had
+  }
+  const shape = shapeOf(x, y, r, walls)
+  shapesKept.set(key, shape)
+  if (shapesKept.size > SHAPES_KEPT) shapesKept.delete(shapesKept.keys().next().value!)
+  return shape
+}
+
+function shapeOf(x: number, y: number, r: number, walls: Segment[]): XY[] {
   // the walls that matter, nearest first, and no more than can be worked through quickly (a huge map's far walls are shadowed by near ones)
   const close = walls
     .filter((s) => near(s, x, y, r))

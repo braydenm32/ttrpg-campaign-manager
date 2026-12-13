@@ -77,6 +77,26 @@ test.describe('without a browser', () => {
     }
     expect(wrong).toEqual([])
   })
+
+  test('M2: a light’s shape is worked out once for the same light and walls, whoever asks (the same walls in another list too), again when either changes, and only the last 64 are kept', () => {
+    const walls: Segment[] = [[900, 0, 900, 1400]]
+    const a = lightShape(700, 700, 560, walls)
+    expect(lightShape(700, 700, 560, walls)).toBe(a)
+    // (the same walls read again into a new list: the same shape)
+    expect(lightShape(700, 700, 560, walls.map((w) => [...w] as Segment))).toBe(a)
+    // (litAt, which the sight and the doors use, goes by the very same shapes)
+    expect(litAt([{ x: 700, y: 700, bright: 280, dim: 280 }], walls)(950, 700)).toBe(false)
+    const moved = lightShape(770, 700, 560, walls)
+    expect(moved).not.toBe(a)
+    const walled = lightShape(700, 700, 560, [[800, 0, 800, 1400]])
+    expect(walled).not.toBe(a)
+    expect(Math.max(...walled.map(([x]) => x))).toBeLessThanOrEqual(800.01)
+    // 64 other lights later, the first is worked out again (and comes out the same)
+    for (let i = 0; i < 64; i++) lightShape(i, 0, 100, walls)
+    const again = lightShape(700, 700, 560, walls)
+    expect(again).not.toBe(a)
+    expect(again).toEqual(a)
+  })
 })
 
 interface MapRow {
