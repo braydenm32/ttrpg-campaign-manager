@@ -1,6 +1,6 @@
 import logo from './assets/logo.svg'
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowsOutSimple, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
 import { useAssetUrl, useVisibleEntities } from './hooks'
 import { ForcePlayerView } from './viewMode'
@@ -32,6 +32,11 @@ import './tvScreen.css'
  * The curtain covers it all with the title card while the GM sets up; what the GM shows meanwhile
  * waits behind it (src/showing.tsx, gmScreen.held), and so do the fight and the timers on phones.
  *
+ * Arranging is the GM's own until "Use this layout": the pieces, switches and layouts picked meanwhile
+ * are a draft in memory on this screen (`draft` in TvControls), drawn on the copy as the screen would
+ * look with the curtain open and what waits behind it up (`behindCurtain`), and nothing reaches
+ * World.screen, players or the TV before then. With the curtain down the layout then waits with it.
+ *
  * World.screen holds the switches, spots and curtain: players get it (only switches and numbers), so
  * their own table screens look the same. The saved layouts' names stay in gmScreen.
  */
@@ -54,6 +59,29 @@ export const pieceOn = (screen: TableScreen | undefined, id: ScreenPiece) => scr
 
 /** The GM arranged the pieces by hand (else the screen lays itself out). */
 export const isArranged = (screen: TableScreen | undefined) => !!screen?.spots && Object.keys(screen.spots).length > 0
+
+/** Only what a layout is made of (not the curtain), every key there even when unset, so spread over a screen it takes off what the layout hasn't. */
+const layoutOf = (s: TableScreen): TableScreen => ({ on: s.on, partyHp: s.partyHp, spots: s.spots, layoutId: s.layoutId })
+
+const sameLayout = (a: TableScreen, b: TableScreen) => JSON.stringify(layoutOf(a)) === JSON.stringify(layoutOf(b))
+
+/**
+ * The world as the table screen will look with this layout and the curtain open: what waits behind
+ * the curtain up, as openCurtain puts it up. Only for the GM's copy while arranging; never saved.
+ * (A page waiting to be revealed isn't revealed yet, so the copy draws it as players would now.)
+ */
+function behindCurtain(world: World, layout: TableScreen): World {
+  const screen: TableScreen = { ...world.screen, ...layoutOf(layout), curtain: undefined }
+  const h = world.screen?.curtain ? world.gmScreen?.held : undefined
+  if (!h) return { ...world, screen }
+  return {
+    ...world,
+    screen,
+    ...(h.showing || h.spread ? { showing: h.showing ?? null, spread: h.spread ?? null } : {}),
+    ...(h.sceneArt !== undefined ? { sceneArt: h.sceneArt } : {}),
+    handouts: [...h.handouts, ...(world.handouts ?? []).filter((x) => !h.handouts.some((y) => y.id === x.id))],
+  }
+}
 
 /** Changes how the table screen is laid out (and tells players' table screens soon after). */
 export async function editScreen(worldId: string, fn: (s: TableScreen) => TableScreen) {
@@ -305,10 +333,16 @@ function copyOpenAtFirst() {
  */
 export function TvControls({ world }: { world: World }) {
   const [open, setOpenState] = useState(copyOpenAtFirst)
-  const [arranging, setArranging] = useState(false)
+  // While arranging: the layout being made, on this screen only. Nothing reaches players until "Use this layout".
+  const [draft, setDraft] = useState<TableScreen>()
+  const arranging = !!draft
   const [naming, setNaming] = useState<string>()
-  const screen = world.screen ?? {}
+  const live = world.screen ?? {}
+  // What the buttons and boxes below show: the draft while arranging, else the table screen as it is.
+  const screen: TableScreen = draft ? { ...draft, curtain: live.curtain } : live
   const arranged = isArranged(screen)
+  // A change to the pieces: into the draft while arranging, else straight onto the table screen.
+  const change = (fn: (s: TableScreen) => TableScreen) => (draft ? setDraft((d) => d && layoutOf(fn(d))) : editScreen(world.id, fn))
   const layouts = layoutsOf(world)
   const held = heldInWords(world)
   const setOpen = (v: boolean) => {
@@ -319,15 +353,24 @@ export function TvControls({ world }: { world: World }) {
       // Not remembered this time.
     }
   }
-  const arrange = async () => {
-    if (arranging) return setArranging(false)
+  const arrange = () => {
     setOpen(true)
     // From the screen laying itself out: every piece starts where the screen would put it.
-    if (!arranged) await editScreen(world.id, (s) => ({ ...s, spots: Object.fromEntries(SCREEN_PIECES.map((p) => [p.id, p.spot])), layoutId: undefined }))
-    setArranging(true)
+    setDraft(layoutOf(isArranged(live) ? live : { ...live, spots: Object.fromEntries(SCREEN_PIECES.map((p) => [p.id, p.spot])), layoutId: undefined }))
+  }
+  // Puts the draft up (or, with the curtain down, gets it ready behind it), with Undo.
+  const putUp = async () => {
+    if (!draft) return
+    const before = layoutOf(live)
+    setDraft(undefined)
+    if (sameLayout(before, draft)) return
+    await editScreen(world.id, (s) => ({ ...s, ...layoutOf(draft) }))
+    const undo = () => editScreen(world.id, (s) => ({ ...s, ...layoutOf(before) }))
+    if ((await db.worlds.get(world.id))?.screen?.curtain) toast('The new layout is ready behind the curtain. Players see it when you open the curtain.', undo)
+    else toast('The table screen has the new layout.', undo)
   }
   const curtain = async () => {
-    if (screen.curtain) {
+    if (live.curtain) {
       await openCurtain(world.id)
       return toast(held ? `The curtain is open: “${held}” is up.` : 'The curtain is open.')
     }
@@ -337,15 +380,18 @@ export function TvControls({ world }: { world: World }) {
   const saveLayout = async (name: string) => {
     const layout: ScreenLayout = { id: newId(), name, on: screen.on, partyHp: screen.partyHp, spots: screen.spots }
     await editLayouts(world.id, (l) => [...l, layout])
-    await editScreen(world.id, (s) => ({ ...s, layoutId: layout.id }))
+    await change((s) => ({ ...s, layoutId: layout.id }))
     setNaming(undefined)
-    toast(`Saved as “${name}”. Tap it to put this layout up again.`)
+    toast(arranging ? `Saved as “${name}”. Players see it when you press “Use this layout”, or tap it any time to put it up.` : `Saved as “${name}”. Tap it to put this layout up again.`)
   }
+  // A saved layout: into the draft while arranging, else straight up.
+  const pickLayout = (l: ScreenLayout) => (draft ? setDraft(layoutOf({ on: l.on, partyHp: l.partyHp, spots: l.spots, layoutId: l.id })) : putUpLayout(world.id, l))
   const removeLayout = async (layout: ScreenLayout) => {
     await editLayouts(world.id, (l) => l.filter((x) => x.id !== layout.id))
     toast(`“${layout.name}” is deleted.`, () => editLayouts(world.id, (l) => [...l, layout]))
   }
   const auto = () => editScreen(world.id, (s) => ({ ...s, spots: undefined, layoutId: undefined }))
+  const behind = live.curtain && !!heldInWords(world)
 
   return (
     <div className="tv-controls">
@@ -355,32 +401,56 @@ export function TvControls({ world }: { world: World }) {
         </span>
       </div>
       <div className="tv-buttons">
-        <button type="button" className={`tv-curtain-button ${screen.curtain ? 'primary' : ''}`} onClick={curtain} aria-pressed={!!screen.curtain} title={screen.curtain ? 'Open the curtain: what waited behind it goes up' : 'Cover the table screen with the title card while you set up. What you show waits behind it.'}>
-          <Ico as={screen.curtain ? Eye : EyeSlash} /> {screen.curtain ? 'Open the curtain' : 'Curtain'}
-        </button>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the TV'}
-        </button>
-        <button type="button" onClick={arrange} aria-pressed={arranging} title="Drag and resize the pieces of the table screen on its copy">
-          <Ico as={CornersOut} /> {arranging ? 'Done arranging' : 'Arrange'}
-        </button>
+        {/* Arranging behind the curtain, it can't be opened from here by a slip: Use this layout or Cancel first. */}
+        {!(arranging && live.curtain) && (
+          <button type="button" className={`tv-curtain-button ${live.curtain ? 'primary' : ''}`} onClick={curtain} aria-pressed={!!live.curtain} title={live.curtain ? 'Open the curtain: what waited behind it goes up' : 'Cover the table screen with the title card while you set up. What you show waits behind it.'}>
+            <Ico as={live.curtain ? Eye : EyeSlash} /> {live.curtain ? 'Open the curtain' : 'Curtain'}
+          </button>
+        )}
+        {!arranging && (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+            <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the TV'}
+          </button>
+        )}
+        {arranging ? (
+          <>
+            <button type="button" className="primary" onClick={putUp} title={live.curtain ? 'Keep this layout: it goes up when you open the curtain' : 'Put this layout up on the table screen and players’ own'}>
+              <Ico as={Check} /> Use this layout
+            </button>
+            <button type="button" className="ghost" onClick={() => setDraft(undefined)} title="Leave the table screen as it is">
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={arrange} title="Drag and resize the pieces of the table screen on its copy. Only you see it until you press “Use this layout”.">
+            <Ico as={CornersOut} /> Arrange
+          </button>
+        )}
       </div>
-      {screen.curtain && (
+      {live.curtain && !arranging && (
         <p className="small tv-curtain-note" role="status">
           The curtain is down: the table screen and players’ own table screens show the title card, and phones get no fight or timers yet.
           {held ? ` Waiting behind it: “${held}”.` : ' Anything you show now waits behind it.'}
         </p>
       )}
-      {open && <TvCopy world={world} arranging={arranging} />}
+      {arranging && (
+        <p className="small tv-arrange-note" role="status">
+          <Ico as={EyeSlash} /> Only you see this.{' '}
+          {live.curtain
+            ? `The curtain stays down, and the copy shows the screen as it will look when it opens${behind ? `, with “${heldInWords(world)}” up` : ''}.`
+            : 'The table screen and players’ own stay as they are until you press “Use this layout”.'}
+        </p>
+      )}
+      {open && <TvCopy world={world} draft={draft} onMove={(id, spot) => setDraft((d) => d && { ...d, spots: { ...d.spots, [id]: spot }, layoutId: undefined })} />}
       {arranging && <p className="muted small">Drag a piece to move it, drag its corner to resize it. Pieces with nothing in them right now still have a box here.</p>}
       <div className="row wrap tv-layouts" role="group" aria-label="Layouts">
         <span className="muted small">Layout:</span>
-        <button type="button" className={`chip ${!arranged ? 'on' : ''}`} aria-pressed={!arranged} onClick={auto} title="The table screen lays itself out around what’s up">
+        <button type="button" className={`chip ${!arranged ? 'on' : ''}`} aria-pressed={!arranged} onClick={auto} disabled={arranging} title={arranging ? 'Use this layout or cancel first' : 'The table screen lays itself out around what’s up'}>
           By itself
         </button>
         {layouts.map((l) => (
           <span key={l.id} className="row tv-layout">
-            <button type="button" className={`chip ${screen.layoutId === l.id ? 'on' : ''}`} aria-pressed={screen.layoutId === l.id} onClick={() => putUpLayout(world.id, l)} title={`Put “${l.name}” up on the table screen`}>
+            <button type="button" className={`chip ${screen.layoutId === l.id ? 'on' : ''}`} aria-pressed={screen.layoutId === l.id} onClick={() => pickLayout(l)} title={arranging ? `Arrange from “${l.name}”` : `Put “${l.name}” up on the table screen`}>
               {l.name}
             </button>
             <button type="button" className="ghost small" aria-label={`Delete the layout “${l.name}”`} onClick={() => removeLayout(l)}>
@@ -415,7 +485,7 @@ export function TvControls({ world }: { world: World }) {
                 <input type="checkbox" checked={pieceOn(screen, p.id)} onChange={(e) => {
                     // Read now: React puts a controlled box back before the change is saved.
                     const v = e.target.checked
-                    void editScreen(world.id, (s) => ({ ...s, on: { ...s.on, [p.id]: v }, layoutId: undefined }))
+                    void change((s) => ({ ...s, on: { ...s.on, [p.id]: v }, layoutId: undefined }))
                   }} />
                 <span>
                   {p.label} <span className="muted">({p.hint})</span>
@@ -425,7 +495,7 @@ export function TvControls({ world }: { world: World }) {
                 <label className="row small tv-sub">
                   <input type="checkbox" checked={!!screen.partyHp} onChange={(e) => {
                       const v = e.target.checked
-                      void editScreen(world.id, (s) => ({ ...s, partyHp: v || undefined, layoutId: undefined }))
+                      void change((s) => ({ ...s, partyHp: v || undefined, layoutId: undefined }))
                     }} />
                   <span>
                     With their hit points <span className="muted">(from their sheets: the whole room sees the TV)</span>
@@ -444,8 +514,10 @@ export function TvControls({ world }: { world: World }) {
  * The live copy: the real table screen, drawn at a laptop's size and scaled down to fit, so it
  * looks exactly like the TV. Arranging, each piece gets a box to drag and a corner to resize.
  */
-function TvCopy({ world, arranging }: { world: World; arranging: boolean }) {
+function TvCopy({ world, draft, onMove }: { world: World; draft?: TableScreen; onMove: (id: ScreenPiece, spot: Spot) => void }) {
   const box = useRef<HTMLDivElement>(null)
+  // Arranging, the copy is the draft, curtain or not.
+  const shown = useMemo(() => (draft ? behindCurtain(world, draft) : world), [world, draft])
   const [width, setWidth] = useState(0)
   useEffect(() => {
     const el = box.current
@@ -461,27 +533,30 @@ function TvCopy({ world, arranging }: { world: World; arranging: boolean }) {
       {width > 0 && (
         <div className="tv-copy-inner" style={{ width: COPY_W, height: COPY_H, transform: `scale(${scale})` }} aria-hidden="true" inert>
           <ForcePlayerView>
-            <PlayersScreen world={world} copy />
+            <PlayersScreen world={shown} copy />
           </ForcePlayerView>
         </div>
       )}
-      {arranging && <ArrangePieces world={world} />}
+      {draft && <ArrangePieces screen={draft} onMove={onMove} />}
     </div>
   )
 }
 
 /** Boxes over the copy, one for each piece that's on: drag to move, the corner to resize, arrows too. */
-function ArrangePieces({ world }: { world: World }) {
+function ArrangePieces({ screen, onMove }: { screen: TableScreen; onMove: (id: ScreenPiece, spot: Spot) => void }) {
   const stage = useRef<HTMLDivElement>(null)
-  const saved = world.screen?.spots ?? {}
+  const saved = screen.spots ?? {}
   const [spots, setSpots] = useState(saved)
   const key = JSON.stringify(saved)
-  // What another device (or Undo) saved comes in, unless a piece is being dragged.
+  // A layout picked meanwhile comes in, unless a piece is being dragged.
   const drag = useRef<{ id: ScreenPiece; mode: 'move' | 'size'; sx: number; sy: number; from: Spot; rect: DOMRect; to?: Spot }>(undefined)
   useEffect(() => {
     if (!drag.current) setSpots(JSON.parse(key))
   }, [key])
-  const save = (id: ScreenPiece, spot: Spot) => editScreen(world.id, (s) => ({ ...s, spots: { ...s.spots, [id]: spot }, layoutId: undefined }))
+  const save = useRef(onMove)
+  useEffect(() => {
+    save.current = onMove
+  })
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const d = drag.current
@@ -496,7 +571,7 @@ function ArrangePieces({ world }: { world: World }) {
     const up = () => {
       const d = drag.current
       drag.current = undefined
-      if (d?.to) void save(d.id, d.to)
+      if (d?.to) save.current(d.id, d.to)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -506,8 +581,7 @@ function ArrangePieces({ world }: { world: World }) {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world.id])
+  }, [])
   const start = (id: ScreenPiece, spot: Spot, mode: 'move' | 'size') => (e: ReactPointerEvent) => {
     if (e.button !== 0 || !stage.current) return
     e.preventDefault()
@@ -528,11 +602,11 @@ function ArrangePieces({ world }: { world: World }) {
     if (!to) return
     e.preventDefault()
     setSpots((x) => ({ ...x, [id]: to }))
-    void save(id, to)
+    save.current(id, to)
   }
   return (
     <div className="tv-arrange" ref={stage}>
-      {SCREEN_PIECES.filter((p) => pieceOn(world.screen, p.id)).map((p) => {
+      {SCREEN_PIECES.filter((p) => pieceOn(screen, p.id)).map((p) => {
         const s = spots[p.id] ?? p.spot
         return (
           <div
