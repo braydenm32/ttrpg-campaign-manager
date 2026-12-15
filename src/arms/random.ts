@@ -33,7 +33,8 @@ function attempt(rnd: () => number, shield: ShieldId): Arms {
   const line = (): Line | undefined => (chance(0.14) ? pick(['wavy', 'embattled', 'indented', 'engrailed'] as const) : undefined)
   const charges = CHARGES.filter((c) => c.art || c.postures?.length)
   const anyCharge = () => (chance(0.3) ? pick(charges.filter((c) => c.group === 'shapes' || c.group === 'sky')) : pick(charges.filter((c) => c.group !== 'shapes'))).id
-  const smallCharge = () => pick(charges.filter((c) => c.group === 'shapes' || c.group === 'sky' || c.group === 'plants')).id
+  // Strewn over a field, or small on a chief: plain shapes, and the few others heralds have always strewn.
+  const smallCharge = () => pick(charges.filter((c) => c.group === 'shapes' || STREWN.includes(c.id))).id
 
   let field: Field
   const roll = rnd()
@@ -98,6 +99,8 @@ function attempt(rnd: () => number, shield: ShieldId): Arms {
   }
   return arms
 }
+
+const STREWN = ['mullet', 'mullet-six', 'estoile', 'crescent', 'sun', 'compass-star', 'rose', 'fleur-de-lys', 'trefoil', 'quatrefoil', 'cinquefoil', 'oak-leaf', 'acorn', 'garb', 'bee', 'escallop', 'martlet', 'flame']
 
 /** A coat of arms by chance for a seed (a faction's name, say), keeping the shield's shape. */
 export function surprise(seed: string, shield: ShieldId = 'heater'): Arms {

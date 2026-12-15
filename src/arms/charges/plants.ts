@@ -89,7 +89,7 @@ export const PLANTS: Charge[] = [
     },
   },
   {
-    id: 'tree', word: 'oak tree', plural: 'oak trees', plain: 'Oak tree', group: 'plants', also: 'tree',
+    id: 'tree', word: 'oak tree', plural: 'oak trees', plain: 'Oak tree', group: 'plants', family: 'tree', also: 'tree',
     art: {
       d: whole(
         'M50,4A13.5,13.5 0 0,1 61.7,10.8A12.5,12.5 0 0,1 81.4,19.5A12.5,12.5 0 0,1 91.4,39A12.5,12.5 0 0,1 79.8,58.4A13,13 0 0,1 57,64.3' +
@@ -99,7 +99,7 @@ export const PLANTS: Charge[] = [
     },
   },
   {
-    id: 'oak-leaf', word: 'oak leaf', plural: 'oak leaves', plain: 'Oak leaf', group: 'plants', also: 'leaf',
+    id: 'oak-leaf', word: 'oak leaf', plural: 'oak leaves', plain: 'Oak leaf', group: 'plants', family: 'leaf', also: 'leaf',
     art: {
       d: whole(
         'M50,4C57,4 62,10 60,16C59,19 56,18.5 56,22C56,26 62,22 68,21C73,20 75,27 71,30C67,33 59,31 59,36C59,41 66,37 73,37C79,37 80,45 75,48C70,51 61,48 61,53C61,58 67,55 72,56C77,57 77,64 72,66C67,68 60,65 59,70' +
@@ -111,12 +111,5 @@ export const PLANTS: Charge[] = [
   {
     id: 'garb', word: 'garb', plural: 'garbs', plain: 'Wheat sheaf', group: 'plants', also: 'sheaf corn harvest',
     art: garb(),
-  },
-  {
-    id: 'trefoil', word: 'trefoil', plural: 'trefoils', plain: 'Clover leaf (trefoil)', group: 'plants', also: 'shamrock',
-    art: {
-      d: whole('M50,5A21,21 0 0,1 67.8,37.2A21,21 0 1,1 53.5,65.3Q52.5,82 51.5,96.5L50,96.5'),
-      lines: both('M67.8,37.2L56,45.5M57,52L81,60.5') + 'M50,44L50,16',
-    },
   },
 ]

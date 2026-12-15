@@ -1,4 +1,4 @@
-/** Weapons and armour: the sword, the axe, the arrow, the bow, the spear, the hammer and the helm. The app's own drawings (see types.ts for how art is kept). */
+/** Weapons and armour: the sword, the axe, the arrow, the bow, the spear and the hammer. The app's own drawings (see types.ts for how art is kept). */
 import type { Charge } from './types'
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -39,9 +39,6 @@ function sym(x0: number, y0: number, steps: Step[]): string {
   }
   return `${d}Z`
 }
-/** A small ring, for a rivet or a breathing hole. */
-const ring = (x: number, y: number, r: number) => `M${r1(x - r)},${y}A${r},${r} 0 1,0 ${r1(x + r)},${y}A${r},${r} 0 1,0 ${r1(x - r)},${y}`
-
 const SWORD = sym(50, 4, [
   [54.8, 15], [55.3, 66],
   [72, 65], [76.5, 65, 78.5, 67.6, 78.5, 70.3], [78.5, 73, 76.5, 75.6, 72, 75.6], [53.7, 74.6],
@@ -73,11 +70,9 @@ const HAMMER = sym(50, 4, [
   [53.6, 84], [56, 86], [56, 93], [56, 95, 54, 96, 50, 96],
 ])
 
-const HELM = 'M27,11C40,4 68,4 81,12.5L89.5,40C90.5,55 89,70 91,84.5C74,83 52,86.5 33,96.5L15.5,81L12,47.5L21,46.2L21,42.8L18.5,42.5Z'
-
 export const WEAPONS: Charge[] = [
   {
-    id: 'sword', word: 'sword', plural: 'swords', plain: 'Sword', group: 'arms', family: 'blade', also: 'blade', long: true,
+    id: 'sword', word: 'sword', plural: 'swords', plain: 'Sword', group: 'arms', family: 'blade', also: 'blade', long: true, slim: 58,
     art: { d: SWORD, lines: 'M50,19V61M46.6,78.5H53.4M46.7,82H53.3' + pair(55.3, 66.2, [[55.3, 74.6]]) },
   },
   {
@@ -85,7 +80,7 @@ export const WEAPONS: Charge[] = [
     art: { d: AXE, lines: 'M30,9.5C21.5,20 20.5,38 28,47.5M55,40H61M55,44H61M55,84H61' },
   },
   {
-    id: 'arrow', word: 'arrow', plural: 'arrows', plain: 'Arrow', group: 'arms', long: true,
+    id: 'arrow', word: 'arrow', plural: 'arrows', plain: 'Arrow', group: 'arms', family: 'arrow', long: true, slim: 44,
     art: { d: ARROW, lines: 'M50,81V92' + pair(53.5, 20, [[63, 13.5]]) + pair(53.5, 29, [[63, 22.5]]) + pair(53.5, 36, [[63, 29]]) },
   },
   {
@@ -93,21 +88,11 @@ export const WEAPONS: Charge[] = [
     art: { d: BOW, lines: 'M21.8,43.5H31M20.5,46.8H32.1M20.5,50H32.1M20.5,53.2H32.1M21.8,56.5H31' },
   },
   {
-    id: 'spear', word: 'spear', plural: 'spears', plain: 'Spear', group: 'arms', also: 'lance pike', long: true,
+    id: 'spear', word: 'spear', plural: 'spears', plain: 'Spear', group: 'arms', also: 'lance pike', long: true, slim: 44,
     art: { d: SPEAR, lines: 'M50,10V45M43.5,48.2H56.5M47.6,89.5H52.4' },
   },
   {
     id: 'hammer', word: 'hammer', plural: 'hammers', plain: 'Hammer', group: 'arms', also: 'maul smith', long: true,
     art: { d: HAMMER, lines: pair(72, 6.5, [[72, 35.5]]) + pair(54, 9, [[54, 32]]) + 'M46.3,68H53.7M46.3,73H53.7M46.3,78H53.7' },
-  },
-  {
-    id: 'helm', word: 'helm', plural: 'helms', plain: 'Helmet', group: 'arms', also: 'helmet knight', faces: true,
-    art: {
-      d: HELM,
-      lines:
-        'M39,7.5C31,30 29.5,62 33.5,95M21,42.8L28.5,44V47.2L21,46.2M35.5,44.5L66,41.5V44.8L35.3,47.8Z' +
-        'M26,15.5C40,22 68,22.5 82.5,17M17,77L33.5,91C52,82 74,78.5 90,79.5M72,21C73.5,40 73.5,62 72.5,81' +
-        ring(41, 57, 1.8) + ring(49, 56, 1.8) + ring(57, 55, 1.8) + ring(42, 66, 1.8) + ring(50, 65, 1.8) + ring(58, 64, 1.8) + ring(23, 58, 1.6) + ring(24, 67, 1.6),
-    },
   },
 ]

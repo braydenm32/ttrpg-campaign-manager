@@ -12,15 +12,16 @@ export interface Art {
   lines?: string
 }
 
-export const CHARGE_GROUPS = ['shapes', 'sky', 'beasts', 'birds', 'monsters', 'water', 'plants', 'arms', 'buildings', 'things', 'people'] as const
+export const CHARGE_GROUPS = ['shapes', 'sky', 'beasts', 'birds', 'monsters', 'water', 'small', 'plants', 'arms', 'buildings', 'things', 'people'] as const
 export type ChargeGroup = (typeof CHARGE_GROUPS)[number]
 export const CHARGE_GROUP_NAMES: Record<ChargeGroup, string> = {
   shapes: 'Shapes',
-  sky: 'Sun, moon and stars',
+  sky: 'Sky and land',
   beasts: 'Beasts',
   birds: 'Birds',
   monsters: 'Monsters',
   water: 'Water',
+  small: 'Small creatures',
   plants: 'Plants',
   arms: 'Weapons and armour',
   buildings: 'Buildings and ships',
@@ -51,6 +52,10 @@ export interface Charge {
   family?: string
   /** Long and thin (a sword, a key): can lie across or slanting, and two can be crossed. */
   long?: boolean
+  /** For a long thing that is thin (a sword, not an axe): how wide its drawing is at most, of the 100 of its length. One standing alone is drawn as tall as the shield lets it. */
+  slim?: number
+  /** More than one of it in plain words, where adding an s isn’t it: “grapes”, “ears of wheat”. */
+  plains?: string
   /** Looks one way, so it can be turned to face the other. */
   faces?: boolean
   /** The one drawing, for a charge that has only one way of standing. */

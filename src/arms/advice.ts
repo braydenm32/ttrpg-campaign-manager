@@ -65,13 +65,15 @@ function showsOn(ground: Class, arms: Arms, avoid: Tincture[] = []): Tincture {
 }
 
 /** More than one of a thing, in plain words (“stars”, “wolves”, “fish”). */
-const many = (one: string) => (/(fish|lys)$/.test(one) ? one : /(wolf|leaf|sheaf)$/.test(one) ? one.replace(/f$/, 'ves') : /(s|x|ch|sh)$/.test(one) ? `${one}es` : `${one}s`)
+const many = (one: string) =>
+  /(fish|lys)$/.test(one) ? one : /(wolf|leaf|sheaf)$/.test(one) ? one.replace(/f$/, 'ves') : /[^aeiou]y$/.test(one) ? one.replace(/y$/, 'ies') : /(s|x|ch|sh)$/.test(one) ? `${one}es` : `${one}s`
 
 /** A thing by its plain name, as the maker's own lists call it: “the star”, “the stars”, “the bars”. */
 const nameOf = (what: string, n = 1) => {
   if (isOrdinary(what)) return n === 1 ? ORDINARY[what].plain.toLowerCase() : ORDINARY[what].small
-  const one = (chargeOf(what)?.plain ?? what.replace(/-/g, ' ')).replace(/ \(.*\)$/, '').toLowerCase()
-  return n === 1 ? one : many(one)
+  const charge = chargeOf(what)
+  const one = (charge?.plain ?? what.replace(/-/g, ' ')).replace(/ \(.*\)$/, '').toLowerCase()
+  return n === 1 ? one : (charge?.plains ?? many(one))
 }
 
 /** What a herald would say of the design. With `free` (“Anything goes”) only what the law itself protects. */

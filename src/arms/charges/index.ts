@@ -1,21 +1,35 @@
 /** Every charge the maker knows. A new one is a new entry in its group's file: nothing else needs to change. */
 import { BEASTS } from './beasts'
 import { BEASTS2 } from './beasts2'
+import { BEASTS3 } from './beasts3'
+import { BEASTS4 } from './beasts4'
 import { BIRDS } from './birds'
+import { BIRDS2 } from './birds2'
 import { BUILDINGS } from './buildings'
+import { BUILDINGS2 } from './buildings2'
+import { HEADS } from './heads'
 import { MONSTERS } from './monsters'
+import { MONSTERS2 } from './monsters2'
 import { PEOPLE } from './people'
 import { PLANTS } from './plants'
+import { PLANTS2 } from './plants2'
 import { SHAPES } from './shapes'
+import { SHAPES2 } from './shapes2'
 import { THINGS } from './things'
+import { THINGS2 } from './things2'
 import type { Art, Charge, Posture } from './types'
 import { WATER } from './water'
 import { WEAPONS } from './weapons'
+import { WEAPONS2 } from './weapons2'
 
 export type { Art, Charge, ChargeGroup, Posture } from './types'
 export { CHARGE_GROUPS, CHARGE_GROUP_NAMES } from './types'
 
-export const CHARGES: Charge[] = [...SHAPES, ...BEASTS, ...BEASTS2, ...BIRDS, ...MONSTERS, ...WATER, ...PLANTS, ...WEAPONS, ...BUILDINGS, ...THINGS, ...PEOPLE]
+/** In the order the maker lists them within each group: the first charges drawn, then the later ones. */
+export const CHARGES: Charge[] = [
+  ...SHAPES, ...BEASTS, ...BEASTS2, ...BIRDS, ...MONSTERS, ...WATER, ...PLANTS, ...WEAPONS, ...BUILDINGS, ...THINGS, ...PEOPLE,
+  ...SHAPES2, ...BEASTS3, ...BEASTS4, ...HEADS, ...BIRDS2, ...MONSTERS2, ...PLANTS2, ...WEAPONS2, ...BUILDINGS2, ...THINGS2,
+]
 const BY_ID = new Map(CHARGES.map((c) => [c.id, c]))
 export const chargeOf = (id: string): Charge | undefined => BY_ID.get(id)
 
@@ -61,6 +75,9 @@ export const canCross = (what: string): boolean => {
   const c = chargeOf(what)
   return !c || !!c.long
 }
+
+/** How wide a long, thin thing is, of the 100 of its length (0: not one that is drawn taller when it stands alone). */
+export const slimOf = (what: string): number => chargeOf(what)?.slim ?? 0
 
 /** Whether a charge has a way it faces, so can face the other way. */
 export const canFace = (what: string): boolean => {

@@ -115,7 +115,7 @@ const WHEEL_LINES = 'M50,45A5,5 0 0,1 50,55A5,5 0 0,1 50,45'
 
 export const THINGS: Charge[] = [
   {
-    id: 'key', word: 'key', plural: 'keys', plain: 'Key', group: 'things', long: true,
+    id: 'key', word: 'key', plural: 'keys', plain: 'Key', group: 'things', long: true, slim: 54,
     art: { d: KEY, lines: KEY_LINES },
   },
   {

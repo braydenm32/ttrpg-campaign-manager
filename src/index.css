@@ -2636,6 +2636,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 
 /* Coats of arms (src/arms): the badge beside a name, the large view and the maker. */
 .arms-picture { display: block; max-width: 100%; height: auto; }
+/* A shield's place, kept while its drawing code is fetched. */
+span.arms-coming { filter: none; }
 .arms-badge { display: inline-block; flex: none; vertical-align: middle; }
 /* A dark shield on a dark page keeps its edge. */
 .arms-badge, .arms-stage .arms-picture, .arms-view .arms-picture { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--text) 55%, transparent)); }
