@@ -241,9 +241,9 @@ test('Dress on a faction links to its period, and a person tied to the faction s
     expect(await page.locator('#dress-ideas option').count()).toBeGreaterThan(60)
     await expect(page.locator('.dress-note')).toContainText('name a period or a people')
 
-    // A faction's editor points at a coat-of-arms maker.
+    // A faction's editor has the app's own coat-of-arms maker (tests/arms.spec.ts).
     await open(page, `/w/${world.slug}/p/${concord.id}?edit=1`)
-    await expect(page.locator('.arms-note').getByRole('link', { name: /Make one in Armoria/ })).toHaveAttribute('href', 'https://armoria.azgaarsfmg.com/')
+    await expect(page.locator('.arms-edit').getByRole('button', { name: 'Make a coat of arms' })).toBeVisible()
 
     // Players: the same, from pages they can read. Locked, the faction's Dress reaches nobody else's page.
     const player = await page.context().newPage()

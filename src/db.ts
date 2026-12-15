@@ -1,3 +1,4 @@
+import type { Arms } from './arms/model'
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
 import type { TokenSize } from './tokenSizes'
@@ -281,6 +282,8 @@ export interface World {
   playersAsk?: boolean
   /** "Hide game tools" (src/building.tsx): the world shows its worldbuilding face even with a campaign in it. Nothing is deleted. */
   hideGame?: boolean
+  /** How the world's coats of arms are drawn: hatched ink, or flat colour when unset. Players get it with the world. */
+  armsLook?: 'ink'
   /**
    * The details shown as columns in "party at a glance" (AC, Passive Perception…), from before the
    * sheet setup. Read until the GM changes the player character sheet, whose "On the party card"
@@ -573,6 +576,8 @@ export interface GmScreen {
    * own: players' apps hear them on the live link, never with the world.
    */
   tokenRules?: TokenRules
+  /** The coat-of-arms maker gives no advice from the classic rules and offers more colours (“Anything goes”). */
+  armsFree?: boolean
   /**
    * What a mug of ale costs in this world (src/menu/menu.ts): a tavern's menu prices everything beside
    * it. The GM's own setting; none means the game's usual price (4 cp, or 1 cp in Pathfinder).
@@ -1060,6 +1065,11 @@ export interface Entity {
   storyFont?: string
   /** A story: the page size of its Word file and printed book (STORY_PAGES in src/story.ts). Unset: A4. */
   storyPage?: string
+  /**
+   * A coat of arms (src/arms): what is on the shield, in a herald's words, never a picture. It goes to
+   * players and readers with the page, so nothing GM-only is ever in it; read it with `readArms`.
+   */
+  arms?: Arms
   /**
    * A page among a story's chapters that starts a part of the book ("Part Two: The Long Road"): the
    * chapters after it, up to the next part, are in it. Its own text, if any, sits on the part's page.

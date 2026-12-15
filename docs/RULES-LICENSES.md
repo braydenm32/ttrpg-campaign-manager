@@ -31,6 +31,19 @@ attached: a menu is the GM's to change, share or sell. The GM's note under a men
 Cookery (medievalcookery.com) as the place to look for a real recipe. That site's text is its
 owner's, so nothing is copied or reworded from it; only the search link is used.
 
+## Coats of arms (the app's own)
+
+The coat-of-arms maker (`src/arms/`) draws every shield, band and charge itself. Each charge
+(`src/arms/charges/`) is a drawing made for the app from nothing, as a plain outline: none is traced
+or copied from another heraldry tool or collection (Armoria's detailed charges, from WappenWiki, are
+non-commercial; Heraldicon and DrawShield are GPL), and none is fetched when the app runs. The words
+of heraldry (gules, a chevron, rampant) and the way of showing colours as lines (hatching) are
+centuries old and nobody's property. The advice about the classic rules is written in the app's own
+words; the maker links to the Society for Creative Anachronism's published rules as further reading
+and takes no text from them. No licence is attached to arms a GM makes: they are theirs to use,
+share or sell. The maker does warn about one design that law protects in most countries whatever the
+game: a red cross or red crescent alone on white.
+
 ## Real objects (The Met and Smithsonian 3D, CC0)
 
 “Find a real object” (`src/realObjects.ts`) searches two museums that give their pictures to everyone

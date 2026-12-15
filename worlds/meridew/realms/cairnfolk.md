@@ -5,6 +5,7 @@ players: true
 summary: The hill clans of the Wax Hills, who climbed the cliffs for wild wax and buried their dead at the front door. Conquered in the Wax War.
 aliases: [ the hill clans, Cairnfolk ]
 tags: [ people, fallen ]
+arms: { shield: targe, field: { kind: plain, t: vert }, main: { what: roundel, n: 3, t: argent, arrangement: one-two } }
 fields:
   Kind: People
   Seat: Cairn Hollow

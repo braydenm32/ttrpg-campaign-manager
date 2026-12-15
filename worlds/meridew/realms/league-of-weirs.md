@@ -5,6 +5,7 @@ players: true
 summary: Nine millers who took the vale when the bees left it, and ruled for a hundred and forty-seven years by owning the river.
 aliases: [ the League, the Weir-Lords ]
 tags: [ realm, fallen ]
+arms: { shield: spanish, field: { kind: per, division: fess, line: wavy, t: sable, t2: argent }, main: { what: key, n: 1, t: counterchanged } }
 fields:
   Kind: League
   Seat: Three Bridges

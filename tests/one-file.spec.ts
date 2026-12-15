@@ -132,6 +132,8 @@ function madeWorld(): WorldRows {
       parentId: 'hidden',
       heldBy: 'hidden',
       imageId: 'asset-open',
+      // Arms are built again from fixed words: anything else kept beside them stays behind.
+      arms: { v: 1, shield: 'heater', field: { kind: 'plain', t: 'gules', note: `${S} in the field` }, main: { what: 'lion', n: 1, t: 'or', posture: 'rampant', note: `${S} on the lion` }, note: `${S} beside the arms` },
       status: 'dead',
       statusKnown: false,
       fields: [
@@ -319,6 +321,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(o.status).toBeUndefined()
   expect(o.playerBody).toBe(`${O}-player-words`)
   expect(o.imageId).toBe('asset-open')
+  expect(o.arms).toEqual({ v: 1, shield: 'heater', field: { kind: 'plain', t: 'gules' }, main: { what: 'lion', n: 1, t: 'or', posture: 'rampant' } })
   expect(page('due').body).toBe(`${O}-due-body`)
   const q = page('quest')
   expect(q.objectives).toEqual([{ id: 'o1', text: `${O}-step`, done: true, known: true }])

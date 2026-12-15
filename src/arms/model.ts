@@ -269,7 +269,7 @@ export function readArms(v: unknown): Arms | undefined {
       const n = countOf(m.n, 6)
       const posture = idOf(m.posture)
       const arrangement = (ARRANGEMENTS as readonly unknown[]).includes(m.arrangement) ? (m.arrangement as Arrangement) : undefined
-      arms.main = { what, n, t, ...(posture ? { posture } : {}), ...(m.sinister === true ? { sinister: true } : {}), ...(arrangement && arrangementsFor(n).includes(arrangement) ? { arrangement } : {}) }
+      arms.main = { what, n, t, ...(posture ? { posture } : {}), ...(m.sinister === true ? { sinister: true } : {}), ...(arrangement && arrangementsFor(n, true).includes(arrangement) ? { arrangement } : {}) }
     }
   }
 

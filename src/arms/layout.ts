@@ -351,7 +351,9 @@ export function planArms(arms: Arms): Plan {
   const main = arms.main
   const around = arms.around
   if (main && isOrdinary(main.what)) {
-    const w = main.n > 1 ? (main.n === 2 ? 12 : 9) : main.on ? 30 : 25
+    // A band gives up some of its width when a chief, a base or a bordure has taken room from the field.
+    const tight = [1, 0.9, 0.8, 0.72][(chief ? 1 : 0) + (base ? 1 : 0) + (bordure ? 1 : 0)]
+    const w = (main.n > 1 ? (main.n === 2 ? 12 : 9) : main.on ? 30 : 25) * tight
     const offs = main.n === 1 ? [0] : main.n === 2 ? [-12, 12] : [-18, 0, 18]
     const h = w / 2
     const polys: Poly[] = []
@@ -410,9 +412,19 @@ export function planArms(arms: Arms): Plan {
         }
         const mid = mids[0]
         if (main.on) {
-          const steps = main.on.n === 1 ? [0] : main.on.n === 3 ? [-30, 0, 30] : [-38, -19, 0, 19, 38]
-          const spots = steps.map((t): Spot => ({ x: 50 + t * SQ, y: mid + Math.abs(t) * SQ, size: 0 }))
-          on = oneSize(spots.map((s) => ({ ...s, size: Math.min(cap, main.on!.n === 5 ? 17 : cap, sideFor(clearance([s.x, s.y], area))) })))
+          // The charges step down both arms as far as the room allows: the reach that gives the largest wins.
+          const count = main.on.n
+          const most = count === 1 ? 0 : count === 3 ? 30 : 38
+          let far = 0
+          while (far < most && inside([50 + (far + 1) * SQ, mid + (far + 1) * SQ], area)) far++
+          for (let k = 10; k >= (count === 1 ? 10 : 4); k--) {
+            const reach = (far * k) / 10
+            const steps = count === 1 ? [0] : count === 3 ? [-reach, 0, reach] : [-reach, -reach / 2, 0, reach / 2, reach]
+            const gap = count === 1 ? Infinity : (count === 3 ? reach : reach / 2) * 0.94
+            const spots = steps.map((t): Spot => ({ x: 50 + t * SQ, y: mid + Math.abs(t) * SQ, size: 0 }))
+            const size = Math.min(cap, count === 5 ? 17 : cap, gap, ...spots.map((s) => sideFor(clearance([s.x, s.y], area))))
+            if (size > (on[0]?.size ?? 0) + 0.01) on = spots.map((s) => ({ ...s, size }))
+          }
         }
         if (want) {
           const outer: Pt = [50, mid - v / 2]
@@ -432,14 +444,18 @@ export function planArms(arms: Arms): Plan {
         const turned = main.what === 'saltire'
         polys.push(crossShape(c, h, turned))
         if (main.on) {
-          const reach = turned ? 30 : 0
-          const span = spanAt(area, c[1]) ?? [0, 100]
-          const bb = bbox(area)
-          const arms4: Pt[] = turned
-            ? [[c[0] - reach * SQ, c[1] - reach * SQ], [c[0] + reach * SQ, c[1] - reach * SQ], [c[0] - reach * SQ, c[1] + reach * SQ], [c[0] + reach * SQ, c[1] + reach * SQ]]
-            : [[c[0], (bb.y0 + c[1] - h) / 2], [c[0], c[1] + h + (bb.y1 - c[1] - h) * 0.4], [(span[0] + c[0] - h) / 2, c[1]], [(span[1] + c[0] + h) / 2, c[1]]]
-          const pts = main.on.n === 5 ? [c, ...arms4] : [c]
-          on = oneSize(pts.map((p) => ({ x: p[0], y: p[1], size: Math.min(cap, sideFor(clearance(p, area))) })))
+          const sized = (pts: Pt[], most = cap) => oneSize(pts.map((p) => ({ x: p[0], y: p[1], size: Math.min(most, sideFor(clearance(p, area))) })))
+          if (main.on.n !== 5) on = sized([c])
+          else {
+            // Out along the arms as far as leaves the most room for each: every reach is tried.
+            const k = turned ? SQ : 1
+            for (let reach = 34; reach >= 12; reach -= 2) {
+              const r = reach * k
+              const pts: Pt[] = turned ? [[c[0] - r, c[1] - r], [c[0] + r, c[1] - r], [c[0] - r, c[1] + r], [c[0] + r, c[1] + r]] : [[c[0], c[1] - r], [c[0], c[1] + r], [c[0] - r, c[1]], [c[0] + r, c[1]]]
+              const spots = sized([c, ...pts], Math.min(cap, reach * 0.9))
+              if ((spots[0]?.size ?? 0) > (on[0]?.size ?? 0) + 0.01) on = spots
+            }
+          }
         }
         if (want) {
           if (turned) {

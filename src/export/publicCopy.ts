@@ -1,3 +1,4 @@
+import { readArms } from '../arms/model'
 import { underlayOf } from '../mapDrawing'
 import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
@@ -143,6 +144,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     clocks: (e.clocks ?? []).filter((c) => c.known).map((c) => ({ id: c.id, name: c.name, segments: c.segments, filled: c.filled, known: true })),
     ...(e.playerBody ? { playerBody: text(e.playerBody) } : {}),
     ...(e.statusKnown && e.status ? { status: e.status, statusKnown: true } : {}),
+    // A coat of arms is built again from fixed words, so nothing else kept beside it comes along.
+    ...(readArms(e.arms) ? { arms: readArms(e.arms) } : {}),
     createdAt: e.createdAt,
     // When it was made, not when the GM last touched it: an edit to a private passage must not show.
     updatedAt: e.createdAt,
@@ -304,6 +307,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(world.calendar ? { calendar: world.calendar } : {}),
     ...(world.ages ? { ages: world.ages.filter((a) => usedAges.has(a.id)) } : {}),
     ...(world.hideGame ? { hideGame: true } : {}),
+    ...(world.armsLook === 'ink' ? { armsLook: 'ink' as const } : {}),
     ...(Object.keys(sheets).length ? { playerSheets: sheets } : {}),
   }
 

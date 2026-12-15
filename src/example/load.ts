@@ -169,6 +169,7 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
       }),
       aliases: p.aliases,
       imageId: art(p.image, p),
+      arms: p.arms,
       status: p.status,
       statusKnown: p.statusKnown,
       relations: p.relations?.map((r) => ({ id: newId(), to: ref(r.to)!, kind: r.kind, note: r.note, known: r.known })),

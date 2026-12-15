@@ -1,0 +1,59 @@
+/** A coat of arms drawn on the page: a picture made from the design each time, never a file. */
+import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { DownloadSimple } from '@phosphor-icons/react'
+import { Modal } from '../components'
+import type { World } from '../db'
+import { Ico } from '../icons'
+import { fileSafe, saveFile } from '../saveFile'
+import { armsPng } from './armsFile'
+import { blazon } from './blazon'
+import { armsHeight, armsUrl, type Look } from './draw'
+import { worldLook } from './look'
+import { readArms, type Arms } from './model'
+
+export function ArmsPicture({ arms, look, px, className }: { arms: Arms; look: Look; px: number; className?: string }) {
+  const src = useMemo(() => armsUrl(arms, { look, px }), [arms, look, px])
+  const words = useMemo(() => blazon(arms), [arms])
+  return <img className={className ? `arms-picture ${className}` : 'arms-picture'} src={src} width={px} height={Math.round(armsHeight(arms, px))} alt={`Coat of arms: ${words}`} draggable={false} />
+}
+
+/**
+ * A page's arms as a small shield beside its name; a tap shows them large with the blazon. `value`
+ * is whatever the page holds: it is read afresh here, so nothing odd in it is ever drawn.
+ */
+export function ArmsBadge({ value, world, name, px = 44, still }: { value: unknown; world: Pick<World, 'armsLook'> | null | undefined; name: string; px?: number; still?: boolean }) {
+  const arms = useMemo(() => readArms(value), [value])
+  const [open, setOpen] = useState(false)
+  if (!arms) return null
+  const look = worldLook(world)
+  if (still) return <ArmsPicture arms={arms} look={look} px={px} className="arms-badge" />
+  return (
+    <>
+      <button type="button" className="arms-badge-button" onClick={() => setOpen(true)} aria-label={`The arms of ${name}: show them large`} title="Coat of arms">
+        <ArmsPicture arms={arms} look={look} px={px} />
+      </button>
+      {open &&
+        createPortal(
+          <Modal title={`The arms of ${name}`} onClose={() => setOpen(false)}>
+            <div className="arms-view">
+              <ArmsPicture arms={arms} look={look} px={280} />
+              <p className="arms-blazon">{blazon(arms)}</p>
+              <p className="muted small">That sentence is the blazon: the arms in a herald’s words, enough to draw them again from nothing.</p>
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await saveFile(await armsPng(arms, look), `${fileSafe(name, 'arms')} arms.png`)
+                  }}
+                >
+                  <Ico as={DownloadSimple} /> Save as a picture
+                </button>
+              </div>
+            </div>
+          </Modal>,
+          document.body,
+        )}
+    </>
+  )
+}
