@@ -45,9 +45,13 @@ export function familyTemplate(worldId: string, kindId: string): Entity {
 /** Adds the Family kind to a world: the kind, its sheet and its template, with a way to take it all away again. */
 export const addFamilyKind = (world: Pick<World, 'id'>) => addReadyKind(world, { kind: FAMILY, sheet: FAMILY_SHEET, find: familyKind, template: familyTemplate })
 
+/** Whether a page is a family or a faction: the pages whose arms their people show when they have none of their own (`armsBearers`). */
+export const isHouse = (e: Pick<Entity, 'type' | 'customType'>, world: Pick<World, 'customTypes'> | null | undefined): boolean =>
+  e.type === 'faction' || (e.type === 'custom' && !!e.customType && !!world?.customTypes?.some((c) => c.id === e.customType && likeFamily(c)))
+
 /**
  * Whether a page is of a kind the coat-of-arms maker is offered to: a faction, a person, a place or
  * a family. (A page of any other kind that has arms already can still change them or take them off.)
  */
 export const bearsArms = (e: Pick<Entity, 'type' | 'customType'>, world: Pick<World, 'customTypes'> | null | undefined): boolean =>
-  e.type === 'faction' || e.type === 'npc' || e.type === 'pc' || e.type === 'location' || (e.type === 'custom' && !!e.customType && !!world?.customTypes?.some((c) => c.id === e.customType && likeFamily(c)))
+  isHouse(e, world) || e.type === 'npc' || e.type === 'pc' || e.type === 'location'

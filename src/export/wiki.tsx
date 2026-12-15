@@ -1,6 +1,6 @@
 import { ArmsPicture } from '../arms/ArmsPicture'
+import { armsBearers } from '../arms/bearer'
 import { worldLook } from '../arms/look'
-import { readArms } from '../arms/model'
 import { CircleHalf, List } from '@phosphor-icons/react'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -99,6 +99,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   const { world } = rows
   const pages = [...rows.entities].sort((a, b) => nameOrder.compare(a.name, b.name))
   const byId = new Map(pages.map((e) => [e.id, e]))
+  // Whose arms each page shows: its own, or for a person with none their family's or faction's. The rows are already only what this copy's readers get.
+  const bearer = armsBearers(pages, world, false)
   const pageSlug = slugs(pages, (e) => e.name)
   const mapSlug = slugs(rows.maps, (m) => m.name)
   const pictures = new Map<string, { id: string; max: number }>()
@@ -259,6 +261,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const life = e.status && e.status !== 'alive' ? LIFE_STATUS[e.status] : undefined
     const holder = e.heldBy === 'party' ? 'the party' : undefined
     const when = e.type === 'event' ? whenOf(world, e) : ''
+    const borne = bearer(e)
     return (
       <article className="view page" id={`p-${pageSlug.get(e.id)}`} data-nav={`k-${kind.slug}`} data-title={e.name} data-kind={kind.one}>
         <p className="crumbs">
@@ -271,8 +274,13 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           ))}
         </p>
         <h1>
-          {readArms(e.arms) && <ArmsPicture arms={readArms(e.arms)!} look={worldLook(world)} px={44} className="arms-badge" />} {e.name} <Private show={e.visibility === 'gm'} />
+          {borne && <ArmsPicture arms={borne.arms} look={worldLook(world)} px={44} className="arms-badge" />} {e.name} <Private show={e.visibility === 'gm'} />
         </h1>
+        {borne?.from && (
+          <p className="arms-lent">
+            The arms of <PageLink id={borne.from.id} />.
+          </p>
+        )}
         {(life || when || e.questStatus || holder || e.heldBy) && (
           <p className="facts">
             {life && (
