@@ -202,6 +202,15 @@ export const SOURCES: Record<string, LookupSource> = {
     apis: ['https://en.wikipedia.org/w/api.php'],
     article: (t) => `https://en.wikipedia.org/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}`,
   },
+  /** The app's own retelling (reference/bestiary/, scripts/build-bestiary.mjs): each beast links to its page at The Medieval Bestiary. */
+  beasts: {
+    id: 'beasts',
+    name: 'Beast lore',
+    kind: 'bundled',
+    blurb: 'What the old bestiaries said of 128 beasts, birds, serpents and sea creatures, real and fabled, and what each stood for. Built into the app, in its own words.',
+    site: BESTIARY_SITE,
+    data: 'rules/bestiary.json',
+  },
   bestiary: web(
     'bestiary',
     'The Medieval Bestiary',
@@ -240,7 +249,7 @@ export const SOURCES: Record<string, LookupSource> = {
 }
 
 /** The worldbuilding references, in the order they're shown. */
-export const REFERENCE_SOURCES = ['wikipedia', 'bestiary', 'fashion', 'heraldry', 'objects3d', 'cookery']
+export const REFERENCE_SOURCES = ['wikipedia', 'beasts', 'bestiary', 'fashion', 'heraldry', 'objects3d', 'cookery']
 
 /** The references as sources. */
 export const referenceSources = (): LookupSource[] => REFERENCE_SOURCES.map((id) => SOURCES[id])

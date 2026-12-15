@@ -6,7 +6,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { generateNames, NAME_KINDS, NAME_STYLES, namesLike, personNamesLike, type NameKind, type NameStyle } from './names'
 import { worldPath } from './paths'
-import { STARTER_TABLES, starterTableEntity } from './starterTables'
+import { BEAST_TABLES, STARTER_TABLES, starterTableEntity } from './starterTables'
 import { generateTreasure, TREASURE_SIZES, treasureMarkdown, type Treasure, type TreasureSize } from './treasure'
 import { coinKey, editPurse } from './purse'
 import { openNewPage } from './pendingPages'
@@ -238,11 +238,13 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
 /** Ready-made tables to add to the world, ticked one by one. Ones the world already has (by name) are left out. */
 export function StarterTables({ world, tables }: { world: World; tables: Entity[] }) {
   const have = new Set(tables.map((t) => t.name.trim().toLowerCase()))
-  const offer = STARTER_TABLES.filter((t) => !have.has(t.name.toLowerCase()))
+  // The four beast tables come with the Beast kind of page, so here they are offered unticked.
+  const offer = [...STARTER_TABLES, ...BEAST_TABLES].filter((t) => !have.has(t.name.toLowerCase()))
   const [open, setOpen] = useState(false)
-  const [chosen, setChosen] = useState<string[]>(() => offer.map((t) => t.name))
+  const [chosen, setChosen] = useState<string[]>(() => offer.filter((t) => !BEAST_TABLES.includes(t)).map((t) => t.name))
   const [added, setAdded] = useState(0)
-  if (!offer.length && !added) return null
+  // With only the beast tables left there is nothing to start from: those come with the Beast kind of page.
+  if (!offer.some((t) => !BEAST_TABLES.includes(t)) && !added) return null
   return (
     <div className="starter-tables">
       {!open ? (

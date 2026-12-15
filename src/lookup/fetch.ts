@@ -685,10 +685,16 @@ export interface BundledEntry {
   f: Found['fields']
   /** The book it is from, when the rules file holds several (Pathfinder Monster Core). */
   s?: string
+  /** A page elsewhere to read more on (a beast's page at The Medieval Bestiary). */
+  u?: string
+  /** Other names it is found by ("cockatrice" for the basilisk). */
+  a?: string[]
 }
 interface BundledRules {
   name: string
   credit: string
+  /** Entries with a page elsewhere (`u`): the sentence that points there, with {name} and {url}. The credit is then the file's own words, not "… from the …". */
+  more?: string
   entries: BundledEntry[]
 }
 const bundled = new Map<string, Promise<BundledRules>>()
@@ -739,9 +745,12 @@ async function searchBundled(source: LookupSource, words: string, only?: RegExp)
   for (const e of rules.entries) {
     if (only && !only.test(e.k)) continue
     const title = fold(e.t)
+    const also = (e.a ?? []).map(fold)
     let score = 0
     if (title === q) score = 100
+    else if (also.includes(q)) score = 90
     else if (title.startsWith(q)) score = 80
+    else if (also.some((a) => a.startsWith(q))) score = 70
     else if (terms.every((t) => title.includes(t))) score = 60
     // A rule that has the words as one of its own headings ("Vulnerable" under Conditions) comes next.
     else if (terms.every((t) => headings(e).includes(t))) score = 50
@@ -770,9 +779,24 @@ async function readBundled(hit: Hit): Promise<Found> {
     body: e.b,
     fields: e.f,
     type: e.y,
-    credit: `*${e.k} from ${e.s ? `${e.s} (the ${rules.name})` : `the ${rules.name}`}. ${rules.credit}*`,
-    url: hit.source.site,
+    credit:
+      e.u && rules.more
+        ? `*${rules.credit} ${rules.more.replace('{name}', () => e.t).replace('{url}', () => e.u!)}*`
+        : `*${e.k} from ${e.s ? `${e.s} (the ${rules.name})` : `the ${rules.name}`}. ${rules.credit}*`,
+    url: e.u ?? hit.source.site,
   }
+}
+
+/** Everything a rules file holds of each kind, for a file small enough to browse (Beast lore): the kinds in the file's own order, each with its entries by name. */
+export async function browseBundled(source: LookupSource): Promise<{ kind: string; hits: Hit[] }[]> {
+  const rules = await rulesFor(source)
+  const kinds: { kind: string; hits: Hit[] }[] = []
+  for (const e of rules.entries) {
+    let k = kinds.find((x) => x.kind === e.k)
+    if (!k) kinds.push((k = { kind: e.k, hits: [] }))
+    k.hits.push({ source, title: e.t, kind: e.k, snippet: firstLine(e.b), bundled: e, type: e.y })
+  }
+  return kinds
 }
 
 // ---------- either ----------

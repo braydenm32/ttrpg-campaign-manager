@@ -54,6 +54,8 @@ const ADDED: Record<string, string> = {
   't:playingbar': '2026-11-30',
   't:references': '2026-12-15',
   't:dress': '2026-12-15',
+  't:beastlore': '2026-12-15',
+  't:beastkind': '2026-12-15',
   't:armsoutside': '2026-12-15',
   'm:one-file': '2026-12-09',
 }
