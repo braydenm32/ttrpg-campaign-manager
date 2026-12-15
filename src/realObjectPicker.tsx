@@ -5,7 +5,7 @@ import { Empty, Modal } from './components'
 import { Help } from './help'
 import { Ico } from './icons'
 import { MUSEUMS, museumPage, searchObjects, type Museum, type RealObject } from './realObjects'
-import { NoPicture, keepPicture } from './realObjectsSave'
+import { GivenUp, NoPicture, keepPicture } from './realObjectsSave'
 import { SHELVES, onShelf, type Shelf } from './realObjectsShelf'
 import { outOfRoom } from './undo'
 
@@ -28,8 +28,22 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
   /** Pictures that didn't come: a card with no picture isn't shown. */
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const latest = useRef(0)
+  /** The search on its way, and (apart from it, so a new search never cancels it) the picture being kept. */
   const stop = useRef<AbortController>(undefined)
-  useEffect(() => () => stop.current?.abort(), [])
+  const keeping = useRef<AbortController>(undefined)
+  useEffect(
+    () => () => {
+      stop.current?.abort()
+      keeping.current?.abort()
+    },
+    [],
+  )
+  // Back online: pictures that didn't come get another try.
+  useEffect(() => {
+    const again = () => setGone(new Set())
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [])
 
   const search = async (where: Museum, what: string, from = 0) => {
     const mine = ++latest.current
@@ -37,6 +51,7 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
     const ctl = (stop.current = new AbortController())
     setAsked(what)
     setError('')
+    if (!from) setGone(new Set())
     if (!what) {
       setFound(undefined)
       setBusy(false)
@@ -47,7 +62,12 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
     try {
       const got = await searchObjects(where, what, from, ctl.signal)
       if (mine !== latest.current) return
-      setFound((old) => (from && old ? { objects: [...old.objects, ...got.objects.filter((o) => !old.objects.some((x) => x.id === o.id))], next: got.next } : got))
+      setFound((old) => {
+        if (!from || !old) return got
+        const fresh = got.objects.filter((o) => !old.objects.some((x) => x.id === o.id))
+        // A museum that answers with the same page again has no more to show.
+        return { objects: [...old.objects, ...fresh], next: fresh.length ? got.next : undefined }
+      })
     } catch {
       if (mine !== latest.current) return
       setError(`Couldn’t reach ${MUSEUMS[where].short}. Check you’re online and try again; if it keeps happening the museum’s search may be down for a while.`)
@@ -58,17 +78,16 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
 
   const run = async (o: RealObject) => {
     if (!use || using) return
-    const ctl = new AbortController()
-    stop.current = ctl
+    const ctl = (keeping.current = new AbortController())
     setUsing(o.id)
     setError('')
     try {
       await use.run(o, ctl.signal)
     } catch (e) {
-      if (!ctl.signal.aborted)
-        setError(e instanceof NoPicture ? e.message : outOfRoom(e) ? 'There isn’t room on this device for the picture. Free some space, then try again.' : `Couldn’t keep that picture: ${(e as Error).message}`)
+      if (!ctl.signal.aborted && !(e instanceof GivenUp))
+        setError(e instanceof NoPicture ? e.message : outOfRoom(e) ? 'There isn’t room on this device for the picture. Free some space, then try again.' : 'Couldn’t keep that picture. Try again, or pick another.')
     } finally {
-      setUsing('')
+      if (!ctl.signal.aborted) setUsing('')
     }
   }
 
@@ -93,6 +112,7 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
               type="button"
               className={m === museum ? 'on' : ''}
               aria-pressed={m === museum}
+              disabled={!!using}
               onClick={() => {
                 setMuseum(m)
                 if (asked) void search(m, asked)
@@ -103,11 +123,11 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
           ))}
         </div>
         <input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={MUSEUMS[museum].hint} aria-label={`Search ${MUSEUMS[museum].short}`} maxLength={80} />
-        <button className="primary" disabled={!words.trim() || busy}>
+        <button className="primary" disabled={!words.trim() || busy || !!using}>
           <Ico as={MagnifyingGlass} /> Search
         </button>
         {asked && (
-          <button type="button" className="ghost" onClick={() => (setWords(''), void search(museum, ''))}>
+          <button type="button" className="ghost" disabled={!!using} onClick={() => (setWords(''), void search(museum, ''))}>
             Back to the shelf
           </button>
         )}
@@ -117,7 +137,7 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
         <div className="row wrap object-shelves" role="group" aria-label="The shelf">
           <span className="muted small">Or take one from the shelf:</span>
           {SHELVES.map(([id, name]) => (
-            <button key={id} type="button" className={`ghost small ${id === shelf ? 'on' : ''}`} aria-pressed={id === shelf} onClick={() => setShelf(id)}>
+            <button key={id} type="button" className={`ghost small ${id === shelf ? 'on' : ''}`} aria-pressed={id === shelf} disabled={!!using} onClick={() => (setShelf(id), setGone(new Set()))}>
               {name}
             </button>
           ))}
@@ -166,15 +186,23 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
           Nothing at {MUSEUMS[museum].short} with a picture that is free to use matches “{asked}”. Try one plain word{museum === 'si3d' ? ', or The Met: the Smithsonian’s 3D models are mostly bones, shells and fossils' : ''}.
         </Empty>
       )}
-      {!busy && !error && !!shown && list.length === 0 && <Empty>The pictures didn’t come. Check you’re online, then try again.</Empty>}
+      {!busy && !error && !!shown && list.length === 0 && (
+        <Empty>
+          The pictures didn’t come. Check you’re online, then{' '}
+          <button type="button" className="link" onClick={() => setGone(new Set())}>
+            try again
+          </button>
+          .
+        </Empty>
+      )}
       {asked && found?.next !== undefined && (
-        <button type="button" className="ghost show-all" disabled={busy} onClick={() => void search(museum, asked, found.next)}>
+        <button type="button" className="ghost show-all" disabled={busy || !!using} onClick={() => void search(museum, asked, found.next)}>
           {busy ? 'Asking…' : 'Show more'}
         </button>
       )}
       <p className="muted small object-note">
-        From the open collections of The Metropolitan Museum of Art and the Smithsonian, which give these pictures to everyone (public domain, CC0). A search sends your words to the museum you picked. The Warded Atlas
-        isn’t connected to either museum, and neither endorses it.
+        From the open collections of The Metropolitan Museum of Art and the Smithsonian, which give these pictures to everyone (public domain, CC0). The small pictures load from the museums, and a search sends your
+        words to the museum you picked. The Warded Atlas isn’t connected to either museum, and neither endorses it.
       </p>
     </div>
   )

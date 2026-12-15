@@ -75,6 +75,10 @@ test('what a museum sends is read as plain words, and every address is made agai
   expect(readMet({ ...sword, title: '<b>Sword</b>\u202e of &quot;kings&quot;' })?.title).toBe('Sword of "kings"')
   // Numbered marks become their characters (a curly quote stays one); a tag never comes back out of them.
   expect(plain('a man&#8217;s body, 1480&#8211;1489&#x2026; &#60;b&#62;x&#60;/b&#62; &lt;i&gt; &#0; &#99999999;')).toBe('a man’s body, 1480–1489… b x /b i')
+  // Half of a character pair by itself is dropped, and a long name is cut between characters, never through one.
+  expect(plain('a&#xD800;b&#57343;c')).toBe('a b c')
+  expect(plain('ab' + String.fromCharCode(0xd83d) + 'cd')).toBe('abcd')
+  expect(plain('🗡'.repeat(200))).toBe(`${'🗡'.repeat(139)}…`)
   // A name with a space or an accent is sent as the address needs it.
   expect(readMet({ ...sword, primaryImageSmall: 'https://images.metmuseum.org/CRDImages/cl/web-large/cdi 65-123s1.jpg' })?.thumb).toBe('https://images.metmuseum.org/CRDImages/cl/web-large/cdi%2065-123s1.jpg')
   expect(readMetSearch({ total: 3, objectIDs: [1, '22', 'x', -4, 0] })).toEqual({ ids: ['1', '22'], total: 3 })
@@ -141,6 +145,9 @@ test('a Source detail says where a picture came from, and links only to the muse
   expect(first).toEqual([{ key: 'Weight', value: '3 lb' }, { key: 'Source', value: sourceLine(sword) }])
   const second = withSource(first, kylix, make)
   expect(second).toEqual([{ key: 'Weight', value: '3 lb' }, { key: 'Source', value: sourceLine(kylix) }])
+  // A new line carries nothing of the old one but its lock.
+  const linked = withSource<Detail>([{ key: 'Source', value: sourceLine(sword), to: 'page-1', gm: true }], kylix, make)
+  expect(linked).toEqual([{ key: 'Source', value: sourceLine(kylix), gm: true }])
   const own = withSource<Detail>([{ key: 'Source', value: 'Drawn by my sister', gm: true }], sword, make)
   expect(own).toEqual([{ key: 'Source', value: 'Drawn by my sister', gm: true }, { key: 'Source', value: sourceLine(sword) }])
 })
@@ -179,6 +186,7 @@ test('the Timeline’s answer keeps only its own articles, as plain words, and i
     post({ link: `${FIT}/1480-1489/`, title: { rendered: '1480&#8211;1489 <script>x</script>' }, categories: [39], excerpt: { rendered: '[et_pb_section fb_built="1"]code' }, _embedded: undefined }),
     post({ link: `${FIT}/doublet/`, title: { rendered: 'doublet' }, categories: [], _embedded: { 'wp:featuredmedia': [{ media_details: { sizes: { thumbnail: { source_url: 'https://evil.example/wp-content/uploads/x.jpg' }, medium: { source_url: `${FIT}/wp-content/uploads/2017/doublet-440x264.jpg` } } } }] } }),
     post({ link: `${FIT}/"onmouseover="x`, title: { rendered: 'Bad address' } }),
+    post({ link: `${FIT}/hose/`, title: { rendered: 'hose' }, _embedded: { 'wp:featuredmedia': [{ media_details: { sizes: { thumbnail: { source_url: `${FIT}/wp-content/uploads/%2e%2e/%2E%2E/x.jpg` }, medium: { source_url: `${FIT}/wp-content/uploads/../x.jpg` } } } }] } }),
     post({ title: { rendered: '' } }),
     'nonsense',
   ])
@@ -186,6 +194,7 @@ test('the Timeline’s answer keeps only its own articles, as plain words, and i
     { title: 'houppelande', kind: 'Dictionary', line: 'A voluminous outer garment of the late 14th and 15th centuries…', url: `${FIT}/houppelande/`, thumb: `${FIT}/wp-content/uploads/2018/08/houppelande-150x150.jpg` },
     { title: '1480–1489 x', kind: 'A decade', line: '', url: `${FIT}/1480-1489/`, thumb: undefined },
     { title: 'doublet', kind: 'Article', line: 'A voluminous outer garment of the late 14th and 15th centuries…', url: `${FIT}/doublet/`, thumb: `${FIT}/wp-content/uploads/2017/doublet-440x264.jpg` },
+    { title: 'hose', kind: 'Dictionary', line: 'A voluminous outer garment of the late 14th and 15th centuries…', url: `${FIT}/hose/`, thumb: undefined },
   ])
   expect(readFashion({ code: 'rest_no_route' })).toEqual([])
   const address = new URL(fashionAddress('  cloth of   gold '))
@@ -409,4 +418,20 @@ test('the Fashion History Timeline is searched live: links with a small picture,
   const error = page.locator('p.error')
   await expect(error).toContainText('Couldn’t reach Fashion History Timeline')
   await expect(error.getByRole('link', { name: /Search Fashion History Timeline on its own site/ })).toHaveAttribute('href', `${FIT}/?s=houppelande`)
+})
+
+test('when the museums’ pictures don’t come the finder says so, and “try again” brings them', async ({ page, world }) => {
+  let down = true
+  await page.route('https://images.metmuseum.org/**', (route) => (down ? route.abort() : route.fulfill(picture())))
+  await page.route('https://3d-api.si.edu/content/**', (route) => (down ? route.abort() : route.fulfill(picture())))
+  await open(page, `/w/${world.slug}/lookup?in=refs&from=objects`)
+  const finder = page.locator('.object-finder')
+  await expect(finder.locator('.empty')).toContainText('The pictures didn’t come')
+  await expect(page.getByRole('list', { name: 'On the shelf' })).toHaveCount(0)
+  // The plain links beside it carry no words while the finder's own box is the one on screen.
+  await expect(page.locator('.lookup-links').getByRole('link', { name: /Medieval Cookery/ })).toHaveAttribute('href', 'https://www.medievalcookery.com')
+  down = false
+  await finder.getByRole('button', { name: 'try again' }).click()
+  await expect(page.getByRole('list', { name: 'On the shelf' }).getByRole('listitem').first()).toBeVisible()
+  await expect(finder.locator('.empty')).toHaveCount(0)
 })

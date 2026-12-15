@@ -83,6 +83,8 @@ async function asToday(o: RealObject, signal?: AbortSignal): Promise<RealObject>
 }
 
 export class NoPicture extends Error {}
+/** The finder was closed, or left, before the picture was kept: nothing was changed and nothing needs saying. */
+export class GivenUp extends Error {}
 
 /**
  * The object's picture as a file of the world, and the object as the museum has it now.
@@ -94,10 +96,17 @@ export async function keepPicture(worldId: string, object: RealObject, pageName:
     const got = await download(url, signal)
     if (signal?.aborted) break
     const small = got && (await shrunk(got))
+    if (signal?.aborted) break
     if (!small) continue
     const assetId = await saveFileAsAsset(worldId, small, `${o.title} (${MUSEUMS[o.source].short})`, [pageName.trim() || o.title, 'museum'])
+    // Given up on while it was being kept (the finder was closed): the copy goes again, and nothing is handed back.
+    if (signal?.aborted) {
+      await db.assets.delete(assetId)
+      break
+    }
     return { assetId, object: o }
   }
+  if (signal?.aborted) throw new GivenUp()
   throw new NoPicture(`Couldn’t copy that picture from ${MUSEUMS[o.source].short}. Check you’re online and try again, or pick another. You can also open it at the museum, save its picture there and upload it to the page.`)
 }
 
@@ -108,6 +117,10 @@ export async function keepAsPage(worldId: string, object: RealObject, signal?: A
   page.summary = o.line ?? ''
   page.imageId = assetId
   page.fields = withSource<Detail>([], o, (key, value) => ({ key, value }))
+  if (signal?.aborted) {
+    await db.assets.delete(assetId)
+    throw new GivenUp()
+  }
   await db.entities.add(page)
   return page
 }

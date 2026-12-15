@@ -94,6 +94,8 @@ export default function Lookup() {
   if (!world) return <Skeleton />
   // Once there is something to read, the reference sites shrink to one line so the results sit under the search box.
   const finding = source?.kind === 'objects'
+  // The words the links carry: none while the finder's own box is the one on screen.
+  const typed = finding ? '' : words.trim()
   const answering = busy || !!hits || !!open || finding
 
   const go = async () => {
@@ -197,7 +199,7 @@ export default function Lookup() {
                     run: async (o, signal) => {
                       const page = await keepAsPage(worldId, o, signal)
                       toast(`Made ${page.name} (${words_.hidden} until you reveal it).`)
-                      navigate(pagePath(worldId, page.id))
+                      if (!signal.aborted) navigate(pagePath(worldId, page.id))
                     },
                   }
                 : undefined
@@ -251,7 +253,7 @@ export default function Lookup() {
             <ul className="lookup-refs" aria-label="Reference sites">
               {links.map((s) => (
                 <li key={s.id}>
-                  <a href={words.trim() ? s.search!(words.trim()) : s.site} target="_blank" rel="noreferrer">
+                  <a href={typed ? s.search!(typed) : s.site} target="_blank" rel="noreferrer">
                     {s.name} <Ico as={ArrowSquareOut} />
                   </a>
                   <span className="muted small">{s.blurb}</span>
@@ -266,7 +268,7 @@ export default function Lookup() {
             {links.map((s, i) => (
               <span key={s.id}>
                 {i > 0 && ' · '}
-                <a href={words.trim() ? s.search!(words.trim()) : s.site} target="_blank" rel="noreferrer" title={s.blurb}>
+                <a href={typed ? s.search!(typed) : s.site} target="_blank" rel="noreferrer" title={s.blurb}>
                   {s.name} <Ico as={ArrowSquareOut} />
                 </a>
               </span>
@@ -288,10 +290,10 @@ export default function Lookup() {
       )}
       {hits && (hits.length > 0 || !busy) && !open && (
         <section>
-          {hits.length && source?.kind === 'peek' ? (
+          {hits.some((h) => h.url) ? (
             <>
               <ul className="lookup-peeks" aria-label="Results">
-                {hits.map((h, i) => (
+                {hits.filter((h) => h.url).map((h, i) => (
                   <li key={`${h.url}:${i}`}>
                     <a href={h.url} target="_blank" rel="noreferrer">
                       {h.thumb && <img src={h.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.hidden = true)} />}
@@ -309,7 +311,7 @@ export default function Lookup() {
                 ))}
               </ul>
               <p className="muted small">
-                Each opens on the {source.name} in a new tab. Its words and pictures aren’t free to copy, so nothing here can be kept as a page: write what you learn in your own words.
+                Each opens on the {hits[0].source.name} in a new tab.{isGM && ' Its words and pictures aren’t free to copy, so nothing here can be kept as a page: write what you learn in your own words.'}
               </p>
             </>
           ) : hits.length ? (

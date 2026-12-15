@@ -66,6 +66,8 @@ export function museumPage(source: Museum, id: string) {
 function character(code: number) {
   if (code === 39) return '’'
   if (code === 60 || code === 62) return ' '
+  // Half of a character pair (0xD800 to 0xDFFF) by itself is no character, and a database won't keep it.
+  if (code >= 0xd800 && code <= 0xdfff) return ' '
   try {
     return code > 31 && code < 0x110000 ? String.fromCodePoint(code) : ' '
   } catch {
@@ -90,7 +92,12 @@ export function plain(v: unknown, most = 140) {
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text
+  // Counted and cut by whole characters, leaving out any half of a pair that came by itself.
+  const whole = Array.from(text).filter((ch) => {
+    const code = ch.codePointAt(0) ?? 0
+    return code < 0xd800 || code > 0xdfff
+  })
+  return whole.length > most ? `${whole.slice(0, most - 1).join('').trimEnd()}…` : whole.join('')
 }
 
 /** A Smithsonian model from its id and title: every address is made here, by rule. */
@@ -276,17 +283,22 @@ export function sourceLink(value: string): SourceLink | undefined {
 }
 
 /** A page's details with this object's Source line: in place of an older museum line, else added. */
-export function withSource<T extends { key: string; value: string }>(fields: T[], o: RealObject, make: (key: string, value: string) => T): T[] {
+export function withSource<T extends { key: string; value: string; gm?: boolean }>(fields: T[], o: RealObject, make: (key: string, value: string) => T): T[] {
   const value = sourceLine(o)
   const at = fields.findIndex((f) => isSourceKey(f.key) && (!f.value.trim() || !!sourceLink(f.value)))
   if (at < 0) return [...fields, make(SOURCE_KEY, value)]
-  return fields.map((f, i) => (i === at ? { ...f, value } : f))
+  // Made afresh, so nothing the old line carried (a link to a page, a date) stays on the new one; a lock does.
+  return fields.map((f, i) => (i === at ? { ...make(f.key, value), ...(f.gm ? { gm: true } : {}) } : f))
 }
 
 /** The longest side a copied picture keeps. */
 export const PICTURE_SIDE = 1280
-/** The most the app will download for one picture (The Met's full-size ones run to tens of MB). */
-export const PICTURE_MOST = 40 * 1024 * 1024
+/**
+ * The most the app will download for one picture. Most of The Met's full-size ones are well under
+ * this; one that is bigger is given up on part-way and its smaller copy is used instead, so a phone
+ * is never asked to open a picture of tens of MB.
+ */
+export const PICTURE_MOST = 12 * 1024 * 1024
 
 /** Whether an address is one of the two museums' picture servers, spelt as this file spells them. */
 export function isMuseumPicture(url: string) {

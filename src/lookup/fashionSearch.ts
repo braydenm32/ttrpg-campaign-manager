@@ -44,7 +44,8 @@ const rendered = (v: unknown) => (isObj(v) && typeof v.rendered === 'string' ? v
 /** A picture's address, only when it is one of the Timeline's own uploads. */
 function upload(v: unknown) {
   if (typeof v !== 'string' || !v.startsWith(UPLOADS) || v.length > 300) return undefined
-  return /^[\w%./()+,@~-]+\.(jpe?g|png|webp|gif)$/i.test(v.slice(UPLOADS.length)) && !v.includes('..') ? v : undefined
+  // (No climbing out of the uploads folder, spelt plainly or as %2e.)
+  return /^[\w%./()+,@~-]+\.(jpe?g|png|webp|gif)$/i.test(v.slice(UPLOADS.length)) && !/\.\.|%2e/i.test(v) ? v : undefined
 }
 
 function thumbOf(post: Obj) {
