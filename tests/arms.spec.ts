@@ -5,7 +5,7 @@ import { getRecord, putBack } from './lib/records'
 import type { Entity } from '../src/db'
 import { adviceFor, complexity } from '../src/arms/advice'
 import { blazon } from '../src/arms/blazon'
-import { CHARGES, artOf, chargeOf } from '../src/arms/charges'
+import { CHARGES, CHARGE_GROUPS, CHARGE_GROUP_NAMES, artOf, chargeOf } from '../src/arms/charges'
 import { armsSvg } from '../src/arms/draw'
 import { parseExampleFiles } from '../src/example/parse'
 import { inside } from '../src/arms/geometry'
@@ -134,6 +134,24 @@ test('what the picture can’t show, the blazon doesn’t say; and a mended desi
   const lions = arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'lion', n: 2, t: 'or', arrangement: 'crossed' } })
   expect(blazon(lions)).toBe('Gules, two lions rampant in fess Or.')
   expect(planArms(lions).items.flatMap((i) => (i.kind === 'charges' ? i.spots.map((s) => s.turn ?? 0) : []))).toEqual([0, 0])
+  // One slim thing alone stands taller than a beast could, still clear of the edge; a pair, or one with company, keeps the usual size.
+  const sizeOf = (a: Arms) => planArms(a).items.flatMap((i) => (i.kind === 'charges' ? i.spots : []))[0]
+  const lion = sizeOf(arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'lion', n: 1, t: 'or' } }))
+  for (const shield of SHIELDS) {
+    for (const posture of [undefined, 'fesswise']) {
+      const plan = planArms(arms({ shield, field: { kind: 'plain', t: 'gules' }, main: { what: 'mace', n: 1, t: 'or', posture }, edge: [{ what: 'chief', t: 'or' }] }))
+      const [mace] = plan.items.flatMap((i) => (i.kind === 'charges' ? i.spots : []))
+      const [w, h] = posture ? [mace.size / 2, mace.size * 0.22] : [mace.size * 0.22, mace.size / 2]
+      for (const dx of [-w, w]) for (const dy of [-h, h]) expect(inside([mace.x + dx, mace.y + dy], plan.shield.outline), `${shield} ${posture}`).toBe(true)
+    }
+  }
+  expect(sizeOf(arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'mace', n: 1, t: 'or' } })).size).toBeGreaterThan(lion.size * 1.2)
+  expect(sizeOf(arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'axe', n: 1, t: 'or' } })).size).toBe(lion.size)
+  expect(sizeOf(arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'mace', n: 1, t: 'or', posture: 'bendwise' } })).size).toBe(lion.size)
+  // “An hourglass”, as it is said; and a dagger by a sword is called too alike.
+  expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'hourglass', n: 1, t: 'or' } }))).toBe('Azure, an hourglass Or.')
+  expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'wheat-ear', n: 1, t: 'or' } }))).toBe('Azure, an ear of wheat Or.')
+  expect(adviceFor(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'sword', n: 1, t: 'or' }, around: { what: 'dagger', n: 3, t: 'or' } }), false).map((a) => a.id)).toContain('alike')
   // A disc has no way to face, and small charges don't lie down: neither is said.
   expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'roundel', n: 1, t: 'or', sinister: true } }))).toBe('Azure, a roundel Or.')
   expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'fess', n: 1, t: 'or', on: { what: 'sword', n: 3, t: 'gules', posture: 'fesswise' } } }))).toBe('Azure, on a fess Or three swords gules.')
@@ -177,9 +195,19 @@ test('“Surprise me” keeps the classic rules, and gives the same arms for the
 })
 
 test('every charge has a drawing of the app’s own, made only of a path’s own letters and numbers', () => {
-  expect(CHARGES.length).toBeGreaterThanOrEqual(69)
+  expect(CHARGES.length).toBeGreaterThanOrEqual(143)
   const ids = CHARGES.map((c) => c.id)
   expect(new Set(ids).size).toBe(ids.length)
+  // An id is kept on arms that people have made, so one that has shipped is never renamed or taken away (a drawing may be made again).
+  const SHIPPED =
+    'roundel annulet lozenge mascle billet delf cross-couped cross-formy goutte heart escutcheon mullet mullet-six estoile sun crescent lion wolf bear horse boar stag stag-head bull hound ram ' +
+    'eagle raven owl swan martlet dragon wyvern griffin unicorn phoenix fish dolphin escallop serpent rose fleur-de-lys tree oak-leaf garb trefoil sword axe arrow bow spear hammer helm ' +
+    'tower castle bridge lymphad key crown anvil anchor horn harp bell book cup wheel hand skull'
+  for (const id of SHIPPED.split(' ')) expect(chargeOf(id), id).toBeTruthy()
+  for (const [id, posture] of [['lion', 'passant'], ['hound', 'courant'], ['ram', 'rampant'], ['eagle', 'displayed'], ['serpent', 'nowed']]) expect(artOf(id, posture).posture?.id, id).toBe(posture)
+  // Every group named, and nothing in a group the maker doesn't list.
+  for (const c of CHARGES) expect(CHARGE_GROUPS as readonly string[], c.id).toContain(c.group)
+  for (const g of CHARGE_GROUPS) expect(CHARGES.some((c) => c.group === g) && CHARGE_GROUP_NAMES[g], g).toBeTruthy()
   for (const c of CHARGES) {
     expect(c.id).toMatch(/^[a-z][a-z0-9-]{0,30}$/)
     expect(ORDINARIES as readonly string[]).not.toContain(c.id)
@@ -246,7 +274,7 @@ test('Meridew’s realms carry arms written in their Markdown: known charges, no
   const withArms = content.pages.filter((p) => p.arms)
   expect(withArms.map((p) => p.name).sort()).toEqual(['The Cairnfolk', 'The Hive-Crown', 'The League of Weirs'])
   expect(Object.fromEntries(withArms.map((p) => [p.name, blazon(p.arms!)]))).toEqual({
-    'The Hive-Crown': 'Lozengy Or and sable, on a chief gules a crown Or.',
+    'The Hive-Crown': 'Lozengy Or and sable, on a chief gules three bees Or.',
     'The League of Weirs': 'Per fess wavy sable and argent, a key counterchanged.',
     'The Cairnfolk': 'Vert, three roundels one and two argent.',
   })

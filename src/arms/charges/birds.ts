@@ -1,4 +1,4 @@
-/** Birds: the eagle, the raven, the owl, the swan and the martlet. The app's own drawings (see types.ts for how art is kept). */
+/** Birds: the eagle, the raven, the owl and the swan. The app's own drawings (see types.ts for how art is kept). */
 import type { Charge } from './types'
 
 /** A point of an outline. A third number of 1 makes it a sharp corner (a beak's tip, a claw); 2 means the outline only bends toward it. */
@@ -152,30 +152,9 @@ function swan() {
   return { d, lines }
 }
 
-function martlet() {
-  const d = outline([
-    // the beak, the head and the back
-    [4, 38, 1], [11, 33.5, 1], [13, 28], [19, 24.5], [28, 23.5], [40, 25], [52, 28], [64, 31],
-    // the wing's tip and the forked tail
-    [87, 35, 1], -3, [67, 43.5, 1], 2, [96, 51, 1], -2.5, [76, 57, 1], 2.5, [93, 72, 1], -2, [67, 61, 1],
-    // the two tufts where its feet would be
-    [64, 63.5, 1], [64.5, 74, 1], [60.5, 69.5, 1], [58.5, 78.5, 1], [56, 70, 1], [52, 75.5, 1], [52.5, 65.5, 1],
-    [46, 65.5, 1], [45.5, 75.5, 1], [42, 70, 1], [39.5, 78.5, 1], [37.5, 69.5, 1], [33, 74.5, 1], [34, 64.5, 1],
-    // the breast and the throat
-    [27, 62], [17, 54.5], [11.5, 45.5], [11.5, 41, 1],
-  ])
-  const lines =
-    ring(18.5, 32.5, 1.4) +
-    pen([[6, 38], [12, 37.5]]) +
-    pen([[27, 35], [31, 46], [44, 52], [58, 49.5], [67, 43.5]]) +
-    pen([[42, 34], [58, 37.5], [78, 36]]) +
-    pen([[39, 42.5], [53, 44.5], [66, 41.5]])
-  return { d, lines }
-}
-
 export const BIRDS: Charge[] = [
   {
-    id: 'eagle', word: 'eagle', plural: 'eagles', plain: 'Eagle', group: 'birds', also: 'hawk falcon',
+    id: 'eagle', word: 'eagle', plural: 'eagles', plain: 'Eagle', group: 'birds',
     postures: [
       { id: 'displayed', word: 'displayed', plain: 'Wings spread', art: eagle() },
     ],
@@ -195,9 +174,5 @@ export const BIRDS: Charge[] = [
     postures: [
       { id: 'naiant', word: 'naiant', plain: 'Swimming', art: swan() },
     ],
-  },
-  {
-    id: 'martlet', word: 'martlet', plural: 'martlets', plain: 'Swallow (martlet)', group: 'birds', family: 'bird', also: 'bird swift', faces: true,
-    art: martlet(),
   },
 ]

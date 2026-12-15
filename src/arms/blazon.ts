@@ -4,7 +4,7 @@ import { ARRANGEMENT_NAMES, DIVISION_NAMES, EDGE, ORDINARY, PATTERN_NAMES, isOrd
 
 const NUMBERS = ['no', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 const paintWord = (p: Paint) => (p === 'counterchanged' ? 'counterchanged' : tinctureOf(p).word)
-const an = (word: string) => (/^[aeio]/i.test(word) ? 'an' : 'a')
+const an = (word: string) => (/^([aeio]|hour)/i.test(word) ? 'an' : 'a')
 const lineWord = (line?: string) => (line && line !== 'plain' ? ` ${line}` : '')
 
 /** “three towers”, “a lion rampant contourny”, “two swords in saltire”: everything but the tincture. */
