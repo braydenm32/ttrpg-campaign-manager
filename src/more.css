@@ -77,6 +77,8 @@
 .lookup-section { align-items: center; }
 .lookup-section .label { margin: 0; display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; }
 .lookup-refs-lead { margin: .8em 0 .2em; }
+.lookup-browse { align-items: center; gap: .4em; margin: .5em 0 0; }
+.lookup-browse .count { margin-left: .25em; }
 .lookup-refs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
 .lookup-refs li { display: flex; flex-direction: column; gap: .1em; }
 .lookup-refs a { align-self: flex-start; display: inline-flex; align-items: center; gap: .25em; font-weight: 600; }

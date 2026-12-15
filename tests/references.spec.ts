@@ -103,9 +103,9 @@ test('the references belong to no game, so the fight list never takes one for a 
   // The fight list reads a game's sources for monsters: none of the references may be among them.
   expect(sourcesFor('D&D 5e (2024)').map((s) => s.id)).not.toContain('wikipedia')
   const refs = referenceSources()
-  expect(refs.map((s) => s.name)).toEqual(['Wikipedia', 'The Medieval Bestiary', 'Fashion History Timeline', 'SCA College of Arms', 'Smithsonian 3D', 'Medieval Cookery'])
-  // Only Wikipedia is read by the app; the rest open in a new tab with the search made.
-  expect(refs.filter((s) => s.kind !== 'web').map((s) => s.id)).toEqual(['wikipedia'])
+  expect(refs.map((s) => s.name)).toEqual(['Wikipedia', 'Beast lore', 'The Medieval Bestiary', 'Fashion History Timeline', 'SCA College of Arms', 'Smithsonian 3D', 'Medieval Cookery'])
+  // Only Wikipedia is read from its site, and Beast lore comes with the app (tests/beasts.spec.ts); the rest open in a new tab with the search made.
+  expect(refs.filter((s) => s.kind !== 'web').map((s) => s.id)).toEqual(['wikipedia', 'beasts'])
   for (const s of refs.filter((x) => x.kind === 'web')) expect(s.search!('green man'), s.id).toMatch(/^https:\/\/.*green(%20|\+)man/)
   expect(LOOKUP_HOSTS).toContain('https://en.wikipedia.org')
 })

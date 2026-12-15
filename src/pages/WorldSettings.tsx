@@ -13,6 +13,8 @@ import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
 import { saveFailed, toast } from '../undo'
 import { db, GAME_SYSTEMS, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
+import { beastKind } from '../beasts'
+import { BeastKindButton } from '../beastKind'
 import { saveFileAsAsset, useBlobUrl, useTemplates, useWorld } from '../hooks'
 import CloudSettings from './CloudSettings'
 import { DiscordSettings } from '../discord'
@@ -552,6 +554,12 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
         />
         <button disabled={!draft.one.trim()}>+ New type</button>
       </form>
+      {!beastKind(world) && (
+        <p className="row wrap small ready-kinds">
+          <span className="muted">Or a ready-made one:</span>
+          <BeastKindButton world={world} quiet />
+        </p>
+      )}
     </div>
   )
 }

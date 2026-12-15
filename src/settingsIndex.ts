@@ -74,7 +74,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('cover', 'Cover picture and colour', 'cover picture image colour color look book shelf', 'world', 'cover'),
   { id: 'calendar', label: 'Calendar', words: 'calendar months weekdays seasons moons holidays date', to: 'date?calendar=edit' },
   // Sheets and pages
-  entry('kinds', 'Kinds of page', 'kinds of page page types custom types own types', 'sheets', 'kinds'),
+  entry('kinds', 'Kinds of page', 'kinds of page page types custom types own types beasts beast ready-made', 'sheets', 'kinds'),
   entry('sheets', 'Sheet setup', 'sheet setup character sheet stats fields details party card pick-list tick box', 'sheets', 'sheets'),
   entry('conditions', 'Conditions', 'conditions status effects poisoned prone fight combat', 'sheets', 'conditions', true),
   entry('templates', 'Templates', 'templates starting point new page', 'sheets', 'templates'),

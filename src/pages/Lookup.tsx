@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
 import { blankEntity, db, ENTITY_LABELS, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
@@ -11,7 +11,9 @@ import { Markdown } from '../Markdown'
 import { pagePath } from '../paths'
 import { toast } from '../undo'
 import { useViewMode } from '../viewMode'
-import { LookupError, pageBody, read, search, type Found, type Hit } from '../lookup/fetch'
+import { browseBundled, LookupError, pageBody, read, search, type Found, type Hit } from '../lookup/fetch'
+import { addBeastKind, BEAST, beastKind, beastPage } from '../beasts'
+import { BeastKindButton } from '../beastKind'
 import { LOOKUP_SYSTEMS, referenceSources, sourcesFor } from '../lookup/sources'
 import { useBuilding } from '../building'
 import { useGameSystem, useMyCampaignId } from '../gameSystem'
@@ -51,7 +53,13 @@ export default function Lookup() {
   const askable = sources.filter((s) => s.kind !== 'web')
   const links = sources.filter((s) => s.kind === 'web')
   const [sourceId, setSourceId] = useKept(`${kept}:source`, '')
-  const source = askable.find((s) => s.id === sourceId) ?? askable[0]
+  // The Toolbox opens one of them by name (?from=beasts); picking another here lets go of that.
+  const source = askable.find((s) => s.id === (params.get('from') ?? sourceId)) ?? askable[0]
+  const pickSource = (id: string) => {
+    setSourceId(id)
+    if (params.has('from')) setParams(params.get('in') ? { in: params.get('in')! } : {}, { replace: true })
+    fresh()
+  }
   const [words, setWords] = useKept(`${kept}:words`, '')
   const [hits, setHits] = useState<Hit[]>()
   const [busy, setBusy] = useState(false)
@@ -76,6 +84,8 @@ export default function Lookup() {
   }
 
   if (!world) return <Skeleton />
+  // Once there is something to read, the reference sites shrink to one line so the results sit under the search box.
+  const answering = busy || !!hits || !!open
 
   const go = async () => {
     const w = words.trim()
@@ -152,7 +162,7 @@ export default function Lookup() {
             {askable.length > 1 && (
               <div className="segmented" role="group" aria-label="Where to look">
                 {askable.map((s) => (
-                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => (setSourceId(s.id), fresh())} title={s.blurb}>
+                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => pickSource(s.id)} title={s.blurb}>
                     {s.name}
                   </button>
                 ))}
@@ -160,7 +170,11 @@ export default function Lookup() {
             )}
           </div>
         )}
-        {source && <p className="muted small">{source.blurb}</p>}
+        {source && (
+          <p className="muted small">
+            {source.blurb} {source.id === 'beasts' && <Help topic="beastLore" />}
+          </p>
+        )}
         <form
           className="row"
           role="search"
@@ -178,6 +192,8 @@ export default function Lookup() {
                 ? 'What are you looking for?'
                 : source.id === 'wikipedia'
                   ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
+                  : source.id === 'beasts'
+                    ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
                   : source.kind === 'open5e'
                     ? 'A spell, monster, item or rule: “fireball”, “goblin”'
                     : source.kind === 'bundled'
@@ -191,7 +207,12 @@ export default function Lookup() {
             <Ico as={MagnifyingGlass} /> Search
           </button>
         </form>
-        {refs && (
+        {source?.id === 'beasts' && (
+          <Browse source={source} onPick={(some) => (asked.current++, setBusy(false), setError(''), setOpen(undefined), setHits(some))}>
+            {isGM && <BeastKindButton world={world} />}
+          </Browse>
+        )}
+        {refs && !answering && (
           <>
             <p className="small muted lookup-refs-lead">These open in a new tab{words.trim() ? `, already searching for “${words.trim()}”` : '. Type what you’re after above and each link searches for it'}:</p>
             <ul className="lookup-refs" aria-label="Reference sites">
@@ -206,7 +227,7 @@ export default function Lookup() {
             </ul>
           </>
         )}
-        {!refs && links.length > 0 && (
+        {(!refs || answering) && links.length > 0 && (
           <p className="small lookup-links">
             {source ? 'Also look on: ' : 'This game’s rules aren’t free to copy into the app, so these open in a new tab: '}
             {links.map((s, i) => (
@@ -253,10 +274,42 @@ export default function Lookup() {
   )
 }
 
+/** A built-in list small enough to read through (Beast lore): one button for each kind in it. */
+function Browse({ source, onPick, children }: { source: Hit['source']; onPick: (hits: Hit[]) => void; children?: ReactNode }) {
+  const [kinds, setKinds] = useState<{ kind: string; hits: Hit[] }[]>()
+  useEffect(() => {
+    let live = true
+    browseBundled(source).then(
+      (k) => live && setKinds(k),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [source])
+  if (!kinds?.length) return null
+  return (
+    <p className="row wrap small lookup-browse">
+      <span className="muted">Or read through them:</span>
+      {kinds.map((k) => (
+        <button key={k.kind} type="button" className="ghost small" onClick={() => onPick(k.hits)}>
+          {BROWSE_NAMES[k.kind] ?? k.kind} <span className="count">{k.hits.length}</span>
+        </button>
+      ))}
+      <span className="grow" />
+      {children}
+    </p>
+  )
+}
+const BROWSE_NAMES: Record<string, string> = { Beast: 'Beasts', Bird: 'Birds', Serpent: 'Serpents', Fish: 'Sea creatures', Insect: 'Insects', Plant: 'Plants' }
+
 function unreachable(name: string, e: unknown) {
   if (e instanceof LookupError && e.message === 'missing') return `${name} doesn’t have that any more. Try searching again.`
   return `Couldn’t reach ${name}. Check you’re online and try again; if it keeps happening the site may be down for a while.`
 }
+
+/** "Keep it as" a Beast in a world that has no such kind yet: the kind is added with the page. */
+const NEW_BEAST = 'beast:new'
 
 /** One result, read in full: a preview, and where it goes. */
 function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: string; entities: Entity[]; isGM: boolean; onBack: () => void }) {
@@ -288,7 +341,11 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
 
   const same = found ? entities.find((e) => !e.template && e.name.trim().toLowerCase() === found.title.trim().toLowerCase()) : undefined
   const target = into ?? same?.id ?? ''
-  const pickedType = type ?? found?.type ?? 'lore'
+  // A beast from Beast lore is kept as a Beast, the ready-made kind of page, which the world gets with it if it has none.
+  const beast = hit.source.id === 'beasts'
+  const beasts = beastKind(world)
+  // (The kind may arrive while this is open, from the button above: then “adds Beasts” means that kind.)
+  const pickedType = type === NEW_BEAST && beasts ? `custom:${beasts.id}` : (type ?? (beast ? (beasts ? `custom:${beasts.id}` : NEW_BEAST) : (found?.type ?? 'lore')))
 
   const save = async () => {
     if (!found) return
@@ -308,14 +365,18 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         toast(`Added to ${existing.name}.`)
         navigate(pagePath(worldId, existing.id))
       } else {
-        const [t, custom] = pickedType.startsWith('custom:') ? (['custom', pickedType.slice(7)] as const) : ([pickedType as EntityType, undefined] as const)
+        const added = pickedType === NEW_BEAST && world ? await addBeastKind(world) : undefined
+        const kind = added ? `custom:${added.kind.id}` : pickedType
+        const [t, custom] = kind.startsWith('custom:') ? (['custom', kind.slice(7)] as const) : ([kind as EntityType, undefined] as const)
         const page = blankEntity(worldId, t, found.title)
         if (custom) page.customType = custom
         page.summary = found.summary
         page.body = pageBody(found)
+        // A beast also gets the two headings that are the GM's to fill: what people here believe, and (private) the truth of it.
+        if (beast) Object.assign(page, beastPage(found))
         page.fields = found.fields
         await db.entities.add(page)
-        toast(`Made ${found.title} (GM only until you reveal it).`)
+        toast(added?.added ? `Made ${found.title}, and added ${BEAST.many} as a kind of page.` : `Made ${found.title} (GM only until you reveal it).`)
         navigate(pagePath(worldId, page.id))
       }
     } catch (e) {
@@ -331,6 +392,11 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
           ← Back to the results
         </button>
         <span className="grow" />
+        {found && hit.bundled?.u && (
+          <a className="button" href={found.url} target="_blank" rel="noreferrer">
+            Read more at The Medieval Bestiary <Ico as={ArrowSquareOut} />
+          </a>
+        )}
         {found && hit.source.kind !== 'bundled' && (
           <a className="button" href={found.url} target="_blank" rel="noreferrer">
             Open on {hit.source.kind === 'open5e' ? 'Open5e' : hit.source.id === 'wikipedia' ? 'Wikipedia' : 'the wiki'} <Ico as={ArrowSquareOut} />
@@ -383,10 +449,19 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                         {c.icon} {c.one}
                       </option>
                     ))}
+                    {beast && !beasts && (
+                      <option value={NEW_BEAST}>
+                        {BEAST.icon} {BEAST.one} (adds {BEAST.many} as a kind of page)
+                      </option>
+                    )}
                   </select>
                 </label>
               )}
-              <p className="muted small">The line saying where it came from stays at the bottom: the licence asks for it if you share the page.</p>
+              <p className="muted small">
+                {beast
+                  ? 'These words are the app’s own, so they are yours to change. The line at the bottom says where to read more.'
+                  : 'The line saying where it came from stays at the bottom: the licence asks for it if you share the page.'}
+              </p>
               {error && <p className="error small">{error}</p>}
               <div className="row end">
                 <button className="primary" disabled={saving} onClick={save}>

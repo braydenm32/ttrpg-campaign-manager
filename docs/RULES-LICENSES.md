@@ -9,6 +9,16 @@ from it ends with a line naming where it came from and the licence. Keep that li
 | `daggerheart.json` | Daggerheart SRD 1.0 | `scripts/build-daggerheart.mjs` | Darrington Press Community Gaming License (DPCGL) |
 | `pf2e.json` | Pathfinder 2e: Player Core, Player Core 2, GM Core, Monster Core, Monster Core 2, NPC Core | `scripts/build-paizo.mjs` | ORC License |
 | `sf2e.json` | Starfinder 2e: Player Core, GM Core, Alien Core, Tech Core (and Pathfinder Player Core's conditions) | `scripts/build-paizo.mjs` | ORC License |
+| `bestiary.json` | Beast lore (not a game's rules: Worldbuilding references) | `scripts/build-bestiary.mjs`, from `reference/bestiary/` | The app's own words; see below |
+
+## Beast lore (the app's own)
+
+The 128 beasts under Worldbuilding references are written for the app, in `reference/bestiary/`, from
+what writers long out of copyright said (Pliny the Elder, Isidore of Seville, the Physiologus and
+others). No licence is attached to them: a page made from one is the GM's to change, share or sell.
+Each beast links to its page at The Medieval Bestiary (medievalbestiary.info, by David Badke) as the
+place to read more. That site's own text is under a non-commercial licence, so nothing is copied or
+reworded from it; only the link is used.
 
 ## Pathfinder and Starfinder (ORC)
 
