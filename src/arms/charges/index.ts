@@ -76,8 +76,8 @@ export const canCross = (what: string): boolean => {
   return !c || !!c.long
 }
 
-/** A long thing thin enough to be drawn taller when it stands alone. */
-export const isSlim = (what: string): boolean => !!chargeOf(what)?.slim
+/** How wide a long, thin thing is, of the 100 of its length (0: not one that is drawn taller when it stands alone). */
+export const slimOf = (what: string): number => chargeOf(what)?.slim ?? 0
 
 /** Whether a charge has a way it faces, so can face the other way. */
 export const canFace = (what: string): boolean => {

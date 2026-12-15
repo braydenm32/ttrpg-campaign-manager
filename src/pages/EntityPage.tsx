@@ -1,4 +1,3 @@
-import { ArmsMaker } from '../arms/ArmsMaker'
 import { ArmsBadge } from '../arms/ArmsPicture'
 import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
@@ -12,7 +11,7 @@ import { NpcLines } from '../ai/Flavour'
 import { nameIndex, renameLinks } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
@@ -77,6 +76,9 @@ import { isSourceKey, sourceLink, withSource } from '../realObjects'
 import { SourceOut } from '../realObjectLink'
 import { RealObjectPicker } from '../realObjectPicker'
 import { TextArea } from '../stretch'
+
+// The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
+const ArmsMaker = lazy(() => import('../arms/ArmsMaker').then((m) => ({ default: m.ArmsMaker })))
 
 export default function EntityPage() {
   const { worldId } = useWorld()
@@ -1285,16 +1287,18 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               </div>
             )}
             {makeArms && world && (
-              <ArmsMaker
-                world={world}
-                name={d.name}
-                value={d.arms}
-                onSave={(arms) => {
-                  set('arms', arms)
-                  setMakeArms(false)
-                }}
-                onClose={() => setMakeArms(false)}
-              />
+              <Suspense fallback={null}>
+                <ArmsMaker
+                  world={world}
+                  name={d.name}
+                  value={d.arms}
+                  onSave={(arms) => {
+                    set('arms', arms)
+                    setMakeArms(false)
+                  }}
+                  onClose={() => setMakeArms(false)}
+                />
+              </Suspense>
             )}
             {pickImage && (
               <ImagePicker

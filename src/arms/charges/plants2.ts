@@ -139,11 +139,11 @@ export const PLANTS2: Charge[] = [
     art: acorn(),
   },
   {
-    id: 'wheat-ear', word: 'ear of wheat', plural: 'ears of wheat', plain: 'Ear of wheat', group: 'plants', also: 'barley grain corn', long: true, slim: true,
+    id: 'wheat-ear', word: 'ear of wheat', plural: 'ears of wheat', plain: 'Ear of wheat', plains: 'ears of wheat', group: 'plants', also: 'barley grain corn', long: true, slim: 44,
     art: wheatEar(),
   },
   {
-    id: 'grapes', word: 'bunch of grapes', plural: 'bunches of grapes', plain: 'Grapes', group: 'plants', also: 'vine wine',
+    id: 'grapes', word: 'bunch of grapes', plural: 'bunches of grapes', plain: 'Grapes', plains: 'bunches of grapes', group: 'plants', also: 'vine wine',
     art: grapes(),
   },
   {

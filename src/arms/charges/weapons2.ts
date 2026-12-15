@@ -137,11 +137,11 @@ const HELM =
 
 export const WEAPONS2: Charge[] = [
   {
-    id: 'mace', word: 'mace', plural: 'maces', plain: 'Mace', group: 'arms', also: 'club', long: true, slim: true,
+    id: 'mace', word: 'mace', plural: 'maces', plain: 'Mace', group: 'arms', also: 'club', long: true, slim: 44,
     art: { d: MACE, lines: 'M50,14L53.2,25L50,36L46.8,25ZM44.6,39H55.4M46.3,79H53.7M46.3,83H53.7' },
   },
   {
-    id: 'pheon', word: 'pheon', plural: 'pheons', plain: 'Arrowhead (pheon)', group: 'arms', also: 'broad arrow',
+    id: 'pheon', word: 'pheon', plural: 'pheons', plain: 'Arrowhead (pheon)', group: 'arms', family: 'arrow', also: 'broad arrow',
     art: { d: PHEON, lines: 'M50,58V90' + pair(54.5, 8, [[45.5, 8]]) },
   },
   {
@@ -149,11 +149,11 @@ export const WEAPONS2: Charge[] = [
     art: { d: CROSSBOW, lines: 'M50,28V49M43.5,54H56.5M45.5,17V26M54.5,17V26' },
   },
   {
-    id: 'gauntlet', word: 'gauntlet', plural: 'gauntlets', plain: 'Gauntlet', group: 'arms', also: 'glove armour fist',
+    id: 'gauntlet', word: 'gauntlet', plural: 'gauntlets', plain: 'Gauntlet', group: 'arms', family: 'hand', also: 'glove armour fist',
     art: { d: GAUNTLET, lines: GAUNTLET_LINES },
   },
   {
-    id: 'trident', word: 'trident', plural: 'tridents', plain: 'Trident', group: 'arms', also: 'fork sea', long: true, slim: true,
+    id: 'trident', word: 'trident', plural: 'tridents', plain: 'Trident', group: 'arms', also: 'fork sea', long: true, slim: 44,
     art: { d: TRIDENT, lines: 'M45,45.8H55M47,90H53' },
   },
   {
@@ -161,7 +161,7 @@ export const WEAPONS2: Charge[] = [
     art: { d: SCYTHE, lines: 'M70,10C50,6 28,14 13,31M70.6,24L77,20M76.6,46V53M73.3,69V76' },
   },
   {
-    id: 'dagger', word: 'dagger', plural: 'daggers', plain: 'Dagger', group: 'arms', family: 'blade', also: 'knife', long: true, slim: true,
+    id: 'dagger', word: 'dagger', plural: 'daggers', plain: 'Dagger', group: 'arms', family: 'blade', also: 'knife', long: true, slim: 44,
     art: { d: DAGGER, lines: 'M50,12V50M46.5,63H53.5M46,68H54M46.5,73H53.5' },
   },
   {

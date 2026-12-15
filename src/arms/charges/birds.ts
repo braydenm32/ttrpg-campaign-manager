@@ -170,7 +170,7 @@ export const BIRDS: Charge[] = [
     art: owl(),
   },
   {
-    id: 'swan', word: 'swan', plural: 'swans', plain: 'Swan', group: 'birds', family: 'bird', faces: true,
+    id: 'swan', word: 'swan', plural: 'swans', plain: 'Swan', group: 'birds', faces: true,
     postures: [
       { id: 'naiant', word: 'naiant', plain: 'Swimming', art: swan() },
     ],

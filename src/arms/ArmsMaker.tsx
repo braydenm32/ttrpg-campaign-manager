@@ -104,7 +104,7 @@ function ChargePick({ label, value, onPick, none }: { label: string; value: stri
   const [open, setOpen] = useState(false)
   const [words, setWords] = useState('')
   const q = words.trim().toLowerCase()
-  const found = q ? CHARGES.filter((c) => `${c.plain} ${c.word} ${c.also ?? ''}`.toLowerCase().includes(q)) : CHARGES
+  const found = q ? CHARGES.filter((c) => `${c.plain} ${c.word} ${c.also ?? ''} ${CHARGE_GROUP_NAMES[c.group]}`.toLowerCase().includes(q)) : CHARGES
   const now = value ? chargeOf(value) : undefined
   return (
     <div className="arms-charge-pick">

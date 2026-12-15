@@ -6,17 +6,19 @@ import { Modal } from '../components'
 import type { World } from '../db'
 import { Ico } from '../icons'
 import { fileSafe, saveFile } from '../saveFile'
-import { armsPng } from './armsFile'
-import { blazon } from './blazon'
-import { armsHeight, armsUrl, type Look } from './draw'
-import { worldLook } from './look'
+import { useArmsLib } from './lib'
+import { worldLook, type Look } from './look'
 import { readArms, type Arms } from './model'
 
 /** The arms as a picture. `quiet` is for a small one beside the name it belongs to, where a screen reader has no use for the blazon each time. */
 export function ArmsPicture({ arms, look, px, className, quiet }: { arms: Arms; look: Look; px: number; className?: string; quiet?: boolean }) {
-  const src = useMemo(() => armsUrl(arms, { look, px }), [arms, look, px])
-  const words = useMemo(() => (quiet ? '' : `Coat of arms: ${blazon(arms)}`), [arms, quiet])
-  return <img className={className ? `arms-picture ${className}` : 'arms-picture'} src={src} width={px} height={Math.round(armsHeight(arms, px))} alt={words} draggable={false} />
+  // The drawing code comes the first time a shield is shown; its place is kept until then, so nothing jumps.
+  const lib = useArmsLib()
+  const src = useMemo(() => lib?.armsUrl(arms, { look, px }), [lib, arms, look, px])
+  const words = useMemo(() => (quiet || !lib ? '' : `Coat of arms: ${lib.blazon(arms)}`), [lib, arms, quiet])
+  const name = className ? `arms-picture ${className}` : 'arms-picture'
+  if (!lib || !src) return <span className={`${name} arms-coming`} style={{ width: px, height: Math.round(px * 1.18) }} aria-hidden="true" />
+  return <img className={name} src={src} width={px} height={Math.round(lib.armsHeight(arms, px))} alt={words} draggable={false} />
 }
 
 /**
@@ -26,6 +28,7 @@ export function ArmsPicture({ arms, look, px, className, quiet }: { arms: Arms; 
 export function ArmsBadge({ value, world, name, px = 44, still }: { value: unknown; world: Pick<World, 'armsLook'> | null | undefined; name: string; px?: number; still?: boolean }) {
   const arms = useMemo(() => readArms(value), [value])
   const [open, setOpen] = useState(false)
+  const lib = useArmsLib()
   if (!arms) return null
   const look = worldLook(world)
   if (still) return <ArmsPicture arms={arms} look={look} px={px} className="arms-badge" quiet />
@@ -39,13 +42,14 @@ export function ArmsBadge({ value, world, name, px = 44, still }: { value: unkno
           <Modal title={`The arms of ${name}`} onClose={() => setOpen(false)}>
             <div className="arms-view">
               <ArmsPicture arms={arms} look={look} px={280} />
-              <p className="arms-blazon">{blazon(arms)}</p>
+              <p className="arms-blazon">{lib?.blazon(arms)}</p>
               <p className="muted small">That sentence is the blazon: the arms in a herald’s words, enough to draw them again from nothing.</p>
               <div className="row">
                 <button
                   type="button"
+                  disabled={!lib}
                   onClick={async () => {
-                    await saveFile(await armsPng(arms, look), `${fileSafe(name, 'arms')} arms.png`)
+                    if (lib) await saveFile(await lib.armsPng(arms, look), `${fileSafe(name, 'arms')} arms.png`)
                   }}
                 >
                   <Ico as={DownloadSimple} /> Save as a picture

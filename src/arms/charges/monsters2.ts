@@ -46,7 +46,7 @@ const TORTOISE: Art = {
 
 export const MONSTERS2: Charge[] = [
   {
-    id: 'pegasus', word: 'pegasus', plural: 'pegasi', plain: 'Pegasus', group: 'monsters', also: 'winged horse', faces: true,
+    id: 'pegasus', word: 'pegasus', plural: 'pegasi', plain: 'Pegasus', plains: 'pegasi', group: 'monsters', family: 'horse', also: 'winged horse', faces: true,
     postures: [
       { id: 'rampant', word: 'rampant', plain: 'Rearing up', art: PEGASUS },
     ],
@@ -60,7 +60,7 @@ export const MONSTERS2: Charge[] = [
     art: COCKATRICE,
   },
   {
-    id: 'salamander', word: 'salamander', plural: 'salamanders', plain: 'Salamander in flames', group: 'monsters', also: 'lizard fire', faces: true,
+    id: 'salamander', word: 'salamander', plural: 'salamanders', plain: 'Salamander in flames', plains: 'salamanders in flames', group: 'monsters', also: 'lizard fire', faces: true,
     art: SALAMANDER,
   },
   {

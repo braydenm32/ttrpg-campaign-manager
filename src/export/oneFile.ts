@@ -3,6 +3,7 @@ import { db, isStoryPage, type Asset } from '../db'
 import { renderPlayerFog } from '../fog'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
 import { buildWiki } from './wiki'
+import { loadArms } from '../arms/lib'
 import { fontFaces, WIKI_CSS, WIKI_SCRIPT } from './wikiShell'
 import { saveFile } from '../saveFile'
 
@@ -132,6 +133,8 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const canEmbed = (id: string) => pictures && !secret.has(id) && /^image\//i.test(files.get(id)?.mime ?? '')
   say('Writing the pages…')
   const madeAt = new Date()
+  // The pages are drawn in one go, with no second look: the code that draws coats of arms has to be here first.
+  if (rows.entities.some((e) => e.arms)) await loadArms()
   const wiki = buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
 
   // Each picture, at each size it is shown, once.

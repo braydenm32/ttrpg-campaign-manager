@@ -72,7 +72,7 @@ const HAMMER = sym(50, 4, [
 
 export const WEAPONS: Charge[] = [
   {
-    id: 'sword', word: 'sword', plural: 'swords', plain: 'Sword', group: 'arms', family: 'blade', also: 'blade', long: true, slim: true,
+    id: 'sword', word: 'sword', plural: 'swords', plain: 'Sword', group: 'arms', family: 'blade', also: 'blade', long: true, slim: 58,
     art: { d: SWORD, lines: 'M50,19V61M46.6,78.5H53.4M46.7,82H53.3' + pair(55.3, 66.2, [[55.3, 74.6]]) },
   },
   {
@@ -80,7 +80,7 @@ export const WEAPONS: Charge[] = [
     art: { d: AXE, lines: 'M30,9.5C21.5,20 20.5,38 28,47.5M55,40H61M55,44H61M55,84H61' },
   },
   {
-    id: 'arrow', word: 'arrow', plural: 'arrows', plain: 'Arrow', group: 'arms', long: true, slim: true,
+    id: 'arrow', word: 'arrow', plural: 'arrows', plain: 'Arrow', group: 'arms', family: 'arrow', long: true, slim: 44,
     art: { d: ARROW, lines: 'M50,81V92' + pair(53.5, 20, [[63, 13.5]]) + pair(53.5, 29, [[63, 22.5]]) + pair(53.5, 36, [[63, 29]]) },
   },
   {
@@ -88,7 +88,7 @@ export const WEAPONS: Charge[] = [
     art: { d: BOW, lines: 'M21.8,43.5H31M20.5,46.8H32.1M20.5,50H32.1M20.5,53.2H32.1M21.8,56.5H31' },
   },
   {
-    id: 'spear', word: 'spear', plural: 'spears', plain: 'Spear', group: 'arms', also: 'lance pike', long: true, slim: true,
+    id: 'spear', word: 'spear', plural: 'spears', plain: 'Spear', group: 'arms', also: 'lance pike', long: true, slim: 44,
     art: { d: SPEAR, lines: 'M50,10V45M43.5,48.2H56.5M47.6,89.5H52.4' },
   },
   {

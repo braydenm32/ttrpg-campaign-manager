@@ -52,8 +52,10 @@ export interface Charge {
   family?: string
   /** Long and thin (a sword, a key): can lie across or slanting, and two can be crossed. */
   long?: boolean
-  /** A long thing no wider than about 42 of its 100 (a sword, not an axe): one standing alone is drawn as tall as the shield lets it. */
-  slim?: boolean
+  /** For a long thing that is thin (a sword, not an axe): how wide its drawing is at most, of the 100 of its length. One standing alone is drawn as tall as the shield lets it. */
+  slim?: number
+  /** More than one of it in plain words, where adding an s isn’t it: “grapes”, “ears of wheat”. */
+  plains?: string
   /** Looks one way, so it can be turned to face the other. */
   faces?: boolean
   /** The one drawing, for a charge that has only one way of standing. */

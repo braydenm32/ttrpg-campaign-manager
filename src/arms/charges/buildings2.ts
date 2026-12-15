@@ -174,7 +174,7 @@ export const BUILDINGS2: Charge[] = [
     art: { d: LANTERN, lines: LANTERN_LINES },
   },
   {
-    id: 'scales', word: 'pair of scales', plural: 'pairs of scales', plain: 'Scales', group: 'things', also: 'balance justice merchant',
+    id: 'scales', word: 'pair of scales', plural: 'pairs of scales', plain: 'Scales', plains: 'pairs of scales', group: 'things', also: 'balance justice merchant',
     art: { d: SCALES, lines: SCALES_LINES },
   },
   {

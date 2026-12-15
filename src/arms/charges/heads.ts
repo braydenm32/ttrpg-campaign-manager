@@ -250,7 +250,7 @@ export const HEADS: Charge[] = [
     art: WOLF_HEAD,
   },
   {
-    id: 'boar-head', word: 'boar’s head erased', plural: 'boars’ heads erased', plain: 'Boar’s head', group: 'beasts', also: 'pig hog', faces: true,
+    id: 'boar-head', word: 'boar’s head erased', plural: 'boars’ heads erased', plain: 'Boar’s head', group: 'beasts', family: 'boar', also: 'pig hog', faces: true,
     art: BOAR_HEAD,
   },
   {
@@ -258,23 +258,23 @@ export const HEADS: Charge[] = [
     art: lionFace(),
   },
   {
-    id: 'horse-head', word: 'horse’s head erased', plural: 'horses’ heads erased', plain: 'Horse’s head', group: 'beasts', also: 'knight chess', faces: true,
+    id: 'horse-head', word: 'horse’s head erased', plural: 'horses’ heads erased', plain: 'Horse’s head', group: 'beasts', family: 'horse', also: 'knight chess', faces: true,
     art: HORSE_HEAD,
   },
   {
-    id: 'bee', word: 'bee', plural: 'bees', plain: 'Bee', group: 'small', also: 'hive honey wasp',
+    id: 'bee', word: 'bee', plural: 'bees', plain: 'Bee', group: 'small', also: 'hive honey wasp insect bug',
     art: BEE,
   },
   {
-    id: 'butterfly', word: 'butterfly', plural: 'butterflies', plain: 'Butterfly', group: 'small', also: 'moth',
+    id: 'butterfly', word: 'butterfly', plural: 'butterflies', plain: 'Butterfly', group: 'small', also: 'moth insect bug',
     art: BUTTERFLY,
   },
   {
-    id: 'spider', word: 'spider', plural: 'spiders', plain: 'Spider', group: 'small', also: 'web',
+    id: 'spider', word: 'spider', plural: 'spiders', plain: 'Spider', group: 'small', also: 'web bug',
     art: SPIDER,
   },
   {
-    id: 'scorpion', word: 'scorpion', plural: 'scorpions', plain: 'Scorpion', group: 'small', also: 'sting',
+    id: 'scorpion', word: 'scorpion', plural: 'scorpions', plain: 'Scorpion', group: 'small', also: 'sting bug',
     art: scorpion(),
   },
 ]

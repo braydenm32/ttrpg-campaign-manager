@@ -297,7 +297,7 @@ export const BIRDS2: Charge[] = [
     art: cock(),
   },
   {
-    id: 'dove', word: 'dove', plural: 'doves', plain: 'Dove', group: 'birds', also: 'pigeon peace', faces: true,
+    id: 'dove', word: 'dove', plural: 'doves', plain: 'Dove', group: 'birds', also: 'peace olive', faces: true,
     postures: [
       { id: 'volant', word: 'volant', plain: 'Flying', art: dove() },
     ],
@@ -317,7 +317,7 @@ export const BIRDS2: Charge[] = [
     art: peacock(),
   },
   {
-    id: 'feather', word: 'feather', plural: 'feathers', plain: 'Feather', group: 'birds', family: 'feather', also: 'plume', long: true, slim: true,
+    id: 'feather', word: 'feather', plural: 'feathers', plain: 'Feather', group: 'birds', family: 'feather', also: 'plume', long: true, slim: 44,
     art: feather(),
   },
   {

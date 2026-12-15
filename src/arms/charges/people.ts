@@ -70,7 +70,7 @@ const SKULL_LINES = 'M30.5,84L69.5,84M50,92L50,84' + both('M64.3,91L64.3,84M57.2
 
 export const PEOPLE: Charge[] = [
   {
-    id: 'hand', word: 'hand', plural: 'hands', plain: 'Hand', group: 'people', also: 'palm',
+    id: 'hand', word: 'hand', plural: 'hands', plain: 'Hand', group: 'people', family: 'hand', also: 'palm',
     art: { d: HAND, lines: HAND_LINES },
   },
   {

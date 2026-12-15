@@ -5,7 +5,7 @@
  * A charge is sized by the room it has: the part of the shield left to its group is a polygon, and
  * the charges of a group share the largest size that keeps every one of them clear of its edges.
  */
-import { artOf, canCross, isSlim } from './charges'
+import { artOf, canCross, slimOf } from './charges'
 import { add, bbox, clearance, clipToward, dist, inside, meet, mul, roundAbout, shrunk, spanAt, type Poly, type Pt } from './geometry'
 import { EDGES, isOrdinary, type Arms, type Edge, type EdgeKind, type Field, type Line, type Main, type Paint, type Small } from './model'
 import { SHIELD, type Shield } from './shields'
@@ -208,10 +208,10 @@ function rows(region: Poly, counts: number[], cap = 62): Spot[] {
   return pick.spots.map((s) => ({ ...s, size }))
 }
 
-/** A slim charge's spot, grown while its narrow box (0.44 of its length across) still stands clear inside the part: upright, or lying across. */
-function taller(spot: Spot, region: Poly, upright: boolean): Spot {
+/** A slim charge's spot, grown while its narrow box (`wide` of every 100 of its length across) still stands clear inside the part: upright, or lying across. */
+function taller(spot: Spot, region: Poly, upright: boolean, wide: number): Spot {
   const fits = (size: number) => {
-    const [w, h] = upright ? [size * 0.22, size / 2] : [size / 2, size * 0.22]
+    const [w, h] = upright ? [(size * wide) / 200, size / 2] : [size / 2, (size * wide) / 200]
     for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) if (clearance([spot.x + dx * w, spot.y + dy * h], region) < 2.5) return false
     return true
   }
@@ -553,8 +553,9 @@ export function planArms(arms: Arms): Plan {
       const mid = rows(room, [1])[0]
       spots = mid ? along(room, [mid.x, mid.y], [SQ, SQ], main.n) : []
     } else spots = rows(room, countsFor(main))
-    // One slim thing alone (a sword, a mace) is only a third as wide as its box, so it can stand taller than a lion could.
-    if (spots.length === 1 && !crossed && !around && isSlim(main.what) && (turn === 0 || turn === -90)) spots = [taller(spots[0], room, turn === 0)]
+    // One slim thing alone (a sword, a mace) is about half as wide as its box at most, so it can stand taller than a lion could.
+    // (Not under a canton, which takes no room of its own and would be drawn over the top of it.)
+    if (spots.length === 1 && !crossed && !around && !edges.has('canton') && slimOf(main.what) && (turn === 0 || turn === -90)) spots = [taller(spots[0], room, turn === 0, slimOf(main.what))]
     if (turn) spots = spots.map((s) => ({ ...s, turn: (s.turn ?? 0) + turn }))
     let ring: Spot[] = []
     if (around && !around.chief && spots.length === 1) {

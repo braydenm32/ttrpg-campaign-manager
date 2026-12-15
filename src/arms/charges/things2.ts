@@ -124,7 +124,7 @@ export const THINGS2: Charge[] = [
     art: { d: GEM_RING, lines: GEM_RING_LINES },
   },
   {
-    id: 'quill', word: 'quill', plural: 'quills', plain: 'Quill pen', group: 'things', family: 'feather', also: 'scribe writer', long: true, slim: true,
+    id: 'quill', word: 'quill', plural: 'quills', plain: 'Quill pen', group: 'things', family: 'feather', also: 'scribe writer', long: true, slim: 44,
     art: { d: QUILL, lines: QUILL_LINES },
   },
   {
@@ -136,7 +136,7 @@ export const THINGS2: Charge[] = [
     art: { d: CAULDRON, lines: CAULDRON_LINES },
   },
   {
-    id: 'torch', word: 'torch', plural: 'torches', plain: 'Torch', group: 'things', also: 'fire brand', long: true, slim: true,
+    id: 'torch', word: 'torch', plural: 'torches', plain: 'Torch', group: 'things', also: 'fire brand', long: true, slim: 44,
     art: { d: TORCH, lines: TORCH_LINES },
   },
   {
@@ -144,7 +144,7 @@ export const THINGS2: Charge[] = [
     art: { d: tun(), lines: TUN_LINES },
   },
   {
-    id: 'chain', word: 'chain', plural: 'chains', plain: 'Chain', group: 'things', also: 'link shackle', long: true, slim: true,
+    id: 'chain', word: 'chain', plural: 'chains', plain: 'Chain', group: 'things', also: 'link shackle', long: true, slim: 44,
     art: { d: chain() },
   },
   {
@@ -152,7 +152,7 @@ export const THINGS2: Charge[] = [
     art: { d: EYE, lines: EYE_LINES },
   },
   {
-    id: 'bone', word: 'bone', plural: 'bones', plain: 'Bone', group: 'people', also: 'skeleton death', long: true, slim: true,
+    id: 'bone', word: 'bone', plural: 'bones', plain: 'Bone', group: 'people', also: 'skeleton death', long: true, slim: 44,
     art: { d: BONE, lines: BONE_LINES },
   },
 ]

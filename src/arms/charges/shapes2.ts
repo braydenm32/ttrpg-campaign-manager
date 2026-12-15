@@ -161,7 +161,7 @@ function flameWithin(): string {
 
 export const SHAPES2: Charge[] = [
   {
-    id: 'cross-crosslet', word: 'cross crosslet', plural: 'crosses crosslet', plain: 'Cross of crosses', group: 'shapes', family: 'cross',
+    id: 'cross-crosslet', word: 'cross crosslet', plural: 'crosses crosslet', plain: 'Cross of crosses', plains: 'crosses of crosses', group: 'shapes', family: 'cross',
     art: { d: crosslet() },
   },
   {
@@ -185,11 +185,11 @@ export const SHAPES2: Charge[] = [
     art: { d: compass(), lines: compassLines() },
   },
   {
-    id: 'comet', word: 'comet', plural: 'comets', plain: 'Comet', group: 'sky', long: true, slim: true, also: 'shooting star',
+    id: 'comet', word: 'comet', plural: 'comets', plain: 'Comet', group: 'sky', long: true, slim: 44, also: 'shooting star',
     art: { d: comet(), lines: cometLines() },
   },
   {
-    id: 'lightning', word: 'lightning bolt', plural: 'lightning bolts', plain: 'Lightning bolt', group: 'sky', long: true, slim: true, also: 'thunderbolt storm',
+    id: 'lightning', word: 'lightning bolt', plural: 'lightning bolts', plain: 'Lightning bolt', group: 'sky', long: true, slim: 44, also: 'thunderbolt storm',
     art: { d: 'M50,4L71,4L56,31L69,31L51,61L63,61L36,96L45,67L31,67L43,40L29,40Z' },
   },
   {
