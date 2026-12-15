@@ -1,3 +1,4 @@
+import { ArmsBadge } from '../arms/ArmsPicture'
 import { useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { Help } from '../help'
@@ -6,7 +7,7 @@ import { Empty, Skeleton } from '../components'
 import { NothingHere } from '../NothingHere'
 import { SeenMark } from '../reveal'
 import { StatusBadge } from '../status'
-import { ENTITY_TYPES, isOver, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType } from '../db'
+import { ENTITY_TYPES, isOver, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
@@ -198,7 +199,7 @@ export default function EntityList() {
       ) : (
         <div className="card-grid entity-cards">
           {filtered.map((e) => (
-            <EntityCard key={e.id} worldId={worldId} entity={e} isGM={isGM} byId={byId} />
+            <EntityCard key={e.id} worldId={worldId} world={world} entity={e} isGM={isGM} byId={byId} />
           ))}
         </div>
       )}
@@ -206,10 +207,11 @@ export default function EntityList() {
   )
 }
 
-function EntityCard({ worldId, entity: e, isGM, byId }: { worldId: string; entity: Entity; isGM: boolean; byId: Map<string, Entity> }) {
+function EntityCard({ worldId, world, entity: e, isGM, byId }: { worldId: string; world: Pick<World, 'armsLook'> | null | undefined; entity: Entity; isGM: boolean; byId: Map<string, Entity> }) {
   return (
     <Link className="card" to={`${pagePath(worldId, e.id)}`}>
       <h2 className="card-title">
+        <ArmsBadge value={e.arms} world={world} name={e.name} px={24} still />
         {e.name} {isGM && <SeenMark entity={e} />}
       </h2>
       <PartOfLine entity={e} byId={byId} />
@@ -252,7 +254,7 @@ function QuestGroups({ worldId, entities, isGM, tree, byId }: { worldId: string;
             ) : (
               <div className="card-grid">
                 {list.map((e) => (
-                  <EntityCard key={e.id} worldId={worldId} entity={e} isGM={isGM} byId={byId} />
+                  <EntityCard key={e.id} worldId={worldId} world={null} entity={e} isGM={isGM} byId={byId} />
                 ))}
               </div>
             )}

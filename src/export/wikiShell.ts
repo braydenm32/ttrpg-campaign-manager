@@ -48,6 +48,7 @@ footer{margin-left:15rem;padding:1.2rem 1.4rem 2rem;border-top:1px solid var(--b
 .prose blockquote{margin:1em 0;padding:.1em 1em;border-left:3px solid var(--accent);color:var(--heading);font-style:italic}
 .prose code,.roll{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--panel-2);padding:.05em .35em;border-radius:4px}
 .wikilink.missing{color:inherit}
+.arms-badge{display:inline-block;vertical-align:middle;margin-right:.3rem}
 .portrait{float:right;width:min(42%,17rem);height:auto;margin:.2rem 0 1rem 1.2rem;border-radius:10px;border:1px solid var(--border)}
 .cover{display:block;width:100%;max-height:22rem;object-fit:cover;border-radius:12px;margin-bottom:1.2rem}
 .world-name{font-size:2.4rem;text-align:center}

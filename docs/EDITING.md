@@ -226,6 +226,7 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `tags` | Tags players can see (if the page is revealed) | `tags: [ tavern, cinderford ]` |
 | `gmTags` | Tags only the GM sees | `gmTags: [ traitor ]` |
 | `image` | The page's picture (see [Pictures](#6h-pictures)) | `image: sil:fennick` |
+| `arms` | A coat of arms, shown as a small shield by the page's name. It is the design in words, exactly as the app keeps it, so the easy way is to make one in the app (Edit › Image › Make a coat of arms) and copy what you like from an example in `worlds/meridew/realms/`. `t` is a colour by its herald's name (`or` gold, `argent` white, `gules` red, `azure` blue, `vert` green, `sable` black, `purpure` purple) | `arms: { field: { kind: plain, t: azure }, main: { what: tower, n: 3, t: argent } }` |
 | `status` | `alive`, `dead`, `missing` or `captured` | `status: missing` |
 | `statusKnown` | `true` if players know the status | `statusKnown: true` |
 | `fields` | The fact box. One line each, indented two spaces | see above |

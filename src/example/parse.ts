@@ -1,5 +1,6 @@
 import { parse as parseYaml, YAMLParseError } from 'yaml'
 import type { CalDate, EntityType, LifeStatus, SheetField, WorldCalendar } from '../db.ts'
+import { readArms } from '../arms/model.ts'
 import type { ExAge, ExampleContent, ExFoe, ExPage, ExScene, ExSession, ExWorld } from './types.ts'
 
 /**
@@ -39,7 +40,7 @@ const ART = ['sil', 'crest', 'holy', 'item', 'handout', 'cover']
 
 const PAGE_SETTINGS = [
   'type', 'name', 'players', 'summary', 'parent', 'aliases', 'tags', 'gmTags', 'image', 'status', 'statusKnown', 'age', 'when', 'until', 'date', 'order',
-  'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks',
+  'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks', 'arms',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
 const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin']
@@ -377,6 +378,26 @@ function checkParts(split: Split, report: Report, allowed: string[]) {
 
 // ───────────────────────────── Pages, sessions, world ─────────────────────────────
 
+/** The first thing written that isn't in what was read back (as "field.t: blue"), or nothing when all of it was kept. */
+function notKept(written: unknown, read: unknown, at = ''): string | undefined {
+  if (Array.isArray(written)) {
+    for (const [i, w] of written.entries()) {
+      // The app keeps a list in its own order, so each written entry only has to be found somewhere in it.
+      if (!Array.isArray(read) || !read.some((r) => !notKept(w, r))) return notKept(w, Array.isArray(read) ? read.find((r) => (r as { what?: unknown })?.what === (w as { what?: unknown })?.what) : undefined, `${at}[${i + 1}]`) ?? `${at}[${i + 1}]`
+    }
+    return undefined
+  }
+  if (written && typeof written === 'object') {
+    for (const [k, w] of Object.entries(written)) {
+      const r = read && typeof read === 'object' ? (read as Record<string, unknown>)[k] : undefined
+      const lost = notKept(w, r, at ? `${at}.${k}` : k)
+      if (lost) return lost
+    }
+    return undefined
+  }
+  return written === read ? undefined : `${at}: ${String(written)}`
+}
+
 function readPage(key: string, split: Split, report: Report, months: string[]): ExPage | undefined {
   const r = reader(split, report, PAGE_SETTINGS)
   checkParts(split, report, ['gm notes', 'entries'])
@@ -409,6 +430,14 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     const e = entry<NonNullable<ExPage['clocks']>[number]>(rec, `clock ${i + 1}`, 'clocks', report, { name: 'text', segments: 'num', filled: 'num', known: 'yes?' })
     return e ? [e] : []
   })
+  // A coat of arms, written as the app keeps one (the design in words, never a picture).
+  const armsWritten = r.s.arms
+  const arms = armsWritten && typeof armsWritten === 'object' && !Array.isArray(armsWritten) ? readArms({ v: 1, ...armsWritten }) : undefined
+  if (armsWritten !== undefined && armsWritten !== null && !arms)
+    report('"arms" should be a coat of arms as the app keeps it, like "arms: { field: { kind: plain, t: azure }, main: { what: tower, n: 3, t: argent } }". The easy way is to make it in the app.', 'arms')
+  // The app mends what it can't read (a misspelt colour turns white), so a slip here would pass unseen: say what was dropped.
+  const lost = arms ? notKept(armsWritten, arms) : undefined
+  if (lost) report(`"arms": the app can't read "${lost}", so it would be left out or changed. Check the spelling against docs/EDITING.md.`, 'arms')
   const image = r.text('image')
   if (image && !ART.includes(image.split(':')[0]))
     report(`"image": pictures start with ${ART.map((a) => `${a}:`).join(', ')} (or are "cover").`, 'image', 'warning')
@@ -427,6 +456,7 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     fields: fields.length ? fields : undefined,
     aliases: r.list('aliases'),
     image,
+    arms,
     status: r.oneOf('status', STATUS as LifeStatus[]),
     statusKnown: r.yes('statusKnown'),
     relations,

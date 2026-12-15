@@ -59,7 +59,7 @@ const ADDED: Record<string, string> = {
   't:beastkind': '2026-12-15',
   't:realobject': '2026-12-15',
   't:fashionsearch': '2026-12-15',
-  't:armsoutside': '2026-12-15',
+  't:arms': '2026-12-15',
   'm:one-file': '2026-12-09',
 }
 const NEW_FOR = 60 * 24 * 60 * 60 * 1000

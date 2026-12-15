@@ -1308,8 +1308,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .facts dd .block { display: flex; align-items: center; gap: .35em; margin: .1em 0; }
 /* A Dress detail's link to what was worn (src/dress.tsx), and the notes under the editor's details and picture. */
 .dress-link { margin-left: .5em; font-size: .85em; white-space: nowrap; }
-.dress-note, .arms-note { margin-top: .5em; }
-.arms-note > span { display: block; }
+.dress-note { margin-top: .5em; }
 .facts:empty { display: none; }
 
 /* The shelf of worlds */
@@ -2634,3 +2633,64 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 
 /* Starred tools under Toolbox in the sidebar (src/toolbox.tsx). */
 .sidebar-starred a .icon { color: var(--accent); margin-right: .15em; }
+
+/* Coats of arms (src/arms): the badge beside a name, the large view and the maker. */
+.arms-picture { display: block; max-width: 100%; height: auto; }
+.arms-badge { display: inline-block; flex: none; vertical-align: middle; }
+/* A dark shield on a dark page keeps its edge. */
+.arms-badge, .arms-stage .arms-picture, .arms-view .arms-picture { filter: drop-shadow(0 0 1px color-mix(in srgb, var(--text) 55%, transparent)); }
+/* The shield stands beside a page's name, outside the heading, so the heading reads as the name alone. */
+.title-row:has(.arms-badge-button) { display: flex; align-items: center; gap: .6em; }
+.title-row:has(.arms-badge-button) > h1 { margin: 0; min-width: 0; }
+.arms-badge-button { display: inline-block; flex: none; vertical-align: middle; padding: 0; border: none; background: none; border-radius: 6px; cursor: zoom-in; line-height: 0; min-height: 0; }
+.arms-badge-button:hover { background: none; filter: brightness(1.08); }
+.arms-view { display: grid; justify-items: center; gap: .6em; text-align: center; }
+.arms-blazon { font-family: var(--font-book); font-style: italic; font-size: 1.08rem; margin: .2em 0; }
+.arms-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-top: .6em; }
+.modal:has(.arms-maker) { width: min(900px, 100%); }
+.arms-maker { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 1.4em; align-items: start; margin-top: .8em; }
+.arms-show { position: sticky; top: 0; display: grid; gap: .6em; justify-items: center; text-align: center; }
+.arms-show .row { justify-content: center; }
+.arms-advice { margin: 0; padding: .6em .8em; list-style: none; display: grid; gap: .6em; text-align: left; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; font-size: .92rem; }
+.arms-fine { margin: 0; }
+.arms-settings { display: grid; gap: .5em; justify-items: center; }
+.arms-settings p { margin: 0; }
+.arms-controls { display: grid; gap: .9em; min-width: 0; }
+.arms-controls fieldset { margin: 0; padding: .7em .9em .9em; border: 1px solid var(--border); border-radius: 10px; display: grid; gap: .6em; min-width: 0; }
+.arms-controls legend { padding: 0 .4em; font-family: var(--font-book); color: var(--heading); }
+.arms-row { display: flex; align-items: center; gap: .6em; }
+.arms-row > span { flex: 0 0 7.5em; color: var(--muted); font-size: .92rem; }
+.arms-row select { flex: 1; min-width: 0; }
+.arms-tick { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .5em; cursor: pointer; }
+.arms-tick input { width: auto; flex: none; margin: 0; }
+.arms-stage { display: grid; justify-items: center; }
+.arms-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.arms-swatch { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--border); background-size: 150%; background-position: center; }
+.arms-swatch.on { border-color: var(--heading); box-shadow: 0 0 0 2px var(--accent); }
+.arms-swap { min-height: 32px; padding: 0 .7em; border-radius: 16px; font-size: .88rem; }
+.arms-swap.on { background: var(--accent); color: var(--accent-ink); }
+.arms-shields { display: flex; flex-wrap: wrap; gap: 6px; }
+.arms-shields button { padding: 5px; min-height: 0; line-height: 0; }
+.arms-shields button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.arms-charge-now { display: flex; align-items: center; gap: .6em; width: 100%; text-align: left; justify-content: flex-start; }
+.arms-charges { display: grid; gap: .5em; margin-top: .5em; padding: .6em; border: 1px solid var(--border); border-radius: 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.arms-charge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; margin-top: .3em; }
+.arms-charge-grid button { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: .78rem; line-height: 1.15; white-space: normal; }
+.arms-charge-grid button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.arms-edge + .arms-edge { border-top: 1px solid var(--border); padding-top: .6em; }
+.arms-edge { display: grid; gap: .6em; }
+.arms-leaving { flex: 1 0 100%; margin: 0; }
+.arms-foot { margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
+@media (max-width: 720px) {
+  /* On a phone the shield stays in sight, small, while the choices scroll under it. */
+  .arms-maker { grid-template-columns: minmax(0, 1fr); gap: .7em; justify-items: center; }
+  .arms-show { display: contents; }
+  .arms-stage { position: sticky; top: -1.25em; z-index: 3; width: 100%; padding: .5em 0 .4em; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .arms-stage .arms-picture { width: 118px; }
+  .arms-controls { justify-self: stretch; text-align: left; }
+  .arms-shields { gap: 4px; }
+  .arms-shields button { padding: 3px; }
+  .arms-shields img { width: 32px; height: auto; }
+  .arms-swatch { width: 38px; height: 38px; }
+  .arms-row > span { flex-basis: 6em; }
+}

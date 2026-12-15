@@ -5,6 +5,7 @@ players: true
 summary: The first realm of the vale. Six queens ruled from Combe for a hundred and eighty-seven years, each remembering all the ones before.
 aliases: [ the Crown, the Queens of Combe ]
 tags: [ realm, fallen ]
+arms: { field: { kind: varied, pattern: lozengy, t: or, t2: sable }, edge: [ { what: chief, t: gules, on: { what: crown, n: 1, t: or } } ] }
 fields:
   Kind: Crown
   Seat: Combe

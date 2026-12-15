@@ -1,3 +1,4 @@
+import type { Arms } from '../arms/model'
 import type { LineKind } from '../db'
 import type { CalDate, Clock, Combatant, Entity, EntityType, LifeStatus, Safety, SheetField, WorldCalendar } from '../db'
 import type { Drawing } from '../mapDrawing'
@@ -34,6 +35,8 @@ export interface ExPage {
   aliases?: string[]
   /** A silhouette or other drawing for the page's picture. */
   image?: ArtKey
+  /** A coat of arms, as the maker keeps one (src/arms/model.ts). */
+  arms?: Arms
   status?: LifeStatus
   statusKnown?: boolean
   relations?: { to: string; kind: string; note?: string; known?: boolean }[]

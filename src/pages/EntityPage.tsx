@@ -1,3 +1,6 @@
+import { ArmsMaker } from '../arms/ArmsMaker'
+import { ArmsBadge } from '../arms/ArmsPicture'
+import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
 import { CampaignOfPage } from '../campaignPages'
 import { above, isPartOf, isPlace, placeAbove, sameKind, withBelow, afterKindChange } from '../nesting'
@@ -46,7 +49,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { ArrowSquareOut, Bank, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { Bank, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -237,10 +240,13 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
           </div>
-          <h1>
-            {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
-            {isGM && <Help topic="entityPage" />}
-          </h1>
+          <div className="title-row">
+            <ArmsBadge value={e.arms} world={world} name={e.name} />
+            <h1>
+              {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
+              {isGM && <Help topic="entityPage" />}
+            </h1>
+          </div>
           {e.summary && <p className="lead">{e.summary}</p>}
         </div>
       </header>
@@ -710,6 +716,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const [holderPick, setHolderPick] = useState(false)
   const [pickImage, setPickImage] = useState(false)
   const [findObject, setFindObject] = useState(false)
+  const [makeArms, setMakeArms] = useState(false)
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
@@ -1267,16 +1274,27 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </button>
               )}
             </div>
-            {d.type === 'faction' && (
-              <small className="muted block arms-note">
-                <span>
-                  A coat of arms?{' '}
-                  <a href="https://armoria.azgaarsfmg.com/" target="_blank" rel="noreferrer">
-                    Make one in Armoria <Ico as={ArrowSquareOut} />
-                  </a>
-                  , save it as a picture and upload it here. <Help topic="armsOutside" />
-                </span>
-              </small>
+            {/* Factions get the maker; a page of another kind that has arms (a faction once) can still change them or take them off. */}
+            {(d.type === 'faction' || readArms(d.arms)) && world && (
+              <div className="arms-edit">
+                <ArmsBadge value={d.arms} world={world} name={d.name} px={52} still />
+                <button type="button" onClick={() => setMakeArms(true)}>
+                  <Ico as={ShieldChevron} /> {readArms(d.arms) ? 'Change the coat of arms' : 'Make a coat of arms'}
+                </button>
+                <Help topic="arms" />
+              </div>
+            )}
+            {makeArms && world && (
+              <ArmsMaker
+                world={world}
+                name={d.name}
+                value={d.arms}
+                onSave={(arms) => {
+                  set('arms', arms)
+                  setMakeArms(false)
+                }}
+                onClose={() => setMakeArms(false)}
+              />
             )}
             {pickImage && (
               <ImagePicker

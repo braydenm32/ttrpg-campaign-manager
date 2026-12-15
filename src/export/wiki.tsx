@@ -1,3 +1,6 @@
+import { ArmsPicture } from '../arms/ArmsPicture'
+import { worldLook } from '../arms/look'
+import { readArms } from '../arms/model'
 import { CircleHalf, List } from '@phosphor-icons/react'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -268,7 +271,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           ))}
         </p>
         <h1>
-          {e.name} <Private show={e.visibility === 'gm'} />
+          {readArms(e.arms) && <ArmsPicture arms={readArms(e.arms)!} look={worldLook(world)} px={44} className="arms-badge" />} {e.name} <Private show={e.visibility === 'gm'} />
         </h1>
         {(life || when || e.questStatus || holder || e.heldBy) && (
           <p className="facts">
