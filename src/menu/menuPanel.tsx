@@ -107,7 +107,7 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
             </option>
           ))}
         </select>
-        <select value={picked.prices} aria-label="Menu prices" onChange={(e) => choose({ prices: e.target.value as Dearness })}>
+        <select value={picked.prices} aria-label="How dear the menu is" onChange={(e) => choose({ prices: e.target.value as Dearness })}>
           {(Object.keys(DEARNESS) as Dearness[]).map((k) => (
             <option key={k} value={k}>
               {DEARNESS[k]}
@@ -147,7 +147,7 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
         <span>here</span>
         <Help topic="aleCosts" />
       </p>
-      <div className="card generated menu-card">
+      <div className="card menu-card">
         {COURSES.map((course) => {
           const mine = lines.filter((l) => l.course === course)
           if (!mine.length) return null

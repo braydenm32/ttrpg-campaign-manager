@@ -177,10 +177,11 @@
 
 /* A tavern's menu (src/menu/menuPanel.tsx) */
 .menu-choices { align-items: center; }
-.menu-choices select { flex: 1 1 11em; min-width: 9em; }
+.row.menu-choices > select { flex: 1 1 11em; min-width: 9em; }
 .menu-ale { align-items: center; gap: .4em; margin: .6em 0 0; }
 .menu-ale input.menu-ale-number { flex: none; width: 5em; }
 .menu-ale input.menu-ale-coin { flex: none; width: 7em; }
+.menu-card { margin: 1em 0; }
 .menu-card h3 { margin: .9em 0 .2em; font-size: 1em; }
 .menu-card .menu-course:first-child h3 { margin-top: 0; }
 .menu-card ul { list-style: none; margin: 0; padding: 0; }
@@ -191,3 +192,4 @@
 .menu-card .menu-out strong { text-decoration: line-through; }
 .menu-card .menu-proud { color: var(--accent); }
 .menu-card blockquote { margin: .9em 0 0; }
+@media (max-width: 800px) { .menu-card li label.check { min-height: 44px; } }
