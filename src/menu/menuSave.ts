@@ -2,7 +2,7 @@
  * Where a tavern's menu is kept (the sums are src/menu/menu.ts): what a mug of ale costs (the GM's
  * own setting), a menu put onto an inn's page, and a menu made into things to buy there.
  */
-import { blankEntity, db, saveEntity, type Entity, type GmScreen, type World } from '../db'
+import { blankEntity, db, deleteEntity, restoreDeletedPage, saveEntity, type Entity, type GmScreen, type PageVersion, type World } from '../db'
 import { generateTavern, placeToEntities } from '../generators'
 import { cleanCoins, coinsFor, menuItems, menuMarkdown, withMenu, type Menu, type MenuCoins } from './menu'
 
@@ -60,29 +60,42 @@ function itemsFor(inn: Entity, menu: Menu, coins: MenuCoins): Entity[] {
   })
 }
 
+/** The item pages an earlier menu made at this inn that are still on its shelf. */
+const menuItemsAt = (inn: Entity, all: Entity[]) => all.filter((e) => e.type === 'item' && e.heldBy === inn.id && e.tags.includes(MENU_TAG) && e.tags.includes('generated') && !e.template)
+
 /**
  * Makes the menu things to buy at the inn: an item page for each line that is on today, held by the
  * inn, so its Stock table, "Sold to the party" and "Players can buy here" work on them. The items an
- * earlier menu made there (still on the shelf, by their tag) are taken away. Undo puts those back.
+ * earlier menu made there (still on the shelf, by their tags) are deleted the way any page is
+ * (`deleteEntity`: pins and links let go of them, and they wait in Recently deleted). Undo takes the
+ * new ones away and brings those back.
  */
 export async function menuAsShop(pageId: string, menu: Menu, coins: MenuCoins) {
-  return db.transaction('rw', db.entities, async () => {
+  const tables = [db.entities, db.pins, db.maps, db.history]
+  return db.transaction('rw', tables, async () => {
     const inn = await db.entities.get(pageId)
     if (!inn) return undefined
-    const old = (await db.entities.where({ worldId: inn.worldId }).toArray()).filter((e) => e.type === 'item' && e.heldBy === inn.id && e.tags.includes(MENU_TAG) && !e.template)
+    const old = menuItemsAt(inn, await db.entities.where({ worldId: inn.worldId }).toArray())
     const made = itemsFor(inn, menu, coins)
-    await db.entities.bulkDelete(old.map((e) => e.id))
+    const gone: PageVersion[] = []
+    for (const e of old) {
+      const v = await deleteEntity(e.id)
+      if (v) gone.push(v)
+    }
     await db.entities.bulkAdd(made)
     return {
       count: made.length,
       replaced: old.length,
       shown: inn.visibility === 'players',
       undo: () =>
-        db.transaction('rw', db.entities, async () => {
+        db.transaction('rw', tables, async () => {
           // Only what is still on the shelf goes: one sold to the party since stays sold.
           const still = (await db.entities.bulkGet(made.map((e) => e.id))).filter((e): e is Entity => !!e && e.heldBy === inn.id)
           await db.entities.bulkDelete(still.map((e) => e.id))
-          await db.entities.bulkPut(old)
+          for (const v of gone) {
+            await restoreDeletedPage(v)
+            await db.history.delete(v.id)
+          }
         }),
     }
   })

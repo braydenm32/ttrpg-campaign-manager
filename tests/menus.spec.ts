@@ -2,9 +2,10 @@ import { expect, open, test, type Page } from './fixtures'
 import { getRecord, putBack, type Row } from './lib/records'
 import type { Entity, World } from '../src/db'
 import { generateTavern } from '../src/generators'
-import { ALE, COURSES, DISHES, dishById } from '../src/menu/dishes'
+import { ALE, COURSES, DISHES, dishById, twinsOf } from '../src/menu/dishes'
 import { cleanCoins, coinsFor, lodging, MENU_CHOICES, MENU_COINS, menuItems, menuLines, menuMarkdown, priceText, recipeSearch, rollMenu, served, withMenu, type House, type Kitchen, type MenuChoices } from '../src/menu/menu'
 import { readPrice } from '../src/purse'
+import { splitSecrets } from '../src/secretText'
 
 /**
  * A tavern's menu (src/menu/, on the Generators page), on a laptop.
@@ -82,6 +83,8 @@ test('whatever is chosen there is bread, ale and the pot; no meat on a fish day;
             expect(of('bread').length, what).toBeGreaterThanOrEqual(1)
             expect(of('pottage').filter((l) => !l.out).length, what).toBeGreaterThanOrEqual(1)
             expect(new Set(lines.map((l) => l.id)).size, what).toBe(lines.length)
+            // Never the same dish under its English and its French name.
+            for (const l of lines) expect(twinsOf(l.id).filter((t) => lines.some((x) => x.id === t)), `${what}: ${l.id}`).toEqual([])
             for (const l of lines) {
               expect(served(l, choices), `${what}: ${l.id}`).toBe(true)
               if (fishDay) expect(l.flesh, `${what}: ${l.id}`).toBeUndefined()
@@ -148,6 +151,10 @@ test('everything is priced beside a mug of ale, in one number and one coin the s
   expect(cleanCoins({ ale: -3, coin: '<b>' })).toEqual({ ale: 4, coin: 'b' })
   expect(cleanCoins({ ale: Number.NaN, coin: '' }, coinsFor('Pathfinder 2e'))).toEqual({ ale: 1, coin: 'cp' })
   expect(cleanCoins({ ale: 2.5, coin: ' Crowns [x](y) ' })).toEqual({ ale: 2.5, coin: 'Crowns xy' })
+  // Only letters the shop's reader knows: a coin it would misread is never kept.
+  expect(cleanCoins({ ale: 2, coin: 'écu' })).toEqual({ ale: 2, coin: 'cu' })
+  expect(cleanCoins({ ale: 2, coin: '$' })).toEqual({ ale: 2, coin: 'cp' })
+  expect(readPrice(priceText(4, cleanCoins({ ale: 2, coin: 'złoty' })))?.coin).toBe(cleanCoins({ ale: 2, coin: 'złoty' }).coin)
   expect(coinsFor('D&D 5e (2024)')).toEqual({ ale: 4, coin: 'cp' })
 })
 
@@ -182,6 +189,37 @@ test('the menu on a page: players’ lines, then the real recipes for the GM alo
   expect(withMenu('A low room.\n\n## MENU\nold', '### Menu\nNEW')).toBe('A low room.\n\n### Menu\nNEW')
   expect(withMenu('A low room.\n\n### Menu of the day\nold', '### Menu\nNEW')).toBe('A low room.\n\n### Menu of the day\nold\n\n### Menu\nNEW')
   expect(withMenu('', '### Menu\nNEW')).toBe('### Menu\nNEW')
+  // Its own sub-headings go with it; a heading of its level or above ends it.
+  expect(withMenu('## Menu\n### Drinks\n- Beer\n### Food\n- Stew\n## Rooms\nTwo.', '### Menu\nNEW')).toBe('### Menu\nNEW\n\n## Rooms\nTwo.')
+  // Secret passages are read as the page reads them, so a cut never opens one.
+  const M = '### Menu\nNEW'
+  const cases: [string, string][] = [
+    // A secret inside a secret doesn't end the outer one early.
+    ['Top.\n\n### Menu\n- Beer\n\n:::gm\nWatered.\n:::for Wren\nYou know.\n:::\n### The cellar\nThe keeper is a spy.\n:::\n\n### Who is here\nPike.', 'Top.\n\n### Menu\nNEW\n\n### Who is here\nPike.'],
+    // A passage on one line is closed already: the sections after it stay.
+    ['### Menu\n:::gm::: watered :::\n- Beer\n\n### Patrons\nPike.', '### Menu\nNEW\n\n### Patrons\nPike.'],
+    ['### Menu\n:::for Wren::: half price :::\n- Beer\n\n### Patrons\nPike.', '### Menu\nNEW\n\n### Patrons\nPike.'],
+    // A Menu heading inside a passage isn't the page's menu: it is left alone.
+    [':::gm\n### Menu\nsecret prices\n:::\n\n### Patrons\nPike.', ':::gm\n### Menu\nsecret prices\n:::\n\n### Patrons\nPike.\n\n### Menu\nNEW'],
+    // A passage never closed runs to the end of the page, and so does the section.
+    ['Top.\n\n### Menu\n:::gm\nnever closed\n### Patrons\nThe keeper is a spy.', 'Top.\n\n### Menu\nNEW'],
+    // A line that only looks like a marker is ordinary text.
+    ['### Menu\n:::note\n- Beer\n\n### Patrons\nPike.', '### Menu\nNEW\n\n### Patrons\nPike.'],
+    ['Top.\r\n\r\n### Menu\r\n- Beer\r\n\r\n### Patrons\r\nPike.', 'Top.\n\n### Menu\nNEW\n\n### Patrons\nPike.'],
+  ]
+  const forPlayers = (t: string) =>
+    splitSecrets(t)
+      .filter((x) => x.kind === 'text')
+      .flatMap((x) => x.body.split('\n'))
+      .map((l) => l.trim())
+      .filter(Boolean)
+  for (const [was, want] of [...cases, [page, 'A low room.\n\n### Menu\nNEW\n\n### Who is here\nPike.'] as [string, string]]) {
+    const got = withMenu(was, M)
+    expect(got, was).toBe(want)
+    // Players get nothing they didn't have, but the new menu.
+    const had = new Set([...forPlayers(was), ...forPlayers(M)])
+    for (const line of forPlayers(got)) expect(had.has(line), `${JSON.stringify(was)}: ${line}`).toBe(true)
+  }
   // Put on twice, there is still one menu.
   const twice = withMenu(withMenu(page, text), text)
   expect(twice.match(/^### Menu$/gm)?.length).toBe(1)
@@ -213,6 +251,17 @@ const allPages = (page: Page) =>
         }
       }),
   )
+const allHistory = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onsuccess = () => {
+          const all = req.result.transaction('history', 'readonly').objectStore('history').getAllKeys()
+          all.onsuccess = () => (req.result.close(), resolve(all.result as string[]))
+        }
+      }),
+  )
 const section = (page: Page) => page.locator('#menu')
 const priceOf = (page: Page, name: string) => section(page).locator('.menu-card li', { has: page.getByText(name, { exact: true }) }).locator('.menu-price')
 
@@ -228,7 +277,9 @@ test('the menu maker rolls, follows what ale costs and a fish day, and keeps a t
 
     // What ale costs is the GM's own setting, kept with the world and never on a page.
     await menu.getByRole('textbox', { name: 'What a mug of ale costs' }).fill('1')
+    await menu.getByRole('textbox', { name: 'What a mug of ale costs' }).press('Enter')
     await menu.getByRole('textbox', { name: 'The coin ale is paid in' }).fill('sp')
+    await menu.getByRole('textbox', { name: 'The coin ale is paid in' }).press('Enter')
     await expect(priceOf(page, 'Good ale')).toHaveText('1 sp')
     await expect.poll(async () => ((await getRecord(page, 'worlds', world.id)) as unknown as World).gmScreen?.menuCoins).toEqual({ ale: 1, coin: 'sp' })
 
@@ -258,6 +309,7 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
   await open(page, `/w/${world.slug}/generators?at=menu`)
   const innBefore = (await getRecord(page, 'entities', inn.id)) as Row
   const before = new Set((await allPages(page)).map((e) => e.id))
+  const historyBefore = new Set(await allHistory(page))
   const mine = async () => (await allPages(page)).filter((e) => e.heldBy === inn.id && e.tags.includes('menu'))
   try {
     const menu = section(page)
@@ -290,6 +342,8 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
     await menu.getByRole('button', { name: 'Make it a shop' }).click()
     await expect(page.locator('.undo-toast')).toContainText(`in place of the ${first.length} from its last menu`)
     const second = await mine()
+    // The first one's items were deleted the way any page is: they wait in Recently deleted.
+    expect((await allHistory(page)).filter((id) => !historyBefore.has(id)).length).toBeGreaterThanOrEqual(first.length)
     expect(second.some((e) => first.some((f) => f.id === e.id))).toBe(false)
     await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await mine()).map((e) => e.id).sort()).toEqual(first.map((e) => e.id).sort())
@@ -301,17 +355,7 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
   } finally {
     const made = (await allPages(page)).filter((e) => !before.has(e.id))
     await putBack(page, 'entities', [[inn.id, innBefore], ...made.map((e): [string, null] => [e.id, null])])
-    const history = await page.evaluate(
-      (id) =>
-        new Promise<string[]>((resolve) => {
-          const req = indexedDB.open('ttrpg-campaign-manager')
-          req.onsuccess = () => {
-            const all = req.result.transaction('history', 'readonly').objectStore('history').getAll()
-            all.onsuccess = () => (req.result.close(), resolve((all.result as { id: string; entityId?: string }[]).filter((h) => h.entityId === id).map((h) => h.id)))
-          }
-        }),
-      inn.id,
-    )
+    const history = (await allHistory(page)).filter((id) => !historyBefore.has(id))
     await putBack(page, 'history', history.map((id): [string, null] => [id, null]))
   }
 })

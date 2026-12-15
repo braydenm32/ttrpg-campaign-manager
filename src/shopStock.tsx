@@ -10,8 +10,6 @@ import { pagePath } from './paths'
 import { changeCoin, coinKey, readPrice, tidyPurse } from './purse'
 import { toast } from './undo'
 
-export { readPrice }
-
 /**
  * Stock: the items a shop (or any page that isn't a character) holds, with their prices, on the
  * holder's page. An item's price is an ordinary detail called "Price" (or "Value" when it has no

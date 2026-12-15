@@ -128,6 +128,7 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
           inputMode="decimal"
           className="menu-ale-number"
           aria-label="What a mug of ale costs"
+          saveOn="leave"
           onCommit={(v) => {
             const ale = Number(v.replace(',', '.'))
             if (ale > 0) return setMenuCoins(world.id, { ale }, coinsFor(system))
@@ -137,6 +138,7 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
           value={coins.coin}
           className="menu-ale-coin"
           aria-label="The coin ale is paid in"
+          saveOn="leave"
           maxLength={20}
           onCommit={(v) => {
             if (v.trim()) return setMenuCoins(world.id, { coin: v }, coinsFor(system))

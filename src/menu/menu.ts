@@ -11,7 +11,8 @@
  */
 import type { SeasonFeel } from '../db'
 import { coinKey } from '../purse'
-import { ALE, ALE_COST, COURSES, DISHES, dishById, type Course, type Dish, type Fare } from './dishes'
+import { CLOSER, readOpener } from '../secretText'
+import { ALE, ALE_COST, COURSES, DISHES, dishById, twinsOf, type Course, type Dish, type Fare } from './dishes'
 
 export type House = 0 | 1 | 2 | 3
 export const HOUSES: Record<House, string> = { 0: 'An alehouse', 1: 'A roadside inn', 2: 'A good inn', 3: 'A merchant’s table' }
@@ -67,10 +68,11 @@ export function coinsFor(system: string): MenuCoins {
   if (/^starfinder/i.test(system)) return { ale: 1, coin: 'credit' }
   return MENU_COINS
 }
-/** A setting read back: a number above nothing and a coin of at most 20 letters, else the start. */
+/** A setting read back: a number above nothing and a coin of at most 20 plain letters, else the start. */
 export function cleanCoins(c: Partial<MenuCoins> | undefined, start: MenuCoins = MENU_COINS): MenuCoins {
   const ale = Number(c?.ale)
-  const coin = typeof c?.coin === 'string' ? c.coin.replace(/[^\p{L} ]/gu, '').trim().slice(0, 20) : ''
+  // Only the letters the shop's own reader (readPrice) and the server's price reader know.
+  const coin = typeof c?.coin === 'string' ? c.coin.replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ').trim().slice(0, 20) : ''
   return { ale: Number.isFinite(ale) && ale > 0 ? Math.min(ale, 100000) : start.ale, coin: coin || start.coin }
 }
 
@@ -176,7 +178,8 @@ export function rollMenu(choices: MenuChoices, { keep = [], rnd = Math.random }:
   for (const course of COURSES) {
     let want = board[course] - picks.filter((p) => dishById(p.id)!.course === course).length
     while (want-- > 0) {
-      const pool = DISHES.filter((d) => d.course === course && !has(d.id) && served(d, choices))
+      // Never the same dish twice under its English and its French name.
+      const pool = DISHES.filter((d) => d.course === course && !has(d.id) && !twinsOf(d.id).some(has) && served(d, choices))
       // A kitchen cooks mostly its own dishes, with some of what everyone eats.
       const next = weighted(pool, (d) => (fare && d.fare === fare && fare !== 'c' ? 3 : 1), rnd)
       if (!next) break
@@ -273,22 +276,46 @@ export function menuMarkdown(menu: Menu, coins: MenuCoins): string {
   return out.join('\n\n')
 }
 
-/** A page's text with its "### Menu" section swapped for this one, or with it added at the end. */
+/**
+ * A page's text with its Menu section swapped for this one, or with the menu added at the end.
+ *
+ * The section is the "Menu" heading and everything down to the next heading of its own level or
+ * above. Secret passages are read exactly as the page reads them (`readOpener`/`CLOSER`, the depth
+ * count of `splitSecrets` in src/secretText.ts): only a heading outside every passage counts, so a
+ * cut never opens a passage or closes one, and a Menu heading written inside a passage is left alone.
+ * A passage left open inside the section runs to the end of the page, and so does the section.
+ */
 export function withMenu(body: string, menu: string): string {
-  const lines = body.split('\n')
-  const at = lines.findIndex((l) => /^#{1,6}\s+menu\s*$/i.test(l.trim()))
-  if (at < 0) return `${body.trim()}${body.trim() ? '\n\n' : ''}${menu}`
+  const lines = body.split(/\r\n?|\n/)
+  let depth = 0
+  let at = -1
+  let level = 0
   let end = lines.length
-  let gm = false
-  for (let i = at + 1; i < lines.length; i++) {
-    const l = lines[i].trim()
-    // A heading inside a GM-only passage is still part of that passage.
-    if (/^:::/.test(l)) gm = l !== ':::'
-    else if (!gm && /^#{1,6}\s/.test(l)) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const opener = readOpener(line)
+    if (depth > 0) {
+      if (CLOSER.test(line)) depth--
+      else if (opener && opener.one === undefined) depth++
+      continue
+    }
+    if (opener) {
+      if (opener.one === undefined) depth = 1
+      continue
+    }
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/)
+    if (!heading) continue
+    if (at < 0) {
+      if (/^menu$/i.test(heading[2])) {
+        at = i
+        level = heading[1].length
+      }
+    } else if (heading[1].length <= level) {
       end = i
       break
     }
   }
+  if (at < 0) return `${body.trim()}${body.trim() ? '\n\n' : ''}${menu}`
   const before = lines.slice(0, at).join('\n').trim()
   const after = lines.slice(end).join('\n').trim()
   return [before, menu, after].filter(Boolean).join('\n\n')

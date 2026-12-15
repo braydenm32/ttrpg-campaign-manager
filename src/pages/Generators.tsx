@@ -33,6 +33,7 @@ import { pagePath } from '../paths'
 import { NewPageButton } from '../NewPage'
 import { SiteGenerators } from '../siteGeneratorsPanel'
 import { useGameSystem } from '../gameSystem'
+import { useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
 
@@ -46,6 +47,8 @@ export default function Generators() {
   const system = useGameSystem(world)
   // A tavern's menu is priced beside what a mug of ale costs in this world.
   const coins = menuCoinsOf(world, system)
+  // “Tavern menus” and the dungeon generator in the Toolbox land on their own part of this long page.
+  useKeepScroll(!!world)
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
