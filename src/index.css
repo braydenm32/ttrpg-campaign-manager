@@ -2474,6 +2474,35 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .image-picker .search { width: 100%; box-sizing: border-box; margin-bottom: .6em; }
 .image-picker .show-thumbs.image-picker-grid { max-height: min(60vh, 520px); grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 
+/* "Find a real object" (src/realObjectPicker.tsx): museum objects as cards, in a page's editor and in Look it up. */
+.modal:has(.object-picker) { width: min(820px, 100%); }
+.object-finder { display: grid; gap: .7em; min-width: 0; }
+.object-finder .object-search { align-items: center; gap: .5em; }
+.object-finder .object-search input[type='search'] { flex: 1 1 14em; min-width: 0; }
+.object-finder .object-shelves { align-items: center; gap: .3em; }
+.object-finder .object-shelves button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.object-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7em; align-items: stretch; }
+.object-picker .object-cards { max-height: min(56vh, 520px); overflow: auto; padding: 2px; }
+.object-card { display: flex; flex-direction: column; gap: .35em; min-width: 0; padding: .5em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.object-thumb { display: block; aspect-ratio: 1; border-radius: calc(var(--radius) - 2px); overflow: hidden; background: #fff; }
+.object-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.object-words { display: flex; flex-direction: column; gap: .1em; min-width: 0; overflow-wrap: anywhere; }
+.object-words strong { font-size: .95em; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.object-words .muted { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.object-acts { margin-top: auto; display: flex; flex-direction: column; align-items: stretch; gap: .3em; }
+.object-acts button { justify-content: center; }
+.object-acts a { display: inline-flex; align-items: center; justify-content: center; gap: .25em; font-size: .85em; }
+.object-note { margin: 0; }
+.source-link { margin-left: .5em; }
+@media (pointer: coarse) {
+  .object-acts button, .object-acts a, .object-finder .object-shelves button { min-height: 44px; }
+}
+@media (max-width: 800px) {
+  /* Two to a row on a phone, so a shelf is seen at a glance. */
+  .object-cards { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .5em; }
+  .object-card { padding: .4em; }
+}
+
 /* Map packs: the GM's own map pieces */
 .piece-from { display: flex; align-items: center; gap: .4em; margin-bottom: .5em; }
 .piece-from .segmented { display: flex; flex: 1; }

@@ -104,7 +104,7 @@ test('a beast is found by another name, read, and kept as a Beast, which adds th
   const before = new Set((await allPages(page)).map((e) => e.id))
   try {
     const where = page.getByRole('group', { name: 'Where to look' })
-    await expect(where.getByRole('button')).toHaveText(['Wikipedia', 'Beast lore'])
+    await expect(where.getByRole('button')).toHaveText(['Wikipedia', 'Beast lore', 'Real objects', 'Fashion History Timeline'])
     await where.getByRole('button', { name: 'Beast lore' }).click()
     const box = page.getByRole('searchbox', { name: 'Look up' })
 

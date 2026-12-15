@@ -31,6 +31,30 @@ attached: a menu is the GM's to change, share or sell. The GM's note under a men
 Cookery (medievalcookery.com) as the place to look for a real recipe. That site's text is its
 owner's, so nothing is copied or reworded from it; only the search link is used.
 
+## Real objects (The Met and Smithsonian 3D, CC0)
+
+“Find a real object” (`src/realObjects.ts`) searches two museums that give their pictures to everyone
+under Creative Commons Zero (public domain): The Metropolitan Museum of Art's open-access collection
+(only objects its own answer marks as public domain) and the Smithsonian's 3D models. The picture a
+GM picks is copied into their world at 1280 pixels at most, and the page gets a detail called Source
+naming the object, the museum and, for The Met, its credit line, with a link to the object's own page
+there. CC0 asks for no credit; the app gives one anyway, as both museums ask as a courtesy. A 3D
+model itself is never copied: it opens in the Smithsonian's own viewer in a new tab. The shelf of
+about a hundred objects (`src/realObjectsShelf.ts`) keeps only each object's number, name, place and
+date and where its picture is. The Warded Atlas is not connected to or endorsed by either museum,
+and uses neither museum's name or logo as its own. No key is used: both searches are open.
+
+The Cleveland Museum of Art's open collection is not used: its picture server doesn't let a web app
+copy a picture (it sends no cross-origin permission), so the app could only ever link to it.
+
+## Fashion History Timeline (searched live, never kept)
+
+Look it up asks the Fashion History Timeline's own search (Fashion Institute of Technology,
+fashionhistory.fitnyc.edu; `src/lookup/fashionSearch.ts`) and shows each article's title, one line
+cut short and a small picture loaded straight from the Timeline, every one a link to the article
+there. The Timeline's text is CC BY-NC-SA 4.0 and its pictures belong to the museums it borrows them
+from, so nothing of it is kept: not in a page, a world, a backup or the app itself.
+
 ## Pathfinder and Starfinder (ORC)
 
 Only the remastered core rulebooks are built in, and only entries the data marks as that book's ORC
