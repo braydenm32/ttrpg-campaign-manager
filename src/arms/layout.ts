@@ -171,8 +171,9 @@ function rows(region: Poly, counts: number[], cap = 62): Spot[] {
   const bb = bbox(region)
   const h = bb.y1 - bb.y0
   const many = counts.length > 1
-  let best: Spot[] = []
-  let bestSize = 0
+  // Every set-out tried, with its size and how far its middle is from where the eye looks for it (a little above the middle).
+  const found: { size: number; off: number; spots: Spot[] }[] = []
+  const heart = bb.y0 + h * 0.44
   const tries = 20
   for (let i = 0; i <= tries; i++) {
     for (let j = many ? 1 : 0; j <= (many ? tries : 0); j++) {
@@ -181,7 +182,7 @@ function rows(region: Poly, counts: number[], cap = 62): Spot[] {
       if (y0 + step * (counts.length - 1) > bb.y1) continue
       let size = Infinity
       const spots: Spot[] = []
-      for (let r = 0; r < counts.length && size > bestSize; r++) {
+      for (let r = 0; r < counts.length && size > 0; r++) {
         const y = y0 + r * step
         const span = spanAt(region, y)
         if (!span) {
@@ -195,14 +196,16 @@ function rows(region: Poly, counts: number[], cap = 62): Spot[] {
           spots.push({ x, y, size: 0 })
         }
       }
-      if (size > bestSize + 0.01) {
-        bestSize = size
-        best = spots
-      }
+      if (size > 0 && Number.isFinite(size)) found.push({ size, off: Math.abs(y0 + (step * (counts.length - 1)) / 2 - heart), spots })
     }
   }
-  const size = Math.min(bestSize, cap)
-  return best.map((s) => ({ ...s, size }))
+  if (!found.length) return []
+  // The largest wins, but one nearly as large that sits nearer the heart of the shield is better than one crowded up at the top.
+  const most = Math.min(cap, Math.max(...found.map((f) => f.size)))
+  // (Where there is hardly room at all, the largest is the only thing that matters.)
+  const pick = found.filter((f) => Math.min(cap, f.size) >= most * (most < 8 ? 1 : 0.9)).reduce((a, b) => (b.off < a.off - 0.01 || (Math.abs(b.off - a.off) <= 0.01 && b.size > a.size) ? b : a))
+  const size = Math.min(pick.size, cap)
+  return pick.spots.map((s) => ({ ...s, size }))
 }
 
 /** The best of several ways of setting charges out in rows. */
