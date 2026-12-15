@@ -1,6 +1,6 @@
-import { blankEntity, db, newId, type CustomType, type Entity, type SheetField, type World } from './db'
+import { blankEntity, type CustomType, type Entity, type SheetField, type World } from './db'
 import type { Found } from './lookup/fetch'
-import { saveSheet } from './sheetSetup'
+import { addReadyKind, headed, sameName } from './readyKind'
 import { BEAST_TABLES, starterTableEntity } from './starterTables'
 
 /**
@@ -29,13 +29,9 @@ export const BEAST_HEADINGS = ['Looks and habits', 'Friends, foes and fears', 'W
 /** Kept in the private notes, so what is written under it never reaches players. */
 export const BEAST_SECRET = 'The truth of it'
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
 /** The world's Beast kind, if it has one (its own, or one the GM made and called Beast or Beasts). */
 export const beastKind = (world: Pick<World, 'customTypes'> | null | undefined) =>
-  world?.customTypes?.find((c) => same(c.one, BEAST.one) || same(c.many, BEAST.many))
-
-const headed = (headings: string[]) => headings.map((h) => `### ${h}\n`).join('\n')
+  world?.customTypes?.find((c) => sameName(c.one, BEAST.one) || sameName(c.many, BEAST.many))
 
 /** The template a new Beast page starts from. */
 export function beastTemplate(worldId: string, kindId: string): Entity {
@@ -52,56 +48,19 @@ export function beastTemplate(worldId: string, kindId: string): Entity {
 
 /**
  * Adds the Beast kind to a world: the kind, its sheet, its template and the four trait tables the
- * world doesn't have yet (by name), in one step. Gives back the kind, whether it was added now (a
- * world that has one already is left as it is), and a way to take it all away again, which leaves
- * the kind and its sheet alone if a Beast page has been made meanwhile.
+ * world doesn't have yet (by name), in one step (`addReadyKind`), with a way to take it all away again.
  */
-export async function addBeastKind(world: Pick<World, 'id'>): Promise<{ kind: CustomType; added: boolean; undo: () => Promise<void> }> {
-  const kind: CustomType = { id: newId(), ...BEAST }
-  const key = `custom:${kind.id}`
-  // One step: the world as it is now (another tab may have added the kind a moment ago), the kind, its pages and its sheet.
-  const done = await db.transaction('rw', [db.worlds, db.entities], async () => {
-    const now = await db.worlds.get(world.id)
-    const had = beastKind(now)
-    if (!now || had) return { had }
-    const tables = await db.entities
-      .where({ worldId: world.id })
-      .filter((e) => e.type === 'table')
-      .toArray()
-    const have = new Set(tables.map((t) => t.name.trim().toLowerCase()))
-    const made = [beastTemplate(world.id, kind.id), ...BEAST_TABLES.filter((t) => !have.has(t.name.toLowerCase())).map((t) => starterTableEntity(world.id, t))]
-    await db.worlds
-      .where('id')
-      .equals(world.id)
-      .modify((w) => {
-        w.customTypes = [...(w.customTypes ?? []), kind]
-        w.updatedAt = Date.now()
-      })
-    await db.entities.bulkAdd(made)
-    await saveSheet(world.id, key, BEAST_SHEET)
-    return { made }
+export const addBeastKind = (world: Pick<World, 'id'>) =>
+  addReadyKind(world, {
+    kind: BEAST,
+    sheet: BEAST_SHEET,
+    find: beastKind,
+    template: beastTemplate,
+    more: (worldId, pages) => {
+      const have = new Set(pages.filter((e) => e.type === 'table').map((t) => t.name.trim().toLowerCase()))
+      return BEAST_TABLES.filter((t) => !have.has(t.name.toLowerCase())).map((t) => starterTableEntity(worldId, t))
+    },
   })
-  if (!done.made) return { kind: done.had ?? kind, added: false, undo: async () => {} }
-  const pages = done.made
-  const undo = () =>
-    db.transaction('rw', [db.worlds, db.entities], async () => {
-      await db.entities.bulkDelete(pages.map((e) => e.id))
-      const left = await db.entities
-        .where({ worldId: world.id })
-        .filter((e) => e.type === 'custom' && e.customType === kind.id)
-        .count()
-      if (left) return
-      await saveSheet(world.id, key, null)
-      await db.worlds
-        .where('id')
-        .equals(world.id)
-        .modify((w) => {
-          w.customTypes = (w.customTypes ?? []).filter((c) => c.id !== kind.id)
-          w.updatedAt = Date.now()
-        })
-    })
-  return { kind, added: true, undo }
-}
 
 /**
  * A beast from Beast lore as a page's text: what the lore says (without its opening line, which is
