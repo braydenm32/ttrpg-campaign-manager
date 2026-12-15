@@ -2650,6 +2650,7 @@ span.arms-coming { filter: none; }
 .arms-blazon { font-family: var(--font-book); font-style: italic; font-size: 1.08rem; margin: .2em 0; }
 .arms-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-top: .6em; }
 .arms-edit > .label { flex-basis: 100%; flex-direction: row; align-items: center; gap: .3em; margin: 0; }
+@media (max-width: 800px) { .arms-edit > button { min-height: 44px; } }
 .modal:has(.arms-maker) { width: min(900px, 100%); }
 .arms-maker { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 1.4em; align-items: start; margin-top: .8em; }
 .arms-show { position: sticky; top: 0; display: grid; gap: .6em; justify-items: center; text-align: center; }
