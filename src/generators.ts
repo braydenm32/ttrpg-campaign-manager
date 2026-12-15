@@ -3,6 +3,7 @@
  * Everything is system-agnostic; prices are in generic "gp" so they read naturally for most fantasy games.
  */
 import { blankEntity, type Entity } from './db'
+import { lodging, MENU_CHOICES, MENU_COINS, menuMarkdown, rollMenu, type House, type Menu, type MenuCoins } from './menu/menu'
 
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]
 const pickN = <T>(xs: readonly T[], n: number): T[] => [...xs].sort(() => Math.random() - 0.5).slice(0, n)
@@ -73,14 +74,6 @@ const TAVERN_VIBE = [
   'cosy, with a roaring hearth and a sleeping dog', 'shabby but cheap, nobody asks questions', 'upscale, with velvet booths and a bard',
   'half-empty and a little eerie', 'packed with off-duty guards',
 ]
-const DRINKS = [
-  ['House ale', '4 cp'], ['Dwarven stout', '8 cp'], ['Elven wine', '2 gp'], ['Spiced mead', '5 cp'], ['Goblin grog', '1 cp'],
-  ['Hot cider', '3 cp'], ['Dragon’s Breath whiskey', '1 gp'], ['Small beer', '1 cp'],
-] as const
-const FOOD = [
-  ['Mutton stew & bread', '3 sp'], ['Roast fowl', '5 sp'], ['Fish pie', '4 sp'], ['Cheese & pickles', '1 sp'],
-  ['Mystery meat skewers', '2 sp'], ['Honey cakes', '1 sp'], ['Mushroom pottage', '2 sp'],
-] as const
 const RUMOURS = [
   'Lights have been seen in the old watchtower at night.', 'The mayor’s daughter has run off with a travelling performer.',
   'A merchant caravan went missing on the east road.', 'Someone is buying up all the silver in town.',
@@ -101,18 +94,25 @@ export interface GeneratedPlace {
   items?: ShopItem[]
 }
 
-export function generateTavern(): GeneratedPlace {
+/** The kind of house a tavern's air suggests: a shabby one is an alehouse, velvet booths a merchant's table. */
+const houseOf = (vibe: string): House => (/shabby|dockhands/.test(vibe) ? 0 : /upscale/.test(vibe) ? 3 : /scholars|guards/.test(vibe) ? 2 : 1)
+
+/**
+ * A tavern: a keeper, two patrons, rumours and today's menu (src/menu/menu.ts), priced beside what a
+ * mug of ale costs in this world. `menu`: one rolled already (the menu maker's), to open the house with.
+ */
+export function generateTavern(coins: MenuCoins = MENU_COINS, menu?: Menu): GeneratedPlace {
   const keeper = generateNpc('innkeeper')
   const name = `The ${pick(TAVERN_A)} ${pick(TAVERN_B)}`
-  const vibe = pick(TAVERN_VIBE)
+  const vibe = menu ? pick(TAVERN_VIBE.filter((v) => houseOf(v) === menu.choices.house)) : pick(TAVERN_VIBE)
   const patrons = [generateNpc(), generateNpc()]
-  const drinks = pickN(DRINKS, 3)
-  const food = pickN(FOOD, 3)
+  const today = menu ?? rollMenu({ ...MENU_CHOICES, house: houseOf(vibe) })
   const rumours = pickN(RUMOURS, 3)
-  const room = pick(['5 sp a night', '1 gp a night', '2 sp for a spot by the fire', '8 sp, breakfast included'])
+  const beds = lodging(today, coins)
+  const room = beds.length ? `${beds[beds.length > 2 ? 1 : 0].price} a night` : 'no beds'
   const body = [
     `A tavern that's ${vibe}. Run by [[${keeper.name}]].`,
-    `### Menu\n${[...drinks, ...food].map(([n, p]) => `- ${n}: ${p}`).join('\n')}\n- Room: ${room}`,
+    menuMarkdown(today, coins),
     `### Patrons\n${patrons.map((p) => `- [[${p.name}]], a ${p.manner} ${p.role}`).join('\n')}`,
     `### Rumours\n:::gm\n${rumours.map((r) => `- ${r}`).join('\n')}\n:::`,
   ].join('\n\n')

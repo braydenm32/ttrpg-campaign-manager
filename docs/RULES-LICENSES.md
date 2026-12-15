@@ -20,6 +20,17 @@ Each beast links to its page at The Medieval Bestiary (medievalbestiary.info, by
 place to read more. That site's own text is under a non-commercial licence, so nothing is copied or
 reworded from it; only the link is used.
 
+## Tavern menus (the app's own)
+
+The dishes and drinks a tavern's menu is rolled from (`src/menu/dishes.ts`) are written for the app.
+The old English and French ones carry the names their dishes have in cookbooks long out of copyright
+(The Forme of Cury, the two fifteenth-century cookery books, the Liber Cure Cocorum, the Viandier,
+the Ménagier de Paris), the spice road's the names of the old cooking of Baghdad and Persia; what
+each one is, is said in the app's own words, and the prices are the app's own sums. No licence is
+attached: a menu is the GM's to change, share or sell. The GM's note under a menu links to Medieval
+Cookery (medievalcookery.com) as the place to look for a real recipe. That site's text is its
+owner's, so nothing is copied or reworded from it; only the search link is used.
+
 ## Pathfinder and Starfinder (ORC)
 
 Only the remastered core rulebooks are built in, and only entries the data marks as that book's ORC

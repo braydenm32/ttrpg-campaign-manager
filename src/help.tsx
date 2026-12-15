@@ -180,6 +180,12 @@ export const HELP = {
     'A picture of your character, from your own photos or drawings. It’s made smaller on your device, then your GM and everyone at the table see it on your character’s page. Your GM can change or remove it.',
   shopChoices:
     'How the shop is rolled. Prices: bargain, fair or steep. Town: a village has fewer and cheaper things, one of each; a city has more of each and dearer prices. Stock: how full the shelves are. For any game, make a table whose name starts “Stock:” (“Stock: Spaceport chandler”), one thing per line with its price after a bar (“Plasma cell | 40 cr”), and it shows here as a kind of shop. Saving makes each thing an item page in the shop, GM only until you reveal it.',
+  tavernMenu:
+    'What an inn serves today, with no AI: about 300 dishes and drinks written for the app. Every house has bread, ale and something from the pot; an alehouse stops about there, a merchant’s table adds roasts, pies, fish and sweets. Kitchen picks whose cooking it is: plain country fare, dishes named in English or French cookbooks of the 1300s and 1400s, or the spice road’s (your world has potatoes and tomatoes too, as “earth-apples” and “love-apples”). A fish day serves no meat. The season keeps strawberries to summer and brawn to winter. One line is the cook’s pride, and sometimes there is none of something today. Tick a line to keep it, then roll again.',
+  aleCosts:
+    'The one number every menu price hangs on. Say what a mug of ordinary ale costs in your world, in the coin people pay with, and bread, pies, wine and beds are priced beside it the way they were in a medieval town (a loaf a little less than the ale, a meat pie four mugs’ worth). With copper, silver and gold, dearer things are written in the next coin up. Change it and every menu you make follows, in this world only; menus already on a page stay as written.',
+  menuButtons:
+    'Two ways to keep a menu. “Put it on the page” writes it under a “Menu” heading on the tavern’s page (in place of the menu there before; the old text stays in the page’s History), where players read it once they can see the page. Its last lines, for you alone, link the old dishes to their real recipes at Medieval Cookery. “Make it a shop” makes each line an item with its price in the tavern’s Stock, shown or hidden like the tavern itself, so “Sold to the party” and “Players can buy here” work on a mug of ale. A new menu takes the last one’s items away. With no tavern picked, either button makes a new one. Both have Undo.',
   shopOpen:
     'Tick it and players who joined your world can buy what this shop sells themselves, with a Buy button by each item they can see. The price (the item’s Price detail, not a GM-only one) comes out of the party’s purse, and one of the item goes into the party’s stash. They can’t spend more than the purse holds, and you see “… bought …” if you have the app open. Untick it to go back to “I’d like this”.',
   buyHere:
@@ -436,7 +442,7 @@ export const HELP = {
   // Tools
   boards:
     'Corkboards are retired: you can’t make new ones, and this only shows while your world still has some. “Copy into a page” writes a board’s cards (pages as links, notes as quotes) and its strings into a new GM-only page, so nothing is lost; then delete the board. Until then you can still move cards, tie string and cut it. GM only.',
-  generators: 'Your own random tables come first: pick one and roll. Below, roll up taverns, shops and NPCs without any AI, then names and treasure. Save the ones you like; they start as GM only.',
+  generators: 'Your own random tables come first: pick one and roll. Below, roll up taverns, shops and NPCs without any AI, then a tavern’s menu for today, names and treasure. Save the ones you like; they start as GM only.',
   playersWillSee:
     'Before something reaches your players you see what they’ll get: which page, which coins, which items. Once you go ahead, Undo takes it back for a few seconds, though anyone looking at that moment may already have seen it.',
   existingImage:
@@ -783,6 +789,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  menuButtons:
+    'Two ways to keep a menu. “Put it on the page” writes it under a “Menu” heading on the tavern’s page (in place of the menu there before; the old text stays in the page’s History), where readers see it once the page is Public. Its last lines, for you alone, link the old dishes to their real recipes at Medieval Cookery. “Make it a shop” makes each line an item with its price, kept on the tavern’s page and Public or Private like the tavern itself. A new menu takes the last one’s items away. With no tavern picked, either button makes a new one. Both have Undo.',
   beastKind:
     'Adds “Beast” to this world as its own kind of page, for creatures told the way the old bestiaries told them. You get a sheet (Kind, Found in, Stands for, Weakness, Good for), a template whose headings ask the bestiary’s questions, with “The truth of it” kept in your private notes, and four tables to roll a strange habit, a meaning, a use and a weakness on. Keep a beast from Beast lore and it fills the same sheet. Everything it adds is yours to rename or change, and the note that appears has an Undo.',
   dress:

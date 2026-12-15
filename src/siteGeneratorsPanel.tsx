@@ -8,6 +8,7 @@ import { rulesFor } from './lookup/fetch'
 import { SOURCES } from './lookup/sources'
 import { hasSecrets } from './mapDrawing'
 import { PIN_COLOURS } from './mapLineKinds'
+import { menuCoinsOf } from './menu/menuSave'
 import { worldPath } from './paths'
 import { gameOf } from './sheetSetup'
 import { generateDungeon, generateVillage, type Foe, type Site, type SiteSize } from './siteGenerators'
@@ -133,7 +134,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
     // let the button say it's working before the drawing ties the page up
     await new Promise((r) => setTimeout(r, 30))
     try {
-      const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name)
+      const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name, menuCoinsOf(world, system))
       const { mapId, pages, undo } = await saveSite(world, site, as)
       setName('')
       toast(`Made ${site.name}: a map and ${pages} pages, all GM only.`, undo)

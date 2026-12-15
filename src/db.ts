@@ -574,6 +574,11 @@ export interface GmScreen {
    */
   tokenRules?: TokenRules
   /**
+   * What a mug of ale costs in this world (src/menu/menu.ts): a tavern's menu prices everything beside
+   * it. The GM's own setting; none means the game's usual price (4 cp, or 1 cp in Pathfinder).
+   */
+  menuCoins?: { ale: number; coin: string }
+  /**
    * Tokens the GM lets a player move besides their own characters' ("Let … move this" on a token's card:
    * a pet, a hireling, an absent friend's character): pin id → the players' user ids. The GM's own, never
    * on the pin and never sent with the world: the GM's app works out who may move each token from it as
