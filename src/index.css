@@ -2648,6 +2648,8 @@ span.arms-coming { filter: none; }
 .arms-badge-button:hover { background: none; filter: brightness(1.08); }
 .arms-view { display: grid; justify-items: center; gap: .6em; text-align: center; }
 .arms-blazon { font-family: var(--font-book); font-style: italic; font-size: 1.08rem; margin: .2em 0; }
+.arms-lent { margin: 0; color: var(--muted); font-size: .92rem; }
+.arms-lent-note { flex-basis: 100%; }
 .arms-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin-top: .6em; }
 .arms-edit > .label { flex-basis: 100%; flex-direction: row; align-items: center; gap: .3em; margin: 0; }
 @media (max-width: 800px) { .arms-edit > button { min-height: 44px; } }

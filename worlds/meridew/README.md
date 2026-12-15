@@ -33,7 +33,7 @@ The folders are only for tidiness: a page works in any folder. The file name is 
 
 A line called `Dress:` that names a real period or people (`Dress: 1480s court`, `Dress: Early medieval`) gets a link to what was worn then, and people who serve that realm show it too (three of the realms have one).
 
-Three of the realms and one town also have a coat of arms, written as an `arms:` line above their details (the Hive-Crown's honeycomb and three bees, the League's silver key, the Cairnfolk's three stones, Combe's tower among bees). The line is the design in words, as the app's coat-of-arms maker keeps it; `docs/EDITING.md` says what goes in it.
+Three of the realms and one town also have a coat of arms, written as an `arms:` line above their details (the Hive-Crown's honeycomb and three bees, the League's silver key, the Cairnfolk's three stones, Combe's tower among bees). The line is the design in words, as the app's coat-of-arms maker keeps it; `docs/EDITING.md` says what goes in it. A person with no arms of their own shows the arms of the realm their `Serves` detail names, so the queens of the Hive-Crown and the first Weir-Lords carry their realm's shield with nothing written on their own pages.
 
 A page's details are still written plainly under `fields:`, one per line:
 

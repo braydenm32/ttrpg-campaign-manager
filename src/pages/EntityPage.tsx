@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { armsBearers } from '../arms/bearer'
 import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
 import { CampaignOfPage } from '../campaignPages'
@@ -142,6 +143,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   // A person with no Dress of their own wears what their culture, house or home does (src/fashion.ts).
   const dressOfPage = (e.type === 'pc' || e.type === 'npc') && !e.template ? dressOf(e, pagesById, !isGM) : undefined
   const dressFrom = dressOfPage?.from ? { detail: dressOfPage.detail, from: dressOfPage.from } : undefined
+  // A person with no arms of their own shows their family's or faction's (src/arms/bearer.ts), from the pages this reader has.
+  const borne = useMemo(() => armsBearers(entities, world, !isGM)(e), [entities, world, isGM, e])
   const pins =
     useLiveQuery(
       async () => {
@@ -244,7 +247,19 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
           </div>
           <div className="title-row">
-            <ArmsBadge value={e.arms} world={world} name={e.name} />
+            <ArmsBadge
+              value={borne?.arms}
+              world={world}
+              name={e.name}
+              of={borne?.from?.name}
+              note={
+                borne?.from && (
+                  <>
+                    {e.name} has no arms of their own, so these are the arms of <Link to={pagePath(worldId, borne.from.id)}>{borne.from.name}</Link>.
+                  </>
+                )
+              }
+            />
             <h1>
               {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
               {isGM && <Help topic="entityPage" />}
@@ -714,6 +729,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const entities = useVisibleEntities(worldId)
   // "As players see it" knows only the pages players can see: a link to any other is drawn as they get it.
   const playersPages = useMemo(() => entities.filter((e) => e.visibility === 'players' && !e.template), [entities])
+  // Whose arms the page would show with none of its own, as it is being written (src/arms/bearer.ts).
+  const lent = useMemo(() => (readArms(d.arms) ? undefined : armsBearers(entities, world, false)(d)?.from), [entities, world, d])
   const image = useAssetUrl(d.imageId)
   const set = <K extends keyof Entity>(k: K, v: Entity[K]) => setD((x) => ({ ...x, [k]: v }))
   const [holderPick, setHolderPick] = useState(false)
@@ -1283,10 +1300,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <span className="label">
                   Coat of arms <Help topic="arms" />
                 </span>
-                <ArmsBadge value={d.arms} world={world} name={d.name} px={52} still />
+                <ArmsBadge value={lent ? lent.arms : d.arms} world={world} name={d.name} px={52} still of={lent?.name} />
                 <button type="button" onClick={() => setMakeArms(true)}>
                   <Ico as={ShieldChevron} /> {readArms(d.arms) ? 'Change the coat of arms' : 'Make a coat of arms'}
                 </button>
+                {lent && <span className="muted small arms-lent-note">Shows the arms of {lent.name} until it has its own.</span>}
               </div>
             )}
             {makeArms && world && (

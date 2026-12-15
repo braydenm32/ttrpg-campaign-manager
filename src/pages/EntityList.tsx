@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { armsBearers, type Borne } from '../arms/bearer'
 import { useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { Help } from '../help'
@@ -106,6 +107,8 @@ export default function EntityList() {
   const treeKind = t !== 'quest' && (t === 'location' || hasNesting(ofType))
   const showTree = !q && !tag && t !== 'quest' && (t === 'location' || hasNesting(filtered))
   const byId = new Map(all.map((e) => [e.id, e]))
+  // A person with no arms of their own shows their family's or faction's, from the pages this reader has.
+  const bearer = armsBearers(all, world, !isGM)
 
   return (
     <div className="page">
@@ -199,7 +202,7 @@ export default function EntityList() {
       ) : (
         <div className="card-grid entity-cards">
           {filtered.map((e) => (
-            <EntityCard key={e.id} worldId={worldId} world={world} entity={e} isGM={isGM} byId={byId} />
+            <EntityCard key={e.id} worldId={worldId} world={world} entity={e} isGM={isGM} byId={byId} borne={bearer(e)} />
           ))}
         </div>
       )}
@@ -207,11 +210,11 @@ export default function EntityList() {
   )
 }
 
-function EntityCard({ worldId, world, entity: e, isGM, byId }: { worldId: string; world: Pick<World, 'armsLook'> | null | undefined; entity: Entity; isGM: boolean; byId: Map<string, Entity> }) {
+function EntityCard({ worldId, world, entity: e, isGM, byId, borne }: { worldId: string; world: Pick<World, 'armsLook'> | null | undefined; entity: Entity; isGM: boolean; byId: Map<string, Entity>; borne?: Borne }) {
   return (
     <Link className="card" to={`${pagePath(worldId, e.id)}`}>
       <h2 className="card-title">
-        <ArmsBadge value={e.arms} world={world} name={e.name} px={24} still />
+        <ArmsBadge value={borne?.arms} world={world} name={e.name} px={24} still of={borne?.from?.name} />
         {e.name} {isGM && <SeenMark entity={e} />}
       </h2>
       <PartOfLine entity={e} byId={byId} />

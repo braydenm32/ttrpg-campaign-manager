@@ -1,5 +1,6 @@
-import { expect, open, test } from './fixtures'
-import { getRecord, putBack, type Row } from './lib/records'
+import { expect, open, setView, test } from './fixtures'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { armsBearers } from '../src/arms/bearer'
 import type { Entity, World } from '../src/db'
 import { FAMILY, FAMILY_HEADINGS, FAMILY_SECRET, FAMILY_SHEET, bearsArms, familyKind, familyTemplate } from '../src/families'
 
@@ -13,6 +14,10 @@ import { FAMILY, FAMILY_HEADINGS, FAMILY_SECRET, FAMILY_SHEET, bearsArms, family
  * In the example world: the one button in World settings adds the kind with its sheet and template,
  * and its Undo takes it all away; a person's and a place's editor offer the maker, an event's
  * doesn't, and a Family page's does. Each test puts back what it changed.
+ *
+ * Whose arms a page shows (src/arms/bearer.ts): its own; a person with none, their family's or
+ * faction's, by a link detail, a relationship of belonging or the page they are filed inside, and
+ * never through anything kept from the reader. Then the same in the app, as the GM and as a player.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -96,5 +101,99 @@ test('a person and a place are offered the maker; an event isn’t', async ({ pa
     await open(page, `/w/${world.slug}/p/${it.id}?edit=1`)
     await expect(page.getByRole('button', { name: 'Save' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Make a coat of arms' }), name).toHaveCount(offered ? 1 : 0)
+  }
+})
+
+const GULES = { v: 1, shield: 'heater', field: { kind: 'plain', t: 'gules' }, main: { what: 'lion', n: 1, t: 'or' } }
+const AZURE = { v: 1, shield: 'heater', field: { kind: 'plain', t: 'azure' }, main: { what: 'tower', n: 1, t: 'argent' } }
+
+test('a person with no arms shows their family’s or faction’s, and nothing kept from the reader lends them', () => {
+  const world = { customTypes: [{ id: 'fam', one: 'Family', many: 'Families', icon: '🛡️' }, { id: 'ships', one: 'Ship', many: 'Ships', icon: '⛵' }] }
+  const page = (id: string, type: Entity['type'], more: Partial<Entity> = {}) => ({ id, worldId: 'w', type, name: id, fields: [], visibility: 'players', ...more }) as unknown as Entity
+  const house = page('house', 'custom', { customType: 'fam', arms: GULES as Entity['arms'] })
+  const guild = page('guild', 'faction', { arms: AZURE as Entity['arms'] })
+  const bare = page('bare', 'faction')
+  const ship = page('ship', 'custom', { customType: 'ships', arms: AZURE as Entity['arms'] })
+  const link = (key: string, to: Entity, gm?: boolean) => ({ key, value: to.name, to: to.id, ...(gm ? { gm: true } : {}) })
+  const rel = (to: Entity, kind: string, known = true) => ({ id: `${to.id}-${kind}`, to: to.id, kind, known })
+  const shown = (who: Entity, others: Entity[] = [], forPlayers = false) => {
+    const borne = armsBearers([house, guild, bare, ship, who, ...others], world, forPlayers)(who)
+    return borne ? (borne.from?.id ?? 'own') : undefined
+  }
+
+  // Their own arms always win; with none, a link detail to a family or a faction with arms lends them.
+  expect(shown(page('a', 'npc', { arms: AZURE as Entity['arms'], fields: [link('House', house)] }))).toBe('own')
+  expect(shown(page('a', 'npc', { fields: [link('House', house)] }))).toBe('house')
+  expect(shown(page('a', 'pc', { fields: [link('Guild', guild), link('House', house)] }))).toBe('guild')
+  // A faction with no arms lends nothing, and neither does a page of another kind that has some.
+  expect(shown(page('a', 'npc', { fields: [link('Serves', bare), link('Sails on', ship)] }))).toBeUndefined()
+  // A detail that says they stand apart from it lends nothing.
+  for (const key of ['Enemy', 'Rival house', 'Formerly of', 'Hunted by', 'Exiled from', 'Owes']) expect(shown(page('a', 'npc', { fields: [link(key, house)] })), key).toBeUndefined()
+  // Only people take another page's arms: a place, a faction, an item and a template person don't.
+  for (const type of ['location', 'faction', 'item', 'event'] as const) expect(shown(page('a', type, { fields: [link('House', house)] })), type).toBeUndefined()
+  expect(shown(page('a', 'npc', { template: true, fields: [link('House', house)] }))).toBeUndefined()
+
+  // A relationship of belonging, from either page; friends and foes lend nothing.
+  for (const kind of ['member of', 'serves', 'sworn to', 'heir of', 'works for', 'leads', 'daughter of']) expect(shown(page('a', 'npc', { relations: [rel(house, kind)] })), kind).toBe('house')
+  for (const kind of ['rival of', 'enemy of', 'ally of', 'friend of', 'former member of', 'owes', 'served']) expect(shown(page('a', 'npc', { relations: [rel(house, kind)] })), kind).toBeUndefined()
+  const a = page('a', 'npc')
+  expect(armsBearers([{ ...guild, relations: [rel(a, 'has member')] } as Entity, a], world, false)(a)?.from?.id).toBe('guild')
+  expect(armsBearers([{ ...guild, relations: [rel(a, 'hunted by')] } as Entity, a], world, false)(a)).toBeUndefined()
+  // The page they are filed inside, when it is a family or a faction (never further up).
+  expect(shown(page('a', 'npc', { parentId: 'house' }))).toBe('house')
+  const hall = page('hall', 'location', { parentId: 'house' })
+  expect(shown(page('a', 'npc', { parentId: 'hall' }), [hall])).toBeUndefined()
+
+  // For players: a detail kept from them, a relationship they don't know of, or a family they can't see lends nothing.
+  expect(shown(page('a', 'npc', { fields: [link('House', house, true)] }))).toBe('house')
+  expect(shown(page('a', 'npc', { fields: [link('House', house, true)] }), [], true)).toBeUndefined()
+  expect(shown(page('a', 'npc', { relations: [rel(house, 'member of', false)] }), [], true)).toBeUndefined()
+  expect(shown(page('a', 'npc', { relations: [rel(house, 'member of', false)] }))).toBe('house')
+  expect(armsBearers([{ ...guild, relations: [rel(a, 'has member', false)] } as Entity, a], world, true)(a)).toBeUndefined()
+  const b = page('b', 'npc', { fields: [link('House', house)], parentId: 'house', relations: [rel(house, 'member of')] })
+  expect(armsBearers([guild, b], world, true)(b)).toBeUndefined()
+  // A secret tie is passed over for the next one players do know of.
+  expect(shown(page('a', 'npc', { fields: [link('True house', house, true), link('Guild', guild)] }), [], true)).toBe('guild')
+})
+
+test('in the app a person shows their faction’s arms: on the page, in the list and in the editor, and players only by a tie they can see', async ({ page, world }) => {
+  const faction = world.playerPages.find((e) => e.type === 'faction')!
+  const person = world.playerPages.find((e) => e.type === 'npc' && !(e as unknown as Entity).arms)!
+  const serves = (gm: boolean) => [...((person as unknown as Entity).fields ?? []), { key: 'Serves', value: faction.name, to: faction.id, ...(gm ? { gm: true } : {}) }]
+  await open(page, `/w/${world.slug}/p/${person.id}`)
+  const factionBefore = await patchRecord(page, 'entities', faction.id, { arms: GULES })
+  const personBefore = await patchRecord(page, 'entities', person.id, { fields: serves(false) })
+  const badge = page.getByRole('button', { name: `${person.name} shows the arms of ${faction.name}: show them large` })
+  try {
+    await open(page, `/w/${world.slug}/p/${person.id}`)
+    await badge.click()
+    const large = page.getByRole('dialog', { name: `The arms of ${faction.name}` })
+    await expect(large).toContainText(`${person.name} has no arms of their own`)
+    await expect(large.getByRole('link', { name: faction.name })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // The editor says whose they are, and still offers the maker.
+    await open(page, `/w/${world.slug}/p/${person.id}?edit=1`)
+    await expect(page.locator('.arms-edit')).toContainText(`Shows the arms of ${faction.name} until it has its own.`)
+    await expect(page.getByRole('button', { name: 'Make a coat of arms' })).toBeVisible()
+
+    // The list of people: a small shield on their card, with whose it is.
+    await open(page, `/w/${world.slug}/npcs`)
+    await expect(page.locator('a.card', { hasText: person.name }).first().locator(`img.arms-badge[title="The arms of ${faction.name}"]`)).toBeVisible()
+
+    // A player gets it too, while the tie is one they can see…
+    await setView(page, world, 'player')
+    await open(page, `/w/${world.slug}/p/${person.id}`)
+    await expect(badge).toBeVisible()
+    // …and not once the detail is kept from them, though the GM still does.
+    await patchRecord(page, 'entities', person.id, { fields: serves(true) })
+    await open(page, `/w/${world.slug}/p/${person.id}`)
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(person.name) })).toBeVisible()
+    await expect(page.locator('.arms-badge-button')).toHaveCount(0)
+    await setView(page, world, 'gm')
+    await open(page, `/w/${world.slug}/p/${person.id}`)
+    await expect(badge).toBeVisible()
+  } finally {
+    await putBack(page, 'entities', [[faction.id, factionBefore], [person.id, personBefore]])
   }
 })
