@@ -5,6 +5,7 @@ import type { Words } from '../building'
 import { formatDate, toDays } from '../calendar'
 import { ENTITY_TYPES, LIFE_STATUS, typeLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
 import { isTicked } from '../details'
+import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
@@ -326,7 +327,18 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                       <dt>
                         {f.key} <Private show={!!f.gm} />
                       </dt>
-                      <dd>{f.to && byId.has(f.to) ? <PageLink id={f.to} /> : isTicked(f.value) && f.value.trim().length <= 6 ? '✓' : line(f.value)}</dd>
+                      <dd>
+                        {f.to && byId.has(f.to) ? <PageLink id={f.to} /> : isTicked(f.value) && f.value.trim().length <= 6 ? '✓' : line(f.value)}
+                        {/* A Dress detail that names a period links to what was worn then, as it does in the app (src/fashion.ts). */}
+                        {isDressKey(f.key) && dressLink(f.value) && (
+                          <>
+                            {' '}
+                            <a href={dressLink(f.value)!.url} target="_blank" rel="noreferrer">
+                              What was worn ↗
+                            </a>
+                          </>
+                        )}
+                      </dd>
                     </div>
                   ))}
                 </Fragment>

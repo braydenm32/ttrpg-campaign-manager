@@ -31,6 +31,8 @@ The folders are only for tidiness: a page works in any folder. The file name is 
 
 ## Details and the sheet
 
+A line called `Dress:` that names a real period or people (`Dress: 1480s court`, `Dress: Early medieval`) gets a link to what was worn then, and people who serve that realm show it too (three of the realms have one).
+
 A page's details are still written plainly under `fields:`, one per line:
 
 ```

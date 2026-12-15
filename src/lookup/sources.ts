@@ -15,6 +15,9 @@
  *  - 'web': a site that has no open API, or whose rules text isn't free to copy here (Archives of Nethys, for the books not built in,
  *    D&D Beyond, Shadowdark…). Search opens that site in a new tab instead.
  *
+ * Besides the games' sources there are the worldbuilding references (REFERENCE_SOURCES, further down):
+ * Wikipedia as a 'wiki', and sites about the real past that only open in a new tab.
+ *
  * Every 'open5e' and 'wiki' host must also be in the connect-src of the security policy
  * (public/_headers and src-tauri/tauri.conf.json), or the browser won't let the app ask it.
  */
@@ -81,6 +84,9 @@ const web = (id: string, name: string, blurb: string, site: string, search: (q: 
 const q = encodeURIComponent
 /** A web search kept to one site, for sites without a search address of their own. */
 const siteSearch = (host: string) => (words: string) => `https://duckduckgo.com/?q=${q(`site:${host} ${words}`)}`
+
+/** The Medieval Bestiary answers at this address and at bestiary.ca; every link to it is built from here. */
+export const BESTIARY_SITE = 'https://medievalbestiary.info'
 
 export const SOURCES: Record<string, LookupSource> = {
   srd2014: {
@@ -178,7 +184,66 @@ export const SOURCES: Record<string, LookupSource> = {
     'https://rtalsorian.com',
     (w) => `https://duckduckgo.com/?q=${q(`Cyberpunk RED ${w}`)}`,
   ),
+
+  /**
+   * Worldbuilding references: sites about the real world's past that a made-up world can borrow from.
+   * They belong to no game, so they are never in SYSTEM_SOURCES (which the fight list reads for
+   * monsters); Look it up shows them in a section of their own, for every game and for worlds with no
+   * game at all. Only Wikipedia is read by the app (its text is CC BY-SA, so it can be kept as a page
+   * with its credit line); the others say their text and pictures aren't free to copy, so they open in a
+   * new tab with the search already made.
+   */
+  wikipedia: {
+    id: 'wikipedia',
+    name: 'Wikipedia',
+    kind: 'wiki',
+    blurb: 'The real world to borrow from: peoples, crafts, trades, clothes, weapons, beliefs, beasts and history.',
+    site: 'https://en.wikipedia.org',
+    apis: ['https://en.wikipedia.org/w/api.php'],
+    article: (t) => `https://en.wikipedia.org/wiki/${encodeURIComponent(t.replace(/ /g, '_'))}`,
+  },
+  bestiary: web(
+    'bestiary',
+    'The Medieval Bestiary',
+    'What the Middle Ages believed about animals, real and imagined, and what each one stood for.',
+    BESTIARY_SITE,
+    (w) => `${BESTIARY_SITE}/search.htm?q=${q(w)}`,
+  ),
+  fashion: web(
+    'fashion',
+    'Fashion History Timeline',
+    'What people wore, decade by decade from 1400, with a dictionary of garments (Fashion Institute of Technology).',
+    'https://fashionhistory.fitnyc.edu',
+    (w) => `https://fashionhistory.fitnyc.edu/?s=${q(w)}`,
+  ),
+  heraldry: web(
+    'heraldry',
+    'SCA College of Arms',
+    'How coats of arms are designed and described: rules, a glossary and primers.',
+    'https://heraldry.sca.org',
+    siteSearch('heraldry.sca.org'),
+  ),
+  objects3d: web(
+    'objects3d',
+    'Smithsonian 3D',
+    'Real objects to turn around on screen: skulls, fossils, bronzes, statues, masks and vessels.',
+    'https://3d.si.edu',
+    (w) => `https://3d.si.edu/explore?edan_q=${q(w)}`,
+  ),
+  cookery: web(
+    'cookery',
+    'Medieval Cookery',
+    'What was cooked and eaten: recipes and a search across the cookbooks of the 14th to 16th centuries.',
+    'https://www.medievalcookery.com',
+    (w) => `https://www.medievalcookery.com/search/search.html?term=${q(w)}&file=all`,
+  ),
 }
+
+/** The worldbuilding references, in the order they're shown. */
+export const REFERENCE_SOURCES = ['wikipedia', 'bestiary', 'fashion', 'heraldry', 'objects3d', 'cookery']
+
+/** The references as sources. */
+export const referenceSources = (): LookupSource[] => REFERENCE_SOURCES.map((id) => SOURCES[id])
 
 /** Each game's sources, the most useful first. Games not listed (System agnostic, Other) can pick from all of them. */
 export const SYSTEM_SOURCES: Record<string, string[]> = {
