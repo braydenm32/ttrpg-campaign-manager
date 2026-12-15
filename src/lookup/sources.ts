@@ -12,6 +12,12 @@
  *    no other site is asked: the Daggerheart SRD, under the Darrington Press Community Gaming License,
  *    and the Pathfinder 2e and Starfinder 2e core rulebooks, under the ORC License
  *    (scripts/build-paizo.mjs; the books are named in each entry, see docs/RULES-LICENSES.md).
+ *  - 'peek': a site the app may ask but never copy from (the Fashion History Timeline: its text is
+ *    non-commercial and its pictures are museums'). A search shows its titles, a line and a small picture,
+ *    each a link to the site in a new tab; nothing is kept. It has a plain `search` link too, for where
+ *    its server won't answer the app.
+ *  - 'objects': museums that give their pictures away (The Met, Smithsonian 3D: src/realObjects.ts).
+ *    Look it up shows “Find a real object” in place of its own search box.
  *  - 'web': a site that has no open API, or whose rules text isn't free to copy here (Archives of Nethys, for the books not built in,
  *    D&D Beyond, Shadowdark…). Search opens that site in a new tab instead.
  *
@@ -22,7 +28,10 @@
  * (public/_headers and src-tauri/tauri.conf.json), or the browser won't let the app ask it.
  */
 
-export type LookupKind = 'open5e' | 'wiki' | 'bundled' | 'web'
+import { OBJECT_APIS } from '../realObjects'
+import { FASHION_API } from './fashionSearch'
+
+export type LookupKind = 'open5e' | 'wiki' | 'bundled' | 'web' | 'peek' | 'objects'
 
 export interface LookupSource {
   id: string
@@ -37,7 +46,7 @@ export interface LookupSource {
   data?: string
   /** open5e: the document key (srd-2014, srd-2024). */
   document?: string
-  /** wiki: where its MediaWiki API might live (tried in order, the first that answers is kept). */
+  /** wiki: where its MediaWiki API might live (tried in order, the first that answers is kept). peek and objects: every address the app asks. */
   apis?: string[]
   /** wiki: an article's address, from its title. */
   article?: (title: string) => string
@@ -218,13 +227,27 @@ export const SOURCES: Record<string, LookupSource> = {
     BESTIARY_SITE,
     (w) => `${BESTIARY_SITE}/search.htm?q=${q(w)}`,
   ),
-  fashion: web(
-    'fashion',
-    'Fashion History Timeline',
-    'What people wore, decade by decade from 1400, with a dictionary of garments (Fashion Institute of Technology).',
-    'https://fashionhistory.fitnyc.edu',
-    (w) => `https://fashionhistory.fitnyc.edu/?s=${q(w)}`,
-  ),
+  /** Asked live, shown as links with a small picture, never kept (src/lookup/fashionSearch.ts). */
+  fashion: {
+    ...web(
+      'fashion',
+      'Fashion History Timeline',
+      'What people wore, decade by decade from 1400, with a dictionary of garments (Fashion Institute of Technology).',
+      'https://fashionhistory.fitnyc.edu',
+      (w) => `https://fashionhistory.fitnyc.edu/?s=${q(w)}`,
+    ),
+    kind: 'peek',
+    apis: [FASHION_API],
+  },
+  /** “Find a real object”: The Met and Smithsonian 3D, whose pictures are free to copy (src/realObjects.ts). */
+  objects: {
+    id: 'objects',
+    name: 'Real objects',
+    kind: 'objects',
+    blurb: 'Real swords, cups, keys, crowns, books and bones from The Met and the Smithsonian, whose pictures are free to use.',
+    site: 'https://www.metmuseum.org/art/collection',
+    apis: OBJECT_APIS,
+  },
   heraldry: web(
     'heraldry',
     'SCA College of Arms',
@@ -249,7 +272,7 @@ export const SOURCES: Record<string, LookupSource> = {
 }
 
 /** The worldbuilding references, in the order they're shown. */
-export const REFERENCE_SOURCES = ['wikipedia', 'beasts', 'bestiary', 'fashion', 'heraldry', 'objects3d', 'cookery']
+export const REFERENCE_SOURCES = ['wikipedia', 'beasts', 'objects', 'bestiary', 'fashion', 'heraldry', 'objects3d', 'cookery']
 
 /** The references as sources. */
 export const referenceSources = (): LookupSource[] => REFERENCE_SOURCES.map((id) => SOURCES[id])

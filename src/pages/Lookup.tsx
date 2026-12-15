@@ -15,7 +15,9 @@ import { browseBundled, LookupError, pageBody, read, search, type Found, type Hi
 import { addBeastKind, BEAST, beastKind, beastPage } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { LOOKUP_SYSTEMS, referenceSources, sourcesFor } from '../lookup/sources'
-import { useBuilding } from '../building'
+import { useBuilding, useWords } from '../building'
+import { ObjectFinder } from '../realObjectPicker'
+import { keepAsPage } from '../realObjectsSave'
 import { useGameSystem, useMyCampaignId } from '../gameSystem'
 import '../more.css'
 
@@ -28,10 +30,15 @@ import '../more.css'
  * Beside the game's rules there is a second section, Worldbuilding references: Wikipedia, read the
  * same way, and sites about the real past (bestiaries, dress, heraldry, objects, cookery) that open
  * in a new tab with the search made. It is the same for every game, and a world with no game opens on it.
+ * Two of them are asked from here: “Real objects” (museums whose pictures are free to copy; the GM
+ * keeps one as a page) and the Fashion History Timeline (titles, a line and a small picture, each only
+ * a link there: nothing of it is kept).
  */
 export default function Lookup() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
+  const navigate = useNavigate()
+  const words_ = useWords()
   const entities = useVisibleEntities(worldId)
   const kept = `lookup:${worldId}`
   // The game being played (the campaign in hand's, else the world's: see src/gameSystem.ts). A game
@@ -51,7 +58,8 @@ export default function Lookup() {
   const refs = params.get('in') === 'refs' || (section || (building ? 'refs' : 'game')) === 'refs'
   const sources = refs ? referenceSources() : sourcesFor(game)
   const askable = sources.filter((s) => s.kind !== 'web')
-  const links = sources.filter((s) => s.kind === 'web')
+  // Every source with a plain search link of its own (the Timeline is asked live too, and keeps its link for where that can't be done).
+  const links = sources.filter((s) => s.search)
   const [sourceId, setSourceId] = useKept(`${kept}:source`, '')
   // The Toolbox opens one of them by name (?from=beasts); picking another here lets go of that.
   const source = askable.find((s) => s.id === (params.get('from') ?? sourceId)) ?? askable[0]
@@ -85,7 +93,10 @@ export default function Lookup() {
 
   if (!world) return <Skeleton />
   // Once there is something to read, the reference sites shrink to one line so the results sit under the search box.
-  const answering = busy || !!hits || !!open
+  const finding = source?.kind === 'objects'
+  // The words the links carry: none while the finder's own box is the one on screen.
+  const typed = finding ? '' : words.trim()
+  const answering = busy || !!hits || !!open || finding
 
   const go = async () => {
     const w = words.trim()
@@ -173,40 +184,64 @@ export default function Lookup() {
         {source && (
           <p className="muted small">
             {source.blurb} {source.id === 'beasts' && <Help topic="beastLore" />}
+            {source.kind === 'objects' && <Help topic="realObject" />}
+            {source.kind === 'peek' && <Help topic="fashionSearch" />}
           </p>
         )}
-        <form
-          className="row"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault()
-            go()
-          }}
-        >
-          <input
-            type="search"
-            value={words}
-            onChange={(e) => setWords(e.target.value)}
-            placeholder={
-              !source
-                ? 'What are you looking for?'
-                : source.id === 'wikipedia'
-                  ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
-                  : source.id === 'beasts'
-                    ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
-                  : source.kind === 'open5e'
-                    ? 'A spell, monster, item or rule: “fireball”, “goblin”'
-                    : source.kind === 'bundled'
-                      ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
-                      : 'A place, person, god or anything else'
+        {finding && (
+          <ObjectFinder
+            key={worldId}
+            use={
+              isGM
+                ? {
+                    label: 'Keep as a page',
+                    doing: 'Fetching…',
+                    run: async (o, signal) => {
+                      const page = await keepAsPage(worldId, o, signal)
+                      toast(`Made ${page.name} (${words_.hidden} until you reveal it).`)
+                      if (!signal.aborted) navigate(pagePath(worldId, page.id))
+                    },
+                  }
+                : undefined
             }
-            aria-label="Look up"
-            disabled={!source}
           />
-          <button className="primary" disabled={!source || !words.trim() || busy}>
-            <Ico as={MagnifyingGlass} /> Search
-          </button>
-        </form>
+        )}
+        {!finding && (
+          <form
+            className="row"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              go()
+            }}
+          >
+            <input
+              type="search"
+              value={words}
+              onChange={(e) => setWords(e.target.value)}
+              placeholder={
+                !source
+                  ? 'What are you looking for?'
+                  : source.id === 'wikipedia'
+                    ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
+                    : source.kind === 'peek'
+                      ? 'A garment, a decade, a cloth: “doublet”, “1480s”, “velvet”'
+                    : source.id === 'beasts'
+                      ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
+                    : source.kind === 'open5e'
+                      ? 'A spell, monster, item or rule: “fireball”, “goblin”'
+                      : source.kind === 'bundled'
+                        ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
+                        : 'A place, person, god or anything else'
+              }
+              aria-label="Look up"
+              disabled={!source}
+            />
+            <button className="primary" disabled={!source || !words.trim() || busy}>
+              <Ico as={MagnifyingGlass} /> Search
+            </button>
+          </form>
+        )}
         {source?.id === 'beasts' && (
           <Browse source={source} onPick={(some) => (asked.current++, setBusy(false), setError(''), setOpen(undefined), setHits(some))}>
             {isGM && <BeastKindButton world={world} />}
@@ -218,7 +253,7 @@ export default function Lookup() {
             <ul className="lookup-refs" aria-label="Reference sites">
               {links.map((s) => (
                 <li key={s.id}>
-                  <a href={words.trim() ? s.search!(words.trim()) : s.site} target="_blank" rel="noreferrer">
+                  <a href={typed ? s.search!(typed) : s.site} target="_blank" rel="noreferrer">
                     {s.name} <Ico as={ArrowSquareOut} />
                   </a>
                   <span className="muted small">{s.blurb}</span>
@@ -233,7 +268,7 @@ export default function Lookup() {
             {links.map((s, i) => (
               <span key={s.id}>
                 {i > 0 && ' · '}
-                <a href={words.trim() ? s.search!(words.trim()) : s.site} target="_blank" rel="noreferrer" title={s.blurb}>
+                <a href={typed ? s.search!(typed) : s.site} target="_blank" rel="noreferrer" title={s.blurb}>
                   {s.name} <Ico as={ArrowSquareOut} />
                 </a>
               </span>
@@ -243,10 +278,43 @@ export default function Lookup() {
       </div>
 
       {busy && !open && <p className="muted">{hits?.length ? 'Still looking…' : `Searching ${source?.name}…`}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error">
+          {error}{' '}
+          {source?.kind === 'peek' && source.search && words.trim() && (
+            <a href={source.search(words.trim())} target="_blank" rel="noreferrer">
+              Search {source.name} on its own site <Ico as={ArrowSquareOut} />
+            </a>
+          )}
+        </p>
+      )}
       {hits && (hits.length > 0 || !busy) && !open && (
         <section>
-          {hits.length ? (
+          {hits.some((h) => h.url) ? (
+            <>
+              <ul className="lookup-peeks" aria-label="Results">
+                {hits.filter((h) => h.url).map((h, i) => (
+                  <li key={`${h.url}:${i}`}>
+                    <a href={h.url} target="_blank" rel="noreferrer">
+                      {h.thumb && <img src={h.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.hidden = true)} />}
+                      <span>
+                        <strong>
+                          {h.title} <Ico as={ArrowSquareOut} />
+                        </strong>
+                        <span className="muted small">
+                          {h.kind}
+                          {h.snippet && ` · ${h.snippet}`}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                Each opens on the {hits[0].source.name} in a new tab.{isGM && ' Its words and pictures aren’t free to copy, so nothing here can be kept as a page: write what you learn in your own words.'}
+              </p>
+            </>
+          ) : hits.length ? (
             <ul className="recent-list lookup-hits" aria-label="Results">
               {hits.map((h, i) => (
                 <li key={`${h.title}:${i}`}>

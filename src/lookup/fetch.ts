@@ -1,6 +1,7 @@
 import type { EntityType } from '../db'
 import { htmlToMarkdown } from '../importers'
 import type { LookupSource } from './sources'
+import { fashionAddress, readFashion } from './fashionSearch'
 
 /**
  * Asking the sources in sources.ts, straight from the browser (each allows it: Open5e for everyone,
@@ -24,6 +25,9 @@ export interface Hit {
   bundled?: BundledEntry
   /** The page type it most likely becomes. */
   type: EntityType
+  /** A result that is only ever a link to its own site (the Fashion History Timeline): its address, and a small picture shown from there. */
+  url?: string
+  thumb?: string
 }
 
 /** What's found, ready to become a page. */
@@ -811,7 +815,13 @@ export function search(source: LookupSource, words: string, onSome?: (hits: Hit[
   if (source.kind === 'open5e') return searchOpen5e(source, words, onSome, only)
   if (source.kind === 'wiki') return only ? Promise.resolve([]) : searchWiki(source, words)
   if (source.kind === 'bundled') return searchBundled(source, words, only)
+  if (source.kind === 'peek') return only ? Promise.resolve([]) : searchFashion(source, words)
   return Promise.resolve([])
+}
+
+/** The Fashion History Timeline's own search (src/lookup/fashionSearch.ts): results that only link there. */
+async function searchFashion(source: LookupSource, words: string): Promise<Hit[]> {
+  return readFashion(await getJson(fashionAddress(words))).map((h) => ({ source, title: h.title, kind: h.kind, snippet: h.line, type: 'lore', url: h.url, thumb: h.thumb }))
 }
 
 /** Everything about one result, ready to show and save. Wikis give their opening part unless `whole`. */

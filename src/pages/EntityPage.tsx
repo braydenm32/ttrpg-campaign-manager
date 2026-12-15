@@ -46,7 +46,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { ArrowSquareOut, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { ArrowSquareOut, Bank, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -70,6 +70,9 @@ import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue
 import { sheetKinds } from '../kindsOfPage'
 import { dressLink, dressOf, isDressKey } from '../fashion'
 import { DressIdeas, DressOut } from '../dress'
+import { isSourceKey, sourceLink, withSource } from '../realObjects'
+import { SourceOut } from '../realObjectLink'
+import { RealObjectPicker } from '../realObjectPicker'
 import { TextArea } from '../stretch'
 
 export default function EntityPage() {
@@ -575,10 +578,13 @@ export function DetailValue({ detail: d, field, worldId, byId, byName }: { detai
         <Ico as={Check} /> Yes
       </span>
     )
+  // A Source detail that names a museum's object links to it there (src/realObjects.ts); its words are shown without the address.
+  const source = isSourceKey(d.key) ? sourceLink(d.value) : undefined
   return (
     <>
-      {d.value}
+      {source ? source.words : d.value}
       {dress && <DressOut link={dress} />}
+      {source && <SourceOut link={source} />}
     </>
   )
 }
@@ -703,6 +709,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const set = <K extends keyof Entity>(k: K, v: Entity[K]) => setD((x) => ({ ...x, [k]: v }))
   const [holderPick, setHolderPick] = useState(false)
   const [pickImage, setPickImage] = useState(false)
+  const [findObject, setFindObject] = useState(false)
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
@@ -1251,6 +1258,9 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               <button type="button" onClick={() => setPickImage(true)}>
                 <Ico as={Images} /> Use an existing image
               </button>
+              <button type="button" onClick={() => setFindObject(true)}>
+                <Ico as={Bank} /> Find a real object
+              </button>
               {d.imageId && (
                 <button type="button" onClick={() => set('imageId', undefined)}>
                   Remove
@@ -1276,6 +1286,16 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 current={d.imageId}
                 onPick={(id) => set('imageId', id)}
                 onClose={() => setPickImage(false)}
+              />
+            )}
+            {findObject && (
+              <RealObjectPicker
+                worldId={worldId}
+                pageName={d.name}
+                onPick={(id, object) => {
+                  setD((x) => ({ ...x, imageId: id, fields: withSource(x.fields, object, (key, value) => ({ key, value })) }))
+                }}
+                onClose={() => setFindObject(false)}
               />
             )}
           </div>
