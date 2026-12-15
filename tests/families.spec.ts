@@ -29,8 +29,9 @@ test('the Family kind is as its help tip says, and only factions, people, places
   expect(page.fields?.map((f) => f.key)).toEqual(FAMILY_SHEET.map((x) => x.name))
 
   const world = { customTypes: [{ id: 'ships', one: 'Ship', many: 'Ships', icon: '⛵' }, { id: 'houses', one: 'house', many: 'Houses', icon: '🏰' }] }
-  expect(familyKind(world)?.id).toBe('houses')
-  expect(familyKind({ customTypes: [world.customTypes[0]] })).toBeUndefined()
+  // A kind called House is a family for the maker, but only one called Family stops the button offering it.
+  expect(familyKind(world)).toBeUndefined()
+  expect(familyKind({ customTypes: [...world.customTypes, { id: 'fam', one: 'family', many: 'Kin', icon: '🛡️' }] })?.id).toBe('fam')
   expect(familyKind(null)).toBeUndefined()
   for (const type of ['faction', 'npc', 'pc', 'location'] as const) expect(bearsArms({ type }, world), type).toBe(true)
   for (const type of ['item', 'event', 'quest', 'lore', 'table'] as const) expect(bearsArms({ type }, world), type).toBe(false)

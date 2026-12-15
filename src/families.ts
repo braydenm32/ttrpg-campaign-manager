@@ -22,11 +22,12 @@ export const FAMILY_HEADINGS = ['Who they are', 'Lands and holdings', 'Members o
 /** Kept in the private notes, so what is written under it never reaches players. */
 export const FAMILY_SECRET = 'What they hide'
 
-/** A kind a GM made by hand under one of these names counts as the world's Family kind too. */
-const NAMES = ['Family', 'Families', 'House', 'Houses', 'Noble house', 'Noble houses', 'Clan', 'Clans', 'Dynasty', 'Dynasties']
+/** The world's Family kind, if it has one (its own, or one the GM made and called Family or Families). */
+export const familyKind = (world: Pick<World, 'customTypes'> | null | undefined) => world?.customTypes?.find((c) => sameName(c.one, FAMILY.one) || sameName(c.many, FAMILY.many))
 
-/** The world's Family kind, if it has one. */
-export const familyKind = (world: Pick<World, 'customTypes'> | null | undefined) => world?.customTypes?.find((c) => NAMES.some((n) => sameName(c.one, n) || sameName(c.many, n)))
+/** A kind a GM made by hand under one of these names is a family for the coat-of-arms maker too (but the one button still offers Family beside it: “House” may be a building). */
+const LIKE = ['Family', 'Families', 'House', 'Houses', 'Noble house', 'Noble houses', 'Clan', 'Clans', 'Dynasty', 'Dynasties']
+const likeFamily = (c: CustomType) => LIKE.some((n) => sameName(c.one, n) || sameName(c.many, n))
 
 /** The template a new Family page starts from. */
 export function familyTemplate(worldId: string, kindId: string): Entity {
@@ -49,4 +50,4 @@ export const addFamilyKind = (world: Pick<World, 'id'>) => addReadyKind(world, {
  * a family. (A page of any other kind that has arms already can still change them or take them off.)
  */
 export const bearsArms = (e: Pick<Entity, 'type' | 'customType'>, world: Pick<World, 'customTypes'> | null | undefined): boolean =>
-  e.type === 'faction' || e.type === 'npc' || e.type === 'pc' || e.type === 'location' || (e.type === 'custom' && !!e.customType && familyKind(world)?.id === e.customType)
+  e.type === 'faction' || e.type === 'npc' || e.type === 'pc' || e.type === 'location' || (e.type === 'custom' && !!e.customType && !!world?.customTypes?.some((c) => c.id === e.customType && likeFamily(c)))
