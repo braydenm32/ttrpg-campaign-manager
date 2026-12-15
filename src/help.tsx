@@ -465,7 +465,7 @@ export const HELP = {
   beastLore:
     'About 130 creatures as the bestiaries of the Middle Ages described them: what each was said to do, what it stood for then, an idea for your own world, and how it is beaten. Search by name or by what you need (“mirror”, “envy”, “poison”), or read through a kind. The words are the app’s own, written from old books long out of copyright, so you can keep and change them freely; each beast links to its page at The Medieval Bestiary for the manuscripts and pictures.',
   arms:
-    'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so players see them once the page is revealed. A person with none of their own shows their family’s or faction’s: the one a link detail of theirs names (House, Serves, Order), one they are “member of” or “serves” in a relationship, or the one their page is filed inside. Players only see that where they can see both pages and the tie between them. Only the design is kept, never a picture file, so it costs no space.',
+    'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so players see them once the page is revealed. A person with none of their own shows their family’s or faction’s: the one a link detail names (House, Serves), a “member of” relationship, or the page they are filed inside. Players see that only where they can see both pages and the tie. Only the design is kept, never a picture file, so it costs no space.',
   familyKind:
     'Adds “Family” to this world as its own kind of page, for a noble house, a clan or a dynasty. You get a sheet (Seat, Head of the family, Sworn to, Words, Founded, Standing) and a template with headings to fill, with “What they hide” kept in your GM notes. A family’s page can have a coat of arms: Edit, then Make a coat of arms under Image. Everything it adds is yours to rename or change, and the note that appears has an Undo.',
   armsRules:
@@ -798,7 +798,7 @@ export function useHelpTips() {
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
   arms:
-    'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so readers see them once the page is Public. A person with none of their own shows their family’s or faction’s: the one a link detail of theirs names (House, Serves, Order), one they are “member of” or “serves” in a relationship, or the one their page is filed inside. Readers only see that where both pages and the tie between them are Public. Only the design is kept, never a picture file, so it costs no space.',
+    'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so readers see them once the page is Public. A person with none of their own shows their family’s or faction’s: the one a link detail names (House, Serves), a “member of” relationship, or the page they are filed inside. Readers see that only where both pages and the tie are Public. Only the design is kept, never a picture file, so it costs no space.',
   familyKind:
     'Adds “Family” to this world as its own kind of page, for a noble house, a clan or a dynasty. You get a sheet (Seat, Head of the family, Sworn to, Words, Founded, Standing) and a template with headings to fill, with “What they hide” kept in your private notes. A family’s page can have a coat of arms: Edit, then Make a coat of arms under Image. Everything it adds is yours to rename or change, and the note that appears has an Undo.',
   armsRules:
@@ -925,8 +925,9 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const { worldId: inWorld = '' } = useParams()
   const [open, setOpenState] = useState(false)
   const [pinned, setPinned] = useState(false)
-  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number }>()
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number }>()
   const ref = useRef<HTMLSpanElement>(null)
+  const bubble = useRef<HTMLSpanElement>(null)
   const id = useId()
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The bubble is placed in fixed position, kept inside the window on narrow phones.
@@ -936,8 +937,13 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
     const width = Math.min(300, window.innerWidth - 24)
     const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 12))
     // Below the "?" when there's room, otherwise above it (the sidebar's "Viewing as" sits at the bottom).
-    const below = window.innerHeight - r.bottom > 180 || r.top < 180
-    setPlace(below ? { left, width, top: r.bottom + 6 } : { left, width, bottom: window.innerHeight - r.top + 6 })
+    // A long tip that would run off the bottom (a phone, half way down a page) goes above when there is
+    // more room there, and scrolls inside whichever room it gets, so its end can always be read.
+    const roomBelow = window.innerHeight - r.bottom - 14
+    const roomAbove = r.top - 14
+    const tall = bubble.current?.scrollHeight ?? 0
+    const below = (roomBelow > 166 || r.top < 180) && !(tall > roomBelow && roomAbove > roomBelow)
+    setPlace(below ? { left, width, top: r.bottom + 6, maxHeight: Math.max(120, roomBelow) } : { left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.max(120, roomAbove) })
   }
   const setOpen = (v: boolean) => {
     clearTimeout(closing.current)
@@ -949,6 +955,10 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
     clearTimeout(closing.current)
     closing.current = setTimeout(() => setOpenState(false), 200)
   }
+  // Once the bubble is there its height is known: placed again, in case it is too long for where it went.
+  useLayoutEffect(() => {
+    if (open) measure()
+  }, [open])
   useEffect(() => {
     if (!open) return
     window.addEventListener('scroll', measure, true)
@@ -1009,7 +1019,7 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         ?
       </button>
       {open && (
-        <span role="tooltip" id={id} className="help-bubble" style={place}>
+        <span ref={bubble} role="tooltip" id={id} className="help-bubble" style={place}>
           {body}
           <button
             type="button"
