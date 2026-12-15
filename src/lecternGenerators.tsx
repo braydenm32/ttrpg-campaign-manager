@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DiceFive } from '@phosphor-icons/react'
 import { db, type Entity, type LecternState, type World } from './db'
+import { useGameSystem } from './gameSystem'
+import { menuCoinsOf } from './menu/menuSave'
 import { generateNpc, generateShop, generateTavern, npcGreeting, npcToEntity, placeToEntities, SHOP_PICK, stockText, townOf, type GeneratedNpc, type GeneratedPlace, type ShopPick } from './generators'
 import { ShopChoices } from './shopStock'
 import { Help } from './help'
@@ -28,7 +30,9 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
   // A shop rolled here suits the scene's place (a village, a city) when its page says which.
   const [shopPick, setShopPick] = useState<ShopPick>(() => ({ ...SHOP_PICK, town: townOf(entities.find((e) => e.id === parentId)) ?? SHOP_PICK.town }))
   const [npc, setNpc] = useState<GeneratedNpc>(() => generateNpc())
-  const [place, setPlace] = useState<GeneratedPlace>(() => generateTavern())
+  // A tavern's menu is priced beside what a mug of ale costs in this world.
+  const coins = menuCoinsOf(world, useGameSystem(world))
+  const [place, setPlace] = useState<GeneratedPlace>(() => generateTavern(coins))
   const [greeting, setGreeting] = useState(() => npcGreeting(npc))
   const [round, setRound] = useState(0)
   const reroll = (k: Kind, sk = shopPick) => {
@@ -38,7 +42,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
       setNpc(n)
       setGreeting(npcGreeting(n))
     } else if (k === 'tavern' || k === 'shop') {
-      const p = k === 'tavern' ? generateTavern() : generateShop(sk, entities)
+      const p = k === 'tavern' ? generateTavern(coins) : generateShop(sk, entities)
       setPlace(p)
       setGreeting(npcGreeting(p.keeper))
     }

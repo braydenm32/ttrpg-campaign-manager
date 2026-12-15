@@ -33,6 +33,9 @@ import { pagePath } from '../paths'
 import { NewPageButton } from '../NewPage'
 import { SiteGenerators } from '../siteGeneratorsPanel'
 import { useGameSystem } from '../gameSystem'
+import { useKeepScroll } from '../jump'
+import { TavernMenu } from '../menu/menuPanel'
+import { menuCoinsOf } from '../menu/menuSave'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
@@ -42,18 +45,22 @@ export default function Generators() {
   const entities = useVisibleEntities(worldId)
   const { isGM } = useViewMode()
   const system = useGameSystem(world)
+  // A tavern's menu is priced beside what a mug of ale costs in this world.
+  const coins = menuCoinsOf(world, system)
+  // “Tavern menus” and the dungeon generator in the Toolbox land on their own part of this long page.
+  useKeepScroll(!!world)
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
   const [shopPick, setShopPick] = useKept<ShopPick>(`${kept}:shop`, SHOP_PICK)
-  const [place, setPlace] = useKept<GeneratedPlace>(`${kept}:place`, () => generateTavern())
+  const [place, setPlace] = useKept<GeneratedPlace>(`${kept}:place`, () => generateTavern(coins))
   const [npc, setNpc] = useKept<GeneratedNpc>(`${kept}:npc`, () => generateNpc())
   const [parentId, setParentId] = useKept(`${kept}:parent`, '')
   const [flavour, setFlavour] = useKept(`${kept}:flavour`, '')
 
   const reroll = (k = kind, sk = shopPick) => {
     setFlavour('')
-    if (k === 'tavern') setPlace(generateTavern())
+    if (k === 'tavern') setPlace(generateTavern(coins))
     else if (k === 'shop') setPlace(generateShop(sk, entities))
     else setNpc(generateNpc())
   }
@@ -192,6 +199,8 @@ export default function Generators() {
         </div>
         {world && !flavour && <GeneratorFlavour world={world} entities={entities} preview={rolled} parentId={parentId || undefined} onUse={setFlavour} />}
       </section>
+
+      {world && <TavernMenu world={world} entities={entities} system={system} />}
 
       {world && (
         <div className="home-grid gen-section">

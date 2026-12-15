@@ -64,3 +64,13 @@ export const changeCoin = (worldId: string, name: string, delta: number) =>
     else purse.push({ name: name.trim(), amount: delta })
     return purse
   })
+
+/** "25 gp" → 25 of gp; "1,200 gold" → 1200 of gold. A price with no coin named is in gp. Unreadable prices give nothing. */
+export function readPrice(text: string): { amount: number; coin: string } | undefined {
+  const m = text.match(/(\d[\d,]*(?:\.\d+)?)\s*([a-zA-Z][a-zA-Z ]*)?/)
+  if (!m) return
+  const amount = Number(m[1].replace(/,/g, ''))
+  if (!amount || !Number.isFinite(amount)) return
+  const coin = (m[2] ?? 'gp').trim().replace(/\s+(each|apiece)$/i, '') || 'gp'
+  return { amount, coin }
+}

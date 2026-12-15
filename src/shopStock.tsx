@@ -7,7 +7,7 @@ import { Help } from './help'
 import { BuyThis, WantThis } from './atTheTable'
 import { Ico } from './icons'
 import { pagePath } from './paths'
-import { changeCoin, coinKey, tidyPurse } from './purse'
+import { changeCoin, coinKey, readPrice, tidyPurse } from './purse'
 import { toast } from './undo'
 
 /**
@@ -21,16 +21,6 @@ import { toast } from './undo'
 export function priceOf(item: Entity, showGm = true) {
   const f = item.fields.find((x) => /^price$/i.test(x.key.trim()) && (showGm || !x.gm)) ?? item.fields.find((x) => /^value$/i.test(x.key.trim()) && (showGm || !x.gm))
   return f?.value.trim() ?? ''
-}
-
-/** "25 gp" → 25 of gp; "1,200 gold" → 1200 of gold. A price with no coin named is in gp. Unreadable prices give nothing. */
-export function readPrice(text: string): { amount: number; coin: string } | undefined {
-  const m = text.match(/(\d[\d,]*(?:\.\d+)?)\s*([a-zA-Z][a-zA-Z ]*)?/)
-  if (!m) return
-  const amount = Number(m[1].replace(/,/g, ''))
-  if (!amount || !Number.isFinite(amount)) return
-  const coin = (m[2] ?? 'gp').trim().replace(/\s+(each|apiece)$/i, '') || 'gp'
-  return { amount, coin }
 }
 
 /** Sets an item's Price detail (adding it, or removing it when blank). */

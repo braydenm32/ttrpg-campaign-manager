@@ -1,4 +1,5 @@
 import { generateNpc, generateShop, generateTavern, npcMarkdown, type GeneratedNpc, type GeneratedPlace } from './generators'
+import type { MenuCoins } from './menu/menu'
 import { CITY_GRID, type Drawing, type GroundStroke, type Point, type RoomStroke, type Shape } from './mapDrawing'
 import { alongside, face, label, line, piece, rng, Room, scatter } from './example/maps/draw'
 import { generateTreasure, treasureMarkdown } from './treasure'
@@ -377,7 +378,7 @@ const VILLAGE_TROUBLE = [
  * streets, a tavern, a temple, a shop and the elder's house (each a page with its people), and
  * fields and trees round about. Town-plan scale: 5 ft is 7 px.
  */
-export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() * 1e9), name?: string): Site {
+export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() * 1e9), name?: string, coins?: MenuCoins): Site {
   const r = rng(seed)
   const pickOf = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
   const { w: W, h: H, houses: wantHouses } = VILLAGE_SIZES[size]
@@ -414,7 +415,7 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   put('bm-well', [square[0] - 30, square[1] - 30], 22, 3)
 
   // ---- the four places that matter, on the square ----
-  const tavern = generateTavern()
+  const tavern = generateTavern(coins)
   const shop = generateShop({ kind: pickOf(['blacksmith', 'general store', 'general store', 'alchemist']), town: 'village', prices: 'fair', stock: 'some' })
   const priest = generateNpc('priest')
   const elder = generateNpc(pickOf(['farmer', 'merchant', 'noble']))
