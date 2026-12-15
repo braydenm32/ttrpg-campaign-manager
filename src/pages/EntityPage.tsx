@@ -46,7 +46,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { ArrowSquareOut, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -68,6 +68,8 @@ import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf }
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
+import { dressLink, dressOf, isDressKey } from '../fashion'
+import { DressIdeas, DressOut } from '../dress'
 import { TextArea } from '../stretch'
 
 export default function EntityPage() {
@@ -128,6 +130,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
   const pagesByName = useMemo(() => nameIndex(entities), [entities])
   // As the server sends them: a player never gets a link to a page they can't see (here for "view as player").
   const details = isGM ? e.fields : playersDetails(e.fields, (id) => pagesById.has(id))
+  // A person with no Dress of their own wears what their culture, house or home does (src/fashion.ts).
+  const dressOfPage = (e.type === 'pc' || e.type === 'npc') && !e.template ? dressOf(e, pagesById, !isGM) : undefined
+  const dressFrom = dressOfPage?.from ? { detail: dressOfPage.detail, from: dressOfPage.from } : undefined
   const pins =
     useLiveQuery(
       async () => {
@@ -467,6 +472,17 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
                   ))}
                 </Fragment>
               ))}
+              {dressFrom && (
+                <div className="dress-from">
+                  <dt>Dress</dt>
+                  <dd>
+                    <DetailValue detail={{ ...dressFrom.detail, key: 'Dress' }} worldId={worldId} byId={pagesById} />
+                    <small className="muted block">
+                      as in <Link to={pagePath(worldId, dressFrom.from.id)}>{dressFrom.from.name}</Link>
+                    </small>
+                  </dd>
+                </div>
+              )}
               {(e.type === 'pc' || e.type === 'npc') && entities.some((x) => x.type === 'item' && x.heldBy === e.id) && (
                 <div>
                   <dt>Carries</dt>
@@ -542,9 +558,16 @@ export function DetailValue({ detail: d, field, worldId, byId, byName }: { detai
     const page = linkedPage(d, byId, field?.kind === 'link' ? byName : undefined)
     if (page) return <Link to={pagePath(worldId, page.id)}>{page.name}</Link>
   }
+  // A Dress detail that names a period or a people links to what was worn then (src/fashion.ts).
+  const dress = isDressKey(d.key) ? dressLink(d.value) : undefined
   if (field?.kind === 'pick' && d.value.trim()) {
     const c = pickColour(field.options, d.value)
-    return <span className={`tag pick-chip ${c === undefined ? '' : `pick-${c}`}`}>{d.value}</span>
+    return (
+      <>
+        <span className={`tag pick-chip ${c === undefined ? '' : `pick-${c}`}`}>{d.value}</span>
+        {dress && <DressOut link={dress} />}
+      </>
+    )
   }
   if (field?.kind === 'check' && isTicked(d.value))
     return (
@@ -552,7 +575,12 @@ export function DetailValue({ detail: d, field, worldId, byId, byName }: { detai
         <Ico as={Check} /> Yes
       </span>
     )
-  return <>{d.value}</>
+  return (
+    <>
+      {d.value}
+      {dress && <DressOut link={dress} />}
+    </>
+  )
 }
 
 function editedAgo(at: number) {
@@ -563,6 +591,9 @@ function editedAgo(at: number) {
   if (days < 14) return `${days} days ago`
   return `on ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: days > 300 ? 'numeric' : undefined })}`
 }
+
+/** The kinds of page offered a Dress detail: people, and the peoples, houses and places they take theirs from. */
+const DRESSED = new Set<EntityType>(['npc', 'pc', 'faction', 'location', 'custom'])
 
 /** Enter in a single-line box shouldn't save the whole page and close the editor. */
 const noEnter = (ev: { key: string; preventDefault: () => void }) => ev.key === 'Enter' && ev.preventDefault()
@@ -1150,6 +1181,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   value={f.value}
                   placeholder="Value"
                   aria-label={`${f.key || 'Detail'}: value`}
+                  list={isDressKey(f.key) ? 'dress-ideas' : undefined}
                   onKeyDown={noEnter}
                   onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? withValue(x, ev.target.value) : x)))}
                 />
@@ -1168,9 +1200,22 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
-              + Field
-            </button>
+            <div className="row wrap">
+              <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
+                + Field
+              </button>
+              {DRESSED.has(d.type) && !d.fields.some((f) => isDressKey(f.key)) && (
+                <button type="button" onClick={() => set('fields', [...d.fields, { key: 'Dress', value: '' }])} title="What people wear: name a period or a people and the page links to it">
+                  + Dress
+                </button>
+              )}
+            </div>
+            {d.fields.some((f) => isDressKey(f.key)) && (
+              <small className="muted block dress-note">
+                Dress: name a period or a people (“1480s”, “Tudor”, “Byzantine”) and the page links to what was worn then. <Help topic="dress" />
+              </small>
+            )}
+            <DressIdeas />
             {world && !d.template && sheetKinds(world, words.building).some((k) => k.key === sheetKindOf(d)) && (
               <p className="muted small sheet-setup-link">
                 <Link to={`${worldPath(worldId)}/settings?at=sheets&kind=${encodeURIComponent(sheetKindOf(d))}`}>
@@ -1212,6 +1257,17 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </button>
               )}
             </div>
+            {d.type === 'faction' && (
+              <small className="muted block arms-note">
+                <span>
+                  A coat of arms?{' '}
+                  <a href="https://armoria.azgaarsfmg.com/" target="_blank" rel="noreferrer">
+                    Make one in Armoria <Ico as={ArrowSquareOut} />
+                  </a>
+                  , save it as a picture and upload it here. <Help topic="armsOutside" />
+                </span>
+              </small>
+            )}
             {pickImage && (
               <ImagePicker
                 worldId={worldId}

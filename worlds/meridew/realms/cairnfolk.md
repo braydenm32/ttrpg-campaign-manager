@@ -10,6 +10,7 @@ fields:
   Seat: Cairn Hollow
   Founded: older than the count
   Ended: 2 Linden 121
+  Dress: Early medieval, undyed wool and goat hair
 relations:
   - { to: hive-crown, kind: conquered by, known: true }
 ---

@@ -11,6 +11,7 @@ fields:
   Led by: Garran Millward
   Founded: 19 Capping 187
   Ended: 8 Capping 334
+  Dress: 1530s, sober merchant black with a silver weir-key
 relations:
   - { to: heronfolk, kind: dispossessed, known: true, note: Drained two-thirds of the fens }
   - { to: moot, kind: overthrown by, known: true }

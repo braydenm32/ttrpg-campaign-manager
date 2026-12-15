@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
 import { blankEntity, db, ENTITY_LABELS, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
@@ -12,7 +12,8 @@ import { pagePath } from '../paths'
 import { toast } from '../undo'
 import { useViewMode } from '../viewMode'
 import { LookupError, pageBody, read, search, type Found, type Hit } from '../lookup/fetch'
-import { LOOKUP_SYSTEMS, sourcesFor } from '../lookup/sources'
+import { LOOKUP_SYSTEMS, referenceSources, sourcesFor } from '../lookup/sources'
+import { useBuilding } from '../building'
 import { useGameSystem, useMyCampaignId } from '../gameSystem'
 import '../more.css'
 
@@ -21,6 +22,10 @@ import '../more.css'
  * fan wikis for the world's game, read what comes back, and (the GM) keep it as a page with a line
  * saying where it came from. Players can search and read too, but nothing they find is saved. Games
  * whose rules aren't free to copy get links that open the right site instead.
+ *
+ * Beside the game's rules there is a second section, Worldbuilding references: Wikipedia, read the
+ * same way, and sites about the real past (bestiaries, dress, heraldry, objects, cookery) that open
+ * in a new tab with the search made. It is the same for every game, and a world with no game opens on it.
  */
 export default function Lookup() {
   const { worldId, world } = useWorld()
@@ -36,7 +41,13 @@ export default function Lookup() {
   const startSystem = hasOwn ? playing : 'D&D 5e (2024)'
   const [system, setSystem] = useKept(`${kept}:system:${playing}`, '')
   const game = system || startSystem
-  const sources = sourcesFor(game)
+  // A worldbuilding world has no game to look rules up for, so it opens on the references.
+  const building = useBuilding()
+  const [section, setSection] = useKept(`${kept}:section`, '')
+  // The Toolbox and search open the references by name (?in=refs); picking a section here lets go of that.
+  const [params, setParams] = useSearchParams()
+  const refs = params.get('in') === 'refs' || (section || (building ? 'refs' : 'game')) === 'refs'
+  const sources = refs ? referenceSources() : sourcesFor(game)
   const askable = sources.filter((s) => s.kind !== 'web')
   const links = sources.filter((s) => s.kind === 'web')
   const [sourceId, setSourceId] = useKept(`${kept}:source`, '')
@@ -56,6 +67,12 @@ export default function Lookup() {
     setBusy(false)
     setOpen(undefined)
     setError('')
+  }
+  /** The other half of Look it up. */
+  const pick = (which: 'game' | 'refs') => {
+    setSection(which)
+    if (params.has('in')) setParams({}, { replace: true })
+    fresh()
   }
 
   if (!world) return <Skeleton />
@@ -89,36 +106,60 @@ export default function Lookup() {
             <Ico as={BookOpenText} /> Look it up <Help topic="lookup" />
           </h1>
           <p className="lead">
-            {isGM ? 'Search the rules and the wikis for your game, and keep what you find as a page.' : 'Search the rules and the wikis for your game.'}
+            {refs
+              ? isGM
+                ? 'Search the real world for things your world can borrow, and keep what you find as a page.'
+                : 'Search the real world for the things this world borrows from.'
+              : isGM
+                ? 'Search the rules and the wikis for your game, and keep what you find as a page.'
+                : 'Search the rules and the wikis for your game.'}
           </p>
         </div>
       </header>
 
       <div className="form lookup-search">
-        <div className="row wrap bottom">
-          <label>
-            Game
-            <select value={game} onChange={(e) => (setSystem(e.target.value), setSourceId(''), fresh())}>
-              {LOOKUP_SYSTEMS.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          {game !== startSystem && (
-            <button className="small ghost" onClick={() => (setSystem(''), setSourceId(''), fresh())} title={hasOwn ? 'Go back to the game you’re playing' : `There are no open rules for ${playing || 'your game'} to search, so Look it up starts here`}>
-              Back to {startSystem}
+        <div className="row wrap lookup-section">
+          <span className="label">
+            Search in <Help topic="lookupReferences" />
+          </span>
+          <div className="segmented" role="group" aria-label="What to search">
+            <button className={refs ? '' : 'on'} aria-pressed={!refs} onClick={() => pick('game')}>
+              {building ? 'Rules for a game' : 'Rules for your game'}
             </button>
-          )}
-          {askable.length > 1 && (
-            <div className="segmented" role="group" aria-label="Where to look">
-              {askable.map((s) => (
-                <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => (setSourceId(s.id), fresh())} title={s.blurb}>
-                  {s.name}
-                </button>
-              ))}
-            </div>
-          )}
+            <button className={refs ? 'on' : ''} aria-pressed={refs} onClick={() => pick('refs')}>
+              Worldbuilding references
+            </button>
+          </div>
         </div>
+        {/* The references have one place to search and no game to pick, so this row is only for more. */}
+        {(!refs || askable.length > 1) && (
+          <div className="row wrap bottom">
+            {!refs && (
+              <label>
+                Game
+                <select value={game} onChange={(e) => (setSystem(e.target.value), setSourceId(''), fresh())}>
+                  {LOOKUP_SYSTEMS.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!refs && game !== startSystem && (
+              <button className="small ghost" onClick={() => (setSystem(''), setSourceId(''), fresh())} title={hasOwn ? 'Go back to the game you’re playing' : `There are no open rules for ${playing || 'your game'} to search, so Look it up starts here`}>
+                Back to {startSystem}
+              </button>
+            )}
+            {askable.length > 1 && (
+              <div className="segmented" role="group" aria-label="Where to look">
+                {askable.map((s) => (
+                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => (setSourceId(s.id), fresh())} title={s.blurb}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {source && <p className="muted small">{source.blurb}</p>}
         <form
           className="row"
@@ -135,11 +176,13 @@ export default function Lookup() {
             placeholder={
               !source
                 ? 'What are you looking for?'
-                : source.kind === 'open5e'
-                  ? 'A spell, monster, item or rule: “fireball”, “goblin”'
-                  : source.kind === 'bundled'
-                    ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
-                    : 'A place, person, god or anything else'
+                : source.id === 'wikipedia'
+                  ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
+                  : source.kind === 'open5e'
+                    ? 'A spell, monster, item or rule: “fireball”, “goblin”'
+                    : source.kind === 'bundled'
+                      ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
+                      : 'A place, person, god or anything else'
             }
             aria-label="Look up"
             disabled={!source}
@@ -148,7 +191,22 @@ export default function Lookup() {
             <Ico as={MagnifyingGlass} /> Search
           </button>
         </form>
-        {links.length > 0 && (
+        {refs && (
+          <>
+            <p className="small muted lookup-refs-lead">These open in a new tab{words.trim() ? `, already searching for “${words.trim()}”` : '. Type what you’re after above and each link searches for it'}:</p>
+            <ul className="lookup-refs" aria-label="Reference sites">
+              {links.map((s) => (
+                <li key={s.id}>
+                  <a href={words.trim() ? s.search!(words.trim()) : s.site} target="_blank" rel="noreferrer">
+                    {s.name} <Ico as={ArrowSquareOut} />
+                  </a>
+                  <span className="muted small">{s.blurb}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!refs && links.length > 0 && (
           <p className="small lookup-links">
             {source ? 'Also look on: ' : 'This game’s rules aren’t free to copy into the app, so these open in a new tab: '}
             {links.map((s, i) => (
@@ -275,7 +333,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         <span className="grow" />
         {found && hit.source.kind !== 'bundled' && (
           <a className="button" href={found.url} target="_blank" rel="noreferrer">
-            Open on {hit.source.kind === 'open5e' ? 'Open5e' : 'the wiki'} <Ico as={ArrowSquareOut} />
+            Open on {hit.source.kind === 'open5e' ? 'Open5e' : hit.source.id === 'wikipedia' ? 'Wikipedia' : 'the wiki'} <Ico as={ArrowSquareOut} />
           </a>
         )}
       </div>

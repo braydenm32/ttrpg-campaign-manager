@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { PORT } from './lib/server'
 import { expectations, ROUTES } from './routes'
+import { LOOKUP_HOSTS } from '../src/lookup/sources'
 import { expect, go, open, test, type Page, type View } from './fixtures'
 
 /**
@@ -153,6 +154,22 @@ test("code slipped into a page doesn't run, and nothing can be sent to another s
   await context.close()
 })
 
+test('every site Look it up asks is in both policies', () => {
+  // src/lookup/sources.ts lists the hosts the app asks itself; a source added there and forgotten here would be refused by the browser.
+  expect(LOOKUP_HOSTS.length).toBeGreaterThan(4)
+  for (const [where, policy] of [
+    ['public/_headers', webPolicy()],
+    ['src-tauri/tauri.conf.json', desktopPolicy()],
+  ] as const) {
+    const allowed = policy['connect-src'] ?? []
+    for (const host of LOOKUP_HOSTS) {
+      const name = new URL(host).hostname
+      const ok = allowed.some((a) => a === host || (a.startsWith('https://*.') && name.endsWith(a.slice('https://*'.length))))
+      expect(ok, `${host} is missing from connect-src in ${where}`).toBe(true)
+    }
+  }
+})
+
 test('every service the app talks to is still allowed', async ({ browser }) => {
   const { context, page } = await offlinePage(browser)
   const found = await watchPolicy(page)
@@ -196,6 +213,7 @@ test('every service the app talks to is still allowed', async ({ browser }) => {
       'fandom wiki': await get('https://forgottenrealms.fandom.com/api.php?action=query&format=json&origin=*'),
       pathfinderwiki: await get('https://pathfinderwiki.com/mediawiki/api.php?action=query&format=json&origin=*'),
       'starfinder wiki': await get('https://starfinderwiki.com/mediawiki/api.php?action=query&format=json&origin=*'),
+      wikipedia: await get('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*'),
       'portrait from a file': await get('data:image/png;base64,iVBORw0KGgo='),
     }
     // The speech engine runs from jsDelivr, or from a blob: copy of it, and starts its WebAssembly.
@@ -241,6 +259,7 @@ test('every service the app talks to is still allowed', async ({ browser }) => {
     'fandom wiki': 200,
     pathfinderwiki: 200,
     'starfinder wiki': 200,
+    wikipedia: 200,
     'portrait from a file': 200,
     'speech engine code': 'speech engine',
     'speech engine copy': 'copy',

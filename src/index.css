@@ -1306,6 +1306,10 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .facts dt { font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .facts dd { margin: .1em 0 0; }
 .facts dd .block { display: flex; align-items: center; gap: .35em; margin: .1em 0; }
+/* A Dress detail's link to what was worn (src/dress.tsx), and the notes under the editor's details and picture. */
+.dress-link { margin-left: .5em; font-size: .85em; white-space: nowrap; }
+.dress-note, .arms-note { margin-top: .5em; }
+.arms-note > span { display: block; }
 .facts:empty { display: none; }
 
 /* The shelf of worlds */

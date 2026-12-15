@@ -74,6 +74,12 @@
 .lookup-search form input[type='search'] { flex: 1; min-width: 0; }
 .lookup-search .segmented { flex-wrap: wrap; }
 .lookup-links a { white-space: nowrap; }
+.lookup-section { align-items: center; }
+.lookup-section .label { margin: 0; display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; }
+.lookup-refs-lead { margin: .8em 0 .2em; }
+.lookup-refs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
+.lookup-refs li { display: flex; flex-direction: column; gap: .1em; }
+.lookup-refs a { align-self: flex-start; display: inline-flex; align-items: center; gap: .25em; font-weight: 600; }
 .lookup-hits { grid-template-columns: 1fr; margin-top: 1em; }
 .lookup-hits li { flex-direction: column; align-items: flex-start; gap: .1em; }
 .lookup-hits li > .muted { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -83,6 +89,7 @@
 .lookup-keep { margin-top: 1em; }
 @media (pointer: coarse) {
   .lookup-links a { display: inline-flex; align-items: center; gap: .25em; min-height: 44px; }
+  .lookup-refs a { min-height: 44px; }
 }
 
 /* One-shot reset (src/oneShotPanel.tsx): the review before resetting. */

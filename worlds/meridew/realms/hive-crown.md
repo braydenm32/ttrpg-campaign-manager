@@ -11,6 +11,7 @@ fields:
   Led by: Maelis the Last
   Founded: 1 Blossom 1
   Ended: 4 Linden 187
+  Dress: 1480s court, in wax yellow and bee black
 relations:
   - { to: cairnfolk, kind: conquered, known: true, note: "The Wax War, 118 to 121" }
   - { to: heronfolk, kind: owed, note: Everything }

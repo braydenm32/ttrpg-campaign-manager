@@ -1,3 +1,4 @@
+import { isDressKey } from './fashion'
 import { useMemo, useState } from 'react'
 import { CalendarBlank, Eye, Lock } from '@phosphor-icons/react'
 import { CalDateInput, formatDate } from './calendar'
@@ -135,7 +136,7 @@ function SlotInput({ x, detail, onChange, pages, calendar }: SlotProps) {
       </span>
     )
   if (x.kind === 'long') return <textarea rows={2} value={value} aria-label={x.name} onChange={(e) => onChange(e.target.value)} />
-  return <input inputMode={x.kind === 'number' ? 'numeric' : undefined} value={value} aria-label={x.name} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
+  return <input inputMode={x.kind === 'number' ? 'numeric' : undefined} value={value} aria-label={x.name} list={isDressKey(x.name) ? 'dress-ideas' : undefined} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
 }
 
 /** A link to a page: find it by typing. The sheet's kind of page comes first in the list; typing finds any page. */

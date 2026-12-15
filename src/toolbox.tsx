@@ -52,6 +52,9 @@ const ADDED: Record<string, string> = {
   't:margin': '2026-12-09',
   't:wants': '2026-12-09',
   't:playingbar': '2026-11-30',
+  't:references': '2026-12-15',
+  't:dress': '2026-12-15',
+  't:armsoutside': '2026-12-15',
   'm:one-file': '2026-12-09',
 }
 const NEW_FOR = 60 * 24 * 60 * 60 * 1000
