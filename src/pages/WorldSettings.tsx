@@ -1,3 +1,4 @@
+import { ArmsSettings } from '../arms/ArmsSettings'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -219,6 +220,15 @@ export default function WorldSettings() {
           </div>
 
           <WorldLook world={world} update={update} />
+          <section className="settings-arms" id="settings-arms">
+            <h2>
+              Coats of arms <Help topic="armsRules" />
+            </h2>
+            <div className="row wrap">
+              <ArmsSettings world={world} />
+            </div>
+            <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on a faction’s page: Edit, then “Make a coat of arms” under its picture.</p>
+          </section>
           <p className="muted small settings-calendar-note">
             The calendar (months, weekdays, seasons and moons) is set up on <Link to={`${worldPath(worldId)}/date?calendar=edit`}>Date and time</Link>.
           </p>

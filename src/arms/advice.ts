@@ -64,11 +64,14 @@ function showsOn(ground: Class, arms: Arms, avoid: Tincture[] = []): Tincture {
   return pool.find((t) => !used.has(t)) ?? pool.find((t) => !avoid.map(baseOf).includes(t)) ?? pool[0]
 }
 
+/** More than one of a thing, in plain words (“stars”, “wolves”, “fish”). */
+const many = (one: string) => (/(fish|lys)$/.test(one) ? one : /(wolf|leaf|sheaf)$/.test(one) ? one.replace(/f$/, 'ves') : /(s|x|ch|sh)$/.test(one) ? `${one}es` : `${one}s`)
+
+/** A thing by its plain name, as the maker's own lists call it: “the star”, “the stars”, “the bars”. */
 const nameOf = (what: string, n = 1) => {
-  if (isOrdinary(what)) return ORDINARY[what].plain.toLowerCase()
-  const c = chargeOf(what)
-  const one = (c?.plain ?? what).replace(/ \(.*\)$/, '').toLowerCase()
-  return n === 1 ? one : (c?.plural ?? `${one}s`)
+  if (isOrdinary(what)) return n === 1 ? ORDINARY[what].plain.toLowerCase() : ORDINARY[what].small
+  const one = (chargeOf(what)?.plain ?? what.replace(/-/g, ' ')).replace(/ \(.*\)$/, '').toLowerCase()
+  return n === 1 ? one : many(one)
 }
 
 /** What a herald would say of the design. With `free` (“Anything goes”) only what the law itself protects. */
@@ -83,7 +86,7 @@ export function adviceFor(arms: Arms, free = false): Advice[] {
 
   // The red cross and the red crescent on white are protected by law almost everywhere.
   const m = arms.main
-  if (f.kind === 'plain' && !f.semy && baseOf(f.t) === 'argent' && m && m.t === 'gules' && m.n === 1 && !arms.around && !arms.edge?.length && (m.what === 'cross-couped' || m.what === 'crescent')) {
+  if (f.kind === 'plain' && !f.semy && baseOf(f.t) === 'argent' && m && (m.t === 'gules' || m.t === 'sanguine') && m.n === 1 && !arms.around && !arms.edge?.length && (m.what === 'cross-couped' || m.what === 'crescent')) {
     out.push({
       id: 'redcross',
       text: `A red ${m.what === 'crescent' ? 'crescent' : 'cross'} alone on white is the emblem of the Red ${m.what === 'crescent' ? 'Crescent' : 'Cross'}, which the law protects in most countries. Change a colour, or add something to it.`,
@@ -104,16 +107,17 @@ export function adviceFor(arms: Arms, free = false): Advice[] {
   }
 
   /** A thing laid on the field: does it show? */
-  const onField = (id: string, what: string, n: number, t: Paint, set: (a: Arms, t: Paint) => void) => {
+  const onField = (id: string, what: string, n: number, t: Paint, set: (a: Arms, t: Paint) => void, carries = false) => {
     if (t === 'counterchanged') return
     const thing = nameOf(what, n)
-    const the = n === 1 ? `the ${thing}` : `the ${thing}`
+    const the = `the ${thing}`
     if (ground !== 'neutral' && clash(tinctureOf(t).cls, ground)) {
       const fixT = showsOn(ground, arms)
       const kind = ground === 'metal' ? 'a metal on a metal' : 'a colour on a colour'
       out.push({ id, text: `${tinctureOf(t).plain} on ${plain(f.t)} is ${kind}, which is hard to tell apart at a distance. Put a metal (gold or silver) on a colour, or a colour on a metal.`, fix: { label: `Make ${the} ${plain(fixT)}`, arms: change((a) => set(a, fixT)) } })
     } else if (ground === 'neutral' && two.includes(baseOf(t))) {
-      const swap = canCounterchange(f)
+      // A band with charges on it keeps one colour: swapped across the line, what is on it would vanish on one half.
+      const swap = canCounterchange(f) && !carries
       const fixT = showsOn('neutral', arms, [f.t, f.t2!])
       out.push({
         id,
@@ -123,12 +127,15 @@ export function adviceFor(arms: Arms, free = false): Advice[] {
     }
   }
   if (f.kind === 'plain' && f.semy) onField('semy', f.semy.what, 2, f.semy.t, (a, t) => void (a.field.semy!.t = t === 'counterchanged' ? 'or' : t))
-  if (m) onField('main', m.what, m.n, m.t, (a, t) => void (a.main!.t = t))
+  if (m) onField('main', m.what, m.n, m.t, (a, t) => void (a.main!.t = t), !!m.on)
   if (arms.around) onField('around', arms.around.what, arms.around.n, arms.around.t, (a, t) => void (a.around!.t = t))
   for (const e of arms.edge ?? []) {
     if (ground !== 'neutral' && clash(tinctureOf(e.t).cls, ground)) {
       const fixT = showsOn(ground, arms)
       out.push({ id: `edge-${e.what}`, text: `The ${EDGE[e.what].plain.toLowerCase()} is ${plain(e.t)} on ${plain(f.t)}: ${ground === 'metal' ? 'a metal on a metal' : 'a colour on a colour'}, hard to tell apart at a distance.`, fix: { label: `Make it ${plain(fixT)}`, arms: change((a) => void (a.edge!.find((x) => x.what === e.what)!.t = fixT)) } })
+    } else if (ground === 'neutral' && two.includes(baseOf(e.t))) {
+      const fixT = showsOn('neutral', arms, [f.t, f.t2!])
+      out.push({ id: `edge-${e.what}`, text: `The ${EDGE[e.what].plain.toLowerCase()} is ${plain(e.t)}, like part of the field, so its edge can’t be seen there.`, fix: { label: `Make it ${plain(fixT)}`, arms: change((a) => void (a.edge!.find((x) => x.what === e.what)!.t = fixT)) } })
     }
     if (e.on && clash(tinctureOf(e.on.t).cls, tinctureOf(e.t).cls)) {
       const fixT = showsOn(tinctureOf(e.t).cls, arms)

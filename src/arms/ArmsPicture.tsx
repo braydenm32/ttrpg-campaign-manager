@@ -12,10 +12,11 @@ import { armsHeight, armsUrl, type Look } from './draw'
 import { worldLook } from './look'
 import { readArms, type Arms } from './model'
 
-export function ArmsPicture({ arms, look, px, className }: { arms: Arms; look: Look; px: number; className?: string }) {
+/** The arms as a picture. `quiet` is for a small one beside the name it belongs to, where a screen reader has no use for the blazon each time. */
+export function ArmsPicture({ arms, look, px, className, quiet }: { arms: Arms; look: Look; px: number; className?: string; quiet?: boolean }) {
   const src = useMemo(() => armsUrl(arms, { look, px }), [arms, look, px])
-  const words = useMemo(() => blazon(arms), [arms])
-  return <img className={className ? `arms-picture ${className}` : 'arms-picture'} src={src} width={px} height={Math.round(armsHeight(arms, px))} alt={`Coat of arms: ${words}`} draggable={false} />
+  const words = useMemo(() => (quiet ? '' : `Coat of arms: ${blazon(arms)}`), [arms, quiet])
+  return <img className={className ? `arms-picture ${className}` : 'arms-picture'} src={src} width={px} height={Math.round(armsHeight(arms, px))} alt={words} draggable={false} />
 }
 
 /**
@@ -27,11 +28,11 @@ export function ArmsBadge({ value, world, name, px = 44, still }: { value: unkno
   const [open, setOpen] = useState(false)
   if (!arms) return null
   const look = worldLook(world)
-  if (still) return <ArmsPicture arms={arms} look={look} px={px} className="arms-badge" />
+  if (still) return <ArmsPicture arms={arms} look={look} px={px} className="arms-badge" quiet />
   return (
     <>
       <button type="button" className="arms-badge-button" onClick={() => setOpen(true)} aria-label={`The arms of ${name}: show them large`} title="Coat of arms">
-        <ArmsPicture arms={arms} look={look} px={px} />
+        <ArmsPicture arms={arms} look={look} px={px} quiet />
       </button>
       {open &&
         createPortal(

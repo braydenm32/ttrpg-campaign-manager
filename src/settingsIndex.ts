@@ -72,6 +72,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('name', 'World name and description', 'name rename title description', 'world', 'name'),
   entry('game-system', 'Game system', 'game system d&d 5e daggerheart pathfinder rules default', 'world', 'game-system'),
   entry('cover', 'Cover picture and colour', 'cover picture image colour color look book shelf', 'world', 'cover'),
+  entry('arms', 'Coats of arms: hatched ink or flat colour', 'coat of arms heraldry shield crest badge hatched ink flat colour color classic rules anything goes tincture', 'world', 'arms'),
   { id: 'calendar', label: 'Calendar', words: 'calendar months weekdays seasons moons holidays date', to: 'date?calendar=edit' },
   // Sheets and pages
   entry('kinds', 'Kinds of page', 'kinds of page page types custom types own types beasts beast ready-made', 'sheets', 'kinds'),

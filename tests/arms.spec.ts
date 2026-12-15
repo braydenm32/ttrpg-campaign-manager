@@ -125,6 +125,43 @@ test('the classic rules come as advice, each with a change that mends it', () =>
   }
 })
 
+test('what the picture can’t show, the blazon doesn’t say; and a mended design stays one the maker can change', () => {
+  // Crossed swords lie as the crossing has them, whatever way they lay before; lions can't be crossed at all.
+  const swords = arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'sword', n: 2, t: 'argent', arrangement: 'crossed', posture: 'bendwise' } })
+  expect(blazon(swords)).toBe('Gules, two swords in saltire argent.')
+  const turns = planArms(swords).items.flatMap((i) => (i.kind === 'charges' ? i.spots.map((s) => s.turn) : []))
+  expect(turns).toEqual([-45, 45])
+  const lions = arms({ field: { kind: 'plain', t: 'gules' }, main: { what: 'lion', n: 2, t: 'or', arrangement: 'crossed' } })
+  expect(blazon(lions)).toBe('Gules, two lions rampant in fess Or.')
+  expect(planArms(lions).items.flatMap((i) => (i.kind === 'charges' ? i.spots.map((s) => s.turn ?? 0) : []))).toEqual([0, 0])
+  // A disc has no way to face, and small charges don't lie down: neither is said.
+  expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'roundel', n: 1, t: 'or', sinister: true } }))).toBe('Azure, a roundel Or.')
+  expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'fess', n: 1, t: 'or', on: { what: 'sword', n: 3, t: 'gules', posture: 'fesswise' } } }))).toBe('Azure, on a fess Or three swords gules.')
+  // A charged bordure after “within”.
+  expect(blazon(arms({ field: { kind: 'plain', t: 'azure' }, main: { what: 'bend', n: 1, t: 'or' }, edge: [{ what: 'bordure', t: 'argent', on: { what: 'roundel', n: 8, t: 'gules' } }] }))).toBe('Azure, a bend Or within a bordure argent charged with eight roundels gules.')
+  // A split field's lines meet where the cross on it is centred, chief or no chief.
+  const quartered = planArms(arms({ field: { kind: 'per', division: 'quarterly', t: 'argent', t2: 'gules' }, main: { what: 'cross', n: 1, t: 'counterchanged' }, edge: [{ what: 'chief', t: 'azure' }] }))
+  const meet = quartered.field.parts[0].map((p) => p[1]).sort((a, b) => a - b).at(-1)!
+  const cross = quartered.items.find((i) => i.kind === 'shape')!
+  const ys = (cross as { polys: number[][][] }).polys[0].map((p) => p[1]).filter((y) => y > 0 && y < 200)
+  expect(Math.abs(meet - (Math.min(...ys) + Math.max(...ys)) / 2)).toBeLessThan(40)
+  // A band that carries charges is never swapped across the line (they would vanish on half of it): it gets a colour of its own.
+  const carried = arms({ field: { kind: 'per', division: 'pale', t: 'argent', t2: 'gules' }, main: { what: 'fess', n: 1, t: 'argent', on: { what: 'mullet', n: 3, t: 'gules' } } })
+  const mend = adviceFor(carried).find((a) => a.id === 'main')!
+  expect(mend.fix!.arms.main!.t).not.toBe('counterchanged')
+  expect(mend.fix!.arms.main!.on).toEqual({ what: 'mullet', n: 3, t: 'gules' })
+  // An edge the colour of half a split field is spoken of, and mended.
+  const edged = arms({ field: { kind: 'per', division: 'pale', t: 'argent', t2: 'gules' }, edge: [{ what: 'chief', t: 'gules' }] })
+  const said = adviceFor(edged).find((a) => a.id === 'edge-chief')!
+  expect(said.text).toContain('like part of the field')
+  expect(adviceFor(said.fix!.arms).some((a) => a.id === 'edge-chief')).toBe(false)
+  // Blood red counts as red for the emblem the law protects.
+  expect(adviceFor(arms({ field: { kind: 'plain', t: 'argent' }, main: { what: 'cross-couped', n: 1, t: 'sanguine' } }), true).map((a) => a.id)).toEqual(['redcross'])
+  // A field strewn with lions writes the lion once.
+  const strewn = armsSvg(arms({ field: { kind: 'plain', t: 'azure', semy: { what: 'lion', t: 'or' } }, main: { what: 'lion', n: 3, t: 'ermine' } }), { look: 'ink', px: 240 })
+  expect(strewn.length).toBeLessThan(60_000)
+})
+
 test('“Surprise me” keeps the classic rules, and gives the same arms for the same name', () => {
   const seen = new Set<string>()
   for (let i = 0; i < 500; i++) {
@@ -189,7 +226,8 @@ test('every picture is whole and made of fixed parts, in both looks, and every c
       for (const px of [22, 240]) {
         const svg = armsSvg(a, { look, px })
         expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"') && svg.endsWith('</svg>')).toBe(true)
-        expect(svg).not.toMatch(/NaN|undefined|Infinity|<script|href|foreignObject|<image|on\w+=/)
+        // The only addresses in it point at its own drawings.
+        expect(svg).not.toMatch(/NaN|undefined|Infinity|<script|href="[^#]|xlink|foreignObject|<image|\son\w+=/)
       }
     }
   }
@@ -208,7 +246,7 @@ test('Meridew’s realms carry arms written in their Markdown: known charges, no
   const withArms = content.pages.filter((p) => p.arms)
   expect(withArms.map((p) => p.name).sort()).toEqual(['The Cairnfolk', 'The Hive-Crown', 'The League of Weirs'])
   expect(Object.fromEntries(withArms.map((p) => [p.name, blazon(p.arms!)]))).toEqual({
-    'The Hive-Crown': 'Lozengy Or and sable, on a chief sable a crown Or.',
+    'The Hive-Crown': 'Lozengy Or and sable, on a chief gules a crown Or.',
     'The League of Weirs': 'Per fess wavy sable and argent, a key counterchanged.',
     'The Cairnfolk': 'Vert, three roundels one and two argent.',
   })
@@ -219,6 +257,12 @@ test('Meridew’s realms carry arms written in their Markdown: known charges, no
   // A line that can't be read is a problem, said in plain words.
   const bad = parseExampleFiles({ ...files, 'realms/cairnfolk.md': files['realms/cairnfolk.md'].replace(/^arms: .*$/m, 'arms: a lion') }, [])
   expect(bad.problems.some((p) => /"arms" should be a coat of arms/.test(p.message))).toBe(true)
+  // So is a slip the app would quietly mend: a colour it doesn't know, a word misspelt.
+  const slips = (line: string) => parseExampleFiles({ ...files, 'realms/cairnfolk.md': files['realms/cairnfolk.md'].replace(/^arms: .*$/m, line) }, []).problems.filter((p) => /"arms"/.test(p.message)).map((p) => p.message)
+  expect(slips('arms: { field: { kind: plain, t: blue }, main: { what: tower, n: 3, t: argent } }')[0]).toContain('field.t: blue')
+  expect(slips('arms: { feild: { kind: plain, t: azure } }')[0]).toContain('feild')
+  expect(slips('arms: { field: { kind: plain, t: azure }, edge: [ { what: chief, t: or }, { what: moat, t: vert } ] }')[0]).toContain('edge[2]')
+  expect(slips('arms: { shield: targe, field: { kind: plain, t: azure }, edge: [ { what: chief, t: or }, { what: base, t: or } ] }')).toEqual([])
 })
 
 test('a faction gets a coat of arms: made in the editor, kept as words, shown by its name to GM and players', async ({ page, world }) => {
@@ -257,6 +301,12 @@ test('a faction gets a coat of arms: made in the editor, kept as words, shown by
     await maker.getByRole('checkbox', { name: /Band along the top/ }).check()
     await expect(maker.locator('.arms-blazon')).toContainText('Gules, three towers Or and a chief Or.')
 
+    // Escape asks once before the work is thrown away.
+    await page.keyboard.press('Escape')
+    await expect(maker.getByRole('alert')).toContainText('aren’t on the page yet')
+    await maker.getByRole('button', { name: 'Keep working' }).click()
+    await expect(maker.getByRole('alert')).toHaveCount(0)
+
     await maker.getByRole('button', { name: 'Use these arms' }).click()
     await expect(maker).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Change the coat of arms' })).toBeVisible()
@@ -275,7 +325,7 @@ test('a faction gets a coat of arms: made in the editor, kept as words, shown by
 
     // In the list of factions, and for players too (the page is one they can read).
     await open(page, `/w/${world.slug}/factions`)
-    await expect(page.getByRole('link', { name: /The Concord Houses/ }).getByRole('img', { name: 'Coat of arms: Gules, three towers Or and a chief Or.' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /The Concord Houses/ }).locator('img.arms-badge')).toBeVisible()
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/p/${house.id}`)
     await expect(page.getByRole('button', { name: 'The arms of The Concord Houses: show them large' })).toBeVisible()
@@ -312,6 +362,14 @@ test('hatched ink or flat colour is the world’s choice, and “Anything goes�
     expect((saved?.gmScreen as { armsFree?: boolean }).armsFree).toBe(true)
     await maker.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByRole('button', { name: 'Make a coat of arms' })).toBeVisible()
+
+    // The same two choices are in World settings, found by “Find a setting”.
+    await open(page, `/w/${world.slug}/settings?tab=world&at=arms`)
+    const box = page.locator('#settings-arms')
+    await expect(box.getByRole('button', { name: 'Hatched ink' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(box.getByRole('button', { name: 'Anything goes' })).toHaveAttribute('aria-pressed', 'true')
+    await box.getByRole('button', { name: 'Flat colour' }).click()
+    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))?.armsLook).toBeUndefined()
   } finally {
     await putBack(page, 'worlds', [[world.id, worldBefore]])
   }

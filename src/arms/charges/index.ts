@@ -48,10 +48,22 @@ export function artOf(what: string, posture?: string): { art: Art; turn: number;
   return { art: c.art ?? UNKNOWN, turn: lying?.turn ?? 0 }
 }
 
-/** The posture's word for the blazon, or nothing. */
-export function postureWord(what: string, posture?: string): string {
+/** The posture's word for the blazon, or nothing. Only the main charges lie (`lies`): the small ones follow what they are on. */
+export function postureWord(what: string, posture?: string, lies = true): string {
   const c = chargeOf(what)
   if (c?.postures?.length) return (c.postures.find((x) => x.id === posture) ?? c.postures[0]).word
-  if (c?.long) return LYING.find((x) => x.id === posture)?.word ?? ''
+  if (c?.long && lies) return LYING.find((x) => x.id === posture)?.word ?? ''
   return ''
+}
+
+/** Two of a long thing can be crossed (two swords in saltire); so can a charge from a later version, which may be one. */
+export const canCross = (what: string): boolean => {
+  const c = chargeOf(what)
+  return !c || !!c.long
+}
+
+/** Whether a charge has a way it faces, so can face the other way. */
+export const canFace = (what: string): boolean => {
+  const c = chargeOf(what)
+  return !c || !!c.faces
 }

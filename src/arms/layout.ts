@@ -5,7 +5,7 @@
  * A charge is sized by the room it has: the part of the shield left to its group is a polygon, and
  * the charges of a group share the largest size that keeps every one of them clear of its edges.
  */
-import { artOf } from './charges'
+import { artOf, canCross } from './charges'
 import { add, bbox, clearance, clipToward, dist, inside, meet, mul, roundAbout, shrunk, spanAt, type Poly, type Pt } from './geometry'
 import { EDGES, isOrdinary, type Arms, type Edge, type EdgeKind, type Field, type Line, type Main, type Paint, type Small } from './model'
 import { SHIELD, type Shield } from './shields'
@@ -340,7 +340,8 @@ export function planArms(arms: Arms): Plan {
   if (chief) area = below(area, chiefH)
   if (base) area = above(area, H - baseH)
   const items: Item[] = []
-  const field = fieldParts(arms.field, { ...sh, c: arms.field.kind === 'per' || arms.field.kind === 'varied' ? sh.c : c })
+  // A split field's lines meet where the things on it are centred, so a chief or a base moves both together.
+  const field = fieldParts(arms.field, { ...sh, c })
 
   if (arms.field.semy) {
     const spots: Spot[] = []
@@ -519,7 +520,9 @@ export function planArms(arms: Arms): Plan {
     if (around && round.length) items.push({ kind: 'charges', what: around.what, posture: around.posture, sinister: around.sinister, paint: around.t, spots: round })
   } else if (main) {
     const bb = bbox(area)
-    const turn = artOf(main.what, main.posture).turn
+    const crossed = main.arrangement === 'crossed' && main.n === 2 && canCross(main.what)
+    // Crossed things lie as the crossing has them, whatever way they were lying before.
+    const turn = crossed ? 0 : artOf(main.what, main.posture).turn
     let room = area
     let row: Spot[] = []
     if (around?.chief) {
@@ -528,7 +531,7 @@ export function planArms(arms: Arms): Plan {
       room = below(area, cut)
     }
     let spots: Spot[]
-    if (main.arrangement === 'crossed' && main.n === 2) {
+    if (crossed) {
       const [one] = rows(room, [1])
       spots = one ? [{ ...one, turn: -45 }, { ...one, turn: 45 }] : []
     } else if (main.arrangement === 'bend' && main.n > 1) {

@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowSquareOut, Copy, Shuffle } from '@phosphor-icons/react'
 import { Modal } from '../components'
-import { db, type World } from '../db'
+import type { World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { toast } from '../undo'
@@ -16,7 +16,8 @@ import { ArmsPicture } from './ArmsPicture'
 import { worldLook } from './look'
 import { blazon } from './blazon'
 import { CHARGES, CHARGE_GROUPS, CHARGE_GROUP_NAMES, artOf, chargeOf, posturesOf } from './charges'
-import { LOOKS, LOOK_NAMES, armsUrl, type Look } from './draw'
+import { ArmsSettings } from './ArmsSettings'
+import { armsUrl } from './draw'
 import {
   ALL_TINCTURES,
   ARRANGEMENT_NAMES,
@@ -40,6 +41,7 @@ import {
   canCounterchange,
   isOrdinary,
   readArms,
+  sameArms,
   tinctureOf,
   type Arms,
   type Arrangement,
@@ -185,27 +187,22 @@ function LineSelect({ value, onPick }: { value: Line | undefined; onPick: (l: Li
   )
 }
 
-function saveLook(world: World, l: Look) {
-  void db.worlds.update(world.id, { armsLook: l === 'ink' ? 'ink' : undefined, updatedAt: Date.now() })
-}
-function saveFree(world: World, on: boolean) {
-  void db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), armsFree: on || undefined }, updatedAt: Date.now() })
-}
-
 export function ArmsMaker({ world, name, value, onSave, onClose }: { world: World; name: string; value: unknown; onSave: (arms: Arms | undefined) => void; onClose: () => void }) {
   const had = useMemo(() => readArms(value), [value])
   const [arms, setArms] = useState<Arms>(() => had ?? surprise(name || 'arms'))
+  const [first] = useState(arms)
+  const [leaving, setLeaving] = useState(false)
   const [rolls, setRolls] = useState(1)
   const look = worldLook(world)
   const free = !!world.gmScreen?.armsFree
+  // Escape, the cross or a click outside asks once before work is thrown away; the Cancel button is its own answer.
+  const leave = () => (leaving || sameArms(arms, first) ? onClose() : setLeaving(true))
   const put = (fn: (a: Arms) => void) =>
     setArms((cur) => {
       const next = structuredClone(cur)
       fn(next)
       return readArms(next) ?? cur
     })
-  const setLook = (l: Look) => saveLook(world, l)
-  const setFree = (on: boolean) => saveFree(world, on)
 
   const f = arms.field
   const main = arms.main
@@ -219,7 +216,7 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
   const roundCounts = main ? aroundCounts(main, !!around?.chief) : []
 
   return createPortal(
-    <Modal title="Coat of arms" onClose={onClose}>
+    <Modal title="Coat of arms" onClose={leave}>
       <div className="arms-maker">
         <div className="arms-show">
           <div className="arms-stage">
@@ -267,21 +264,7 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
           )}
           {!free && !advice.length && <p className="muted small arms-fine">Nothing a herald would quarrel with. {complexity(arms)} of 8 for how much is going on.</p>}
           <div className="arms-settings">
-            <div className="segmented" role="group" aria-label="How arms are drawn in this world">
-              {LOOKS.map((l) => (
-                <button key={l} type="button" className={look === l ? 'on' : ''} aria-pressed={look === l} onClick={() => setLook(l)}>
-                  {LOOK_NAMES[l]}
-                </button>
-              ))}
-            </div>
-            <div className="segmented" role="group" aria-label="The rules of heraldry">
-              <button type="button" className={!free ? 'on' : ''} aria-pressed={!free} onClick={() => setFree(false)}>
-                Classic rules
-              </button>
-              <button type="button" className={free ? 'on' : ''} aria-pressed={free} onClick={() => setFree(true)}>
-                Anything goes
-              </button>
-            </div>
+            <ArmsSettings world={world} />
             <p className="muted small">
               Both are for every coat of arms in this world. <Help topic="armsRules" />{' '}
               <a href="https://heraldry.sca.org/sena.html" target="_blank" rel="noreferrer">
@@ -475,7 +458,18 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
             )}
             {main && !band && (
               <>
-                <ChargePick label="Charge" value={main.what} onPick={(id) => id && put((a) => void (a.main = { what: id, n: a.main!.n, t: a.main!.t, ...(a.main!.arrangement ? { arrangement: a.main!.arrangement } : {}) }))} />
+                <ChargePick
+                  label="Charge"
+                  value={main.what}
+                  onPick={(id) =>
+                    id &&
+                    put((a) => {
+                      // The new charge keeps the number, the colour and a set-out it can take; how the old one stood or lay goes.
+                      const set = a.main!.arrangement
+                      a.main = { what: id, n: a.main!.n, t: a.main!.t, ...(set && arrangementsFor(a.main!.n, chargeOf(id)?.long).includes(set) ? { arrangement: set } : {}) }
+                    })
+                  }
+                />
                 <Row label="How many">
                   <select value={main.n} onChange={(e) => put((a) => void (a.main = { ...a.main!, n: Number(e.target.value), arrangement: undefined }))}>
                     {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -485,7 +479,16 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
                 </Row>
                 {arrangementsFor(main.n, charge?.long).length > 1 && (
                   <Row label="Set out">
-                    <select value={main.arrangement ?? arrangementsFor(main.n, charge?.long)[0]} onChange={(e) => put((a) => void (a.main!.arrangement = e.target.value as Arrangement))}>
+                    <select
+                      value={main.arrangement ?? arrangementsFor(main.n, charge?.long)[0]}
+                      onChange={(e) =>
+                        put((a) => {
+                          a.main!.arrangement = e.target.value as Arrangement
+                          // Crossed things lie as the crossing has them.
+                          if (a.main!.arrangement === 'crossed') delete a.main!.posture
+                        })
+                      }
+                    >
                       {arrangementsFor(main.n, charge?.long).map((x) => (
                         <option key={x} value={x}>
                           {ARRANGEMENT_NAMES[x].plain}
@@ -494,7 +497,7 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
                     </select>
                   </Row>
                 )}
-                {posturesOf(charge).length > 1 && (
+                {posturesOf(charge).length > 1 && main.arrangement !== 'crossed' && (
                   <Row label={charge?.long ? 'Lying' : 'Standing'}>
                     <select value={main.posture ?? posturesOf(charge)[0].id} onChange={(e) => put((a) => void (a.main!.posture = e.target.value || undefined))}>
                       {posturesOf(charge).map((p) => (
@@ -611,12 +614,28 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
         </div>
       </div>
       <div className="row arms-foot">
+        {leaving && (
+          <p className="arms-leaving" role="alert">
+            These arms aren’t on the page yet. Use them, or throw them away?
+          </p>
+        )}
         <button type="button" className="primary" onClick={() => onSave(arms)}>
           Use these arms
         </button>
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
+        {leaving ? (
+          <>
+            <button type="button" onClick={onClose}>
+              Throw them away
+            </button>
+            <button type="button" className="ghost" onClick={() => setLeaving(false)}>
+              Keep working
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        )}
         {had && (
           <button type="button" className="ghost" onClick={() => onSave(undefined)}>
             Take the arms off

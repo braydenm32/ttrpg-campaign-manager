@@ -6,15 +6,13 @@
  * Everything in the picture comes from fixed words and numbers (`readArms` and the app's own art),
  * so nothing a page holds is ever written into it as it stands.
  */
-import { artOf } from './charges'
+import { artOf, canFace } from './charges'
+import type { Look } from './look'
 import { pathOf, type Poly } from './geometry'
 import { planArms, type Item, type Spot } from './layout'
 import { baseOf, canCounterchange, tinctureOf, type Arms, type Paint, type Tincture } from './model'
 
-export type Look = 'flat' | 'ink'
-export const LOOKS: Look[] = ['flat', 'ink']
-export const LOOK_NAMES: Record<Look, string> = { flat: 'Flat colour', ink: 'Hatched ink' }
-export const lookOf = (v: unknown): Look => (v === 'ink' ? 'ink' : 'flat')
+export { LOOKS, LOOK_NAMES, lookOf, type Look } from './look'
 
 const INK = '#2a1b10'
 const PAPER = '#efe3c8'
@@ -123,15 +121,15 @@ export function armsSvg(arms: Arms, { look = 'flat', px = 240 }: DrawOptions = {
   const painted = (paint: Paint, draw: (t: Tincture) => string) => (paint === 'counterchanged' ? (canCounterchange(field) ? swapped(draw) : draw('sable')) : draw(paint))
 
   /** A shape filled with a tincture; one that is turned or scaled is cut out of an upright sheet, so hatching always runs true. */
-  const fill = (d: string, t: Tincture, transform?: string) => {
+  const fill = (shape: string, t: Tincture, transform?: string) => {
     let clip = ''
     return layers(t)
       .map((f) => {
-        if (!transform) return `<path d="${d}" fill="${f}"/>`
-        if (!f.startsWith('url(')) return `<path d="${d}" transform="${transform}" fill="${f}"/>`
+        if (!transform) return `<${shape} fill="${f}"/>`
+        if (!f.startsWith('url(')) return `<${shape} transform="${transform}" fill="${f}"/>`
         if (!clip) {
           clip = `c${clips++}`
-          defs.push(`<clipPath id="${clip}"><path d="${d}" transform="${transform}"/></clipPath>`)
+          defs.push(`<clipPath id="${clip}"><${shape} transform="${transform}"/></clipPath>`)
         }
         return `<rect ${everywhere} fill="${f}" clip-path="url(#${clip})"/>`
       })
@@ -140,29 +138,41 @@ export function armsSvg(arms: Arms, { look = 'flat', px = 240 }: DrawOptions = {
 
   const dark = (t: Tincture) => baseOf(t) === 'sable'
 
+  /** A drawing is written once and used wherever it stands, so a field strewn with lions isn't the lion forty times over. */
+  const drawn = new Map<string, string>()
+  const once = (d: string) => {
+    let id = drawn.get(d)
+    if (!id) {
+      id = `a${drawn.size}`
+      drawn.set(d, id)
+      defs.push(`<path id="${id}" d="${d}"/>`)
+    }
+    return `use href="#${id}"`
+  }
+
   const charge = (item: Extract<Item, { kind: 'charges' }>, s: Spot): string => {
     const { art } = artOf(item.what, item.posture)
     const k = s.size / 100
     if (k <= 0) return ''
-    const transform = `translate(${n2(s.x)},${n2(s.y)})${s.turn ? ` rotate(${n2(s.turn)})` : ''} scale(${n2(item.sinister ? -k : k)},${n2(k)}) translate(-50,-50)`
+    const transform = `translate(${n2(s.x)},${n2(s.y)})${s.turn ? ` rotate(${n2(s.turn)})` : ''} scale(${n2(item.sinister && canFace(item.what) ? -k : k)},${n2(k)}) translate(-50,-50)`
     const edge = Math.min(0.6 * thick, s.size * 0.05) / k
     const shown = s.size * unit
     const body = painted(item.paint, (t) => {
-      const detail = art.lines && shown >= 26 ? `<path d="${art.lines}" transform="${transform}" fill="none" stroke="${dark(t) ? (ink ? PAPER : '#a39a8f') : line}" stroke-width="${n2(edge * (dark(t) && ink ? 1.5 : 0.75))}" stroke-linecap="round" stroke-linejoin="round"/>` : ''
-      return fill(art.d, t, transform) + detail
+      const detail = art.lines && shown >= 26 ? `<${once(art.lines)} transform="${transform}" fill="none" stroke="${dark(t) ? (ink ? PAPER : '#a39a8f') : line}" stroke-width="${n2(edge * (dark(t) && ink ? 1.5 : 0.75))}" stroke-linecap="round" stroke-linejoin="round"/>` : ''
+      return fill(once(art.d), t, transform) + detail
     })
-    return `${body}<path d="${art.d}" transform="${transform}" fill="none" stroke="${line}" stroke-width="${n2(edge)}" stroke-linejoin="round"/>`
+    return `${body}<${once(art.d)} transform="${transform}" fill="none" stroke="${line}" stroke-width="${n2(edge)}" stroke-linejoin="round"/>`
   }
 
   const shieldPath = pathOf(sh.outline)
   const thin = 0.45 * thick
   const shapes = (polys: Poly[], paint: Paint) => {
     const d = polys.map(pathOf).join('')
-    return `${painted(paint, (t) => fill(d, t))}<path d="${d}" fill="none" stroke="${line}" stroke-width="${n2(thin)}" stroke-linejoin="round"/>`
+    return `${painted(paint, (t) => fill(`path d="${d}"`, t))}<path d="${d}" fill="none" stroke="${line}" stroke-width="${n2(thin)}" stroke-linejoin="round"/>`
   }
 
-  let body = fill(`M-60,-60H160V${n2(sh.h + 60)}H-60Z`, two[plan.field.whole])
-  if (partsPath) body += `${fill(partsPath, two[1 - plan.field.whole])}<path d="${partsPath}" fill="none" stroke="${line}" stroke-width="${n2(thin * 0.8)}"/>`
+  let body = fill(`path d="M-60,-60H160V${n2(sh.h + 60)}H-60Z"`, two[plan.field.whole])
+  if (partsPath) body += `${fill(`path d="${partsPath}"`, two[1 - plan.field.whole])}<path d="${partsPath}" fill="none" stroke="${line}" stroke-width="${n2(thin * 0.8)}"/>`
   for (const item of plan.items) {
     if (item.kind === 'shape') body += shapes(item.polys, item.paint)
     else if (item.kind === 'bordure') {

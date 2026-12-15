@@ -240,10 +240,13 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
           </div>
-          <h1>
-            <ArmsBadge value={e.arms} world={world} name={e.name} /> {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
-            {isGM && <Help topic="entityPage" />}
-          </h1>
+          <div className="title-row">
+            <ArmsBadge value={e.arms} world={world} name={e.name} />
+            <h1>
+              {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
+              {isGM && <Help topic="entityPage" />}
+            </h1>
+          </div>
           {e.summary && <p className="lead">{e.summary}</p>}
         </div>
       </header>
@@ -1271,7 +1274,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </button>
               )}
             </div>
-            {d.type === 'faction' && world && (
+            {/* Factions get the maker; a page of another kind that has arms (a faction once) can still change them or take them off. */}
+            {(d.type === 'faction' || readArms(d.arms)) && world && (
               <div className="arms-edit">
                 <ArmsBadge value={d.arms} world={world} name={d.name} px={52} still />
                 <button type="button" onClick={() => setMakeArms(true)}>
