@@ -1280,11 +1280,13 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {/* Factions, people, places and families get the maker; a page of another kind that has arms can still change them or take them off. */}
             {(bearsArms(d, world) || readArms(d.arms)) && world && (
               <div className="arms-edit">
+                <span className="label">
+                  Coat of arms <Help topic="arms" />
+                </span>
                 <ArmsBadge value={d.arms} world={world} name={d.name} px={52} still />
                 <button type="button" onClick={() => setMakeArms(true)}>
                   <Ico as={ShieldChevron} /> {readArms(d.arms) ? 'Change the coat of arms' : 'Make a coat of arms'}
                 </button>
-                <Help topic="arms" />
               </div>
             )}
             {makeArms && world && (
