@@ -75,7 +75,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('arms', 'Coats of arms: hatched ink or flat colour', 'coat of arms heraldry shield crest badge hatched ink flat colour color classic rules anything goes tincture', 'world', 'arms'),
   { id: 'calendar', label: 'Calendar', words: 'calendar months weekdays seasons moons holidays date', to: 'date?calendar=edit' },
   // Sheets and pages
-  entry('kinds', 'Kinds of page', 'kinds of page page types custom types own types beasts beast ready-made', 'sheets', 'kinds'),
+  entry('kinds', 'Kinds of page', 'kinds of page page types custom types own types beasts beast families family house ready-made', 'sheets', 'kinds'),
   entry('sheets', 'Sheet setup', 'sheet setup character sheet stats fields details party card pick-list tick box', 'sheets', 'sheets'),
   entry('conditions', 'Conditions', 'conditions status effects poisoned prone fight combat', 'sheets', 'conditions', true),
   entry('templates', 'Templates', 'templates starting point new page', 'sheets', 'templates'),

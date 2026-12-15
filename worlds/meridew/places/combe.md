@@ -5,6 +5,7 @@ players: true
 summary: The old capital on the east shore, built in terraces like a honeycomb tipped on its side. Six queens ruled from here. Now it has a Speaker, a great many hives and a palace nobody will live in.
 parent: vale
 tags: [ town ]
+arms: { field: { kind: plain, t: or }, main: { what: tower, n: 1, t: sable }, around: { what: bee, n: 3, t: sable } }
 fields:
   Kind: Town
   Realm: The Moot of Free Towns

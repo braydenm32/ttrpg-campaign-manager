@@ -299,11 +299,12 @@ test('Meridew’s realms carry arms written in their Markdown: known charges, no
   const { content, problems } = parseExampleFiles(files, [])
   expect(problems.filter((p) => /arms/.test(p.message))).toEqual([])
   const withArms = content.pages.filter((p) => p.arms)
-  expect(withArms.map((p) => p.name).sort()).toEqual(['The Cairnfolk', 'The Hive-Crown', 'The League of Weirs'])
+  expect(withArms.map((p) => p.name).sort()).toEqual(['Combe', 'The Cairnfolk', 'The Hive-Crown', 'The League of Weirs'])
   expect(Object.fromEntries(withArms.map((p) => [p.name, blazon(p.arms!)]))).toEqual({
     'The Hive-Crown': 'Lozengy Or and sable, on a chief gules three bees Or.',
     'The League of Weirs': 'Per fess wavy sable and argent, a key counterchanged.',
     'The Cairnfolk': 'Vert, three roundels one and two argent.',
+    Combe: 'Or, a tower between three bees sable.',
   })
   for (const p of withArms) {
     expect(adviceFor(p.arms!, false), p.name).toEqual([])

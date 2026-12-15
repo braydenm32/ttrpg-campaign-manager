@@ -1,5 +1,5 @@
 ---
-version: 5 # raise by one to offer everyone with an older copy of this example a fresh one
+version: 6 # raise by one to offer everyone with an older copy of this example a fresh one
 name: Meridew
 system: A setting (no game rules)
 color: "#a8741c"

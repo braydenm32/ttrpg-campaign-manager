@@ -75,6 +75,7 @@ import { DressIdeas, DressOut } from '../dress'
 import { isSourceKey, sourceLink, withSource } from '../realObjects'
 import { SourceOut } from '../realObjectLink'
 import { RealObjectPicker } from '../realObjectPicker'
+import { bearsArms } from '../families'
 import { TextArea } from '../stretch'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
@@ -1276,8 +1277,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </button>
               )}
             </div>
-            {/* Factions get the maker; a page of another kind that has arms (a faction once) can still change them or take them off. */}
-            {(d.type === 'faction' || readArms(d.arms)) && world && (
+            {/* Factions, people, places and families get the maker; a page of another kind that has arms can still change them or take them off. */}
+            {(bearsArms(d, world) || readArms(d.arms)) && world && (
               <div className="arms-edit">
                 <ArmsBadge value={d.arms} world={world} name={d.name} px={52} still />
                 <button type="button" onClick={() => setMakeArms(true)}>
