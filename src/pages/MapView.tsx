@@ -535,6 +535,17 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       if (undo) toast('The party is one marker now, where their tokens stood.', undo)
     }
   }
+  // The Party tool. With the characters' own tokens on the map and no marker yet, a flag put down beside
+  // them would leave both there and the Tokens panel's “One marker | Their own tokens” untrue, so it asks
+  // first: yes swaps the tokens for one marker (the panel's own switch, with its one Undo), no does nothing.
+  const pickParty = () => {
+    if (tool === 'party') return setTool('select')
+    if (!partyMarker && partyTokensOf(tokenPins).length) {
+      if (confirm('The party is on this map as their own tokens. Swap the tokens for one marker?')) void setPartyWay('marker')
+      return
+    }
+    setTool('party')
+  }
   // Once, as the GM opens a map: combatants standing on it the old way (before tokens) become tokens.
   const converting = useRef(false)
   const oldSpots = isGM && ownWorld && stored !== undefined && !!fight?.combatants.some((c) => c.spot?.mapId === map.id)
@@ -830,7 +841,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               { id: 'pin', group: 'mark', label: 'Pin', icon: <Ico as={MapPin} />, on: tool === 'pin', run: alone(() => toggleTool('pin')) },
               { id: 'region', group: 'mark', label: 'Region', icon: <Ico as={PolygonIcon} />, on: tool === 'region', run: alone(() => { setDraft([]); toggleTool('region') }) },
               { id: 'line', group: 'mark', label: 'Line', icon: <Ico as={LineSegments} />, on: tool === 'line', run: alone(() => { setDraft([]); toggleTool('line') }) },
-              ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={Flag} />, on: tool === 'party', run: alone(() => toggleTool('party')) }]),
+              ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={Flag} />, on: tool === 'party', run: alone(pickParty) }]),
               ...(hx && ownWorld ? [{ id: 'hex', group: 'mark', label: 'Hexes', icon: <Ico as={Hexagon} />, on: tool === 'hex', run: alone(() => toggleTool('hex')) }] : []),
               { id: 'fog', group: 'map', label: 'Fog', icon: <Ico as={CloudFog} />, on: fogBar, title: fog ? 'The fog is on' : undefined, run: () => { setLightBar(false); setFogBar(!fogBar); setTool('select'); setDraft([]) } },
               ...(building ? [] : [{ id: 'light', group: 'map', label: 'Light', icon: <Ico as={Lightbulb} />, on: lightBar, run: () => { setFogBar(false); setLightBar(!lightBar); setTool('select'); setPickedLight(undefined) } }]),
@@ -1502,9 +1513,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               >
                 <Ico as={LineSegments} /> Line
               </button>
-              <button hidden={building} className={tool === 'party' ? 'on' : ''} onClick={() => setTool(tool === 'party' ? 'select' : 'party')} title="Click the map where the party is: the party marker goes (or moves) there">
-                <Ico as={Flag} /> Party
-              </button>
+              {/* Not in a worldbuilding world: left out, as on a phone (a `hidden` mark loses to the button's own style). */}
+              {!building && (
+                <button className={tool === 'party' ? 'on' : ''} onClick={pickParty} title="Click the map where the party is: the party marker goes (or moves) there">
+                  <Ico as={Flag} /> Party
+                </button>
+              )}
             </div>
             {markControls}
             {!map.drawing && (

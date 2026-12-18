@@ -28,7 +28,7 @@ async function newWorld(page: Page, name: string, game = false) {
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill(name)
-  if (game) await page.getByLabel(/Running a game in it/).check()
+  await page.getByLabel(game ? /Running a game in it/ : /Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   return here(page).split('?')[0]
@@ -102,6 +102,106 @@ test('“Running a game in it” on the new-world form goes straight on to the f
     const page = await context.newPage()
     await newWorld(page, 'Table World', true)
     await expect(page.getByRole('dialog').getByLabel('Name')).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('“What’s this world for?” starts with neither answer, and Create world waits for one (the owner’s answer 5a)', async ({ browser, device }) => {
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Undecided World')
+    const building = page.getByLabel(/Just building it for now/)
+    const game = page.getByLabel(/Running a game in it/)
+    await expect(building).not.toBeChecked()
+    await expect(game).not.toBeChecked()
+    const create = page.getByRole('button', { name: 'Create world' })
+    await expect(create).toBeDisabled()
+    await expect(page.getByText('Pick one of the two answers above to create the world.')).toBeVisible()
+    // Enter in the name box doesn't make it either.
+    await page.getByLabel('Name').press('Enter')
+    await expect(page.getByRole('dialog', { name: 'New world' })).toBeVisible()
+    await game.check()
+    await expect(create).toBeEnabled()
+    await expect(page.getByText('Pick one of the two answers above to create the world.')).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('the campaign box cancelled: the address forgets it, the Desk asks with a full-size Start a campaign, and before the first session the table tools say Plan a session first', async ({ browser, device }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    // A small laptop (1366 × 657): the button must be there without scrolling.
+    if (device !== 'phone') await page.setViewportSize({ width: 1366, height: 657 })
+    const w = await newWorld(page, 'Put Off World', true)
+    expect(new URL(page.url()).search).toBe('?campaign=1')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    // Cancel clears ?campaign=1, so a reload doesn't open the box again (challenge-facts-c).
+    await expect.poll(() => new URL(page.url()).search).toBe('')
+    await page.reload()
+    await expect(page.locator('.world-so-far')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const start = page.getByRole('button', { name: 'Start a campaign', exact: true })
+    await expect(start).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Start a campaign in this world' })).toHaveCount(0)
+    await start.click()
+    await page.getByRole('dialog').getByLabel('Name').fill('The Long Road')
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+    await page.waitForURL(/\/c\//)
+
+    // A campaign and no session yet: the table tools are still in the Toolbox and in search, saying what to do first.
+    await open(page, `${w}/more`)
+    const dice = page.locator('.more-item[data-id="dice"]')
+    await expect(dice).toContainText('Plan a session first')
+    await expect(dice).toHaveAttribute('href', `${w}/session`)
+    for (const id of ['initiative', 'sceneart', 'speaking', 'cards']) await expect(page.locator(`.more-item[data-id="${id}"]`)).toContainText('Plan a session first')
+    await page.keyboard.press('Control+k')
+    const box = page.getByRole('dialog', { name: 'Search' }).getByRole('textbox')
+    await box.fill('initiative')
+    const hit = page.getByRole('dialog', { name: 'Search' }).getByRole('button', { name: /^Initiative Plan a session first$/ })
+    await expect(hit).toBeVisible()
+    await expect(hit).toContainText('Plan a session first')
+    await hit.click()
+    await expect.poll(() => here(page)).toBe(`${w}/session`)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a world made “Just building it for now” isn’t nagged: the quiet line at the foot, no table tools, and no Party button on its maps', async ({ browser, device }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    const w = await newWorld(page, 'Quiet Building World')
+    await expect(page.locator('.world-so-far')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start a campaign in this world' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start a campaign', exact: true })).toHaveCount(0)
+    // The Toolbox keeps its game tools out of sight here (no “Plan a session first”).
+    await open(page, `${w}/more`)
+    await expect(page.locator('.more-item[data-id="dice"]')).toHaveCount(0)
+    await expect(page.getByText('Plan a session first')).toHaveCount(0)
+    // A map: no Party button among its tools (a `hidden` mark used to lose to the button's own style, MAP-4).
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 700
+      c.height = 500
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#6b5a45'
+      ctx.fillRect(0, 0, 700, 500)
+      return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+    })
+    await open(page, `${w}/maps`)
+    await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Vale.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await page.waitForURL(/\/maps\/[^/]+$/)
+    await expect(page.locator('.map-tools button', { hasText: 'Region' })).toBeVisible()
+    await expect(page.locator('.map-tools button', { hasText: /^\s*Party\s*$/ })).toHaveCount(0)
   } finally {
     await context.close()
   }

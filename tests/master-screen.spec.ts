@@ -414,6 +414,7 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill(o.name)
+  await page.getByLabel(/Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
@@ -1517,6 +1518,7 @@ test('a world with no cloud: the master screen keeps its own lines when the GM d
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('Test local')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
@@ -2165,6 +2167,7 @@ test('a player’s device at the master screen’s address gets one line, and a 
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('Test setting')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const b = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]

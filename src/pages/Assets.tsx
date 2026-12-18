@@ -119,7 +119,7 @@ async function upload(worldId: string, files: File[]) {
     }
   }
   return [
-    full.length ? `Not enough room on this device for ${names(full)}. Free some space (old recordings, big files, or Recently deleted in More), then upload ${full.length === 1 ? 'it' : 'them'} again.` : '',
+    full.length ? `Not enough room on this device for ${names(full)}. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then upload ${full.length === 1 ? 'it' : 'them'} again.` : '',
     failed.length ? `Couldn’t upload ${names(failed)}. Try again.` : '',
   ]
     .filter(Boolean)

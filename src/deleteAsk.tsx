@@ -20,7 +20,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The last line of each dialog: where it goes and how it comes back. */
 const back = (transcripts = 0) =>
-  `It goes to Recently deleted (under More) for a month. Undo, or Restore there, brings it back.${
+  `It goes to Recently deleted (World settings › Data and backups) for a month. Undo, or Restore there, brings it back.${
     transcripts ? ` ${transcripts === 1 ? 'A transcript still being made is' : `${transcripts} transcripts still being made are`} stopped, and would need making again.` : ''
   }`
 

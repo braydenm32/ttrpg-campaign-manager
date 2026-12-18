@@ -287,6 +287,6 @@ export function useBin(worldId: string) {
  * went (“Map “Brindlemark” deleted, with its 12 pins.”), and the note adds where to find it later.
  */
 export function deletedNote(text: string, binId: string | undefined) {
-  if (binId) toast(`${text} It’s in More → Recently deleted.`, () => restoreFromBin(binId))
+  if (binId) toast(`${text} It’s in Recently deleted (World settings › Data and backups).`, () => restoreFromBin(binId))
   else toast(text)
 }

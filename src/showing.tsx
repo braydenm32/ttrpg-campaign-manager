@@ -30,6 +30,7 @@ import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
 import { forShowing, gmIdOf } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
+import { toolboxName } from './onPhone'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -1039,9 +1040,9 @@ export async function putUpBoard(worldId: string, board: ShowBoard, entities: En
 
 /**
  * The GM's boards, each ready to go up with one tap, and the way to the arranging screen (to make
- * or change one). On the Lectern and in Handouts.
+ * or change one): the Spreads tab of Show players, on the Lectern and in Handouts.
  */
-export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneIds?: string[]; /** "+ New spread" opens an empty spread (the Lectern's tab). */ newBoard?: boolean }) {
+function ShowBoards({ world, sceneIds }: { world: World; sceneIds?: string[] }) {
   const entities = useVisibleEntities(world.id)
   const { ask, dialog } = useReview()
   // Which board the arranging screen opens on: one picked here, or (null) the board in hand.
@@ -1074,22 +1075,17 @@ export function ShowBoards({ world, sceneIds, newBoard }: { world: World; sceneI
           })}
         </ul>
       )}
-      {newBoard ? (
-        <button
-          type="button"
-          className="show-several new-board"
-          onClick={() => {
-            setFresh(true)
-            setOpen(null)
-          }}
-        >
-          + New spread
-        </button>
-      ) : (
-        <button type="button" className="show-several" onClick={() => setOpen(null)} title="Lay out several pictures, pages and texts, then show them all at once">
-          <Ico as={SquaresFour} /> {boards.length ? 'Spreads: several at once…' : 'Show several at once…'}
-        </button>
-      )}
+      {/* “+ New spread” opens an empty spread; one already made opens from Arrange beside it. */}
+      <button
+        type="button"
+        className="show-several new-board"
+        onClick={() => {
+          setFresh(true)
+          setOpen(null)
+        }}
+      >
+        + New spread
+      </button>
       {open !== undefined && (
         <Suspense fallback={null}>
           <ArrangeBoard
@@ -1475,7 +1471,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId
             <p className="muted small">
               Lay out a few pictures, pages and notes ahead of time, then put the whole spread up with one tap. <Help topic="showSeveral" />
             </p>
-            <ShowBoards world={world} sceneIds={sceneIds} newBoard />
+            <ShowBoards world={world} sceneIds={sceneIds} />
           </div>
         )}
         </>
@@ -1582,7 +1578,7 @@ export function PicturePicker({
         </label>
       </div>
       {pictures.length === 0 ? (
-        <p className="muted small">No pictures in this world yet. Upload one here, or in More › Files.</p>
+        <p className="muted small">No pictures in this world yet. Upload one here, or in {toolboxName()} › Files.</p>
       ) : found.length === 0 ? (
         <p className="muted small">No picture’s name or tag has “{find.trim()}” in it.</p>
       ) : (

@@ -1146,6 +1146,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     await host.goto('/')
     await host.getByRole('button', { name: /New world/ }).click()
     await host.getByLabel('Name').fill('Test own view')
+    await host.getByLabel(/Just building it for now/).check()
     await host.getByRole('button', { name: 'Create world' }).click()
     await host.waitForURL(/\/w\/[^/]+/)
     const w = new URL(host.url()).pathname.match(/^\/w\/[^/]+/)![0]

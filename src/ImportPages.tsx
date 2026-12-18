@@ -144,7 +144,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                   console.warn('Import failed', e)
                   setError(
                     outOfRoom(e)
-                      ? 'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in More), then try again.'
+                      ? 'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.'
                       : `Couldn’t add the pages, so nothing was added: ${(e as Error).message}`,
                   )
                 } finally {

@@ -79,6 +79,7 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('First Steps World')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const w = here(page).split('?')[0]
@@ -108,7 +109,7 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     await expect(start).toHaveCount(0)
     await open(page, w)
     await expect(start).toHaveCount(0)
-    // More › Getting started brings it back.
+    // Toolbox › Getting started (on a phone, More › Getting started) brings it back.
     await open(page, `${w}/more`)
     await page.locator('main').getByRole('link', { name: /Getting started/ }).click()
     await expect(start).toBeVisible()

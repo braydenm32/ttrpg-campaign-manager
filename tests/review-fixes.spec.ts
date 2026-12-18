@@ -53,6 +53,7 @@ test('a file whose upload fails is tried again on the next sync, and its note go
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const worldRow = await page.evaluate(
@@ -291,6 +292,7 @@ async function cloudWorld(page: Page, state: CloudState) {
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   const worldRow = await page.evaluate(

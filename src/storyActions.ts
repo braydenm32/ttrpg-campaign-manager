@@ -71,7 +71,7 @@ export const changeComment = (worldId: string, chapterId: string, id: string, pa
 /** Deletes a chapter, with Undo. It waits in Recently deleted like any page. */
 export async function deleteChapter(chapter: Entity, title: string) {
   const v = await deleteEntity(chapter.id)
-  toast(`“${title}” deleted. It’s in More → Recently deleted.`, v ? () => restoreDeletedPage(v) : undefined)
+  toast(`“${title}” deleted. It’s in Recently deleted (World settings › Data and backups).`, v ? () => restoreDeletedPage(v) : undefined)
 }
 
 /** Deletes a story and its chapters, with one Undo for all of them. */
@@ -82,7 +82,7 @@ export async function deleteStory(story: Entity, pages: Entity[]) {
     if (v) kept.push(v)
   }
   const v = await deleteEntity(story.id)
-  toast(`“${story.name || 'Untitled story'}” and its chapters deleted. They’re in More → Recently deleted.`, async () => {
+  toast(`“${story.name || 'Untitled story'}” and its chapters deleted. They’re in Recently deleted (World settings › Data and backups).`, async () => {
     // The story first, so its chapters find it again.
     if (v) await restoreDeletedPage(v)
     for (const c of kept) await restoreDeletedPage(c)

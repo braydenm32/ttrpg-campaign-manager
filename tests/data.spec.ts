@@ -4,7 +4,7 @@ import { getRecord, putBack, type Row } from './lib/records'
 
 /**
  * Keeping the GM's work safe: deleting a page (from its editor, after typing, or a new page never
- * saved) really deletes it, says what it unlinks, and Undo or More → Recently deleted brings it back
+ * saved) really deletes it, says what it unlinks, and Undo or Recently deleted (World settings › Data and backups) brings it back
  * with the places inside it; and a backup made from a restored backup keeps every link (prep scenes,
  * the GM screen, quest rewards, the Lectern's journey and roll call, pictures in pin notes).
  *
@@ -77,7 +77,7 @@ test('deleting a page after typing in its editor deletes it, says what moves, an
     // The app's own confirm, saying what moves and where to get it back.
     const dialog = page.getByRole('dialog', { name: /Delete “Data Test Hollow”/ })
     await expect(dialog).toContainText('1 place inside it will move up a level')
-    await expect(dialog).toContainText('More → Recently deleted')
+    await expect(dialog).toContainText('Recently deleted in World settings › Data and backups')
     await dialog.getByRole('button', { name: 'Delete it' }).click()
     await expect.poll(() => here(page)).not.toContain('/p/')
     await expect(toast(page)).toContainText('“Data Test Hollow” deleted')
@@ -87,7 +87,7 @@ test('deleting a page after typing in its editor deletes it, says what moves, an
     expect(await getRecord(page, 'entities', hollow.id)).toBeUndefined()
     expect((await getRecord(page, 'entities', cellar.id))?.parentId).toBeUndefined()
 
-    // More → Recently deleted brings it back, with the place inside it.
+    // Recently deleted (World settings › Data and backups) brings it back, with the place inside it.
     await go(page, `${w}/settings?tab=data&at=deleted`)
     await page.locator('li', { hasText: 'Data Test Hollow' }).getByRole('button', { name: 'Restore' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', hollow.id))?.name).toBe('Data Test Hollow')
@@ -116,7 +116,7 @@ test('a new page that was never saved, typed in and deleted, leaves nothing behi
   const pages = await count()
   let made: string | undefined
   try {
-    await page.getByRole('button', { name: /^\+ New person/ }).first().click()
+    await page.getByRole('button', { name: /^\+ New NPC/ }).first().click()
     const blank = page.getByRole('menuitem', { name: 'Blank page' })
     if (await blank.isVisible()) await blank.click()
     await expect.poll(() => here(page)).toMatch(/\?edit=1&new=1$/)

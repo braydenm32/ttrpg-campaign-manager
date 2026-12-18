@@ -167,6 +167,7 @@ test('with players online, the reset removes the players, frees their characters
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const w = here(page).split('?')[0]

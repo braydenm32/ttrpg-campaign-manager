@@ -81,8 +81,12 @@ export interface NavFacts {
   cloud?: boolean
   /** The session the Session tabs work on: the one open now, or else the one in hand. */
   sessionId?: string
+  /** The world has a session at all (one in a paused or finished campaign counts too). */
+  anySession?: boolean
   /** Its campaign (or the first one, before any session). */
   campaignId?: string
+  /** The campaign whose own page is open, if one is: the “All sessions” tab it lights is that page's. */
+  pageCampaignId?: string
   /** Where pressing Session goes: the session being played, the next one, or "plan the first one". */
   sessionHome?: string
   /** Handouts the viewer can see. */
@@ -291,7 +295,8 @@ export const AREAS: NavArea[] = [
         game: true,
         label: 'All sessions',
         icon: Stack,
-        to: (f) => (f.campaignId ? w(f, `c/${f.campaignId}`) : undefined),
+        // With two campaigns, the one whose page is open; else the campaign of the session in hand.
+        to: (f) => (f.pageCampaignId || f.campaignId ? w(f, `c/${f.pageCampaignId ?? f.campaignId}`) : undefined),
         paths: ['c/:campaignId'],
         who: own,
         keywords: 'campaigns campaign sessions schedule party',
@@ -865,25 +870,54 @@ export function phoneTopTabs(area: NavArea, f: NavFacts, lit?: NavTab) {
  */
 export interface NavTool extends NavTab {
   where: string
+  /** Where it is on a phone, when the way there differs (a map's tools wait behind “All tools” there). */
+  wherePhone?: string
+  /**
+   * Needs a session to open. Before the world has one it is still listed, in the Toolbox and in
+   * search, saying “Plan a session first” and going to where a session is planned (toolPlace).
+   */
+  session?: boolean
+}
+
+/** What a tool that needs a session says before the world has one, in the Toolbox and in search. */
+export const PLAN_FIRST = 'Plan a session first'
+
+/**
+ * Where a tool inside a screen goes right now, if the viewer has it at all. One that needs a
+ * session is listed before the first one is planned too (a new GM asking “can it do initiative?”
+ * must find it): it goes to where a session is planned, and `planFirst` says so. Not in a
+ * worldbuilding world, whose game tools stay out of the menus.
+ */
+export function toolPlace(t: NavTool, f: NavFacts): { to?: string; planFirst?: boolean } {
+  if (!allowed(t, f)) return {}
+  const to = t.to(f)
+  if (to || !t.session || f.sessionId || f.anySession || f.building || f.viewer !== 'gm' || !f.sessionHome) return { to }
+  return { to: f.sessionHome, planFirst: true }
 }
 
 /** The Lectern of the session in hand, opened at one of its panels (its id in src/lecternPanel.tsx). */
 const lectern = (panel?: string) => (f: NavFacts) => (f.sessionId ? w(f, `s/${f.sessionId}/lectern${panel ? `?at=lectern-${panel}` : ''}`) : undefined)
 
+/**
+ * A tool among a map's own tools. On a laptop each is a button along the top of the map; a phone
+ * keeps five on a bar at the foot of the map and the rest behind “All tools”.
+ */
+const onMap = (way: string, open = 'open a map') => ({ where: `Maps (${open} › ${way})`, wherePhone: `Maps (${open} › All tools › ${way})` })
+
 export const TOOLS: NavTool[] = [
   // ——— The GM's Lectern ———
-  { id: 'initiative', label: 'Initiative', icon: Play, to: lectern('initiative'), who: own, where: 'the Lectern', keywords: 'initiative turn order combat tracker fight battle round hp conditions encounter' },
-  { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage saved rolls my rolls macros real dice typed in hope fear pool' },
-  { id: 'callroll', label: 'Call for a roll', icon: Play, to: lectern('callroll'), who: own, where: 'the Lectern', keywords: 'roll call ask for a roll check saving throw save perception' },
-  { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, where: 'the Lectern', keywords: 'timer timers countdown stopwatch minutes' },
-  { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('datetime'), who: own, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
-  { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
-  { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
+  { id: 'initiative', label: 'Initiative', icon: Play, to: lectern('initiative'), who: own, session: true, where: 'the Lectern', keywords: 'initiative turn order combat tracker fight battle round hp conditions encounter' },
+  { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, session: true, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage saved rolls my rolls macros real dice typed in hope fear pool' },
+  { id: 'callroll', label: 'Call for a roll', icon: Play, to: lectern('callroll'), who: own, session: true, where: 'the Lectern', keywords: 'roll call ask for a roll check saving throw save perception' },
+  { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, session: true, where: 'the Lectern', keywords: 'timer timers countdown stopwatch minutes' },
+  { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
+  { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
+  { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
   { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
-  { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
-  { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, where: 'the Lectern (Travel layout, or All)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
-  { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
-  { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
+  { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, session: true, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
+  { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, session: true, where: 'the Lectern (Travel layout, or All)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
+  { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, session: true, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
+  { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, session: true, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
   // ——— Elsewhere for the GM ———
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (master screen)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the master screen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen' },
@@ -896,44 +930,46 @@ export const TOOLS: NavTool[] = [
   { id: 'conditions', label: 'Conditions', icon: Ruler, to: (f) => w(f, 'settings?at=conditions'), who: own, game: true, where: 'World settings › Sheets and pages', keywords: 'conditions status effects poisoned prone stunned vulnerable fight combat game' },
   { id: 'kinds', label: 'Kinds of page', icon: Ruler, to: (f) => w(f, 'settings?at=kinds'), who: own, where: 'World settings › Sheets and pages', keywords: 'kinds of page page types custom types sheets templates conditions' },
   // ——— Features that live inside a screen (December 2026: search finds them by name) ———
-  { id: 'cards', label: 'Cards and omens', icon: Television, to: lectern('show'), who: own, game: true, where: 'the Lectern (Show players › Show something… › Cards)', keywords: 'cards omens tarot deck face down turn over draw a card fortune' },
-  { id: 'sceneart', label: 'Scene art', icon: Television, to: lectern('show'), who: own, game: true, where: 'the Lectern (Show players › Show something… › Scene art)', keywords: 'scene art backdrop picture mood background behind players screen' },
-  { id: 'speaking', label: 'Who’s speaking', icon: Television, to: lectern('show'), who: own, game: true, where: 'the Lectern (Show players)', keywords: 'who is speaking whos speaking speaker npc voice talking portrait name' },
-  { id: 'sound', label: 'Music and sound', icon: Play, to: lectern('sound'), who: own, game: true, where: 'the Lectern (Fight layout, or Sounds)', keywords: 'music sound soundboard syrinscape ambience mood audio playlist' },
-  { id: 'prephelper', label: 'Prep with Claude', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=prep&at=gm-notes`) : undefined), who: own, game: true, when: (f) => !f.noAi, where: 'Session › Prepare', keywords: 'prep with claude ai ideas plan session prep helper chatgpt' },
-  { id: 'transcripts', label: 'Transcripts', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=recording`) : undefined), who: own, game: true, where: 'Session › Wrap up (Recording)', keywords: 'transcript transcription recording audio whisper assemblyai tell voices apart speakers' },
-  { id: 'spotlight', label: 'Spotlight', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=highlights`) : undefined), who: own, game: true, where: 'Session › Wrap up (Highlights)', keywords: 'spotlight who got time balance players attention screen time' },
-  { id: 'sessioncard', label: 'Session card', icon: Newspaper, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=recap`) : undefined), who: own, game: true, where: 'Session › Wrap up (Recap, once there is one)', keywords: 'session card recap card share picture image post' },
+  { id: 'cards', label: 'Cards and omens', icon: Television, to: lectern('show'), who: own, session: true, game: true, where: 'the Lectern (Show players › Show something… › Cards)', keywords: 'cards omens tarot deck face down turn over draw a card fortune' },
+  { id: 'sceneart', label: 'Scene art', icon: Television, to: lectern('show'), who: own, session: true, game: true, where: 'the Lectern (Show players › Show something… › Scene art)', keywords: 'scene art backdrop picture mood background behind players screen' },
+  { id: 'speaking', label: 'Who’s speaking', icon: Television, to: lectern('present'), who: own, session: true, game: true, where: 'the Lectern (In this scene: tap a face)', keywords: 'who is speaking whos speaking speaker npc voice talking portrait name in this scene face' },
+  { id: 'sound', label: 'Music and sound', icon: Play, to: lectern('sound'), who: own, session: true, game: true, where: 'the Lectern (Fight layout, or Sounds)', keywords: 'music sound soundboard syrinscape ambience mood audio playlist' },
+  { id: 'prephelper', label: 'Prep with Claude', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=prep&at=gm-notes`) : undefined), who: own, session: true, game: true, when: (f) => !f.noAi, where: 'Session › Prepare', keywords: 'prep with claude ai ideas plan session prep helper chatgpt' },
+  { id: 'transcripts', label: 'Transcripts', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=recording`) : undefined), who: own, session: true, game: true, where: 'Session › Wrap up (Recording)', keywords: 'transcript transcription recording audio whisper assemblyai tell voices apart speakers' },
+  { id: 'spotlight', label: 'Spotlight', icon: Play, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=highlights`) : undefined), who: own, session: true, game: true, where: 'Session › Wrap up (Highlights)', keywords: 'spotlight who got time balance players attention screen time' },
+  { id: 'sessioncard', label: 'Session card', icon: Newspaper, to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&at=recap`) : undefined), who: own, session: true, game: true, where: 'Session › Wrap up (Recap, once there is one)', keywords: 'session card recap card share picture image post' },
   { id: 'keepsake', label: 'Campaign keepsake', icon: BookOpenText, to: (f) => (f.campaignId ? w(f, `c/${f.campaignId}`) : undefined), who: own, game: true, where: 'the campaign’s page (once the campaign is Finished)', keywords: 'keepsake epilogue epilogues end of campaign finished memento book' },
-  { id: 'playingbar', label: 'Playing bar and table kit', icon: Play, to: lectern(), who: own, game: true, where: 'every screen while a session is being played', keywords: 'playing bar table kit fold away dock quick note next turn' },
+  { id: 'playingbar', label: 'Playing bar and table kit', icon: Play, to: lectern(), who: own, session: true, game: true, where: 'every screen while a session is being played', keywords: 'playing bar table kit fold away dock quick note next turn' },
   { id: 'tavernmenu', label: 'Tavern menus', icon: DiceFive, to: (f) => w(f, 'generators?at=menu'), who: own, where: 'Generators', keywords: 'tavern inn alehouse menu food drink dishes ale price pottage bill of fare what do they serve medieval cookery' },
+  { id: 'names', label: 'Random names', icon: DiceFive, to: (f) => w(f, 'generators?at=names'), who: own, where: 'Generators', keywords: 'names name generator people places taverns what is she called random name' },
+  { id: 'treasure', label: 'Random treasure', icon: DiceFive, to: (f) => w(f, 'generators?at=treasure'), who: own, where: 'Generators', keywords: 'treasure hoard loot generator coins gems magic items reward random treasure' },
   { id: 'dungeon', label: 'Dungeon and village generator', icon: DiceFive, to: (f) => w(f, 'generators?at=sites'), who: own, where: 'Generators', keywords: 'dungeon village town generator random map rooms make a dungeon site' },
-  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Tools › Map settings › Hexes)', keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
+  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
   { id: 'layers', label: 'Map layers', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
-  { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Tools › Line)', keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
+  { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Line'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
   { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Time)', keywords: 'maps through time history time bar then and now date pins since until' },
-  { id: 'light', label: 'Light and dark on maps', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Light)', keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light' },
-  { id: 'tokens', label: 'Tokens on a map', icon: UsersThree, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Tokens)', keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
+  { id: 'light', label: 'Light and dark on maps', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Light'), keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light' },
+  { id: 'tokens', label: 'Tokens on a map', icon: UsersThree, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Tokens'), keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
   { id: 'doors', label: 'Open and shut doors on a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map, click a door’s badge)', keywords: 'door doors open shut close secret door portal dd2vtt dungeondraft light tokens walls' },
-  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Tokens › Uncovering)', keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision sees in the dark fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
-  { id: 'drawing', label: 'Drawing on a shown map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open the map you’re showing players › Tools › Draw)', keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
-  { id: 'partymarker', label: 'Party marker', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map › Tools › Party)', keywords: 'party marker token where is the party move party' },
-  { id: 'drawon', label: 'Draw on an uploaded map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open an uploaded map › Tools › Draw on it)', keywords: 'draw on it uploaded map picture edit annotate' },
+  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Tokens › Uncovering'), keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision sees in the dark fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
+  { id: 'drawing', label: 'Drawing on a shown map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Draw', 'open the map you’re showing players'), keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
+  { id: 'partymarker', label: 'Party marker', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Party'), keywords: 'party marker token where is the party move party' },
+  { id: 'drawon', label: 'Draw on an uploaded map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Draw on it', 'open an uploaded map'), keywords: 'draw on it uploaded map picture edit annotate' },
   { id: 'references', label: 'Worldbuilding references', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs'), who: own, where: 'Look it up (Worldbuilding references)', keywords: 'worldbuilding references reference real world history wikipedia medieval bestiary beast lore beasts animals fashion dress clothing costume heraldry coat of arms smithsonian 3d objects museum cookery food recipes' },
   { id: 'beastlore', label: 'Beast lore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Worldbuilding references › Beast lore)', keywords: 'beast lore bestiary medieval beasts animals creatures monsters birds serpents dragon basilisk unicorn griffin phoenix pelican folklore what it stands for symbol meaning' },
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
   { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
-  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'people'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
+  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
   { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (Edit › Image › Make a coat of arms)', keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
   { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
-  { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'people?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
+  { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
   { id: 'tags', label: 'Tags', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any list (Tags)', keywords: 'tags tag manager rename merge labels' },
-  { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'people?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },
+  { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },
   { id: 'pagehistory', label: 'Page history', icon: Hourglass, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
   { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything'), who: own, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy' },
   { id: 'pinpage', label: 'Put a page on a map', icon: MapTrifold, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
-  { id: 'wants', label: 'Wants and hooks', icon: UsersThree, to: (f) => w(f, 'people'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
+  { id: 'wants', label: 'Wants and hooks', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
   { id: 'margin', label: 'Margin comments', icon: BookOpenText, to: (f) => w(f, 'stories'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
@@ -950,6 +986,10 @@ export interface NavPlace {
   names?: string[]
   /** The screen that holds it, for a tool inside a screen ("the Lectern"). */
   where?: string
+  /** The same in a phone's words, where the way there differs. */
+  wherePhone?: string
+  /** A tool that needs a session, in a world with none yet: it goes to where one is planned. */
+  planFirst?: boolean
   external?: boolean
 }
 
@@ -977,7 +1017,11 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
   // Campaigns by their own name (a name, like a page's, so never folded into All sessions).
   for (const c of f.campaigns ?? []) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
-  for (const t of TOOLS) if (showsTab(t, f)) add(t.label, t.to(f), t.keywords, { where: t.where })
+  // A tool that opens a window of its own (the master screen's GM corner) does so from search too.
+  for (const t of TOOLS) {
+    const at = toolPlace(t, f)
+    add(t.label, at.to, t.keywords, { where: t.where, wherePhone: t.wherePhone, planFirst: at.planFirst, external: t.external })
+  }
   // Each setting by name, opening its section of World settings at it (only the world's owner has them).
   if (f.viewer === 'gm')
     for (const e of SETTINGS_INDEX) {

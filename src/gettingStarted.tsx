@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle } from '@phosphor-icons/react'
-import { db, type Campaign, type Entity, type World } from './db'
+import { db, kindLabel, newWord, type Campaign, type Entity, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { ImportPages } from './ImportPages'
@@ -14,16 +14,17 @@ import { stillReading } from './hooks'
 import { useImported } from './importedMark'
 import { toast } from './undo'
 import { exampleOf } from './example/load'
+import { toolboxName } from './onPhone'
 
 /**
  * The Desk's "Getting started" card: seven first steps for a new world, each with a button to the
  * place where it's done, each ticking itself once it is. It stays until every step is ticked or the
- * GM presses Hide, and More › Getting started brings it back. All of this is remembered on this
+ * GM presses Hide, and Toolbox (More on a phone) › Getting started brings it back. All of this is remembered on this
  * device, per world (localStorage), like the Hide it always had.
  *
  * It starts by itself only for a world that was new and nearly empty when the Desk first showed it
  * (fewer than 3 pages, no campaign), so worlds made before it and the example worlds aren't nagged;
- * More › Getting started shows it in any world. "New and nearly empty" is only decided once the
+ * Toolbox (More on a phone) › Getting started shows it in any world. "New and nearly empty" is only decided once the
  * world's pages and campaigns have been read: while they load, every world looks empty.
  */
 
@@ -83,7 +84,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const [hidden, setHidden] = useState(() => read(key('hidden', world.id)) === '1')
   const [started, setStarted] = useState(() => read(key('started', world.id)) === '1')
   const [skipped, setSkipped] = useState<string[]>(() => (read(key('skipped', world.id)) ?? '').split(',').filter(Boolean))
-  // More › Getting started (?start=1): back on, whatever it was.
+  // Toolbox (More on a phone) › Getting started (?start=1): back on, whatever it was.
   const bringBack = search.get('start') === '1'
   useEffect(() => {
     if (!bringBack) return
@@ -149,7 +150,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       text: 'Link pages to each other by writing [[Name]].',
       action: (
         <span className="row">
-          <button className="small" onClick={() => create('npc')}>+ New person</button>
+          <button className="small" onClick={() => create('npc')}>+ New {newWord(kindLabel('npc', world.id).one, 'npc')}</button>
           <button className="small" onClick={() => create('location')}>+ New place</button>
         </span>
       ),
@@ -260,7 +261,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
         <span className="grow" />
         <button
           className="small ghost"
-          title="Put it away. More › Getting started brings it back."
+          title={`Put it away. ${toolboxName()} › Getting started brings it back.`}
           onClick={() => {
             write(key('hidden', world.id), '1')
             setHidden(true)

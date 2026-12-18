@@ -56,7 +56,7 @@ import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath 
 import { isChapter } from '../story'
 import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
-import { JumpRow, useKeepScroll } from '../jump'
+import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { DuplicateButton, NewPageButton } from '../NewPage'
 import { BookmarkButton } from '../sidebarParts'
 import { CopyToWorldButton } from '../copyPagesDialog'
@@ -115,11 +115,11 @@ export default function EntityPage() {
   return editing ? (
     <EntityEditor key={entity.id} entity={entity} fresh={params.get('new') === '1' && entity.createdAt === entity.updatedAt} onDone={done} />
   ) : (
-    <EntityView entity={entity} onEdit={() => setParams({ edit: '1' }, { state: { fromPage: true } })} />
+    <EntityView entity={entity} onEdit={(at) => setParams({ edit: '1', ...(at ? { at } : {}) }, { state: { fromPage: true } })} />
   )
 }
 
-function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void }) {
+function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: string) => void }) {
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
   const words = useWords()
@@ -294,7 +294,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
         </div>
         <div className="page-actions">
           {isGM && (
-            <button className="primary" onClick={onEdit}>
+            <button className="primary" onClick={() => onEdit()}>
               <Ico as={PencilSimple} /> Edit
             </button>
           )}
@@ -371,7 +371,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
               <Markdown text={e.body} entities={entities} worldId={worldId} showSecrets={isGM} />
             </div>
           ) : isGM && !e.template ? (
-            <button className="write-description" onClick={onEdit}>
+            <button className="write-description" onClick={() => onEdit()}>
               <Ico as={PencilSimple} /> Write a description
             </button>
           ) : null}
@@ -444,7 +444,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: () => void 
             {image ? (
               <img className="portrait" src={image} alt={e.name} />
             ) : isGM && !e.template ? (
-              <button className="portrait-placeholder" onClick={onEdit} title="Add a picture">
+              <button className="portrait-placeholder" onClick={() => onEdit(EDIT_IMAGE)} title="Add a picture">
                 <span aria-hidden="true">{lettered ? initials(e.name) : <PageIcon page={e} world={world} size="1em" />}</span>
                 <small>Add a picture</small>
               </button>
@@ -713,6 +713,9 @@ function sayMoved(merged: Entity, under: { id: string; from?: string }[], world:
   })
 }
 
+/** The editor's Image part: “Add a picture” on a page opens the editor there (`?edit=1&at=edit-image`). */
+const EDIT_IMAGE = 'edit-image'
+
 /**
  * The page editor. Nothing typed here is lost: Save writes it; leaving any other way (a link, Back,
  * another screen) saves it too, with Undo; closing the tab asks first, and the draft is also kept on
@@ -722,6 +725,19 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const { worldId, world } = useWorld()
   const words = useWords()
   const navigate = useNavigate()
+  // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form): go
+  // there, and once more when the text boxes above it have settled.
+  const [search] = useSearchParams()
+  const [arrive] = useState(() => search.get('at'))
+  useEffect(() => {
+    if (arrive !== EDIT_IMAGE) return
+    const frame = requestAnimationFrame(() => jumpTo(arrive))
+    const later = setTimeout(() => jumpTo(arrive), 250)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(later)
+    }
+  }, [arrive])
   // The page as it was when the editor opened. Saving writes only what you changed from this, on top of
   // the page as it is now, so edits that arrived meanwhile (a player, a co-GM, another device) survive.
   const [opened] = useState(entity)
@@ -1259,7 +1275,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               </p>
             )}
           </div>
-          <div>
+          <div id={EDIT_IMAGE}>
             <div className="label">
               Image <Help topic="existingImage" />
             </div>

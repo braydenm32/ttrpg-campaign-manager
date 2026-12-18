@@ -6,7 +6,7 @@ import { db, type World } from '../db'
 import { Help, HelpTipsToggle } from '../help'
 import { formatBytes, useTemplates, useWorld } from '../hooks'
 import { Ico } from '../icons'
-import { MORE_GROUPS, moreFor, type NavTab } from '../nav'
+import { MORE_GROUPS, moreFor, PLAN_FIRST, type NavTab } from '../nav'
 import { hrefFor } from '../paths'
 import { ShellFoot, useFrameContext } from '../Sidebar'
 import { isNew, StarButton, toolEntries, toolMatches, useToolStars, type ToolEntry } from '../toolbox'
@@ -73,7 +73,7 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const { stars, toggle } = useToolStars(world)
   const all = toolEntries(frame.facts)
   const shown = query.trim() ? all.filter((e) => toolMatches(e, query)) : all
-  const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to)
+  const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   const groups: { label: string; blurb?: string; items: ToolEntry[] }[] = []
   for (const e of shown) {
     const g = groups.find((x) => x.label === e.group) ?? (groups.push({ label: e.group, blurb: blurbOf(e), items: [] }), groups[groups.length - 1])
@@ -82,8 +82,8 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const inside = groups.findIndex((g) => g.items[0]?.where)
   const card = (e: ToolEntry) => (
     <li key={e.key} className={`tool-li ${e.to ? '' : 'more-wide'}`}>
-      <MoreItem item={e.item} to={e.to} count={counts[e.item.id] && !e.where ? counts[e.item.id] : undefined} where={e.where} fresh={isNew(e.key)} />
-      {e.to && <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />}
+      <MoreItem item={e.item} to={e.to} count={counts[e.item.id] && !e.where ? counts[e.item.id] : undefined} where={e.where} wherePhone={e.wherePhone} planFirst={e.planFirst} fresh={isNew(e.key)} />
+      {e.to && !e.planFirst && <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />}
     </li>
   )
   return (
@@ -155,7 +155,7 @@ function useCounts(worldId: string, gm: boolean): Record<string, string | undefi
   }
 }
 
-function MoreItem({ item, to, count, where, fresh }: { item: NavTab; to?: string; count?: string; where?: string; fresh?: boolean }) {
+function MoreItem({ item, to, count, where, wherePhone, planFirst, fresh }: { item: NavTab; to?: string; count?: string; where?: string; wherePhone?: string; planFirst?: boolean; fresh?: boolean }) {
   // Print has no address of its own: it's a button on every page and session, so this is a note, not a button.
   if (!to)
     return (
@@ -171,7 +171,24 @@ function MoreItem({ item, to, count, where, fresh }: { item: NavTab; to?: string
           {item.label}
           {fresh && <span className="tool-new">New</span>}
         </b>
-        {where ? <small className="muted">In {where}</small> : item.blurb && <small className="muted">{item.blurb}</small>}
+        {/* A tool that needs a session, before the world has one: the tile goes to where one is planned, and says so. */}
+        {planFirst && <small className="tool-plan-first">{PLAN_FIRST}</small>}
+        {where ? (
+          <small className="muted">
+            In{' '}
+            {wherePhone ? (
+              // A map's tools: a laptop's buttons, a phone's “All tools”.
+              <>
+                <span className="not-phone">{where}</span>
+                <span className="phone-only">{wherePhone}</span>
+              </>
+            ) : (
+              where
+            )}
+          </small>
+        ) : (
+          item.blurb && <small className="muted">{item.blurb}</small>
+        )}
       </span>
       {count && <span className="more-count">{count}</span>}
     </>

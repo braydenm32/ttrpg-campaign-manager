@@ -4,6 +4,7 @@ import type { Entity } from './db'
 import { Empty, Modal } from './components'
 import { Help } from './help'
 import { Thumb, useShowablePictures } from './showing'
+import { toolboxName } from './onPhone'
 
 const PAGE = 48
 
@@ -58,7 +59,7 @@ export function ImagePicker({
           />
         )}
         {pictures.length === 0 ? (
-          <Empty>No pictures in this world yet. Upload one on a page, or in More › Files, and it can be used here after.</Empty>
+          <Empty>No pictures in this world yet. Upload one on a page, or in {toolboxName()} › Files, and it can be used here after.</Empty>
         ) : found.length === 0 ? (
           <Empty>No picture’s name or tag has “{q.trim()}” in it.</Empty>
         ) : (

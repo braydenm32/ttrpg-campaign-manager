@@ -27,7 +27,7 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **GM-only passages.** Open [[Varra Nine-Knuckles]]. Some passages show a 🔒: those are GM only and players never see them. Others are marked for one character: only Varra's player reads that her grandmother is the Kingslayer. Every PC page has one. [[Quorl Many-Words]] is a good second look.
 
-**Places inside places.** [[The Lantern Keep]] sits inside [[Lantern Hill]], inside [[Cinderford]], inside [[The March of Cinders]], inside [[The Ashenreach]]. The sidebar opens down to wherever you are, and each place lists what's inside it.
+**Places inside places.** [[The Lantern Keep]] sits inside [[Lantern Hill]], inside [[Cinderford]], inside [[The March of Cinders]], inside [[The Ashenreach]]. The line across the top of each place's page shows what it sits inside, and each place lists what's inside it.
 
 **A street to walk.** [[Ford Street]] is Cinderford's high street, six hundred paces from the West Gate to the Treaty Bell, and the place to send a party with an afternoon and a few coppers: [[The Bridle & Yoke]], [[Ninefingers Forge]], [[The Turncoat]], [[The Hock]], [[The Baker's Wife]], [[Harrow's Simples]], [[The Salt Lake]], [[Quist & Daughter, Surveyors]] and [[The Reeve's House]], and [[Hesk's Chandlery]] a walk away in the Smokes. Every price in the March is on one page, [[What Things Cost in the Ashenreach]]. When the street goes quiet, roll on [[Street Events in Cinderford]].
 
@@ -45,19 +45,19 @@ Each stop below is a real page or screen you can open now. The little **?** butt
 
 **History in ages.** **History › Timeline** splits history into ages, from the myths before the count, through [[The Battle of Cinders]], to the campaign's own events, which start on 14 Ashfall.
 
-**The calendar and two moons.** Story › Date and time holds this world's own calendar (Edit calendar): twelve months, six-day weeks, and two moons. The pale one sets the rent. The red one, [[The Ember]], rose the night of Cinders, and when it's full the dead dream.
+**The calendar and two moons.** **History › Date and time** holds this world's own calendar (Edit calendar): twelve months, six-day weeks, and two moons. The pale one sets the rent. The red one, [[The Ember]], rose the night of Cinders, and when it's full the dead dream.
 
 **Party loot.** **Campaign › Party loot** shows who carries what. Set "Carried by" on any item, like [[The Cut Oil Tin]], once the party finds it.
 
 **Table rules.** **Toolbox › Table rules** has the safety tools (lines and veils) for this world. Agree them with your table before session 1; every player can read them and use the X-card.
 
-**Templates.** Making an NPC or a place? Pick "From template: NPC (Vael Ardith style)" from the New menu and you get the headings this world uses, ready to fill.
+**Templates.** Making an NPC or a place? Open **Atlas › People**, pick "From template: NPC (Vael Ardith style)" under **+ New NPC ▾**, and you get the headings this world uses, ready to fill.
 
 **Handouts ready to show.** **Toolbox › Handouts** lists the letters, notices and charts under "Ready to show", like the [[Pay Notice]], [[A Perfumed Letter]] and [[The Gatehouse Board]], whose every notice opens a door into a side quest. "Reveal and show" puts one on every player's screen at the right moment.
 
 **Maps.** Five maps ship with this world: the continent, the Ashenreach, Cinderford, the Glass Barrow and the Lip of the Rent. **Atlas › Maps** opens them, and is also where you can upload your own or draw one in the map builder.
 
-**Flavour pages.** When a scene needs texture, the Lore section has it: [[Feasts, Fasts and Holy Days]], [[Songs of the March]], [[Food and Drink of the March]], [[Coins and Money Slang]], [[Signals of Cinderford]] and [[The Reckoning of Years]]. They are written to be read aloud in pieces, and most are open to players.
+**Flavour pages.** When a scene needs texture, **Atlas › Legends** has it: [[Feasts, Fasts and Holy Days]], [[Songs of the March]], [[Food and Drink of the March]], [[Coins and Money Slang]], [[Signals of Cinderford]] and [[The Reckoning of Years]]. They are written to be read aloud in pieces, and most are open to players.
 
 **Preview as a player.** At the bottom of the sidebar, "Viewing as" switches to Player and shows exactly what your table sees: everything GM only vanishes. Try it on [[Varra Nine-Knuckles]], then switch back.
 

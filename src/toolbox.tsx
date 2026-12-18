@@ -3,7 +3,8 @@ import { Star } from '@phosphor-icons/react'
 import { db, type World } from './db'
 import { HELP } from './help'
 import { Ico } from './icons'
-import { allowed, moreFor, MORE_GROUPS, showsTab, TOOLS, type NavFacts, type NavTab } from './nav'
+import { allowed, moreFor, MORE_GROUPS, toolPlace, TOOLS, type NavFacts, type NavTab, type NavTool } from './nav'
+import { sameLetters } from './text'
 
 /**
  * The Toolbox (the GM's More page on a laptop, December 2026): every tool in the app in one list,
@@ -19,6 +20,10 @@ export interface ToolEntry {
   to?: string
   /** For a tool inside another screen: that screen ("the Lectern (Show players)"). */
   where?: string
+  /** The same in a phone's words, where the way there differs (a map's “All tools”). */
+  wherePhone?: string
+  /** It needs a session and the world has none yet: `to` is where one is planned, and the tile says so. */
+  planFirst?: boolean
   /** The heading it sits under in the Toolbox. */
   group: string
 }
@@ -81,12 +86,17 @@ function groupOf(where: string) {
 }
 const INSIDE_ORDER = ['At the Lectern', 'On a map', 'In a session or campaign', 'On pages, lists and stories', 'In World settings']
 
+/** A tool inside another screen as the Toolbox lists it, if the GM has it now (one that needs a session waits for the first with “Plan a session first”). */
+function insideEntry(t: NavTool, f: NavFacts): ToolEntry | undefined {
+  const at = toolPlace(t, f)
+  return at.to ? { key: `t:${t.id}`, item: t, to: at.to, where: t.where, wherePhone: t.wherePhone, planFirst: at.planFirst, group: groupOf(t.where) } : undefined
+}
+
 /** Every tool the GM has right now, the More groups first and then the tools inside screens. */
 export function toolEntries(f: NavFacts): ToolEntry[] {
   const out: ToolEntry[] = []
   for (const g of moreFor(f)) for (const t of g.items) out.push({ key: `m:${t.id}`, item: t, to: t.to(f), group: g.label })
-  const inside: ToolEntry[] = []
-  for (const t of TOOLS) if (showsTab(t, f)) inside.push({ key: `t:${t.id}`, item: t, to: t.to(f), where: t.where, group: groupOf(t.where) })
+  const inside: ToolEntry[] = TOOLS.map((t) => insideEntry(t, f)).filter((e): e is ToolEntry => !!e)
   inside.sort((a, b) => INSIDE_ORDER.indexOf(a.group) - INSIDE_ORDER.indexOf(b.group))
   return [...out, ...inside]
 }
@@ -98,14 +108,20 @@ export function toolByKey(f: NavFacts, key: string): ToolEntry | undefined {
     const item = MORE_GROUPS.flatMap((g) => g.items.map((t) => ({ t, g: g.label }))).find((x) => x.t.id === id && allowed(x.t, f))
     return item && { key, item: item.t, to: item.t.to(f), group: item.g }
   }
-  const t = TOOLS.find((x) => x.id === id && showsTab(x, f))
-  return t && { key, item: t, to: t.to(f), where: t.where, group: groupOf(t.where) }
+  for (const t of TOOLS) {
+    const e = t.id === id ? insideEntry(t, f) : undefined
+    if (e) return e
+  }
 }
 
-/** Whether a tool matches what was typed (every word somewhere in its name, line, words or place). */
+/**
+ * Whether a tool matches what was typed (every word somewhere in its name, line, words or place).
+ * Typed with a keyboard's own apostrophe or the curly one, a hyphen or a space, it is the same
+ * (“who's speaking”, “coat of arms maker”): `sameLetters`, as search reads it.
+ */
 export function toolMatches(e: ToolEntry, query: string) {
-  const q = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const text = `${e.item.label} ${e.item.blurb ?? ''} ${e.item.keywords ?? ''} ${e.where ?? ''} ${e.group}`.toLowerCase()
+  const q = sameLetters(query).split(/\s+/).filter(Boolean)
+  const text = sameLetters(`${e.item.label} ${e.item.blurb ?? ''} ${e.item.keywords ?? ''} ${e.where ?? ''} ${e.wherePhone ?? ''} ${e.group}`)
   return q.every((w) => text.includes(w))
 }
 
@@ -152,7 +168,7 @@ export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
 /** The starred tools, under Toolbox in the laptop's sidebar. The one open is lit (it isn't listed again above). */
 export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
   const { stars } = useToolStars(world)
-  const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to)
+  const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   if (!list.length) return null
   return (
     <nav className="area-subtabs sidebar-starred" aria-label="Starred tools" title={HELP.toolStars}>

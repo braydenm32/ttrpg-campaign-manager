@@ -60,6 +60,7 @@ async function worldWithPicture(context: BrowserContext, space: () => unknown, u
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   const worldRow = await page.evaluate(
@@ -242,6 +243,7 @@ test('a map pack’s new pieces wait on this device while the cloud space is ful
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const w = here(page).split('?')[0].split('/').slice(0, 3).join('/')

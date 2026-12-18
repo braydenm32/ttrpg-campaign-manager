@@ -133,6 +133,7 @@ test.describe('the GM (a pretend cloud)', () => {
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Salt Coast')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const worldRow = await page.evaluate(

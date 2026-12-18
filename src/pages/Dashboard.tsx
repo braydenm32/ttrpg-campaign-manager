@@ -1,7 +1,7 @@
 import { BUILDING_HELP, Help, HELP } from '../help'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
@@ -157,6 +157,27 @@ const WORLD_QUESTIONS = [
 ]
 
 /**
+ * Whether the "New campaign" box was cancelled in this world, kept on this device only (never on the
+ * world): a world made for a game whose campaign was put off asks for one with a full-size button near
+ * the top of its Desk, while one made "Just building it for now" keeps the quiet line at its foot.
+ */
+const campaignPutOffKey = (worldId: string) => `atlas.campaignPutOff.${worldId}`
+function readPutOff(worldId: string) {
+  try {
+    return localStorage.getItem(campaignPutOffKey(worldId)) === '1'
+  } catch {
+    return false
+  }
+}
+function notePutOff(worldId: string) {
+  try {
+    localStorage.setItem(campaignPutOffKey(worldId), '1')
+  } catch {
+    // Not remembered: the quiet line at the foot is still there.
+  }
+}
+
+/**
  * The Desk of a worldbuilding world (no campaign yet, or game tools hidden): where you left off,
  * names mentioned but not written, the world by kind, one question to write to, and the first
  * steps. Nothing here is about sessions or players; "Start a campaign" at the foot brings the
@@ -169,9 +190,27 @@ function BuildingDesk({ world }: { world: World }) {
   const campaigns = useCampaigns(worldId)
   const sessions = useWorldSessions(worldId)
   // "Running a game in it" on the new-world form arrives here with ?campaign=1: the first campaign is asked for straight away.
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const inbox = useInbox()
   const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1')
+  const [putOff, setPutOff] = useState(() => readPutOff(worldId))
+  // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
+  // in a world made “Just building it for now” and cancelled leaves that world as it was.
+  const askedOnCreate = useRef(params.get('campaign') === '1')
+  // Cancel: the box stays shut on a reload (the address loses ?campaign=1), and the Desk asks with a button instead.
+  const cancelCampaign = () => {
+    setNewCampaign(false)
+    if (askedOnCreate.current) {
+      notePutOff(worldId)
+      setPutOff(true)
+    }
+    if (params.has('campaign')) {
+      const next = new URLSearchParams(params)
+      next.delete('campaign')
+      setParams(next, { replace: true })
+    }
+  }
+  const askForCampaign = putOff && !world.hideGame
   // A different question each day, and "Another" steps on from there.
   const [step, setStep] = useState(0)
   const question = WORLD_QUESTIONS[(Math.floor(Date.now() / 86_400_000) + step) % WORLD_QUESTIONS.length]
@@ -186,6 +225,16 @@ function BuildingDesk({ world }: { world: World }) {
       <WorldCover world={world} compact>
         <NewPageMenu world={world} building />
       </WorldCover>
+      {askForCampaign && (
+        <section className="card start-campaign" aria-label="Start a campaign">
+          <p>
+            Sessions, players and the table tools come in with this world’s first campaign. <Help topic="building" />
+          </p>
+          <button className="primary" onClick={() => setNewCampaign(true)}>
+            Start a campaign
+          </button>
+        </section>
+      )}
       <ExampleStartHere world={world} entities={entities} />
       <RecentlyOpenedRow world={world} entities={entities} />
       {/* People who joined a world with no campaign can still write in: what they sent is never out of sight. */}
@@ -234,7 +283,8 @@ function BuildingDesk({ world }: { world: World }) {
       </div>
       <WantedPages worldId={worldId} entities={entities} sessions={sessions} />
       <RecentlyChanged world={world} entities={entities} />
-      <p className="building-foot small muted">
+      {/* Asked for up top instead once the campaign box was put off. */}
+      {!askForCampaign && <p className="building-foot small muted">
         {world.hideGame ? (
           <>
             <span>{exampleOf(world) === 'vael-ardith' ? 'This example also holds a whole campaign (sessions, quests, players), tucked away for now.' : 'Game tools are hidden in this world.'}</span>
@@ -248,10 +298,8 @@ function BuildingDesk({ world }: { world: World }) {
             <button className="small ghost" onClick={() => setNewCampaign(true)}>Start a campaign in this world</button>
           </>
         )}
-      </p>
-      {newCampaign && (
-        <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={() => setNewCampaign(false)} onCreated={(id) => navigate(`${worldPath(worldId)}/c/${id}`)} />
-      )}
+      </p>}
+      {newCampaign && <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={cancelCampaign} onCreated={(id) => navigate(`${worldPath(worldId)}/c/${id}`)} />}
     </div>
   )
 }

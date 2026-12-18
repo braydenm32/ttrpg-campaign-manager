@@ -610,6 +610,7 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('Test token moves')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]
@@ -1293,6 +1294,7 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     await host.goto('/')
     await host.getByRole('button', { name: /New world/ }).click()
     await host.getByLabel('Name').fill('Test walls')
+    await host.getByLabel(/Just building it for now/).check()
     await host.getByRole('button', { name: 'Create world' }).click()
     await host.waitForURL(/\/w\/[^/]+/)
     const w = new URL(host.url()).pathname.match(/^\/w\/[^/]+/)![0]
@@ -1513,6 +1515,7 @@ async function gmShowing(browser: Browser, name: string, drawing: object | undef
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill(name)
+  await page.getByLabel(/Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]

@@ -713,6 +713,7 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
   await page.goto('/')
   await page.getByRole('button', { name: /New world/ }).click()
   await page.getByLabel('Name').fill(name)
+  await page.getByLabel(/Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
   const w = new URL(page.url()).pathname.match(/^\/w\/[^/]+/)![0]

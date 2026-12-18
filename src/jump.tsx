@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Help, type HelpTopic } from './help'
 
 /**
@@ -62,9 +62,16 @@ const scrollKey = (key: string) => `scroll.${key}`
  * Remembers how far down this step of history was scrolled, and puts it back when you come back to
  * it (Back, or a reload). `ready` says the screen has drawn its content, so there's somewhere to
  * scroll to. Without a remembered place, an `at=` in the address jumps to that part instead.
+ *
+ * Arriving by a link is a new step, with no place of its own to remember: the window is still as
+ * far down as the screen just left (a tile low on the Toolbox), and that gets written down as this
+ * step's place while the new screen is drawn. So on arriving, the part named in the address comes
+ * first; a remembered place only counts on coming back.
  */
 export function useKeepScroll(ready: boolean) {
   const { key } = useLocation()
+  const how = useNavigationType()
+  const back = how === 'POP'
   const [params] = useSearchParams()
   const at = params.get('at')
   const done = useRef<string | undefined>(undefined)
@@ -78,11 +85,16 @@ export function useKeepScroll(ready: boolean) {
       // Storage blocked: start at the top.
     }
     // Twice: once now, and once more after pictures and folded panels have settled.
-    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : undefined)
+    // Arriving by a link never takes the last screen's scroll: the part named, else the top. Only a
+    // new step is an arrival: a filter or a find box swapping the address (replace) stays where it is.
+    const arrived = how === 'PUSH'
+    if (at && !back) saved = 0
+    if (arrived) saved = 0
+    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : arrived ? window.scrollTo(0, 0) : undefined)
     requestAnimationFrame(go)
     const later = setTimeout(go, 250)
     return () => clearTimeout(later)
-  }, [ready, key, at])
+  }, [ready, key, at, back])
   useEffect(() => {
     let frame = 0
     const save = () => {

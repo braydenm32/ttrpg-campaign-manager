@@ -1,4 +1,5 @@
 import { expect, here, open, test, type Page } from './fixtures'
+import { putBack } from './lib/records'
 
 /**
  * The world's frame (src/Sidebar.tsx, from src/nav.ts): the areas (the sidebar on a laptop, the bar
@@ -147,4 +148,22 @@ test.describe('player view', () => {
     for (const gm of ['Soundboard', 'Generators', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Templates', 'Recently deleted'])
       await expect(page.getByRole('link', { name: new RegExp(`^${gm}`) })).toHaveCount(0)
   })
+})
+
+test('with two campaigns, the lit “All sessions” in the sidebar is the campaign whose page is open', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  const first = world.dump.campaigns[0]
+  const id = 'test-second-campaign'
+  await open(page, '/')
+  try {
+    await putBack(page, 'campaigns', [[id, { ...first, id, name: 'The Second Road', createdAt: Date.now() }]])
+    const allSessions = areas(page).getByRole('navigation', { name: 'Session', exact: true }).getByRole('link', { name: 'All sessions' })
+    for (const c of [id, first.id]) {
+      await open(page, `/w/${world.slug}/c/${c}`)
+      await expect(allSessions).toHaveAttribute('href', `/w/${world.slug}/c/${c}`)
+      await expect(allSessions).toHaveAttribute('aria-current', 'page')
+    }
+  } finally {
+    await putBack(page, 'campaigns', [[id, null]])
+  }
 })

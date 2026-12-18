@@ -4,7 +4,7 @@ import type { Showing } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
-import { curtainDown, removeHandout, revealAndShow, revealShowNote, ShowBoards, ShowingView, ShowPanel, showToSome, showWithUndo } from '../showing'
+import { curtainDown, removeHandout, revealAndShow, revealShowNote, ShowingView, ShowPanel, showToSome, showWithUndo } from '../showing'
 import { TvControls } from '../tvScreen'
 import { useViewMode } from '../viewMode'
 import { useState } from 'react'
@@ -56,10 +56,7 @@ export default function Handouts() {
       )}
       {isGM && (
         <section>
-          <h2>
-            Several at once <Help topic="showSeveral" />
-          </h2>
-          <ShowBoards world={world} />
+          {/* Spreads (several at once) are the Spreads tab of Show players, just above: one place, not two. */}
           <h2>
             Ready to show <Help topic="handoutsReady" />
           </h2>

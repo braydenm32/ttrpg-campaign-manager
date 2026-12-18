@@ -40,11 +40,11 @@ export const ENTITY_LABELS: Record<EntityType, { one: string; many: string; icon
 }
 
 /**
- * The word after "+ New" on a button: People make a "person" (an NPC), and other kinds go in
- * small letters ("+ New place") unless they're short for something ("+ New NPC" never shows).
+ * The word after "+ New" on a button: kinds go in small letters ("+ New place") unless they're short
+ * for something ("+ New NPC"). An NPC is "+ New NPC" in a world with a game in it and "+ New person"
+ * in a worldbuilding world, where its kind is called Person (typeLabel; the owner's choice of 9 December).
  */
-export function newWord(one: string, type: EntityType) {
-  if (type === 'npc') return 'person'
+export function newWord(one: string, _type?: EntityType) {
   return /^[A-Z]{2}/.test(one) ? one : one.toLowerCase()
 }
 
