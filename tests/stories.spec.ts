@@ -349,68 +349,94 @@ test('the writer: a comment in the margin, a part of the book, and how the book 
   test.skip(test.info().project.name !== 'laptop', 'the writer on a phone is opened by the screens test')
   const [one, two] = TEST_STORY.chapters
   await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
-  const text = page.locator('.story-desk .ProseMirror')
-  await expect(text).toContainText('a week late')
+  // Everything it changes is put back at the end (a new part, the book's look, the comment), so the
+  // reading test after it in the same worker reads the book as it was.
+  const ids: string[] = [TEST_STORY.id, ...TEST_STORY.chapters.map((c) => c.id)]
+  const before = await Promise.all(ids.map((id) => getRecord(page, 'entities', id)))
+  const worldBefore = await getRecord(page, 'worlds', world.id)
+  try {
+    const text = page.locator('.story-desk .ProseMirror')
+    await expect(text).toContainText('a week late')
 
-  // Pick some words and comment on them: the comment sits beside the chapter, never in it.
-  await text.evaluate((el) => {
-    // As a reader picking words with the mouse: the text has the caret, then the words are chosen.
-    ;(el as HTMLElement).focus()
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      const at = n.textContent!.indexOf('a week late')
-      if (at < 0) continue
-      const range = document.createRange()
-      range.setStart(n, at)
-      range.setEnd(n, at + 'a week late'.length)
-      const sel = getSelection()!
-      sel.removeAllRanges()
-      sel.addRange(range)
-      return
-    }
-  })
-  await page.locator('.story-desk .pm-toolbar').getByRole('button', { name: 'Comment' }).click()
-  const panel = page.getByRole('complementary', { name: 'Comments' })
-  await expect(panel).toContainText('“a week late”')
-  await panel.getByLabel('Your comment').fill('Too slow? Say how long.')
-  await panel.getByRole('button', { name: 'Comment', exact: true }).click()
-  await expect(panel.locator('.margin-text')).toHaveText(['Too slow? Say how long.'])
-  await expect(page.locator('.story-desk .margin-mark')).toHaveText('a week late')
-  await expect(panel.getByRole('button', { name: 'Comments (1)' })).toBeVisible()
-  const notes = async () => ((await getRecord(page, 'worlds', world.id)) as { gmScreen?: { storyNotes?: Record<string, { comments?: unknown[] }> } }).gmScreen?.storyNotes?.[one.id]?.comments
-  await expect.poll(notes).toEqual([expect.objectContaining({ quote: 'a week late', nth: 0, text: 'Too slow? Say how long.' })])
-  expect(((await getRecord(page, 'entities', one.id)) as unknown as Entity).body).toBe(one.body)
-  // Done: kept, but its words are no longer marked.
-  await panel.getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(page.locator('.story-desk .margin-mark')).toHaveCount(0)
-  await expect(panel.locator('.margin-done summary')).toHaveText('Done (1)')
+    // Pick some words and comment on them: the comment sits beside the chapter, never in it.
+    await text.evaluate((el) => {
+      // As a reader picking words with the mouse: the text has the caret, then the words are chosen.
+      ;(el as HTMLElement).focus()
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const at = n.textContent!.indexOf('a week late')
+        if (at < 0) continue
+        const range = document.createRange()
+        range.setStart(n, at)
+        range.setEnd(n, at + 'a week late'.length)
+        const sel = getSelection()!
+        sel.removeAllRanges()
+        sel.addRange(range)
+        return
+      }
+    })
+    await page.locator('.story-desk .pm-toolbar').getByRole('button', { name: 'Comment' }).click()
+    const panel = page.getByRole('complementary', { name: 'Comments' })
+    await expect(panel).toContainText('“a week late”')
+    await panel.getByLabel('Your comment').fill('Too slow? Say how long.')
+    await panel.getByRole('button', { name: 'Comment', exact: true }).click()
+    await expect(panel.locator('.margin-text')).toHaveText(['Too slow? Say how long.'])
+    await expect(page.locator('.story-desk .margin-mark')).toHaveText('a week late')
+    await expect(panel.getByRole('button', { name: 'Comments (1)' })).toBeVisible()
+    const notes = async () => ((await getRecord(page, 'worlds', world.id)) as { gmScreen?: { storyNotes?: Record<string, { comments?: unknown[] }> } }).gmScreen?.storyNotes?.[one.id]?.comments
+    await expect.poll(notes).toEqual([expect.objectContaining({ quote: 'a week late', nth: 0, text: 'Too slow? Say how long.' })])
+    expect(((await getRecord(page, 'entities', one.id)) as unknown as Entity).body).toBe(one.body)
+    // Done: kept, but its words are no longer marked.
+    await panel.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(page.locator('.story-desk .margin-mark')).toHaveCount(0)
+    await expect(panel.locator('.margin-done summary')).toHaveText('Done (1)')
 
-  // A part, moved to head the second chapter.
-  const list = page.getByRole('navigation', { name: 'Chapters' })
-  await list.getByRole('button', { name: 'Part', exact: true }).click()
-  await page.getByLabel('Name of the part').fill('The Long Road')
-  await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /2\. The Unwritten Ledger/, /Part One\s*The Long Road/])
-  await page.getByRole('button', { name: 'More for this chapter' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Keep beside the story' })).toHaveCount(0)
-  await page.getByRole('menuitem', { name: 'Move earlier' }).click()
-  await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /Part One\s*The Long Road/, /2\. The Unwritten Ledger/])
-  await expect(page.locator('.story-desk .chapter-meta')).toContainText('A part of the book')
+    // A part, moved to head the second chapter.
+    const list = page.getByRole('navigation', { name: 'Chapters' })
+    await list.getByRole('button', { name: 'Part', exact: true }).click()
+    await page.getByLabel('Name of the part').fill('The Long Road')
+    await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /2\. The Unwritten Ledger/, /Part One\s*The Long Road/])
+    await page.getByRole('button', { name: 'More for this chapter' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Keep beside the story' })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'Move earlier' }).click()
+    await expect(list.locator('.chapter-list').first().locator('li')).toHaveText([/1\. A Wagon Short/, /Part One\s*The Long Road/, /2\. The Unwritten Ledger/])
+    await expect(page.locator('.story-desk .chapter-meta')).toContainText('A part of the book')
 
-  // How the book looks, in About.
-  await page.getByRole('button', { name: 'About' }).click()
-  const about = page.getByRole('dialog', { name: 'About this story' })
-  await about.getByLabel('Typeface').selectOption({ label: 'Palatino' })
-  await about.getByLabel('Page size').selectOption({ label: 'A5 (half of A4)' })
-  await about.getByRole('button', { name: 'Save' }).click()
-  await expect.poll(async () => (await getRecord(page, 'entities', TEST_STORY.id)) as unknown as Entity).toMatchObject({ storyFont: 'palatino', storyPage: 'a5' })
+    // How the book looks, in About.
+    await page.getByRole('button', { name: 'About' }).click()
+    const about = page.getByRole('dialog', { name: 'About this story' })
+    await about.getByLabel('Typeface').selectOption({ label: 'Palatino' })
+    await about.getByLabel('Page size').selectOption({ label: 'A5 (half of A4)' })
+    await about.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', TEST_STORY.id)) as unknown as Entity).toMatchObject({ storyFont: 'palatino', storyPage: 'a5' })
 
-  // Reading and print show the part, and the chapter after it keeps its number.
-  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?read=1`)
-  await expect(page.getByRole('navigation', { name: 'Contents' }).locator('ol li')).toHaveText([new RegExp(one.name), /Part One\s*The Long Road/, new RegExp(`2\\. ${two.name}`)])
-  await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
-  await expect(page.locator('.print-book-part')).toContainText('The Long Road')
-  // The print window takes the story's page size (a style the page carries, not text on it).
-  expect(await page.locator('.print-book style').textContent()).toContain('size: A5')
+    // Reading and print show the part, and the chapter after it keeps its number.
+    await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?read=1`)
+    await expect(page.getByRole('navigation', { name: 'Contents' }).locator('ol li')).toHaveText([new RegExp(one.name), /Part One\s*The Long Road/, new RegExp(`2\\. ${two.name}`)])
+    await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
+    await expect(page.locator('.print-book-part')).toContainText('The Long Road')
+    // The print window takes the story's page size (a style the page carries, not text on it).
+    expect(await page.locator('.print-book style').textContent()).toContain('size: A5')
+  } finally {
+    const added = await page.evaluate(
+      (story) =>
+        new Promise<string[]>((resolve, reject) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const all = req.result.transaction('entities').objectStore('entities').getAll()
+            all.onsuccess = () => {
+              resolve((all.result as { id: string; parentId?: string }[]).filter((e) => e.parentId === story).map((e) => e.id))
+              req.result.close()
+            }
+            all.onerror = () => reject(all.error)
+          }
+        }),
+      TEST_STORY.id,
+    )
+    await putBack(page, 'entities', [...ids.map((id, i): [string, Row | undefined] => [id, before[i]]), ...added.filter((id) => !ids.includes(id)).map((id): [string, null] => [id, null])])
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
 })
 
 test('reading: the GM reads every chapter of the book, players only what is marked for them', async ({ page, world }) => {

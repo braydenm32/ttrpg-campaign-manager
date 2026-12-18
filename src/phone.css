@@ -113,4 +113,6 @@
   .entity-cards > .card > .tags:not(:has([class*='status-'])) { display: none; }
   /* The campaign page's “Finish this campaign…” is a finger's height like the buttons beside it. */
   .finish-campaign { min-height: 44px; }
+  /* A want's Remove button is a fingertip wide as well as tall. */
+  .wants-list button { min-width: 44px; }
 }
