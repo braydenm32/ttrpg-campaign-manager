@@ -282,6 +282,14 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-foot { border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; display: flex; flex-direction: column; gap: .4em; }
 .sidebar .sidebar-foot .nav-foot-link { color: var(--chrome-muted, var(--muted)); }
 .sidebar .sidebar-foot .nav-foot-link:hover { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
+/* The Toolbox and World settings at the foot (2a): lit like an area when open, and a Toolbox screen that isn't starred listed lit under it. */
+.sidebar .sidebar-foot .nav-foot-link.on { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
+.sidebar-foot .foot-subtabs { margin: -.3em 0 0; }
+.sidebar-foot .foot-subtabs a { padding-left: 2.45em; }
+/* The list fades at an edge where there is more to scroll to (Sidebar.tsx sets data-cut). */
+.sidebar-scroll[data-cut='below'] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); }
+.sidebar-scroll[data-cut='above'] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); }
+.sidebar-scroll[data-cut='above below'] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); }
 .mode-switch { display: flex; flex-direction: column; gap: .4em; font-size: .85em; color: var(--chrome-muted, var(--muted)); }
 .mode-switch .segmented { display: flex; }
 .mode-switch .segmented button { flex: 1; justify-content: center; }
@@ -1952,7 +1960,14 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-live { font-size: .85rem; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: .35em; }
 .show-live.on { color: var(--good); font-weight: 600; }
 .show-live.on::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
-.button.show-tv { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+/* The one "Table screen" button and "Usable with a touchscreen" beside it (src/showing.tsx, TableScreenButton). */
+.table-screen-pick { display: inline-flex; align-items: center; gap: .3em .6em; flex-wrap: wrap; }
+.table-screen-pick .button { display: inline-flex; align-items: center; gap: .35em; }
+.table-screen-pick .table-touch { display: inline-flex; align-items: center; gap: .2em; }
+.table-screen-pick label.check { font-size: .85rem; gap: .35em; min-height: 44px; }
+/* Show players' heading: the button and its tick take a line of their own under the name, never past the panel's edge. */
+.lectern-panel-head:has(.table-screen-pick), .lectern-panel > .row.spread:has(.table-screen-pick) { flex-wrap: wrap; }
+.lectern-panel-head:has(.table-screen-pick) > .row { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
 .now-showing { display: flex; align-items: center; gap: .75em; padding: .6em; margin: .3em 0 .7em; background: var(--panel-2); border: 1px solid var(--accent); border-radius: 10px; }
 .now-showing-pic { flex: none; width: 56px; height: 56px; border-radius: 6px; overflow: hidden; background: var(--panel); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--muted); }
 .now-showing-pic img { width: 100%; height: 100%; object-fit: cover; }
@@ -2641,8 +2656,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .light-marker.active { outline: 3px solid var(--text); outline-offset: 2px; }
 .leaflet-image-layer.dark-layer { pointer-events: none; }
 
-/* Starred tools under Toolbox in the sidebar (src/toolbox.tsx). */
-.sidebar-starred a .icon { color: var(--accent); margin-right: .15em; }
+/* Starred tools in the sidebar, under the areas (src/toolbox.tsx). */
+.sidebar-starred a .icon { color: var(--accent); }
+.sidebar-starred a.on { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); font-weight: 500; }
 
 /* Coats of arms (src/arms): the badge beside a name, the large view and the maker. */
 .arms-picture { display: block; max-width: 100%; height: auto; }

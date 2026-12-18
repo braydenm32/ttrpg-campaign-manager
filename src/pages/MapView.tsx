@@ -29,7 +29,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, Lightbulb, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, MagnifyingGlass, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -87,7 +87,10 @@ import { ExportMap } from '../ExportMap'
 import { toClassic, underlayOf } from '../mapDrawing'
 import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
-import { addLight, DarkLayer, LightBar, LightMarkers } from '../mapLightBar'
+import { addLight, DarkLayer, LightBar, LightMarkers, lightNote } from '../mapLightBar'
+import { MapSideSwitch, PlayersSeePanel, useMapSide, type MapSide } from '../mapToolbar'
+import { TheySeeBox, UncoverChoice } from '../partyView'
+import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
 import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
@@ -106,6 +109,10 @@ import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
+/** The tools of each side of Build | Play (src/mapToolbar.tsx); Select and What players see's own (the fog's, the light) are on both. */
+const BUILD_TOOLS: Tool[] = ['pin', 'region', 'line', 'party', 'hex', 'grid-mark']
+const PLAY_TOOLS: Tool[] = ['measure', 'trip', 'ping', 'draw', 'tokens', 'shape']
+const toolSideOf = (t: Tool): MapSide | undefined => (BUILD_TOOLS.includes(t) ? 'build' : PLAY_TOOLS.includes(t) ? 'play' : undefined)
 const COLORS = PIN_COLOURS
 /** Names show on the map from this far in past "whole map in view" (zoom steps), so a zoomed-out map isn't covered in labels. */
 const NAMES_FROM = 0.5
@@ -243,8 +250,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           : undefined
       : undefined
   const [showSettings, setShowSettings] = useState(false)
-  const [fogBar, setFogBar] = useState(false)
-  const [lightBar, setLightBar] = useState(false)
+  // What players see (12b): the fog, how it lifts and the light in one panel beside the map (src/mapToolbar.tsx).
+  const [seeOpen, setSeeOpen] = useState(false)
   const [lightKind, setLightKind] = useState<LightKind>('torch')
   const [pickedLight, setPickedLight] = useState<string>()
   // The Hexes tool: the hex picked (by its number), and whether a tap uncovers it too.
@@ -291,6 +298,18 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     )
   // Layers: the GM's own list for this map (order, ones that start hidden) and the layers the pins in view are on.
   const ownWorld = isGM && world && !world.shared ? world : undefined
+  // This map is the one being shown live to players.
+  const shownNow = !!ownWorld && !ownWorld.spread && isLiveMap(ownWorld.showing) && ownWorld.showing?.mapId === map.id
+  // Build | Play (11c): on a laptop the GM's toolbar shows one side's tools at a time (src/mapToolbar.tsx).
+  // A worldbuilding world has no Play side, and a phone keeps its bar of five, so neither has the switch.
+  const sides = isGM && !building && !phone
+  const [side, setSide] = useMapSide(worldId, !!world, shownNow)
+  const showBuild = !sides || side === 'build'
+  const showPlay = !sides || side === 'play'
+  // A tool of the other side picked some other way than its button (a page's "Put it on the map" picks
+  // Pin, Map settings' "Mark one square"): its side comes up with it, for now only.
+  const toolSide = toolSideOf(tool)
+  if (sides && toolSide && toolSide !== side) setSide(toolSide, false)
   const layerList = ownWorld?.gmScreen?.mapLayers?.[map.id]
   const layers = useMemo(() => layersOf(allPins, layerList), [allPins, layerList])
   const hidden = useMemo(() => hiddenLayers(params, layers), [params, layers])
@@ -353,7 +372,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
   const [timeBar, setTimeBar] = useState<boolean>()
-  const showTime = timeBar ?? (timed || !!at)
+  // (on Play the bar doesn't open by itself for a map with dates: Time is on Build, and Show players is always today)
+  const showTime = timeBar ?? ((timed && showBuild) || !!at)
   // What is on the map on that day, each thing where it stood then. A player never gets a spot under the fog.
   const onMap = useMemo(
     () =>
@@ -588,7 +608,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const ground = useMemo(() => tokenGround(map), [map])
   // Lines drawn and rulers on this map while it is the one shown to players (src/tableMarks.ts): the live
   // table keeps them, never the map. Players' are hidden while "Can draw" is off; the GM's own never.
-  const shownNow = !!ownWorld && !ownWorld.spread && isLiveMap(ownWorld.showing) && ownWorld.showing?.mapId === map.id
   const noDraw = !!ownWorld?.gmScreen?.tokenRules?.noDraw
   // (only the drawings layer and the Draw bar's buttons hear the drawings themselves: StoreDrawings, useLineCounts)
   const drawn = useMemo<DrawnOn | undefined>(() => {
@@ -822,9 +841,49 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // ---------- On a phone: every tool as a tile, five of them on a bar along the foot of the map ----------
   // (each does what its button in the laptop's toolbar does; a phone shows one tool's options at a time)
   const alone = (run: () => void) => () => {
-    setFogBar(false)
-    setLightBar(false)
+    setSeeOpen(false)
     run()
+  }
+  // What players see opens and closes as the Fog and Light buttons did: the tool in hand goes back to Select.
+  // It is showing unless something sits over it beside the map (the settings, the Tokens list, a pin or a
+  // token's card: closing that brings it back); opening it puts those away, and the layers and the key.
+  const seeShown = isGM && seeOpen && !showSettings && !tokensOn && !selectedToken && !selected
+  const toggleSee = (open = !seeShown) => {
+    setSeeOpen(open)
+    setTool('select')
+    setDraft([])
+    setArmed(undefined)
+    setPickedLight(undefined)
+    if (!open) return
+    setShowSettings(false)
+    setShowLayers(false)
+    setShowKey(false)
+    if (selectedId) select()
+  }
+  const seeWord = building ? 'What readers see' : 'What players see'
+  // (said when pointed at: the fog, how it lifts and the light as they are now)
+  const seeTitle = [fog ? 'Fog on' : 'Fog off', fog && !building && uncoveringOf(map) !== 'hand' ? (uncoveringOf(map) === 'own' ? 'Each their own' : 'Party’s view') : '', lit(map.fog) ? map.fog.light.level : ''].filter(Boolean).join(' · ')
+  // Build | Play: a tool of the side going away is put down, its bar with it; Select, the fog's tools, the
+  // light and What players see stay. Going to Play also closes the map's settings, layers and Time
+  // (with the map back on today, as Show players always is).
+  const pickSide = (next: MapSide) => {
+    setSide(next)
+    if (toolSideOf(tool) && toolSideOf(tool) !== next) {
+      setTool('select')
+      setDraft([])
+      setMeasure([])
+      setTrip([])
+      setArmed(undefined)
+      setShapeStart(undefined)
+      setGridCorner(undefined)
+    }
+    if (next !== 'play') return
+    setShowSettings(false)
+    setShowLayers(false)
+    if (showTime) {
+      setTimeBar(false)
+      pickDay(undefined)
+    }
   }
   const toggleTool = (t: Tool) => setTool(tool === t ? 'select' : t)
   const phoneTools: MapTool[] = phone
@@ -838,14 +897,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         ...(isGM && !world?.shared ? [{ id: 'show', group: 'table', label: 'Show players', icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
         ...(isGM
           ? ([
-              { id: 'select', group: 'mark', label: 'Select', icon: <Ico as={HandPalm} />, on: tool === 'select' && !fogBar && !lightBar, run: alone(() => setTool('select')) },
+              { id: 'select', group: 'mark', label: 'Select', icon: <Ico as={HandPalm} />, on: tool === 'select' && !seeShown, run: alone(() => setTool('select')) },
               { id: 'pin', group: 'mark', label: 'Pin', icon: <Ico as={MapPin} />, on: tool === 'pin', run: alone(() => toggleTool('pin')) },
               { id: 'region', group: 'mark', label: 'Region', icon: <Ico as={PolygonIcon} />, on: tool === 'region', run: alone(() => { setDraft([]); toggleTool('region') }) },
               { id: 'line', group: 'mark', label: 'Line', icon: <Ico as={LineSegments} />, on: tool === 'line', run: alone(() => { setDraft([]); toggleTool('line') }) },
               ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={Flag} />, on: tool === 'party', run: alone(pickParty) }]),
               ...(hx && ownWorld ? [{ id: 'hex', group: 'mark', label: 'Hexes', icon: <Ico as={Hexagon} />, on: tool === 'hex', run: alone(() => toggleTool('hex')) }] : []),
-              { id: 'fog', group: 'map', label: 'Fog', icon: <Ico as={CloudFog} />, on: fogBar, title: fog ? 'The fog is on' : undefined, run: () => { setLightBar(false); setFogBar(!fogBar); setTool('select'); setDraft([]) } },
-              ...(building ? [] : [{ id: 'light', group: 'map', label: 'Light', icon: <Ico as={Lightbulb} />, on: lightBar, run: () => { setFogBar(false); setLightBar(!lightBar); setTool('select'); setPickedLight(undefined) } }]),
+              { id: 'see', group: 'map', label: seeWord, icon: <Ico as={Eye} />, on: seeShown, title: seeTitle, run: () => toggleSee() },
             ] as MapTool[])
           : []),
         ...(ownWorld ? [{ id: 'time', group: 'map', label: 'Time', icon: <Ico as={ClockCounterClockwise} />, on: showTime, run: () => setTimeBar(!showTime) } as MapTool] : []),
@@ -1025,6 +1083,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           startHidden={startHidden}
           setStartHidden={setStartHidden}
           doors={doorList.length > 0 ? <DoorsNote /> : undefined}
+          onUncover={() => toggleSee(true)}
           // Players move their own tokens through the live link, so only in a world they've joined (synced).
           players={
             ownWorld.cloud?.enabled ? (
@@ -1120,42 +1179,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }}
         />
       )}
-      {isGM && fogBar && (
-        <FogBar
-          map={map}
-          tool={tool}
-          setTool={(t) => {
-            setTool(t)
-            setDraft([])
-            setFogCorner(undefined)
-            setRoomNote('')
-          }}
-          mode={fogMode}
-          setMode={setFogMode}
-          size={fogSize}
-          setSize={setFogSize}
-          corner={!!fogCorner}
-          rooms={hasRooms}
-          note={roomNote}
-          draft={draft.length}
-          onFinish={finishFogShape}
-          onUndoPoint={() => setDraft((d) => d.slice(0, -1))}
-        />
-      )}
-      {isGM && lightBar && (
-        <LightBar
-          map={map}
-          placing={tool === 'light'}
-          setPlacing={(on) => setTool(on ? 'light' : 'select')}
-          kind={lightKind}
-          setKind={setLightKind}
-          selected={pickedLight}
-          setSelected={setPickedLight}
-          hasParty={!!partyPin}
-          hasWalls={fileWalls.length > 0 || exportDrawing?.scene === 'battle'}
-          doors={doorList.length > 0 ? <DoorsNote /> : undefined}
-        />
-      )}
       {placing && (
         <div className="map-toolbar measure-bar place-bar">
           <span className="small">
@@ -1222,8 +1245,68 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
     </>
   )
-  // What is open beside the map: a pin, the Tokens list, the key, the layers or the settings.
-  const panelOn = !!(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered) || tokensOn || (isGM && selectedToken))
+  // What is open beside the map: a pin, the Tokens list, What players see, the key, the layers or the settings.
+  const panelOn = !!(selected || showSettings || (showLayers && ownWorld) || (showKey && numbered) || tokensOn || (isGM && selectedToken) || (isGM && seeOpen))
+  // What players see: the fog's tools, how the fog lifts (Party's view: a game world's own map) and the light.
+  const hasWalls = fileWalls.length > 0 || exportDrawing?.scene === 'battle'
+  const seePanel = isGM && seeOpen && (
+    <PlayersSeePanel
+      title={seeWord}
+      onClose={() => toggleSee(false)}
+      fog={
+        <FogBar
+          map={map}
+          tool={tool}
+          setTool={(t) => {
+            setTool(t)
+            setDraft([])
+            setFogCorner(undefined)
+            setRoomNote('')
+          }}
+          mode={fogMode}
+          setMode={setFogMode}
+          size={fogSize}
+          setSize={setFogSize}
+          corner={!!fogCorner}
+          rooms={hasRooms}
+          note={roomNote}
+          draft={draft.length}
+          onFinish={finishFogShape}
+          onUndoPoint={() => setDraft((d) => d.slice(0, -1))}
+        />
+      }
+      lifts={
+        ownWorld && !building ? (
+          <>
+            <UncoverChoice map={map} />
+            <TheySeeBox map={map} />
+          </>
+        ) : undefined
+      }
+      light={
+        !building && (
+          <LightBar
+            map={map}
+            placing={tool === 'light'}
+            setPlacing={(on) => setTool(on ? 'light' : 'select')}
+            kind={lightKind}
+            setKind={setLightKind}
+            selected={pickedLight}
+            setSelected={setPickedLight}
+            hasParty={!!partyPin}
+          />
+        )
+      }
+      more={
+        !building && (
+          <>
+            <span className="muted small">{lightNote(hasWalls)}</span>
+            {doorList.length > 0 && <DoorsNote />}
+          </>
+        )
+      }
+    />
+  )
   const panel = panelOn && (
     <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
       {showSettings && isGM ? (
@@ -1337,6 +1420,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             sessionName={inHand ? `#${inHand.number} ${inHand.title}` : undefined}
           />
         )
+      ) : seePanel ? (
+        seePanel
       ) : showLayers && ownWorld ? (
         <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere} hidden={hidden} setHidden={setHidden} onClose={() => setShowLayers(false)} />
       ) : (
@@ -1347,11 +1432,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // On a phone the tool picked puts its options in one sheet over the foot of the map, with what is
   // open beside the map (the Tokens list) under them; a pin or the key alone keep their own sheet.
   const SHEET_NAMES: Partial<Record<Tool, string>> = { measure: 'Ruler', trip: 'Trip', ping: 'Ping', draw: 'Draw', tokens: 'Tokens', shape: 'Shapes', pin: 'Pin', region: 'Region', line: 'Line', party: 'Party', hex: 'Hexes', 'grid-mark': 'Squares' }
-  const sheetName = placing ? 'Place it' : fogBar ? 'Fog' : lightBar ? 'Light' : SHEET_NAMES[tool]
-  const sheetIcon = phoneTools.find((x) => (fogBar ? x.id === 'fog' : lightBar ? x.id === 'light' : x.id === tool))?.icon
+  const sheetName = placing ? 'Place it' : seeShown ? seeWord : SHEET_NAMES[tool]
+  const sheetIcon = phoneTools.find((x) => (seeShown ? x.id === 'see' : x.id === tool))?.icon
   const closeSheet = () => {
-    setFogBar(false)
-    setLightBar(false)
+    setSeeOpen(false)
     setArmed(undefined)
     setDraft([])
     setTool('select')
@@ -1409,18 +1493,46 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           <Help topic="pinNames" keep />
           {numbered && keyEntries.length > 0 && (
-            <button type="button" className={`key-toggle ${showKey ? 'on' : ''}`} aria-pressed={showKey} onClick={() => setShowKey(!showKey)} title="The numbered key: what each number on the map is">
+            <button
+              type="button"
+              className={`key-toggle ${showKey ? 'on' : ''}`}
+              aria-pressed={showKey}
+              onClick={() => {
+                setShowKey(!showKey)
+                if (!showKey) setSeeOpen(false)
+              }}
+              title="The numbered key: what each number on the map is"
+            >
               <Ico as={ListNumbers} /> Key
             </button>
           )}
-          {ownWorld && (
-            <button type="button" className={`layers-toggle ${showLayers ? 'on' : ''}`} aria-pressed={showLayers} onClick={() => setShowLayers(!showLayers)} title="This map’s layers: name them, order them, show and hide them">
+          {/* (Layers and Time are on Build, with the tools that set up the map) */}
+          {ownWorld && showBuild && (
+            <button
+              type="button"
+              className={`layers-toggle ${showLayers ? 'on' : ''}`}
+              aria-pressed={showLayers}
+              onClick={() => {
+                setShowLayers(!showLayers)
+                if (!showLayers) setSeeOpen(false)
+              }}
+              title="This map’s layers: name them, order them, show and hide them"
+            >
               <Ico as={Stack} /> Layers
             </button>
           )}
-          {ownWorld && !phone && timeToggle}
+          {ownWorld && !phone && showBuild && timeToggle}
         </div>
         {!phone && <div className="row map-tools">
+          {/* Build | Play (11c): the GM's tools one side at a time; a player, and a worldbuilding world, have every tool here at once */}
+          {sides && <MapSideSwitch side={side} onChange={pickSide} />}
+          {sides && showPlay && (
+            <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+              <Ico as={HandPalm} /> Select
+            </button>
+          )}
+          {showPlay && (
+            <>
           <div className="segmented">
             <button
               className={tool === 'measure' ? 'on' : ''}
@@ -1480,19 +1592,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Help topic="liveMap" keep />
             </>
           )}
+            </>
+          )}
+          {/* (the GM's Print is on Build, after What players see; with no switch it stays here) */}
           {isGM ? (
-            <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
-              <Ico as={Printer} /> Print
-            </button>
+            !sides && (
+              <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
+                <Ico as={Printer} /> Print
+              </button>
+            )
           ) : (
             <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
               <Ico as={Printer} /> Print
             </Link>
           )}
-          {isGM && (
+          {isGM && showBuild && (
             <>
             <div className="segmented">
-              <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+              <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
                 <Ico as={HandPalm} /> Select
               </button>
               <button className={tool === 'pin' ? 'on' : ''} onClick={() => setTool('pin')} title="Click the map to drop a pin">
@@ -1546,28 +1663,22 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 <Ico as={Hexagon} /> Hexes
               </button>
             )}
-            <button
-              className={fogBar ? 'on' : ''}
-              onClick={() => {
-                setFogBar((f) => !f)
-                setTool('select')
-                setDraft([])
-              }}
-            >
-              <Ico as={CloudFog} /> Fog{fog ? ' (on)' : ''}
+            </>
+          )}
+          {/* What players see (12b), on both sides: the fog, how it lifts and the light, in one panel beside the map */}
+          {isGM && (
+            <button className={seeShown ? 'on' : ''} aria-pressed={seeShown} onClick={() => toggleSee()} title={seeTitle}>
+              <Ico as={Eye} /> {seeWord}
             </button>
-            {!building && <button
-              className={lightBar ? 'on' : ''}
-              onClick={() => {
-                setLightBar((b) => !b)
-                setTool('select')
-                setPickedLight(undefined)
-              }}
-              title="Daylight, dim or dark, and the lights players see by"
-            >
-              <Ico as={Lightbulb} /> Light{lit(map.fog) ? ` (${map.fog.light.level})` : ''}
-            </button>}
-            <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
+          )}
+          {isGM && showBuild && (
+            <>
+              {sides && (
+                <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
+                  <Ico as={Printer} /> Print
+                </button>
+              )}
+              <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
             </>
           )}
         </div>}
@@ -1591,7 +1702,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {hx && <HexLines map={map} hx={hx} gm={isGM} crawl={isGM ? ownWorld?.gmScreen?.hexcrawl?.[map.id] : undefined} picked={tool === 'hex' ? hexPicked : undefined} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
-          {isGM && lightBar && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
+          {isGM && seeOpen && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
               if (tool.startsWith('fog')) fogClick(pos)
@@ -1625,7 +1736,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           />
           <KeepView mapId={map.id} bounds={bounds} />
           <FocusPin pin={selected ?? selectedToken} />
-          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers || tokensOn || (isGM && !!selectedToken)} bar={showTime} bounds={bounds} />
+          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers || tokensOn || (isGM && !!selectedToken) || (isGM && seeOpen)} bar={showTime} bounds={bounds} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -2027,7 +2138,7 @@ function FogLayer({ map, bounds, opacity }: { map: WorldMap; bounds: L.LatLngBou
   return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" />
 }
 
-/** The GM's fog tools: uncover or cover a box, a circle or a shape, and the big switches. */
+/** The GM's fog tools, the Fog part of What players see (src/mapToolbar.tsx): uncover or cover a box, a circle or a shape, and the big switches. */
 function FogBar({
   map,
   tool,
@@ -2131,11 +2242,11 @@ function FogBar({
     })
   }
   return (
-    <div className="map-toolbar fog-bar">
+    <section className="see-part fog-bar">
       {dialog}
-      <strong>
-        <Ico as={CloudFog} /> Fog of war <Help topic="fog" />
-      </strong>
+      <h3>
+        Fog <Help topic="fog" />
+      </h3>
       <label className="inline-check small">
         <input
           type="checkbox"
@@ -2151,44 +2262,54 @@ function FogBar({
       </label>
       {fog?.on && (
         <>
-          <div className="segmented">
-            <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
-              ☀️ Uncover
-            </button>
-            <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
-              <Ico as={CloudFog} /> Cover
-            </button>
-          </div>
-          <div className="segmented">
-            <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
-              ⬤ Circle
-            </button>
-            <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
-              ▭ Box
-            </button>
-            <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
-              ⬠ Shape
-            </button>
-            {rooms && (
-              <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
-                <Ico as={DoorOpen} /> Room
+          <span className="see-row">
+            <span className="segmented">
+              <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
+                ☀️ Uncover
               </button>
-            )}
-          </div>
-          {rooms && <Help topic="fogRoom" keep />}
+              <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
+                <Ico as={CloudFog} /> Cover
+              </button>
+            </span>
+            <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
+              ↶ Undo
+            </button>
+            <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">
+              ↷ Redo
+            </button>
+          </span>
+          <span className="see-row">
+            <span className="segmented">
+              <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
+                ⬤ Circle
+              </button>
+              <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
+                ▭ Box
+              </button>
+              <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
+                ⬠ Shape
+              </button>
+              {rooms && (
+                <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
+                  <Ico as={DoorOpen} /> Room
+                </button>
+              )}
+            </span>
+            {rooms && <Help topic="fogRoom" keep />}
+          </span>
           {tool === 'fog-circle' && (
-            <>
+            <span className="see-row">
               <label className="row small">
                 Size
                 <input type="range" min={0.01} max={0.25} step={0.01} value={size} onChange={(e) => setSize(Number(e.target.value))} />
               </label>
               <span className="muted small">Click, or drag to {mode === 'reveal' ? 'uncover' : 'cover'} a trail</span>
-            </>
+            </span>
           )}
-          {tool === 'fog-room' && <span className="muted small">{note || 'Click inside a room'}</span>}
-          {tool === 'fog-rect' && <span className="muted small">{corner ? 'Now click the opposite corner' : 'Click one corner'}</span>}
+          {tool === 'fog-room' && <span className="see-row muted small">{note || 'Click inside a room'}</span>}
+          {tool === 'fog-rect' && <span className="see-row muted small">{corner ? 'Now click the opposite corner' : 'Click one corner'}</span>}
           {tool === 'fog-shape' && (
-            <>
+            <span className="see-row">
               <span className="muted small">{draft} points</span>
               <button className="primary" disabled={draft < 3} onClick={onFinish}>
                 Finish
@@ -2196,30 +2317,26 @@ function FogBar({
               <button disabled={!draft} onClick={onUndoPoint}>
                 Undo point
               </button>
-            </>
+            </span>
           )}
-          <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
-            ↶ Undo
-          </button>
-          <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">
-            ↷ Redo
-          </button>
-          <button onClick={uncoverAll}>Uncover all</button>
-          <button onClick={coverAll}>Cover all</button>
-          <button
-            className="ghost small"
-            onClick={async () => {
-              if (!confirm('Remove the fog from this map completely? Everything you uncovered is forgotten.')) return
-              setTool('select')
-              await removeFog(map)
-            }}
-          >
-            Remove fog
-          </button>
-          <span className="muted small">{fog.imageId && fog.renderedFrom ? '' : 'Preparing the players’ picture…'}</span>
+          <span className="see-row">
+            <button onClick={uncoverAll}>Uncover all</button>
+            <button onClick={coverAll}>Cover all</button>
+            <button
+              className="ghost small"
+              onClick={async () => {
+                if (!confirm('Remove the fog from this map completely? Everything you uncovered is forgotten.')) return
+                setTool('select')
+                await removeFog(map)
+              }}
+            >
+              Remove fog
+            </button>
+          </span>
+          {!(fog.imageId && fog.renderedFrom) && <span className="see-row muted small">Preparing the players’ picture…</span>}
         </>
       )}
-    </div>
+    </section>
   )
 }
 

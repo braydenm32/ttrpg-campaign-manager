@@ -31,6 +31,7 @@ import { cardsUp } from './cards'
 import { forShowing, gmIdOf } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 import { toolboxName } from './onPhone'
+import { setTableTouch, useTableTouch } from './tableTouch'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
 const ArrangeBoard = lazy(() => import('./showBoard'))
@@ -960,10 +961,7 @@ export function ShowingBanner({ world }: { world: World }) {
           Open the curtain
         </button>
       )}
-      <Link className="button" to={screenPath(world.id)} target="_blank">
-        Table screen
-      </Link>
-      <MasterScreenLink world={world} />
+      <TableScreenButton world={world} />
       {anything && (
         <button
           className="primary"
@@ -979,25 +977,48 @@ export function ShowingBanner({ world }: { world: World }) {
 }
 
 /**
- * "Master screen" beside "Table screen" (src/masterScreen.tsx): a window of its own, for a touchscreen or
- * TV in the middle of the table that everyone can reach. The GM's own, never in a worldbuilding world.
+ * The one "Table screen" button and, beside it, "Usable with a touchscreen" (13c, 13.1a, 13.2a): a tick
+ * kept on this device (src/tableTouch.ts), offered only in the GM's own copy of a world with a game.
+ * Unticked it opens the table screen for a TV in a new tab, as it always did; ticked, the same screen with
+ * touch on (the master screen, src/masterScreen.tsx, at its own address) in a window of its own. Nobody
+ * at the table can turn it on or off: neither screen offers it. `icon`: the panel heading's own look.
  */
-function MasterScreenLink({ world, icon }: { world: World; icon?: boolean }) {
+function TableScreenButton({ world, icon }: { world: World; icon?: boolean }) {
   const building = useBuilding(world)
-  if (building || world.shared) return null
-  return icon ? (
-    <Link className="button show-tv" to={masterPath(world.id)} target="_blank" onClick={inOwnWindow} aria-label="Open the master screen (a touchscreen on the table)" title="Open the master screen: the map you show, for a touchscreen in the middle of the table that everyone can reach">
-      <Ico as={DeviceTablet} />
-    </Link>
-  ) : (
-    <Link className="button" to={masterPath(world.id)} target="_blank" onClick={inOwnWindow} title="The map you show, for a touchscreen in the middle of the table that everyone can reach">
-      Master screen
-    </Link>
+  const ticked = useTableTouch()
+  const offered = !building && !world.shared
+  const touch = offered && ticked
+  return (
+    <span className="table-screen-pick">
+      <Link
+        className="button"
+        to={touch ? masterPath(world.id) : screenPath(world.id)}
+        target="_blank"
+        onClick={touch ? inOwnWindow : undefined}
+        aria-label={touch ? 'Open the table screen, usable with a touchscreen' : 'Open the table screen'}
+        title={
+          touch
+            ? 'Open the table screen for a touchscreen in the middle of the table that everyone can reach, in a window of its own: the map you show, to move tokens on'
+            : 'Open the table screen, for a TV or second monitor at the table'
+        }
+      >
+        {icon && <Ico as={touch ? DeviceTablet : ArrowSquareOut} />} Table screen
+      </Link>
+      {offered && (
+        <span className="table-touch">
+          <label className="check" title="Only this device remembers it. Nobody at the table can change it.">
+            <input type="checkbox" checked={ticked} onChange={(e) => setTableTouch(e.target.checked)} />
+            Usable with a touchscreen
+          </label>
+          <Help topic="tableTouch" keep />
+        </span>
+      )}
+    </span>
   )
 }
 
 /**
- * Opens the master screen in a window of its own (a browser's plain window, with no tabs, that can be
+ * Opens the table screen with touch on (the master screen) in a window of its own (a browser's plain window, with no tabs, that can be
  * dragged to another screen or a touchscreen), as big as the screen. Never sharing anything with this
  * tab (noopener): the live session is this tab's own. In the desktop app, or with a key held (a new tab,
  * say), the link does as any link does.
@@ -1508,16 +1529,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
           <span className={live || world.screen?.curtain ? 'show-live on' : 'sr-only'} role="status">
             {world.screen?.curtain ? 'Curtain down' : live ? 'On screen' : 'Nothing on screen'}
           </span>
-          <Link
-            className="button show-tv"
-            to={screenPath(world.id)}
-            target="_blank"
-            aria-label="Open the table screen (for a TV)"
-            title="Open the table screen, for a TV or second monitor at the table"
-          >
-            <Ico as={ArrowSquareOut} />
-          </Link>
-          <MasterScreenLink world={world} icon />
+          <TableScreenButton world={world} icon />
         </>
       }
     >

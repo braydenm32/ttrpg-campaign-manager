@@ -1,4 +1,4 @@
-import { expect, open, test, type Page } from './fixtures'
+import { expect, open, test, type Page, mapTool } from './fixtures'
 import type { World } from './lib/world'
 
 /**
@@ -165,7 +165,7 @@ test('a door clicked in a passage goes across it, and the fog Room tool stops at
     // On the map, the fog's Room tool uncovers the first room and the passage up to the door, not the room beyond it.
     await page.getByRole('link', { name: /Done/ }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
-    await page.getByRole('button', { name: /Fog/ }).first().click()
+    await (await mapTool(page, 'What players see')).click()
     const fogOn = page.getByLabel('Players see only what you uncover')
     await fogOn.click()
     await expect(fogOn).toBeChecked()

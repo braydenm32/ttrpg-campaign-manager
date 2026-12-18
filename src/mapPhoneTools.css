@@ -9,7 +9,8 @@
 
   /* ---------- The bar along the foot ---------- */
   .map-dock { flex: none; display: flex; gap: 2px; padding: 4px max(4px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--border); }
-  .map-dock > .map-tool-cell { flex: 1 1 0; min-width: 0; }
+  /* Each as wide as its word needs, the room left shared out, so What players see fits beside short ones. */
+  .map-dock > .map-tool-cell { flex: 1 1 auto; min-width: 0; }
   .map-tool-cell { display: flex; min-width: 0; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .map-tool,
   .map-tool-cell.own > :is(button, .map-live-chip) {
@@ -19,6 +20,8 @@
   }
   .map-tool .icon, .map-tool-cell.own > button .icon { font-size: 1.35rem; }
   .map-tool .tool-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* On a narrow phone a long name takes two lines rather than being cut off. */
+  .map-dock .map-tool .tool-word { white-space: normal; overflow-wrap: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .map-tool.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .map-tool-cell.own > .map-live-chip { border-color: var(--accent); color: var(--accent-text, var(--accent)); white-space: normal; }
 

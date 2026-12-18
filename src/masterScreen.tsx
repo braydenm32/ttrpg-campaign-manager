@@ -50,9 +50,10 @@ const LiveMapView = lazy(() => import('./liveMapView'))
 
 /**
  * The master screen: a touchscreen or TV in the middle of the table that everyone can reach (its own
- * window, /master/<world>). It is the GM's own app in a locked-down page: it reads the GM's own world on
- * this device and draws only what players get (the shown map's players' picture, pinsForPlayers, the
- * doors players see, the turn order as the table screen has it), never a cover ("Each their own" shows
+ * window, /master/<world>). To the GM it is the one table screen with touch on (13c: "Table screen" with
+ * "Usable with a touchscreen" ticked beside it, src/tableTouch.ts), and its words say so. It is the GM's
+ * own app in a locked-down page: it reads the GM's own world on this device and draws only what players
+ * get (the shown map's players' picture, pinsForPlayers, the doors players see, the turn order as the table screen has it), never a cover ("Each their own" shows
  * all the party has seen), and it writes as the GM does. Anyone may drag any token players can see; while
  * the GM corner (src/gmCorner.tsx) is locked each drag is judged as a player's try is (src/tableReferee.ts:
  * walls, the fog, the picture's edge, Hold still, the turn rule; no "whose is it"), and with it open a drag
@@ -78,7 +79,7 @@ export default function MasterRoute() {
   useEffect(() => {
     if (!name) return
     const before = document.title
-    document.title = `Master screen · ${name}`
+    document.title = `Table screen · usable with a touchscreen · ${name}`
     return () => {
       document.title = before
     }
@@ -87,7 +88,7 @@ export default function MasterRoute() {
   if (!mine || building)
     return (
       <div className="master-away">
-        <p role="status">{building ? 'The master screen is for a world with a game in it.' : 'The master screen opens from your GM’s own app.'}</p>
+        <p role="status">{building ? 'The table screen with touch on is for a world with a game in it.' : 'The table screen with touch on opens from your GM’s own app.'}</p>
       </div>
     )
   return (
@@ -370,7 +371,7 @@ function FullScreenButton() {
       type="button"
       className="master-full"
       aria-label={full ? 'Leave full screen' : 'Full screen'}
-      title={full ? 'Leave full screen' : 'Fill the whole screen with the master screen'}
+      title={full ? 'Leave full screen' : 'Fill the whole screen with the table screen'}
       onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
     >
       <Ico as={full ? ArrowsIn : ArrowsOut} />

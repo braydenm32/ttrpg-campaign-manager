@@ -1,4 +1,4 @@
-import { expect, open, test, type Page } from './fixtures'
+import { expect, open, test, type Page, mapTool } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { allLights, inside, lightOf, lightShape, litAt, pixelsPerFoot, type Segment } from '../src/mapLight'
 
@@ -222,7 +222,7 @@ test('a dark map: players see only what the lights reach, walls stop light, the 
     await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 
     // Dark: the fog comes on with everything uncovered, and only for the lighting
-    await page.getByRole('button', { name: /^Light/ }).click()
+    await (await mapTool(page, 'What players see')).click()
     const bar = page.locator('.light-bar')
     await bar.getByRole('radio', { name: /Dark/ }).click()
     await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.level).toBe('dark')
@@ -303,7 +303,7 @@ test('on a dark map a door opened with a click lets the torch’s light through 
     await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 
     // Dark, and a torch in the middle: past the shut door, where its dim light would reach, it's dark.
-    await page.getByRole('button', { name: /^Light/ }).click()
+    await (await mapTool(page, 'What players see')).click()
     const bar = page.locator('.light-bar')
     await bar.getByRole('radio', { name: /Dark/ }).click()
     await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.light?.level).toBe('dark')
@@ -318,8 +318,9 @@ test('on a dark map a door opened with a click lets the torch’s light through 
     expect(await brightness(page, first.id, 1400, [500, 700])).toBeGreaterThan(80)
     expect(await brightness(page, first.id, 1400, [1000, 700])).toBeLessThan(40)
 
-    // The Light bar says doors open with a click; the door's badge opens it.
-    await expect(bar.locator('.doors-note')).toContainText('Click one to open or shut it.')
+    // What players see says, under More, that doors open with a click; the door's badge opens it.
+    await page.locator('.players-see .see-more > summary').click()
+    await expect(page.locator('.players-see .see-more .doors-note')).toContainText('Click one to open or shut it.')
     const badge = page.locator('.leaflet-marker-icon:has(.door-badge)')
     await expect(badge).toHaveCount(1)
     await expect(badge).toHaveAttribute('title', 'Door: shut. Click to open.')

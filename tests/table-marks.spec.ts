@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
 import { drawn } from './lib/frames'
@@ -466,7 +466,7 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
     { id: 'tm-t-bram', worldId: wid, mapId: map.id, label: 'Bram', kind: 'point', position: [630, 630], color: '#81c784', visibility: 'players', note: '', token: { side: 'pc', size: 'large' }, entityId: 'tm-bram' },
   ])
   await open(host, `${w}/maps/${map.id}`)
-  await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+  await (await mapTool(host, 'Show players')).click()
   await expect(host.locator('.map-live-chip')).toBeVisible()
   const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
   await expect.poll(() => maps().length, { timeout: 20_000 }).toBeGreaterThan(0)
@@ -623,7 +623,7 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect(lines(host, '.map-body')).toHaveCount(0)
 
     // The GM draws too, in gold, on their own map: the phone shows it.
-    await host.locator('.map-tools').getByRole('button', { name: 'Draw', exact: true }).click()
+    await (await mapTool(host, 'Draw')).click()
     const bar = host.locator('.draw-bar')
     await bar.getByRole('button', { name: 'Marker' }).click()
     await drag(host, GM_MAP, [525, 175], [525, 455])
@@ -672,7 +672,7 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     expect(draws().length).toBe(before)
     await tools.getByRole('button', { name: 'Draw' }).click()
     // (the same switch sits with the players' switches in the Tokens bar)
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(host, 'Tokens')).click()
     await expect(host.locator('.tokens-bar').getByRole('switch', { name: 'Can draw' })).toHaveAttribute('aria-checked', 'false')
     await host.locator('.tokens-bar').getByRole('switch', { name: 'Can draw' }).click()
     // On again: their marker line is back on both.
@@ -702,7 +702,7 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect(lines(host, '.map-body')).toHaveCount(0)
     await showNow(page, null)
     await expect(layer).toHaveCount(0)
-    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(host, 'Show players')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
     await showNow(page, SHOW('test-show-2', t.mapId))
     await expect(layer).toBeVisible()
@@ -740,7 +740,7 @@ test('only the shown map’s lines are taken, from members; a late phone’s cat
     const row = layer.getByRole('group', { name: 'Drawing' })
     await row.getByRole('button', { name: /Marker/ }).click()
     await drag(page, PHONE_MAP, [455, 105], [455, 385])
-    await host.locator('.map-tools').getByRole('button', { name: 'Draw', exact: true }).click()
+    await (await mapTool(host, 'Draw')).click()
     await host.locator('.draw-bar').getByRole('button', { name: 'Marker' }).click()
     await drag(host, GM_MAP, [525, 175], [525, 455])
     await expect(lines(host, '.map-body')).toHaveCount(2)
@@ -915,7 +915,7 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     await share.click()
 
     // The GM's ruler on the map being shown reaches the phone, in gold, "GM · 30 ft", until it is cleared.
-    await host.locator('.map-tools').getByRole('button', { name: 'Ruler' }).click()
+    await (await mapTool(host, 'Ruler')).click()
     const measure = host.locator('.measure-bar')
     await expect(measure.getByRole('switch', { name: 'Everyone sees it' })).toHaveAttribute('aria-checked', 'true')
     for (const at of [[525, 175], [525, 595]] as Point[]) {
@@ -935,7 +935,7 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
 
     // Catching up with the mock-up: the party list's short notes, and "hidden" under a token players can't see.
     await host.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(host, 'Tokens')).click()
     const panel = host.locator('.tokens-panel')
     const note = (name: string) => panel.locator('.token-row').filter({ hasText: name }).locator('.token-row-note')
     await expect(note('Wren')).toHaveText('moved by Sam')

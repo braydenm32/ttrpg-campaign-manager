@@ -509,7 +509,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     const unfold = panel.getByRole('button', { name: /^Open Show players/ })
     if (await unfold.count()) await unfold.click()
     await expect(panel.getByRole('status').first()).toHaveText('Nothing on screen')
-    await expect(panel.getByRole('link', { name: 'Open the table screen (for a TV)' })).toBeVisible()
+    await expect(panel.getByRole('link', { name: 'Open the table screen', exact: true })).toBeVisible()
     // What to show waits behind one button, so the panel is the curtain and what's up.
     await expect(panel.getByRole('tablist', { name: 'What to show' })).toHaveCount(0)
     await panel.getByRole('button', { name: /^Show something/ }).click()
@@ -548,6 +548,72 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     await expect(panel.getByRole('button', { name: '+ New spread' })).toBeVisible()
     await expect(panel.locator('.show-pics')).toHaveCount(0)
   } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('one Table screen (13c): “Usable with a touchscreen” beside it at Show players is remembered on the device and opens the touchscreen one, unticked the TV one; never in a worldbuilding world', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  await open(page, `${w}/s/${s1.id}/lectern`)
+  const before = await getRecord(page, 'worlds', world.id)
+  try {
+    const panel = page.locator('#lectern-show')
+    const unfold = panel.getByRole('button', { name: /^Open Show players/ })
+    if (await unfold.count()) await unfold.click()
+    const head = panel.locator('.table-screen-pick')
+    const button = head.getByRole('link', { name: /table screen/i })
+    const tick = head.getByRole('checkbox', { name: 'Usable with a touchscreen' })
+    // One button and its tick, nothing else that opens a screen.
+    await expect(button).toHaveCount(1)
+    await expect(panel.getByRole('link', { name: /master screen/i })).toHaveCount(0)
+    await expect(tick).not.toBeChecked()
+    await expect(button).toHaveAttribute('href', `/screen/${world.slug}`)
+    // Unticked: the TV's table screen, in a new tab.
+    let [win] = await Promise.all([page.context().waitForEvent('page'), button.click()])
+    await expect.poll(() => new URL(win.url()).pathname).toBe(`/screen/${world.slug}`)
+    await win.close()
+    // Ticked: the touchscreen one at its own address, in a window of its own, with nothing of this tab.
+    await tick.check()
+    await expect(button).toHaveAttribute('href', `/master/${world.slug}`)
+    await expect(button).toHaveAccessibleName('Open the table screen, usable with a touchscreen')
+    ;[win] = await Promise.all([page.context().waitForEvent('page'), button.click()])
+    await expect.poll(() => new URL(win.url()).pathname).toBe(`/master/${world.slug}`)
+    expect(await win.evaluate(() => window.opener)).toBeNull()
+    await expect(win).toHaveTitle(/^Table screen · usable with a touchscreen · /)
+    await win.close()
+    await expect.poll(() => here(page)).toBe(`${w}/s/${s1.id}/lectern`)
+    // Remembered on this device: after a reload, and in the Toolbox's one Table screen.
+    await page.reload()
+    if (await unfold.count()) await unfold.click()
+    await expect(tick).toBeChecked()
+    await expect(button).toHaveAttribute('href', `/master/${world.slug}`)
+    expect(await page.evaluate(() => localStorage.getItem('atlas.tableTouch'))).toBe('1')
+    await go(page, `${w}/more`)
+    await expect(page.locator('.toolbox-open[data-id="screen"]')).toHaveAttribute('href', `/master/${world.slug}`)
+    await expect(page.locator('[data-id="master"], .toolbox-card[data-screen="master"]')).toHaveCount(0)
+    // Unticked again: back to the TV's, here and in the Toolbox.
+    await go(page, `${w}/s/${s1.id}/lectern`)
+    if (await unfold.count()) await unfold.click()
+    await tick.uncheck()
+    await expect(button).toHaveAttribute('href', `/screen/${world.slug}`)
+    expect(await page.evaluate(() => localStorage.getItem('atlas.tableTouch'))).toBeNull()
+    await go(page, `${w}/more`)
+    await expect(page.locator('.toolbox-open[data-id="screen"]')).toHaveAttribute('href', `/screen/${world.slug}`)
+
+    // A worldbuilding world (game tools hidden), with the tick on for this device and something shown:
+    // the strip's Table screen is the TV's and has no tick, and the Toolbox has no Table screen.
+    await page.evaluate(() => localStorage.setItem('atlas.tableTouch', '1'))
+    await patchRecord(page, 'worlds', world.id, { hideGame: true, showing: { id: 'test-shown', kind: 'text', title: 'A note', text: 'Hello', at: Date.now() } })
+    await open(page, `${w}/more`)
+    const banner = page.locator('.showing-banner')
+    await expect(banner).toContainText('A note')
+    await expect(banner.getByRole('link', { name: /table screen/i })).toHaveAttribute('href', `/screen/${world.slug}`)
+    await expect(page.getByText('Usable with a touchscreen')).toHaveCount(0)
+    await expect(page.locator('[data-id="screen"], .toolbox-card[data-screen="screen"]')).toHaveCount(0)
+    void device
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('atlas.tableTouch'))
     await putBack(page, 'worlds', [[world.id, before]])
   }
 })

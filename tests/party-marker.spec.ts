@@ -1,4 +1,4 @@
-import { expect, open, setView, test, type Page } from './fixtures'
+import { expect, open, setView, test, type Page, mapTool } from './fixtures'
 import { getRecord, putBack, type Row } from './lib/records'
 
 /**
@@ -92,7 +92,7 @@ test('the GM puts the party on the map and moves it; players see “You are here
     await expect(page.locator('.where-we-are')).toContainText('You are here')
     await setView(page, world, 'gm')
     await open(page, `${w}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     const tv = await page.context().newPage()
     try {
@@ -155,7 +155,7 @@ test('a pin shown to one player stays out of the view for every player, and a pl
     // The players' screen: the open pin, never the whispered one or the player's own.
     await setView(page, world, 'gm')
     await open(page, `${w}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     const tv = await page.context().newPage()
     try {

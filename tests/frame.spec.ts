@@ -23,7 +23,8 @@ test.describe('GM view', () => {
       await areas(page).getByRole('link', { name: 'History', exact: true }).click()
       await expect.poll(() => here(page)).toBe(`${w}/timeline`)
     }
-    await areas(page).getByRole('link', { name: device === 'phone' ? 'More' : 'Toolbox', exact: true }).click()
+    // On a laptop the Toolbox is a line of the sidebar's foot (2a), not in the list of areas.
+    await (device === 'phone' ? areas(page) : page.locator('.sidebar-foot')).getByRole('link', { name: device === 'phone' ? 'More' : 'Toolbox', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/more`)
     await areas(page).getByRole('link', { name: /^Desk/ }).click()
     await expect.poll(() => here(page)).toBe(w)
@@ -77,21 +78,27 @@ test.describe('GM view', () => {
     await expect.poll(() => here(page)).toBe(`${w}/quests`)
   })
 
-  test('the Toolbox (More on a phone) lists its groups, and each item opens', async ({ page, world, device }) => {
+  test('the Toolbox (More on a phone) lists its cards and tiles, and each item opens', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/more`)
-    for (const group of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
-    await page.locator('.more-group').filter({ has: page.getByRole('heading', { name: 'Workshop', exact: true }) }).getByRole('link', { name: /^Generators and tables/ }).click()
+    for (const group of ['Starred', 'Every screen', 'On their own']) await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
+    await page.locator('.toolbox-card[data-screen="generators"]').getByRole('link', { name: 'Open Generators and tables' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/generators`)
-    // An item lights its own name: next to More in the phone's row, as a tab under Toolbox in the sidebar;
+    // An item lights its own name: next to More in the phone's row, as a line under Toolbox at the sidebar's foot;
     // a starred one (Generators and tables is starred to begin with) lights its star line instead of showing twice.
     if (device === 'phone') await expect(tabs(page, 'More').getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
     else {
       await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Generators and tables' })).toHaveAttribute('aria-current', 'page')
       await expect(page.locator('.sidebar').getByRole('link', { name: /Generators and tables/ })).toHaveCount(1)
-      // One that isn't starred is lit as a tab under Toolbox.
+      // One that isn't starred is lit under Toolbox, at the foot.
       await open(page, `${w}/assets`)
-      await expect(tabs(page, 'Toolbox').getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('.sidebar-foot').getByRole('navigation', { name: 'Toolbox' }).getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
+      // World settings lights its own line of the foot; the Toolbox page lights the Toolbox's.
+      await open(page, `${w}/settings?tab=players`)
+      await expect(page.locator('.sidebar-foot').getByRole('link', { name: 'World settings' })).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('.sidebar-foot').getByRole('navigation', { name: 'Toolbox' })).toHaveCount(0)
+      await open(page, `${w}/more`)
+      await expect(page.locator('.sidebar-foot').getByRole('link', { name: 'Toolbox', exact: true })).toHaveAttribute('aria-current', 'page')
     }
     // The old tables list is the same place now: /tables lands on Generators and tables.
     await open(page, `${w}/tables`)
@@ -150,6 +157,47 @@ test.describe('player view', () => {
     for (const gm of ['Soundboard', 'Generators', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Templates', 'Recently deleted'])
       await expect(page.getByRole('link', { name: new RegExp(`^${gm}`) })).toHaveCount(0)
   })
+})
+
+test('the laptop sidebar: the Toolbox and World settings stay at its foot; a short window folds the areas you are not in, a tall one lists every tab (2a)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s (a phone keeps its bar of five)')
+  const w = `/w/${world.slug}`
+  const sidebar = page.locator('.sidebar')
+  const foot = page.locator('.sidebar-foot')
+  const list = page.locator('.sidebar-scroll')
+  // Tall: every area's tabs are listed, as before, and the arrow folds one away and back.
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await open(page, `${w}/maps`)
+  for (const [area, tab] of [['Desk', 'Inbox'], ['Session', 'Wrap up'], ['Campaign', 'Party loot'], ['History', 'Stories']])
+    await expect(sidebar.getByRole('navigation', { name: area, exact: true }).getByRole('link', { name: tab })).toBeVisible()
+  await expect(areas(page).getByRole('link', { name: 'Toolbox' })).toHaveCount(0)
+  await expect(foot.getByRole('link', { name: 'Toolbox', exact: true })).toBeInViewport()
+  await expect(foot.getByRole('link', { name: 'World settings' })).toBeInViewport()
+  await sidebar.getByRole('button', { name: 'Fold away History’s tabs' }).click()
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true })).toHaveCount(0)
+  await sidebar.getByRole('button', { name: 'Show History’s tabs' }).click()
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true })).toBeVisible()
+  // Short: only the area you're in keeps its tabs; an arrow opens one more, and the foot stays in view.
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true })).toHaveCount(0)
+  await expect(sidebar.getByRole('navigation', { name: 'Campaign', exact: true })).toHaveCount(0)
+  await expect(sidebar.getByRole('navigation', { name: 'Atlas', exact: true }).getByRole('link', { name: 'Maps' })).toHaveAttribute('aria-current', 'page')
+  await expect(foot.getByRole('link', { name: 'Toolbox', exact: true })).toBeInViewport()
+  await sidebar.getByRole('button', { name: 'Show History’s tabs' }).click()
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link', { name: 'Timeline' })).toBeVisible()
+  await sidebar.getByRole('button', { name: 'Fold away History’s tabs' }).click()
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true })).toHaveCount(0)
+  // The list fades at the edge where there is more to scroll to.
+  await page.setViewportSize({ width: 1440, height: 520 })
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight + 2)).toBe(true)
+  await expect(list).toHaveAttribute('data-cut', /below/)
+  // The lit line of where you are is scrolled into view.
+  await open(page, `${w}/stories`)
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link', { name: 'Stories' })).toBeInViewport({ ratio: 1 })
+  await expect(list).toHaveAttribute('data-cut', /above/)
+  // Back on a tall window, every tab again.
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await expect(sidebar.getByRole('navigation', { name: 'Campaign', exact: true }).getByRole('link', { name: 'Quests' })).toBeVisible()
 })
 
 test('with two campaigns, the lit campaign tab in the sidebar is the campaign whose page is open, by its name', async ({ page, world, device }) => {

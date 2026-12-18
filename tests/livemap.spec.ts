@@ -1,4 +1,4 @@
-import { expect, open, test, type Page } from './fixtures'
+import { expect, open, test, type Page, mapTool } from './fixtures'
 import { offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
@@ -133,7 +133,7 @@ test('Show players on a map puts up the players’ copy: the fog stays on it, an
   const wasMap = await fogWith(page, map.id, pins.box)
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is on the players’ screens. It stays live`)
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     await expect(page.getByText(`${MAP} (live map)`).first()).toBeVisible()
@@ -249,7 +249,7 @@ test('fog cleared while a map is shown reaches a player without a new Show: a pi
   let removeCopy: (() => Promise<void>) | undefined
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await expect.poll(() => [...gm.joined]).toContain(`realtime:table:${world.id}`)
     const shown = (await getRecord(page, 'worlds', world.id))!.showing as Row & { assetId: string }
@@ -277,7 +277,7 @@ test('fog cleared while a map is shown reaches a player without a new Show: a pi
     const within: [number, number][] = []
     for (let y = 160; y <= map.height - 160; y += 90)
       for (let x = 160; x <= map.width - 160; x += 90) if (y < y0 - 200 || y > y1 + 200 || x < x0 - 200 || x > x1 + 200) within.push([y, x])
-    await page.getByRole('button', { name: /Fog/ }).first().click()
+    await (await mapTool(page, 'What players see')).click()
     await page.locator('.fog-bar').getByRole('button', { name: /Circle/ }).click()
     let at: { x: number; y: number } | null = null
     for (const c of within) {
@@ -386,7 +386,7 @@ test('a GM-only map shown as “A map” goes out as its picture alone: no map i
   const wasMap = await fogWith(page, map.id, pins.box, { visibility: 'gm' })
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     // Its own name would give it away: it goes out as "A map".
     const ask = page.getByRole('dialog', { name: 'Show this picture?' })
     await expect(ask.getByLabel('What players see it called')).toHaveValue('A map')

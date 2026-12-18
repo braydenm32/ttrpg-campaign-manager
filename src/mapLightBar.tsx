@@ -6,13 +6,11 @@
  */
 import L from 'leaflet'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
-import { Lightbulb } from '@phosphor-icons/react'
 import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
 import { darkOverlay, fogChangedHere } from './fog'
 import { Help } from './help'
-import { Ico } from './icons'
 import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, lit, type LightKind } from './mapLight'
 import { partyView } from './mapSight'
 import { eyesNow } from './partyEyes'
@@ -75,7 +73,11 @@ async function setLight(map: WorldMap, change: (light: MapLight) => MapLight) {
   }
 }
 
-/** The light bar under the map's tools. */
+/** What the long note under More says about light on this map (What players see, src/mapToolbar.tsx). */
+export const lightNote = (hasWalls: boolean) =>
+  hasWalls ? 'Walls, closed doors and solid pieces stop light. Torches, braziers and campfires drawn on the map give light too.' : 'This map has no walls drawn, so light reaches all round.'
+
+/** The Light part of What players see (src/mapToolbar.tsx): how dark it is, the lights, the party's light. */
 export function LightBar({
   map,
   placing,
@@ -85,8 +87,6 @@ export function LightBar({
   selected,
   setSelected,
   hasParty,
-  hasWalls,
-  doors,
 }: {
   map: WorldMap
   placing: boolean
@@ -96,9 +96,6 @@ export function LightBar({
   selected?: string
   setSelected: (id?: string) => void
   hasParty: boolean
-  hasWalls: boolean
-  /** The map's doors open and shut with a click (src/mapDoorsLayer.tsx): a word on how, on a map with doors. */
-  doors?: ReactNode
 }) {
   const light = map.fog?.light
   const level = lit(map.fog) ? map.fog.light.level : 'day'
@@ -106,10 +103,10 @@ export function LightBar({
   const picked = lights.find((l) => l.id === selected)
   const party = light?.party && isLightKind(light.party.kind) ? light.party.kind : ''
   return (
-    <div className="map-toolbar light-bar">
-      <strong>
-        <Ico as={Lightbulb} /> Light <Help topic="mapLight" />
-      </strong>
+    <section className="see-part light-bar">
+      <h3>
+        Light <Help topic="mapLight" />
+      </h3>
       <div className="segmented" role="radiogroup" aria-label="How dark it is">
         {LEVELS.map((l) => (
           <button
@@ -130,7 +127,7 @@ export function LightBar({
       </div>
       {level !== 'day' && (
         <>
-          <label className="row small">
+          <label className="see-row small">
             Light
             <select value={kind} onChange={(e) => setKind(e.target.value as LightKind)} aria-label="Kind of light to put down">
               {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
@@ -140,10 +137,40 @@ export function LightBar({
               ))}
             </select>
           </label>
-          <button className={placing ? 'on' : ''} onClick={() => setPlacing(!placing)}>
-            {placing ? 'Click the map…' : 'Put down a light'}
-          </button>
-          <label className="row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
+          <span className="see-row">
+            <button className={placing ? 'on' : ''} onClick={() => setPlacing(!placing)}>
+              {placing ? 'Click the map…' : 'Put down a light'}
+            </button>
+            {picked ? (
+              <span className="row small">
+                <span>Picked: {isLightKind(picked.kind) ? LIGHT_KINDS[picked.kind].label : 'A light'}</span>
+                <button
+                  className="small"
+                  onClick={async () => {
+                    const undo = await setLight(map, (x) => ({ ...x, lights: lightsOf(x).filter((l) => l.id !== picked.id) }))
+                    setSelected(undefined)
+                    toast('The light is gone.', undo)
+                  }}
+                >
+                  Take it away
+                </button>
+              </span>
+            ) : (
+              lights.length > 0 && (
+                <button
+                  className="small"
+                  onClick={async () => {
+                    const undo = await setLight(map, (x) => ({ ...x, lights: [] }))
+                    toast(`${lights.length === 1 ? 'The light is' : `All ${lights.length} lights are`} gone.`, undo)
+                  }}
+                >
+                  Take all lights away
+                </button>
+              )
+            )}
+          </span>
+          {placing && <span className="muted small">Click where the light is. Drag a light to move it.</span>}
+          <label className="see-row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
             The party carries
             <select
               value={party}
@@ -166,44 +193,9 @@ export function LightBar({
               ))}
             </select>
           </label>
-          {picked ? (
-            <span className="row small">
-              <span>Picked: {isLightKind(picked.kind) ? LIGHT_KINDS[picked.kind].label : 'A light'}</span>
-              <button
-                className="small"
-                onClick={async () => {
-                  const undo = await setLight(map, (x) => ({ ...x, lights: lightsOf(x).filter((l) => l.id !== picked.id) }))
-                  setSelected(undefined)
-                  toast('The light is gone.', undo)
-                }}
-              >
-                Take it away
-              </button>
-            </span>
-          ) : (
-            lights.length > 0 && (
-              <button
-                className="small"
-                onClick={async () => {
-                  const undo = await setLight(map, (x) => ({ ...x, lights: [] }))
-                  toast(`${lights.length === 1 ? 'The light is' : `All ${lights.length} lights are`} gone.`, undo)
-                }}
-              >
-                Take all lights away
-              </button>
-            )
-          )}
-          <span className="muted small">
-            {placing
-              ? 'Click where the light is. Drag a light to move it.'
-              : hasWalls
-                ? 'Walls, closed doors and solid pieces stop light. Torches, braziers and campfires drawn on the map give light too.'
-                : 'This map has no walls drawn, so light reaches all round.'}
-          </span>
-          {doors}
         </>
       )}
-    </div>
+    </section>
   )
 }
 

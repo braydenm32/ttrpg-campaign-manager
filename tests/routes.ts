@@ -91,7 +91,7 @@ export const ROUTES: RouteEntry[] = [
     note: 'Uses long ids, not short names.',
   },
   { path: '/screen/:worldId', screen: "Table screen (TV)", who: 'special', kind: 'screen', samples: [{ url: '/screen/{world}' }], note: 'Always the player view.' },
-  { path: '/master/:worldId', screen: 'Master screen (a touchscreen on the table)', who: 'special', kind: 'screen', samples: [{ url: '/master/{world}' }], note: 'The GM’s own, drawn as players see the map; a player’s device gets one line.' },
+  { path: '/master/:worldId', screen: 'Table screen with touch on (the master screen: a touchscreen on the table)', who: 'special', kind: 'screen', samples: [{ url: '/master/{world}' }], note: 'The GM’s own, drawn as players see the map; a player’s device gets one line.' },
   {
     path: '/w/:worldId',
     screen: 'World home: GM dashboard / players’ Common Room',

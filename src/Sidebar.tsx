@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -10,6 +10,7 @@ import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
 import { useBuilding } from './building'
+import { useTableTouch } from './tableTouch'
 import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
@@ -65,6 +66,7 @@ export function useFrame(world: World | null | undefined): Frame {
   const boards = useLiveQuery(() => (viewer === 'gm' && worldId ? db.boards.where({ worldId }).count() : 0), [worldId, viewer]) ?? 0
   const hasReputation = useHasReputation(worldId)
   const building = useBuilding(world)
+  const touch = useTableTouch()
   // Private passages are headed in CSS (.secret::before), which can't ask: it reads this mark instead.
   useEffect(() => {
     document.documentElement.toggleAttribute('data-building', building)
@@ -111,6 +113,9 @@ export function useFrame(world: World | null | undefined): Frame {
     oneShot: viewer === 'gm' && !!oneShotOf(world),
     noAi: aiHidden(world),
     building: viewer === 'gm' && building,
+    // "Usable with a touchscreen" (this device's): the Toolbox's Table screen opens with touch on. Only
+    // in the GM's own copy of a world with a game, as the tick itself is only offered there.
+    touch: viewer === 'gm' && !shared && !building && touch,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     stories,
     has:
@@ -185,32 +190,62 @@ const foldStore = (() => {
 
 /**
  * The sidebar on a computer (Brayden's 1a, December 2026): New at the top, then each area with its
- * tabs listed under it, so nothing waits behind an area; then the GM's bookmarks, and the foot
- * (World settings, sync, who you're viewing as). An area's tabs can be folded away. On a phone the
- * bottom bar and the row of tabs do this instead.
+ * tabs listed under it, so nothing waits behind an area; then the GM's starred tools and bookmarks,
+ * and the foot (the Toolbox, World settings, sync, who you're viewing as). An area's tabs can be
+ * folded away. On a phone the bottom bar and the row of tabs do this instead.
+ *
+ * The owner's 2a (18 December 2026): the Toolbox and World settings are fixed lines at the foot,
+ * always in view. The list above them fades at an edge where it is cut, the lit line of where you
+ * are is scrolled into view, and only when the window is too short for every tab do the areas you
+ * are not in fold to one line each (a click on the arrow opens one). On a tall screen every tab
+ * stays listed as before, and the arrow folds an area away as it always did (kept on this device).
  */
 export function AreaSidebar({ world, frame, links }: { world: World; frame: Frame; links: FrameLinks }) {
   const { facts, spot } = frame
   const { pathname, search } = useLocation()
   const folded = useSyncExternalStore(foldStore.subscribe, foldStore.get)
   const here = pathname + search
-  const areas = areasFor(facts.viewer).filter((a) => a.id === spot?.area.id || (a.tabs.some((t) => showsTab(t, facts)) && links.areaHref(a)))
   const own = facts.viewer === 'gm' && !world.shared
+  // The Toolbox is a line of the foot (2a), not an area in the list.
+  const toolbox = own ? areasFor(facts.viewer).find((a) => a.id === 'more') : undefined
+  const areas = areasFor(facts.viewer).filter((a) => a !== toolbox && (a.id === spot?.area.id || (a.tabs.some((t) => showsTab(t, facts)) && links.areaHref(a))))
+  const scroll = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLElement>(null)
+  // What the list's height hangs on: each area's tabs, and the ones folded away by hand.
+  const shape = `${areas.map((a) => `${a.id}:${topTabs(a, facts, spot?.area.id === a.id ? spot?.tab : undefined).length}`).join()} ${folded.join()}`
+  const short = useShortSidebar(scroll, list, shape)
+  // On a short window, the one area opened with a click (forgotten when you move to another area).
+  const [openedIn, setOpenedIn] = useState<{ id: string; in?: string }>()
+  const opened = openedIn && openedIn.in === spot?.area.id ? openedIn.id : undefined
+  const setOpened = (id?: string) => setOpenedIn(id ? { id, in: spot?.area.id } : undefined)
+  useLitInView(scroll, `${here} ${short} ${opened ?? ''}`)
+
+  const inToolbox = !!toolbox && spot?.area.id === toolbox.id
+  const open = inToolbox ? spot?.tab : undefined
+  // World settings (and its sections reached from the Toolbox) light the foot's own World settings line.
+  const settingsOn = !!open && pathOf(open.to(facts) ?? '').endsWith('/settings')
+  // A starred tool that's open lights its star line; any other screen of the Toolbox's is listed lit under it.
+  const starredOpen = !!open && starredHere(world, facts, open)
+  const toolboxPage = !!open && open.id === toolbox?.tabs[0]?.id
+  const openItem = open && !toolboxPage && !settingsOn && !starredOpen ? open : undefined
+  const rows = areas.map((a) => {
+    const on = spot?.area.id === a.id
+    // An area of one tab is that tab: nothing to list under it.
+    const tabs = topTabs(a, facts, on ? spot?.tab : undefined)
+    const list = tabs.length > 1 ? tabs : []
+    // Short window: every area but yours folds (the one you opened stays open); tall: as you left them.
+    const shut = list.length > 0 && !on && (short ? opened !== a.id : folded.includes(a.id))
+    return { a, on, list, shut, label: labelOf(a, facts) }
+  })
+  const hidden = rows.filter((r) => r.shut)
   return (
     <aside className="sidebar">
       {own && <SidebarNew world={world} facts={facts} />}
-      <div className="sidebar-scroll">
-        <nav className="areas" aria-label="Areas">
-          {areas.map((a) => {
-            const on = spot?.area.id === a.id
+      <div className="sidebar-scroll" ref={scroll}>
+        <nav className="areas" aria-label="Areas" ref={list}>
+          {rows.map(({ a, on, list, shut, label }) => {
             const n = a.count?.(facts)
-            // An area of one tab is that tab: nothing to list under it (More lists the item that's open).
-            const tabs = topTabs(a, facts, on ? spot?.tab : undefined)
-            // A starred tool that's open lights its star line under Toolbox rather than showing twice.
-            const starredOpen = a.id === 'more' && own && on && spot?.tab && starredHere(world, facts, spot.tab)
-            const list = tabs.length > 1 ? tabs.filter((t) => !(starredOpen && t === spot?.tab)) : []
-            const shut = list.length > 0 && folded.includes(a.id) && !on
-            const label = labelOf(a, facts)
+            const fold = () => (short ? setOpened(opened === a.id ? undefined : a.id) : foldStore.toggle(a.id))
             return (
               <div key={a.id} className={`area-group ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`}>
                 <div className="area-row">
@@ -219,46 +254,139 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
                     {n ? <span className="count alert">{n}</span> : null}
                   </Link>
                   {list.length > 0 && !on && (
-                    <button className="area-fold" aria-expanded={!shut} aria-label={shut ? `Show ${label}’s tabs` : `Fold away ${label}’s tabs`} title={shut ? 'Show its tabs' : 'Fold its tabs away'} onClick={() => foldStore.toggle(a.id)}>
+                    <button className="area-fold" aria-expanded={!shut} aria-label={shut ? `Show ${label}’s tabs` : `Fold away ${label}’s tabs`} title={shut ? 'Show its tabs' : 'Fold its tabs away'} onClick={fold}>
                       <Ico as={shut ? CaretRight : CaretDown} size=".9em" />
                     </button>
                   )}
                 </div>
                 {list.length > 0 && !shut && (
                   <nav className="area-subtabs" aria-label={label}>
-                    {list.map((t) => {
-                      const to = t.to(facts)!
-                      const lit = on && spot?.tab?.id === t.id
-                      const c = t.count?.(facts)
-                      return (
-                        <Link
-                          key={t.id}
-                          to={to}
-                          replace={to === here}
-                          className={lit ? 'on' : undefined}
-                          aria-current={lit ? 'page' : undefined}
-                          {...(t.external ? { target: '_blank', rel: 'noopener' } : {})}
-                        >
-                          {labelOf(t, facts)}
-                          {c ? <span className={`count ${t.alert ? 'alert' : ''}`}>{c}</span> : null}
-                        </Link>
-                      )
-                    })}
+                    {list.map((t) => (
+                      <TabLine key={t.id} tab={t} facts={facts} here={here} lit={on && spot?.tab?.id === t.id} />
+                    ))}
                   </nav>
                 )}
-                {a.id === 'more' && own && <SidebarStarred world={world} facts={facts} here={here} open={on ? spot?.tab : undefined} />}
               </div>
             )
           })}
         </nav>
+        {/* What is folded away, for working out whether every tab would fit (useShortSidebar). */}
+        <span hidden data-hidden-tabs={hidden.reduce((n, r) => n + r.list.length, 0)} data-hidden-lists={hidden.length} />
+        {own && <SidebarStarred world={world} facts={facts} here={here} open={settingsOn ? undefined : open} />}
         {own && <SidebarBookmarks world={world} />}
         <p className="areas-help small muted">
           How the menus work <Help topic="areas" keep />
         </p>
       </div>
-      <ShellFoot world={world} />
+      <ShellFoot
+        world={world}
+        settingsOn={settingsOn}
+        toolbox={
+          toolbox && (
+            <>
+              <Link className={`nav-foot-link ${inToolbox && !openItem && !starredOpen && !settingsOn ? 'on' : ''}`} aria-current={toolboxPage ? 'page' : undefined} to={links.areaHref(toolbox) ?? worldPath(facts.worldId)}>
+                <Ico as={toolbox.icon} /> {labelOf(toolbox, facts)}
+              </Link>
+              {openItem && (
+                <nav className="area-subtabs foot-subtabs" aria-label={labelOf(toolbox, facts)}>
+                  <TabLine tab={openItem} facts={facts} here={here} lit />
+                </nav>
+              )}
+            </>
+          )
+        }
+      />
     </aside>
   )
+}
+
+/** One tab listed under its area in the sidebar. */
+function TabLine({ tab, facts, here, lit }: { tab: NavTab; facts: NavFacts; here: string; lit: boolean }) {
+  const to = tab.to(facts)!
+  const c = tab.count?.(facts)
+  return (
+    <Link to={to} replace={to === here} className={lit ? 'on' : undefined} aria-current={lit ? 'page' : undefined} {...(tab.external ? { target: '_blank', rel: 'noopener' } : {})}>
+      {labelOf(tab, facts)}
+      {c ? <span className={`count ${tab.alert ? 'alert' : ''}`}>{c}</span> : null}
+    </Link>
+  )
+}
+
+/** How tall one tab's line is, before one has been drawn (a guess close to the real 25 px). */
+const TAB_LINE = 25
+
+/**
+ * Whether the sidebar's list is too short for every area's tabs (2a). Worked out from the list as
+ * drawn plus the tabs folded away (a mark beside the list counts them), so folding never makes it
+ * look tall enough to unfold again; a few pixels of slack keep it from flickering at the edge.
+ */
+function useShortSidebar(scroll: React.RefObject<HTMLDivElement | null>, list: React.RefObject<HTMLElement | null>, shape: string) {
+  const [short, setShort] = useState(false)
+  const line = useRef(TAB_LINE)
+  // When the tabs change (a tab more or less), and whenever the window changes size.
+  useLayoutEffect(() => judgeShort(scroll.current, list.current, line, setShort), [scroll, list, shape])
+  useEffect(() => {
+    const box = scroll.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    const watcher = new ResizeObserver(() => judgeShort(scroll.current, list.current, line, setShort))
+    watcher.observe(box)
+    return () => watcher.disconnect()
+  }, [scroll, list])
+  return short
+}
+
+/** The sum useShortSidebar makes: every tab's height against the room the list has. */
+function judgeShort(box: HTMLElement | null, nav: HTMLElement | null, line: { current: number }, setShort: (f: (was: boolean) => boolean) => void) {
+  if (!box || !nav || !box.clientHeight) return
+  const drawn = nav.querySelector<HTMLElement>('.area-subtabs a')
+  if (drawn) line.current = drawn.getBoundingClientRect().height
+  const mark = nav.nextElementSibling as HTMLElement | null
+  const tabs = Number(mark?.dataset.hiddenTabs ?? 0)
+  const lists = Number(mark?.dataset.hiddenLists ?? 0)
+  // Each list of n tabs: n lines, a pixel between them and 5 below (.area-subtabs).
+  const every = nav.scrollHeight + tabs * (line.current + 1) - lists + lists * 5
+  setShort((was) => (was ? every > box.clientHeight - 6 : every > box.clientHeight))
+}
+
+/**
+ * The sidebar's list fades at an edge where there is more to scroll to (`data-cut`), and the lit
+ * line of where you are is brought into view when the address changes (or the list folds).
+ */
+function useLitInView(scroll: React.RefObject<HTMLDivElement | null>, key: string) {
+  useEffect(() => {
+    const box = scroll.current
+    if (!box) return
+    const cut = () => {
+      const above = box.scrollTop > 2
+      const below = box.scrollHeight - box.clientHeight - box.scrollTop > 2
+      const v = [above && 'above', below && 'below'].filter(Boolean).join(' ')
+      if (v) box.setAttribute('data-cut', v)
+      else box.removeAttribute('data-cut')
+    }
+    cut()
+    box.addEventListener('scroll', cut, { passive: true })
+    // The window's size, and anything in the list coming or going (tabs folding, bookmarks loading).
+    const watcher = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(cut) : undefined
+    watcher?.observe(box)
+    const changes = typeof MutationObserver !== 'undefined' ? new MutationObserver(cut) : undefined
+    changes?.observe(box, { childList: true, subtree: true })
+    return () => {
+      box.removeEventListener('scroll', cut)
+      watcher?.disconnect()
+      changes?.disconnect()
+    }
+  }, [scroll])
+  useLayoutEffect(() => {
+    const box = scroll.current
+    const lit = box?.querySelector<HTMLElement>('[aria-current="page"]') ?? box?.querySelector<HTMLElement>('a.on')
+    if (!box || !lit) return
+    // Clear of the fade at either edge (about 2.5em).
+    const room = 40
+    const b = box.getBoundingClientRect()
+    const r = lit.getBoundingClientRect()
+    if (r.top < b.top + room) box.scrollBy({ top: r.top - (b.top + room) })
+    else if (r.bottom > b.bottom - room) box.scrollBy({ top: r.bottom - (b.bottom - room) })
+  }, [scroll, key])
 }
 
 /** An area's name on a phone: for the GM, its name on the bottom bar (Story for Campaign and History, More for the Toolbox). */
@@ -445,7 +573,7 @@ export function WorldDate({ world }: { world: World }) {
 /** Sync stopped (an error), or finished with a note worth reading (files that didn't upload, say). */
 export const syncProblem = (s: SyncState) => s.status === 'error' || (s.status === 'idle' && !!s.message)
 
-function SyncBadge({ world, building }: { world: World; building: boolean }) {
+export function SyncBadge({ world, building }: { world: World; building: boolean }) {
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const { user } = useAuthSession()
   // World settings' section is “Readers and sharing” in a world with no game (sync's own notes don't know which world is on screen).
@@ -481,26 +609,23 @@ function SyncBadge({ world, building }: { world: World; building: boolean }) {
 }
 
 /**
- * The foot of the sidebar: World settings, sync, and the GM / Player switch; for a player who
- * joined, their character, the X-card and leaving. On a phone the same things are on the More page.
+ * The foot of the sidebar: the Toolbox (2a), World settings, sync, and the GM / Player switch; for a
+ * player who joined, their character, the X-card and leaving. On a phone the GM has these at the top
+ * of More (4a) and a player at its foot.
  */
-export function ShellFoot({ world, className = '' }: { world: World; className?: string }) {
-  const { isGM, setMode } = useViewMode()
+export function ShellFoot({ world, className = '', toolbox, settingsOn }: { world: World; className?: string; toolbox?: React.ReactNode; settingsOn?: boolean }) {
+  const { isGM } = useViewMode()
   const navigate = useNavigate()
   const { owners } = useCharacterOwners(world)
   const shared = world.shared
   const memberOf = shared?.memberOf
-  // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
   const building = useBuilding(world)
   // Only characters the GM has approved: one still waiting isn't "my character" yet.
   const mine = [...owners.entries()].filter(([, o]) => o.mine && !o.pending).map(([id]) => id)
   return (
     <div className={`sidebar-foot ${className}`}>
-      {!shared && isGM && (
-        <Link className="nav-foot-link" to={`${worldPath(world.id)}/settings`}>
-          <Ico as={SlidersHorizontal} /> World settings
-        </Link>
-      )}
+      {!shared && isGM && toolbox}
+      {!shared && isGM && <SettingsLink world={world} on={settingsOn} />}
       {world.cloud?.enabled && <SyncBadge world={world} building={building} />}
       {memberOf ? (
         <div className="mode-switch">
@@ -532,21 +657,40 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
           <span>A public wiki shared by the GM. Read only, updates automatically.</span>
         </div>
       ) : (
-        <div className="mode-switch">
-          <span>
-            {/* (said in the world's own words while previewing too, when the tips read as a player's) */}
-            Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
-          </span>
-          <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
-            <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
-              {building ? 'You' : 'GM'}
-            </button>
-            <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
-              {building ? 'A reader' : 'Player'}
-            </button>
-          </div>
-        </div>
+        <ViewingAs world={world} />
       )}
+    </div>
+  )
+}
+
+/** World settings, as a line of the sidebar's foot (lit while it is open) or a button at the top of a phone's More. */
+export function SettingsLink({ world, on, className = 'nav-foot-link' }: { world: World; on?: boolean; className?: string }) {
+  return (
+    <Link className={`${className} ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined} to={`${worldPath(world.id)}/settings`}>
+      <Ico as={SlidersHorizontal} /> World settings
+    </Link>
+  )
+}
+
+/** The owner's GM / Player switch (You / A reader in a world with no game). */
+export function ViewingAs({ world }: { world: World }) {
+  const { isGM, setMode } = useViewMode()
+  // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
+  const building = useBuilding(world)
+  return (
+    <div className="mode-switch">
+      <span>
+        {/* (said in the world's own words while previewing too, when the tips read as a player's) */}
+        Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
+      </span>
+      <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
+        <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
+          {building ? 'You' : 'GM'}
+        </button>
+        <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
+          {building ? 'A reader' : 'Player'}
+        </button>
+      </div>
     </div>
   )
 }

@@ -12,7 +12,6 @@ import {
   ChartPieSlice,
   Compass,
   Desk,
-  DeviceTablet,
   DiceFive,
   DotsThreeOutline,
   DownloadSimple,
@@ -119,6 +118,8 @@ export interface NavFacts {
    * things for running a game (marked `game`) leave the menus and search; nothing is deleted.
    */
   building?: boolean
+  /** "Usable with a touchscreen" is ticked on this device (src/tableTouch.ts): the Table screen opens with touch on. */
+  touch?: boolean
   /** Campaigns the viewer can see. */
   campaigns?: { id: string; name: string }[]
   /** Stories the viewer can see (the story writer; readers get the tab once there is one to read). */
@@ -484,26 +485,17 @@ export const MORE_GROUPS: MoreGroup[] = [
       { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
+        // One table screen (13c): "Usable with a touchscreen", ticked beside the Table screen button at Show
+        // players (this device's own, f.touch), opens it with touch on (the master screen's address).
         id: 'screen',
         game: true,
-        label: 'Table screen (for a TV)',
+        label: 'Table screen',
         icon: Television,
-        to: (f) => screenPath(f.worldId),
+        to: (f) => (f.touch ? masterPath(f.worldId) : screenPath(f.worldId)),
         who: own,
         external: true,
-        blurb: 'Opens in a new tab: put it on a second screen and show the players pictures and pages.',
-        keywords: 'tv second screen show players players’ screen players screen',
-      },
-      {
-        id: 'master',
-        game: true,
-        label: 'Master screen (a touchscreen on the table)',
-        icon: DeviceTablet,
-        to: (f) => masterPath(f.worldId),
-        who: own,
-        external: true,
-        blurb: 'Opens in a new window: the map you show, as players see it, for a touchscreen everyone at the table can reach.',
-        keywords: 'master screen touchscreen touch screen tabletop table tv middle of the table move tokens gm corner pin',
+        blurb: 'Opens in a new tab: put it on a second screen and show the players pictures and pages. With “Usable with a touchscreen” ticked beside its button at Show players, everyone at the table can move tokens on it.',
+        keywords: 'tv second screen show players players’ screen players screen master screen touchscreen touch screen usable with a touchscreen tabletop middle of the table move tokens gm corner pin',
       },
       {
         id: 'scratchpad',
@@ -707,7 +699,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
   { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now while the GM is live' },
-  { path: '/master/:worldId', from: 'More › Master screen (the GM), and “Master screen” beside “Table screen” while showing something' },
+  { path: '/master/:worldId', from: 'the table screen with touch on: “Table screen” with “Usable with a touchscreen” ticked (Show players, while showing something, the Toolbox), the GM corner’s line in the Toolbox, and old bookmarks' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
   { path: '/w/:worldId/chronicle', from: 'old links to the Chronicle: it’s now “What changed” in each session’s Wrap up, so this opens the latest one' },
@@ -922,7 +914,15 @@ const lectern = (panel?: string) => (f: NavFacts) => (f.sessionId ? w(f, `s/${f.
  * A tool among a map's own tools. On a laptop each is a button along the top of the map; a phone
  * keeps five on a bar at the foot of the map and the rest behind “All tools”.
  */
-const onMap = (way: string, open = 'open a map') => ({ where: `Maps (${open} › ${way})`, wherePhone: `Maps (${open} › All tools › ${way})` })
+/**
+ * Where a map's tool is: on a laptop the GM's toolbar shows one side at a time (Build | Play, the
+ * owner's 11c; `side`, which `whereFor` leaves out in a worldbuilding world, where there is no
+ * switch), on a phone the tool is in All tools.
+ */
+const onMap = (way: string, open = 'open a map', side?: 'Build' | 'Play') => ({ where: `Maps (${open} › ${side ? `${side} › ` : ''}${way})`, wherePhone: `Maps (${open} › All tools › ${way})` })
+
+/** A tool's `where` as the viewer's world has it: a worldbuilding world's map toolbar has no Build | Play. */
+export const whereFor = (where: string, f: Pick<NavFacts, 'building'>) => (f.building ? where.replace(/ › (Build|Play) › /, ' › ') : where)
 
 export const TOOLS: NavTool[] = [
   // ——— The GM's Lectern ———
@@ -939,11 +939,11 @@ export const TOOLS: NavTool[] = [
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, session: true, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
   { id: 'golive', label: 'Go live to players', icon: Play, to: lectern(), who: own, session: true, when: (f) => !!f.cloud, where: 'the Lectern', keywords: 'go live live players common room share rolls' },
   // ——— Elsewhere for the GM ———
-  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'fog fog of war hide reveal uncover cover region regions room' },
-  { id: 'gmcorner', label: 'GM corner (master screen)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the master screen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen' },
-  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map)', keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
-  { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'print map pdf paper handout players copy' },
-  { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map)', keywords: 'ruler measure distance scale shared ruler everyone sees it' },
+  { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
+  { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
+  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Show players', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
+  { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
+  { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', icon: Hourglass, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
   { id: 'sheets', label: 'Sheet setup', icon: Ruler, to: (f) => w(f, 'settings?at=sheets'), who: own, where: 'World settings › Sheets and pages', keywords: 'sheet setup character sheet stats fields details party card columns tiles phone tick boxes hope stress sanity custom game' },
@@ -964,17 +964,17 @@ export const TOOLS: NavTool[] = [
   { id: 'names', label: 'Random names', icon: DiceFive, to: (f) => w(f, 'generators?at=names'), who: own, where: 'Generators', keywords: 'names name generator people places taverns what is she called random name' },
   { id: 'treasure', label: 'Random treasure', icon: DiceFive, to: (f) => w(f, 'generators?at=treasure'), who: own, where: 'Generators', keywords: 'treasure hoard loot generator coins gems magic items reward random treasure' },
   { id: 'dungeon', label: 'Dungeon and village generator', icon: DiceFive, to: (f) => w(f, 'generators?at=sites'), who: own, where: 'Generators', keywords: 'dungeon village town generator random map rooms make a dungeon site' },
-  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
-  { id: 'layers', label: 'Map layers', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
-  { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Line'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
-  { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Time)', keywords: 'maps through time history time bar then and now date pins since until' },
-  { id: 'light', label: 'Light and dark on maps', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Light'), keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light' },
-  { id: 'tokens', label: 'Tokens on a map', icon: UsersThree, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Tokens'), keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
+  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Map settings › Hexes', 'open a map', 'Build'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
+  { id: 'layers', label: 'Map layers', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Build › Layers)', wherePhone: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
+  { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Line', 'open a map', 'Build'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
+  { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, ...onMap('Time', 'open a map', 'Build'), keywords: 'maps through time history time bar then and now date pins since until' },
+  { id: 'light', label: 'Light and dark on maps', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('What players see › Light'), keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light' },
+  { id: 'tokens', label: 'Tokens on a map', icon: UsersThree, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Tokens', 'open a map', 'Play'), keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
   { id: 'doors', label: 'Open and shut doors on a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, where: 'Maps (open a map, click a door’s badge)', keywords: 'door doors open shut close secret door portal dd2vtt dungeondraft light tokens walls' },
-  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Tokens › Uncovering'), keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision sees in the dark fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
-  { id: 'drawing', label: 'Drawing on a shown map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Draw', 'open the map you’re showing players'), keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
-  { id: 'partymarker', label: 'Party marker', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Party'), keywords: 'party marker token where is the party move party' },
-  { id: 'drawon', label: 'Draw on an uploaded map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Draw on it', 'open an uploaded map'), keywords: 'draw on it uploaded map picture edit annotate' },
+  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('What players see › How it lifts'), keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision sees in the dark fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
+  { id: 'drawing', label: 'Drawing on a shown map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Draw', 'open the map you’re showing players', 'Play'), keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
+  { id: 'partymarker', label: 'Party marker', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Party', 'open a map', 'Build'), keywords: 'party marker token where is the party move party' },
+  { id: 'drawon', label: 'Draw on an uploaded map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Draw on it', 'open an uploaded map', 'Build'), keywords: 'draw on it uploaded map picture edit annotate' },
   { id: 'references', label: 'Worldbuilding references', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs'), who: own, where: 'Look it up (Worldbuilding references)', keywords: 'worldbuilding references reference real world history wikipedia medieval bestiary beast lore beasts animals fashion dress clothing costume heraldry coat of arms smithsonian 3d objects museum cookery food recipes' },
   { id: 'beastlore', label: 'Beast lore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Worldbuilding references › Beast lore)', keywords: 'beast lore bestiary medieval beasts animals creatures monsters birds serpents dragon basilisk unicorn griffin phoenix pelican folklore what it stands for symbol meaning' },
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
@@ -1038,10 +1038,10 @@ export function navPlaces(f: NavFacts): NavPlace[] {
   // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
   // campaign tab goes to is that tab's row already, under the same name.
   for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
-  // A tool that opens a window of its own (the master screen's GM corner) does so from search too.
+  // A tool that opens a window of its own (the GM corner, on the table screen with touch on) does so from search too.
   for (const t of TOOLS) {
     const at = toolPlace(t, f)
-    add(t.label, at.to, t.keywords, { where: t.where, wherePhone: t.wherePhone, planFirst: at.planFirst, external: t.external })
+    add(t.label, at.to, t.keywords, { where: whereFor(t.where, f), wherePhone: t.wherePhone, planFirst: at.planFirst, external: t.external })
   }
   // Each setting by name, opening its section of World settings at it (only the world's owner has them).
   if (f.viewer === 'gm')

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, test, mapTool } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
@@ -50,7 +50,7 @@ test('a trip on the map: stops, distance and arrival date; Set out fills in the 
   try {
     await patchRecord(page, 'maps', map.id, { scale: { pixels: Number(mapBefore.width) || 1000, distance: 120, unit: 'miles' } })
     await open(page, `${w}/maps/${map.id}`)
-    await page.getByRole('button', { name: 'Trip', exact: true }).click()
+    await (await mapTool(page, 'Trip')).click()
     const bar = page.locator('.trip-bar')
     await expect(bar).toBeVisible()
     // It may start at the party's pin: start afresh, from a place of our own.
@@ -87,7 +87,7 @@ test('a trip on the map: stops, distance and arrival date; Set out fills in the 
     const sceneBefore = (await sessionOf(page, sid)).lectern?.sceneId
     await putBack(page, 'pins', [[PARTY, { id: PARTY, worldId: world.id, mapId: map.id, label: 'The party', kind: 'point', position: a.position, color: '#4fc3f7', visibility: 'players', note: '', party: true }]])
     await open(page, `${w}/maps/${map.id}`)
-    await page.getByRole('button', { name: 'Trip', exact: true }).click()
+    await (await mapTool(page, 'Trip')).click()
     await expect(bar).toContainText('tap each stop along the way')
     await page.locator(`.leaflet-marker-icon[title$="${nameOf(b)}"]`).first().click({ force: true })
     await bar.getByRole('button', { name: 'Skip to arrival' }).click()

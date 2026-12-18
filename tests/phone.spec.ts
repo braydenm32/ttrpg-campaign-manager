@@ -120,7 +120,7 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
   try {
     // No old block of tools: the bar holds the usual five and All tools, under the map.
     await expect(page.locator('.map-tools')).toHaveCount(0)
-    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Fog', 'All tools'])
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'What players see', 'All tools'])
     const m = (await map.boundingBox())!
     expect((await dock.boundingBox())!.y).toBeGreaterThanOrEqual(m.y + m.height - 1)
     // The map keeps most of the screen.
@@ -130,7 +130,10 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
     await dock.getByRole('button', { name: 'All tools' }).click()
     const all = page.getByRole('dialog', { name: 'All map tools' })
     await expect(all.locator('h3')).toHaveText(['At the table', 'Mark the map', 'This map'])
-    for (const name of ['Ruler', 'Tokens', 'Region', 'Line', 'Light', 'Time', 'Print', 'Map settings']) await expect(all.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Ruler', 'Tokens', 'Region', 'Line', 'What players see', 'Time', 'Print', 'Map settings']) await expect(all.getByRole('button', { name, exact: true })).toBeVisible()
+    // Fog and Light are one tool now (12b), listed once.
+    await expect(all.getByRole('button', { name: 'What players see', exact: true })).toHaveCount(1)
+    for (const name of ['Fog', 'Light']) await expect(all.getByRole('button', { name, exact: true })).toHaveCount(0)
     await all.getByRole('button', { name: 'Region', exact: true }).click()
     await expect(all).toHaveCount(0)
     // Its options in a sheet over the foot of the map: half of it at most, then folded to one line, then put away.
@@ -156,24 +159,42 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
 
     // Holding a tool puts it on the bar (a full bar gives up its last place); “Change the bar” does it with a tap.
     await dock.getByRole('button', { name: 'All tools' }).click()
-    const light = all.getByRole('button', { name: 'Light', exact: true })
-    const b = (await light.boundingBox())!
+    const time = all.getByRole('button', { name: 'Time', exact: true })
+    const b = (await time.boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
     await page.waitForTimeout(700)
     await page.mouse.up()
-    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Light', 'All tools'])
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Time', 'All tools'])
     // (the hold picked nothing)
     await expect(all).toBeVisible()
     await all.getByRole('button', { name: 'Change the bar' }).click()
     await all.getByRole('button', { name: 'Pin', exact: true }).click()
-    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Light', 'All tools'])
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Time', 'All tools'])
     // It is this device's choice: still there on the next visit.
     await open(page, url)
-    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Light', 'All tools'])
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Time', 'All tools'])
     await dock.getByRole('button', { name: 'All tools' }).click()
     await all.getByRole('button', { name: 'Put back the usual tools' }).click()
-    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'Fog', 'All tools'])
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'What players see', 'All tools'])
+
+    // What players see: the fog, how it lifts and the light in one sheet.
+    await dock.getByRole('button', { name: 'What players see' }).click()
+    const see = page.getByRole('region', { name: 'What players see' })
+    await expect(see.locator('.see-part > h3')).toHaveText([/^Fog/, /^How it lifts/, /^Light/])
+    await expect(see.getByRole('checkbox', { name: /Players see only what you uncover/ })).toBeVisible()
+    await expect(see.getByRole('radiogroup', { name: 'Uncovering' })).toBeVisible()
+    await expect(see.getByRole('radiogroup', { name: 'How dark it is' })).toBeVisible()
+    await see.getByRole('button', { name: 'Put What players see away' }).click()
+    await expect(see).toHaveCount(0)
+
+    // A bar this device chose with Fog or Light on it gets What players see in their place, never a gap.
+    await page.evaluate(() => localStorage.setItem('codex.mapBar.gm', JSON.stringify(['select', 'fog', 'measure', 'pin', 'tokens'])))
+    await open(page, url)
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'What players see', 'Ruler', 'Pin', 'Tokens', 'All tools'])
+    await page.evaluate(() => localStorage.setItem('codex.mapBar.gm', JSON.stringify(['light', 'select', 'measure', 'fog'])))
+    await open(page, url)
+    await expect(dock.locator('.map-tool .tool-word')).toHaveText(['What players see', 'Select', 'Ruler', 'All tools'])
   } finally {
     await page.evaluate(() => localStorage.removeItem('codex.mapBar.gm'))
   }
@@ -181,7 +202,7 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
   await setView(page, world, 'player')
   await open(page, url)
   await expect(dock.locator('.map-tool .tool-word')).toContainText(['Ruler', 'Print', 'All tools'])
-  await expect(dock.getByRole('button', { name: 'Fog' })).toHaveCount(0)
+  await expect(dock.getByRole('button', { name: 'What players see' })).toHaveCount(0)
   await setView(page, world, 'gm')
 })
 

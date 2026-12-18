@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
 import { drawn } from './lib/frames'
@@ -647,7 +647,7 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
       pin('test-t-isolde', 'Ally 1', [595, 385], { side: 'pc' }, { entityId: isolde.id, color: '#81c784' }),
     ])
     await open(page, `${w}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
 
     // Show players: who may move each token goes out with it (Sam, for Wren alone), and the rules.
@@ -724,7 +724,7 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-no' || x.event === 'token-stop').map((x) => x.payload))).not.toMatch(/u-ash|u-sam|movers/)
 
     // The switches in the Tokens bar: Hold still (off to start with) and "only on their own turn" (on).
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(page, 'Tokens')).click()
     const hold = page.locator('.tokens-bar').getByRole('switch', { name: 'Hold still' })
     const turns = page.locator('.tokens-bar').getByRole('switch', { name: 'In a fight, only on their own turn' })
     await expect(hold).toHaveAttribute('aria-checked', 'false')
@@ -1315,7 +1315,7 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     await patchRecord(host, 'maps', map.id, { visibility: 'players', drawing: WALLED })
     await putRows(host, 'pins', [{ id: 'tm-t-wren', worldId: wid, mapId: map.id, label: 'Wren', kind: 'point', position: [595, 105], color: '#4fc3f7', visibility: 'players', note: '', token: { side: 'pc' }, entityId: 'tm-wren' }])
     await open(host, `${w}/maps/${map.id}`)
-    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(host, 'Show players')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
 
     // Show players: Wren's speed goes with her token on the live link (she has a player), never on the pin.
@@ -1400,7 +1400,7 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-stop' || x.event === 'token-no').map((x) => x.payload))).not.toMatch(/u-sam|test-wall|movers/)
 
     // The GM's own drag goes anywhere, walls or not, and their screen shows how far too ("its" speed).
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(host, 'Tokens')).click()
     await expect(host.locator('.tokens-panel')).toBeVisible()
     const wide = async () => (await host.locator('.leaflet-image-layer').first().boundingBox())!.width
     const before = await wide()
@@ -1536,7 +1536,7 @@ async function gmShowing(browser: Browser, name: string, drawing: object | undef
   await putRows(page, 'pins', tokens.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
   await open(page, `${w}/maps/${map.id}`)
   await beforeShow?.(page)
-  await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+  await (await mapTool(page, 'Show players')).click()
   await expect(page.locator('.map-live-chip')).toBeVisible()
   const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
   const sent = () => lastMap()?.pins as (Sent & { token?: { speed?: number } })[] | undefined
@@ -1776,10 +1776,10 @@ test('a token’s Speed goes on the live link only from a page players can see, 
         })
         await page.waitForTimeout(1500)
         const before = asked
-        await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+        await (await mapTool(page, 'Tokens')).click()
         await expect(page.locator('.tokens-panel')).toBeVisible()
         await expect.poll(() => asked).toBe(before + 1)
-        await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+        await (await mapTool(page, 'Tokens')).click()
         await expect(page.locator('.tokens-panel')).toHaveCount(0)
       },
     )

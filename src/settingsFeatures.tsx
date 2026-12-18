@@ -11,7 +11,6 @@ import { worldPath } from './paths'
 import { MasterPinBox } from './masterPinBox'
 import { hasPin } from './masterPin'
 import { Help } from './help'
-import { toolboxName } from './onPhone'
 
 /**
  * World settings › Features: every big tool in one list, each with a line on what it is for, where
@@ -90,10 +89,10 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
           <FeatureRow
             id="master-pin"
             icon={DeviceTablet}
-            name="Master screen"
+            name="Table screen with touch"
             pitch={
               <>
-                A touchscreen on the table that shows the map you’re showing, as players see it, for everyone to move tokens on. Open it from {toolboxName() === 'More' ? 'More' : 'the Toolbox'}, or beside Table screen while you show something; its GM corner opens with your PIN. <Help topic="gmCorner" />
+                The table screen on a touchscreen in the middle of the table: the map you’re showing, as players see it, for everyone to move tokens on. Tick “Usable with a touchscreen” beside the Table screen button (at Show players, or while you show something) and that button opens it; this device remembers the tick. Its GM corner opens with this PIN. <Help topic="gmCorner" />
               </>
             }
             kept="world"

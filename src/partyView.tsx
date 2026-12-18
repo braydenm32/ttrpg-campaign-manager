@@ -1,6 +1,7 @@
 /**
- * Party's view on the GM's screens (Round 4): the choice in the Tokens bar ("Uncovering: By hand |
- * Party's view | Each their own", the last src/ownView.ts) and "Sees in the dark" on a player
+ * Party's view on the GM's screens (Round 4): the choice under How it lifts in What players see
+ * (By hand | Party's view | Each their own, the last src/ownView.ts; src/mapToolbar.tsx), the Tokens
+ * bar's line saying which is on, and "Sees in the dark" on a player
  * character's token card. What the party sees is worked out by src/partySight.ts, heard by
  * PartySightHost (src/partySightHost.tsx).
  */
@@ -44,7 +45,7 @@ const CHOICES: [Uncovering, string][] = [
   ['own', 'Each their own'],
 ]
 
-/** "Uncovering: By hand | Party's view | Each their own", in the Tokens bar after the players' switches. */
+/** "By hand | Party's view | Each their own", under How it lifts in What players see (its heading has the help tip). */
 export function UncoverChoice({ map }: { map: WorldMap }) {
   const now = uncoveringOf(map)
   const [busy, setBusy] = useState(false)
@@ -62,24 +63,35 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
     }
   }
   return (
-    <span className="tokens-uncover" role="group" aria-label="How the map is uncovered">
-      <b className="tokens-players-word">Uncovering</b> <Help topic="partyView" />
-      <span className="segmented" role="radiogroup" aria-label="Uncovering">
-        {CHOICES.map(([to, label]) => (
-          <button key={to} type="button" role="radio" aria-checked={now === to} className={now === to ? 'on' : ''} disabled={busy} onClick={() => void choose(to)}>
-            {label}
-          </button>
-        ))}
-      </span>
+    <span className="segmented" role="radiogroup" aria-label="Uncovering">
+      {CHOICES.map(([to, label]) => (
+        <button key={to} type="button" role="radio" aria-checked={now === to} className={now === to ? 'on' : ''} disabled={busy} onClick={() => void choose(to)}>
+          {label}
+        </button>
+      ))}
     </span>
   )
 }
 
 /**
- * "They see [ ] ft" in the Tokens bar, while Party's view or Each their own is on a map with no walls
- * and a measure (sightMeasure); nothing otherwise. On the bar's first line, after "New tokens start
- * hidden": beside Uncovering it took the bar to a third line on a 1366 px laptop with the players'
- * switches showing.
+ * The Tokens bar's one line on it (the choice's one home is What players see): which is on, and a
+ * link that opens the panel.
+ */
+export function UncoverLine({ map, onOpen }: { map: WorldMap; onOpen: () => void }) {
+  const now = uncoveringOf(map)
+  return (
+    <span className="tokens-uncovering small">
+      <b className="tokens-players-word">Uncovering</b> {CHOICES.find(([to]) => to === now)![1]} ·{' '}
+      <button type="button" className="link" onClick={onOpen}>
+        Change it in What players see
+      </button>
+    </span>
+  )
+}
+
+/**
+ * "They see [ ] ft" under How it lifts in What players see, while Party's view or Each their own is on
+ * a map with no walls and a measure (sightMeasure); nothing otherwise.
  */
 export function TheySeeBox({ map }: { map: WorldMap }) {
   const measure = uncoveringOf(map) !== 'hand' ? sightMeasure(map) : undefined
@@ -109,7 +121,7 @@ function useNoWalls(map: WorldMap | undefined) {
 const seesWords = (n: number, unit: string) => `${n} ${n === 1 && unit === 'miles' ? 'mile' : unit}`
 
 /**
- * "They see [ ] ft" on the Tokens bar while Party's view is on, on a map with no walls (MapFog.sees, in the map's measure: feet on
+ * "They see [ ] ft" under How it lifts while Party's view is on, on a map with no walls (MapFog.sees, in the map's measure: feet on
  * squares, miles on hexes, else its scale's unit). Empty: as far as the map goes.
  */
 function TheySee({ map, unit }: { map: WorldMap; unit: string }) {

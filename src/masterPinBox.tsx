@@ -7,7 +7,7 @@ import { toast } from './undo'
 import './masterPinBox.css'
 
 /**
- * World settings › Features › Master screen: the PIN that opens the master screen's GM corner
+ * World settings › Features › Table screen with touch: the PIN that opens the master screen's GM corner
  * (src/masterPin.ts). Typed twice, or once with Show ticked; Change and Remove once it is set. Only the
  * owner (or a co-GM) of the world sees it: World settings is the GM's, and the PIN is kept in gmScreen.
  */
@@ -47,7 +47,7 @@ export function MasterPinBox({ world }: { world: World }) {
     try {
       await setMasterPin(world.id, pin)
       clear()
-      toast(set ? 'The master screen’s PIN is changed.' : 'The master screen’s PIN is set.')
+      toast(set ? 'The touchscreen PIN is changed.' : 'The touchscreen PIN is set.')
     } catch {
       setFailed(true)
     } finally {
@@ -59,7 +59,7 @@ export function MasterPinBox({ world }: { world: World }) {
     await setMasterPin(world.id, undefined)
     clear()
     // (Undo puts back the very same scrambled code: the digits were never here to put back)
-    toast('The master screen’s PIN is removed: nobody can open its GM corner until you set one again.', () =>
+    toast('The touchscreen PIN is removed: nobody can open the GM corner until you set one again.', () =>
       db.worlds
         .where('id')
         .equals(world.id)
@@ -71,7 +71,7 @@ export function MasterPinBox({ world }: { world: World }) {
   return (
     <div className="master-pin-box">
       <p className="master-pin-title">
-        <strong>Master screen PIN</strong> <Help topic="masterPin" />
+        <strong>Touchscreen PIN</strong> <Help topic="masterPin" />
       </p>
       {!open ? (
         <p className="master-pin-set">

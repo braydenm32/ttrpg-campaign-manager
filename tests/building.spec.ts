@@ -157,10 +157,15 @@ test('the campaign box cancelled: the address forgets it, the Desk asks with a f
 
     // A campaign and no session yet: the table tools are still in the Toolbox and in search, saying what to do first.
     await open(page, `${w}/more`)
-    const dice = page.locator('.more-item[data-id="dice"]')
+    // (On the Lectern's card, which says it once; each link says it too, to a screen reader, and has no star yet.)
+    const lectern = page.locator('.toolbox-card[data-screen="lectern"]')
+    await expect(lectern.locator('.tool-plan-first')).toHaveText('Plan a session first: these open where one is planned.')
+    await expect(lectern.locator('.toolbox-open')).toHaveAttribute('href', `${w}/session`)
+    const dice = lectern.locator('a[data-id="dice"]')
     await expect(dice).toContainText('Plan a session first')
     await expect(dice).toHaveAttribute('href', `${w}/session`)
-    for (const id of ['initiative', 'sceneart', 'speaking', 'cards']) await expect(page.locator(`.more-item[data-id="${id}"]`)).toContainText('Plan a session first')
+    await expect(page.getByRole('button', { name: 'Star Dice' })).toHaveCount(0)
+    for (const id of ['initiative', 'sceneart', 'speaking', 'cards']) await expect(page.locator(`main a[data-id="${id}"]`)).toContainText('Plan a session first')
     await page.keyboard.press('Control+k')
     const box = page.getByRole('dialog', { name: 'Search' }).getByRole('textbox')
     await box.fill('initiative')
@@ -185,7 +190,8 @@ test('a world made “Just building it for now” isn’t nagged: the quiet line
     await expect(page.getByRole('button', { name: 'Start a campaign', exact: true })).toHaveCount(0)
     // The Toolbox keeps its game tools out of sight here (no “Plan a session first”).
     await open(page, `${w}/more`)
-    await expect(page.locator('.more-item[data-id="dice"]')).toHaveCount(0)
+    await expect(page.locator('main [data-id="dice"]')).toHaveCount(0)
+    await expect(page.locator('.toolbox-card[data-screen="lectern"]')).toHaveCount(0)
     await expect(page.getByText('Plan a session first')).toHaveCount(0)
     // A map: no Party button among its tools (a `hidden` mark used to lose to the button's own style, MAP-4).
     const png = await page.evaluate(() => {

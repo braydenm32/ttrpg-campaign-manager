@@ -3,30 +3,18 @@ import { Star } from '@phosphor-icons/react'
 import { db, type World } from './db'
 import { HELP } from './help'
 import { Ico } from './icons'
-import { allowed, moreFor, MORE_GROUPS, toolPlace, TOOLS, type NavFacts, type NavTab, type NavTool } from './nav'
+import { allowed, MORE_GROUPS, TOOLS, type NavFacts, type NavTab } from './nav'
+import { insideEntry, type ToolEntry } from './toolScreens'
 import { sameLetters } from './text'
 
 /**
- * The Toolbox (the GM's More page on a laptop, December 2026): every tool in the app in one list,
- * the ones with a screen of their own (the More groups in src/nav.ts) and the ones inside another
- * screen (TOOLS), each with where it lives. The GM stars the ones they use most and those stay
- * under Toolbox in the sidebar. Stars are `gmScreen.tools` (keys `m:<id>` for a More item,
- * `t:<id>` for a tool inside a screen): the GM's own, never sent to players.
+ * The Toolbox (the GM's More page, December 2026): every tool in the app, the ones with a screen of
+ * their own (the More groups in src/nav.ts) and the ones inside another screen (TOOLS), each with
+ * where it lives; since the owner's 3c, one card per screen with its tools on it as small links. The
+ * GM stars the ones they use most and those stay in the laptop's sidebar. Stars are
+ * `gmScreen.tools` (keys `m:<id>` for a More item, `t:<id>` for a tool inside a screen): the GM's
+ * own, never sent to players. What is listed, and on which card, is worked out in src/toolScreens.ts.
  */
-
-export interface ToolEntry {
-  key: string
-  item: NavTab
-  to?: string
-  /** For a tool inside another screen: that screen ("the Lectern (Show players)"). */
-  where?: string
-  /** The same in a phone's words, where the way there differs (a map's “All tools”). */
-  wherePhone?: string
-  /** It needs a session and the world has none yet: `to` is where one is planned, and the tile says so. */
-  planFirst?: boolean
-  /** The heading it sits under in the Toolbox. */
-  group: string
-}
 
 /** Stars before the GM has starred anything themselves. */
 export const DEFAULT_STARS = ['m:generators', 'm:lookup', 'm:handouts', 'm:sounds']
@@ -74,31 +62,6 @@ const NEW_FOR = 60 * 24 * 60 * 60 * 1000
 export function isNew(key: string, now = Date.now()) {
   const when = ADDED[key] && Date.parse(ADDED[key])
   return !!when && now - when >= 0 && now - when < NEW_FOR
-}
-
-/** The Toolbox heading for a tool inside another screen, from where it lives. */
-function groupOf(where: string) {
-  if (/^the Lectern|^every screen while/.test(where)) return 'At the Lectern'
-  if (/^Maps/.test(where)) return 'On a map'
-  if (/^Session|^the campaign/.test(where)) return 'In a session or campaign'
-  if (/^World settings|^Date and time/.test(where)) return 'In World settings'
-  return 'On pages, lists and stories'
-}
-const INSIDE_ORDER = ['At the Lectern', 'On a map', 'In a session or campaign', 'On pages, lists and stories', 'In World settings']
-
-/** A tool inside another screen as the Toolbox lists it, if the GM has it now (one that needs a session waits for the first with “Plan a session first”). */
-function insideEntry(t: NavTool, f: NavFacts): ToolEntry | undefined {
-  const at = toolPlace(t, f)
-  return at.to ? { key: `t:${t.id}`, item: t, to: at.to, where: t.where, wherePhone: t.wherePhone, planFirst: at.planFirst, group: groupOf(t.where) } : undefined
-}
-
-/** Every tool the GM has right now, the More groups first and then the tools inside screens. */
-export function toolEntries(f: NavFacts): ToolEntry[] {
-  const out: ToolEntry[] = []
-  for (const g of moreFor(f)) for (const t of g.items) out.push({ key: `m:${t.id}`, item: t, to: t.to(f), group: g.label })
-  const inside: ToolEntry[] = TOOLS.map((t) => insideEntry(t, f)).filter((e): e is ToolEntry => !!e)
-  inside.sort((a, b) => INSIDE_ORDER.indexOf(a.group) - INSIDE_ORDER.indexOf(b.group))
-  return [...out, ...inside]
 }
 
 /** A More item or tool by its key, if the GM has it now (a star can outlive a tool switched off). */
@@ -151,7 +114,7 @@ export function StarButton({ label, on, onClick }: { label: string; on: boolean;
       className={`ghost tool-star ${on ? 'on' : ''}`}
       aria-pressed={on}
       aria-label={on ? `Unstar ${label}` : `Star ${label}`}
-      title={on ? 'Starred: it’s in the sidebar under Toolbox. Click to take it off.' : 'Star it to keep it in the sidebar under Toolbox'}
+      title={on ? 'Starred: it’s in the sidebar under Starred tools. Click to take it off.' : 'Star it to keep it in the sidebar under Starred tools'}
       onClick={onClick}
     >
       <Ico as={Star} weight={on ? 'fill' : 'regular'} />
@@ -165,13 +128,16 @@ export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
   return stars.includes(`m:${tab.id}`) && !!toolByKey(facts, `m:${tab.id}`)?.to
 }
 
-/** The starred tools, under Toolbox in the laptop's sidebar. The one open is lit (it isn't listed again above). */
+/** The starred tools in the laptop's sidebar, under the areas (2a). The one open is lit. */
 export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
   const { stars } = useToolStars(world)
   const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   if (!list.length) return null
   return (
-    <nav className="area-subtabs sidebar-starred" aria-label="Starred tools" title={HELP.toolStars}>
+    <nav className="sidebar-bookmarks sidebar-starred" aria-label="Starred tools" title={HELP.toolStars}>
+      <h2>
+        <Ico as={Star} weight="fill" /> Starred tools
+      </h2>
       {list.map((e) => {
         const lit = !!open && e.key === `m:${open.id}`
         return (
@@ -183,7 +149,7 @@ export function SidebarStarred({ world, facts, here, open }: { world: World; fac
             aria-current={lit ? 'page' : undefined}
             {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}
           >
-            <Ico as={Star} weight="fill" size=".8em" /> {e.item.label}
+            <Ico as={Star} weight="fill" size=".9em" /> <span>{e.item.label}</span>
           </Link>
         )
       })}
