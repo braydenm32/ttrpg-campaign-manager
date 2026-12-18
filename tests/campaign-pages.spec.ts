@@ -58,8 +58,8 @@ test.describe('on a laptop', () => {
     const main = db.campaigns[0]
     expect(main).toBeTruthy()
     const second: Row = { id: crypto.randomUUID(), worldId: world.id, name: 'Test Second Table', description: '', system: 'System agnostic', status: 'active', createdAt: Date.now() }
-    // A page players can read whose name no other page mentions, so search finds it alone.
-    const said = (name: string) => db.entities.some((o) => o.name !== name && `${o.name} ${o.summary ?? ''} ${o.body ?? ''} ${(o as { aliases?: string[] }).aliases?.join(' ') ?? ''}`.includes(name))
+    // A page players can read whose name no other page mentions (GM notes too: the GM's search reads them), so search finds it alone.
+    const said = (name: string) => db.entities.some((o) => o.name !== name && `${o.name} ${o.summary ?? ''} ${o.body ?? ''} ${o.gmNotes ?? ''} ${(o as { aliases?: string[] }).aliases?.join(' ') ?? ''}`.includes(name))
     const place = db.entities.find((e) => e.type !== 'pc' && !e.template && e.visibility === 'players' && e.name.length > 6 && !said(e.name))!
     const borrin = world.page('Borrin Halt')
     const [placeBefore, borrinBefore] = await Promise.all([getRecord(page, 'entities', place.id), getRecord(page, 'entities', borrin.id)])
