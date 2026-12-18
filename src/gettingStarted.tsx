@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CheckCircle } from '@phosphor-icons/react'
-import { db, type Campaign, type Entity, type World } from './db'
+import { db, kindLabel, newWord, type Campaign, type Entity, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { ImportPages } from './ImportPages'
@@ -14,6 +14,7 @@ import { stillReading } from './hooks'
 import { useImported } from './importedMark'
 import { toast } from './undo'
 import { exampleOf } from './example/load'
+import { toolboxName } from './onPhone'
 
 /**
  * The Desk's "Getting started" card: seven first steps for a new world, each with a button to the
@@ -149,7 +150,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       text: 'Link pages to each other by writing [[Name]].',
       action: (
         <span className="row">
-          <button className="small" onClick={() => create('npc')}>+ New person</button>
+          <button className="small" onClick={() => create('npc')}>+ New {newWord(kindLabel('npc', world.id).one, 'npc')}</button>
           <button className="small" onClick={() => create('location')}>+ New place</button>
         </span>
       ),
@@ -260,7 +261,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
         <span className="grow" />
         <button
           className="small ghost"
-          title="Put it away. More › Getting started brings it back."
+          title={`Put it away. ${toolboxName()} › Getting started brings it back.`}
           onClick={() => {
             write(key('hidden', world.id), '1')
             setHidden(true)

@@ -505,7 +505,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
   return (
     <div>
       <h3>
-        🧩 Your own page types <Help topic="customTypes" />
+        🧩 Kinds of page <Help topic="customTypes" />
       </h3>
       {types.length > 0 && (
         <ul className="custom-types">

@@ -780,7 +780,7 @@ test('a token’s picture keeps its address while it is unchanged, so the token 
   }
 })
 
-test('the party on a map is one marker or their own tokens, and the GM turns one into the other with one Undo', async ({ page, world }) => {
+test('the party on a map is one marker or their own tokens, and the GM turns one into the other with one Undo (the Party tool asks first)', async ({ page, world }) => {
   test.setTimeout(90_000)
   const NAME = 'Test party ways map'
   type PinRow = Row & { mapId: string; position: Point; visibility: string; party?: boolean; token?: { side: string } }
@@ -816,6 +816,31 @@ test('the party on a map is one marker or their own tokens, and the GM turns one
     // And back the other way: their tokens become one marker, at their middle (the nearest square's), with one Undo.
     await ways.getByRole('button', { name: 'Their own tokens' }).click()
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
+    // The Party tool with their tokens down asks first (MAP-5) rather than putting a flag beside them:
+    // No leaves everything as it was, Yes swaps them for one marker (the panel's own switch, one Undo).
+    const partyTool = page.locator('.map-tools').getByRole('button', { name: 'Party', exact: true })
+    const asked: string[] = []
+    page.once('dialog', (d) => {
+      asked.push(d.message())
+      void d.dismiss()
+    })
+    await partyTool.click()
+    await expect.poll(() => asked.length).toBe(1)
+    expect(asked[0]).toContain('Swap the tokens for one marker?')
+    await page.waitForTimeout(300)
+    expect((await onMap()).filter((p) => p.token).length).toBe(size)
+    expect((await onMap()).some((p) => p.party)).toBe(false)
+    await expect(partyTool).not.toHaveClass(/(^|\s)on(\s|$)/)
+    page.once('dialog', (d) => void d.accept())
+    await partyTool.click()
+    const swapped = page.locator('.undo-toast').filter({ hasText: 'The party is one marker now, where their tokens stood.' })
+    await expect(swapped).toBeVisible()
+    await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(0)
+    expect((await onMap()).filter((p) => p.party).length).toBe(1)
+    await expect(ways.getByRole('button', { name: 'One marker' })).toHaveAttribute('aria-pressed', 'true')
+    await swapped.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
+    expect((await onMap()).some((p) => p.party)).toBe(false)
     const spread = (await onMap()).filter((p) => p.token)
     await ways.getByRole('button', { name: 'One marker' }).click()
     const together = page.locator('.undo-toast').filter({ hasText: 'The party is one marker now, where their tokens stood.' })

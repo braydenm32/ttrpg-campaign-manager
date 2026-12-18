@@ -1,5 +1,5 @@
 import type { Browser } from '@playwright/test'
-import { expect, here, open, setView, test, type Device, type Page } from './fixtures'
+import { expect, go, here, open, setView, test, type Device, type Page } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { getRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
@@ -14,6 +14,19 @@ import { PORT } from './lib/server'
 
 const toast = (page: Page) => page.locator('.undo-toast')
 const undo = (page: Page) => toast(page).locator('.undo-button')
+
+/**
+ * Handouts' Show players › Spreads › “+ New spread”: several at once lives in that one tab (it was also a
+ * block of its own under it, PLAY-5). On a laptop the choices start open beside the TV; on a phone, behind
+ * “Show something…”.
+ */
+async function newSpread(page: Page) {
+  const something = page.getByRole('button', { name: /^Show something/ })
+  if (await something.isVisible()) await something.click()
+  await page.getByRole('tab', { name: 'Spreads' }).click()
+  await expect(page.getByRole('heading', { name: /Several at once/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '+ New spread' }).click()
+}
 
 async function shot(page: Page, name: string) {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, fullPage: true })
@@ -38,13 +51,23 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
     await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
     // A tool inside another screen says where it is, and goes there.
+    // On a laptop a map's tools are buttons along its top; on a phone they wait behind “All tools” (MAP-6).
     const hexes = listed.locator('.more-item[data-id="hexcrawl"]')
-    await expect(hexes).toContainText('In Maps (open a map › Tools › Map settings › Hexes)')
+    await expect(hexes).toContainText(device === 'phone' ? 'In Maps (open a map › All tools › Map settings › Hexes)' : 'In Maps (open a map › Map settings › Hexes)', { useInnerText: true })
+    await expect(page.locator('.more-item small', { hasText: /Tools ›/ }).filter({ visible: true })).toHaveCount(0)
     // “Find a tool” narrows the list.
-    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('scene art')
+    const find = page.getByRole('searchbox', { name: 'Find a tool' })
+    await find.fill('scene art')
     await expect(page.locator('.more-item')).toHaveCount(1)
     await expect(page.locator('.more-item')).toContainText('Scene art')
-    await page.getByRole('searchbox', { name: 'Find a tool' }).fill('')
+    // A keyboard's own apostrophe finds the curly one, and a space finds a hyphen.
+    await find.fill('who\'s speaking')
+    await expect(page.locator('.more-item')).toHaveCount(1)
+    await expect(page.locator('.more-item')).toContainText('Who’s speaking')
+    await expect(page.locator('.more-item')).toContainText('In this scene')
+    await find.fill('coat of arms maker')
+    await expect(page.locator('.more-item[data-id="arms"]')).toHaveCount(1)
+    await find.fill('')
     // A star keeps a tool in the sidebar (a laptop's), and it stays starred.
     await page.getByRole('button', { name: 'Star Hexcrawl' }).click()
     await expect(page.getByRole('button', { name: 'Unstar Hexcrawl' }).first()).toBeVisible()
@@ -53,6 +76,35 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
     await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
     await shot(page, `more-gm-${device}`)
+  })
+
+  test('every tile opens a real screen, never “Not found” (DIR-1)', async ({ page, world, device }) => {
+    test.skip(device === 'phone', 'the same addresses as on a laptop')
+    test.setTimeout(300_000)
+    await open(page, `/w/${world.slug}/more`)
+    const hrefs = await page.locator('a.more-item:not([target])').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
+    // (Many tiles share an address: fifteen map tools open the list of maps.)
+    expect(hrefs.length).toBeGreaterThan(40)
+    for (const href of hrefs) {
+      await go(page, href)
+      await expect(page.locator('main'), href).not.toContainText(/nothing at this address|doesn’t exist|Something went wrong/)
+    }
+  })
+
+  test('a tile low on a scrolled Toolbox lands on the part of Generators it names (MAKE-3)', async ({ page, world }) => {
+    for (const [id, part] of [['tavernmenu', 'menu'], ['dungeon', 'sites']]) {
+      await open(page, `/w/${world.slug}/more`)
+      const tile = page.locator(`.more-item[data-id="${id}"]`).last()
+      await tile.scrollIntoViewIfNeeded()
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500)
+      await tile.click()
+      await expect.poll(() => here(page)).toBe(`/w/${world.slug}/generators?at=${part}`)
+      // Once the page has settled (it jumps twice), the part is at the top of the window.
+      await page.waitForTimeout(600)
+      const top = await page.locator(`#${part}`).evaluate((el) => el.getBoundingClientRect().top)
+      expect(top, part).toBeGreaterThanOrEqual(0)
+      expect(top, part).toBeLessThan(300)
+    }
   })
 
   test('a player’s lists no GM tool', async ({ page, world, device }) => {
@@ -176,6 +228,14 @@ test('World settings on a laptop: the list stays beside the section, the switche
     await page.getByRole('searchbox', { name: 'Find a setting' }).fill('zzzz')
     await expect(list.locator('.settings-found')).toContainText('Nothing matches')
     await shot(page, `settings-find-${device}`)
+    // A hyphen typed is a space: “game-system” finds Game system.
+    await page.getByRole('searchbox', { name: 'Find a setting' }).fill('game-system')
+    await expect(list.locator('.settings-found [data-id="game-system"]')).toContainText('Game system')
+    // The section's heading is called what search and the buttons call it.
+    await page.getByRole('searchbox', { name: 'Find a setting' }).fill('kinds of page')
+    await list.locator('.settings-found [data-id="kinds"]').click()
+    await expect(page.locator('h3', { hasText: 'Kinds of page' })).toBeVisible()
+    await expect(page.getByText('Your own page types')).toHaveCount(0)
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }
@@ -394,7 +454,7 @@ test.describe('before players see something', () => {
     const before = await getRecord(page, 'worlds', world.id)
     const pageBefore = await getRecord(page, 'entities', hidden.id)
     try {
-      await page.getByRole('button', { name: /Show several at once/ }).click()
+      await newSpread(page)
       const board = page.getByRole('dialog', { name: 'Spreads: show several at once' })
       await expect(board.getByRole('status')).toContainText('Add pictures, pages or text')
       // Two pictures and a page not revealed yet.
@@ -463,7 +523,7 @@ test.describe('before players see something', () => {
     const before = await getRecord(page, 'worlds', world.id)
     const boardsNow = async () => (((await getRecord(page, 'worlds', world.id))!.gmScreen as { showBoards?: { name: string; items: unknown[] }[] } | undefined)?.showBoards ?? [])
     try {
-      await page.getByRole('button', { name: /Show several at once/ }).click()
+      await newSpread(page)
       const dialog = page.getByRole('dialog', { name: 'Spreads: show several at once' })
       const name = dialog.getByLabel('This spread’s name (GM only)')
       await expect(name).toHaveValue('Spread 1')
@@ -663,6 +723,7 @@ test('turning off a link or sync first says what stops working (a pretend cloud)
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const worldRow = await page.evaluate(
@@ -723,6 +784,7 @@ test('a tab waiting its turn to sync says so, and goes ahead once the other tab 
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const worldRow = await page.evaluate(
@@ -821,6 +883,7 @@ test('the GM renames a player whose name came out as the invite link (a pretend 
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
+    await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
     const worldRow = await page.evaluate(

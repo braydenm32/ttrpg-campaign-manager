@@ -473,3 +473,22 @@ function playersGetSecretWord(text: string) {
   const secret = splitSecrets(text).find((seg) => seg.kind === 'gm')?.body ?? ''
   return (secret.match(/[A-Za-z]{6,}/g) ?? []).find((w) => !open.includes(w)) ?? '\u0000'
 }
+
+test('“Add a picture” on a page with none opens the editor at its Image part, not at its top', async ({ page, world, device }) => {
+  // A place with a long description and no picture yet (the editor's Image part is far down its form).
+  const bare = world.dump.entities.filter((e) => !e.imageId && !e.template && e.type === 'location').sort((a, b) => b.body.length - a.body.length)[0]
+  await open(page, `/w/${world.slug}/p/${world.pageSlug(bare.name)}`)
+  await page.getByRole('button', { name: 'Add a picture' }).click()
+  await expect(page.locator('form.editor')).toBeVisible()
+  // Once the boxes above it have settled (it goes there twice), the picture controls are on screen.
+  await page.waitForTimeout(600)
+  await expect(page.locator('#edit-image')).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+  // Its tip names the Toolbox as this device calls it (More on a phone, NEW-8).
+  await page.locator('#edit-image > .label').getByRole('button', { name: 'What’s this?' }).click()
+  await expect(page.locator('.help-bubble')).toContainText(`in ${device === 'phone' ? 'More' : 'Toolbox'} › Files`)
+  await page.keyboard.press('Escape')
+  // Cancel: back on the page, nothing changed.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.locator('form.editor')).toHaveCount(0)
+})
