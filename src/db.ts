@@ -844,7 +844,7 @@ export interface Showing {
   title: string
   assetId?: string
   /**
-   * A map shown from its own "Show players" button (live): while it's up it stays live, the picture
+   * A map shown from its own "Show this map (live)" button: while it's up it stays live, the picture
    * (assetId, the players' copy: fogged, without GM-only pieces) follows the fog (src/liveMap.tsx).
    * mapId is the map, only for a map players can see (they get its revealed pins on it); a GM-only
    * map is found by its picture instead, so players are never sent the id of a map they can't see.

@@ -22,8 +22,9 @@ const PLACES: [string, string, string, [string, string] | null][] = [
   ['Loose threads', 'Quests', '/quests', ['Journal', '?tab=journal']],
   ['Clocks', 'Progress clocks', '/clocks', ['Journal', '?tab=journal']],
   ['Party loot', 'Party loot', '/loot', ['Party', '?tab=party']],
-  // Players find handouts in the Journal (a wiki reader gets Handouts once the GM has shown something).
-  ['Handouts', 'Handouts', '/handouts', null],
+  // The GM's Handouts is the Show players screen now (23b), its list still called Handouts; players find
+  // handouts in the Journal (a wiki reader gets Handouts once the GM has shown something).
+  ['Handouts', 'Show players', '/handouts', null],
   ['Safety tools', 'Table rules', '/safety', ['Table rules', '/safety']],
   ['Soundboard', 'Soundboard', '/sounds', null],
   ['The Archivist', 'The Archivist', '/archivist', null],

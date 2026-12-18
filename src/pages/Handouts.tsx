@@ -16,10 +16,14 @@ import { toast } from '../undo'
 import { stripSecrets } from '../Markdown'
 import { whoByName } from '../reveal'
 import { useWorldPlayers } from '../players/Secrets'
+import { useKeepScroll } from '../jump'
 
 /**
- * Handouts: everything the GM has shown at the table, newest first. Players can read a letter or
- * look at a picture again long after the GM pressed Stop. The GM can show one again or take it away.
+ * The GM's Show players screen (the owner's 23b; its address is still /handouts): the Lectern's Show
+ * players panel laid out wide, the handouts ready to show, and Handouts, everything the GM has shown
+ * at the table, newest first. Players get only that list, called Handouts as before: they can read a
+ * letter or look at a picture again long after the GM pressed Stop. The GM can show one again or
+ * take it away.
  */
 export default function Handouts() {
   const { worldId, world } = useWorld()
@@ -34,6 +38,8 @@ export default function Handouts() {
   const list = useVisibleHandouts(world, entities)
   // Players a page was revealed to by name keep it when it's hidden, so say who.
   const players = useWorldPlayers(isGM ? world : undefined, entities)
+  // `?at=handouts-list` (the Lectern's “Handouts (3)”) lands on the list, below the panel.
+  useKeepScroll(!!world)
   if (!world) return <Skeleton />
   const hidePage = async (handoutId: string, page: (typeof entities)[number], keepers: string, alsoNamed: boolean) => {
     setRemoving(undefined)
@@ -46,12 +52,20 @@ export default function Handouts() {
     <div className="page more-screen">
       <header className="page-header">
         <h1>
-          <Ico as={Newspaper} /> Handouts <Help topic="handouts" />
+          {isGM ? (
+            <>
+              <Ico as={Television} /> Show players <Help topic="handouts" />
+            </>
+          ) : (
+            <>
+              <Ico as={Newspaper} /> Handouts <Help topic="handouts" />
+            </>
+          )}
         </h1>
       </header>
       {isGM && (
         <div className="handouts-show">
-          <ShowPanel world={world} tv={() => <TvControls world={world} />} wide sectionId="handouts-show" />
+          <ShowPanel world={world} tv={() => <TvControls world={world} />} wide sectionId="handouts-show" heading="At the table" />
         </div>
       )}
       {isGM && (
@@ -109,7 +123,7 @@ export default function Handouts() {
               ))}
             </ul>
           )}
-          <h2>Shown so far</h2>
+          <h2 id="handouts-list">Handouts</h2>
         </section>
       )}
       <p className="muted">
@@ -118,7 +132,7 @@ export default function Handouts() {
           : 'Everything your GM has shown the table, newest first.'}
       </p>
       {list.length === 0 ? (
-        <Empty>{isGM ? 'Nothing yet. Use “Show players” at the Lectern or on a page, and it lands here.' : 'Nothing yet.'}</Empty>
+        <Empty>{isGM ? 'Nothing yet. Whatever you show (above, at the Lectern or on a page) lands here.' : 'Nothing yet.'}</Empty>
       ) : (
         <ul className="handout-list">
           {list.map((h: Showing) => {

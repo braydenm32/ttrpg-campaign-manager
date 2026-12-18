@@ -12,7 +12,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, Modal, VisibilityBadge } from '../components'
-import { ShowMapButton } from '../showing'
+import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { SeenMark, useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
@@ -372,7 +372,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
   const [timeBar, setTimeBar] = useState<boolean>()
-  // (on Play the bar doesn't open by itself for a map with dates: Time is on Build, and Show players is always today)
+  // (on Play the bar doesn't open by itself for a map with dates: Time is on Build, and Show this map (live) is always today)
   const showTime = timeBar ?? ((timed && showBuild) || !!at)
   // What is on the map on that day, each thing where it stood then. A player never gets a spot under the fog.
   const onMap = useMemo(
@@ -865,7 +865,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const seeTitle = [fog ? 'Fog on' : 'Fog off', fog && !building && uncoveringOf(map) !== 'hand' ? (uncoveringOf(map) === 'own' ? 'Each their own' : 'Party’s view') : '', lit(map.fog) ? map.fog.light.level : ''].filter(Boolean).join(' · ')
   // Build | Play: a tool of the side going away is put down, its bar with it; Select, the fog's tools, the
   // light and What players see stay. Going to Play also closes the map's settings, layers and Time
-  // (with the map back on today, as Show players always is).
+  // (with the map back on today, as Show this map (live) always is).
   const pickSide = (next: MapSide) => {
     setSide(next)
     if (toolSideOf(tool) && toolSideOf(tool) !== next) {
@@ -894,7 +894,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         ...(ownWorld && !building ? [{ id: 'draw', group: 'table', label: 'Draw', icon: <Ico as={PencilLine} />, on: tool === 'draw', run: alone(() => toggleTool('draw')) } as MapTool] : []),
         ...(ownWorld && !building ? [{ id: 'tokens', group: 'table', label: 'Tokens', icon: <Ico as={UserCircle} />, on: tool === 'tokens', run: alone(() => { toggleTool('tokens'); setArmed(undefined) }) } as MapTool] : []),
         ...(canShape ? [{ id: 'shape', group: 'table', label: 'Shapes', icon: <Ico as={Shapes} />, on: tool === 'shape', run: alone(() => { setShapeStart(undefined); toggleTool('shape') }) } as MapTool] : []),
-        ...(isGM && !world?.shared ? [{ id: 'show', group: 'table', label: 'Show players', icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
+        ...(isGM && !world?.shared ? [{ id: 'show', group: 'table', label: SHOW_MAP, icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
         ...(isGM
           ? ([
               { id: 'select', group: 'mark', label: 'Select', icon: <Ico as={HandPalm} />, on: tool === 'select' && !seeShown, run: alone(() => setTool('select')) },
@@ -1131,7 +1131,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         <div className="map-toolbar measure-bar draw-bar">
           <strong>Draw</strong> <Help topic="mapDrawing" />
           {!shownNow ? (
-            <span className="muted small">Drawings are for a map you’re showing players: use Show players on this map first.</span>
+            <span className="muted small">Drawings are for a map you’re showing players: use Show this map (live) first.</span>
           ) : (
             <>
               <div className="segmented" role="group" aria-label="Pen">

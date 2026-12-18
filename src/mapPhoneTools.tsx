@@ -29,7 +29,7 @@ export interface MapTool {
   run?: () => void
   /** A link instead of a button (a player's Print). */
   to?: string
-  /** A button of its own (Show players), drawn in place of the tile's. */
+  /** A button of its own (Show this map (live)), drawn in place of the tile's. */
   node?: ReactNode
   title?: string
 }
@@ -218,7 +218,7 @@ function Tile({ tool, onRan, onHold, picking, onBar }: { tool: MapTool; onRan?: 
             picking
               ? undefined
               : () => {
-                  // (the tool first, then the sheet closes; Show players keeps it up, as its question about a name waits in it)
+                  // (the tool first, then the sheet closes; Show this map (live) keeps it up, as its question about a name waits in it)
                   tool.run?.()
                   onRan?.()
                 }

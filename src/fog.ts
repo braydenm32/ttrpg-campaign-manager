@@ -191,7 +191,7 @@ export const mapPictureIds = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'f
 // ---------- which device keeps a shown map live ----------
 //
 // While a map is on players' screens, one device makes its players' copy at once and tells players
-// what changed (src/liveMap.tsx): the one where the GM pressed "Show players" or last changed the fog.
+// what changed (src/liveMap.tsx): the one where the GM pressed "Show this map (live)" or last changed the fog.
 // Any other device with the world open (the GM's own second device, a co-GM's) leaves it be, so two
 // never make and upload the same copy at once. Kept on this device only (never in the world), so a
 // reload or a second tab here carries on.

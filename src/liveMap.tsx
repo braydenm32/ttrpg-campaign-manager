@@ -33,12 +33,12 @@ import './liveMap.css'
 const LiveMapView = lazy(() => import('./liveMapView'))
 
 /**
- * A map shown to players ("Show players" on a map): what players' screens draw, and the GM's side
+ * A map shown to players ("Show this map (live)" on a map): what players' screens draw, and the GM's side
  * that keeps it live. Players only ever get the players' copy of the picture (the fog painted on,
  * GM-only pieces left out) and the pins they may see; how it travels is in src/cloud/liveMap.ts.
  */
 
-/** Whether something shown is a live map (from a map's own "Show players"). */
+/** Whether something shown is a live map (from a map's own "Show this map (live)"). */
 export const isLiveMap = (showing: Showing | null | undefined) => !!showing && showing.kind === 'image' && (!!showing.mapId || !!showing.live)
 
 /**

@@ -355,7 +355,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
     return q && (isGM || q === p || pinRevealed(fog, q)) ? [q] : []
   })
   const key = map.numbers ? mapKey(seen, entities, map.height, isGM) : []
-  // Its name is as secret as its pins (Show players asks what to call it, for the same reason).
+  // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
   return (
     <article className="print-map">

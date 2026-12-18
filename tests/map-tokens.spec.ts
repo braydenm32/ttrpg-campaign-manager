@@ -71,7 +71,7 @@ import {
  * party marker goes for the party's tokens.
  *
  * In the app: the GM puts down a player character, a GM-only page (it goes down hidden, as
- * "Enemy 1") and quick tokens; players (what Show players sends, the table screen, the GM's view as
+ * "Enemy 1") and quick tokens; players (what Show this map (live) sends, the table screen, the GM's view as
  * a player) get the character and, once revealed, "Enemy 1" with no page id, and never a hidden
  * token or one under the fog. The key and the printed map leave tokens out, numbered or not (the one
  * web page is checked by one-file.spec.ts). Combatants that stood on a map the old way
@@ -661,9 +661,9 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     await expect(page.locator('.map-token.hidden')).toHaveCount(1)
     await expect(panel.locator('.token-row').filter({ hasText: secret.name })).toContainText('players see “Enemy 1”')
 
-    // Show players: the pins sent are the character and "Enemy 1" (no page id: players can't see it),
+    // Show this map (live): the pins sent are the character and "Enemy 1" (no page id: players can't see it),
     // never the hidden token or the one under the fog.
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     type Sent = { label: string; token?: { side: string }; entityId?: string }
     const lastPins = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload.pins as Sent[] | undefined

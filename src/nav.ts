@@ -493,7 +493,9 @@ export const MORE_GROUPS: MoreGroup[] = [
     label: 'At the table',
     blurb: 'Things you reach for while you play.',
     items: [
-      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Pictures, pages and notes you’ve shown the players.', keywords: 'shown' },
+      // The GM's Show players screen (the owner's 23b): the Lectern's panel laid out wide, with Handouts, the list of
+      // what you've shown, under it (players' own Handouts is the same address, in their Journal). Its id and address stay.
+      { id: 'handouts', label: 'Show players', icon: Television, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Put pictures, pages and notes on players’ screens, and Handouts: everything you’ve shown them.', keywords: 'handouts shown show players table screen tv' },
       { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
@@ -946,7 +948,7 @@ export const TOOLS: NavTool[] = [
   { id: 'gametime', label: 'Time of day', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
-  { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
+  { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Show players', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
   { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, session: true, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
   { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, session: true, where: 'the Lectern (Travel layout, or All)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, session: true, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
@@ -954,7 +956,7 @@ export const TOOLS: NavTool[] = [
   // ——— Elsewhere for the GM ———
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
-  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Show players', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
+  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Show this map (live)', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
