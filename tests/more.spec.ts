@@ -82,9 +82,11 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     test.skip(device === 'phone', 'the same addresses as on a laptop')
     test.setTimeout(300_000)
     await open(page, `/w/${world.slug}/more`)
-    const hrefs = await page.locator('a.more-item:not([target])').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
-    // (Many tiles share an address: fifteen map tools open the list of maps.)
-    expect(hrefs.length).toBeGreaterThan(40)
+    const read = () => page.locator('a.more-item:not([target])').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
+    // (Many tiles share an address: fifteen map tools open the list of maps. Counted once the sessions are
+    // read: before that the Lectern's tools all go to where a session is planned.)
+    await expect.poll(async () => (await read()).length).toBeGreaterThan(40)
+    const hrefs = await read()
     for (const href of hrefs) {
       await go(page, href)
       await expect(page.locator('main'), href).not.toContainText(/nothing at this address|doesn’t exist|Something went wrong/)

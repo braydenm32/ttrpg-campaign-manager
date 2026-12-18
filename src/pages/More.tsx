@@ -26,6 +26,11 @@ export default function More() {
   const frame = useFrameContext()
   const gm = frame?.facts.viewer === 'gm'
   const counts = useCounts(worldId, gm)
+  // Getting started's last step ticks once a GM has opened this page in the world, however they got
+  // here: the owner's Toolbox and a co-GM's plain More alike.
+  useEffect(() => {
+    if (gm && worldId) markToolboxSeen(worldId)
+  }, [gm, worldId])
   if (!world || !frame) return null
   if (frame.facts.handouts) counts.handouts = `${frame.facts.handouts}`
   const foot = (
@@ -72,8 +77,6 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const frame = useFrameContext()!
   const [query, setQuery] = useState('')
   const { stars, toggle } = useToolStars(world)
-  // Getting started's last step ticks once the Toolbox has been opened in this world, however the GM got here.
-  useEffect(() => markToolboxSeen(world.id), [world.id])
   const all = toolEntries(frame.facts)
   const shown = query.trim() ? all.filter((e) => toolMatches(e, query)) : all
   const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)

@@ -91,7 +91,7 @@ test('the Markdown: arms a herald would pass, Dress that links, an open shop, Va
   expect(tokens.filter((t) => t.side === 'foe').map((t) => [t.name, t.page])).toEqual([
     ['Glass-spider', undefined],
     ['Glass-spider', undefined],
-    ['The Cold Captain of the Seventh', undefined],
+    ['The Cold Captain', undefined],
   ])
   // No other map has tokens or fog of its own yet.
   expect(MAPS.filter((m) => m.tokens || m.partyView).map((m) => m.key)).toEqual(['glass-barrow'])
@@ -115,7 +115,7 @@ test('in the app: the Glass Barrow opens with the party’s tokens down and the 
   expect(tokens.map((t) => `${t.token!.side}:${t.label}`).sort()).toEqual([
     'foe:Glass-spider',
     'foe:Glass-spider',
-    'foe:The Cold Captain of the Seventh',
+    'foe:The Cold Captain',
     'pc:Borrin Halt',
     'pc:Quorl Many-Words',
     'pc:Tibbet Marlowe',
@@ -142,7 +142,7 @@ test('in the app: the Glass Barrow opens with the party’s tokens down and the 
   expect(fog.every((s) => s.id.startsWith('seen:') && s.mode === 'reveal')).toBe(true)
   const at = (label: string) => tokens.filter((t) => t.label === label).map((t) => pointRevealed(fog, t.position!))
   expect([...at('Varra Nine-Knuckles'), ...at('Ysse Lampwright'), ...at('Glass-spider')]).toEqual([true, true, true, true])
-  expect(at('The Cold Captain of the Seventh')).toEqual([false])
+  expect(at('The Cold Captain')).toEqual([false])
 })
 
 test('in the app: arms, Dress, the open shop and Varra’s wants, for the GM and as players see them', async ({ page, world }) => {

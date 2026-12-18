@@ -47,7 +47,7 @@ export const GLASS_BARROW: ExMap = {
     { page: 'quorl', side: 'pc', at: s(6.5, 6.5) },
     { name: 'Glass-spider', side: 'foe', at: s(10.5, 2.5) },
     { name: 'Glass-spider', side: 'foe', at: s(11.5, 1.5) },
-    { name: 'The Cold Captain of the Seventh', side: 'foe', at: s(10.5, 13.5) },
+    { name: 'The Cold Captain', side: 'foe', at: s(10.5, 13.5) },
   ],
   partyView: true,
 }

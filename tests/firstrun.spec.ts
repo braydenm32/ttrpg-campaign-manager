@@ -31,7 +31,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 
 /** Forgets what Getting started remembers about a world on this device (tests in one worker share the profile). */
 const forgetFirstSteps = (page: Page, worldId: string) =>
-  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
+  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox', 'toolboxLooked'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
 
 test('the big button on an empty shelf opens Vael Ardith at its Start here tour; the small sample is the second choice', async ({ browser, device }) => {
   test.setTimeout(150_000)
@@ -181,6 +181,25 @@ test('Getting started, brought back in a world that is under way: hand-made page
     await open(page, `${w}?start=1`)
     await expect(toast(page)).toContainText('All eight first steps are done')
     await expect(start).toHaveCount(0)
+  } finally {
+    await forgetFirstSteps(page, world.id)
+  }
+})
+
+test('Getting started doesn’t come back for the Toolbox step in a world that had finished the other seven', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  await forgetFirstSteps(page, world.id)
+  try {
+    // As a world left by the version before: the card started, its two optional steps skipped, the Toolbox step unknown.
+    await page.evaluate((id) => {
+      localStorage.setItem(`gettingStarted.started.${id}`, '1')
+      localStorage.setItem(`gettingStarted.skipped.${id}`, 'import,invite')
+    }, world.id)
+    await open(page, w)
+    await expect(page.locator('.needs-you')).toBeVisible()
+    await expect(page.locator('.getting-started')).toHaveCount(0)
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`gettingStarted.toolbox.${id}`), world.id)).toBe('1')
   } finally {
     await forgetFirstSteps(page, world.id)
   }

@@ -15,7 +15,7 @@ import { useImported } from './importedMark'
 import { toast } from './undo'
 import { exampleOf } from './example/load'
 import { toolboxName } from './onPhone'
-import { toolboxSeenKey } from './toolboxSeen'
+import { markToolboxSeen, toolboxLookedKey, toolboxSeenKey } from './toolboxSeen'
 
 /**
  * The Desk's "Getting started" card: eight first steps for a new world, each with a button to the
@@ -238,12 +238,24 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     gameSteps[7],
   ]
   const steps = building ? buildSteps : gameSteps
-  const ticked = (s: Step) => s.done || (!!s.optional && skipped.includes(s.id))
+  const plainTicked = (s: Step) => s.done || (!!s.optional && skipped.includes(s.id))
+  const asked = !cloud || invited !== undefined
+  // The Toolbox step came later (December 2026). The first time this version looks at a world, a world
+  // whose other steps were all done already gets it ticked too, so a finished card doesn't come back
+  // for it; a world still on its way keeps the step to do.
+  const looked = read(toolboxLookedKey(world.id)) === '1'
+  const othersDone = steps.every((o) => o.id === 'toolbox' || plainTicked(o))
+  const finishedBefore = !looked && loaded && asked && othersDone
+  useEffect(() => {
+    if (looked || !loaded || !asked) return
+    write(toolboxLookedKey(world.id), '1')
+    if (othersDone) markToolboxSeen(world.id)
+  }, [looked, loaded, asked, othersDone, world.id])
+  const ticked = (s: Step) => plainTicked(s) || (s.id === 'toolbox' && finishedBefore)
   const left = steps.filter((s) => !ticked(s)).length
   const shown = loaded && !hidden && on && left > 0
   // Once the card is really on screen, bring what was asked for into view. Brought back from More
   // with every step done, there's no card to show: say so instead of landing on the Desk in silence.
-  const asked = !cloud || invited !== undefined
   useEffect(() => {
     if (!want || !loaded) return
     if (want === 'card') {
