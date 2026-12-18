@@ -8,7 +8,8 @@ import { useViewMode } from './viewMode'
 
 /**
  * The top of a world's front page: its cover picture (or its colour), name, description and today's
- * date. `compact` is the Desk's slim band, with the date's controls folded away under the date.
+ * date. `compact` is the Desk's slim band, with no date of its own: the top bar's date opens Date and
+ * time, which has the same buttons (the owner's 17b: the Desk's second date went).
  * `system` is the game to name, when it isn't the world's default (the Desk gives the game being played).
  */
 export function WorldCover({ world, help = 'overview', compact = false, system, children }: { world: World; help?: HelpTopic; compact?: boolean; system?: string; children?: ReactNode }) {
@@ -24,7 +25,7 @@ export function WorldCover({ world, help = 'overview', compact = false, system, 
         <span className="world-cover-meta">{system || world.system}</span>
       </div>
       <div className="world-cover-side">
-        <WorldToday world={world} isGM={isGM && !world.shared} folded={compact} />
+        {!compact && <WorldToday world={world} isGM={isGM && !world.shared} />}
         {children}
       </div>
     </header>

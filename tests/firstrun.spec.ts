@@ -308,7 +308,7 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
   await expect(page.getByRole('heading', { name: 'Date and time', level: 1 })).toBeVisible()
   await expect(page.locator('.date-today .world-today')).toBeVisible()
   await expect(page.getByRole('button', { name: '+1 day' })).toBeVisible()
-  await expect(page.locator('.game-clock').getByRole('heading', { name: /In-game time/ })).toBeVisible()
+  await expect(page.locator('.game-clock').getByRole('heading', { name: /Time of day/ })).toBeVisible()
   // The calendar itself is set up here: Edit calendar opens it, Done folds it away.
   await page.getByRole('button', { name: 'Edit calendar' }).click()
   await expect(page.locator('#settings-calendar')).toBeVisible()

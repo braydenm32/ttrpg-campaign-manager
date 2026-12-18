@@ -135,10 +135,14 @@ export interface NavTab {
   label: string
   /** Its name in a worldbuilding world, where that differs (Date and time is the Calendar). */
   buildLabel?: string
+  /** Its name in this world, where that comes from the world (the campaign's own name for its page). */
+  labelFor?: (f: NavFacts) => string | undefined
   /** For running a game: left out of a worldbuilding world's menus and search. */
   game?: boolean
   /** The name in search, where the label alone is vague ("Play" is "Play: the Lectern"). */
   searchTitle?: string
+  /** More names search finds it by, ranked as its own name (a name it had before, “All sessions”). */
+  searchNames?: string[]
   icon: Icon
   /** Where it goes. Nothing means it's left out of the menus for now. */
   to: (f: NavFacts) => string | undefined
@@ -293,7 +297,11 @@ export const AREAS: NavArea[] = [
       {
         id: 'sessions',
         game: true,
+        // Called by the campaign's own name (the owner's 16a): it is that campaign's page. Search still
+        // finds it as All sessions and Campaign, and answers “campaign” with it first.
         label: 'All sessions',
+        labelFor: (f) => tabCampaign(f)?.name.trim() || undefined,
+        searchNames: ['All sessions', 'Campaign'],
         icon: Stack,
         // With two campaigns, the one whose page is open; else the campaign of the session in hand.
         to: (f) => (f.pageCampaignId || f.campaignId ? w(f, `c/${f.pageCampaignId ?? f.campaignId}`) : undefined),
@@ -718,8 +726,12 @@ export const showsTab = (t: NavTab, f: NavFacts) => allowed(t, f) && !!t.to(f)
 /** Whether a tab or More item is the viewer's to see at all right now (before asking where it goes). */
 export const allowed = (t: NavTab, f: NavFacts) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && !(t.game && f.building && f.viewer === 'gm')
 
-/** What an area or tab is called in this world: its worldbuilding name there, if it has one. */
-export const labelOf = (x: { label: string; buildLabel?: string }, f: NavFacts) => (f.building && f.viewer === 'gm' && x.buildLabel) || x.label
+/** What an area or tab is called in this world: its own name here (a campaign's), or its worldbuilding name there, if it has one. */
+export const labelOf = (x: { label: string; buildLabel?: string; labelFor?: (f: NavFacts) => string | undefined }, f: NavFacts) =>
+  x.labelFor?.(f) || (f.building && f.viewer === 'gm' && x.buildLabel) || x.label
+
+/** The campaign whose page the Session area's campaign tab goes to (the one open, else the one in hand). */
+const tabCampaign = (f: NavFacts) => f.campaigns?.find((c) => c.id === (f.pageCampaignId ?? f.campaignId))
 
 /** The tabs of an area a viewer has right now. */
 export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => showsTab(t, f))
@@ -916,7 +928,7 @@ export const TOOLS: NavTool[] = [
   { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, session: true, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage saved rolls my rolls macros real dice typed in hope fear pool' },
   { id: 'callroll', label: 'Call for a roll', icon: Play, to: lectern('callroll'), who: own, session: true, where: 'the Lectern', keywords: 'roll call ask for a roll check saving throw save perception' },
   { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, session: true, where: 'the Lectern', keywords: 'timer timers countdown stopwatch minutes' },
-  { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
+  { id: 'gametime', label: 'Time of day', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
   { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
@@ -1016,13 +1028,14 @@ export function navPlaces(f: NavFacts): NavPlace[] {
   }
   for (const area of areasFor(f.viewer)) {
     // Tabs first, so a tab keeps its own name when its area opens on it (Atlas opens Maps).
-    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f)] })
+    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])] })
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
     for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
-  // Campaigns by their own name (a name, like a page's, so never folded into All sessions).
-  for (const c of f.campaigns ?? []) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
+  // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
+  // campaign tab goes to is that tab's row already, under the same name.
+  for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
   // A tool that opens a window of its own (the master screen's GM corner) does so from search too.
   for (const t of TOOLS) {
     const at = toolPlace(t, f)

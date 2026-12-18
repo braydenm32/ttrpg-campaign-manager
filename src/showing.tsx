@@ -492,7 +492,7 @@ export async function showWithUndo(worldId: string, what: Omit<Showing, 'id' | '
 export function onScreensNow(world: World) {
   const shown = world.showing ? `${world.showing.title.trim() || 'Untitled'}${isLiveMap(world.showing) ? ' (live map)' : ''}` : ''
   const what = world.spread ? spreadTitle(world.spread, world.spread.items.length) : shown
-  const parts = [what, world.gameTime ? 'the in-game time' : '', world.sceneArt ? 'scene art' : ''].filter(Boolean)
+  const parts = [what, world.gameTime ? 'the time of day' : '', world.sceneArt ? 'scene art' : ''].filter(Boolean)
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '')
 }
 
@@ -1623,14 +1623,14 @@ function NowShowing({ world }: { world: World }) {
       </span>
       <span className="now-showing-what">
         <span className="muted small">{world.screen?.curtain ? 'On players’ phones (the curtain covers the table screen)' : 'On players’ screens'}</span>
-        <strong>{clockOnly ? 'The in-game time' : what}</strong>
+        <strong>{clockOnly ? 'The time of day' : what}</strong>
         {liveMap && (
           <span className="small">
             <Link to={`${worldPath(world.id)}/maps/${liveMap.id}`}>Open the map</Link> to clear fog: it shows there at once. <Help topic="liveMap" />
           </span>
         )}
       </span>
-      <button type="button" className="primary" title="Take everything off players’ screens, the in-game time too" onClick={() => stopShowingAll(world.id)}>
+      <button type="button" className="primary" title="Take everything off players’ screens, the time of day too" onClick={() => stopShowingAll(world.id)}>
         Stop
       </button>
       {showing?.cards && <TurnCards world={world} showing={showing} />}

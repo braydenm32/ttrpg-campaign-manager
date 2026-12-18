@@ -6,7 +6,7 @@ import { blankEntity, db, newId, type Entity, type TimelineAge, type World } fro
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { useBuilding } from '../building'
-import { MonthGrid, toDays, WorldToday } from '../calendar'
+import { MonthGrid, toDays } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
 import { Hourglass } from '@phosphor-icons/react'
@@ -147,7 +147,6 @@ export default function Timeline() {
         )}
         </div>
       </header>
-      {world && <WorldToday world={world} isGM={isGM} />}
       {view === 'list' && shownEras.length > 1 && (
         // Long histories: straight to an age, or to the campaign (the part that's still being written).
         <JumpRow targets={shownEras.map((era) => ({ id: `era-${era.key}`, label: era.era === 'campaign' ? 'The campaign' : era.title }))} label="Parts of the timeline" className="timeline-jumps" />

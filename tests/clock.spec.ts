@@ -16,7 +16,7 @@ test('the in-game time is set, runs to a time, keeps its alarm to the GM, shows 
   const clock = async () => ((await getRecord(page, 'worlds', world.id))!.gmScreen as { gameClock?: Clock } | undefined)?.gameClock
   try {
     const card = page.locator('.game-clock')
-    await expect(card.getByRole('heading', { name: /In-game time/ })).toBeVisible()
+    await expect(card.getByRole('heading', { name: /Time of day/ })).toBeVisible()
 
     // Digital, set to 15:00.
     await card.getByRole('button', { name: 'Digital 24-hour' }).click()

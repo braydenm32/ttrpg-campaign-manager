@@ -160,13 +160,15 @@ test('Needs you: one action each, the same count as the badge, and a date set in
   }
 })
 
-test('the Desk is short, keeps the date in one fold, and every old card has a home', async ({ page, world, device }) => {
+test('the Desk is short, its one date is the top bar’s, and every old card has a home', async ({ page, world, device }) => {
   await open(page, `/w/${world.slug}`)
-  // The date's buttons are folded under the date, not spread across the cover.
-  await expect(page.locator('.world-cover .world-today-fold')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden()
-  await page.locator('.world-cover .world-today-fold > summary').click()
-  await expect(page.getByRole('button', { name: '+1 day' })).toBeVisible()
+  // No second date on the cover (17b): the top bar's date opens Date and time, with the same buttons.
+  await expect(page.locator('.world-cover .world-today')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '+1 day' })).toHaveCount(0)
+  await page.locator('.topbar a.world-date').click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/w/${world.slug}/date`)
+  for (const name of ['−1 day', '+1 day', /^\+1 (week|tenday)$/, '+1 month']) await expect(page.locator('.date-today').getByRole('button', { name })).toBeVisible()
+  await open(page, `/w/${world.slug}`)
   // The old Dashboard's cards: the numbers lead to the quests and sessions; Campaign is in Coming up.
   for (const name of [/open quests?/, /sessions? to play/, /pages?$/, /maps?$/]) await expect(page.locator('.desk-statline').getByRole('link', { name })).toBeVisible()
   await expect(page.locator('.coming-up').getByRole('button', { name: 'Campaign' })).toBeVisible()

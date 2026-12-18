@@ -396,7 +396,6 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .wanted-pages li { margin-bottom: .2em; }
 .editor textarea { font-family: ui-monospace, Menlo, monospace; font-size: .92rem; }
 details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
-.world-cover .world-today-fold > summary { color: #f3e9d6; }
 
 /* Timeline */
 .timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--accent); }

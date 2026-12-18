@@ -45,7 +45,7 @@ export const SCREEN_PIECES: { id: ScreenPiece; label: string; on: boolean; spot:
   { id: 'show', label: 'What you show', on: true, spot: { x: 2, y: 12, w: 70, h: 72 }, hint: 'pictures, pages, maps and spreads' },
   { id: 'turns', label: 'Turn order', on: true, spot: { x: 74, y: 26, w: 24, h: 42 }, hint: 'once a fight starts' },
   { id: 'timers', label: 'Timers', on: true, spot: { x: 74, y: 70, w: 24, h: 13 }, hint: 'ones you haven’t hidden' },
-  { id: 'clock', label: 'In-game time', on: true, spot: { x: 74, y: 2, w: 24, h: 22 }, hint: 'when you show it from its panel' },
+  { id: 'clock', label: 'Time of day', on: true, spot: { x: 74, y: 2, w: 24, h: 22 }, hint: 'when you show it from its panel' },
   { id: 'title', label: 'Title', on: false, spot: { x: 2, y: 2, w: 40, h: 8 }, hint: 'the session and scene, as players may know them' },
   { id: 'weather', label: 'Date and weather', on: false, spot: { x: 43, y: 2, w: 29, h: 8 }, hint: 'today in the world' },
   { id: 'party', label: 'The party', on: false, spot: { x: 2, y: 86, w: 70, h: 12 }, hint: 'faces and names' },

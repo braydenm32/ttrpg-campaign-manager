@@ -1238,6 +1238,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             setGridCorner(undefined)
             setTool('grid-mark')
           }}
+          onExplore={alone(() => {
+            setShowSettings(false)
+            setTool('hex')
+          })}
         />
       ) : isGM && (tokensOn || selectedToken) ? (
         <TokensPanel
@@ -2858,7 +2862,7 @@ function PinEditor({
   )
 }
 
-function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }: { map: WorldMap; /** The owner's own world: earlier pictures are theirs to set. */ world?: World; entities: Entity[]; onClose: () => void; onDeleted: () => void; onMarkSquare: () => void }) {
+function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare, onExplore }: { map: WorldMap; /** The owner's own world: earlier pictures are theirs to set. */ world?: World; entities: Entity[]; onClose: () => void; onDeleted: () => void; onMarkSquare: () => void; /** Hexes' “Start exploring”: the Hexes tool, settings closed. */ onExplore: () => void }) {
   const update = (patch: Partial<WorldMap>) => db.maps.update(map.id, patch)
   return (
     <div className="form">
@@ -2891,7 +2895,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare }:
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
       {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
       <TakeDrawingOff map={map} />
-      <HexesSetting map={map} crawl={world?.gmScreen?.hexcrawl?.[map.id]} />
+      <HexesSetting map={map} crawl={world?.gmScreen?.hexcrawl?.[map.id]} onExplore={world ? onExplore : undefined} />
       {!map.grid && <ScaleSetting map={map} />}
       <label className="inline-check">
         <input

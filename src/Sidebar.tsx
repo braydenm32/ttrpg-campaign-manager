@@ -427,7 +427,7 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
 
 /**
  * Today's date in the world, if it keeps a calendar (read as cleaned: one in the wrong shape mustn't
- * stop the world opening). Pressing it opens Date and time (date, in-game time, weather, the month);
+ * stop the world opening). Pressing it opens Date and time (date, time of day, weather, the month);
  * a reader of a public wiki link just sees the date.
  */
 export function WorldDate({ world }: { world: World }) {
@@ -436,7 +436,7 @@ export function WorldDate({ world }: { world: World }) {
   if (!date) return null
   if (world.shared?.token) return <span className="world-date">{date}</span>
   return (
-    <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and in-game time" aria-label={`Date and time: ${date}`}>
+    <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and time of day" aria-label={`Date and time: ${date}`}>
       <Ico as={CalendarBlank} /> <span className="world-date-text">{date}</span>
     </Link>
   )

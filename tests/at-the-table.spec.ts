@@ -10,7 +10,9 @@ import type { SessionHighlight } from '../src/db'
  *    the cards' backs until each is turned over (the faces wait in the GM-only gmScreen), the TV
  *    shows a turned card and never one still face down, and Turn back puts it face down again;
  *  - the session card (src/sessionCard.ts): a 1080 × 1350 picture from Wrap up, warning about a
- *    GM-only name, and its words without GM-only or just-for-you passages (without a browser);
+ *    GM-only name, and its words without GM-only or just-for-you passages (without a browser); before
+ *    there is a recap or a highlight, a quiet line says what it needs;
+ *  - “Finish this campaign…” at the top of its page asks, finishes it (with Undo) and shows the keepsake;
  *  - the campaign keepsake (src/keepsake.ts): on a finished campaign's page the GM writes an
  *    epilogue, the book has it with the sessions and numbers but no GM-only passage, and players get
  *    a link once it's given;
@@ -100,12 +102,18 @@ test('the session card is a picture of the session, and the GM is told about a G
   const s1 = world.session(1)
   const hidden = world.dump.entities.find((e) => e.visibility === 'gm' && e.type === 'npc' && !(e as { template?: boolean }).template)!
   await open(page, w)
-  const before = await patchRecord(page, 'sessions', s1.id, {
+  // Nothing to make it from yet: Wrap up says what the card needs, quietly, with no button (the owner's 18a).
+  const before = await patchRecord(page, 'sessions', s1.id, { recap: '', highlights: [] })
+  await open(page, `${w}/s/${s1.id}?tab=recap`)
+  await expect(page.locator('#recap .session-card-later')).toContainText('once it has a recap or a highlight')
+  await expect(page.locator('#recap').getByRole('button', { name: 'Session card' })).toHaveCount(0)
+  await patchRecord(page, 'sessions', s1.id, {
     recap: `The company crossed the ford.\n\n:::gm\nZZSECRET the ferryman lied.\n:::\n\nThey met ${hidden.name} on the far bank.`,
     highlights: [{ id: 'sc-q', kind: 'quote', text: 'I never swim.', who: 'Fennick' }],
   })
   try {
     await open(page, `${w}/s/${s1.id}?tab=recap`)
+    await expect(page.locator('#recap .session-card-later')).toHaveCount(0)
     await page.locator('#recap').getByRole('button', { name: 'Session card' }).click()
     const dialog = page.getByRole('dialog', { name: /^Session card/ })
     const picture = dialog.locator('img.session-card-preview')
@@ -135,6 +143,37 @@ test('the session card’s words leave out GM-only and just-for-you passages, li
     { id: '5', kind: 'moment', text: 'A third moment' },
   ]
   expect(cardHighlights(lights).map((h) => h.text)).toEqual(['I never sign anything.', 'Bravest Fool', 'A moment'])
+})
+
+test('“Finish this campaign…” near the top of its page asks first, finishes it with Undo and brings the keepsake into view (the owner’s 18a)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const campaign = world.dump.campaigns[0]
+  await setView(page, world, 'gm')
+  await open(page, w)
+  const campaignBefore = await patchRecord(page, 'campaigns', campaign.id, { status: 'active' })
+  try {
+    await open(page, `${w}/c/${campaign.id}`)
+    await expect(page.locator('#keepsake')).toHaveCount(0)
+    const finish = page.getByRole('button', { name: 'Finish this campaign…' })
+    await expect(finish).toBeInViewport()
+    // Cancelled: nothing changes.
+    page.once('dialog', (d) => void d.dismiss())
+    await finish.click()
+    await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('active')
+    page.once('dialog', (d) => {
+      expect(d.message()).toContain('keepsake')
+      void d.accept()
+    })
+    await finish.click()
+    await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('finished')
+    await expect(page.locator('#keepsake')).toBeInViewport()
+    await expect(finish).toHaveCount(0)
+    await toast(page).filter({ hasText: 'is finished' }).first().getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('active')
+    await expect(page.locator('#keepsake')).toHaveCount(0)
+  } finally {
+    await putBack(page, 'campaigns', [[campaign.id, campaignBefore]])
+  }
 })
 
 test('a finished campaign’s keepsake: epilogues, the book as players read it, and giving it to them', async ({ page, world }) => {

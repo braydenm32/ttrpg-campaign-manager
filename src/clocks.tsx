@@ -313,7 +313,7 @@ export default function ClocksPage() {
       {isGM && (
         // The time of day used to lead this page; it now sits with the world's date. Old links to it land here.
         <p className="muted small clocks-moved">
-          These are progress clocks, not the time of day. The time of day (In-game time) is with the world’s date: <Link to={`${worldPath(worldId)}/date`}>Date and time</Link>.
+          These are progress clocks, not the time of day. The time of day is with the world’s date: <Link to={`${worldPath(worldId)}/date`}>Date and time</Link>.
         </p>
       )}
       {isGM && <NewClock entities={entities} />}

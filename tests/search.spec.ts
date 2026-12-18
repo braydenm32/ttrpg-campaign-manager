@@ -41,7 +41,9 @@ const NEW_PLACES: [string, string, string | RegExp][] = [
   ['Chronicle', 'Wrap up the session', /^\/s\/[^/]+\?tab=notes$/],
   ['Questions', 'Inbox', '/questions'],
   // (The players' scratchpad is offered only with cloud sync on, like the More page: search follows each item's `when`.)
-  ['Campaigns', 'All sessions', /^\/c\/[^/]+$/],
+  // The campaign's page is the Session tab called by the campaign's own name (16a).
+  ['Campaigns', 'The Lantern Gutters', /^\/c\/[^/]+$/],
+  ['All sessions', 'The Lantern Gutters', /^\/c\/[^/]+$/],
   ['Templates', 'Templates', '/settings?at=templates'],
   ['Recently deleted', 'Recently deleted', '/settings?tab=data&at=deleted'],
   ['Random tables', 'Generators and tables', '/generators'],
@@ -84,7 +86,7 @@ test.describe('GM view', () => {
     })
 
   for (const [query, title, path] of NEW_PLACES)
-    test(`“Go to” ${title} (new)`, async ({ page, world, device }) => {
+    test(`“Go to” ${title} (new, “${query}”)`, async ({ page, world, device }) => {
       const hit = await find(page, device, world, query, title, 'Go to')
       await hit.click()
       const at = (url: string) => url.replace(`/w/${world.slug}`, '')
@@ -130,6 +132,18 @@ test.describe('GM view', () => {
 
   test('a hyphen is a space: “coat of arms maker” finds the Coat-of-arms maker', async ({ page, world, device }) => {
     await find(page, device, world, 'coat of arms maker', 'Coat-of-arms maker', 'Go to .+')
+  })
+
+  test('“campaign” puts the campaign’s own page first, by its name, and Enter goes there (16a)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('campaign')
+    const results = page.getByRole('dialog', { name: 'Search' }).locator('.search-results button')
+    await expect(results.first().locator('strong')).toHaveText('The Lantern Gutters')
+    // Listed once, not again as a campaign of its own further down.
+    await expect(results.filter({ has: page.locator('strong', { hasText: /^\s*The Lantern Gutters\s*$/ }) })).toHaveCount(1)
+    await box.press('Enter')
+    await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/c/[^/?]+$`))
   })
 
   test('“layers” puts Map layers first, and Enter goes there, not to the Player view (DIR-7)', async ({ page, world, device }) => {

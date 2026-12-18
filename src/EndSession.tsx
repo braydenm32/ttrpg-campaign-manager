@@ -67,7 +67,7 @@ export function useFinish(session: Session) {
       const n = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
       const parts = [carried.clues ? n(carried.clues, 'unfound clue') : '', carried.scenes ? n(carried.scenes, 'unplayed scene') : '', carried.fights ? n(carried.fights, 'fight not yet fought') : '', carried.fightGoing ? 'the fight still going' : ''].filter(Boolean)
       const brought = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? ''
-      toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The in-game time is paused.' : ''}`, async () => {
+      toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}`, async () => {
         await undo()
         await unclear?.()
         if (wasLive) setLiveSession(session.worldId, session.id)
@@ -152,7 +152,7 @@ export function ShowToPlayers({
       </ul>
       <p className="muted small">Your notes (Plan and What happened), the prep, the recording and its transcript stay yours.</p>
       {campaign?.visibility === 'gm' && (
-        <p className="notice small">The campaign “{campaign.name}” is still GM only, so players won’t see this session until you reveal the campaign too (on All sessions).</p>
+        <p className="notice small">The campaign “{campaign.name}” is still GM only, so players won’t see this session until you reveal the campaign too (on its own page, under Session).</p>
       )}
       <div className="row wrap">
         <button
@@ -207,7 +207,7 @@ function liveStep(world: World, session: Session, live: string | undefined): Wra
       <>
         <p>
           {liveNow ? `Players’ Common Room still shows #${session.number} as being played.${up ? ` On their screens: ${up}.` : ''}` : `Still on players’ screens: ${up}.`}{' '}
-          {liveNow ? 'Ending it clears their screens too, the in-game time as well.' : 'This takes it off, the in-game time as well.'} Handouts stay in Handouts.
+          {liveNow ? 'Ending it clears their screens too, the time of day as well.' : 'This takes it off, the time of day as well.'} Handouts stay in Handouts.
         </p>
         <button type="button" className="primary" onClick={() => endLiveSession(world.id, session.id)}>
           <Ico as={Broadcast} /> {label}
