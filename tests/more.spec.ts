@@ -64,7 +64,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await find.fill('who\'s speaking')
     await expect(page.locator('.more-item')).toHaveCount(1)
     await expect(page.locator('.more-item')).toContainText('Who’s speaking')
-    await expect(page.locator('.more-item')).toContainText('In this scene')
+    await expect(page.locator('.more-item')).toContainText('Show players: tap a face')
     await find.fill('coat of arms maker')
     await expect(page.locator('.more-item[data-id="arms"]')).toHaveCount(1)
     await find.fill('')

@@ -256,9 +256,9 @@ test('a map’s tools say where they are on a laptop (a button along the top) an
   expect(TOOLS.find((t) => t.id === 'hexcrawl')!.where).toBe('Maps (open a map › Map settings › Hexes)')
 })
 
-test('“Who’s speaking” points at In this scene; names and treasure land on their part of Generators', () => {
-  expect(TOOLS.find((t) => t.id === 'speaking')!.to(GM)).toBe('/w/w/s/s/lectern?at=lectern-present')
-  expect(TOOLS.find((t) => t.id === 'speaking')!.where).toMatch(/In this scene/)
+test('“Who’s speaking” points at Show players (14a); names and treasure land on their part of Generators', () => {
+  expect(TOOLS.find((t) => t.id === 'speaking')!.to(GM)).toBe('/w/w/s/s/lectern?at=lectern-show')
+  expect(TOOLS.find((t) => t.id === 'speaking')!.where).toMatch(/Show players/)
   const places = navPlaces(GM)
   expect(places.find((p) => p.title === 'Random names')!.to).toBe('/w/w/generators?at=names')
   expect(places.find((p) => p.title === 'Random treasure')!.to).toBe('/w/w/generators?at=treasure')

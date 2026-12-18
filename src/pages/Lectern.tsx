@@ -39,7 +39,7 @@ import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
-import { SpeakingBox, SpeakingFace } from '../speaking'
+import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { secretNamesInPlain } from '../links'
 import { markSaved, removeWithUndo, SavedMark, toast } from '../undo'
@@ -244,7 +244,15 @@ export default function Lectern() {
             <Timers lectern={lectern} edit={edit} shared={!!world?.cloud?.enabled} />
           </div>
           <div className="lectern-col">
-            {world && <ShowPanel world={world} sceneText={lectern.sceneText} sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]} tv={<TvControls world={world} />} />}
+            {world && (
+              <ShowPanel
+                world={world}
+                sceneText={lectern.sceneText}
+                sceneIds={[...(lectern.sceneId ? [lectern.sceneId] : []), ...lectern.presentIds]}
+                tv={(show) => <TvControls world={world} show={show} />}
+                faces={<SceneFaces people={lectern.presentIds.map((id) => entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)} lectern={lectern} edit={edit} worldId={worldId} />}
+              />
+            )}
             {world && <LootPanel world={world} sessionId={session.id} />}
             {world && <Dice lectern={lectern} edit={edit} shareTo={shareTo} world={world} campaignId={session.campaignId} />}
             <Soundboard worldId={worldId} compact />

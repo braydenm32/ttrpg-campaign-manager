@@ -112,19 +112,19 @@ test.describe('GM view', () => {
       else await expect.poll(() => at(here(page))).toMatch(path)
     })
 
-  test('“who\'s” typed with a keyboard’s apostrophe finds Who’s speaking, which opens the Lectern at In this scene, whatever the layout', async ({ page, world, device }) => {
+  test('“who\'s” typed with a keyboard’s apostrophe finds Who’s speaking, which opens the Lectern at Show players and its faces, whatever the layout', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}`)
-    // The Talk layout leaves In this scene out; arriving at it brings it out (PLAY-1).
+    // Show players is one of Talk's four panels (14a: the scene's faces are inside it).
     await page.evaluate(() => localStorage.setItem('lectern.layout', 'talk'))
     try {
       const box = await openSearch(page, device)
       await box.fill("who's speaking")
-      const hit = result(page, 'Who’s speaking', 'Go to the Lectern \\(In this scene: tap a face\\)')
+      const hit = result(page, 'Who’s speaking', 'Go to the Lectern \\(Show players: tap a face of the scene\\)')
       await expect(hit).toBeVisible()
       await hit.click()
-      await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern\\?at=lectern-present$`))
-      await expect(page.locator('#lectern-present')).toBeInViewport()
-      await expect(page.locator('#lectern-present')).toContainText('Tap a face to show who’s speaking')
+      await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern\\?at=lectern-show$`))
+      await expect(page.locator('#lectern-show')).toBeInViewport()
+      await expect(page.locator('#lectern-show .scene-faces')).toContainText('Who’s speaking: tap a face')
     } finally {
       await page.evaluate(() => localStorage.setItem('lectern.layout', 'all'))
     }

@@ -132,7 +132,7 @@ test('the pieces: switched on, arranged on the live copy, saved as a layout and 
     const copy = panel.locator('.tv-copy')
 
     // Switched on: the title line and the party (no hit points unless ticked).
-    await panel.locator('.tv-pieces summary').click()
+    await panel.locator('.tv-setup summary').click()
     // (Saved first, then shown: so a click, not check().)
     for (const name of [/^Title/, /^The party/]) {
       const box = panel.getByRole('checkbox', { name })

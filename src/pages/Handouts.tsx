@@ -51,7 +51,7 @@ export default function Handouts() {
       </header>
       {isGM && (
         <div className="handouts-show">
-          <ShowPanel world={world} tv={<TvControls world={world} />} wide sectionId="handouts-show" />
+          <ShowPanel world={world} tv={() => <TvControls world={world} />} wide sectionId="handouts-show" />
         </div>
       )}
       {isGM && (

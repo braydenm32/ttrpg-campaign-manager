@@ -6,7 +6,7 @@ import { getRecord, patchRecord, putBack } from './lib/records'
  * Scene art and who's speaking (laptop only, with a pretend cloud: nothing leaves the machine):
  *  - scene art from Show players › Scene art goes behind the TV's copy, waits behind the curtain, and
  *    comes down with Take it down (Undo puts it back);
- *  - tapping a face under In this scene sends who's speaking to phones: someone players can see by
+ *  - tapping a face under In this scene (or the same faces inside Show players, 14a) sends who's speaking to phones: someone players can see by
  *    their name and page, someone they haven't met as the name the GM types, never their own name or
  *    page; a line goes with it, Stop takes it down, and nothing about it goes while the curtain is down;
  *  - a planned scene puts up its own scene art when it starts, and Undo takes it down again.
@@ -151,6 +151,61 @@ test('scene art goes behind the TV and waits behind the curtain; tapping a face 
       sessionStorage.removeItem(`codex.liveSession.${id}`)
       localStorage.removeItem(`codex.room.liveSeen.${id}`)
     }, world.id)
+    await putBack(page, 'worlds', [[world.id, was]])
+    await putBack(page, 'sessions', [[s1.id, session]])
+  }
+})
+
+test('the scene’s faces inside Show players (14a) do what In this scene does: a known face by its name, a stranger only by the name the GM gives, a second tap stops', async ({ page, world }) => {
+  const rt = await fakeRealtime(page)
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  await setView(page, world, 'gm')
+  await open(page, w)
+  const session = (await getRecord(page, 'sessions', s1.id))!
+  const was = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true }, showing: null, spread: null, sceneArt: null, screen: undefined })
+  type E = { id: string; name: string; type: string; visibility: string; imageId?: string; template?: boolean }
+  const npcs = world.dump.entities as unknown as E[]
+  const known = npcs.find((e) => e.imageId && e.type === 'npc' && e.visibility === 'players' && !e.template)!
+  const stranger = npcs.find((e) => e.type === 'npc' && e.visibility === 'gm' && !e.template && e.name.length > 4)!
+  await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now(), playedAt: undefined, lectern: { ...(session.lectern as object), presentIds: [known.id, stranger.id], speaking: undefined, calledAs: undefined } })
+  try {
+    await page.evaluate(([id, sid]) => sessionStorage.setItem(`codex.liveSession.${id}`, sid), [world.id, s1.id])
+    await open(page, `${w}/s/${s1.id}/lectern`)
+    await expect.poll(() => [...rt.joined]).toContain(`realtime:gm:${world.id}`)
+    await expect.poll(() => !!lastTable(rt.sent)?.session).toBe(true)
+    const panel = page.locator('#lectern-show')
+    const unfold = panel.getByRole('button', { name: /^Open Show players/ })
+    if (await unfold.count()) await unfold.click()
+    const faces = panel.getByRole('group', { name: 'Who’s speaking' })
+    await expect(faces.locator('.scene-face')).toHaveText([known.name, stranger.name])
+    // “Show something…” sits right under the curtain (15b), and the faces come after it.
+    const order = await panel.evaluate((el) => [...el.querySelectorAll('.tv-curtain-button, .show-something, .scene-faces, .tv-copy, .tv-setup')].map((x) => x.className.split(' ')[0]))
+    expect(order.filter((c) => c !== 'tv-copy')).toEqual(['tv-curtain-button', 'show-something', 'scene-faces', 'tv-setup'])
+
+    // Someone players can see: their own name and page, the same as In this scene sends.
+    await faces.locator('.scene-face', { hasText: known.name }).locator('.speaking-face').click()
+    await expect.poll(() => lastTable(rt.sent)?.speaker).toEqual({ id: expect.any(String), name: known.name, entityId: known.id })
+    await expect(page.locator('#lectern-present .present', { hasText: known.name }).locator('.speaking-face')).toHaveAttribute('aria-pressed', 'true')
+    // A second tap stops.
+    await faces.locator('.scene-face', { hasText: known.name }).locator('.speaking-face').click()
+    await expect.poll(() => lastTable(rt.sent)?.speaker ?? null).toBeNull()
+
+    // Someone players haven't met: named first, then only a shadow under that name.
+    await faces.locator('.scene-face', { hasText: stranger.name }).locator('.speaking-face').click()
+    await faces.getByRole('textbox', { name: `What players call ${stranger.name}` }).fill('the hooded woman')
+    await faces.getByRole('button', { name: 'Show', exact: true }).click()
+    await expect.poll(() => lastTable(rt.sent)?.speaker).toEqual({ id: expect.any(String), name: 'the hooded woman' })
+    await expect(faces).toContainText('On screens as the hooded woman')
+    const everything = JSON.stringify(rt.sent)
+    expect(everything).not.toContain(stranger.id)
+    expect(everything).not.toContain(stranger.name)
+    await faces.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect.poll(() => lastTable(rt.sent)?.speaker ?? null).toBeNull()
+    // In this scene is still where it was, with its own faces.
+    await expect(page.locator('#lectern-present .speaking-face')).toHaveCount(2)
+  } finally {
+    await page.evaluate((id) => sessionStorage.removeItem(`codex.liveSession.${id}`), world.id)
     await putBack(page, 'worlds', [[world.id, was]])
     await putBack(page, 'sessions', [[s1.id, session]])
   }
