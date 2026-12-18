@@ -8,6 +8,7 @@ tags: [ church, iskaveth ]
 image: crest:f-church-saint
 fields:
   Crest: A woman's open hand, unmarked, with a small flame standing in the palm, on warm gold
+  Dress: Byzantine, white linen and a stole the colour of flame
   Seat: Halcyra
   Envoy in town: Sister Seraphine Ashe
   Local base: The House of Unburnt Light

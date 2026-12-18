@@ -6,6 +6,7 @@ summary: The Raveler undertakers' guild, who bury the dead, keep their last word
 aliases: [ the Court ]
 tags: [ ravelers, undertakers ]
 image: crest:f-rook-court
+arms: { field: { kind: plain, t: argent }, main: { what: raven, n: 1, t: sable }, edge: [ { what: chief, t: sable, on: { what: feather, n: 1, t: argent } } ] }
 fields:
   Crest: A black rook perched on a closed door, a single white feather in its beak, on dusk grey
   Seat: Corvel Rise

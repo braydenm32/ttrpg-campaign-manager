@@ -82,10 +82,10 @@ test('search finds every word in any order, and says what kind of page each resu
   await expect(page.locator('.search-results')).toContainText('Nothing matches')
 })
 
-/** The Glass Barrow (a drawn dungeon) and a pin of it that's linked to a page players can see. */
+/** The Glass Barrow (a drawn dungeon) and a pin of it that's linked to a page players can see (its tokens left out: they are table play, never the map's own pins). */
 function barrowPin(world: World) {
   const map = world.map('The Glass Barrow')
-  const pins = world.dump.pins.filter((p) => p.mapId === map.id)
+  const pins = world.dump.pins.filter((p) => p.mapId === map.id && !(p as { token?: unknown }).token)
   return { map, pins, pin: pins.find((p) => p.visibility === 'players' && (p as { entityId?: string }).entityId) ?? pins[0] }
 }
 
@@ -165,8 +165,9 @@ test('Show numbers: pins get numbers and a key, and the players’ copy leaves o
   const pinsBefore = await Promise.all(pins.map((p) => getRecord(page, 'pins', p.id)))
   const secret = pins[pins.length - 1]
   try {
-    // The example's barrow is GM only: show it (and all its pins but one) to players for this test.
-    await putBack(page, 'maps', [[map.id, { ...mapBefore!, visibility: 'players' }]])
+    // The example's barrow is GM only: show it (and all its pins but one) to players for this test,
+    // without its fog (Party's view), which would keep the pins it covers from players' paper too.
+    await putBack(page, 'maps', [[map.id, { ...mapBefore!, visibility: 'players', fog: undefined }]])
     await putBack(
       page,
       'pins',

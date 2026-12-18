@@ -905,8 +905,10 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     const since = gm.sent.slice(shut).filter((x) => x.event === 'map')
     expect(since.length).toBeGreaterThan(0)
     for (const x of since) expect(JSON.stringify(x.payload)).not.toMatch(/test-t-foe|seen:|unseen|uncover/)
-    // and nothing of it, nor of the fog's lists, kept anywhere in the player's app
-    for (const store of ['worlds', 'maps', 'pins', 'assets']) expect(JSON.stringify(await readAll(page, store))).not.toMatch(/test-t-foe|Enemy 1|seen:|unseen|uncover|tokenDark/)
+    // and nothing of it, nor of the fog's lists, kept anywhere in the player's copy (the device also holds
+    // the GM's example world the test began from, whose Glass Barrow is in Party's view: not the player's)
+    const theirs = (rows: Row[]) => rows.filter((r) => (r.worldId ?? r.id) === COPY)
+    for (const store of ['worlds', 'maps', 'pins', 'assets']) expect(JSON.stringify(theirs(await readAll<Row>(page, store)))).not.toMatch(/test-t-foe|Enemy 1|seen:|unseen|uncover|tokenDark/)
     // its card says why, and its Hidden box is the GM's own choice (not ticked)
     await host.locator('.token-row').filter({ hasText: 'Enemy 1' }).getByRole('button').click()
     const card = host.locator('.token-card')

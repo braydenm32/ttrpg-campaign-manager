@@ -92,7 +92,8 @@ test('a rolled shop saves its stock as item pages with prices; a village sells n
 })
 
 test('a player asks for something in a revealed shop, and the GM’s app says who would like what', async ({ page, world }) => {
-  const shop = world.dump.entities.find((e) => e.type === 'shop' && e.visibility === 'players')!
+  // (a shop that isn't open for buying: in an open one a player buys rather than asks)
+  const shop = world.dump.entities.find((e) => e.type === 'shop' && e.visibility === 'players' && !(e as { shopOpen?: boolean }).shopOpen)!
   const itemId = 'want-test-item'
   // The GM's side: an item in the shop, and the GM's inbox (pretend) open while the app is.
   const gm = await fakeRealtime(page)

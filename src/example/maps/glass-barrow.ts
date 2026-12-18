@@ -5,7 +5,9 @@ import { label, line, piece, rng } from './draw'
 /**
  * The Glass Barrow under the ford at Cinderford, keyed 1 to 7 like the page. The old village
  * (culvert, street, bakery, chapel) is the top half; the cold stair drops a hundred feet to the
- * Lithic rooms drawn in the bottom half. 5 ft squares. GM only.
+ * Lithic rooms drawn in the bottom half. 5 ft squares. GM only. Ready to play: the five characters
+ * stand in the flooded street, just down from the culvert, with two glass-spiders in the bakery and the
+ * Cold Captain below, and the fog is on in Party's view, so it uncovers itself where the characters can see.
  */
 const G = 70
 const W = 24 * G
@@ -35,6 +37,19 @@ export const GLASS_BARROW: ExMap = {
     { page: 'item-oil-tin', at: s(11.9, 14.1), note: 'In the ring round the Captain’s chair, area 6.' },
     { page: 'dannic-rook', at: s(4.2, 12.4), note: 'His gear is on the stair’s landing, half way down (area 5).' },
   ],
+  // the party just down from the culvert (area 2), the spiders in the bakery (area 3), which the party
+  // can see from the street, and the Captain in his chair a hundred feet below (area 6), which it can't
+  tokens: [
+    { page: 'varra', side: 'pc', at: s(7.5, 5.5) },
+    { page: 'borrin', side: 'pc', at: s(7.5, 6.5) },
+    { page: 'tick', side: 'pc', at: s(6.5, 4.5) },
+    { page: 'ysse', side: 'pc', at: s(6.5, 5.5) },
+    { page: 'quorl', side: 'pc', at: s(6.5, 6.5) },
+    { name: 'Glass-spider', side: 'foe', at: s(10.5, 2.5) },
+    { name: 'Glass-spider', side: 'foe', at: s(11.5, 1.5) },
+    { name: 'The Cold Captain of the Seventh', side: 'foe', at: s(10.5, 13.5) },
+  ],
+  partyView: true,
 }
 
 function glassBarrow(): Drawing {

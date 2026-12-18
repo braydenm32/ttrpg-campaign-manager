@@ -6,8 +6,10 @@ summary: The unpaid company that holds Cinderford, bound by contract to stand do
 aliases: [ The Ninth, the company ]
 tags: [ company, garrison ]
 image: crest:f-ninth-lantern
+arms: { field: { kind: plain, t: sable }, main: { what: lantern, n: 1, t: or }, edge: [ { what: bordure, t: argent, on: { what: flame, n: 8, t: sable } } ] }
 fields:
   Crest: A black iron cage on grey, with one small gold flame inside a ring of eight dark ones
+  Dress: Landsknecht, slashed and puffed sleeves gone threadbare under a grey company cloak
   Seat: The Lantern Keep
   Leader: Ilse Marrow
   Strength: About 140 sworn and 60 followers, mixed peoples

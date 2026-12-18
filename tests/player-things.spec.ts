@@ -258,6 +258,8 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
     }
     const mine = w.shared.claims[0].entityId
     server.answers.set_my_hooks = { ok: true }
+    // (the example's characters may already have wants players know: Varra does)
+    const already = (((await getRecord(page, 'entities', mine)) as Row & { hooks?: { text: string }[] }).hooks ?? []) as { text: string }[]
     await open(page, `/w/${copy.id}/p/${mine}`)
     const box = page.locator('.wants-box')
     await box.getByLabel('A new want or hook').fill('Find the smuggler who saved me')
@@ -269,8 +271,8 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
       seen: unknown[]
     }
     expect(sent.eid).toBe(mine)
-    expect(sent.hooks.map((h) => h.text)).toEqual(['Find the smuggler who saved me'])
-    expect(sent.seen).toEqual([])
+    expect(sent.hooks.map((h) => h.text)).toEqual([...already.map((h) => h.text), 'Find the smuggler who saved me'])
+    expect(sent.seen).toEqual(already)
     // The GM changed them meanwhile: nothing saved, and the player is told.
     server.answers.set_my_hooks = { ok: false, now: [] }
     await box.getByLabel('A new want or hook').fill('Another one')
