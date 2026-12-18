@@ -47,7 +47,7 @@ const ArrangeBoard = lazy(() => import('./showBoard'))
  * GM-only gmScreen) and shows them together. Each becomes a handout as usual, and World.spread says
  * which handouts are up and where each sits, so the server's filtering of handouts covers it too.
  *
- * A map shown from its own "Show players" button (ShowMapButton) is a picture like any other, the
+ * A map shown from its own "Show this map (live)" button (ShowMapButton) is a picture like any other, the
  * players' copy of it, that also says which map it is (Showing.mapId): while it's up it follows
  * the fog and shows the pins players may see (src/liveMap.tsx).
  */
@@ -1061,7 +1061,7 @@ export async function putUpBoard(worldId: string, board: ShowBoard, entities: En
 
 /**
  * The GM's boards, each ready to go up with one tap, and the way to the arranging screen (to make
- * or change one): the Spreads tab of Show players, on the Lectern and in Handouts.
+ * or change one): the Spreads tab of Show players, at the Lectern and on the Show players screen.
  */
 function ShowBoards({ world, sceneIds }: { world: World; sceneIds?: string[] }) {
   const entities = useVisibleEntities(world.id)
@@ -1127,6 +1127,14 @@ function ShowBoards({ world, sceneIds }: { world: World; sceneIds?: string[] }) 
 }
 
 /**
+ * A button that puts one thing up at once is named for what it sends (the owner's 23b): “Show players”
+ * is only ever the panel (the Lectern's, and the screen of that name that keeps Handouts).
+ */
+export const showThis = (kind: Showing['kind']) => ({ image: 'Show this picture', page: 'Show this page', text: 'Show this text' })[kind]
+/** The button that puts a map up live (ShowMapButton), and the map tool that holds it. */
+export const SHOW_MAP = 'Show this map (live)'
+
+/**
  * A one-click "show this" button, for pages and pictures. A picture goes out called what players
  * may know it as (pictureTitles), asking first when it belongs to a page or map they can't see.
  */
@@ -1140,7 +1148,7 @@ export function ShowButton({ worldId, what, disabled }: { worldId: string; what:
   return (
     <>
       <button type="button" title={disabled || 'Put this on every player’s screen'} disabled={!!disabled} onClick={show}>
-        <Ico as={Television} /> Show players
+        <Ico as={Television} /> {showThis(what.kind)}
       </button>
       {dialog}
     </>
@@ -1201,7 +1209,7 @@ export function ShowToSome({ worldId, what, only, preset }: { worldId: string; w
 }
 
 /**
- * "Show players" on a map: puts the map on every player's screen as players may see it (their copy
+ * "Show this map (live)" on a map: puts the map on every player's screen as players may see it (their copy
  * of the picture: the fog kept, GM-only pieces and labels left out; and only the pins they can see),
  * by the same road as any picture (showWithUndo), so the note, Undo and Handouts are the same. A map
  * players can't see goes out under a name the GM gives it (asked first). While it's up it stays
@@ -1219,11 +1227,11 @@ export function ShowMapButton({ map, world }: { map: WorldMap; world: World | nu
       if (map.fog?.on) {
         await renderPlayerFog(map.id).catch(() => {})
         if (!(await db.maps.get(map.id))?.fog?.imageId) {
-          toast('The players’ copy of this map, with its fog, couldn’t be made just now, so nothing was shown. Try “Show players” again in a moment.')
+          toast(`The players’ copy of this map, with its fog, couldn’t be made just now, so nothing was shown. Try “${SHOW_MAP}” again in a moment.`)
           return
         }
       }
-      const title = await askTitle(map.visibility === 'players' ? { title: map.name } : { title: A_MAP, secret: map.name })
+      const title = await askTitle(map.visibility === 'players' ? { title: map.name } : { title: A_MAP, secret: map.name }, true)
       if (title === null) return
       // This device keeps it live (see fogChangedHere). Players are sent the map's id only if they can see the map.
       fogChangedHere(map.id)
@@ -1239,8 +1247,8 @@ export function ShowMapButton({ map, world }: { map: WorldMap; world: World | nu
           <span className="live-dot" /> On players’ screens
         </span>
       ) : (
-        <button type="button" disabled={busy} onClick={show} title="Put this map on every player’s screen, as players may see it: fog kept, GM-only pins and pieces left out">
-          <Ico as={Television} /> Show players
+        <button type="button" disabled={busy} onClick={show} title="Put this map on every player’s screen, as players may see it: fog kept, GM-only pins and pieces left out. It stays live while it’s up.">
+          <Ico as={Television} /> {SHOW_MAP}
         </button>
       )}
       {dialog}
@@ -1257,29 +1265,31 @@ const A_MAP = 'A map'
  * answers with the title, or null for Cancel; any other picture's title comes straight back.
  */
 export function usePictureTitle() {
-  const [open, setOpen] = useState<{ pic: PictureTitle; done: (title: string | null) => void }>()
-  const askTitle = (pic: PictureTitle) =>
+  const [open, setOpen] = useState<{ pic: PictureTitle; map?: boolean; done: (title: string | null) => void }>()
+  /** `map`: the picture is a map going up live, and the dialog's button says so. */
+  const askTitle = (pic: PictureTitle, map?: boolean) =>
     pic.secret === undefined
       ? Promise.resolve(pic.title)
       : new Promise<string | null>((resolve) =>
           setOpen({
             pic,
+            map,
             done: (title) => {
               setOpen(undefined)
               resolve(title)
             },
           }),
         )
-  const dialog = open ? <PictureTitleDialog pic={open.pic} onDone={open.done} /> : null
+  const dialog = open ? <PictureTitleDialog pic={open.pic} map={open.map} onDone={open.done} /> : null
   return { askTitle, dialog }
 }
 
-function PictureTitleDialog({ pic, onDone }: { pic: PictureTitle; onDone: (title: string | null) => void }) {
+function PictureTitleDialog({ pic, map, onDone }: { pic: PictureTitle; map?: boolean; onDone: (title: string | null) => void }) {
   const [title, setTitle] = useState(pic.title)
   // Its own name would give it away: reveal the page for that.
   const givesAway = !!pic.secret && sameName(title, pic.secret)
   return (
-    <Modal title="Show this picture?" onClose={() => onDone(null)}>
+    <Modal title={map ? 'Show this map?' : 'Show this picture?'} onClose={() => onDone(null)}>
       <form
         className="form review-step"
         onSubmit={(e) => {
@@ -1304,7 +1314,7 @@ function PictureTitleDialog({ pic, onDone }: { pic: PictureTitle; onDone: (title
             Cancel
           </button>
           <button className="primary" disabled={givesAway}>
-            <Ico as={Television} /> Show players
+            <Ico as={Television} /> {map ? SHOW_MAP : showThis('image')}
           </button>
         </div>
       </form>
@@ -1334,12 +1344,12 @@ const FIRST_PICTURES = 8
  * what to show, it puts that right under its curtain (the owner's 15b). `faces`: the scene's faces,
  * to show who's speaking (the Lectern's, src/speaking.tsx: the owner's 14a).
  */
-export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, sectionId = 'lectern-show' }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: (show?: ReactNode) => ReactNode; faces?: ReactNode; /** On a page of its own (Handouts): the table screen on the left, what to show on the right. */ wide?: boolean; sectionId?: string }) {
+export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, sectionId = 'lectern-show', heading = 'Show players' }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: (show?: ReactNode) => ReactNode; faces?: ReactNode; /** On a page of its own (the Show players screen): the table screen on the left, what to show on the right. */ wide?: boolean; sectionId?: string; /** Its heading (the Show players screen, already called so, gives it another). */ heading?: string }) {
   const entities = useVisibleEntities(world.id)
   const pictures = useShowablePictures(world.id, entities, sceneIds)
   const [tab, setTab] = useState<ShowTab>('image')
   // The pictures, pages, text and spreads stay folded behind one button, so the panel is the curtain and what's up.
-  // On Handouts (wide) on a laptop the choices start open beside the TV; on a phone they'd push the list far down.
+  // On the Show players screen (wide) on a laptop the choices start open beside the TV; on a phone they'd push the list far down.
   const [picking, setPicking] = useState(() => !!wide && typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
@@ -1510,7 +1520,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
       {titleDialog}
       {!wide && !!world.handouts?.length && (
         <div className="show-foot small">
-          <Link to={`${worldPath(world.id)}/handouts`}>Handouts ({world.handouts.length})</Link>
+          <Link to={`${worldPath(world.id)}/handouts?at=handouts-list`}>Handouts ({world.handouts.length})</Link>
           <span className="muted">Everything you’ve shown, to show again</span>
         </div>
       )}
@@ -1522,7 +1532,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
       sectionId={sectionId}
       name="Show players"
       keywords="handout picture screen tv reveal several board boards spread spreads table screen"
-      title={<><Ico as={Television} /> Show players <Help topic="showPlayers" /></>}
+      title={<><Ico as={Television} /> {heading} <Help topic="showPlayers" /></>}
       extra={
         <>
           {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}

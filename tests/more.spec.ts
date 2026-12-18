@@ -16,7 +16,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 const undo = (page: Page) => toast(page).locator('.undo-button')
 
 /**
- * Handouts' Show players › Spreads › “+ New spread”: several at once lives in that one tab (it was also a
+ * Show players › Spreads › “+ New spread” (on the Show players screen): several at once lives in that one tab (it was also a
  * block of its own under it, PLAY-5). On a laptop the choices start open beside the TV; on a phone, behind
  * “Show something…”.
  */
@@ -962,4 +962,27 @@ test('the GM renames a player whose name came out as the invite link (a pretend 
   } finally {
     await context.close()
   }
+})
+
+test('“Show players” names only the panel (23b): the GM’s Handouts screen is called Show players, with its list called Handouts; players keep Handouts; a page’s button says Show this page', async ({ page, world, device }) => {
+  await open(page, `/w/${world.slug}/handouts`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\s*Show players\s*\??\s*$/)
+  await expect(page.locator('#handouts-show')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Handouts', exact: true })).toBeVisible()
+  // The Toolbox's card for it, and the old word still finds it.
+  await open(page, `/w/${world.slug}/more`)
+  await expect(page.locator('.toolbox-card[data-screen="handouts"]')).toContainText('Show players')
+  await page.getByRole('searchbox', { name: 'Find a tool' }).fill('handouts')
+  await expect(page.locator('.toolbox-card[data-screen="handouts"]')).toBeVisible()
+  // A page players can read puts up that page, and says so (on a phone the page's buttons are the same).
+  const shown = world.dump.entities.find((e) => e.type === 'location' && e.visibility === 'players' && !e.template)!
+  await open(page, `/w/${world.slug}/p/${shown.id}`)
+  await expect(page.getByRole('button', { name: 'Show this page', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show players', exact: true })).toHaveCount(0)
+  // Players' own list is still Handouts.
+  await setView(page, world, 'player')
+  await open(page, `/w/${world.slug}/handouts`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\s*Handouts\s*\??\s*$/)
+  await expect(page.locator('#handouts-show')).toHaveCount(0)
+  await shot(page, `show-players-names-${device}`)
 })

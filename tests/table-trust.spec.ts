@@ -282,9 +282,9 @@ test('the picture of a GM-only page goes out as “A picture”, or what the GM 
     // Its own name won't do.
     await name.fill(secret.name.toUpperCase())
     await expect(ask.getByRole('alert')).toContainText('players don’t know yet')
-    await expect(ask.getByRole('button', { name: 'Show players' })).toBeDisabled()
+    await expect(ask.getByRole('button', { name: 'Show this picture' })).toBeDisabled()
     await name.fill('A hooded stranger')
-    await ask.getByRole('button', { name: 'Show players' }).click()
+    await ask.getByRole('button', { name: 'Show this picture' }).click()
     await expect.poll(async () => (await showing())?.title).toBe('A hooded stranger')
     const handouts = async () => (((await getRecord(page, 'worlds', world.id)) as { handouts?: { title: string }[] }).handouts ?? []).map((h) => h.title)
     expect(await handouts()).not.toContain(secret.name)

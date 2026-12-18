@@ -70,7 +70,7 @@ export function screenOf(where: string) {
   if (/^Generators/.test(where)) return 'generators'
   if (/^Stories/.test(where)) return 'stories'
   if (/^Date and time/.test(where)) return 'date'
-  if (/^Handouts/.test(where)) return 'handouts'
+  if (/^Show players/.test(where)) return 'handouts'
   if (/^the table screen/.test(where)) return 'screen'
   if (/World settings/.test(where)) return 'settings'
   if (/page/.test(where)) return 'page'

@@ -6,7 +6,7 @@ import type { World } from './lib/world'
 
 /**
  * Maps shown to players, and the players' screen (a TV):
- *  - "Show players" on a map puts up the players' copy of it (the fog painted on), never the GM's
+ *  - "Show this map (live)" puts up the players' copy of it (the fog painted on), never the GM's
  *    picture, and the players' screen draws only the pins players may see that aren't under the fog;
  *  - while it's up, fog cleared on the map goes out as a small piece cut from that copy (with the
  *    pins players may see), in the GM's room only, and a player's app lays it over the picture
@@ -122,7 +122,7 @@ async function tidy(page: Page, world: World, wasWorld: Row, wasMap: MapRow) {
   if (made && made !== wasMap.fog?.imageId) await putBack(page, 'assets', [[made, null]])
 }
 
-test('Show players on a map puts up the players’ copy: the fog stays on it, and the players’ screen leaves out GM-only pins and pins under the fog', async ({ page, world }) => {
+test('Show this map (live) puts up the players’ copy: the fog stays on it, and the players’ screen leaves out GM-only pins and pins under the fog', async ({ page, world }) => {
   const map = world.map(MAP) as unknown as MapRow
   const pins = sortPins(world, map.id)
   expect(pins.shown.length, 'a pin players should see').toBeGreaterThan(0)
@@ -133,7 +133,7 @@ test('Show players on a map puts up the players’ copy: the fog stays on it, an
   const wasMap = await fogWith(page, map.id, pins.box)
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is on the players’ screens. It stays live`)
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     await expect(page.getByText(`${MAP} (live map)`).first()).toBeVisible()
@@ -249,7 +249,7 @@ test('fog cleared while a map is shown reaches a player without a new Show: a pi
   let removeCopy: (() => Promise<void>) | undefined
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await expect.poll(() => [...gm.joined]).toContain(`realtime:table:${world.id}`)
     const shown = (await getRecord(page, 'worlds', world.id))!.showing as Row & { assetId: string }
@@ -386,11 +386,11 @@ test('a GM-only map shown as “A map” goes out as its picture alone: no map i
   const wasMap = await fogWith(page, map.id, pins.box, { visibility: 'gm' })
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     // Its own name would give it away: it goes out as "A map".
-    const ask = page.getByRole('dialog', { name: 'Show this picture?' })
+    const ask = page.getByRole('dialog', { name: 'Show this map?' })
     await expect(ask.getByLabel('What players see it called')).toHaveValue('A map')
-    await ask.getByRole('button', { name: 'Show players' }).click()
+    await ask.getByRole('button', { name: 'Show this map (live)' }).click()
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     const saved = (await getRecord(page, 'worlds', world.id))!
     const showing = saved.showing as Row & { assetId: string; live?: boolean; mapId?: string; title: string }

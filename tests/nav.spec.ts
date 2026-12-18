@@ -317,6 +317,18 @@ test('“Who’s speaking” points at Show players (14a); names and treasure la
   expect(places.find((p) => p.title === 'GM corner (table screen with touch on)')!.external).toBe(true)
 })
 
+test('“Show players” names the panel and the GM’s screen of that name (23b); a map’s own button says what it sends', () => {
+  const item = MORE_GROUPS.flatMap((g) => g.items).find((t) => t.id === 'handouts')!
+  expect(item.label).toBe('Show players')
+  expect(item.keywords).toMatch(/handouts/)
+  expect(item.to(GM)).toBe('/w/w/handouts')
+  // A wiki reader's list keeps its name.
+  expect(PLAYER_MORE_GROUPS.flatMap((g) => g.items).find((t) => t.id === 'handouts')!.label).toBe('Handouts')
+  expect(screenOf(TOOLS.find((t) => t.id === 'showhandouts')!.where)).toBe('handouts')
+  expect(TOOLS.find((t) => t.id === 'showmap')!.where).toBe('Maps (open a map › Play › Show this map (live))')
+  expect(navPlaces(GM).find((p) => p.title === 'Show players' && p.to === '/w/w/handouts')).toBeTruthy()
+})
+
 test('one Table screen (13c): it opens with touch on only while “Usable with a touchscreen” is ticked on this device; no Master screen of its own; found by its old name', () => {
   const items = MORE_GROUPS.flatMap((g) => g.items)
   expect(items.filter((t) => /screen/i.test(t.label)).map((t) => t.label)).toEqual(['Table screen'])

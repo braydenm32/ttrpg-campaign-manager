@@ -29,7 +29,7 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * moves on its own turn too), and how hurt a token is on the live link (a foe's word, a played
  * character's hit points, only in a fight players are told about).
  *
- * In the app, the GM's side (a pretend cloud says who plays whom; pretend live rooms): Show players
+ * In the app, the GM's side (a pretend cloud says who plays whom; pretend live rooms): Show this map (live)
  * sends who may move each player character's token (and the rules), never keeping it on the pin; a
  * try heard in the GM's inbox moves the token to the middle of its square (one into the fog only as
  * far as its edge, then a fixed word says so), and every other try is answered in the GM's room with
@@ -647,10 +647,10 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
       pin('test-t-isolde', 'Ally 1', [595, 385], { side: 'pc' }, { entityId: isolde.id, color: '#81c784' }),
     ])
     await open(page, `${w}/maps/${map.id}`)
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
 
-    // Show players: who may move each token goes out with it (Sam, for Wren alone), and the rules.
+    // Show this map (live): who may move each token goes out with it (Sam, for Wren alone), and the rules.
     const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}`).at(-1)?.payload
     const sentPins = () => (lastMap()?.pins as Sent[] | undefined)?.map((x) => [x.label, x.token?.movers ?? null, x.position]).sort()
     await expect.poll(sentPins, { timeout: 20_000 }).toEqual([
@@ -1315,10 +1315,10 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     await patchRecord(host, 'maps', map.id, { visibility: 'players', drawing: WALLED })
     await putRows(host, 'pins', [{ id: 'tm-t-wren', worldId: wid, mapId: map.id, label: 'Wren', kind: 'point', position: [595, 105], color: '#4fc3f7', visibility: 'players', note: '', token: { side: 'pc' }, entityId: 'tm-wren' }])
     await open(host, `${w}/maps/${map.id}`)
-    await (await mapTool(host, 'Show players')).click()
+    await (await mapTool(host, 'Show this map (live)')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
 
-    // Show players: Wren's speed goes with her token on the live link (she has a player), never on the pin.
+    // Show this map (live): Wren's speed goes with her token on the live link (she has a player), never on the pin.
     const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
     const sentWren = () => (maps().at(-1)?.payload.pins as Sent[] | undefined)?.find((x) => x.id === 'tm-t-wren')
     await expect.poll(() => sentWren()?.token, { timeout: 20_000 }).toEqual({ side: 'pc', movers: ['u-sam'], speed: 20 })
@@ -1536,7 +1536,7 @@ async function gmShowing(browser: Browser, name: string, drawing: object | undef
   await putRows(page, 'pins', tokens.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
   await open(page, `${w}/maps/${map.id}`)
   await beforeShow?.(page)
-  await (await mapTool(page, 'Show players')).click()
+  await (await mapTool(page, 'Show this map (live)')).click()
   await expect(page.locator('.map-live-chip')).toBeVisible()
   const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
   const sent = () => lastMap()?.pins as (Sent & { token?: { speed?: number } })[] | undefined

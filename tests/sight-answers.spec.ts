@@ -740,7 +740,7 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
   const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
   const sent = () => lastMap()?.pins as { id: string; label: string }[] | undefined
   if (opts.show) {
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.filter((t) => t.visibility !== 'gm').length)
   }
@@ -992,7 +992,7 @@ test('in the app B1: a foe with a lantern standing in covered map lights nothing
     })
     context = it.context
     const { page: host, mapId, fog } = it
-    await (await mapTool(host, 'Show players')).click()
+    await (await mapTool(host, 'Show this map (live)')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
     // Under the fog: players don't get the goblin, and its lantern lights nothing on their half.
     let p = await playersPicture(host, fog)

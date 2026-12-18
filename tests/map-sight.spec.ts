@@ -664,7 +664,7 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
   const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
   const sent = () => lastMap()?.pins as { id: string; label: string }[] | undefined
   if (show) {
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.length)
   }

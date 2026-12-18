@@ -485,7 +485,7 @@ export default function ArrangeBoard({
             aria-label="Heading on the Table screen (optional)"
           />
           <button className="primary" onClick={show} disabled={!items.length || (live && !board.changed)}>
-            <Ico as={Television} /> {live ? 'Update players’ screen' : items.length > 1 ? `Show all ${items.length}` : 'Show players'}
+            <Ico as={Television} /> {live ? 'Update players’ screen' : items.length > 1 ? `Show all ${items.length}` : 'Show this spread'}
           </button>
           {(world.spread || world.showing || world.showingFor) && <button onClick={() => stopShowingAll(world.id)}>Stop showing</button>}
           <Link className="small" to={screenPath(world.id)} target="_blank">

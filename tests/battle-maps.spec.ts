@@ -310,7 +310,7 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     await expect(page.locator('path.map-shape')).toHaveCount(2)
 
     // On the table screen (a window of its own), once the map is up.
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .live-picture')).toBeVisible()
@@ -464,7 +464,7 @@ test('tokens for the fight: put down tap after tap, dragged, a ring for whose tu
     expect(JSON.stringify(lastTable())).not.toContain('"spot"')
 
     // The table screen draws them, ring and all.
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .map-token')).toHaveCount(3)

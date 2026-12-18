@@ -126,7 +126,7 @@ export async function setView(page: Page, world: World, view: View) {
 }
 
 /** The laptop map toolbar's Play side (src/mapToolbar.tsx); every other tool is on Build, Select and What players see on both. */
-const PLAY_TOOLS = ['Ruler', 'Trip', 'Ping', 'Draw', 'Tokens', 'Shapes', 'Show players']
+const PLAY_TOOLS = ['Ruler', 'Trip', 'Ping', 'Draw', 'Tokens', 'Shapes', 'Show this map (live)']
 
 /** Turns the GM's map toolbar on a laptop to one side of Build | Play (nothing to do where there is no switch). */
 export async function mapSide(page: Page, side: 'Build' | 'Play') {

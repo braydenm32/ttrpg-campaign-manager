@@ -496,7 +496,7 @@ function ShowToggle({ worldId, c }: { worldId: string; c: GameClock }) {
       title={c.shown ? 'The time of day is on the players’ screen and their phones now. Press to take it off.' : 'Put the time of day on the players’ screen and their phones'}
       onClick={() => editClock(worldId, (x) => ({ ...x, shown: !x.shown || undefined }))}
     >
-      <Ico as={c.shown ? EyeSlash : Eye} /> {c.shown ? 'Stop showing' : 'Show players'}
+      <Ico as={c.shown ? EyeSlash : Eye} /> {c.shown ? 'Stop showing' : 'Show the time'}
     </button>
   )
 }
@@ -658,7 +658,7 @@ export function GameClockCard({ world }: { world: World }) {
 /**
  * At the Lectern: Date and time, one panel for time during play. The date, season, moons and weather
  * (with Reroll and Write my own), what's ahead in the world, the in-game time with Run, its speed and
- * Show players, the jumps (+10 min, +1 hour, Next morning, +1 day, Skip ahead), and the journey as its
+ * Show the time, the jumps (+10 min, +1 hour, Next morning, +1 day, Skip ahead), and the journey as its
  * Travel fold. Every move of the date goes through the one date step, with one Undo. The rest of the
  * clock (setting a time, "reach 21:00 in…", the alarm, how it looks) is on the Date and time page.
  */

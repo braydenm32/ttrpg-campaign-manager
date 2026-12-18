@@ -2,7 +2,7 @@
  * "Draw on this map": an uploaded map picture opened in the map builder. A copy of the picture,
  * a file only the drawing points at (Drawing.underlay), goes under the drawing, and the map's own
  * picture is drawn again on every change, so everything that shows a map (pins, fog, the players'
- * copy without the GM's secrets, Show players) works as it does for a drawn map. The copy never
+ * copy without the GM's secrets, Show this map (live)) works as it does for a drawn map. The copy never
  * reaches players by itself: they get the map's picture, with it inside. "Take the drawing off"
  * puts the picture back as it was.
  */
