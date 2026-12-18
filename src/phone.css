@@ -111,4 +111,6 @@
   .entity-cards > .card > p { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .entity-cards > .card > .tags > .tag:not([class*='status-']) { display: none; }
   .entity-cards > .card > .tags:not(:has([class*='status-'])) { display: none; }
+  /* The campaign page's “Finish this campaign…” is a finger's height like the buttons beside it. */
+  .finish-campaign { min-height: 44px; }
 }
