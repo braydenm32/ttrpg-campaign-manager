@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBin } from '../bin'
 import { db, type World } from '../db'
@@ -10,6 +10,7 @@ import { blurbFor, MORE_GROUPS, moreFor, PLAN_FIRST, type NavFacts, type NavTab 
 import { hrefFor } from '../paths'
 import { ShellFoot, useFrameContext } from '../Sidebar'
 import { isNew, StarButton, toolEntries, toolMatches, useToolStars, type ToolEntry } from '../toolbox'
+import { markToolboxSeen } from '../toolboxSeen'
 import '../more.css'
 
 /**
@@ -71,6 +72,8 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const frame = useFrameContext()!
   const [query, setQuery] = useState('')
   const { stars, toggle } = useToolStars(world)
+  // Getting started's last step ticks once the Toolbox has been opened in this world, however the GM got here.
+  useEffect(() => markToolboxSeen(world.id), [world.id])
   const all = toolEntries(frame.facts)
   const shown = query.trim() ? all.filter((e) => toolMatches(e, query)) : all
   const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)

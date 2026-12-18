@@ -15,9 +15,10 @@ import { useImported } from './importedMark'
 import { toast } from './undo'
 import { exampleOf } from './example/load'
 import { toolboxName } from './onPhone'
+import { toolboxSeenKey } from './toolboxSeen'
 
 /**
- * The Desk's "Getting started" card: seven first steps for a new world, each with a button to the
+ * The Desk's "Getting started" card: eight first steps for a new world, each with a button to the
  * place where it's done, each ticking itself once it is. It stays until every step is ticked or the
  * GM presses Hide, and Toolbox (More on a phone) › Getting started brings it back. All of this is remembered on this
  * device, per world (localStorage), like the Hide it always had.
@@ -119,6 +120,8 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   }, [cloud, world.id])
 
   const newest = [...pages].sort((a, b) => b.updatedAt - a.updatedAt)[0]
+  // (a phone calls the Toolbox More)
+  const toolbox = toolboxName() === 'More' ? 'More' : 'the Toolbox'
   const gameSteps: Step[] = [
     {
       id: 'import',
@@ -189,6 +192,15 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       action: <SeeTheExampleButton />,
       done: !!hasExample || !!world.example,
     },
+    {
+      id: 'toolbox',
+      icon: '🧰',
+      title: `Look round ${toolbox}`,
+      text: 'Every tool in the app on one page, with where each one lives and a box to find one by name. Star the ones you use most.',
+      action: <Link className="button small" to={`${w}/more`}>Open {toolbox}</Link>,
+      // Ticked by the Toolbox itself when it opens (src/pages/More.tsx), however the GM got there.
+      done: read(toolboxSeenKey(world.id)) === '1',
+    },
   ]
   // A worldbuilding world: the same card with the steps for building one. No campaign, secrets or players.
   const events = pages.filter((e) => e.type === 'event').length
@@ -223,6 +235,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       optional: true,
     },
     { ...gameSteps[6], title: 'See how a finished world looks' },
+    gameSteps[7],
   ]
   const steps = building ? buildSteps : gameSteps
   const ticked = (s: Step) => s.done || (!!s.optional && skipped.includes(s.id))
@@ -235,7 +248,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     if (!want || !loaded) return
     if (want === 'card') {
       if (!asked) return
-      if (left === 0) toast('All seven first steps are done in this world, so there’s nothing left to show.')
+      if (left === 0) toast('All eight first steps are done in this world, so there’s nothing left to show.')
       else document.getElementById('getting-started')?.scrollIntoView({ block: 'center' })
     } else document.getElementById('getting-started-import')?.scrollIntoView({ block: 'center' })
     // Done once: scrolled (or said), so later changes to the card don't scroll again.
