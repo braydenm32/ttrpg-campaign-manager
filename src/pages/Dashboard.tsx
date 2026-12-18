@@ -1,7 +1,7 @@
 import { BUILDING_HELP, Help, HELP } from '../help'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
@@ -194,11 +194,16 @@ function BuildingDesk({ world }: { world: World }) {
   const inbox = useInbox()
   const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1')
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
+  // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
+  // in a world made “Just building it for now” and cancelled leaves that world as it was.
+  const askedOnCreate = useRef(params.get('campaign') === '1')
   // Cancel: the box stays shut on a reload (the address loses ?campaign=1), and the Desk asks with a button instead.
   const cancelCampaign = () => {
     setNewCampaign(false)
-    notePutOff(worldId)
-    setPutOff(true)
+    if (askedOnCreate.current) {
+      notePutOff(worldId)
+      setPutOff(true)
+    }
     if (params.has('campaign')) {
       const next = new URLSearchParams(params)
       next.delete('campaign')

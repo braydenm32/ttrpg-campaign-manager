@@ -73,7 +73,7 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const { stars, toggle } = useToolStars(world)
   const all = toolEntries(frame.facts)
   const shown = query.trim() ? all.filter((e) => toolMatches(e, query)) : all
-  const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to)
+  const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   const groups: { label: string; blurb?: string; items: ToolEntry[] }[] = []
   for (const e of shown) {
     const g = groups.find((x) => x.label === e.group) ?? (groups.push({ label: e.group, blurb: blurbOf(e), items: [] }), groups[groups.length - 1])
@@ -83,7 +83,7 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const card = (e: ToolEntry) => (
     <li key={e.key} className={`tool-li ${e.to ? '' : 'more-wide'}`}>
       <MoreItem item={e.item} to={e.to} count={counts[e.item.id] && !e.where ? counts[e.item.id] : undefined} where={e.where} wherePhone={e.wherePhone} planFirst={e.planFirst} fresh={isNew(e.key)} />
-      {e.to && <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />}
+      {e.to && !e.planFirst && <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />}
     </li>
   )
   return (

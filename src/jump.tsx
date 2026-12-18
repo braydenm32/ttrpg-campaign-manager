@@ -70,7 +70,8 @@ const scrollKey = (key: string) => `scroll.${key}`
  */
 export function useKeepScroll(ready: boolean) {
   const { key } = useLocation()
-  const back = useNavigationType() === 'POP'
+  const how = useNavigationType()
+  const back = how === 'POP'
   const [params] = useSearchParams()
   const at = params.get('at')
   const done = useRef<string | undefined>(undefined)
@@ -84,9 +85,12 @@ export function useKeepScroll(ready: boolean) {
       // Storage blocked: start at the top.
     }
     // Twice: once now, and once more after pictures and folded panels have settled.
-    // Arriving by a link never takes the last screen's scroll: the part named, else the top.
-    if (!back) saved = 0
-    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : back ? undefined : window.scrollTo(0, 0))
+    // Arriving by a link never takes the last screen's scroll: the part named, else the top. Only a
+    // new step is an arrival: a filter or a find box swapping the address (replace) stays where it is.
+    const arrived = how === 'PUSH'
+    if (at && !back) saved = 0
+    if (arrived) saved = 0
+    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : arrived ? window.scrollTo(0, 0) : undefined)
     requestAnimationFrame(go)
     const later = setTimeout(go, 250)
     return () => clearTimeout(later)

@@ -93,6 +93,7 @@ export function useFrame(world: World | null | undefined): Frame {
     invited: !!shared?.memberOf,
     cloud: !shared && !!world?.cloud?.enabled,
     sessionId: focus?.id,
+    anySession: sessions.length > 0,
     campaignId: focus?.campaignId ?? campaigns[0]?.id,
     pageCampaignId: campaigns.find((c) => c.id === openCampaign)?.id,
     sessionHome,

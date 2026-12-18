@@ -168,7 +168,7 @@ export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
 /** The starred tools, under Toolbox in the laptop's sidebar. The one open is lit (it isn't listed again above). */
 export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
   const { stars } = useToolStars(world)
-  const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to)
+  const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   if (!list.length) return null
   return (
     <nav className="area-subtabs sidebar-starred" aria-label="Starred tools" title={HELP.toolStars}>

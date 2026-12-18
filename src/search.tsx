@@ -185,7 +185,7 @@ function commandHits(
   for (const p of places) {
     const title = sameLetters(p.title)
     const names = [title, ...(p.names ?? []).map((n) => sameLetters(n))]
-    const all = `${names.join(' ')} ${p.words}`
+    const all = `${names.join(' ')} ${sameLetters(p.words)}`
     let score = 0
     if (names.includes(q)) score = 95
     else if (names.some((n) => n.startsWith(q))) score = 90

@@ -147,7 +147,8 @@ test.describe('GM view', () => {
   test('“screen” and Enter never turns this window into the master screen; its GM corner opens in a window of its own (DIR-8)', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}`)
     let box = await openSearch(page, device)
-    await box.fill('screen')
+    // Its own name typed in full, so it is the best match: Enter still never takes this window there.
+    await box.fill('master screen')
     await expect(result(page, 'GM corner (master screen)')).toBeVisible()
     await box.press('Enter')
     await page.waitForTimeout(500)

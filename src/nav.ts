@@ -81,6 +81,8 @@ export interface NavFacts {
   cloud?: boolean
   /** The session the Session tabs work on: the one open now, or else the one in hand. */
   sessionId?: string
+  /** The world has a session at all (one in a paused or finished campaign counts too). */
+  anySession?: boolean
   /** Its campaign (or the first one, before any session). */
   campaignId?: string
   /** The campaign whose own page is open, if one is: the “All sessions” tab it lights is that page's. */
@@ -889,7 +891,7 @@ export const PLAN_FIRST = 'Plan a session first'
 export function toolPlace(t: NavTool, f: NavFacts): { to?: string; planFirst?: boolean } {
   if (!allowed(t, f)) return {}
   const to = t.to(f)
-  if (to || !t.session || f.sessionId || f.building || f.viewer !== 'gm' || !f.sessionHome) return { to }
+  if (to || !t.session || f.sessionId || f.anySession || f.building || f.viewer !== 'gm' || !f.sessionHome) return { to }
   return { to: f.sessionHome, planFirst: true }
 }
 

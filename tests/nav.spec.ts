@@ -230,6 +230,9 @@ test('before the first session the table tools are still listed, saying “Plan 
     expect(p!.to, label).toBe('/w/w/session')
   }
   expect(PLAN_FIRST).toBe('Plan a session first')
+  // Sessions there, none in hand (every campaign paused or finished): not “plan a session first”.
+  const paused: NavFacts = { ...none, anySession: true }
+  for (const t of session) expect(toolPlace(t, paused).planFirst, t.label).toBeUndefined()
   // A worldbuilding world keeps its game tools out of sight, sessions or not.
   const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' }
   for (const t of session) expect(toolPlace(t, building).planFirst, t.label).toBeUndefined()
