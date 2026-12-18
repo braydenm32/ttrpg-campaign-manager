@@ -922,6 +922,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .help-button:hover, .help-button[aria-expanded='true'] { color: var(--text); border-color: var(--accent); }
 .help-bubble { position: fixed; z-index: 1000; padding: .6em .75em; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: .85rem; line-height: 1.4; color: var(--text); text-align: left; white-space: normal; font-weight: normal; font-style: normal; text-transform: none; letter-spacing: normal; display: flex; flex-direction: column; gap: .4em; overflow-y: auto; overscroll-behavior: contain; }
 .help-off { align-self: flex-end; font-size: .75rem; }
+.help-more { align-self: flex-start; font-size: .8rem; }
 .help-toggle { gap: .5em; align-items: center; margin: 0 0 1em; }
 .help-toggle input { width: auto; }
 

@@ -2,13 +2,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { expectations, ROUTES } from './routes'
+import { BUILDING_HELP, HELP, PLAYER_HELP, tipParts } from '../src/help'
 
 /**
  * Help tips ("?"), on a laptop. A "?" shows only beside a title (src/help.tsx, TITLE), so a tip put
  * beside a button never shows. This opens every screen, as the GM and as a player, and the page
  * editor, and fails when a tip can't show on any of them, unless it's listed in QUIET below (one
  * kept off on purpose, or one that needs a state these screens don't reach, with the reason). Also:
- * every tip in HELP is used somewhere.
+ * every tip in HELP is used somewhere. And a long tip (the owner's 19a) opens on its first two
+ * sentences with “More”, which shows the rest in a wider box; nothing in a tip is rewritten.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
@@ -32,6 +34,50 @@ test('every help tip is used somewhere in the app', () => {
   // Used as a topic ("<Help topic=…"), or as a button's hover text (HELP.key).
   const unused = keys.filter((k) => !new RegExp(`['"\`]${k}['"\`]|HELP\\.${k}\\b`).test(code))
   expect(unused).toEqual([])
+})
+
+test('a tip is cut after its second sentence, word for word, and one of one or two sentences is whole', () => {
+  const all = [...Object.values(HELP), ...Object.values(BUILDING_HELP), ...Object.values(PLAYER_HELP)] as string[]
+  let cut = 0
+  for (const text of all) {
+    const [first, rest] = tipParts(text)
+    // Nothing lost or changed: the two parts are the tip, with only the space between them dropped.
+    expect(text.startsWith(first) && text.endsWith(rest), text).toBe(true)
+    expect(text.slice(first.length, text.length - rest.length).trim(), text).toBe('')
+    expect(first.trim(), text).not.toBe('')
+    if (rest) {
+      cut++
+      // The first part ends a sentence, and the rest starts one.
+      expect(first, text).toMatch(/[.!?…][”’"')\]]*$/u)
+      expect(rest, text).toMatch(/^[A-Z0-9“‘"'(🔒]/u)
+    }
+  }
+  expect(cut).toBeGreaterThan(50)
+  expect(tipParts('One. Two.')).toEqual(['One. Two.', ''])
+  expect(tipParts('One sentence only.')).toEqual(['One sentence only.', ''])
+  expect(tipParts('One (e.g. this). Two! Three? Four.')).toEqual(['One (e.g. this). Two!', 'Three? Four.'])
+  expect(tipParts('One… Two. 3 more.')).toEqual(['One… Two.', '3 more.'])
+})
+
+test('a long tip shows two sentences and More; More shows the whole tip in a wider box, and closing it starts short again', async ({ page, world }) => {
+  await setView(page, world, 'gm')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}?edit=1`)
+  const tip = page.locator('.arms-edit .help')
+  const bubble = tip.getByRole('tooltip')
+  const [first, rest] = tipParts(HELP[(await tip.getAttribute('data-topic')) as keyof typeof HELP])
+  expect(rest).not.toBe('')
+  await tip.getByRole('button', { name: 'What’s this?' }).click()
+  await expect(bubble).toContainText(first)
+  await expect(bubble).not.toContainText(rest.slice(0, 40))
+  const narrow = (await bubble.boundingBox())!.width
+  await bubble.getByRole('button', { name: 'More of this tip' }).click()
+  await expect(bubble).toContainText(rest.slice(0, 40))
+  await expect(bubble.getByRole('button', { name: 'More of this tip' })).toHaveCount(0)
+  expect((await bubble.boundingBox())!.width).toBeGreaterThan(narrow)
+  await page.keyboard.press('Escape')
+  await expect(bubble).toHaveCount(0)
+  await tip.getByRole('button', { name: 'What’s this?' }).click()
+  await expect(bubble.getByRole('button', { name: 'More of this tip' })).toBeVisible()
 })
 
 async function tips(page: Page) {

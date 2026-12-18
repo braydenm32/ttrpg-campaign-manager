@@ -918,6 +918,22 @@ const besideTitle = (el: HTMLElement) => {
   return false
 }
 
+/**
+ * A tip's first two sentences, and the rest ('' for a tip of one or two sentences). A sentence ends
+ * at . ! ? or … (after any closing quote or bracket) followed by a space and a capital, a number, an
+ * opening quote or bracket, or 🔒. The tip shows the first part, and “More” opens the rest in a wider
+ * box (the owner's 19a, December 2026): nothing in a tip is rewritten for it.
+ */
+export function tipParts(text: string): [string, string] {
+  let n = 0
+  for (const m of text.matchAll(/[.!?…][”’"')\]]*\s+(?=[A-Z0-9“‘"'(🔒])/gu))
+    if (++n === 2) {
+      const at = m.index + m[0].length
+      return [text.slice(0, at).trimEnd(), text.slice(at)]
+    }
+  return [text, '']
+}
+
 export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; keep?: boolean }) {
   const on = useHelpTips()
   const [byTitle, setByTitle] = useState<boolean>()
@@ -926,6 +942,13 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const { worldId: inWorld = '' } = useParams()
   const [open, setOpenState] = useState(false)
   const [pinned, setPinned] = useState(false)
+  // “More” pressed: the whole tip, in a wider box, until it closes (kept in a ref too, for measuring).
+  const [whole, setWholeState] = useState(false)
+  const wide = useRef(false)
+  const setWhole = (v: boolean) => {
+    wide.current = v
+    setWholeState(v)
+  }
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number }>()
   const ref = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLSpanElement>(null)
@@ -935,7 +958,7 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const measure = () => {
     if (!ref.current) return
     const r = ref.current.getBoundingClientRect()
-    const width = Math.min(300, window.innerWidth - 24)
+    const width = Math.min(wide.current ? 520 : 300, window.innerWidth - 24)
     const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 12))
     // Below the "?" when there's room, otherwise above it (the sidebar's "Viewing as" sits at the bottom).
     // A long tip that would run off the bottom (a phone, half way down a page) goes above when there is
@@ -946,20 +969,26 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
     const below = (roomBelow > 166 || r.top < 180) && !(tall > roomBelow && roomAbove > roomBelow)
     setPlace(below ? { left, width, top: r.bottom + 6, maxHeight: Math.max(120, roomBelow) } : { left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.max(120, roomAbove) })
   }
+  const shut = () => {
+    setOpenState(false)
+    setWhole(false)
+  }
   const setOpen = (v: boolean) => {
     clearTimeout(closing.current)
-    if (v) measure()
-    setOpenState(v)
+    if (!v) return shut()
+    measure()
+    setOpenState(true)
   }
   // A short delay on closing lets the mouse cross the gap into the bubble.
   const closeSoon = () => {
     clearTimeout(closing.current)
-    closing.current = setTimeout(() => setOpenState(false), 200)
+    closing.current = setTimeout(shut, 200)
   }
-  // Once the bubble is there its height is known: placed again, in case it is too long for where it went.
+  // Once the bubble is there its height is known: placed again, in case it is too long for where it went
+  // (and again when “More” makes it wider and longer).
   useLayoutEffect(() => {
     if (open) measure()
-  }, [open])
+  }, [open, whole])
   useEffect(() => {
     if (!open) return
     window.addEventListener('scroll', measure, true)
@@ -993,6 +1022,7 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const building = isGM && !!inWorld && buildingWorlds.has(resolveWorld(inWorld))
   // Written as a computer names things (“Toolbox › Files”); a phone calls the Toolbox More.
   const body = forDevice(text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || (building && BUILDING_HELP[topic]) || HELP[topic]) : ''))
+  const [first, rest] = tipParts(body)
   return (
     <span
       ref={ref}
@@ -1021,8 +1051,26 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         ?
       </button>
       {open && (
-        <span ref={bubble} role="tooltip" id={id} className="help-bubble" style={place}>
-          {body}
+        <span ref={bubble} role="tooltip" id={id} className={`help-bubble ${whole ? 'whole' : ''}`} style={place}>
+          {whole ? body : first}
+          {rest && !whole && (
+            <button
+              type="button"
+              className="link help-more"
+              aria-label="More of this tip"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                // Kept open (pinned) while it is read, as a click on the “?” would.
+                setPinned(true)
+                setOpen(true)
+                setWhole(true)
+              }}
+            >
+              More
+            </button>
+          )}
           <button
             type="button"
             className="link help-off"
