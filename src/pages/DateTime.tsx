@@ -9,6 +9,7 @@ import { Ico } from '../icons'
 import { worldPath } from '../paths'
 import { useWorldSessions } from '../threads'
 import { useViewMode } from '../viewMode'
+import { useBuilding } from '../building'
 import '../desk.css'
 
 /**
@@ -25,6 +26,8 @@ export default function DateTime() {
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const [params, setParams] = useSearchParams()
+  // A world with no game keeps no time of day for players' screens: the page is its Calendar (the owner's 6a).
+  const building = useBuilding()
   if (!world) return <Skeleton />
   const gm = isGM && !world.shared
   const editing = gm && params.get('calendar') === 'edit'
@@ -37,9 +40,9 @@ export default function DateTime() {
       <header className="page-header">
         <div>
           <h1>
-            <Ico as={CalendarBlank} /> Date and time <Help topic={gm ? 'dateAndTime' : 'dateAndTimePlayers'} />
+            <Ico as={CalendarBlank} /> {gm && building ? 'Calendar' : 'Date and time'} <Help topic={gm ? 'dateAndTime' : 'dateAndTimePlayers'} />
           </h1>
-          <p className="lead">{gm ? 'The world’s date, its weather and the time of day, in one place.' : 'The date in the world, its weather and the time of day.'}</p>
+          <p className="lead">{gm ? (building ? 'The world’s date, its weather and this month, in one place.' : 'The world’s date, its weather and the time of day, in one place.') : 'The date in the world, its weather and the time of day.'}</p>
         </div>
         {gm && (
           <button type="button" aria-expanded={editing} className={editing ? 'on' : ''} onClick={() => setEditing(!editing)}>
@@ -76,7 +79,7 @@ export default function DateTime() {
           )}
         </Empty>
       )}
-      {gm ? <GameClockCard world={world} /> : <GameTimeBar world={world} />}
+      {gm ? !building && <GameClockCard world={world} /> : <GameTimeBar world={world} />}
       {cal?.today && (
         <section className="card date-month">
           <div className="section-header">

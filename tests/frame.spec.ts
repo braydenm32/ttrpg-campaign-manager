@@ -32,7 +32,9 @@ test.describe('GM view', () => {
     // Session opens the next session to play (its prep), the one being played, or a page to plan one.
     await areas(page).getByRole('link', { name: 'Session', exact: true }).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^${w}/(s/[^/?]+(\\?tab=prep|/lectern)|session)$`))
-    await expect(tabs(page, 'Session').getByRole('link', { name: 'All sessions' })).toBeVisible()
+    // The campaign's page is the tab called by the campaign's own name (16a).
+    await expect(tabs(page, 'Session').getByRole('link', { name: world.dump.campaigns[0].name })).toBeVisible()
+    await expect(tabs(page, 'Session').getByRole('link', { name: 'All sessions' })).toHaveCount(0)
   })
 
   test('Back after a tab steps back to the tab before', async ({ page, world }) => {
@@ -150,18 +152,19 @@ test.describe('player view', () => {
   })
 })
 
-test('with two campaigns, the lit “All sessions” in the sidebar is the campaign whose page is open', async ({ page, world, device }) => {
+test('with two campaigns, the lit campaign tab in the sidebar is the campaign whose page is open, by its name', async ({ page, world, device }) => {
   test.skip(device === 'phone', 'the sidebar is a laptop’s')
   const first = world.dump.campaigns[0]
   const id = 'test-second-campaign'
   await open(page, '/')
   try {
     await putBack(page, 'campaigns', [[id, { ...first, id, name: 'The Second Road', createdAt: Date.now() }]])
-    const allSessions = areas(page).getByRole('navigation', { name: 'Session', exact: true }).getByRole('link', { name: 'All sessions' })
-    for (const c of [id, first.id]) {
+    for (const [c, name] of [[id, 'The Second Road'], [first.id, first.name]]) {
       await open(page, `/w/${world.slug}/c/${c}`)
-      await expect(allSessions).toHaveAttribute('href', `/w/${world.slug}/c/${c}`)
-      await expect(allSessions).toHaveAttribute('aria-current', 'page')
+      // The tab is called by the campaign's own name (16a).
+      const tab = areas(page).getByRole('navigation', { name: 'Session', exact: true }).getByRole('link', { name, exact: true })
+      await expect(tab).toHaveAttribute('href', `/w/${world.slug}/c/${c}`)
+      await expect(tab).toHaveAttribute('aria-current', 'page')
     }
   } finally {
     await putBack(page, 'campaigns', [[id, null]])

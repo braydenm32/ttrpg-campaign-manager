@@ -6,7 +6,7 @@ import { db, type World } from '../db'
 import { Help, HelpTipsToggle } from '../help'
 import { formatBytes, useTemplates, useWorld } from '../hooks'
 import { Ico } from '../icons'
-import { MORE_GROUPS, moreFor, PLAN_FIRST, type NavTab } from '../nav'
+import { blurbFor, MORE_GROUPS, moreFor, PLAN_FIRST, type NavFacts, type NavTab } from '../nav'
 import { hrefFor } from '../paths'
 import { ShellFoot, useFrameContext } from '../Sidebar'
 import { isNew, StarButton, toolEntries, toolMatches, useToolStars, type ToolEntry } from '../toolbox'
@@ -76,7 +76,7 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
   const starred = query.trim() ? [] : stars.map((k) => all.find((e) => e.key === k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   const groups: { label: string; blurb?: string; items: ToolEntry[] }[] = []
   for (const e of shown) {
-    const g = groups.find((x) => x.label === e.group) ?? (groups.push({ label: e.group, blurb: blurbOf(e), items: [] }), groups[groups.length - 1])
+    const g = groups.find((x) => x.label === e.group) ?? (groups.push({ label: e.group, blurb: blurbOf(e, frame.facts), items: [] }), groups[groups.length - 1])
     g.items.push(e)
   }
   const inside = groups.findIndex((g) => g.items[0]?.where)
@@ -121,9 +121,10 @@ function Toolbox({ world, counts, foot }: { world: World; counts: Record<string,
 }
 
 /** A More group's own line, for the groups that come from MORE_GROUPS. */
-function blurbOf(e: ToolEntry) {
+function blurbOf(e: ToolEntry, f: NavFacts) {
   if (e.where) return undefined
-  return MORE_GROUPS.find((g) => g.label === e.group)?.blurb
+  const g = MORE_GROUPS.find((x) => x.label === e.group)
+  return g && blurbFor(g, f)
 }
 
 /** The GM's counts beside More items: boards, files and their size, sounds, tables, templates and the bin. */

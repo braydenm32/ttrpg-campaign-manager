@@ -3,15 +3,17 @@ import { HAS_STATUS, LIFE_STATUS, type Entity, type Session } from './db'
 import { worldPath } from './paths'
 import { bySessionOrder } from './threads'
 import { useViewMode } from './viewMode'
+import { useWordsHere } from './building'
 
 /** A small badge for a character who is dead, missing or captured (alive needs no badge in lists). */
 export function StatusBadge({ entity: e, showAlive }: { entity: Entity; showAlive?: boolean }) {
   const { isGM } = useViewMode()
+  const words = useWordsHere()
   if (!e.status || (e.status === 'alive' && !showAlive)) return null
   const s = LIFE_STATUS[e.status]
   // "Players know this" is ticked or not there at all: unticked, players aren't told.
   return (
-    <span className={`tag status-life status-${e.status}`} title={isGM && !e.statusKnown ? `${s.label} (players don’t know)` : s.label}>
+    <span className={`tag status-life status-${e.status}`} title={isGM && !e.statusKnown ? `${s.label} (${words.building ? 'private' : 'players don’t know'})` : s.label}>
       {s.icon} {s.label}
     </span>
   )

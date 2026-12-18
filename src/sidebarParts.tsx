@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { BookmarkSimple, CaretDown, MapTrifold, PenNib, Plus, Stack } from '@phosphor-icons/react'
+import { BookmarkSimple, CaretDown, CaretRight, MapTrifold, PenNib, Plus, SlidersHorizontal, Stack } from '@phosphor-icons/react'
+import { addBeastKind, BEAST, beastKind } from './beasts'
+import { addFamilyKind, FAMILY, familyKind } from './families'
+import { toast } from './undo'
 import logo from './assets/logo.svg'
 import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type World } from './db'
 import { useMenu } from './components'
@@ -57,9 +60,51 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
           <button role="menuitem" onClick={() => go(`${w}/stories`)}>
             <Ico as={PenNib} /> Story…
           </button>
+          <MoreKinds world={world} close={() => menu.setOpen(false)} go={go} />
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * The foot of New (the owner's 8a): “More kinds of page…” opens, in the menu itself, the ready-made
+ * kinds the world doesn't have yet (Beast, Family: the same one button as World settings › Kinds of
+ * page, `addReadyKind`, with Undo) and “Make your own…”, which goes to Kinds of page. Opening it adds
+ * nothing: only pressing Beast or Family does. Folded again each time the menu opens. The Desk's
+ * “New page” (a phone's New) has the same line.
+ */
+export function MoreKinds({ world, close, go }: { world: World; close: () => void; go: (to: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const add = async (ready: typeof BEAST, adding: () => ReturnType<typeof addBeastKind>, what: string) => {
+    close()
+    const { added, undo } = await adding()
+    if (added) toast(`Added ${ready.many}: ${what} It’s in New now.`, undo)
+  }
+  return (
+    <>
+      <hr />
+      <button role="menuitem" aria-expanded={open} title={HELP.moreKinds} onClick={() => setOpen(!open)}>
+        <Ico as={open ? CaretDown : CaretRight} /> More kinds of page…
+      </button>
+      {open && (
+        <span className="menu-more-kinds">
+          {!beastKind(world) && (
+            <button role="menuitem" onClick={() => void add(BEAST, () => addBeastKind(world), 'a kind of page with its own sheet, a template and four tables to roll on.')}>
+              {BEAST.icon} {BEAST.one}
+            </button>
+          )}
+          {!familyKind(world) && (
+            <button role="menuitem" onClick={() => void add(FAMILY, () => addFamilyKind(world), 'a kind of page with its own sheet and a template. A family’s page can have a coat of arms.')}>
+              {FAMILY.icon} {FAMILY.one}
+            </button>
+          )}
+          <button role="menuitem" onClick={() => go(`${worldPath(world.id)}/settings?tab=sheets&at=kinds`)}>
+            <Ico as={SlidersHorizontal} /> Make your own…
+          </button>
+        </span>
+      )}
+    </>
   )
 }
 

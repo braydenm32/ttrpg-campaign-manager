@@ -29,7 +29,7 @@ import { CalDateInput, formatDate } from '../calendar'
 import { DiscordButton, forDiscord } from '../discord'
 import { ShowToPlayers, useFinish, useNextSession, WrapProgress, WrapUpChecklist } from '../EndSession'
 import { Ico, TypeIcon } from '../icons'
-import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ListChecks, Lock, Microphone, PencilSimple, Play, Compass, UsersThree, Warning, X } from '@phosphor-icons/react'
+import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ImageSquare, ListChecks, Lock, Microphone, PencilSimple, Play, Compass, UsersThree, Warning, X } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
@@ -300,6 +300,12 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
             )}
             <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM />
           </div>
+        )}
+        {/* The card can't be made from nothing: it says so before there is anything to make it from (the owner's 18a). */}
+        {!session.recap.trim() && !session.highlights?.length && (
+          <p className="muted small session-card-later">
+            <Ico as={ImageSquare} /> Session card: a picture of this session for the group chat, once it has a recap or a highlight. <Help topic="sessionCard" />
+          </p>
         )}
         {/* From the Desk's "Reveal to players…" (?tab=recap&show=1): the review is already open. */}
         <ShowToPlayers session={session} campaign={campaign} entities={entities} startOpen={review} />

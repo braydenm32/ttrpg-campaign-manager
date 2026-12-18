@@ -239,6 +239,7 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-new .menu { left: 0; right: auto; min-width: 240px; max-height: 70vh; overflow: auto; z-index: 950; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: .3em 0; width: 100%; }
 .sidebar-new .menu button, .world-menu button { display: flex; gap: .5em; align-items: center; color: var(--text); }
+.menu-more-kinds { display: flex; flex-direction: column; padding-left: 1.1em; }
 .area-row { display: flex; align-items: center; }
 .area-row .area { flex: 1; min-width: 0; }
 .area-fold { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; justify-content: center; background: none; border: none; color: var(--chrome-muted, var(--muted)); opacity: .55; }
@@ -395,7 +396,6 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .wanted-pages li { margin-bottom: .2em; }
 .editor textarea { font-family: ui-monospace, Menlo, monospace; font-size: .92rem; }
 details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
-.world-cover .world-today-fold > summary { color: #f3e9d6; }
 
 /* Timeline */
 .timeline { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--accent); }
@@ -922,6 +922,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .help-button:hover, .help-button[aria-expanded='true'] { color: var(--text); border-color: var(--accent); }
 .help-bubble { position: fixed; z-index: 1000; padding: .6em .75em; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: .85rem; line-height: 1.4; color: var(--text); text-align: left; white-space: normal; font-weight: normal; font-style: normal; text-transform: none; letter-spacing: normal; display: flex; flex-direction: column; gap: .4em; overflow-y: auto; overscroll-behavior: contain; }
 .help-off { align-self: flex-end; font-size: .75rem; }
+.help-more { align-self: flex-start; font-size: .8rem; }
 .help-toggle { gap: .5em; align-items: center; margin: 0 0 1em; }
 .help-toggle input { width: auto; }
 
@@ -1258,6 +1259,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .world-cover h1 { font-size: 2.2rem; margin: 0; color: #f6ecd8; }
 .world-cover p { margin: .3em 0 0; max-width: 60ch; opacity: .95; }
 .world-cover-meta { font-size: .8rem; opacity: .7; }
+/* The Desk's slim band says the date only where the top bar's date is just an icon (a phone, a tablet upright). */
+.world-cover-date { display: none; }
+@media (max-width: 1000px) { .world-cover-date { display: block; margin-top: .2em; font-size: .9rem; } }
 .world-cover-text { flex: 1 1 22em; min-width: 0; }
 .world-cover-side { display: flex; flex-direction: column; align-items: flex-end; gap: .6em; }
 .world-cover .world-today { margin: 0; justify-content: flex-end; background: rgb(0 0 0 / .35); padding: .35em .7em; border-radius: 10px; color: #f3e9d6; }

@@ -211,7 +211,7 @@ test.describe('with players (the pretend cloud)', () => {
     const first = page.locator('#finish .end-steps > li').first()
     await expect(first).not.toHaveClass(/done/)
     await expect(first).toContainText('End the live session')
-    await expect(first).toContainText('The pay notice and the in-game time')
+    await expect(first).toContainText('The pay notice and the time of day')
     await first.scrollIntoViewIfNeeded()
     await shot(page, `wrap-first-step-${device}`)
     await first.getByRole('button', { name: 'End the live session' }).click()

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Eye, EyeClosed, Lock, Television, Warning } from '@phosphor-icons/react'
-import { useWords, wordsFor, type Words } from './building'
+import { useWords, useWordsHere, wordsFor, type Words } from './building'
 import { Modal } from './components'
 import { db, saveEntity, type Entity, type Visibility, type World } from './db'
 import { Help } from './help'
@@ -348,17 +348,19 @@ export function VisibilityControl({
 
 /** In GM lists: a small mark on what players can read (GM-only things carry the lock instead). */
 export function SeenMark({ entity: e }: { entity: Pick<Entity, 'visibility' | 'revealedTo'> }) {
+  // A world with no game says Public and Private, as the words beside these marks do (the owner's 6a).
+  const words = useWordsHere()
   if (e.visibility === 'players')
     return (
-      <span className="seen-mark players" title="Players can see this">
+      <span className="seen-mark players" title={words.shown}>
         <Ico as={Eye} />
-        <span className="sr-only">Players can see this</span>
+        <span className="sr-only">{words.shown}</span>
       </span>
     )
   return (
-    <span className={`seen-mark gm ${e.revealedTo?.length ? 'some' : ''}`} title={e.revealedTo?.length ? 'GM only, revealed to some players' : 'GM only'}>
+    <span className={`seen-mark gm ${e.revealedTo?.length ? 'some' : ''}`} title={e.revealedTo?.length ? 'GM only, revealed to some players' : words.hidden}>
       <Ico as={e.revealedTo?.length ? EyeClosed : Lock} />
-      <span className="sr-only">{e.revealedTo?.length ? 'Revealed to some players' : 'GM only'}</span>
+      <span className="sr-only">{e.revealedTo?.length ? 'Revealed to some players' : words.hidden}</span>
     </span>
   )
 }

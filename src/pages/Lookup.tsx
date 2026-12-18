@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
-import { blankEntity, db, ENTITY_LABELS, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
+import { blankEntity, db, ENTITY_LABELS, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
@@ -15,7 +15,7 @@ import { browseBundled, LookupError, pageBody, read, search, type Found, type Hi
 import { addBeastKind, BEAST, beastKind, beastPage } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { LOOKUP_SYSTEMS, referenceSources, sourcesFor } from '../lookup/sources'
-import { useBuilding, useWords } from '../building'
+import { kindsFor, useBuilding, useWords } from '../building'
 import { ObjectFinder } from '../realObjectPicker'
 import { keepAsPage } from '../realObjectsSave'
 import { useGameSystem, useMyCampaignId } from '../gameSystem'
@@ -383,6 +383,8 @@ const NEW_BEAST = 'beast:new'
 function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: string; entities: Entity[]; isGM: boolean; onBack: () => void }) {
   const navigate = useNavigate()
   const { world } = useWorld()
+  // A world with no game: Private, Person, and no quests to keep a find as (the owner's 6a).
+  const words = useWords()
   const [whole, setWhole] = useState(false)
   const [got, setGot] = useState<{
     whole: boolean
@@ -444,7 +446,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         if (beast) Object.assign(page, beastPage(found))
         page.fields = found.fields
         await db.entities.add(page)
-        toast(added?.added ? `Made ${found.title}, and added ${BEAST.many} as a kind of page.` : `Made ${found.title} (GM only until you reveal it).`)
+        toast(added?.added ? `Made ${found.title}, and added ${BEAST.many} as a kind of page.` : `Made ${found.title} (${words.building ? 'Private until you make it Public' : 'GM only until you reveal it'}).`)
         navigate(pagePath(worldId, page.id))
       }
     } catch (e) {
@@ -499,7 +501,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
               <label>
                 Keep it as
                 <select value={target} onChange={(e) => setInto(e.target.value)}>
-                  <option value="">A new page (🔒 GM only until you reveal it)</option>
+                  <option value="">{words.building ? 'A new page (🔒 Private until you make it Public)' : 'A new page (🔒 GM only until you reveal it)'}</option>
                   {same && <option value={same.id}>Added to your page {same.name}</option>}
                 </select>
               </label>
@@ -507,9 +509,9 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                 <label>
                   Type
                   <select value={pickedType} onChange={(e) => setType(e.target.value)}>
-                    {PICKER_TYPES.filter((t) => t !== 'pc' && t !== 'table').map((t) => (
+                    {kindsFor(PICKER_TYPES.filter((t) => t !== 'pc' && t !== 'table'), words.building, pickedType).map((t) => (
                       <option key={t} value={t}>
-                        {ENTITY_LABELS[t].icon} {ENTITY_LABELS[t].one}
+                        {ENTITY_LABELS[t].icon} {kindLabel(t, worldId).one}
                       </option>
                     ))}
                     {(world?.customTypes ?? []).map((c) => (

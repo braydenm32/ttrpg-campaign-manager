@@ -114,7 +114,7 @@ It uses your Claude or ChatGPT account, so it costs nothing extra. The answer co
 ### 5a. Recording a session
 
 1. Get everyone's OK to record first.
-2. Open the session (**Session**, or **Session › All sessions** for another one) and press **Start recording**.
+2. Open the session (**Session**, or the tab under Session called by the campaign’s name for another one) and press **Start recording**.
    - At the table: choose **In person: this device's microphone**. A laptop in the middle of the table works; a cheap USB conference microphone works better.
    - Online: choose **Online: microphone + call audio (Discord, Zoom…)**, pick the tab or screen with the call when the browser asks, and tick **Share audio**.
 3. Press **Bookmark** at big moments (a death, a twist, a new NPC). Claude gets them as hints.

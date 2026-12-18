@@ -167,10 +167,15 @@ test('with players online, the reset removes the players, frees their characters
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('The Lantern Road')
-    await page.getByLabel(/Just building it for now/).check()
+    // A world with a game (a world with no campaign isn't offered a one-shot, the owner's 6a).
+    await page.getByLabel(/Running a game in it/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
-    await page.waitForURL(/\/w\/[^/]+/)
-    const w = here(page).split('?')[0]
+    // The new world's Desk asks for its first campaign; until it opens, the dialog on screen is still New world's.
+    await page.waitForURL(/\/w\/[^/]+\?campaign=1/)
+    await page.getByRole('dialog').getByLabel('Name').fill('The First Table')
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+    await page.waitForURL(/\/c\//)
+    const w = here(page).match(/^\/w\/[^/?]+/)![0]
     const worldRow = await page.evaluate(
       () =>
         new Promise<Record<string, unknown>>((resolve) => {

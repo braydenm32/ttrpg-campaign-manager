@@ -15,7 +15,9 @@ export const HELP = {
   overview: 'Your Desk: the session in hand with the one button for what comes next, everything waiting on you before it, ticking clocks, the party, the next sessions and what changed lately. “New page” makes a page of any type.',
   areas:
     'The world is split into areas. On a computer they run down the side with each area’s tabs listed under it (the little arrow folds an area’s tabs away), and the top bar says where you are; on a phone the areas are along the bottom and the tabs in a row under the top bar. Desk is what needs you now. Session is the session in hand: prepare it, play it (the Lectern) and wrap it up. Atlas is the world itself (maps, places, people). Campaign is what the party is doing (quests, clocks, reputation, loot) and History is how the world got here (timeline, calendar, relationships, stories); on a phone the two share one place, Story. Toolbox has every tool, and the ones you star stay listed under it (on a phone it is More). Each area remembers where you were. Players get the Common Room and The World instead. On a phone the top bar slides out of the way while you scroll down a page and comes back as soon as you scroll up.',
-  sidebarNew: 'Make something new from any screen: a page of any kind (it starts GM only, so nothing is revealed until you choose), or go to where maps, sessions and stories are made.',
+  sidebarNew: 'Make something new from any screen: a page of any kind (it starts GM only, so nothing is revealed until you choose), or go to where maps, sessions and stories are made. “More kinds of page…” at its foot adds a ready-made Beast or Family kind, or goes to where you make your own.',
+  moreKinds:
+    'Ready-made kinds of page this world doesn’t have yet: Beast (a sheet, a template and four tables to roll on) and Family (a sheet and a template; its pages can bear a coat of arms). Pressing one adds it, with Undo, and it is in New from then on. Make your own… opens World settings › Kinds of page.',
   sidebarBookmarks: 'Pages you bookmarked, a click away while you prepare as well as at the Lectern. Bookmark a page from its More menu, or pin it in the Lectern’s Bookmarks.',
   worldSwitch: 'Your other worlds and this world’s campaigns, a click away. “All your worlds” opens the shelf with every world, backups and examples.',
   more: 'The Toolbox: every tool in the app in one place (on a phone it is More). First what has a screen of its own (handouts, sounds, generators, Look it up, files, the Archivist, World settings and the rest), then the tools that live inside another screen (cards and scene art at the Lectern, hexes, layers and light on a map, the table of pages on any list…), each saying where it is and with a button that takes you there. “Find a tool” narrows the list as you type. Star the ones you use most and they stay in the sidebar under Toolbox. “New” marks a tool added in the last two months. The numbers say how many there are (and how much space files take). Search (Ctrl+K) finds every tool here by name too.',
@@ -108,7 +110,9 @@ export const HELP = {
   storyWrite:
     'Write a chapter of this story yourself: a scene as your character lived it, a letter, what happened elsewhere. It goes to your GM, who can take it into the story under your name or send it back with a note. Until you send it, what you have typed is kept on this device.',
   campaignStatus:
-    'What a campaign’s status does. Planning: not played yet; it becomes Active by itself when you start or play its first session. Active: being played; its next session is on the Desk, and comes first if two campaigns are level. Paused: off the Desk, the Session area, “Needs you” and the players’ “next session”, until you press Carry on (on the Desk, the Session area or the campaign); starting one of its sessions carries it on too. Finished: off them as well, until you press Back on the Desk on the campaign; its sessions and recaps stay under All sessions and the Timeline. A session that is still being played stays on the Desk until you wrap it up, whatever the status.',
+    'What a campaign’s status does. Planning: not played yet; it becomes Active by itself when you start or play its first session. Active: being played; its next session is on the Desk, and comes first if two campaigns are level. Paused: off the Desk, the Session area, “Needs you” and the players’ “next session”, until you press Carry on (on the Desk, the Session area or the campaign); starting one of its sessions carries it on too. Finished: off them as well, until you press Back on the Desk on the campaign; its sessions and recaps stay on the campaign’s page and the Timeline. A session that is still being played stays on the Desk until you wrap it up, whatever the status.',
+  finishCampaign:
+    'Marks this campaign Finished, after asking: it leaves the Desk and the Session area, its sessions and recaps stay, and this page then offers the keepsake, a book of the whole campaign for everyone who played, with an epilogue you write for each character. Undo in the note, or Back on the Desk, puts it back. The same as Finished under Campaign settings › Status.',
   gameSystem:
     'Which game you’re playing. Each campaign has its own; the world’s default game system is used where no campaign says. The one rule: the game of the campaign on the Desk (the next session’s), else the world’s. Look it up opens on that game, reading a pasted character sheet assumes it, and Claude is told it. A character who plays in one campaign goes by that campaign’s game, and so does a player.',
   hiddenCampaign:
@@ -126,7 +130,7 @@ export const HELP = {
   recentlyDeleted:
     'Pages, sessions, campaigns, maps, map pins, files, corkboards and sounds deleted on this device, or on another device that syncs this world. Each asks first, except a map pin, which goes at once. Pages, sessions, campaigns, maps, pins and files leave an Undo note too; after that, Restore here brings anything back as it was: a page with the places inside it and the pages under it, what it carried and its map pins; a session or campaign with its notes, recaps and recordings; a map with its pins; a pin on the same spot of its map (restore the map first if that went too). A whole world, or its cloud copy, never comes here: those ask you to type the world’s name, and only a backup brings them back. When two devices change the same session, corkboard or world setting at once, this device’s version is kept and the other one waits here, marked “changed on another device”. Things other than pages are kept for a month; “Delete forever” or “Delete all for good” frees the space straight away.',
   oneShot:
-    'Run this world again and again, for one table after another. Making it a one-shot saves the world as it is now as its starting point; after a game, “Reset for the next table” puts everything back the way it was: reveals, fog of war, clocks, the in-game time, handouts, who’s alive, loot, quests and the sessions. Changed your prep? “Update starting point”. The starting point is kept on this device only; on another device, save one there before anyone plays, or use a backup downloaded from this world.',
+    'Run this world again and again, for one table after another. Making it a one-shot saves the world as it is now as its starting point; after a game, “Reset for the next table” puts everything back the way it was: reveals, fog of war, clocks, the time of day, handouts, who’s alive, loot, quests and the sessions. Changed your prep? “Update starting point”. The starting point is kept on this device only; on another device, save one there before anyone plays, or use a backup downloaded from this world.',
   oneShotReset:
     'Before anything changes, this lists the pages that changed since the starting point. Tick any fix to your prep you want to keep: it stays as it is now and becomes part of the starting point. A short record of the run (date, who played, recap and notes) goes on the GM-only “Past runs” page, which resets never touch. With players online you can also remove them (the next group joins with the same invite link), free up the characters they claimed and clear their group notes. What the reset replaces stays in Recently deleted for a month.',
   templates:
@@ -303,11 +307,11 @@ export const HELP = {
   calendar:
     'Your world’s own calendar: month and day names, the year’s name (like DR) moons, leap years, festivals and holidays. Pick a ready-made one (Forgotten Realms, Golarion, Eberron, Greyhawk, Exandria) or make your own. Events can then have real dates.',
   worldToday:
-    'Today’s date in your world. Move it on as time passes in the game; each session remembers the date it started on (set when you press Start playing, if you haven’t set one). However the date moves (these buttons, Skip ahead, the in-game time passing midnight, a day on the road), the same things come with it: the new day’s weather (when “New weather each morning” is on), progress clocks that fill by themselves, and pages set to reveal on that day. A note says what came up, with one Undo for all of it. Going back a day brings that day’s weather back. Reroll the weather or “Write my own” (players see your words as they are); “Day’s own weather” forgets your change.',
+    'Today’s date in your world. Move it on as time passes in the game; each session remembers the date it started on (set when you press Start playing, if you haven’t set one). However the date moves (these buttons, Skip ahead, the time of day passing midnight, a day on the road), the same things come with it: the new day’s weather (when “New weather each morning” is on), progress clocks that fill by themselves, and pages set to reveal on that day. A note says what came up, with one Undo for all of it. Going back a day brings that day’s weather back. Reroll the weather or “Write my own” (players see your words as they are); “Day’s own weather” forgets your change.',
   aheadInWorld:
     'Holidays and dated events in the next ten days of the world’s time (an event page with a world date). GM-only events say so and only you see them; players get the same line from the holidays and the events they can see. When the date moves onto or past one, the note says so.',
   dateTimePanel:
-    'Time during play, in one place: the date, season, moons and weather, what’s ahead, and the in-game time. Run it, pick a speed, show it to players; jump +10 min, +1 hour, to Next morning (8 o’clock) or +1 day, or “Skip ahead…” by days and hours. Every jump that crosses midnight moves the date through the same step, with one Undo. The journey is the Travel fold. Setting an exact time, “Reach 21:00 in…”, the alarm and how the clock looks are on the Date and time page (press the title).',
+    'Time during play, in one place: the date, season, moons and weather, what’s ahead, and the time of day. Run it, pick a speed, show it to players; jump +10 min, +1 hour, to Next morning (8 o’clock) or +1 day, or “Skip ahead…” by days and hours. Every jump that crosses midnight moves the date through the same step, with one Undo. The journey is the Travel fold. Setting an exact time, “Reach 21:00 in…”, the alarm and how the clock looks are on the Date and time page (press the title).',
   dailyWeather:
     'On: whenever the date moves, the new day brings its own weather from the season and the climate, the same on all your devices, and going back a day brings that day’s weather back. Your rerolls and your own words for a day are kept. Off: the weather stays until you roll it (a day on the road still rolls its own). Players see the weather either way.',
   clockFills:
@@ -319,7 +323,7 @@ export const HELP = {
   gameClock:
     'The time of day in your world. Set it, then press Run: at real time, faster (1 real minute = 10 game minutes, or any speed you type), or say “Reach 21:00 in 1 h 30 min real time” and it works out the speed and stops there. Passing midnight moves the world’s date on a day, with its weather (see the date’s tip). Next morning goes to 8 o’clock; “Skip ahead…” moves on by days and hours at once, with Undo. Show players puts it on the Table screen (a clock face with a sun or moon, or 24-hour digital), in a corner over whatever you’re showing, or filling the screen when nothing else is up; their phones show it too. An alarm (“23:00: the ritual completes”) pings only you. It pauses itself when you mark a session played. It lives on Date and time (press the world’s date in the top bar) beside the date, and at the Lectern while you play. (Progress clocks, under Story, are a different thing.)',
   dateAndTime:
-    'The world’s date and time in one place, opened by pressing the date in the top bar (or Story › Date and time). Move the date on a day, a week or a month (the new day’s weather, clocks that fill by themselves and pages due on that day come with it, with one Undo), reroll today’s weather or write your own, see what’s ahead, and run the in-game time. Players see the date, the season, the moons and the weather, and the in-game time only while you show it. This month’s grid lists dated events and sessions; GM-only ones stay yours. “Edit calendar” sets up the calendar itself: months, weekdays, holidays, seasons, climate and moons.',
+    'The world’s date and time in one place, opened by pressing the date in the top bar (or Story › Date and time). Move the date on a day, a week or a month (the new day’s weather, clocks that fill by themselves and pages due on that day come with it, with one Undo), reroll today’s weather or write your own, see what’s ahead, and run the time of day. Players see the date, the season, the moons and the weather, and the time of day only while you show it. This month’s grid lists dated events and sessions; GM-only ones stay yours. “Edit calendar” sets up the calendar itself: months, weekdays, holidays, seasons, climate and moons.',
   dateAndTimePlayers: 'Today’s date in the world, its season and weather, what’s coming up in the next few days, and the time of day while your GM shows it. The month lists the events and sessions you know about.',
   todayInWorld: 'Today in the game world: the date, the season, the weather, the moons and what’s coming up in the next few days (holidays, and events you know about). Your GM moves the date on as time passes in the game.',
   gameTimePlayers: 'The time of day in the game world, as your GM keeps it. It may run faster than real time.',
@@ -354,7 +358,7 @@ export const HELP = {
   wrapUp:
     'Every “Wrap up” button (the Desk, the Lectern, this tab) opens this page and its checklist, and changes nothing by itself. After play, in order: end the live session (the checklist’s first step), what happened (your plan is underneath to look at), the recording and its transcript, the write-up from Claude, the players’ recap, highlights, and changes to your pages. Then “Mark as played”, and the next session is ready to prepare. The line at the top counts how many of the “Before you finish” steps are done (a session with no recording has no recording step to count, and “Who was there” is a check, not a step); “who featured” only counts who came up once you pressed Start playing, and the notes step looks at “What happened”, not at your plan.',
   markPlayed:
-    'Marks this session played and moves on: the next session (made now if there isn’t one) becomes the one the Desk and the Session area open, and the clues and scenes you didn’t reach are added to its plan, marked “(from #1)”. A date still ahead changes to today. If you skipped the first step, it also ends the live session: whatever is on players’ screens, the in-game time too, comes down (handouts stay in Handouts). Undo puts it all back.',
+    'Marks this session played and moves on: the next session (made now if there isn’t one) becomes the one the Desk and the Session area open, and the clues and scenes you didn’t reach are added to its plan, marked “(from #1)”. A date still ahead changes to today. If you skipped the first step, it also ends the live session: whatever is on players’ screens, the time of day too, comes down (handouts stay in Handouts). Undo puts it all back.',
   revealRecap:
     'Players can read the recap and the highlights, and see who featured, once the session is revealed to them. Your notes (Plan and What happened), the prep, the recording and the transcript stay yours.',
   undo: 'Removed something by mistake? The note at the bottom of the screen has Undo for a few seconds.',
@@ -401,11 +405,11 @@ export const HELP = {
   syrinscapeSets:
     'Pick any soundset in your Syrinscape library and its moods appear as buttons: tap one to start it in Syrinscape, tap again to stop. Keep Syrinscape’s player open: it makes the sound. The soundset you picked stays chosen in this world, here and at the Lectern. “Keep these moods as buttons” saves them to your soundboard.',
   stopShowing:
-    'This strip shows while something is on players’ screens or the curtain is down. “Stop showing” takes it all down (the in-game time too), and Undo in the note puts it back. With the curtain down it also clears whatever waits behind it, and the curtain stays down, so nothing goes up by accident. “Open the curtain” is its own button: press it only when you want what waits behind it to go up.',
+    'This strip shows while something is on players’ screens or the curtain is down. “Stop showing” takes it all down (the time of day too), and Undo in the note puts it back. With the curtain down it also clears whatever waits behind it, and the curtain stays down, so nothing goes up by accident. “Open the curtain” is its own button: press it only when you want what waits behind it to go up.',
   tvScreen:
-    'The live copy is the table screen (the TV) exactly as it looks right now, drawn small. “Curtain” covers the TV and players’ own table screens with a title card (the world’s cover and name, the campaign and the session) while you set up: whatever you show meanwhile waits behind it, phones get no fight or timers yet, and “Open the curtain” puts it all up at once. Under “What’s on the TV”, switch pieces on or off: the turn order, timers, the in-game time, a title line, the date and weather, the party (their hit points only if you tick it, since the whole room sees the TV), and the dice the table shares (never secret ones). Left alone, the screen lays itself out. Press Arrange to drag and resize the pieces on the copy yourself (arrow keys move a piece, + and − resize it). Only you see it while you arrange: the TV and players’ screens stay as they are until you press “Use this layout” (Cancel leaves them be). With the curtain down it stays down (its button waits until you’re done, so it can’t open by a slip), the copy shows the screen as it will look when the curtain opens, with whatever waits behind it, and the layout goes up with everything else when you open it. “Save this layout” to keep it under a name, like “Big map” or “Fight”, and put it up again with one tap or from a scene card. “By itself” goes back to the screen laying itself out.',
+    'The live copy is the table screen (the TV) exactly as it looks right now, drawn small. “Curtain” covers the TV and players’ own table screens with a title card (the world’s cover and name, the campaign and the session) while you set up: whatever you show meanwhile waits behind it, phones get no fight or timers yet, and “Open the curtain” puts it all up at once. Under “What’s on the TV”, switch pieces on or off: the turn order, timers, the time of day, a title line, the date and weather, the party (their hit points only if you tick it, since the whole room sees the TV), and the dice the table shares (never secret ones). Left alone, the screen lays itself out. Press Arrange to drag and resize the pieces on the copy yourself (arrow keys move a piece, + and − resize it). Only you see it while you arrange: the TV and players’ screens stay as they are until you press “Use this layout” (Cancel leaves them be). With the curtain down it stays down (its button waits until you’re done, so it can’t open by a slip), the copy shows the screen as it will look when the curtain opens, with whatever waits behind it, and the layout goes up with everything else when you open it. “Save this layout” to keep it under a name, like “Big map” or “Fight”, and put it up again with one tap or from a scene card. “By itself” goes back to the screen laying itself out.',
   showPlayers:
-    'Put a picture, a page or some text on every player’s screen right now, like handing round a letter or showing a monster: press “Show something…” and pick one (Done folds the choices away again). It pops up for players who joined, and the button by this heading opens the Table screen: a clean screen for a TV or second monitor that shows only what you’re showing. What’s up now sits at the top (the in-game time too, when it’s on their screens) with a Stop button that takes it all down; Undo in the note puts it back. Pictures from this scene come first. Pick a page that isn’t revealed yet and it’s revealed as you show it. A map’s picture always goes out as the players’ copy, never yours with the secrets or the fog lifted; to show a map that follows the fog as you clear it, use “Show players” on the map itself. Once a fight starts, the Table screen also shows the turn order (as players’ phones do: no HP, and a combatant from a page they haven’t seen is “Enemy 1”), and any timers you haven’t hidden. At the top, the live copy shows what the TV shows now, with the curtain, its pieces and saved layouts (see the tip there). “Spreads” keeps several things you lay out ahead of time, to put up all at once, and everything you show is kept in Handouts.',
+    'Put a picture, a page or some text on every player’s screen right now, like handing round a letter or showing a monster: press “Show something…” and pick one (Done folds the choices away again). It pops up for players who joined, and the button by this heading opens the Table screen: a clean screen for a TV or second monitor that shows only what you’re showing. What’s up now sits at the top (the time of day too, when it’s on their screens) with a Stop button that takes it all down; Undo in the note puts it back. Pictures from this scene come first. Pick a page that isn’t revealed yet and it’s revealed as you show it. A map’s picture always goes out as the players’ copy, never yours with the secrets or the fog lifted; to show a map that follows the fog as you clear it, use “Show players” on the map itself. Once a fight starts, the Table screen also shows the turn order (as players’ phones do: no HP, and a combatant from a page they haven’t seen is “Enemy 1”), and any timers you haven’t hidden. At the top, the live copy shows what the TV shows now, with the curtain, its pieces and saved layouts (see the tip there). “Spreads” keeps several things you lay out ahead of time, to put up all at once, and everything you show is kept in Handouts.',
   showCards:
     'Lay one to seven cards face down on players’ screens (their phones and the TV), then turn each over when the moment comes: a fortune reading, a draw from a deck, an omen. Type what is on each card, or pick one of your random tables and draw them (a line that is all GM only is drawn again). “Omens” gives the cards a night-sky back and a glow as each turns. Until a card turns over, players get only its back: what is on its face is never sent to them before then. Turn each over under “On players’ screens” at the top of Show players (“Turn back” puts one face down again); every card turning pops the reading up again on players’ phones. The reading is kept in Handouts, as far as it was turned.',
   sessionCard:
@@ -516,7 +520,7 @@ export const HELP = {
     'Suggest a few dates for the next session. Players who joined mark each one yes, maybe or no, and you book the one that works. Booking puts the date on the next session you haven’t played (making one if there is none), and players see it there. Times show in each person’s own time zone.',
   nextSession: 'The session in hand, with its stage (Planned, Preparing, Playing, Played), its date, how many scenes and clues you’ve written, and one main button for what comes next: prepare it, start playing, wrap it up, or plan the one after.',
   endSession:
-    'The Wrap up checklist: what’s done and what’s left before you mark the session played. First, “End the live session”: players stop seeing the session as being played and whatever is on their screens comes off, the in-game time too (handouts stay in Handouts), with Undo. It shows as done once the session isn’t live and nothing is on their screens, and isn’t counted for a session that never went live. The live link belongs to the device (and tab) that went live: if it was another one, the step says so and isn’t counted, and you end it there. Then: what happened written down, the recording transcribed, the recap written, your pages updated, the session revealed to players, the world’s date moved on. “Mark as played” then gets the next session ready, carrying over the clues they didn’t find and the scenes they didn’t reach (and, for a session made now, where the party is).',
+    'The Wrap up checklist: what’s done and what’s left before you mark the session played. First, “End the live session”: players stop seeing the session as being played and whatever is on their screens comes off, the time of day too (handouts stay in Handouts), with Undo. It shows as done once the session isn’t live and nothing is on their screens, and isn’t counted for a session that never went live. The live link belongs to the device (and tab) that went live: if it was another one, the step says so and isn’t counted, and you end it there. Then: what happened written down, the recording transcribed, the recap written, your pages updated, the session revealed to players, the world’s date moved on. “Mark as played” then gets the next session ready, carrying over the clues they didn’t find and the scenes they didn’t reach (and, for a session made now, where the party is).',
   partyNotPlaying:
     'The Lectern’s party is who’s at the table tonight: untick someone in “At the table tonight” at the top and they step out of The party, “Add the party”, Call for a roll and the journey’s rations. Characters marked dead, missing or captured on their page stay out too. Tap “Show” to see them for a moment. Their pages, the Atlas and what players see are unchanged.',
   partyCampaign: 'When a world has more than one group, pick which campaign this character plays in. The campaign page and the Lectern’s “Add the party” then only show that group, and the player who plays this character gets that campaign’s pages and sessions (and not another campaign’s).',
@@ -543,7 +547,7 @@ export const HELP = {
     'Keep your character’s details up to date: the one-line summary, stats and anything you want to write about them. Your GM sees your changes and can change them back.',
   character: 'Who plays this character. Players ask to play their character from here, and you approve it (here or in World settings) before it counts, so nobody can take someone else’s character or their secrets. You can release a claim later.',
   roomNow:
-    'Now changes with the game. Before a session: when you play next, what happened last time and what the party is doing. While your GM runs the session live: the scene, whose turn it is, dice everyone sees, a quiet word to the GM and the X-card, with your character’s numbers right under the scene (tap your HP to change it). At any other time a small Dice card at the foot keeps dice in reach. After a game, until the day of the next one: last time’s recap first, then the loot and the Group notes.',
+    'Now changes with the game. Before a session: when you play next, what happened last time and what the party is doing. While your GM runs the session live: the scene, whose turn it is, dice everyone sees, a quiet word to the GM and the X-card, with your character’s numbers right under the scene (tap your HP to change it). At any other time a small Dice card at the foot keeps dice in reach. After a game, until the day of the next one: last time’s recap first, then the loot and the Group notes. In a world with no game in it (no campaign you can see), Now leaves out the game’s cards (next session, recap, dice) and keeps the rest.',
   roomMe: 'Your character at a glance: the numbers that matter, what you carry, passages only you can read, and your own notes. Tap a detail with a dice by it (Stealth +5, Wisdom 14) to roll it, or type in what your own dice showed; while your GM is live the table sees it. “Edit my character” lets you update the sheet, or fill it in from a character sheet file.',
   roomParty: 'Everyone in the party, who plays them and what each one carries, plus the party’s purse, the stash you share and how far your name has spread. Party loot has every item with its notes.',
   tableRules:
@@ -706,7 +710,7 @@ export const HELP = {
   sharedRuler:
     'While this map is on players’ screens, your ruler shows on theirs too as you measure, dashed in gold with “GM” and how far; players can measure on their phone the same way (Ruler, then press and drag), each in their own colour with their character’s name, and you see theirs here. “Everyone sees it” is a setting of this device: off, your ruler is yours alone, as before. A ruler goes as soon as its owner lets go or leaves the Ruler. “Can draw” off hides players’ rulers too.',
   mapHexes:
-    'Numbered hexes over the map, for a hexcrawl. Set how many go across, flat or pointy tops, and nudge them until they sit on the hexes of your picture (do it before you start: the numbers come from where they sit). Players see the lines, the numbers and the hexes they have explored, never your notes or the ground you set. Then use Hexes on the map.',
+    'Numbered hexes over the map, for a hexcrawl. Set how many go across, flat or pointy tops, and nudge them until they sit on the hexes of your picture (do it before you start: the numbers come from where they sit). Players see the lines, the numbers and the hexes they have explored, never your notes or the ground you set. Then press Start exploring under the tick (or Hexes on the map).',
   hexcrawl:
     'Tap a hex to see its number. Set its ground (yours only: it tells how slow the hex is), uncover or cover it, tick Explored, and add a key note (a GM-only pin on the hex, on the layer “Hex key”). Move the party here does a step in the wilds at once: the party marker moves, the hex and the six around it are uncovered, the clock moves on by the time the ground takes (the date too, past midnight), and the encounter table is rolled. One Undo takes it all back. Hexcrawl settings: how long a hex of open ground takes, the encounter table and chance, a tap that uncovers, and the ground’s colours on your map.',
   mapSquares:
@@ -798,6 +802,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  syncProblem:
+    'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Readers and sharing).',
   arms:
     'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so readers see them once the page is Public. A person with none of their own shows their family’s or faction’s: the one a link detail names (House, Serves), a “member of” relationship, or the page they are filed inside. Readers see that only where both pages and the tie are Public. Only the design is kept, never a picture file, so it costs no space.',
   familyKind:
@@ -827,7 +833,14 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
     'Numbered hexes over the map. Set how many go across, flat or pointy tops, and nudge them until they sit on the hexes of your picture (the numbers come from where they sit). Anyone you share the map with sees the lines and the numbers, never your notes or the ground you set. Then use Hexes on the map.',
   hexcrawl:
     'Tap a hex to see its number. Set its ground (yours only), uncover or cover it, tick Explored, and add a key note (a Private pin on the hex, on the layer “Hex key”). Hexcrawl settings: a tap that uncovers, and the ground’s colours on your map.',
-  sidebarNew: 'Make something new from any screen: a page of any kind (it starts Private, so nobody else reads it until you make it Public), or go to where maps and stories are made.',
+  dateAndTime:
+    'The world’s calendar in one place, opened by pressing the date in the top bar (or History › Calendar). Move the date on a day, a week or a month (the new day’s weather and pages due on that day come with it, with one Undo), reroll today’s weather or write your own, and see what’s ahead. This month’s grid lists dated events; private ones stay yours. “Edit calendar” sets up the calendar itself: months, weekdays, holidays, seasons, climate and moons.',
+  lifeStatus: 'Mark a character alive, dead, missing or captured. It shows in lists and on map pins. Readers only see it if you tick “Public”.',
+  starterTemplates: 'Two ready-made starting points (a person and a town), each with the questions worth answering as headings. The secret one (“Their secret”) sits in Private notes, so nobody else reads what you write there. Add them, change them, or make your own with “Save as template” on any page.',
+  people: 'The people of this world, one page each. Factions have a tab of their own. (Player characters, if you ever make one, get a switch at the top.)',
+  viewingAs:
+    'Switch to A reader to preview exactly what readers of your world will see once you share it. Anything marked 🔒 Private, private notes and private passages disappear.',
+  sidebarNew: 'Make something new from any screen: a page of any kind (it starts Private, so nobody else reads it until you make it Public), or go to where maps and stories are made. “More kinds of page…” at its foot adds a ready-made Beast or Family kind, or goes to where you make your own.',
   areas:
     'The world is split into areas. On a computer they run down the side with each area’s tabs listed under it (the little arrow folds an area’s tabs away); on a phone the areas are along the bottom. Desk is what needs you now. Atlas is the world itself (maps, places, people). History is how the world got here: the timeline, the calendar, relationships and stories. Toolbox has every tool, and the ones you star stay listed under it (on a phone it is More). Each area remembers where you were.',
   quickAdd: 'Make a new page of any type. It starts Private, so nobody else reads it until you make it Public. You can also press Ctrl+K and type “new place”.',
@@ -918,6 +931,22 @@ const besideTitle = (el: HTMLElement) => {
   return false
 }
 
+/**
+ * A tip's first two sentences, and the rest ('' for a tip of one or two sentences). A sentence ends
+ * at . ! ? or … (after any closing quote or bracket) followed by a space and a capital, a number, an
+ * opening quote or bracket, or 🔒. The tip shows the first part, and “More” opens the rest in a wider
+ * box (the owner's 19a, December 2026): nothing in a tip is rewritten for it.
+ */
+export function tipParts(text: string): [string, string] {
+  let n = 0
+  for (const m of text.matchAll(/[.!?…][”’"')\]]*\s+(?=[A-Z0-9“‘"'(🔒])/gu))
+    if (++n === 2) {
+      const at = m.index + m[0].length
+      return [text.slice(0, at).trimEnd(), text.slice(at)]
+    }
+  return [text, '']
+}
+
 export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; keep?: boolean }) {
   const on = useHelpTips()
   const [byTitle, setByTitle] = useState<boolean>()
@@ -926,6 +955,13 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const { worldId: inWorld = '' } = useParams()
   const [open, setOpenState] = useState(false)
   const [pinned, setPinned] = useState(false)
+  // “More” pressed: the whole tip, in a wider box, until it closes (kept in a ref too, for measuring).
+  const [whole, setWholeState] = useState(false)
+  const wide = useRef(false)
+  const setWhole = (v: boolean) => {
+    wide.current = v
+    setWholeState(v)
+  }
   const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number }>()
   const ref = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLSpanElement>(null)
@@ -935,7 +971,7 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const measure = () => {
     if (!ref.current) return
     const r = ref.current.getBoundingClientRect()
-    const width = Math.min(300, window.innerWidth - 24)
+    const width = Math.min(wide.current ? 520 : 300, window.innerWidth - 24)
     const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 12))
     // Below the "?" when there's room, otherwise above it (the sidebar's "Viewing as" sits at the bottom).
     // A long tip that would run off the bottom (a phone, half way down a page) goes above when there is
@@ -946,20 +982,26 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
     const below = (roomBelow > 166 || r.top < 180) && !(tall > roomBelow && roomAbove > roomBelow)
     setPlace(below ? { left, width, top: r.bottom + 6, maxHeight: Math.max(120, roomBelow) } : { left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.max(120, roomAbove) })
   }
+  const shut = () => {
+    setOpenState(false)
+    setWhole(false)
+  }
   const setOpen = (v: boolean) => {
     clearTimeout(closing.current)
-    if (v) measure()
-    setOpenState(v)
+    if (!v) return shut()
+    measure()
+    setOpenState(true)
   }
   // A short delay on closing lets the mouse cross the gap into the bubble.
   const closeSoon = () => {
     clearTimeout(closing.current)
-    closing.current = setTimeout(() => setOpenState(false), 200)
+    closing.current = setTimeout(shut, 200)
   }
-  // Once the bubble is there its height is known: placed again, in case it is too long for where it went.
+  // Once the bubble is there its height is known: placed again, in case it is too long for where it went
+  // (and again when “More” makes it wider and longer).
   useLayoutEffect(() => {
     if (open) measure()
-  }, [open])
+  }, [open, whole])
   useEffect(() => {
     if (!open) return
     window.addEventListener('scroll', measure, true)
@@ -993,6 +1035,7 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
   const building = isGM && !!inWorld && buildingWorlds.has(resolveWorld(inWorld))
   // Written as a computer names things (“Toolbox › Files”); a phone calls the Toolbox More.
   const body = forDevice(text ?? (topic ? ((!isGM && PLAYER_HELP[topic]) || (building && BUILDING_HELP[topic]) || HELP[topic]) : ''))
+  const [first, rest] = tipParts(body)
   return (
     <span
       ref={ref}
@@ -1002,6 +1045,10 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
       data-pinned={pinned || undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
+      // Focus on the “?” opens it, and stays open while focus is anywhere inside (Tab to More or Hide all
+      // tips); it closes only once focus leaves the tip altogether.
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => !pinned && !e.currentTarget.contains(e.relatedTarget as Node | null) && closeSoon()}
     >
       <button
         type="button"
@@ -1009,8 +1056,6 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         aria-label="What’s this?"
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
-        onFocus={() => setOpen(true)}
-        onBlur={() => !pinned && closeSoon()}
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
@@ -1021,8 +1066,26 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         ?
       </button>
       {open && (
-        <span ref={bubble} role="tooltip" id={id} className="help-bubble" style={place}>
-          {body}
+        <span ref={bubble} role="tooltip" id={id} className={`help-bubble ${whole ? 'whole' : ''}`} style={place}>
+          {whole ? body : first}
+          {rest && !whole && (
+            <button
+              type="button"
+              className="link help-more"
+              aria-label="More of this tip"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                // Kept open (pinned) while it is read, as a click on the “?” would.
+                setPinned(true)
+                setOpen(true)
+                setWhole(true)
+              }}
+            >
+              More
+            </button>
+          )}
           <button
             type="button"
             className="link help-off"

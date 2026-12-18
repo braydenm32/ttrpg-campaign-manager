@@ -1286,8 +1286,12 @@ test('in the app 33a: “They see … ft” on the Tokens bar on a map with no w
     await expect(box).toHaveValue('')
     // Its tip says so, and that a token lent to a player uncovers too (M7).
     await bar.locator('.tokens-sees .help-button').hover()
+    // A long tip shows its first two sentences; More opens the rest (19a).
+    await host.getByRole('tooltip').getByRole('button', { name: 'More of this tip' }).click()
     await expect(host.getByRole('tooltip')).toContainText('Leave it empty to see the whole map')
     await expect(host.getByRole('tooltip')).toContainText('Each character, and each token you lent to a player, uncovers')
+    await bar.locator('.tokens-sees .help-button').click()
+    await expect(host.getByRole('tooltip')).toHaveCount(0)
     await host.mouse.move(5, 5)
     await box.fill('15')
     await box.press('Enter')

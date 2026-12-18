@@ -16,17 +16,23 @@ export interface SettingsSection {
   blurb: string
   /** The heading it sits under in the laptop's list. */
   group: 'world' | 'you' | 'safe' | 'about'
+  /** Its name and line in a world with no game, where they differ (the owner's 6a: readers, not players). */
+  buildLabel?: string
+  buildBlurb?: string
 }
+
+/** A section as a world names it: in its worldbuilding words in a world with no game. */
+export const sectionAs = (s: SettingsSection, building: boolean) => (building ? { ...s, label: s.buildLabel ?? s.label, blurb: s.buildBlurb ?? s.blurb } : s)
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'features', label: 'Features', blurb: 'The big tools, each with what it does: switch game tools and AI tools on or off, and set up the rest.', group: 'world' },
   { id: 'world', label: 'The world', blurb: 'Name, description, cover picture and colour, game system.', group: 'world' },
-  { id: 'sheets', label: 'Sheets and pages', blurb: 'What a sheet holds, conditions in a fight, your own page types and templates.', group: 'world' },
-  { id: 'players', label: 'Players and sharing', blurb: 'Cloud sync, invites, the wiki link and who plays whom.', group: 'world' },
+  { id: 'sheets', label: 'Sheets and pages', blurb: 'What a sheet holds, conditions in a fight, your own page types and templates.', group: 'world', buildBlurb: 'What a sheet holds, your own page types and templates.' },
+  { id: 'players', label: 'Players and sharing', blurb: 'Cloud sync, invites, the wiki link and who plays whom.', group: 'world', buildLabel: 'Readers and sharing', buildBlurb: 'Cloud sync, invites and the wiki link.' },
   { id: 'account', label: 'Account', blurb: 'Who is signed in, your cloud space, signing out.', group: 'you' },
   { id: 'device', label: 'This device', blurb: 'Dark or light look, help tips, Discord, AI keys and voice.', group: 'you' },
   { id: 'data', label: 'Data and backups', blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.', group: 'safe' },
-  { id: 'advanced', label: 'Advanced', blurb: 'One-shot reset and your own map pieces.', group: 'safe' },
+  { id: 'advanced', label: 'Advanced', blurb: 'One-shot reset and your own map pieces.', group: 'safe', buildBlurb: 'Your own map pieces.' },
   { id: 'about', label: 'About', blurb: 'The app, its privacy policy and terms.', group: 'about' },
 ]
 

@@ -16,7 +16,7 @@ It's grim and funny in about equal parts: real stakes and hard choices, soldiers
 
 ### Run it in five minutes
 1. Read [[Running The Lantern Gutters]], the GM's chapter: the background, the campaign's three parts, every session on one table, and what to do when the table goes off script. [[The Lantern Gutters]], the main quest, shows how the clues connect.
-2. Open **Session › All sessions**, then the campaign **The Lantern Gutters**, then **Session 1: Payday** The notes are a full script with read-aloud text: where the PCs start (with a prologue and four other ways in), seven scenes that each end with a **Development** note saying what happens next, and the treasure. The **Prepare** tab has a strong start, the scenes, clues and three fights ready to go.
+2. Open **Session › The Lantern Gutters** (the campaign’s own page, called by its name), then **Session 1: Payday** The notes are a full script with read-aloud text: where the PCs start (with a prologue and four other ways in), seven scenes that each end with a **Development** note saying what happens next, and the treasure. The **Prepare** tab has a strong start, the scenes, clues and three fights ready to go.
 3. Hand out the five characters: [[Varra Nine-Knuckles]], [[Ysse Lampwright]], [[Borrin Halt]], [[Tibbet Marlowe]] and [[Quorl Many-Words]]. Point everyone at the [[Player's Guide]]; players making their own characters pick a tie to the Ninth from it.
 4. Open **Session › Play** (the Lectern) and read the opening aloud. You're playing.
 

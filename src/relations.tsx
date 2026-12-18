@@ -6,6 +6,7 @@ import { db, newId, type Entity, type Relation } from './db'
 import { Ico, TypeIcon } from './icons'
 import { CaretDown, Graph } from '@phosphor-icons/react'
 import { toast } from './undo'
+import { useWordsHere } from './building'
 import { pagePath, worldPath } from './paths'
 
 /**
@@ -77,6 +78,7 @@ async function changeRelations(entityId: string, fn: (list: Relation[]) => Relat
 export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Entity; entities: Entity[]; isGM: boolean; worldId: string }) {
   const links = linksOf(entity, entities)
   const [adding, setAdding] = useState(false)
+  const words = useWordsHere()
   if (!links.length && !isGM) return null
   if (!links.length && !adding)
     return (
@@ -108,7 +110,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
               {rel.note && <span className="muted small"> · {rel.note}</span>}
               {isGM && (
                 <span className="row relation-tools">
-                  <label className="small inline-check" title="Players can see this link and its note (when they can see both pages)">
+                  <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>
                     <input
                       type="checkbox"
                       checked={!!rel.known}
@@ -117,7 +119,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                         changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
                       }}
                     />{' '}
-                    Players know
+                    {words.building ? 'Public' : 'Players know'}
                   </label>
                   <button
                     className="ghost small"
@@ -144,6 +146,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
 const KNOWN_KEY = 'codex.relationKnown'
 
 function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: Entity[]; onDone: () => void }) {
+  const words = useWordsHere()
   const [kind, setKind] = useState('')
   const [to, setTo] = useState('')
   const [note, setNote] = useState('')
@@ -181,8 +184,8 @@ function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: E
       />
       <PagePicker entities={candidates} value={to} onPick={setTo} placeholder="Who? Type a name…" label="Who" recent className="relation-who" />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className="relation-note" aria-label="Note" />
-      <label className="small inline-check" title="Players can see this link and its note (when they can see both pages)">
-        <input type="checkbox" checked={known} onChange={(e) => setKnown(e.target.checked)} /> Players know
+      <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>
+        <input type="checkbox" checked={known} onChange={(e) => setKnown(e.target.checked)} /> {words.building ? 'Public' : 'Players know'}
       </label>
       <button className="primary" disabled={!to || !kind.trim()}>
         Add

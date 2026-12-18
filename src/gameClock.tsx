@@ -267,7 +267,7 @@ export function GameClockWatcher({ world }: { world: World }) {
         if (rang) {
           beep()
           toast(`In-game alarm: it’s ${hhmm(rang.secs)}${rang.label ? `. ${rang.label}` : ''}`)
-        } else if (reached !== undefined) toast(`The in-game time reached ${hhmm(reached)} and stopped.`)
+        } else if (reached !== undefined) toast(`The time of day reached ${hhmm(reached)} and stopped.`)
       })
       .finally(() => (busy.current = false))
   }, [due, world.id])
@@ -350,7 +350,7 @@ export function GameTimeBar({ world }: { world: World }) {
       <GameTimeView time={time} world={world} size={56} noDate />
       <span className="game-time-words">
         <span className="small muted">
-          In-game time <Help topic="gameTimePlayers" />
+          Time of day <Help topic="gameTimePlayers" />
         </span>
         <BarDate world={world} time={time} />
       </span>
@@ -493,7 +493,7 @@ function ShowToggle({ worldId, c }: { worldId: string; c: GameClock }) {
     <button
       className={c.shown ? 'on' : ''}
       aria-pressed={!!c.shown}
-      title={c.shown ? 'The in-game time is on the players’ screen and their phones now. Press to take it off.' : 'Put the in-game time on the players’ screen and their phones'}
+      title={c.shown ? 'The time of day is on the players’ screen and their phones now. Press to take it off.' : 'Put the time of day on the players’ screen and their phones'}
       onClick={() => editClock(worldId, (x) => ({ ...x, shown: !x.shown || undefined }))}
     >
       <Ico as={c.shown ? EyeSlash : Eye} /> {c.shown ? 'Stop showing' : 'Show players'}
@@ -532,7 +532,7 @@ export function GameClockCard({ world }: { world: World }) {
     <section className="card game-clock">
       <div className="section-header">
         <h2>
-          <Ico as={Clock} /> In-game time <Help topic="gameClock" />
+          <Ico as={Clock} /> Time of day <Help topic="gameClock" />
         </h2>
         <ShowToggle worldId={id} c={c} />
       </div>

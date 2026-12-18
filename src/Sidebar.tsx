@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
-import { Help, HELP } from './help'
+import { BUILDING_HELP, Help, HELP } from './help'
 import { stillReading, useStoryPages, useVisibleEntities } from './hooks'
 import { isStory } from './story'
 import { Ico } from './icons'
@@ -427,7 +427,7 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
 
 /**
  * Today's date in the world, if it keeps a calendar (read as cleaned: one in the wrong shape mustn't
- * stop the world opening). Pressing it opens Date and time (date, in-game time, weather, the month);
+ * stop the world opening). Pressing it opens Date and time (date, time of day, weather, the month);
  * a reader of a public wiki link just sees the date.
  */
 export function WorldDate({ world }: { world: World }) {
@@ -436,7 +436,7 @@ export function WorldDate({ world }: { world: World }) {
   if (!date) return null
   if (world.shared?.token) return <span className="world-date">{date}</span>
   return (
-    <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and in-game time" aria-label={`Date and time: ${date}`}>
+    <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and time of day" aria-label={`Date and time: ${date}`}>
       <Ico as={CalendarBlank} /> <span className="world-date-text">{date}</span>
     </Link>
   )
@@ -445,16 +445,19 @@ export function WorldDate({ world }: { world: World }) {
 /** Sync stopped (an error), or finished with a note worth reading (files that didn't upload, say). */
 export const syncProblem = (s: SyncState) => s.status === 'error' || (s.status === 'idle' && !!s.message)
 
-function SyncBadge({ world }: { world: World }) {
+function SyncBadge({ world, building }: { world: World; building: boolean }) {
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const { user } = useAuthSession()
+  // World settings' section is “Readers and sharing” in a world with no game (sync's own notes don't know which world is on screen).
+  const section = building ? 'Readers and sharing' : 'Players and sharing'
+  const message = building ? s.message?.replaceAll('Players and sharing', section) : s.message
   // Turned on here by another account: this world doesn't sync while this one is signed in, so it never says "Synced".
   if (user && world.cloud?.by && world.cloud.by !== user.id)
     return (
       <Link
         className="button sync-badge ghost"
         to={`${worldPath(world.id)}/settings?tab=players`}
-        title="Sync for this world was turned on by a different account from the one signed in now, so your changes here stay on this device. Open Players and sharing to see what to do."
+        title={`Sync for this world was turned on by a different account from the one signed in now, so your changes here stay on this device. Open ${section} to see what to do.`}
       >
         ⚠️ Not syncing: another account
       </Link>
@@ -469,7 +472,7 @@ function SyncBadge({ world }: { world: World }) {
       className="sync-badge ghost"
       // What the last sync read to find changes (rows, worlds read whole): for the tests in tests/sync-changes.spec.ts.
       data-looked={s.looked ? `${s.looked.rows} ${s.looked.whole}` : undefined}
-      title={s.waiting ? 'Another Warded Atlas tab on this device is syncing. This one goes ahead when it finishes, or by itself in a minute or two if that tab has stopped.' : (s.message ?? 'Sync now')}
+      title={s.waiting ? 'Another Warded Atlas tab on this device is syncing. This one goes ahead when it finishes, or by itself in a minute or two if that tab has stopped.' : (message ?? 'Sync now')}
       onClick={() => syncNow()}
     >
       {label}
@@ -487,6 +490,8 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
   const { owners } = useCharacterOwners(world)
   const shared = world.shared
   const memberOf = shared?.memberOf
+  // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
+  const building = useBuilding(world)
   // Only characters the GM has approved: one still waiting isn't "my character" yet.
   const mine = [...owners.entries()].filter(([, o]) => o.mine && !o.pending).map(([id]) => id)
   return (
@@ -496,7 +501,7 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
           <Ico as={SlidersHorizontal} /> World settings
         </Link>
       )}
-      {world.cloud?.enabled && <SyncBadge world={world} />}
+      {world.cloud?.enabled && <SyncBadge world={world} building={building} />}
       {memberOf ? (
         <div className="mode-switch">
           {mine.map((id) => (
@@ -529,14 +534,15 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
       ) : (
         <div className="mode-switch">
           <span>
-            Viewing as <Help topic="viewingAs" keep />
+            {/* (said in the world's own words while previewing too, when the tips read as a player's) */}
+            Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
           </span>
-          <div className="segmented gm-switch" title={HELP.viewingAs}>
+          <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
             <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
-              GM
+              {building ? 'You' : 'GM'}
             </button>
             <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
-              Player
+              {building ? 'A reader' : 'Player'}
             </button>
           </div>
         </div>

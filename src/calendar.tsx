@@ -698,20 +698,10 @@ function daysToNextMonth(c: WorldCalendar, d: CalDate) {
 
 /**
  * Today's date in the world, its moons, and (for the GM) buttons to move time on, each with Undo.
- * `folded` shows just the date, opening to the rest: for screens where the date is a side note.
  */
-export function WorldToday({ world, isGM, folded }: { world: World; isGM: boolean; folded?: boolean }) {
+export function WorldToday({ world, isGM }: { world: World; isGM: boolean }) {
   const c = cleanCalendar(world.calendar)
   if (!c?.today) return null
-  if (folded)
-    return (
-      <details className="world-today-fold">
-        <summary>
-          <Ico as={CalendarBlank} /> {formatDate(c, c.today)}
-        </summary>
-        <WorldToday world={world} isGM={isGM} />
-      </details>
-    )
   const days = toDays(c, c.today)
   const move = (n: number) => moveWorldDate(world.id, n)
   const week = c.weekdays.length || 10

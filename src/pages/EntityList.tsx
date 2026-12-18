@@ -96,9 +96,10 @@ export default function EntityList() {
   )
 
   const group = GROUPS.find((g) => g.types.includes(t) || (!isGM && g.readers?.includes(t)))
-  // The GM always gets the switch; players only when the other kind has something they can read.
+  // The GM always gets the switch; players only when the other kind has something they can read. In a
+  // world with no game, player characters only once there are some (the owner's 6a).
   const switchTypes = [
-    ...(group?.types.filter((x) => group.always || isGM || x === t || all.some((e) => e.type === x)) ?? []),
+    ...(group?.types.filter((x) => x === t || all.some((e) => e.type === x) || (x === 'pc' && words.building ? false : group.always || isGM)) ?? []),
     ...((!isGM && group?.readers?.filter((x) => x === t || all.some((e) => e.type === x))) || []),
   ]
 

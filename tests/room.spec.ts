@@ -1,5 +1,6 @@
 import { expect, here, open, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { makePlayerCopy, offline } from './lib/playerCopy'
 
 /**
  * The players' Common Room (src/pages/CommonRoom.tsx), on a laptop and a phone, in the player view:
@@ -238,4 +239,37 @@ test('Party: everyone in it, and the purse', async ({ page, world }) => {
   await expect(page.locator('.party-list > li')).toHaveCount(pcs.length)
   const coin = ((world.world.partyCoin as Row[] | undefined) ?? []).find((c) => Number(c.amount) > 0)
   if (coin) await expect(page.locator('.party-shared')).toContainText(`${coin.amount} ${coin.name}`)
+})
+
+test('the owner previewing a game world whose campaign is GM only gets the whole room (only their own no-game world is cut down)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const campaign = world.dump.campaigns[0]
+  await open(page, w)
+  // The owner previewing, with the campaign kept GM only: the world still has a game, so the room is whole.
+  const before = await patchRecord(page, 'campaigns', campaign.id, { visibility: 'gm' })
+  try {
+    await open(page, w)
+    await expect(page.getByRole('heading', { level: 1, name: /Before next session/ })).toBeVisible()
+    await expect(answers(page)).toContainText('Next session')
+    await expect(page.locator('.room-dice-foot')).toBeVisible()
+  } finally {
+    await putBack(page, 'campaigns', [[campaign.id, before]])
+  }
+})
+
+test('a joined player whose copy has no campaign in it keeps the whole room: their device can’t know the world has no game', async ({ page, world }) => {
+  // A joined player's copy with no campaign in it (as player_view sends one the GM keeps hidden, or one
+  // none of their characters plays in): their device can't know the world has no game, so nothing is cut.
+  await offline(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  try {
+    await open(page, `/w/${copy.id}`)
+    await expect(page.getByRole('heading', { level: 1, name: /Before next session/ })).toBeVisible()
+    await expect(answers(page)).toContainText('Next session')
+    await expect(answers(page)).toContainText('Recap')
+    await expect(page.locator('.room-dice-foot')).toBeVisible()
+  } finally {
+    await copy.remove()
+  }
 })

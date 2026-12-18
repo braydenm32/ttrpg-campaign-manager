@@ -160,18 +160,47 @@ test('Needs you: one action each, the same count as the badge, and a date set in
   }
 })
 
-test('the Desk is short, keeps the date in one fold, and every old card has a home', async ({ page, world, device }) => {
+test('the Desk is short, its one date is the top bar’s, and every old card has a home', async ({ page, world, device }) => {
   await open(page, `/w/${world.slug}`)
-  // The date's buttons are folded under the date, not spread across the cover.
-  await expect(page.locator('.world-cover .world-today-fold')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden()
-  await page.locator('.world-cover .world-today-fold > summary').click()
-  await expect(page.getByRole('button', { name: '+1 day' })).toBeVisible()
+  // No second date on the cover (17b): the top bar's date opens Date and time, with the same buttons.
+  await expect(page.locator('.world-cover .world-today')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '+1 day' })).toHaveCount(0)
+  // Some date is always in words: on a laptop the top bar's, and where that is only an icon (a phone)
+  // the cover's own line, with no buttons.
+  const date = ((await page.locator('.topbar a.world-date').getAttribute('aria-label')) ?? '').replace('Date and time: ', '')
+  expect(date).toMatch(/\d/)
+  if (device === 'phone') {
+    await expect(page.locator('.topbar a.world-date .world-date-text')).toBeHidden()
+    await expect(page.locator('.world-cover .world-cover-date')).toBeVisible()
+    await expect(page.locator('.world-cover .world-cover-date')).toHaveText(date)
+  } else {
+    await expect(page.locator('.topbar a.world-date .world-date-text')).toHaveText(date)
+    await expect(page.locator('.world-cover .world-cover-date')).toBeHidden()
+  }
+  await page.locator('.topbar a.world-date').click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/w/${world.slug}/date`)
+  for (const name of ['−1 day', '+1 day', /^\+1 (week|tenday)$/, '+1 month']) await expect(page.locator('.date-today').getByRole('button', { name })).toBeVisible()
+  await open(page, `/w/${world.slug}`)
   // The old Dashboard's cards: the numbers lead to the quests and sessions; Campaign is in Coming up.
   for (const name of [/open quests?/, /sessions? to play/, /pages?$/, /maps?$/]) await expect(page.locator('.desk-statline').getByRole('link', { name })).toBeVisible()
   await expect(page.locator('.coming-up').getByRole('button', { name: 'Campaign' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New page' })).toBeVisible()
   if (device === 'laptop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1500)
+})
+
+test('the Desk’s New page ends with More kinds of page…, as the sidebar’s New does (8a; a phone has only this New)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  await page.getByRole('button', { name: 'New page' }).click()
+  const more = page.getByRole('menuitem', { name: /More kinds of page/ })
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.new-page-menu').getByRole('menuitem', { name: /Beast/ })).toBeVisible()
+  await expect(page.locator('.new-page-menu').getByRole('menuitem', { name: /Family/ })).toBeVisible()
+  // Make your own… goes to Kinds of page; nothing was added on the way.
+  await page.locator('.new-page-menu').getByRole('menuitem', { name: /Make your own/ }).click()
+  await expect.poll(() => new URL(page.url()).search).toContain('tab=sheets')
+  expect(((await getRecord(page, 'worlds', world.id)) as { customTypes?: unknown[] }).customTypes ?? []).toEqual(world.world.customTypes ?? [])
 })
 
 test('the shelf has one New world button, and your worlds apart from the examples', async ({ page }) => {

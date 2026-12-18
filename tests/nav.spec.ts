@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
-import { AREAS, CONTEXTUAL, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
+import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
 
 /**
@@ -270,4 +270,43 @@ test('with two campaigns, the “All sessions” tab is the one whose page is op
   const tab = AREAS.flatMap((a) => a.tabs).find((t) => t.label === 'All sessions')!
   expect(tab.to({ worldId: 'w', viewer: 'gm', campaignId: 'a' })).toBe('/w/w/c/a')
   expect(tab.to({ worldId: 'w', viewer: 'gm', campaignId: 'a', pageCampaignId: 'b' })).toBe('/w/w/c/b')
+})
+
+test('the campaign tab is called by the campaign’s own name, and search answers “campaign” with it first (16a)', () => {
+  const tab = AREAS.flatMap((a) => a.tabs).find((t) => t.id === 'sessions')!
+  const campaigns = [
+    { id: 'a', name: 'The Lantern Gutters' },
+    { id: 'b', name: 'The Second Road' },
+  ]
+  const f: NavFacts = { worldId: 'w', viewer: 'gm', campaignId: 'a', campaigns }
+  expect(labelOf(tab, f)).toBe('The Lantern Gutters')
+  expect(labelOf(tab, { ...f, pageCampaignId: 'b' })).toBe('The Second Road')
+  // No campaign known yet (or a blank name): its old name.
+  expect(labelOf(tab, { worldId: 'w', viewer: 'gm', campaignId: 'a' })).toBe('All sessions')
+  expect(labelOf(tab, { ...f, campaigns: [{ id: 'a', name: '  ' }] })).toBe('All sessions')
+  const places = navPlaces(f)
+  // One row for the campaign's page, found by its name, its old name and “Campaign” (a tool inside it, the keepsake, is a row of its own).
+  const row = places.filter((p) => p.to === '/w/w/c/a' && !p.where)
+  expect(row.length).toBe(1)
+  expect(row[0].title).toBe('The Lantern Gutters')
+  expect(row[0].names).toEqual(expect.arrayContaining(['All sessions', 'Campaign']))
+  // The other campaign is still found by its own name.
+  expect(places.some((p) => p.title === 'The Second Road' && p.to === '/w/w/c/b')).toBe(true)
+  // Exactly “campaign”: the campaign's page comes before the Campaign area (Quests), as search sorts places in this order.
+  const exact = places.filter((p) => [p.title, ...(p.names ?? [])].some((n) => n.toLowerCase() === 'campaign'))
+  expect(exact[0].to).toBe('/w/w/c/a')
+})
+
+test('in a world with no game, search’s “Go to” calls World settings’ sharing section by its name there, Readers and sharing (6a)', () => {
+  const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true }
+  const to = '/w/w/settings?tab=players'
+  const there = navPlaces(building).filter((p) => p.to === to && !p.where)
+  expect(there.map((p) => p.title)).toEqual(['Readers and sharing'])
+  expect(there[0].names).toEqual(['Readers and sharing'])
+  // Found by “readers” too, and by its old words.
+  expect(there[0].words).toContain('readers')
+  expect(there[0].words).toContain('players')
+  // A world with a game keeps “Players and sharing”.
+  const game = navPlaces({ worldId: 'w', viewer: 'gm' }).filter((p) => p.to === to && !p.where)
+  expect(game.map((p) => p.title)).toEqual(['Players and sharing'])
 })

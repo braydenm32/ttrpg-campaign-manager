@@ -11,15 +11,12 @@
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: .6em; flex-wrap: wrap; margin-bottom: .5em; }
 .card-head > a { color: var(--muted); }
 
-/* The cover, slimmer: name, one line about the world, the date (its controls folded under it), New page. */
+/* The cover, slimmer: name, one line about the world, New page (the date is in the top bar). */
 .world-cover.compact { min-height: 0; padding: .9em 1.2em; align-items: center; }
 .world-cover.compact h1 { font-size: 1.5rem; }
 .world-cover.compact p { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: .92rem; }
 .world-cover.compact .world-cover-meta { display: none; }
 .world-cover.compact .world-cover-side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.world-cover.compact .world-today-fold { background: rgb(0 0 0 / .35); border-radius: 10px; padding: 0 .7em; color: #f3e9d6; }
-.world-cover.compact .world-today-fold[open] { padding-bottom: .5em; }
-.world-cover.compact .world-today-fold .world-today { background: none; padding: 0; justify-content: flex-start; }
 
 /* The session in hand: stage, title, facts, and the one main button. */
 .desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -88,9 +85,6 @@
   .world-cover.compact h1 { font-size: 1.25rem; }
   .world-cover.compact p { display: none; }
   .world-cover.compact .world-cover-side { width: auto; flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
-  .world-cover.compact .world-today-fold > summary { font-size: .88rem; }
-  .world-cover.compact .world-today-fold[open] { flex: 1 1 100%; }
-  .world-cover.compact .world-cover-side:has(.world-today-fold[open]) { flex-wrap: wrap; }
   .desk-cols { grid-template-columns: minmax(0, 1fr); }
   /* The session first, with its main button full width under the thumb. */
   .desk-strip { flex-direction: column; align-items: stretch; gap: .4em; }

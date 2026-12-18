@@ -1,4 +1,4 @@
-import { SETTINGS_INDEX, SETTINGS_SECTIONS } from './settingsIndex'
+import { sectionAs, SETTINGS_INDEX, SETTINGS_SECTIONS } from './settingsIndex'
 import {
   Armchair,
   ArrowsCounterClockwise,
@@ -135,10 +135,14 @@ export interface NavTab {
   label: string
   /** Its name in a worldbuilding world, where that differs (Date and time is the Calendar). */
   buildLabel?: string
+  /** Its name in this world, where that comes from the world (the campaign's own name for its page). */
+  labelFor?: (f: NavFacts) => string | undefined
   /** For running a game: left out of a worldbuilding world's menus and search. */
   game?: boolean
   /** The name in search, where the label alone is vague ("Play" is "Play: the Lectern"). */
   searchTitle?: string
+  /** More names search finds it by, ranked as its own name (a name it had before, “All sessions”). */
+  searchNames?: string[]
   icon: Icon
   /** Where it goes. Nothing means it's left out of the menus for now. */
   to: (f: NavFacts) => string | undefined
@@ -293,7 +297,11 @@ export const AREAS: NavArea[] = [
       {
         id: 'sessions',
         game: true,
+        // Called by the campaign's own name (the owner's 16a): it is that campaign's page. Search still
+        // finds it as All sessions and Campaign, and answers “campaign” with it first.
         label: 'All sessions',
+        labelFor: (f) => tabCampaign(f)?.name.trim() || undefined,
+        searchNames: ['All sessions', 'Campaign'],
         icon: Stack,
         // With two campaigns, the one whose page is open; else the campaign of the session in hand.
         to: (f) => (f.pageCampaignId || f.campaignId ? w(f, `c/${f.pageCampaignId ?? f.campaignId}`) : undefined),
@@ -457,8 +465,13 @@ export interface MoreGroup {
   id: string
   label: string
   blurb: string
+  /** Its line in a world with no game, where it differs (the owner's 6a). */
+  buildBlurb?: string
   items: NavTab[]
 }
+
+/** A More group's line as this world says it. */
+export const blurbFor = (g: Pick<MoreGroup, 'blurb' | 'buildBlurb'>, f: NavFacts) => (f.building && g.buildBlurb) || g.blurb
 
 /** The GM's More page: everything used now and then, by theme. Each item lights its own name when open. */
 export const MORE_GROUPS: MoreGroup[] = [
@@ -510,6 +523,7 @@ export const MORE_GROUPS: MoreGroup[] = [
     id: 'workshop',
     label: 'Workshop',
     blurb: 'Making things between sessions.',
+    buildBlurb: 'Making things for your world.',
     items: [
       // One door to one room: the GM's own tables live on the Generators page (/tables lands there too).
       {
@@ -560,6 +574,8 @@ export const MORE_GROUPS: MoreGroup[] = [
       {
         id: 'players',
         label: 'Players and sharing',
+        // The section's own name in a world with no game (sectionAs in World settings).
+        buildLabel: 'Readers and sharing',
         icon: UsersThree,
         to: (f) => w(f, 'settings?tab=players'),
         paths: ['settings?tab=players'],
@@ -567,7 +583,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         // One way into settings on the More page (World settings); search still finds this by name.
         searchOnly: true,
         blurb: 'Cloud sync, invites, the wiki link and who plays whom.',
-        keywords: 'invite players sync share wiki link co-gm claims',
+        keywords: 'invite players readers sync share wiki link co-gm claims',
       },
       {
         id: 'backups',
@@ -712,8 +728,12 @@ export const showsTab = (t: NavTab, f: NavFacts) => allowed(t, f) && !!t.to(f)
 /** Whether a tab or More item is the viewer's to see at all right now (before asking where it goes). */
 export const allowed = (t: NavTab, f: NavFacts) => t.who.includes(f.viewer) && (!t.when || t.when(f)) && !(t.game && f.building && f.viewer === 'gm')
 
-/** What an area or tab is called in this world: its worldbuilding name there, if it has one. */
-export const labelOf = (x: { label: string; buildLabel?: string }, f: NavFacts) => (f.building && f.viewer === 'gm' && x.buildLabel) || x.label
+/** What an area or tab is called in this world: its own name here (a campaign's), or its worldbuilding name there, if it has one. */
+export const labelOf = (x: { label: string; buildLabel?: string; labelFor?: (f: NavFacts) => string | undefined }, f: NavFacts) =>
+  x.labelFor?.(f) || (f.building && f.viewer === 'gm' && x.buildLabel) || x.label
+
+/** The campaign whose page the Session area's campaign tab goes to (the one open, else the one in hand). */
+const tabCampaign = (f: NavFacts) => f.campaigns?.find((c) => c.id === (f.pageCampaignId ?? f.campaignId))
 
 /** The tabs of an area a viewer has right now. */
 export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => showsTab(t, f))
@@ -722,7 +742,7 @@ export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => sh
 export function moreFor(f: NavFacts) {
   const groups = f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS
   const onPage = (t: NavTab) => !(typeof t.searchOnly === 'function' ? t.searchOnly(f) : t.searchOnly)
-  return groups.map((g) => ({ ...g, items: g.items.filter((t) => allowed(t, f) && onPage(t)) })).filter((g) => g.items.length)
+  return groups.map((g) => ({ ...g, blurb: blurbFor(g, f), items: g.items.filter((t) => allowed(t, f) && onPage(t)) })).filter((g) => g.items.length)
 }
 
 /** Where an area goes when chosen without a remembered page: its own address, else its first tab. */
@@ -910,7 +930,7 @@ export const TOOLS: NavTool[] = [
   { id: 'dice', label: 'Dice', icon: DiceFive, to: lectern('dice'), who: own, session: true, where: 'the Lectern', keywords: 'dice roll roller d20 d6 advantage saved rolls my rolls macros real dice typed in hope fear pool' },
   { id: 'callroll', label: 'Call for a roll', icon: Play, to: lectern('callroll'), who: own, session: true, where: 'the Lectern', keywords: 'roll call ask for a roll check saving throw save perception' },
   { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, session: true, where: 'the Lectern', keywords: 'timer timers countdown stopwatch minutes' },
-  { id: 'gametime', label: 'In-game time', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
+  { id: 'gametime', label: 'Time of day', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
   { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
@@ -944,7 +964,7 @@ export const TOOLS: NavTool[] = [
   { id: 'names', label: 'Random names', icon: DiceFive, to: (f) => w(f, 'generators?at=names'), who: own, where: 'Generators', keywords: 'names name generator people places taverns what is she called random name' },
   { id: 'treasure', label: 'Random treasure', icon: DiceFive, to: (f) => w(f, 'generators?at=treasure'), who: own, where: 'Generators', keywords: 'treasure hoard loot generator coins gems magic items reward random treasure' },
   { id: 'dungeon', label: 'Dungeon and village generator', icon: DiceFive, to: (f) => w(f, 'generators?at=sites'), who: own, where: 'Generators', keywords: 'dungeon village town generator random map rooms make a dungeon site' },
-  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
+  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
   { id: 'layers', label: 'Map layers', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
   { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Line'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
   { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Time)', keywords: 'maps through time history time bar then and now date pins since until' },
@@ -959,10 +979,10 @@ export const TOOLS: NavTool[] = [
   { id: 'beastlore', label: 'Beast lore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Worldbuilding references › Beast lore)', keywords: 'beast lore bestiary medieval beasts animals creatures monsters birds serpents dragon basilisk unicorn griffin phoenix pelican folklore what it stands for symbol meaning' },
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
-  { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
+  { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
   { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
   { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (Edit › Image › Make a coat of arms)', keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
-  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
+  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
   { id: 'tags', label: 'Tags', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any list (Tags)', keywords: 'tags tag manager rename merge labels' },
   { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },
@@ -1010,13 +1030,14 @@ export function navPlaces(f: NavFacts): NavPlace[] {
   }
   for (const area of areasFor(f.viewer)) {
     // Tabs first, so a tab keeps its own name when its area opens on it (Atlas opens Maps).
-    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f)] })
+    for (const t of area.tabs) if (showsTab(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])] })
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
-  // Campaigns by their own name (a name, like a page's, so never folded into All sessions).
-  for (const c of f.campaigns ?? []) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f)], external: t.external })
+  // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
+  // campaign tab goes to is that tab's row already, under the same name.
+  for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
   // A tool that opens a window of its own (the master screen's GM corner) does so from search too.
   for (const t of TOOLS) {
     const at = toolPlace(t, f)
@@ -1027,7 +1048,8 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     for (const e of SETTINGS_INDEX) {
       if (e.game && f.building) continue
       if (out.some((p) => p.title.toLowerCase() === e.label.toLowerCase())) continue
-      const section = SETTINGS_SECTIONS.find((x) => x.id === e.tab)
+      const found = SETTINGS_SECTIONS.find((x) => x.id === e.tab)
+      const section = found && sectionAs(found, !!f.building)
       add(e.label, e.to ? w(f, e.to) : e.id === 'calendar' ? w(f, 'date?calendar=edit') : undefined, e.words, { where: section ? `World settings › ${section.label}` : 'Date and time' })
     }
   return out

@@ -3,7 +3,7 @@ import { getRecord, putBack, type Row } from './lib/records'
 
 /**
  * The hexcrawl (item 40b), on a laptop:
- *  - Map settings › Hexes puts numbered hexes over a map;
+ *  - Map settings › Hexes puts numbered hexes over a map, and “Start exploring” under it turns the Hexes tool on;
  *  - the Hexes tool picks a hex, sets its ground (kept in gmScreen, never on the map), adds its key
  *    note (a GM-only pin on the hex) and moves the party in: the marker goes there, the hex and the six
  *    around it are uncovered, it is marked explored, the clock moves on by the ground's time and the
@@ -79,10 +79,10 @@ test('hexes go on a map; the GM sets a hex’s ground and key note and moves the
     await expect.poll(async () => typeof ((await getRecord(page, 'maps', map.id)) as MapRow).hexes).toBe('object')
     await expect(page.locator('.hex-lines .hex-number').first()).toBeAttached()
     expect(await page.locator('.hex-lines .hex-number').count()).toBeGreaterThan(100)
-    await page.getByRole('button', { name: 'Close' }).first().click().catch(() => {})
 
-    // The Hexes tool: tap a hex.
-    await page.locator('.map-tools').getByRole('button', { name: 'Hexes' }).click()
+    // “Start exploring”, right under the tick (the owner's 18a), closes Map settings and turns the Hexes tool on: tap a hex.
+    await page.locator('.map-panel').getByRole('button', { name: 'Start exploring' }).click()
+    await expect(page.locator('.map-panel')).toHaveCount(0)
     await expect(page.locator('.hex-bar')).toContainText('Tap a hex.')
     const spot = await clearSpot(page)
     await page.mouse.click(spot.x, spot.y)

@@ -33,7 +33,7 @@ import { CopyPlayerLink } from '../players/copyLink'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
-import { useWords } from '../building'
+import { kindsFor, useWords } from '../building'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -1009,7 +1009,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 })
               }}
             >
-              {PICKER_TYPES.map((t) => (
+              {kindsFor(PICKER_TYPES, words.building, d.type).map((t) => (
                 <option key={t} value={t}>
                   {typeLabel({ type: t }, world).one}
                 </option>
@@ -1126,7 +1126,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               {d.status && (
                 <span className="row small">
                   <input type="checkbox" checked={!!d.statusKnown} onChange={(ev) => set('statusKnown', ev.target.checked || undefined)} />
-                  Players know
+                  {words.building ? 'Public' : 'Players know'}
                 </span>
               )}
             </label>

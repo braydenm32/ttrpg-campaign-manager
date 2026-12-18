@@ -2,6 +2,7 @@ import { ReadAloud } from '../ai/ReadAloud'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type Campaign, type Entity, type World } from '../db'
+import { useBuilding } from '../building'
 import { Help, type HelpTopic } from '../help'
 import { useAssetUrl, useVisibleEntities } from '../hooks'
 import { Markdown, splitSecrets, stripSecrets } from '../Markdown'
@@ -100,6 +101,8 @@ export default function CommonRoom({ world }: { world: World }) {
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const allCampaigns = useCampaigns(worldId)
+  // False for a joined player's copy (`world.shared`): only the owner's own device knows.
+  const building = useBuilding(world)
   const { owners } = useCharacterOwners(world)
   const me = useMe(world)
   const [params, setParams] = useSearchParams()
@@ -149,7 +152,12 @@ export default function CommonRoom({ world }: { world: World }) {
   useKeepScroll(entities.length > 0)
 
   const party = partyOf(entities, campaign?.id)
-  const ctx: RoomContext = { world, worldId, memberOf, cloudId, table, entities, mine, mineIds, who, party, owners, campaign, campaigns, sessions, next, last, stage, previewNames: memberOf ? [] : (previewAs?.characterNames ?? []) }
+  // A world with no game: the owner's own preview of their worldbuilding world (as the rest of their
+  // app decides it), with nothing being played live (the owner's 7b: the Common Room stays, without the
+  // cards that can only be empty then). A joined player can't tell: a campaign the GM keeps hidden, or
+  // one none of their characters plays in, never reaches them, so their room stays whole.
+  const noGame = building && !table
+  const ctx: RoomContext = { world, worldId, memberOf, cloudId, table, entities, mine, mineIds, who, party, owners, campaign, campaigns, sessions, next, last, stage, noGame, previewNames: memberOf ? [] : (previewAs?.characterNames ?? []) }
 
   return (
     <div className={`page common-room stage-${stage}`}>
@@ -183,6 +191,13 @@ interface RoomContext {
   next: NextSession
   last?: ReturnType<typeof useWorldSessions>[number]
   stage: RoomStage
+  /**
+   * The owner previewing their own worldbuilding world (`useBuilding`), with nothing live: a world with
+   * no game. Now then leaves out the cards that can only be empty (next session and recap, what we're
+   * doing with no leads, you with no character to be) and is headed Now; Dice stays. Never on a joined
+   * player's device, which can't know a world has no campaign. The same pages arrive either way.
+   */
+  noGame: boolean
   /** Previewing as one player: their characters' names. */
   previewNames: string[]
 }
@@ -270,7 +285,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
 
   return (
     <>
-      <TabHead title={stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
+      <TabHead title={ctx.noGame ? 'Now' : stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
         <span className="room-sub muted small">
           {campaign?.name}
         </span>
@@ -292,10 +307,10 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         <div className="room-main">
           {stage === 'after' && <LastTimeFull ctx={ctx} />}
           {stage !== 'during' && showing}
-          <Answers ctx={ctx} poll={polled ? scheduler : undefined} />
+          {!ctx.noGame && <Answers ctx={ctx} poll={polled ? scheduler : undefined} />}
           {stage !== 'during' && ctx.last && <StarsAndWishesCard world={world} session={ctx.last} mine={ctx.mine} stage={stage} />}
           {stage !== 'during' && !polled && scheduler}
-          <DoingCard ctx={ctx} />
+          {(!ctx.noGame || openLeads(ctx.entities).length > 0) && <DoingCard ctx={ctx} />}
           {stage === 'after' && <AfterLoot ctx={ctx} />}
           {stage === 'after' && memberOf && (
             <Card title="Group notes" icon={Notepad} to={roomLink(worldId, 'journal', 'notes')} more="All notes">
@@ -305,7 +320,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         </div>
         {stage !== 'during' && (
           <aside className="room-side">
-            <YouCard ctx={ctx} />
+            {(!ctx.noGame || ctx.mine.length > 0 || ctx.party.length > 0) && <YouCard ctx={ctx} />}
             {memberOf && <TellYourGm ctx={ctx} />}
           </aside>
         )}
