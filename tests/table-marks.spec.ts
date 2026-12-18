@@ -435,6 +435,7 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
   await host.goto('/')
   await host.getByRole('button', { name: /New world/ }).click()
   await host.getByLabel('Name').fill('Test table marks')
+  await host.getByLabel(/Just building it for now/).check()
   await host.getByRole('button', { name: 'Create world' }).click()
   await host.waitForURL(/\/w\/[^/]+/)
   const w = new URL(host.url()).pathname.match(/^\/w\/[^/]+/)![0]

@@ -211,6 +211,9 @@
 /* The Desk of a worldbuilding world (src/pages/Dashboard.tsx, BuildingDesk). */
 .world-so-far .statline a { display: inline-flex; gap: .3em; }
 .world-question-text { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); margin: 0 0 .7em; }
+/* A world whose campaign box was cancelled asks for one near the top (BuildingDesk). */
+.start-campaign { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
+.start-campaign p { margin: 0; }
 .building-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; margin-top: 1.2em; }
 .desk-building > .wanted-pages { margin-bottom: 1em; }
 @media (max-width: 760px) {

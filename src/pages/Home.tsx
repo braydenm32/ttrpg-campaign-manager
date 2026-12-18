@@ -380,20 +380,22 @@ function InviteBox() {
 /**
  * A new world: a name, a few words, and what it's for. "Just building it" opens the worldbuilding Desk (a world
  * with no campaign is a worldbuilding world, see src/building.tsx); "Running a game" goes on to the first
- * campaign. The game system is asked once, on the first campaign, where it
+ * campaign. Neither is ticked to begin with (the owner's answer 5a): "Create world" waits until one is
+ * picked, so nobody lands in a world without the game tools by not noticing the question. The game system is asked once, on the first campaign, where it
  * matters; the world keeps a quiet default until then. "Start from an export…" makes the world and
  * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil).
  */
 function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, importing?: boolean, game?: boolean) => void }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [game, setGame] = useState(false)
+  // Undefined until one of the two answers is picked.
+  const [game, setGame] = useState<boolean>()
   const create = async (importing?: boolean) => {
-    if (!name.trim()) return
+    if (!name.trim() || (!importing && game === undefined)) return
     const id = newId()
     const now = Date.now()
     await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
-    onCreated(id, importing, game && !importing)
+    onCreated(id, importing, !!game && !importing)
   }
   return (
     <Modal title="New world" onClose={onClose}>
@@ -416,16 +418,16 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
           <legend>
             What’s this world for? <Help topic="building" />
           </legend>
-          <label className="check">
-            <input type="radio" name="world-for" checked={!game} onChange={() => setGame(false)} />
+          <label className="check world-choice">
+            <input type="radio" name="world-for" checked={game === false} onChange={() => setGame(false)} />
             <span>
               Just building it for now
               <br />
               <span className="muted small">Pages, maps and a timeline, with no game tools in the way. You can start a campaign in it any time.</span>
             </span>
           </label>
-          <label className="check">
-            <input type="radio" name="world-for" checked={game} onChange={() => setGame(true)} />
+          <label className="check world-choice">
+            <input type="radio" name="world-for" checked={game === true} onChange={() => setGame(true)} />
             <span>
               Running a game in it
               <br />
@@ -436,10 +438,11 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
         <p className="muted small">
           Already keep your notes in Obsidian, Kanka or World Anvil? Start from an export and bring them in. <Help topic="importPages" />
         </p>
+        {game === undefined && <p className="muted small world-for-wait">Pick one of the two answers above to create the world.</p>}
         <div className="row end wrap">
           <button type="button" onClick={onClose}>Cancel</button>
           <button type="button" disabled={!name.trim()} onClick={() => create(true)}>Start from an export…</button>
-          <button className="primary" disabled={!name.trim()}>Create world</button>
+          <button className="primary" disabled={!name.trim() || game === undefined}>Create world</button>
         </div>
       </form>
     </Modal>
