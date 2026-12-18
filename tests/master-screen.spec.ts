@@ -1264,11 +1264,24 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
     // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
     const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
     if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
+    // (A taller window: with Play's tools, the Tokens bar and the notes above it, the foot of the map can
+    // fall below a 860 px window where the fonts set the bars on more lines, and a drag there never lands.)
+    await page.setViewportSize({ width: 1366, height: 1100 })
     await (await mapTool(page, 'Tokens')).click()
     since = await mark()
     from = lists().length
+    // (Once the map has stopped moving: picking Tokens brings up Play and its bar, which can push the map down.)
+    await expect(page.locator('.tokens-bar')).toBeVisible()
+    let box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    await expect
+      .poll(async () => {
+        const now = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+        const same = Math.abs(now.x - box.x) < 1 && Math.abs(now.y - box.y) < 1 && Math.abs(now.width - box.width) < 1
+        box = now
+        return same
+      }, { intervals: [300] })
+      .toBe(true)
     const onLaptop = async ([y, x]: Point) => {
-      const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
       return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
     }
     const a = await onLaptop(BEHIND)
