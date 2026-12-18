@@ -96,7 +96,7 @@ import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNam
 import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
 import { LayersBar, LayersPanel } from '../mapLayers'
 import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../mapLayerList'
-import { useWords } from '../building'
+import { kindsFor, useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
 import { PinTimes, TimeBar } from '../mapTimeBar'
@@ -214,7 +214,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Spell shapes: the GM's own world (synced or not), or a player in a world they joined.
   const marks = marksKey(worldId, cloudId)
   const shapes = useShapes(marks, gmMapId)
-  const canShape = isGM ? !world?.shared : !!world?.shared?.memberOf
+  // Spell shapes are for a game: a worldbuilding world's maps have none (the owner's 6a).
+  const canShape = isGM ? !world?.shared && !building : !!world?.shared?.memberOf
   const [shapeKind, setShapeKind] = useState<ShapeKind>('circle')
   const [shapeFeet, setShapeFeet] = useState<Record<string, number>>({})
   const feet = shapeFeet[shapeKind] ?? SHAPE_KINDS.find((k) => k.kind === shapeKind)!.feet
@@ -2053,6 +2054,7 @@ function FogBar({
   onUndoPoint: () => void
 }) {
   const fog = map.fog
+  const words = useWords()
   const setFog = (patch: Partial<NonNullable<WorldMap['fog']>>) => {
     fogChangedHere(map.id)
     return db.maps
@@ -2141,7 +2143,7 @@ function FogBar({
             void (e.target.checked ? setFog({ on: true }) : fogOff(map.id))
           }}
         />
-        Players see only what you uncover
+        {words.building ? 'Readers see only what you uncover' : 'Players see only what you uncover'}
       </label>
       {fog?.on && (
         <>
@@ -2765,7 +2767,7 @@ function PinEditor({
             </button>
           )}
           <select value={newType} aria-label="Kind of new page" onChange={(e) => setNewType(e.target.value as EntityType)}>
-            {PICKER_TYPES.map((t) => (
+            {kindsFor(PICKER_TYPES, words.building, newType).map((t) => (
               <option key={t} value={t}>
                 {kindLabel(t, worldId).one}
               </option>

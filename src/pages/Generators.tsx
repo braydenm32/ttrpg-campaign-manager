@@ -1,7 +1,8 @@
 import { Help } from '../help'
 import '../more.css'
 import { Link, useNavigate } from 'react-router-dom'
-import { db } from '../db'
+import { db, kindLabel } from '../db'
+import { useWords } from '../building'
 import { Empty } from '../components'
 import { useViewMode } from '../viewMode'
 import {
@@ -45,6 +46,8 @@ export default function Generators() {
   const entities = useVisibleEntities(worldId)
   const { isGM } = useViewMode()
   const system = useGameSystem(world)
+  // A world with no game says Private and Person (the owner's 6a).
+  const words = useWords()
   // A tavern's menu is priced beside what a mug of ale costs in this world.
   const coins = menuCoinsOf(world, system)
   // “Tavern menus”, the dungeon generator, names and treasure (the Toolbox, search) land on their own part of this long page.
@@ -76,7 +79,7 @@ export default function Generators() {
   const rolled =
     kind === 'npc'
       ? `## ${npc.name}\n\n${npcMarkdown(npc)}\n\n> ${npcGreeting(npc)}`
-      : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, GM only until you reveal it.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
+      : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, ${words.building ? 'Private until you make it Public' : 'GM only until you reveal it'}.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
   const preview = flavour ? `${rolled}\n\n${keepSecretsSecret(flavour)}` : rolled
 
   if (!isGM) return <Empty>Generators are a GM tool. Switch back to the GM view to use them.</Empty>
@@ -136,7 +139,11 @@ export default function Generators() {
 
       <section className="gen-section">
         <h2>Roll something new</h2>
-        <p className="muted small">A tavern, a shop or a person, ready to drop into the game. Saving makes a page in your world, GM only until you reveal it.</p>
+        <p className="muted small">
+          {words.building
+            ? 'A tavern, a shop or a person, ready to drop into the world. Saving makes a page in your world, Private until you make it Public.'
+            : 'A tavern, a shop or a person, ready to drop into the game. Saving makes a page in your world, GM only until you reveal it.'}
+        </p>
         <div className="row wrap">
           <div className="segmented">
             {(['tavern', 'shop', 'npc'] as const).map((k) => (
@@ -148,7 +155,7 @@ export default function Generators() {
                   reroll(k)
                 }}
               >
-                {k === 'tavern' ? '🍺 Tavern' : k === 'shop' ? '⚒️ Shop' : '🧙 NPC'}
+                {k === 'tavern' ? '🍺 Tavern' : k === 'shop' ? '⚒️ Shop' : `🧙 ${kindLabel('npc', worldId).one}`}
               </button>
             ))}
           </div>
@@ -194,7 +201,7 @@ export default function Generators() {
               ))}
           </select>
           <button className="primary" onClick={save}>
-            Save to world (GM only)
+            Save to world ({words.hidden})
           </button>
         </div>
         {world && !flavour && <GeneratorFlavour world={world} entities={entities} preview={rolled} parentId={parentId || undefined} onUse={setFlavour} />}

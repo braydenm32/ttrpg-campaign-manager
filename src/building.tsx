@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { buildingWorlds, db, type World } from './db'
+import { buildingWorlds, db, type EntityType, type World } from './db'
 import { FeatureRow } from './featureRow'
 import { DiceFive } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
+import { useParams } from 'react-router-dom'
+import { resolveWorld } from './paths'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
@@ -34,6 +36,15 @@ export function useBuilding(given?: World | null) {
   return building
 }
 
+/**
+ * Kinds of page only a game has: a world with no game leaves player characters and quests out of
+ * its lists of kinds (the owner's 6a: hide what can never apply), but never from a page that is one
+ * already (`keep`). Shops and random tables stay: a world has those for their own sake.
+ */
+export const GAME_KINDS: readonly EntityType[] = ['pc', 'quest']
+export const kindsFor = <T extends EntityType>(types: readonly T[], building: boolean, keep?: string) =>
+  types.filter((t) => !building || !GAME_KINDS.includes(t) || t === keep)
+
 /** The words that differ between a worldbuilding world and one with a game in it. */
 export interface Words {
   building: boolean
@@ -53,6 +64,16 @@ export const wordsFor = (building: boolean): Words =>
 
 /** The words for the world on screen. */
 export const useWords = () => wordsFor(useBuilding())
+
+/**
+ * The same words for the world in the address, read from the answer the frame keeps (its own
+ * useBuilding fills `buildingWorlds`) rather than counting campaigns again: for small marks drawn many
+ * times on one screen (the eye and lock beside each page in a list).
+ */
+export function useWordsHere() {
+  const { worldId = '' } = useParams()
+  return wordsFor(!!worldId && buildingWorlds.has(resolveWorld(worldId)))
+}
 
 /**
  * World settings › Features › Game tools: the switch that makes a world with a campaign a

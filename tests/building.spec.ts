@@ -202,6 +202,106 @@ test('a world made “Just building it for now” isn’t nagged: the quiet line
     await page.waitForURL(/\/maps\/[^/]+$/)
     await expect(page.locator('.map-tools button', { hasText: 'Region' })).toBeVisible()
     await expect(page.locator('.map-tools button', { hasText: /^\s*Party\s*$/ })).toHaveCount(0)
+    // No Shapes (a fight's spell shapes) and no hexcrawl tick in Map settings (the owner's 6a); the Ruler stays.
+    await expect(page.locator('.map-tools button', { hasText: /^\s*Shapes\s*$/ })).toHaveCount(0)
+    await expect(page.locator('.map-tools button', { hasText: /^\s*Ruler\s*$/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Map settings' }).first().click()
+    await expect(page.locator('.map-panel h2', { hasText: 'Map settings' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: /Hexes \(a hexcrawl\)/ })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty game kinds, Conditions or One-shot; Public and readers; More kinds of page; You | A reader', async ({ browser, device }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    const w = await newWorld(page, 'Swept World')
+    const kinds = () => page.evaluate(async (name) => {
+      const req = indexedDB.open('ttrpg-campaign-manager')
+      const db: IDBDatabase = await new Promise((ok) => (req.onsuccess = () => ok(req.result)))
+      const all: { name: string; customTypes?: { one: string }[] }[] = await new Promise((ok) => {
+        const r = db.transaction('worlds').objectStore('worlds').getAll()
+        r.onsuccess = () => ok(r.result)
+      })
+      db.close()
+      return (all.find((x) => x.name === name)?.customTypes ?? []).map((c) => c.one)
+    }, 'Swept World')
+
+    // Date and time is the world's Calendar: no time-of-day card for a table.
+    await open(page, `${w}/date`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Calendar')
+    await expect(page.getByRole('heading', { name: /Time of day/ })).toHaveCount(0)
+    // No player characters or quests offered while there are none.
+    await open(page, `${w}/npcs`)
+    await expect(page.locator('.people-switch')).toHaveCount(0)
+    await open(page, `${w}/everything`)
+    await expect(page.locator('main').getByRole('link', { name: /Places/ }).first()).toBeVisible()
+    await expect(page.locator('main').getByRole('link', { name: /Player characters/ })).toHaveCount(0)
+    await expect(page.locator('main').getByRole('link', { name: /^\s*Quests/ })).toHaveCount(0)
+    // World settings: no Conditions (a fight's), no One-shot reset; “Readers and sharing”.
+    await open(page, `${w}/settings`)
+    await expect(page.locator('main')).toContainText('Readers and sharing')
+    await expect(page.locator('main')).not.toContainText('Players and sharing')
+    await open(page, `${w}/settings?tab=sheets`)
+    await expect(page.locator('#settings-kinds, #settings-sheets').first()).toBeAttached()
+    await expect(page.locator('#settings-conditions')).toHaveCount(0)
+    await open(page, `${w}/settings?tab=advanced`)
+    await expect(page.locator('#settings-oneshot')).toHaveCount(0)
+    // The Archivist's examples are a worldbuilder's questions.
+    await open(page, `${w}/archivist`)
+    await expect(page.getByRole('button', { name: 'Which places have no ruler written down?' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /the party dead/ })).toHaveCount(0)
+
+    if (device !== 'phone') {
+      // New › More kinds of page…: opening it adds nothing; Beast adds the kind, with Undo; Make your own goes to Kinds of page.
+      const newButton = page.locator('.sidebar-new > button')
+      await newButton.click()
+      const more = page.getByRole('menuitem', { name: /More kinds of page/ })
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(0)
+      await more.click()
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.getByRole('menuitem', { name: /Beast/ })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: /Family/ })).toBeVisible()
+      await page.keyboard.press('Escape')
+      expect(await kinds()).toEqual([])
+      await newButton.click()
+      await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(0)
+      await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
+      await page.getByRole('menuitem', { name: /Beast/ }).click()
+      await expect.poll(kinds).toEqual(['Beast'])
+      const toast = page.locator('.undo-toast').filter({ hasText: 'Added Beasts' }).first()
+      await expect(toast).toBeVisible()
+      // Now it's one of New's kinds, and More kinds of page… offers only Family.
+      await newButton.click()
+      await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(1)
+      await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
+      await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(1)
+      await expect(page.getByRole('menuitem', { name: /Family/ })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await toast.getByRole('button', { name: 'Undo' }).click()
+      await expect.poll(kinds).toEqual([])
+      await newButton.click()
+      await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
+      await page.getByRole('menuitem', { name: /Make your own/ }).click()
+      await expect.poll(() => new URL(page.url()).search).toContain('tab=sheets')
+    }
+
+    // Viewing as You | A reader: the reader keeps the Common Room, without the cards that are always empty with no game.
+    await open(page, device === 'phone' ? `${w}/more` : w)
+    const foot = page.locator('.mode-switch')
+    await expect(foot.getByRole('button', { name: 'You', exact: true })).toBeVisible()
+    await foot.getByRole('button', { name: 'A reader', exact: true }).click()
+    await open(page, w)
+    await expect(page.locator('.room-head h1')).toContainText('Now')
+    await expect(page.locator('.room-head h1')).not.toContainText('Before next session')
+    await expect(page.locator('.room-dice-foot')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Back to your view' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to your view' }).click()
+    await expect(page.locator('.world-so-far')).toBeVisible()
   } finally {
     await context.close()
   }

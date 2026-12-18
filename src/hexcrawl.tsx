@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { SVGOverlay } from 'react-leaflet'
-import { Footprints, Eye, EyeSlash, Flag, NotePencil, X } from '@phosphor-icons/react'
+import { Footprints, Eye, EyeSlash, Flag, Hexagon, NotePencil, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type FogShape, type Hexcrawl, type MapFog, type MapHexes, type Pin, type World, type WorldMap } from './db'
 import { fogChangedHere, pointRevealed } from './fog'
 import { useWords, wordsFor } from './building'
@@ -148,11 +148,17 @@ export const HexLines = memo(function HexLines({ map, hx, gm, crawl, picked }: {
   )
 })
 
-/** Map settings › Hexes: on or off, how many across, flat or pointy, nudge them into line, lines and numbers, miles. */
-export function HexesSetting({ map, crawl }: { map: WorldMap; /** The GM's hexcrawl on this map, to warn before the hexes are renumbered. */ crawl?: Hexcrawl }) {
+/**
+ * Map settings › Hexes: on or off, how many across, flat or pointy, nudge them into line, lines and
+ * numbers, miles. “Start exploring” under the tick turns the Hexes tool on (`onExplore`, the owner's 18a).
+ * A worldbuilding world has no party to move hex by hex, so it isn't offered there (6a), unless the map
+ * has hexes already (then they can still be set or taken off).
+ */
+export function HexesSetting({ map, crawl, onExplore }: { map: WorldMap; /** The GM's hexcrawl on this map, to warn before the hexes are renumbered. */ crawl?: Hexcrawl; onExplore?: () => void }) {
   const words = useWords()
   const h = readHexes(map.hexes)
   const hx = useHexes(map)
+  if (!h && words.building) return null
   // Ground, explored hexes and key notes are kept by number: moving the hexes gives them other numbers.
   const keyed = !!h?.explored?.length || Object.keys(crawl?.terrain ?? {}).length > 0
   const set = (hexes: MapHexes | undefined) => db.maps.update(map.id, { hexes })
@@ -174,6 +180,11 @@ export function HexesSetting({ map, crawl }: { map: WorldMap; /** The GM's hexcr
         />{' '}
         Hexes (a hexcrawl) <Help topic="mapHexes" />
       </label>
+      {h && hx && onExplore && !words.building && (
+        <button type="button" className="small hexes-explore" onClick={onExplore}>
+          <Ico as={Hexagon} /> Start exploring
+        </button>
+      )}
       {!h ? (
         <small className="muted">Tick it to put numbered hexes over the map: the Hexes tool then uncovers them, keeps their notes and moves the party hex by hex.</small>
       ) : (

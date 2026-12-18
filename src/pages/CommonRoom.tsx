@@ -149,7 +149,10 @@ export default function CommonRoom({ world }: { world: World }) {
   useKeepScroll(entities.length > 0)
 
   const party = partyOf(entities, campaign?.id)
-  const ctx: RoomContext = { world, worldId, memberOf, cloudId, table, entities, mine, mineIds, who, party, owners, campaign, campaigns, sessions, next, last, stage, previewNames: memberOf ? [] : (previewAs?.characterNames ?? []) }
+  // A world with no game for this reader: no campaign they can see, and nothing being played live
+  // (the owner's 7b: the Common Room stays, without the cards that can only be empty then).
+  const noGame = !allCampaigns.length && !table
+  const ctx: RoomContext = { world, worldId, memberOf, cloudId, table, entities, mine, mineIds, who, party, owners, campaign, campaigns, sessions, next, last, stage, noGame, previewNames: memberOf ? [] : (previewAs?.characterNames ?? []) }
 
   return (
     <div className={`page common-room stage-${stage}`}>
@@ -183,6 +186,12 @@ interface RoomContext {
   next: NextSession
   last?: ReturnType<typeof useWorldSessions>[number]
   stage: RoomStage
+  /**
+   * No campaign the reader can see and nothing live: a world with no game. Now then leaves out the
+   * cards that can only be empty (next session and recap, what we're doing with no leads, you with no
+   * character to be, dice) and is headed Now. Client side only: the same pages arrive either way.
+   */
+  noGame: boolean
   /** Previewing as one player: their characters' names. */
   previewNames: string[]
 }
@@ -270,7 +279,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
 
   return (
     <>
-      <TabHead title={stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
+      <TabHead title={ctx.noGame ? 'Now' : stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
         <span className="room-sub muted small">
           {campaign?.name}
         </span>
@@ -292,10 +301,10 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         <div className="room-main">
           {stage === 'after' && <LastTimeFull ctx={ctx} />}
           {stage !== 'during' && showing}
-          <Answers ctx={ctx} poll={polled ? scheduler : undefined} />
+          {!ctx.noGame && <Answers ctx={ctx} poll={polled ? scheduler : undefined} />}
           {stage !== 'during' && ctx.last && <StarsAndWishesCard world={world} session={ctx.last} mine={ctx.mine} stage={stage} />}
           {stage !== 'during' && !polled && scheduler}
-          <DoingCard ctx={ctx} />
+          {(!ctx.noGame || openLeads(ctx.entities).length > 0) && <DoingCard ctx={ctx} />}
           {stage === 'after' && <AfterLoot ctx={ctx} />}
           {stage === 'after' && memberOf && (
             <Card title="Group notes" icon={Notepad} to={roomLink(worldId, 'journal', 'notes')} more="All notes">
@@ -305,7 +314,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         </div>
         {stage !== 'during' && (
           <aside className="room-side">
-            <YouCard ctx={ctx} />
+            {(!ctx.noGame || ctx.mine.length > 0 || ctx.party.length > 0) && <YouCard ctx={ctx} />}
             {memberOf && <TellYourGm ctx={ctx} />}
           </aside>
         )}
@@ -315,7 +324,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
       {campaign && stage === 'before' && <StoryCard ctx={ctx} campaign={campaign} />}
       {!joined && stage !== 'during' && <InstallCard />}
       {/* While the GM is live the big dice are at the top; the rest of the time a small card keeps them in reach. */}
-      {stage !== 'during' && (
+      {stage !== 'during' && !ctx.noGame && (
         <Card title="Dice" icon={Sparkle} className="room-dice-foot">
           <TableDice worldId={worldId} cloudId={undefined} who={ctx.who} system={systemOf(world, campaign)} />
         </Card>

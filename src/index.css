@@ -239,6 +239,7 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-new .menu { left: 0; right: auto; min-width: 240px; max-height: 70vh; overflow: auto; z-index: 950; }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: .3em 0; width: 100%; }
 .sidebar-new .menu button, .world-menu button { display: flex; gap: .5em; align-items: center; color: var(--text); }
+.menu-more-kinds { display: flex; flex-direction: column; padding-left: 1.1em; }
 .area-row { display: flex; align-items: center; }
 .area-row .area { flex: 1; min-width: 0; }
 .area-fold { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; justify-content: center; background: none; border: none; color: var(--chrome-muted, var(--muted)); opacity: .55; }

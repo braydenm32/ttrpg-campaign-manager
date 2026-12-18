@@ -14,6 +14,7 @@ import { useViewMode } from '../viewMode'
 import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
 import { saveOnClick } from '../saveFile'
+import { useWordsHere } from '../building'
 
 export default function Assets() {
   const { worldId } = useWorld()
@@ -152,6 +153,8 @@ function AssetCard({
   reach?: PlayersGet | null
 }) {
   const url = useBlobUrl(asset)
+  // A world with no game: readers, Public and Private (the owner's 6a).
+  const words = useWordsHere()
   const update = (patch: Partial<Asset>) => db.assets.update(asset.id, patch)
   const kind = asset.mime.split('/')[0]
   const recording = asset.tags.includes('recording')
@@ -184,18 +187,18 @@ function AssetCard({
         </>
       )}
       {reach?.all.length ? (
-        <div className="muted small">Players get it: {andMore(reach.all)}.</div>
+        <div className="muted small">{words.building ? 'Readers' : 'Players'} get it: {andMore(reach.all)}.</div>
       ) : reach?.some.length ? (
         <div className="muted small">Some players get it: {andMore(reach.some)}.</div>
       ) : null}
       <div className="row spread">
         {unshowable?.has(asset.id) ? (
           <span className="chip" title="Never sent to players, whatever else uses it">
-            <Ico as={Lock} /> GM only
+            <Ico as={Lock} /> {words.hidden}
           </span>
         ) : reach?.all.length ? (
           <span className="chip shown-chip" title="Players get it through what uses it, whatever the file’s own setting">
-            <Ico as={Eye} /> Players can see this
+            <Ico as={Eye} /> {words.shown}
           </span>
         ) : reach !== undefined ? (
           <VisibilityControl

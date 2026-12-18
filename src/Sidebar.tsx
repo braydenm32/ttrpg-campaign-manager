@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
-import { Help, HELP } from './help'
+import { BUILDING_HELP, Help, HELP } from './help'
 import { stillReading, useStoryPages, useVisibleEntities } from './hooks'
 import { isStory } from './story'
 import { Ico } from './icons'
@@ -487,6 +487,8 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
   const { owners } = useCharacterOwners(world)
   const shared = world.shared
   const memberOf = shared?.memberOf
+  // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
+  const building = useBuilding(world)
   // Only characters the GM has approved: one still waiting isn't "my character" yet.
   const mine = [...owners.entries()].filter(([, o]) => o.mine && !o.pending).map(([id]) => id)
   return (
@@ -529,14 +531,15 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
       ) : (
         <div className="mode-switch">
           <span>
-            Viewing as <Help topic="viewingAs" keep />
+            {/* (said in the world's own words while previewing too, when the tips read as a player's) */}
+            Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
           </span>
-          <div className="segmented gm-switch" title={HELP.viewingAs}>
+          <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
             <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
-              GM
+              {building ? 'You' : 'GM'}
             </button>
             <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
-              Player
+              {building ? 'A reader' : 'Player'}
             </button>
           </div>
         </div>

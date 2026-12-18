@@ -1,4 +1,4 @@
-import { SETTINGS_INDEX, SETTINGS_SECTIONS } from './settingsIndex'
+import { sectionAs, SETTINGS_INDEX, SETTINGS_SECTIONS } from './settingsIndex'
 import {
   Armchair,
   ArrowsCounterClockwise,
@@ -457,8 +457,13 @@ export interface MoreGroup {
   id: string
   label: string
   blurb: string
+  /** Its line in a world with no game, where it differs (the owner's 6a). */
+  buildBlurb?: string
   items: NavTab[]
 }
+
+/** A More group's line as this world says it. */
+export const blurbFor = (g: Pick<MoreGroup, 'blurb' | 'buildBlurb'>, f: NavFacts) => (f.building && g.buildBlurb) || g.blurb
 
 /** The GM's More page: everything used now and then, by theme. Each item lights its own name when open. */
 export const MORE_GROUPS: MoreGroup[] = [
@@ -510,6 +515,7 @@ export const MORE_GROUPS: MoreGroup[] = [
     id: 'workshop',
     label: 'Workshop',
     blurb: 'Making things between sessions.',
+    buildBlurb: 'Making things for your world.',
     items: [
       // One door to one room: the GM's own tables live on the Generators page (/tables lands there too).
       {
@@ -722,7 +728,7 @@ export const tabsOf = (area: NavArea, f: NavFacts) => area.tabs.filter((t) => sh
 export function moreFor(f: NavFacts) {
   const groups = f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS
   const onPage = (t: NavTab) => !(typeof t.searchOnly === 'function' ? t.searchOnly(f) : t.searchOnly)
-  return groups.map((g) => ({ ...g, items: g.items.filter((t) => allowed(t, f) && onPage(t)) })).filter((g) => g.items.length)
+  return groups.map((g) => ({ ...g, blurb: blurbFor(g, f), items: g.items.filter((t) => allowed(t, f) && onPage(t)) })).filter((g) => g.items.length)
 }
 
 /** Where an area goes when chosen without a remembered page: its own address, else its first tab. */
@@ -944,7 +950,7 @@ export const TOOLS: NavTool[] = [
   { id: 'names', label: 'Random names', icon: DiceFive, to: (f) => w(f, 'generators?at=names'), who: own, where: 'Generators', keywords: 'names name generator people places taverns what is she called random name' },
   { id: 'treasure', label: 'Random treasure', icon: DiceFive, to: (f) => w(f, 'generators?at=treasure'), who: own, where: 'Generators', keywords: 'treasure hoard loot generator coins gems magic items reward random treasure' },
   { id: 'dungeon', label: 'Dungeon and village generator', icon: DiceFive, to: (f) => w(f, 'generators?at=sites'), who: own, where: 'Generators', keywords: 'dungeon village town generator random map rooms make a dungeon site' },
-  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
+  { id: 'hexcrawl', label: 'Hexcrawl', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Map settings › Hexes'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
   { id: 'layers', label: 'Map layers', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
   { id: 'roads', label: 'Roads, rivers and realms', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Line'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
   { id: 'maptime', label: 'Maps through time', icon: Hourglass, to: (f) => w(f, 'maps'), who: own, where: 'Maps (open a map › Time)', keywords: 'maps through time history time bar then and now date pins since until' },
@@ -959,10 +965,10 @@ export const TOOLS: NavTool[] = [
   { id: 'beastlore', label: 'Beast lore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Worldbuilding references › Beast lore)', keywords: 'beast lore bestiary medieval beasts animals creatures monsters birds serpents dragon basilisk unicorn griffin phoenix pelican folklore what it stands for symbol meaning' },
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
-  { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
+  { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
   { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
   { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (Edit › Image › Make a coat of arms)', keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
-  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
+  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
   { id: 'tags', label: 'Tags', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any list (Tags)', keywords: 'tags tag manager rename merge labels' },
   { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },
@@ -1027,7 +1033,8 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     for (const e of SETTINGS_INDEX) {
       if (e.game && f.building) continue
       if (out.some((p) => p.title.toLowerCase() === e.label.toLowerCase())) continue
-      const section = SETTINGS_SECTIONS.find((x) => x.id === e.tab)
+      const found = SETTINGS_SECTIONS.find((x) => x.id === e.tab)
+      const section = found && sectionAs(found, !!f.building)
       add(e.label, e.to ? w(f, e.to) : e.id === 'calendar' ? w(f, 'date?calendar=edit') : undefined, e.words, { where: section ? `World settings › ${section.label}` : 'Date and time' })
     }
   return out

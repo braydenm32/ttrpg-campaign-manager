@@ -93,6 +93,8 @@ interface Turn {
 }
 
 const STARTERS = ['Who in the world would want the party dead, and why?', 'What do the players know about the main villain so far?', 'Which clues haven’t the players found yet?', 'What’s happening in the place the party is heading to?']
+/** The same, for a world with no game in it (the owner's 6a): questions a worldbuilder asks of their own world. */
+const BUILDING_STARTERS = ['Which places have no ruler written down?', 'Who has the most reason to start the next war, and why?', 'What do the realms believe about the oldest event on the timeline?', 'Which people are named on a page but have no page of their own?']
 
 /** One conversation with the Archivist: what's shown, and the exchange as Claude saw it (with the pages it read), so follow-ups know what came before. */
 interface Conversation {
@@ -107,6 +109,7 @@ const ASK_MODEL = QUICK_MODEL
 
 function AskWorldWithAi({ world, entities, sessions }: { world: World; entities: Entity[]; sessions: Session[] }) {
   const game = useGameSystem(world)
+  const words = useWords()
   const settings = useAiSettings()
   const key = settings.anthropicKey.trim()
   // The conversation and the question being typed outlive this panel, and so does a question
@@ -174,7 +177,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
       {turns.length === 0 && !writing && (
         <div className="ask-starters">
           <span className="muted small">Try:</span>
-          {STARTERS.map((s) => (
+          {(words.building ? BUILDING_STARTERS : STARTERS).map((s) => (
             <button key={s} className="chip" onClick={() => setQuestion(s)}>
               {s}
             </button>

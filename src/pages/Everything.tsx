@@ -6,6 +6,7 @@ import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { TypeIcon } from '../icons'
 import { countByType, pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
+import { useWords } from '../building'
 import { pagePath, typePath } from '../paths'
 import { SeenMark } from '../reveal'
 import { Empty, Skeleton } from '../components'
@@ -19,6 +20,7 @@ import { Empty, Skeleton } from '../components'
 export default function Everything() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
+  const words = useWords()
   const every = useVisibleEntities(worldId)
   // The GM narrowed to one campaign (the Campaign box): its pages and the shared world's.
   const camp = useCampaignFilter(worldId)
@@ -33,7 +35,9 @@ export default function Everything() {
     ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
     ...(world?.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, to: typePath(worldId, 'custom', c.id), label: c.many, icon: <TypeIcon type="custom" custom={c} size="1.4em" /> })),
     { key: 'other', to: typePath(worldId, 'custom'), label: ENTITY_LABELS.custom.many, icon: <TypeIcon type="custom" size="1.4em" /> },
-  ].filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other'))
+  ]
+    // A world with no game shows the game's kinds (player characters, quests) only once it has some (the owner's 6a).
+    .filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other' && !(words.building && (k.key === 'pc' || k.key === 'quest'))))
   const q = query.trim().toLowerCase()
   const found = q
     ? entities
@@ -96,7 +100,17 @@ export default function Everything() {
                 <span className="count">{n(k.key)}</span>
                 {isGM && n(k.key) > 0 && (
                   <small className="muted everything-seen">
-                    <SeenMark entity={{ visibility: 'players' }} /> {seen(k.key) === n(k.key) ? 'players see all' : seen(k.key) ? `players see ${seen(k.key)}` : 'all GM only'}
+                    <SeenMark entity={{ visibility: 'players' }} /> {words.building
+                      ? seen(k.key) === n(k.key)
+                        ? 'all public'
+                        : seen(k.key)
+                          ? `public ${seen(k.key)}`
+                          : 'all private'
+                      : seen(k.key) === n(k.key)
+                        ? 'players see all'
+                        : seen(k.key)
+                          ? `players see ${seen(k.key)}`
+                          : 'all GM only'}
                   </small>
                 )}
               </Link>

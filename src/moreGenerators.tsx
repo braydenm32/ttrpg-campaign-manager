@@ -11,6 +11,7 @@ import { generateTreasure, TREASURE_SIZES, treasureMarkdown, type Treasure, type
 import { coinKey, editPurse } from './purse'
 import { openNewPage } from './pendingPages'
 import { toast } from './undo'
+import { useWords } from './building'
 import './more.css'
 
 /** Names in a style, or names like the world's own (its NPCs, places…). Click one to make a page or copy it. */
@@ -127,6 +128,8 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
   const [size, setSize] = useState<TreasureSize>('stash')
   const [loot, setLoot] = useState<Treasure>(() => generateTreasure('stash'))
   const [given, setGiven] = useState(false)
+  // A world with no game has no party to give it to: Copy only (the owner's 6a).
+  const { building } = useWords()
   // Players see what's given at once, so it's shown to the GM first: "players will see…".
   const [review, setReview] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -218,7 +221,7 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
         </div>
       )}
       <div className="row wrap">
-        {!review && (
+        {!review && !building && (
           <button className="primary" disabled={given} onClick={() => setReview(true)} title="Coins go into the party’s purse, everything else into the party stash (players can see them)">
             {given ? '✓ Given to the party' : 'Give to the party…'}
           </button>
@@ -243,6 +246,7 @@ export function StarterTables({ world, tables }: { world: World; tables: Entity[
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<string[]>(() => offer.filter((t) => !BEAST_TABLES.includes(t)).map((t) => t.name))
   const [added, setAdded] = useState(0)
+  const words = useWords()
   // With only the beast tables left there is nothing to start from: those come with the Beast kind of page.
   if (!offer.some((t) => !BEAST_TABLES.includes(t)) && !added) return null
   return (
@@ -280,7 +284,7 @@ export function StarterTables({ world, tables }: { world: World; tables: Entity[
             >
               Add {chosen.length} table{chosen.length === 1 ? '' : 's'}
             </button>
-            <span className="muted small">They start as GM only, and you can change every line.</span>
+            <span className="muted small">They start as {words.hidden}, and you can change every line.</span>
           </div>
         </div>
       )}

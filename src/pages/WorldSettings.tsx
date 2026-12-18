@@ -54,7 +54,7 @@ import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
 import { useAuthSession } from '../cloud/auth'
 import { FeaturesSettings } from '../settingsFeatures'
 import { AboutSettings, AccountSettings } from '../settingsAccount'
-import { AT_TAB, findSettings, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
+import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -157,7 +157,7 @@ export default function WorldSettings() {
 
   // The calendar is set up on Date and time now; old links to it go there.
   if (at === 'calendar') return <Navigate to={`${worldPath(worldId)}/date?calendar=edit`} replace />
-  const screen = SCREENS.find((x) => x.id === tab)
+  const screen = SCREENS.map((x) => sectionAs(x, building)).find((x) => x.id === tab)
 
   if (!screen)
     return (
@@ -171,7 +171,7 @@ export default function WorldSettings() {
           </div>
         </header>
         <ul className="more-list settings-cards">
-          {SCREENS.map((x) => (
+          {SCREENS.map((x) => sectionAs(x, building)).map((x) => (
             <li key={x.id}>
               <Link className="more-item" data-id={x.id} to={`${worldPath(worldId)}/settings?tab=${x.id}`}>
                 <Ico as={ICONS[x.id]} size="1.3em" />
@@ -239,16 +239,23 @@ export default function WorldSettings() {
 
       {tab === 'sheets' && (
         <section id="settings-kinds" className="kinds-of-page">
-          <p className="muted small">What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.</p>
+          <p className="muted small">
+            {building
+              ? 'What a person or one of your own types is in this world: its sheet and its templates.'
+              : 'What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.'}
+          </p>
           <CustomTypes world={world} update={update} />
           <div id="settings-sheets">
             <SheetSetupEditor world={world} />
           </div>
-          <div id="settings-conditions">
-            <ConditionsEditor world={world} />
-          </div>
+          {/* Conditions are for a fight: a world with no game has none (the owner's 6a). */}
+          {!building && (
+            <div id="settings-conditions">
+              <ConditionsEditor world={world} />
+            </div>
+          )}
           <div id="settings-templates">
-            <Templates world={world} />
+            <Templates world={world} building={building} />
           </div>
         </section>
       )}
@@ -258,7 +265,9 @@ export default function WorldSettings() {
           <p className="muted small">
             Game tools and AI tools are switched on and off in <Link to={`${worldPath(worldId)}/settings?tab=features`}>Features</Link>.
           </p>
-          <OneShotSettings world={world} />
+          {/* A one-shot is a game run again for another table: not offered in a world with no game (the owner's 6a),
+              but one made a one-shot already keeps its reset here. */}
+          {(!building || !!oneShotOf(world)) && <OneShotSettings world={world} />}
           <WorldPacks world={world} />
         </>
       )}
@@ -404,7 +413,7 @@ function SettingsList({ worldId, tab, at, find, setFind, building }: { worldId: 
   )
   const dataPart = tab === 'data' && (at === 'import' || at === 'deleted') ? at : undefined
   const rows = (group: (typeof SETTINGS_GROUPS)[number]['id']): ReactNode[] =>
-    SCREENS.filter((s) => s.group === group && shows(s.id)).flatMap((s) => {
+    SCREENS.map((s) => sectionAs(s, building)).filter((s) => s.group === group && shows(s.id)).flatMap((s) => {
       const main = item(s.id, s.label, ICONS[s.id], `${w}/settings?tab=${s.id}`, tab === s.id && (s.id !== 'data' || !dataPart))
       if (s.id === 'world' && shows('calendar')) return [main, item('calendar', 'Calendar', CalendarBlank, `${w}/date?calendar=edit`, false)]
       if (s.id === 'data')
@@ -415,7 +424,7 @@ function SettingsList({ worldId, tab, at, find, setFind, building }: { worldId: 
         ]
       return [main]
     })
-  const section = (id?: Tab) => SCREENS.find((s) => s.id === id)?.label ?? 'Date and time'
+  const section = (id?: Tab) => SCREENS.map((s) => sectionAs(s, building)).find((s) => s.id === id)?.label ?? 'Date and time'
   return (
     <nav className="settings-nav" aria-label="World settings">
       <p className="settings-nav-title">
@@ -577,8 +586,10 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
   )
 }
 
-function Templates({ world }: { world: World }) {
+function Templates({ world, building }: { world: World; building: boolean }) {
   const templates = useTemplates(world.id)
+  // A world with no game has no quests: it starts from the person and the town (the owner's 6a).
+  const starters = (worldId: string) => starterTemplates(worldId).filter((t) => !building || t.type !== 'quest')
   return (
     <div>
       <h3>
@@ -586,9 +597,9 @@ function Templates({ world }: { world: World }) {
       </h3>
       {templates.length === 0 ? (
         <>
-          <p className="muted">No templates yet. Open any page, edit it, and choose “Save as template”. Or start from three ready-made ones:</p>
+          <p className="muted">No templates yet. Open any page, edit it, and choose “Save as template”. Or start from {building ? 'two' : 'three'} ready-made ones:</p>
           <p className="row wrap">
-            <button onClick={() => db.entities.bulkAdd(starterTemplates(world.id))}>Add a person, a town and a quest</button>
+            <button onClick={() => db.entities.bulkAdd(starters(world.id))}>{building ? 'Add a person and a town' : 'Add a person, a town and a quest'}</button>
             <Help topic="starterTemplates" />
           </p>
         </>

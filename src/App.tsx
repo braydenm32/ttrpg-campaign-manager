@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
 import { ToastHost } from './undo'
@@ -344,6 +345,8 @@ function Part({ children, fallback }: { children: ReactNode; fallback?: ReactNod
 function WorldShell() {
   const { worldId, world } = useWorld()
   const { isGM, setMode, previewAs } = useViewMode()
+  // A world with no game previews as “A reader” (the owner's 7b): the banner says so in its words.
+  const building = useBuilding(world)
   const shared = world?.shared
   const [shareError, setShareError] = useState('')
   const token = shared?.token
@@ -534,13 +537,15 @@ function WorldShell() {
               <span className="not-phone">
                 {previewAs
                   ? `Player view as ${previewAs.name}: what's revealed to everyone, plus what's just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
-                  : "Player view: you're seeing only what's been revealed to players."}
+                  : building
+                    ? "Reader view: you're seeing only what's public."
+                    : "Player view: you're seeing only what's been revealed to players."}
               </span>
-              <span className="phone-only preview-words">Player view</span>
+              <span className="phone-only preview-words">{building ? 'Reader view' : 'Player view'}</span>
               <Part>
                 <PreviewAsPicker world={world} />
               </Part>
-              <button onClick={() => setMode('gm')}>Back to GM view</button>
+              <button onClick={() => setMode('gm')}>{building ? 'Back to your view' : 'Back to GM view'}</button>
             </div>
           )}
           {/* Bigger screens (maps, the Lectern, settings…) load the first time they're opened. */}

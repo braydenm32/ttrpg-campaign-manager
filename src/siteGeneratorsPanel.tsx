@@ -13,6 +13,7 @@ import { worldPath } from './paths'
 import { gameOf } from './sheetSetup'
 import { generateDungeon, generateVillage, type Foe, type Site, type SiteSize } from './siteGenerators'
 import { toast } from './undo'
+import { useWords } from './building'
 
 /**
  * "A dungeon" and "A village" on the Generators screen: one click makes the map (drawn, so it can be
@@ -124,6 +125,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
 /** The two buttons and their choices. */
 export function SiteGenerators({ world, system }: { world: World; system: string }) {
   const navigate = useNavigate()
+  const words = useWords()
   const [size, setSize] = useState<SiteSize>('medium')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState<'dungeon' | 'village' | ''>('')
@@ -137,7 +139,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
       const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name, menuCoinsOf(world, system))
       const { mapId, pages, undo } = await saveSite(world, site, as)
       setName('')
-      toast(`Made ${site.name}: a map and ${pages} pages, all GM only.`, undo)
+      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.`, undo)
       navigate(`${worldPath(world.id)}/maps/${mapId}`)
     } catch (err) {
       console.warn('Could not make it', err)
@@ -149,7 +151,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
   return (
     <div className="site-generators">
       <p className="muted small">
-        <Ico as={MapTrifold} /> One click makes a drawn map you can change in the map builder, with a page for each room or building pinned on it. Everything starts GM only.
+        <Ico as={MapTrifold} /> One click makes a drawn map you can change in the map builder, with a page for each room or building pinned on it. Everything starts {words.hidden}.
       </p>
       <div className="row wrap">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (or leave it to chance)" aria-label="Name of the dungeon or village" />
