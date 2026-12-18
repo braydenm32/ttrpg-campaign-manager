@@ -170,6 +170,8 @@ test('with players online, the reset removes the players, frees their characters
     // A world with a game (a world with no campaign isn't offered a one-shot, the owner's 6a).
     await page.getByLabel(/Running a game in it/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
+    // The new world's Desk asks for its first campaign; until it opens, the dialog on screen is still New world's.
+    await page.waitForURL(/\/w\/[^/]+\?campaign=1/)
     await page.getByRole('dialog').getByLabel('Name').fill('The First Table')
     await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
     await page.waitForURL(/\/c\//)
