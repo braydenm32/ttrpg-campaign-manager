@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
-import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
+import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PHONE_BAR, phoneTopTabs, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
 import { screenCards, screenOf, SCREENS, toolEntries } from '../src/toolScreens'
 
@@ -90,6 +90,9 @@ test('each address lights the right area and tab, GM view', () => {
     [`${W}/date`, 'history/date'],
     [`${W}/timeline`, 'history/timeline'],
     [`${W}/web`, 'history/web'],
+    // Stories is an area of its own under History (22a), its one tab the area itself.
+    [`${W}/stories`, 'stories/stories'],
+    [`${W}/stories/st`, 'stories/stories'],
     [`${W}/more`, 'more/more'],
     [`${W}/handouts`, 'more/handouts'],
     [`${W}/sounds`, 'more/sounds'],
@@ -140,6 +143,9 @@ test('each address lights the right area and tab, player view and wiki', () => {
     [`${W}/s/1`, 'world/timeline'],
     [`${W}/c/1`, 'world/timeline'],
     [`${W}/everything`, 'world/everything'],
+    // Players keep Stories as a tab of The World.
+    [`${W}/stories`, 'world/stories'],
+    [`${W}/stories/st`, 'world/stories'],
     [`${W}/more`, 'world/more'],
     [`${W}/web`, 'world/more'],
     [`${W}/date`, 'world/more'],
@@ -153,6 +159,31 @@ test('each address lights the right area and tab, player view and wiki', () => {
   expect(where(W, wiki)).toBe('world/front')
   expect(where(`${W}/maps`, wiki)).toBe('world/maps')
   expect(where(`${W}/threads`, wiki)).toBe('world')
+})
+
+test('Stories is the GM’s own area under History (22a); a phone keeps it as the last tab of Story’s row', () => {
+  const gm = AREAS.filter((a) => a.who.includes('gm')).map((a) => a.id)
+  expect(gm).toEqual(['desk', 'session', 'atlas', 'campaign', 'history', 'stories', 'more'])
+  const area = (id: string) => AREAS.find((a) => a.id === id)!
+  expect(area('history').tabs.map((t) => t.label)).toEqual(['Timeline', 'Date and time', 'Relationships'])
+  expect(area('stories').tabs.map((t) => t.id)).toEqual(['stories'])
+  // The phone: one Story place for Campaign, History and Stories, its row of tabs ending with Stories.
+  const story = PHONE_BAR.gm.find((b) => b.id === 'story')!
+  expect([story.area, ...(story.also ?? [])]).toEqual(['campaign', 'history', 'stories'])
+  expect(PHONE_BAR.gm).toHaveLength(5)
+  const f: NavFacts = { worldId: 'w', viewer: 'gm' }
+  const row = phoneTopTabs(area('stories'), f).map((t) => t.label)
+  expect(row).toEqual(['Quests', 'Progress clocks', 'Reputation', 'Party loot', 'Timeline', 'Date and time', 'Relationships', 'Stories'])
+  // The same row whichever of the three is open.
+  for (const id of ['campaign', 'history']) expect(phoneTopTabs(area(id), f).map((t) => t.label)).toEqual(row)
+  // A worldbuilding world: no Campaign tabs, History's then Stories, and Stories is no game tool.
+  const b: NavFacts = { worldId: 'w', viewer: 'gm', building: true }
+  expect(phoneTopTabs(area('history'), b).map((t) => labelOf(t, b))).toEqual(['Timeline', 'Calendar', 'Relationships', 'Stories'])
+  // Search: one row for the story writer, found by the area's name too.
+  const row2 = navPlaces(f).filter((p) => p.to === '/w/w/stories' && !p.where)
+  expect(row2).toHaveLength(1)
+  expect(row2[0]).toMatchObject({ title: 'Stories: the story writer' })
+  expect(row2[0].names).toContain('Stories')
 })
 
 test('nothing in a player’s menus or search leads to a GM tool', () => {

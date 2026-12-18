@@ -171,7 +171,7 @@ export interface NavTab {
   searchOnly?: boolean | ((f: NavFacts) => boolean)
 }
 
-export type AreaId = 'desk' | 'session' | 'atlas' | 'campaign' | 'history' | 'more' | 'room' | 'world' | 'rules'
+export type AreaId = 'desk' | 'session' | 'atlas' | 'campaign' | 'history' | 'stories' | 'more' | 'room' | 'world' | 'rules'
 
 export interface NavArea {
   id: AreaId
@@ -337,8 +337,8 @@ export const AREAS: NavArea[] = [
     ],
   },
   // Story was one drawer of seven tabs (December 2026, Brayden's 2b): what the party is doing now is
-  // Campaign, how the world got here is History. A worldbuilding world has no Campaign (its tabs are
-  // all for running a game), so its History stands alone.
+  // Campaign, how the world got here is History, and what people wrote is Stories (22a). A worldbuilding
+  // world has no Campaign (its tabs are all for running a game), so its History and Stories stand alone.
   {
     id: 'campaign',
     label: 'Campaign',
@@ -392,6 +392,18 @@ export const AREAS: NavArea[] = [
         keywords: 'date today world date in-game time time of day game clock hour weather calendar move the date on',
       },
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), paths: ['web'], who: own, keywords: 'web family tree who knows' },
+    ],
+  },
+  // Stories were History's last tab; the owner's 22a (December 2026) keeps what people write apart from
+  // what happened in the world, as an area of its own under History. Its one tab is the area itself, so
+  // the sidebar lists no tabs under it; on a phone it is the last tab in Story's row (PHONE_JOINED).
+  {
+    id: 'stories',
+    label: 'Stories',
+    icon: PenNib,
+    who: own,
+    keywords: 'story stories books writing',
+    tabs: [
       {
         id: 'stories',
         label: 'Stories',
@@ -748,7 +760,7 @@ export interface BarItem {
   label: string
   icon: Icon
   area: AreaId
-  /** Other areas it stands for as well (the phone's Story is Campaign and History together). */
+  /** Other areas it stands for as well (the phone's Story is Campaign, History and Stories together). */
   also?: AreaId[]
   /** Its name in a worldbuilding world, where that differs. */
   buildLabel?: string
@@ -756,16 +768,17 @@ export interface BarItem {
   tabs?: string[]
 }
 /**
- * The phone keeps its five GM places (Brayden, December 2026: the phone was fine as it was). Campaign
- * and History, two areas in the laptop's sidebar, are one "Story" place there, with the tabs of both
- * in the row under the top bar; a worldbuilding world has no Campaign, so it's History there.
+ * The phone keeps its five GM places (Brayden, December 2026: the phone was fine as it was). Campaign,
+ * History and Stories, three areas in the laptop's sidebar, are one "Story" place there, with the tabs
+ * of all three in the row under the top bar (Stories last, as before 22a); a worldbuilding world has
+ * no Campaign, so it's History there.
  */
 export const PHONE_BAR: Record<'gm' | 'player', BarItem[]> = {
   gm: [
     { id: 'desk', label: 'Desk', icon: Desk, area: 'desk' },
     { id: 'session', label: 'Session', icon: BookOpenText, area: 'session' },
     { id: 'atlas', label: 'Atlas', icon: MapTrifold, area: 'atlas' },
-    { id: 'story', label: 'Story', buildLabel: 'History', icon: Feather, area: 'campaign', also: ['history'] },
+    { id: 'story', label: 'Story', buildLabel: 'History', icon: Feather, area: 'campaign', also: ['history', 'stories'] },
     { id: 'more', label: 'More', icon: DotsThreeOutline, area: 'more' },
   ],
   player: [
@@ -856,8 +869,8 @@ export function locate(pathname: string, search: string, help: LocateHelp): NavS
   if (help.viewer === 'wiki') return { area: AREAS.find((a) => a.id === 'world')! }
 }
 
-/** Areas the phone shows as one place, and so as one row of tabs (Campaign and History are its Story). */
-export const PHONE_JOINED: AreaId[][] = [['campaign', 'history']]
+/** Areas the phone shows as one place, and so as one row of tabs (Campaign, History and Stories are its Story). */
+export const PHONE_JOINED: AreaId[][] = [['campaign', 'history', 'stories']]
 
 /** The tabs across the top for an area: its own, or for More the page itself and the item that's open. */
 export function topTabs(area: NavArea, f: NavFacts, lit?: NavTab) {

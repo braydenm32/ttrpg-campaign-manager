@@ -16,12 +16,14 @@ test.describe('GM view', () => {
   test('the bottom bar (phone) or the sidebar (laptop) goes to each area', async ({ page, world, device }) => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/maps`)
-    // A laptop has six areas (Campaign and History apart, the Toolbox); a phone's bar has five (Story is both, More).
+    // A laptop has seven areas (Campaign, History and Stories apart, the Toolbox); a phone's bar has five (Story is all three, More).
     await areas(page).getByRole('link', { name: device === 'phone' ? 'Story' : 'Campaign', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/quests`)
     if (device !== 'phone') {
       await areas(page).getByRole('link', { name: 'History', exact: true }).click()
       await expect.poll(() => here(page)).toBe(`${w}/timeline`)
+      await areas(page).getByRole('link', { name: 'Stories', exact: true }).click()
+      await expect.poll(() => here(page)).toBe(`${w}/stories`)
     }
     // On a laptop the Toolbox is a line of the sidebar's foot (2a), not in the list of areas.
     await (device === 'phone' ? areas(page) : page.locator('.sidebar-foot')).getByRole('link', { name: device === 'phone' ? 'More' : 'Toolbox', exact: true }).click()
@@ -36,6 +38,32 @@ test.describe('GM view', () => {
     // The campaign's page is the tab called by the campaign's own name (16a).
     await expect(tabs(page, 'Session').getByRole('link', { name: world.dump.campaigns[0].name })).toBeVisible()
     await expect(tabs(page, 'Session').getByRole('link', { name: 'All sessions' })).toHaveCount(0)
+  })
+
+  test('Stories is an area of its own under History on a laptop (22a); on a phone it is the last tab of Story’s row', async ({ page, world, device }) => {
+    const w = `/w/${world.slug}`
+    await open(page, `${w}/stories`)
+    await expect(page.getByRole('heading', { level: 1, name: /Stories/ })).toBeVisible()
+    if (device === 'phone') {
+      await expect(areas(page).getByRole('link', { name: 'Story', exact: true })).toHaveAttribute('aria-current', 'page')
+      const row = tabs(page, 'Story').getByRole('link')
+      await expect(row.last()).toHaveText('Stories')
+      await expect(row.last()).toHaveAttribute('aria-current', 'page')
+      await expect(row.filter({ hasText: 'Timeline' })).toHaveCount(1)
+      await expect(row.filter({ hasText: 'Quests' })).toHaveCount(1)
+      // The top bar says where: Story, then the tab.
+      await expect(page.locator('small.phone-only').first()).toHaveText('Story · Stories')
+    } else {
+      // The area's own line is lit and lists no tabs; History keeps Timeline, Date and time and Relationships.
+      const sidebar = page.locator('.sidebar')
+      await expect(areas(page).getByRole('link', { name: 'Stories', exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(sidebar.getByRole('navigation', { name: 'Stories', exact: true })).toHaveCount(0)
+      await expect(sidebar.getByRole('button', { name: /Stories’s tabs/ })).toHaveCount(0)
+      await expect(page.locator('.where-you-are')).toHaveText('Stories')
+      await open(page, `${w}/timeline`)
+      await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link')).toHaveText(['Timeline', 'Date and time', 'Relationships'])
+      await expect(areas(page).getByRole('link', { name: 'Stories', exact: true })).not.toHaveAttribute('aria-current', 'page')
+    }
   })
 
   test('Back after a tab steps back to the tab before', async ({ page, world }) => {
@@ -168,7 +196,7 @@ test('the laptop sidebar: the Toolbox and World settings stay at its foot; a sho
   // Tall: every area's tabs are listed, as before, and the arrow folds one away and back.
   await page.setViewportSize({ width: 1440, height: 1300 })
   await open(page, `${w}/maps`)
-  for (const [area, tab] of [['Desk', 'Inbox'], ['Session', 'Wrap up'], ['Campaign', 'Party loot'], ['History', 'Stories']])
+  for (const [area, tab] of [['Desk', 'Inbox'], ['Session', 'Wrap up'], ['Campaign', 'Party loot'], ['History', 'Relationships']])
     await expect(sidebar.getByRole('navigation', { name: area, exact: true }).getByRole('link', { name: tab })).toBeVisible()
   await expect(areas(page).getByRole('link', { name: 'Toolbox' })).toHaveCount(0)
   await expect(foot.getByRole('link', { name: 'Toolbox', exact: true })).toBeInViewport()
@@ -192,9 +220,13 @@ test('the laptop sidebar: the Toolbox and World settings stay at its foot; a sho
   await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight + 2)).toBe(true)
   await expect(list).toHaveAttribute('data-cut', /below/)
   // The lit line of where you are is scrolled into view.
-  await open(page, `${w}/stories`)
-  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link', { name: 'Stories' })).toBeInViewport({ ratio: 1 })
+  await open(page, `${w}/web`)
+  await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link', { name: 'Relationships' })).toBeInViewport({ ratio: 1 })
   await expect(list).toHaveAttribute('data-cut', /above/)
+  // Stories, an area of one tab under History (22a), is its own lit line.
+  await open(page, `${w}/stories`)
+  await expect(areas(page).getByRole('link', { name: 'Stories', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(areas(page).getByRole('link', { name: 'Stories', exact: true })).toHaveAttribute('aria-current', 'page')
   // Back on a tall window, every tab again.
   await page.setViewportSize({ width: 1440, height: 1300 })
   await expect(sidebar.getByRole('navigation', { name: 'Campaign', exact: true }).getByRole('link', { name: 'Quests' })).toBeVisible()

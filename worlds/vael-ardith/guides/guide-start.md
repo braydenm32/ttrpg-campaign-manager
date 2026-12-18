@@ -7,7 +7,7 @@ tags: [ guide ]
 
 Welcome. This is **Vael Ardith**, a complete example world that ships with The Warded Atlas. Read it, borrow from it, take it apart, or run it for your group next week. Nothing here can break: World settings can reset the example to new.
 
-The menus below are named as a computer shows them, down the left side. On a phone the areas are along the bottom, where **Campaign** and **History** share one place called **Story**, and the **Toolbox** is **More**.
+The menus below are named as a computer shows them, down the left side. On a phone the areas are along the bottom, where **Campaign**, **History** and **Stories** share one place called **Story**, and the **Toolbox** is **More**.
 
 ### What this world is
 A continent held shut by nine ancient wards, with a dead god buried under it. Nine years ago a war ended in fire at [[Cinderford]], the Ninth Ward cracked, and a ragged mercenary company lit a lantern that has never gone out since. The players are new recruits and locals in that company, [[The Ninth Lantern]], on the day the pay doesn't come.

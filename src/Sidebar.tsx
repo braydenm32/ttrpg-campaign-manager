@@ -11,7 +11,7 @@ import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
 import { useBuilding } from './building'
 import { useTableTouch } from './tableTouch'
-import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
+import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PHONE_JOINED, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
 import { EMPTY_INBOX, useGmInbox, type GmInbox } from './players/inbox'
 import { useCharacterOwners } from './players/owners'
@@ -249,7 +249,8 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
             return (
               <div key={a.id} className={`area-group ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`}>
                 <div className="area-row">
-                  <Link className={`area ${on ? 'on' : ''}`} aria-current={on && !spot?.tab ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
+                  {/* An area of one tab (Stories) is that tab, so its own line says it is where you are. */}
+                  <Link className={`area ${on ? 'on' : ''}`} aria-current={on && (!spot?.tab || !list.length) ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
                     <Ico as={a.icon} size="1.2em" /> <span>{label}</span>
                     {n ? <span className="count alert">{n}</span> : null}
                   </Link>
@@ -389,7 +390,7 @@ function useLitInView(scroll: React.RefObject<HTMLDivElement | null>, key: strin
   }, [scroll, key])
 }
 
-/** An area's name on a phone: for the GM, its name on the bottom bar (Story for Campaign and History, More for the Toolbox). */
+/** An area's name on a phone: for the GM, its name on the bottom bar (Story for Campaign, History and Stories, More for the Toolbox). */
 export function phoneAreaLabel(area: NavArea, facts: NavFacts) {
   const item = facts.viewer === 'gm' ? PHONE_BAR.gm.find((b) => !b.tabs && (b.area === area.id || b.also?.includes(area.id))) : undefined
   return item ? labelOf(item, facts) : labelOf(area, facts)
@@ -440,7 +441,7 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
     }
   }, [lit, spot?.area.id, facts.viewer])
   if (!spot) return <nav className="area-tabs" aria-label="Tabs" />
-  // Only a phone shows this row now (a laptop has the tabs in its sidebar): Campaign and History share a row there.
+  // Only a phone shows this row now (a laptop has the tabs in its sidebar): Campaign, History and Stories share a row there.
   const tabs = phoneTopTabs(spot.area, facts, spot.tab)
   const here = pathname + search
   return (
@@ -525,7 +526,9 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
   const navigate = useNavigate()
   const { spot, facts } = frame
   const campaign = facts.campaigns?.find((c) => c.id === facts.campaignId)
-  const where = spot ? [phoneAreaLabel(spot.area, facts), spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''].filter(Boolean).join(' · ') : ''
+  // The tab is named unless it is the area itself; Stories is an area of one tab, but on a phone a tab of Story (PHONE_JOINED).
+  const joined = !!spot && PHONE_JOINED.some((g) => g.includes(spot.area.id))
+  const where = spot ? [phoneAreaLabel(spot.area, facts), spot.tab && (spot.tab.label !== spot.area.label || joined) ? labelOf(spot.tab, facts) : ''].filter(Boolean).join(' · ') : ''
   const back = () => {
     // Back within the app if there's somewhere to go back to; otherwise up to the area's start.
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
