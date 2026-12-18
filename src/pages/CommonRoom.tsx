@@ -2,6 +2,7 @@ import { ReadAloud } from '../ai/ReadAloud'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type Campaign, type Entity, type World } from '../db'
+import { useBuilding } from '../building'
 import { Help, type HelpTopic } from '../help'
 import { useAssetUrl, useVisibleEntities } from '../hooks'
 import { Markdown, splitSecrets, stripSecrets } from '../Markdown'
@@ -100,6 +101,8 @@ export default function CommonRoom({ world }: { world: World }) {
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const allCampaigns = useCampaigns(worldId)
+  // False for a joined player's copy (`world.shared`): only the owner's own device knows.
+  const building = useBuilding(world)
   const { owners } = useCharacterOwners(world)
   const me = useMe(world)
   const [params, setParams] = useSearchParams()
@@ -149,9 +152,11 @@ export default function CommonRoom({ world }: { world: World }) {
   useKeepScroll(entities.length > 0)
 
   const party = partyOf(entities, campaign?.id)
-  // A world with no game for this reader: no campaign they can see, and nothing being played live
-  // (the owner's 7b: the Common Room stays, without the cards that can only be empty then).
-  const noGame = !allCampaigns.length && !table
+  // A world with no game: the owner's own preview of their worldbuilding world (as the rest of their
+  // app decides it), with nothing being played live (the owner's 7b: the Common Room stays, without the
+  // cards that can only be empty then). A joined player can't tell: a campaign the GM keeps hidden, or
+  // one none of their characters plays in, never reaches them, so their room stays whole.
+  const noGame = building && !table
   const ctx: RoomContext = { world, worldId, memberOf, cloudId, table, entities, mine, mineIds, who, party, owners, campaign, campaigns, sessions, next, last, stage, noGame, previewNames: memberOf ? [] : (previewAs?.characterNames ?? []) }
 
   return (
@@ -187,9 +192,10 @@ interface RoomContext {
   last?: ReturnType<typeof useWorldSessions>[number]
   stage: RoomStage
   /**
-   * No campaign the reader can see and nothing live: a world with no game. Now then leaves out the
-   * cards that can only be empty (next session and recap, what we're doing with no leads, you with no
-   * character to be, dice) and is headed Now. Client side only: the same pages arrive either way.
+   * The owner previewing their own worldbuilding world (`useBuilding`), with nothing live: a world with
+   * no game. Now then leaves out the cards that can only be empty (next session and recap, what we're
+   * doing with no leads, you with no character to be) and is headed Now; Dice stays. Never on a joined
+   * player's device, which can't know a world has no campaign. The same pages arrive either way.
    */
   noGame: boolean
   /** Previewing as one player: their characters' names. */
@@ -324,7 +330,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
       {campaign && stage === 'before' && <StoryCard ctx={ctx} campaign={campaign} />}
       {!joined && stage !== 'during' && <InstallCard />}
       {/* While the GM is live the big dice are at the top; the rest of the time a small card keeps them in reach. */}
-      {stage !== 'during' && !ctx.noGame && (
+      {stage !== 'during' && (
         <Card title="Dice" icon={Sparkle} className="room-dice-foot">
           <TableDice worldId={worldId} cloudId={undefined} who={ctx.who} system={systemOf(world, campaign)} />
         </Card>

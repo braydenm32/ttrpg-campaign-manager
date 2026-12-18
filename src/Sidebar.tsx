@@ -445,16 +445,19 @@ export function WorldDate({ world }: { world: World }) {
 /** Sync stopped (an error), or finished with a note worth reading (files that didn't upload, say). */
 export const syncProblem = (s: SyncState) => s.status === 'error' || (s.status === 'idle' && !!s.message)
 
-function SyncBadge({ world }: { world: World }) {
+function SyncBadge({ world, building }: { world: World; building: boolean }) {
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const { user } = useAuthSession()
+  // World settings' section is “Readers and sharing” in a world with no game (sync's own notes don't know which world is on screen).
+  const section = building ? 'Readers and sharing' : 'Players and sharing'
+  const message = building ? s.message?.replaceAll('Players and sharing', section) : s.message
   // Turned on here by another account: this world doesn't sync while this one is signed in, so it never says "Synced".
   if (user && world.cloud?.by && world.cloud.by !== user.id)
     return (
       <Link
         className="button sync-badge ghost"
         to={`${worldPath(world.id)}/settings?tab=players`}
-        title="Sync for this world was turned on by a different account from the one signed in now, so your changes here stay on this device. Open Players and sharing to see what to do."
+        title={`Sync for this world was turned on by a different account from the one signed in now, so your changes here stay on this device. Open ${section} to see what to do.`}
       >
         ⚠️ Not syncing: another account
       </Link>
@@ -469,7 +472,7 @@ function SyncBadge({ world }: { world: World }) {
       className="sync-badge ghost"
       // What the last sync read to find changes (rows, worlds read whole): for the tests in tests/sync-changes.spec.ts.
       data-looked={s.looked ? `${s.looked.rows} ${s.looked.whole}` : undefined}
-      title={s.waiting ? 'Another Warded Atlas tab on this device is syncing. This one goes ahead when it finishes, or by itself in a minute or two if that tab has stopped.' : (s.message ?? 'Sync now')}
+      title={s.waiting ? 'Another Warded Atlas tab on this device is syncing. This one goes ahead when it finishes, or by itself in a minute or two if that tab has stopped.' : (message ?? 'Sync now')}
       onClick={() => syncNow()}
     >
       {label}
@@ -498,7 +501,7 @@ export function ShellFoot({ world, className = '' }: { world: World; className?:
           <Ico as={SlidersHorizontal} /> World settings
         </Link>
       )}
-      {world.cloud?.enabled && <SyncBadge world={world} />}
+      {world.cloud?.enabled && <SyncBadge world={world} building={building} />}
       {memberOf ? (
         <div className="mode-switch">
           {mine.map((id) => (

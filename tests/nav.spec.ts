@@ -296,3 +296,17 @@ test('the campaign tab is called by the campaign’s own name, and search answer
   const exact = places.filter((p) => [p.title, ...(p.names ?? [])].some((n) => n.toLowerCase() === 'campaign'))
   expect(exact[0].to).toBe('/w/w/c/a')
 })
+
+test('in a world with no game, search’s “Go to” calls World settings’ sharing section by its name there, Readers and sharing (6a)', () => {
+  const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true }
+  const to = '/w/w/settings?tab=players'
+  const there = navPlaces(building).filter((p) => p.to === to && !p.where)
+  expect(there.map((p) => p.title)).toEqual(['Readers and sharing'])
+  expect(there[0].names).toEqual(['Readers and sharing'])
+  // Found by “readers” too, and by its old words.
+  expect(there[0].words).toContain('readers')
+  expect(there[0].words).toContain('players')
+  // A world with a game keeps “Players and sharing”.
+  const game = navPlaces({ worldId: 'w', viewer: 'gm' }).filter((p) => p.to === to && !p.where)
+  expect(game.map((p) => p.title)).toEqual(['Players and sharing'])
+})

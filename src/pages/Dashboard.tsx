@@ -23,6 +23,7 @@ import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
 import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useInbox } from '../Sidebar'
+import { MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
 import { Ico, TypeIcon } from '../icons'
@@ -308,6 +309,7 @@ function BuildingDesk({ world }: { world: World }) {
 function NewPageMenu({ world, building }: { world: World; building?: boolean }) {
   const create = useCreatePage(world)
   const menu = useMenu()
+  const navigate = useNavigate()
   return (
     <span className="menu-wrap new-page-menu" {...menu.wrapProps}>
       <button className="primary" {...menu.buttonProps} title={(building && BUILDING_HELP.quickAdd) || HELP.quickAdd}>
@@ -325,6 +327,8 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
               <TypeIcon type="custom" custom={c} /> {c.one}
             </button>
           ))}
+          {/* The same foot as the sidebar's New (the owner's 8a): a phone has only this one. */}
+          <MoreKinds world={world} close={() => menu.setOpen(false)} go={(to) => (menu.setOpen(false), navigate(to))} />
         </span>
       )}
     </span>

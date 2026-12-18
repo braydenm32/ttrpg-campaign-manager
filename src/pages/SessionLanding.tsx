@@ -69,7 +69,8 @@ export default function SessionLanding() {
           <Ico as={ListChecks} /> {next ? `Plan session #${next.session.number + 1}` : !campaign && data.campaigns.length ? 'Make a new campaign' : 'Plan the first session'}
         </button>
         {next && <Link className="button" to={`${w}/s/${next.session.id}?tab=notes`}>Wrap up #{next.session.number}</Link>}
-        {campaign && <Link className="button" to={`${w}/c/${campaign.id}`}>All sessions</Link>}
+        {/* The campaign's page, called by its name as the Session area's tab is (the owner's 16a). */}
+        {campaign && <Link className="button" to={`${w}/c/${campaign.id}`}>{campaign.name.trim() || 'All sessions'}</Link>}
       </div>
       <PausedCampaigns world={world} campaigns={data.campaigns} finishedToo={!campaign} />
       {naming && <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={() => setNaming(false)} onCreated={(id) => plan(id)} />}

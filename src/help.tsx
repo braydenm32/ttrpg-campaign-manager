@@ -110,7 +110,7 @@ export const HELP = {
   storyWrite:
     'Write a chapter of this story yourself: a scene as your character lived it, a letter, what happened elsewhere. It goes to your GM, who can take it into the story under your name or send it back with a note. Until you send it, what you have typed is kept on this device.',
   campaignStatus:
-    'What a campaign’s status does. Planning: not played yet; it becomes Active by itself when you start or play its first session. Active: being played; its next session is on the Desk, and comes first if two campaigns are level. Paused: off the Desk, the Session area, “Needs you” and the players’ “next session”, until you press Carry on (on the Desk, the Session area or the campaign); starting one of its sessions carries it on too. Finished: off them as well, until you press Back on the Desk on the campaign; its sessions and recaps stay under All sessions and the Timeline. A session that is still being played stays on the Desk until you wrap it up, whatever the status.',
+    'What a campaign’s status does. Planning: not played yet; it becomes Active by itself when you start or play its first session. Active: being played; its next session is on the Desk, and comes first if two campaigns are level. Paused: off the Desk, the Session area, “Needs you” and the players’ “next session”, until you press Carry on (on the Desk, the Session area or the campaign); starting one of its sessions carries it on too. Finished: off them as well, until you press Back on the Desk on the campaign; its sessions and recaps stay on the campaign’s page and the Timeline. A session that is still being played stays on the Desk until you wrap it up, whatever the status.',
   finishCampaign:
     'Marks this campaign Finished, after asking: it leaves the Desk and the Session area, its sessions and recaps stay, and this page then offers the keepsake, a book of the whole campaign for everyone who played, with an epilogue you write for each character. Undo in the note, or Back on the Desk, puts it back. The same as Finished under Campaign settings › Status.',
   gameSystem:
@@ -802,6 +802,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  syncProblem:
+    'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Readers and sharing).',
   arms:
     'A coat of arms made here: pick a shield, the field behind (one colour, split, or patterned), a band or up to six charges (a lion, a tower, a bee: over a hundred and forty to choose from, all drawn for the Atlas), and anything round the edge. The picture and its blazon (the arms in a herald’s words) are worked out as you go, and “Surprise me” deals you one that keeps the classic rules. Factions, people, places and families can each have one. The arms show beside the page’s name wherever the page does, so readers see them once the page is Public. A person with none of their own shows their family’s or faction’s: the one a link detail names (House, Serves), a “member of” relationship, or the page they are filed inside. Readers see that only where both pages and the tie are Public. Only the design is kept, never a picture file, so it costs no space.',
   familyKind:
@@ -1043,6 +1045,10 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
       data-pinned={pinned || undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
+      // Focus on the “?” opens it, and stays open while focus is anywhere inside (Tab to More or Hide all
+      // tips); it closes only once focus leaves the tip altogether.
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => !pinned && !e.currentTarget.contains(e.relatedTarget as Node | null) && closeSoon()}
     >
       <button
         type="button"
@@ -1050,8 +1056,6 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         aria-label="What’s this?"
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
-        onFocus={() => setOpen(true)}
-        onBlur={() => !pinned && closeSoon()}
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()

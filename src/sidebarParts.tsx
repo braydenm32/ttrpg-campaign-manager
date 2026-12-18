@@ -71,9 +71,10 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
  * The foot of New (the owner's 8a): “More kinds of page…” opens, in the menu itself, the ready-made
  * kinds the world doesn't have yet (Beast, Family: the same one button as World settings › Kinds of
  * page, `addReadyKind`, with Undo) and “Make your own…”, which goes to Kinds of page. Opening it adds
- * nothing: only pressing Beast or Family does. Folded again each time the menu opens.
+ * nothing: only pressing Beast or Family does. Folded again each time the menu opens. The Desk's
+ * “New page” (a phone's New) has the same line.
  */
-function MoreKinds({ world, close, go }: { world: World; close: () => void; go: (to: string) => void }) {
+export function MoreKinds({ world, close, go }: { world: World; close: () => void; go: (to: string) => void }) {
   const [open, setOpen] = useState(false)
   const add = async (ready: typeof BEAST, adding: () => ReturnType<typeof addBeastKind>, what: string) => {
     close()

@@ -1259,6 +1259,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .world-cover h1 { font-size: 2.2rem; margin: 0; color: #f6ecd8; }
 .world-cover p { margin: .3em 0 0; max-width: 60ch; opacity: .95; }
 .world-cover-meta { font-size: .8rem; opacity: .7; }
+/* The Desk's slim band says the date only where the top bar's date is just an icon (a phone, a tablet upright). */
+.world-cover-date { display: none; }
+@media (max-width: 1000px) { .world-cover-date { display: block; margin-top: .2em; font-size: .9rem; } }
 .world-cover-text { flex: 1 1 22em; min-width: 0; }
 .world-cover-side { display: flex; flex-direction: column; align-items: flex-end; gap: .6em; }
 .world-cover .world-today { margin: 0; justify-content: flex-end; background: rgb(0 0 0 / .35); padding: .35em .7em; border-radius: 10px; color: #f3e9d6; }

@@ -36,6 +36,16 @@ test('every help tip is used somewhere in the app', () => {
   expect(unused).toEqual([])
 })
 
+test('a tip that names “Players and sharing” has a worldbuilding wording that says Readers and sharing, the section’s name there (6a)', () => {
+  const naming = Object.entries(HELP).filter(([, text]) => text.includes('Players and sharing'))
+  expect(naming.length).toBeGreaterThan(0)
+  for (const [topic] of naming) {
+    const there = BUILDING_HELP[topic as keyof typeof HELP]
+    expect(there, topic).toContain('Readers and sharing')
+    expect(there, topic).not.toContain('Players and sharing')
+  }
+})
+
 test('a tip is cut after its second sentence, word for word, and one of one or two sentences is whole', () => {
   const all = [...Object.values(HELP), ...Object.values(BUILDING_HELP), ...Object.values(PLAYER_HELP)] as string[]
   let cut = 0
@@ -78,6 +88,31 @@ test('a long tip shows two sentences and More; More shows the whole tip in a wid
   await expect(bubble).toHaveCount(0)
   await tip.getByRole('button', { name: 'What’s this?' }).click()
   await expect(bubble.getByRole('button', { name: 'More of this tip' })).toBeVisible()
+})
+
+test('from the keyboard: focus on “?” opens the tip, Tab reaches More and it stays open, Enter shows the rest (19a)', async ({ page, world }) => {
+  await setView(page, world, 'gm')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}?edit=1`)
+  const tip = page.locator('.arms-edit .help')
+  const bubble = tip.getByRole('tooltip')
+  const [, rest] = tipParts(HELP[(await tip.getAttribute('data-topic')) as keyof typeof HELP])
+  await tip.getByRole('button', { name: 'What’s this?' }).focus()
+  await expect(bubble).toBeVisible()
+  await page.keyboard.press('Tab')
+  const more = bubble.getByRole('button', { name: 'More of this tip' })
+  await expect(more).toBeFocused()
+  // Longer than the tip's 200 ms close: still open with focus inside it.
+  await page.waitForTimeout(500)
+  await expect(more).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(bubble).toContainText(rest.slice(0, 40))
+  // Focus leaving the tip altogether (unpinned) closes it.
+  await page.keyboard.press('Escape')
+  await expect(bubble).toHaveCount(0)
+  await tip.getByRole('button', { name: 'What’s this?' }).focus()
+  await expect(bubble).toBeVisible()
+  await page.keyboard.press('Shift+Tab')
+  await expect(bubble).toHaveCount(0)
 })
 
 async function tips(page: Page) {

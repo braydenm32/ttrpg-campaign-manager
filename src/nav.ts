@@ -574,6 +574,8 @@ export const MORE_GROUPS: MoreGroup[] = [
       {
         id: 'players',
         label: 'Players and sharing',
+        // The section's own name in a world with no game (sectionAs in World settings).
+        buildLabel: 'Readers and sharing',
         icon: UsersThree,
         to: (f) => w(f, 'settings?tab=players'),
         paths: ['settings?tab=players'],
@@ -581,7 +583,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         // One way into settings on the More page (World settings); search still finds this by name.
         searchOnly: true,
         blurb: 'Cloud sync, invites, the wiki link and who plays whom.',
-        keywords: 'invite players sync share wiki link co-gm claims',
+        keywords: 'invite players readers sync share wiki link co-gm claims',
       },
       {
         id: 'backups',
@@ -1032,7 +1034,7 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? t.label, t.to(f), t.keywords, { names: [t.label], external: t.external })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f)], external: t.external })
   // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
   // campaign tab goes to is that tab's row already, under the same name.
   for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })

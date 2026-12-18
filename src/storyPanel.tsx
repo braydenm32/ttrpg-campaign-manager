@@ -105,7 +105,7 @@ export function StoryPanel({
       ) : tab === 'pages' ? (
         <FromPages world={world} chapter={chapter} entities={entities} add={add} />
       ) : (
-        <FromPlayers world={world} story={story} chapters={chapters} waiting={waiting} nameOf={nameOf} onRead={onRead} />
+        <FromPlayers world={world} story={story} chapters={chapters} waiting={waiting} nameOf={nameOf} onRead={onRead} building={words.building} />
       )}
       {tab === 'pages' && !words.building && <p className="small muted story-panel-foot">A link opens that page from the story, and follows the page if you rename it.</p>}
     </aside>
@@ -227,7 +227,7 @@ function FromPages({ world, chapter, entities, add }: { world: World; chapter: E
   )
 }
 
-function FromPlayers({ world, story, chapters, waiting, nameOf, onRead }: { world: World; story: Entity; chapters: Entity[]; waiting: PageSuggestion[]; nameOf: (userId: string | undefined) => string; onRead: (s: PageSuggestion) => void }) {
+function FromPlayers({ world, story, chapters, waiting, nameOf, onRead, building }: { world: World; story: Entity; chapters: Entity[]; waiting: PageSuggestion[]; nameOf: (userId: string | undefined) => string; onRead: (s: PageSuggestion) => void; building: boolean }) {
   const theirs = chapters.filter((c) => c.storyBy)
   return (
     <div className="story-from">
@@ -252,7 +252,7 @@ function FromPlayers({ world, story, chapters, waiting, nameOf, onRead }: { worl
             ? story.visibility === 'players'
               ? world.cloud?.enabled
                 ? 'Nothing waiting. A player who has joined can open this story and press “Write a chapter”; it arrives here and in your Inbox.'
-                : 'Players can send chapters once this world is shared with them (World settings › Players and sharing).'
+                : `Players can send chapters once this world is shared with them (World settings › ${building ? 'Readers' : 'Players'} and sharing).`
               : 'Players can’t open this story yet, so they can’t write for it: tick “Players can open this story” in About.'
             : 'Players can’t send chapters for this story. Tick “Players can send in chapters” in About to let them.'}
         </p>
