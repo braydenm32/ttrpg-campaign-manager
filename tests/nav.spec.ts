@@ -3,7 +3,7 @@ import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
 import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PHONE_BAR, phoneTopTabs, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
-import { screenCards, screenOf, SCREENS, toolEntries } from '../src/toolScreens'
+import { screenCards, screenOf, screensFor, toolEntries } from '../src/toolScreens'
 
 /**
  * The menus in src/nav.ts, checked without a browser: every address in App.tsx has a home in them
@@ -243,40 +243,63 @@ test('every Toolbox tile and every tool inside a screen goes to a real screen, n
 
 test('the Toolbox’s cards (3c): every tool sits on its screen’s card, every screen of its own is a card or a tile, and nothing twice', () => {
   // Every tool the GM can have finds a card by where it lives: none falls to “Other screens”.
-  for (const t of TOOLS.filter((x) => x.who.includes('gm'))) expect(screenOf(t.where), `${t.label} (${t.where})`).not.toBe('other')
+  for (const t of TOOLS.filter((x) => x.who.includes('gm'))) expect(screenOf(t.where, t.kit), `${t.label} (${t.where})`).not.toBe('other')
   for (const f of [GM, { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' } as NavFacts, { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' } as NavFacts]) {
     const all = toolEntries(f)
     const { cards, alone } = screenCards(f, all)
     const onCards = cards.flatMap((c) => c.tools)
-    // Each tool inside a screen once, on a card; each More item once, as a card's own screen or a tile.
-    expect(onCards.map((e) => e.key).sort()).toEqual(all.filter((e) => e.where).map((e) => e.key).sort())
-    const items = [...cards.flatMap((c) => (c.entry ? [c.entry.key] : [])), ...alone.map((e) => e.key)]
+    // Each tool inside a screen once, on a card; each More item once, as a card's own screen, a link on the kit or a tile.
+    expect(onCards.filter((e) => e.where).map((e) => e.key).sort()).toEqual(all.filter((e) => e.where).map((e) => e.key).sort())
+    const items = [...cards.flatMap((c) => (c.entry ? [c.entry.key] : [])), ...onCards.filter((e) => !e.where).map((e) => e.key), ...alone.map((e) => e.key)]
     expect(items.sort()).toEqual(all.filter((e) => !e.where).map((e) => e.key).sort())
     expect(cards.map((c) => c.id)).not.toContain('other')
-    // A card is there only with a tool on it, in SCREENS' order, and every card can be opened.
+    // A card is there only with a tool on it, in this world's order, and every card but the kit (a shelf of screens) can be opened.
     for (const c of cards) {
       expect(c.tools.length, c.id).toBeGreaterThan(0)
-      expect(c.to, c.id).toBeTruthy()
+      if (c.id === 'kit') expect(c.to, c.id).toBeUndefined()
+      else expect(c.to, c.id).toBeTruthy()
     }
-    const order = cards.map((c) => SCREENS.findIndex((s) => s.id === c.id))
+    const screens = screensFor(f)
+    const order = cards.map((c) => screens.findIndex((s) => s.id === c.id))
     expect(order).toEqual([...order].sort((a, b) => a - b))
   }
-  // A world with a game, a session in hand: the cards the owner saw in the mock-up, the Lectern first.
+  // A world with a game, a session in hand: the Lectern first, the Worldbuilding kit after A page (24a: Generators and Look it up are on it).
   const { cards } = screenCards(GM, toolEntries(GM))
-  expect(cards.map((c) => c.id)).toEqual(['lectern', 'map', 'session', 'page', 'lookup', 'settings', 'lists', 'generators', 'stories', 'date', 'handouts', 'screen'])
+  expect(cards.map((c) => c.id)).toEqual(['lectern', 'map', 'session', 'page', 'kit', 'settings', 'lists', 'stories', 'date', 'handouts', 'screen'])
   expect(cards.find((c) => c.id === 'map')).toMatchObject({ open: 'Open Maps', to: '/w/w/maps' })
   expect(cards.find((c) => c.id === 'lists')).toMatchObject({ open: 'Open People', to: '/w/w/npcs' })
   expect(cards.find((c) => c.id === 'lectern')).toMatchObject({ label: 'The Lectern', to: '/w/w/s/s/lectern' })
-  // A world with no game has no Lectern, session, handouts or table screen card, and its calendar is called so.
+  // A world with no game has no Lectern, session, handouts or table screen card, its calendar is called so, and the kit comes first.
   const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' }
   const quiet = screenCards(building, toolEntries(building)).cards
   for (const id of ['lectern', 'session', 'handouts', 'screen']) expect(quiet.map((c) => c.id)).not.toContain(id)
+  expect(quiet[0].id).toBe('kit')
+  expect(quiet[0].blurb).toMatch(/^Making things for your world/)
   expect(quiet.find((c) => c.id === 'date')!.label).toBe('Calendar')
-  // Before the first session the Lectern's card opens where one is planned, as its tools do.
+  // Before the first session the Lectern's card opens where one is planned, as their tools do.
   const none: NavFacts = { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' }
   const first = screenCards(none, toolEntries(none)).cards.find((c) => c.id === 'lectern')!
   expect(first.to).toBe('/w/w/session')
   expect(first.tools.every((e) => e.planFirst)).toBe(true)
+})
+
+test('the Worldbuilding kit (24a): the making tools on one card, each listed once', () => {
+  const kitOf = (f: NavFacts) => screenCards(f, toolEntries(f)).cards
+  const cards = kitOf(GM)
+  const kit = cards.find((c) => c.id === 'kit')!
+  expect(kit.label).toBe('Worldbuilding kit')
+  const ids = kit.tools.map((e) => e.item.id)
+  // Its screens first, then what is inside them, a page's Dress and coat of arms, and the ready-made kinds.
+  expect(ids.slice(0, 3)).toEqual(['generators', 'lookup', 'archivist'])
+  for (const id of ['tavernmenu', 'names', 'treasure', 'dungeon', 'references', 'beastlore', 'realobject', 'fashionsearch', 'beastkind', 'dress', 'arms', 'familykind']) expect(ids, id).toContain(id)
+  // Moved, not copied: the page and settings cards no longer list them.
+  const on = (id: string) => cards.find((c) => c.id === id)!.tools.map((e) => e.item.id)
+  for (const id of ['dress', 'arms']) expect(on('page')).not.toContain(id)
+  expect(on('settings')).not.toContain('familykind')
+  expect(on('settings')).toContain('kinds')
+  // The Workshop group is called the kit too (“Find a tool” reads it), and with AI tools hidden the Archivist is off it.
+  expect(MORE_GROUPS.find((g) => g.id === 'workshop')!.label).toBe('Worldbuilding kit')
+  expect(kitOf({ ...GM, noAi: true }).find((c) => c.id === 'kit')!.tools.map((e) => e.item.id)).not.toContain('archivist')
 })
 
 test('before the first session the table tools are still listed, saying “Plan a session first” and going where one is planned; not in a worldbuilding world', () => {

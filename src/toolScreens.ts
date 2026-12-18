@@ -1,4 +1,4 @@
-import { BookOpenText, CalendarBlank, FileText, MapTrifold, PenNib, Play, SquaresFour, type Icon } from '@phosphor-icons/react'
+import { BookOpenText, CalendarBlank, FileText, Hammer, MapTrifold, PenNib, Play, SquaresFour, type Icon } from '@phosphor-icons/react'
 import { AREAS, labelOf, moreFor, MORE_GROUPS, toolPlace, TOOLS, whereFor, type NavFacts, type NavTab, type NavTool } from './nav'
 
 /**
@@ -41,33 +41,54 @@ export interface ToolScreen {
   named?: boolean
   /** Called by that tab's own name (Date and time is the Calendar in a world with no game). */
   tabName?: boolean
+  /** Its line in a world with no game, where it differs. */
+  buildBlurb?: string
+  /**
+   * A card that is no one screen but a shelf of them (the Worldbuilding kit): these More items are
+   * links on it, each with its star, and it has no Open button of its own.
+   */
+  holds?: string[]
 }
 export const SCREENS: ToolScreen[] = [
   { id: 'lectern', label: 'The Lectern', icon: Play, blurb: 'Your screen while you run a session.', opens: 'play' },
   { id: 'map', label: 'A map', icon: MapTrifold, blurb: 'Open any map in Maps: these are in its tools.', opens: 'maps', named: true },
   { id: 'session', label: 'A session', icon: BookOpenText, blurb: 'Prepare, Wrap up and the campaign’s page.', opens: 'prepare' },
   { id: 'page', label: 'A page', icon: FileText, blurb: 'On any page of the world, or when you edit it.', opens: 'everything', named: true },
-  { id: 'lookup', item: 'lookup' },
+  {
+    // The owner's 24a: the making tools under one name. Generators, Look it up and the Archivist are on it
+    // as links, with what is inside the first two, a page's Dress and coat of arms, and the ready-made kinds.
+    // First in a world with no game (screensFor).
+    id: 'kit',
+    label: 'Worldbuilding kit',
+    icon: Hammer,
+    blurb: 'Making things between sessions: random tables, look-ups, coats of arms and more.',
+    buildBlurb: 'Making things for your world: random tables, look-ups, coats of arms and more.',
+    holds: ['generators', 'lookup', 'archivist'],
+  },
   { id: 'settings', item: 'settings' },
   { id: 'lists', label: 'Lists', icon: SquaresFour, blurb: 'On any list of pages: People, Places, Everything…', opens: 'people', named: true },
-  { id: 'generators', item: 'generators' },
   { id: 'stories', label: 'Stories', icon: PenNib, blurb: 'The story writer.', opens: 'stories', tabName: true },
   { id: 'date', label: 'Date and time', icon: CalendarBlank, blurb: 'The world’s date, weather and in-game time.', opens: 'date', tabName: true },
   { id: 'handouts', item: 'handouts' },
   { id: 'screen', item: 'screen' },
 ]
 
+/** The cards' order for this world: the Worldbuilding kit first in a world with no game (24a). */
+export function screensFor(f: Pick<NavFacts, 'building'>) {
+  return f.building ? [...SCREENS.filter((s) => s.id === 'kit'), ...SCREENS.filter((s) => s.id !== 'kit')] : SCREENS
+}
+
 /** Where a tool no card fits would go (none does today: tests/nav.spec.ts). */
 const OTHER: ToolScreen = { id: 'other', label: 'Other screens', icon: SquaresFour, blurb: 'Each one opens the screen that holds it.' }
 
-/** The card a tool inside a screen sits on, from where it lives (the first that fits). */
-export function screenOf(where: string) {
+/** The card a tool inside a screen sits on, from where it lives (the first that fits), or the Worldbuilding kit for one filed there (`kit`). */
+export function screenOf(where: string, kit?: boolean) {
+  if (kit) return 'kit'
   if (/^the Lectern|^every screen while/.test(where)) return 'lectern'
   if (/^Maps/.test(where)) return 'map'
   if (/^Session|^the campaign/.test(where)) return 'session'
-  if (/^Look it up/.test(where)) return 'lookup'
+  if (/^Look it up|^Generators/.test(where)) return 'kit'
   if (/^any list/.test(where)) return 'lists'
-  if (/^Generators/.test(where)) return 'generators'
   if (/^Stories/.test(where)) return 'stories'
   if (/^Date and time/.test(where)) return 'date'
   if (/^Show players/.test(where)) return 'handouts'
@@ -86,7 +107,7 @@ const screenWords = (id: string) => {
 /** A tool inside another screen as the Toolbox lists it, if the GM has it now (one that needs a session waits for the first with “Plan a session first”). */
 export function insideEntry(t: NavTool, f: NavFacts): ToolEntry | undefined {
   const at = toolPlace(t, f)
-  const screen = screenOf(t.where)
+  const screen = screenOf(t.where, t.kit)
   return at.to ? { key: `t:${t.id}`, item: t, to: at.to, where: whereFor(t.where, f), wherePhone: t.wherePhone, planFirst: at.planFirst, group: screenWords(screen), screen } : undefined
 }
 
@@ -95,7 +116,8 @@ export function toolEntries(f: NavFacts): ToolEntry[] {
   const out: ToolEntry[] = []
   for (const g of moreFor(f)) for (const t of g.items) out.push({ key: `m:${t.id}`, item: t, to: t.to(f), group: g.label })
   const inside: ToolEntry[] = TOOLS.map((t) => insideEntry(t, f)).filter((e): e is ToolEntry => !!e)
-  const order = (e: ToolEntry) => (e.screen === 'other' ? SCREENS.length : SCREENS.findIndex((s) => s.id === e.screen))
+  const screens = screensFor(f)
+  const order = (e: ToolEntry) => (e.screen === 'other' ? screens.length : screens.findIndex((s) => s.id === e.screen))
   inside.sort((a, b) => order(a) - order(b))
   return [...out, ...inside]
 }
@@ -108,7 +130,7 @@ export interface ScreenCard {
   blurb?: string
   /** The More item the screen is: its star, count and New badge. */
   entry?: ToolEntry
-  /** The Open button's words and where it goes. */
+  /** The Open button's words and where it goes (none on the Worldbuilding kit, a shelf of screens). */
   open: string
   to?: string
   external?: boolean
@@ -116,15 +138,19 @@ export interface ScreenCard {
 }
 
 /**
- * The Toolbox's cards (3c): every screen with a tool of the GM's inside it, in SCREENS' order, and
- * the More items that are no card's screen, as plain tiles (“On their own”).
+ * The Toolbox's cards (3c): every screen with a tool of the GM's inside it, in `screensFor`'s order,
+ * and the More items that are no card's screen, as plain tiles (“On their own”). The Worldbuilding
+ * kit's own screens (`holds`) come first among its links.
  */
 export function screenCards(f: NavFacts, all: ToolEntry[]): { cards: ScreenCard[]; alone: ToolEntry[] } {
   const items = all.filter((e) => !e.where)
   const cards: ScreenCard[] = []
-  for (const s of [...SCREENS, OTHER]) {
-    const tools = all.filter((e) => e.where && e.screen === s.id)
+  const held = new Set<string>()
+  for (const s of [...screensFor(f), OTHER]) {
+    const holds = (s.holds ?? []).map((id) => items.find((e) => e.item.id === id)).filter((e): e is ToolEntry => !!e)
+    const tools = [...holds, ...all.filter((e) => e.where && e.screen === s.id)]
     if (!tools.length) continue
+    for (const e of holds) held.add(e.key)
     const entry = s.item ? items.find((e) => e.item.id === s.item) : undefined
     const item = s.item ? MORE_GROUPS.flatMap((g) => g.items).find((t) => t.id === s.item) : undefined
     const tab = s.opens ? AREAS.flatMap((a) => a.tabs).find((t) => t.id === s.opens && t.who.includes('gm')) : undefined
@@ -135,7 +161,7 @@ export function screenCards(f: NavFacts, all: ToolEntry[]): { cards: ScreenCard[
       id: s.id,
       label,
       icon: item?.icon ?? s.icon ?? SquaresFour,
-      blurb: item?.blurb ?? s.blurb,
+      blurb: item?.blurb ?? ((f.building && s.buildBlurb) || s.blurb),
       entry,
       open: tab && s.named ? `Open ${labelOf(tab, f)}` : 'Open',
       to,
@@ -144,6 +170,6 @@ export function screenCards(f: NavFacts, all: ToolEntry[]): { cards: ScreenCard[
     })
   }
   const used = new Set(cards.map((c) => c.entry?.key))
-  return { cards, alone: items.filter((e) => !used.has(e.key)) }
+  return { cards, alone: items.filter((e) => !used.has(e.key) && !held.has(e.key)) }
 }
 

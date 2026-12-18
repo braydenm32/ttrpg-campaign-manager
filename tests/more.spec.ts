@@ -32,8 +32,10 @@ async function shot(page: Page, name: string) {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, fullPage: true })
 }
 
-/** The GM tools, by their names on the More page. */
-const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'World settings']
+/** The GM tools, by their names on the More page (a tile, or a card that is the screen). */
+const GM_TOOLS = ['Soundboard', 'Old corkboards', 'Files', 'World settings']
+/** The screens on the Worldbuilding kit's card as links (24a). */
+const KIT_SCREENS = ['generators', 'lookup', 'archivist']
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
 const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
@@ -47,13 +49,22 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     const listed = page.locator('.more-group:not(.toolbox-starred)')
     const named = (t: string) => listed.locator('.more-item b, .toolbox-card-head > b').filter({ hasText: new RegExp(`^${t}$`) })
     for (const t of GM_TOOLS) await expect(named(t), t).toHaveCount(1)
+    // Generators, Look it up and the Archivist are links on the Worldbuilding kit's card, once (24a), and no card of their own.
+    const kit = page.locator('.toolbox-card[data-screen="kit"]')
+    await expect(kit.locator('.toolbox-card-head > b')).toHaveText('Worldbuilding kit')
+    await expect(kit.locator('.toolbox-open')).toHaveCount(0)
+    for (const id of KIT_SCREENS) {
+      await expect(kit.locator(`.toolbox-link a[data-id="${id}"]`), id).toHaveCount(1)
+      await expect(listed.locator(`[data-id="${id}"]`), id).toHaveCount(1)
+    }
+    for (const id of ['generators', 'lookup']) await expect(page.locator(`.toolbox-card[data-screen="${id}"]`)).toHaveCount(0)
     for (const id of SEARCH_ONLY) await expect(page.locator(`main [data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
     // Counts where they help: the corkboard, the files with their size, the GM's own tables on Generators' card.
     await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
     await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
-    await expect(page.locator('.toolbox-card[data-screen="generators"] .more-count')).toHaveText(/^\d+$/)
+    await expect(kit.locator('.toolbox-link:has(a[data-id="generators"]) .more-count')).toHaveText(/^\d+$/)
     // A card opens its screen, or its list where a screen needs picking first.
     const mapCard = page.locator('.toolbox-card[data-screen="map"]')
     await expect(mapCard.locator('.toolbox-open')).toHaveText('Open Maps')
@@ -64,7 +75,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     const hexes = mapCard.locator('a[data-id="hexcrawl"]')
     await expect(hexes).toHaveAttribute('title', device === 'phone' ? 'In Maps (open a map › All tools › Map settings › Hexes)' : 'In Maps (open a map › Build › Map settings › Hexes)')
     await expect(page.locator('main a[title*="Tools ›"]')).toHaveCount(0)
-    for (const [screen, id] of [['lectern', 'cards'], ['page', 'arms'], ['lookup', 'beastlore'], ['settings', 'familykind'], ['lists', 'pagetable'], ['generators', 'tavernmenu'], ['stories', 'margin'], ['date', 'calendar'], ['handouts', 'showhandouts'], ['screen', 'gmcorner'], ['session', 'keepsake']])
+    for (const [screen, id] of [['lectern', 'cards'], ['page', 'pagehistory'], ['kit', 'arms'], ['kit', 'dress'], ['kit', 'beastlore'], ['kit', 'familykind'], ['kit', 'tavernmenu'], ['settings', 'sheets'], ['lists', 'pagetable'], ['stories', 'margin'], ['date', 'calendar'], ['handouts', 'showhandouts'], ['screen', 'gmcorner'], ['session', 'keepsake']])
       await expect(page.locator(`.toolbox-card[data-screen="${screen}"] a[data-id="${id}"]`), id).toHaveCount(1)
     // “Find a tool” narrows the cards and their links.
     const find = page.getByRole('searchbox', { name: 'Find a tool' })
@@ -96,8 +107,8 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
     await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
     await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
-    // A card that is a screen of its own has its star too (Generators is starred to begin with).
-    await expect(page.locator('.toolbox-card[data-screen="generators"]').getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
+    // A screen on the kit has its star too (Generators is starred to begin with).
+    await expect(kit.getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
     // A phone has World settings, Viewing as and Tips in one row at the top, above Find a tool (4a); a laptop has them in its sidebar.
     const top = page.locator('.toolbox-top')
     if (device === 'phone') {

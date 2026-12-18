@@ -110,7 +110,7 @@ test.describe('GM view', () => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/more`)
     for (const group of ['Starred', 'Every screen', 'On their own']) await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
-    await page.locator('.toolbox-card[data-screen="generators"]').getByRole('link', { name: 'Open Generators and tables' }).click()
+    await page.locator('.toolbox-card[data-screen="kit"]').getByRole('link', { name: 'Generators and tables', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`${w}/generators`)
     // An item lights its own name: next to More in the phone's row, as a line under Toolbox at the sidebar's foot;
     // a starred one (Generators and tables is starred to begin with) lights its star line instead of showing twice.

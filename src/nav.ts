@@ -425,7 +425,7 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'more tools',
     // The Toolbox itself; each item on it lights its own name in the top bar (see moreTabs).
-    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop every tool all tools' }],
+    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
   },
 
   // ——— Players (and the GM previewing as one) ———
@@ -526,8 +526,10 @@ export const MORE_GROUPS: MoreGroup[] = [
     ],
   },
   {
+    // The owner's 24a (18 December 2026): Workshop is called the Worldbuilding kit. In the Toolbox its
+    // making tools are one card of that name (src/toolScreens.ts); its id stays.
     id: 'workshop',
-    label: 'Workshop',
+    label: 'Worldbuilding kit',
     blurb: 'Making things between sessions.',
     buildBlurb: 'Making things for your world.',
     items: [
@@ -904,6 +906,12 @@ export interface NavTool extends NavTab {
    * search, saying “Plan a session first” and going to where a session is planned (toolPlace).
    */
   session?: boolean
+  /**
+   * Filed in the Toolbox's Worldbuilding kit (the owner's 24a) though it lives on another screen
+   * (a page's Dress and coat of arms, the Family kind in World settings). The tools of Generators
+   * and Look it up are in the kit by where they live (`screenOf`).
+   */
+  kit?: boolean
 }
 
 /** What a tool that needs a session says before the world has one, in the Toolbox and in search. */
@@ -995,9 +1003,9 @@ export const TOOLS: NavTool[] = [
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
   { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
-  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
-  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
-  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
+  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
+  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
+  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', kit: true, keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
   { id: 'tags', label: 'Tags', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any list (Tags)', keywords: 'tags tag manager rename merge labels' },
   { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },
