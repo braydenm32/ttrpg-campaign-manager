@@ -572,7 +572,7 @@ export const HELP = {
   tableSignals:
     'A quiet word to your GM without interrupting: they get a pop-up with your character’s name, and you see when they’ve noticed. For something you’d rather not say out loud, use the X-card instead.',
   building:
-    'A world with no campaign yet is a worldbuilding world: the Desk, the menus and search show only what you need to build it (Atlas, Lore, More), and pages say Private and Public. Start a campaign and the Session area, quests, clocks, players and the table tools all appear, with every Private page already GM only. To build in peace in a world that has a campaign, switch Game tools off in World settings › Features.',
+    'A world with no campaign yet is a worldbuilding world: the Desk, the menus and search show only what you need to build it (no Session area, no Campaign area, no table tools), and pages say Private and Public. Start a campaign and the Session area, quests, clocks, players and the table tools all appear, with every Private page already GM only. To build in peace in a world that has a campaign, switch Game tools off in World settings › Features.',
   textBoxes:
     'Every text box has a grip along its bottom edge. Drag it to make the box as tall as you like; double-click it to fit the text. The height is remembered for that box on this device. “Write full screen” gives the box the whole window for a long sitting: press Done or Esc to come back.',
   hideGame:

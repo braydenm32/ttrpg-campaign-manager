@@ -19,12 +19,12 @@ import { toolboxName } from './onPhone'
 /**
  * The Desk's "Getting started" card: seven first steps for a new world, each with a button to the
  * place where it's done, each ticking itself once it is. It stays until every step is ticked or the
- * GM presses Hide, and More › Getting started brings it back. All of this is remembered on this
+ * GM presses Hide, and Toolbox (More on a phone) › Getting started brings it back. All of this is remembered on this
  * device, per world (localStorage), like the Hide it always had.
  *
  * It starts by itself only for a world that was new and nearly empty when the Desk first showed it
  * (fewer than 3 pages, no campaign), so worlds made before it and the example worlds aren't nagged;
- * More › Getting started shows it in any world. "New and nearly empty" is only decided once the
+ * Toolbox (More on a phone) › Getting started shows it in any world. "New and nearly empty" is only decided once the
  * world's pages and campaigns have been read: while they load, every world looks empty.
  */
 
@@ -84,7 +84,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const [hidden, setHidden] = useState(() => read(key('hidden', world.id)) === '1')
   const [started, setStarted] = useState(() => read(key('started', world.id)) === '1')
   const [skipped, setSkipped] = useState<string[]>(() => (read(key('skipped', world.id)) ?? '').split(',').filter(Boolean))
-  // More › Getting started (?start=1): back on, whatever it was.
+  // Toolbox (More on a phone) › Getting started (?start=1): back on, whatever it was.
   const bringBack = search.get('start') === '1'
   useEffect(() => {
     if (!bringBack) return

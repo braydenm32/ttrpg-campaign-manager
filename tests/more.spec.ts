@@ -105,6 +105,15 @@ test.describe('the More page (the GM’s Toolbox)', () => {
       expect(top, part).toBeGreaterThanOrEqual(0)
       expect(top, part).toBeLessThan(300)
     }
+    // A tile that names no part opens its screen at the top, not as far down as the Toolbox was.
+    await open(page, `/w/${world.slug}/more`)
+    const tile = page.locator('.more-item[data-id="generators"]').last()
+    await tile.scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500)
+    await tile.click()
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/generators`)
+    await page.waitForTimeout(600)
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50)
   })
 
   test('a player’s lists no GM tool', async ({ page, world, device }) => {

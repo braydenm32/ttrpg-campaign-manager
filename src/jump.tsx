@@ -84,8 +84,9 @@ export function useKeepScroll(ready: boolean) {
       // Storage blocked: start at the top.
     }
     // Twice: once now, and once more after pictures and folded panels have settled.
-    if (at && !back) saved = 0
-    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : undefined)
+    // Arriving by a link never takes the last screen's scroll: the part named, else the top.
+    if (!back) saved = 0
+    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : back ? undefined : window.scrollTo(0, 0))
     requestAnimationFrame(go)
     const later = setTimeout(go, 250)
     return () => clearTimeout(later)
