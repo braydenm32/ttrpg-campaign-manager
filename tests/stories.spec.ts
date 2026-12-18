@@ -14,7 +14,7 @@ import { parseMarkdown } from '../src/editor/markdownDoc'
 import { findAll, findNote, pickedWords } from '../src/editor/margin'
 
 /**
- * The story writer (Story › Stories): a story is a book of chapters written beside the world.
+ * The story writer (the Stories area under History; on a phone the last tab of Story): a story is a book of chapters written beside the world.
  *  - the sums: the order of chapters, what counts as a word, what a session offers, what is used;
  *  - the files: Word and ebook, with private passages and set-aside chapters left out;
  *  - the GM writes a chapter, drops in moments from a session (marked Used) and links a page;

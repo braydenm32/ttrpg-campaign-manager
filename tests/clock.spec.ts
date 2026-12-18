@@ -43,7 +43,7 @@ test('the in-game time is set, runs to a time, keeps its alarm to the GM, shows 
     expect((await getRecord(page, 'worlds', world.id))!.gameTime ?? null).toBeNull()
 
     // Shown: players get the clock but not the alarm.
-    await card.getByRole('button', { name: 'Show players' }).click()
+    await card.getByRole('button', { name: 'Show the time' }).click()
     await expect.poll(async () => !!(await getRecord(page, 'worlds', world.id))!.gameTime).toBe(true)
     const shown = (await getRecord(page, 'worlds', world.id))!.gameTime as Record<string, unknown>
     expect(shown.alarm).toBeUndefined()

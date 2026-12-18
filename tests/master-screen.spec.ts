@@ -436,7 +436,7 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   await patchRecord(page, 'maps', map.id, { visibility: 'players', drawing: o.drawing, ...(o.fog ? { fog: o.fog } : {}) })
   await putRows(page, 'pins', o.pins.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
   await page.goto(`${w}/maps/${map.id}`)
-  await (await mapTool(page, 'Show players')).click()
+  await (await mapTool(page, 'Show this map (live)')).click()
   await expect(page.locator('.map-live-chip')).toBeVisible()
   const heard = (rt = gm) => rt.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload.pins as { id: string; label: string; position?: Point }[] | undefined
   await expect.poll(() => heard()?.length, { timeout: 20_000 }).toBeGreaterThan(0)
@@ -1543,7 +1543,7 @@ test('a world with no cloud: the master screen keeps its own lines when the GM d
     const map = (await readAll<Row>(page, 'maps'))[0]
     await patchRecord(page, 'maps', map.id, { visibility: 'players' })
     await page.goto(`${w}/maps/${map.id}`)
-    await (await mapTool(page, 'Show players')).click()
+    await (await mapTool(page, 'Show this map (live)')).click()
     const master = await context.newPage()
     await master.goto(w.replace(/^\/w\//, '/master/'))
     await expect(master.locator('.master-map .leaflet-image-layer')).toBeVisible({ timeout: 20_000 })

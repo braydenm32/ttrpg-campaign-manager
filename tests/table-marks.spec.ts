@@ -466,7 +466,7 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
     { id: 'tm-t-bram', worldId: wid, mapId: map.id, label: 'Bram', kind: 'point', position: [630, 630], color: '#81c784', visibility: 'players', note: '', token: { side: 'pc', size: 'large' }, entityId: 'tm-bram' },
   ])
   await open(host, `${w}/maps/${map.id}`)
-  await (await mapTool(host, 'Show players')).click()
+  await (await mapTool(host, 'Show this map (live)')).click()
   await expect(host.locator('.map-live-chip')).toBeVisible()
   const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
   await expect.poll(() => maps().length, { timeout: 20_000 }).toBeGreaterThan(0)
@@ -702,7 +702,7 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect(lines(host, '.map-body')).toHaveCount(0)
     await showNow(page, null)
     await expect(layer).toHaveCount(0)
-    await (await mapTool(host, 'Show players')).click()
+    await (await mapTool(host, 'Show this map (live)')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
     await showNow(page, SHOW('test-show-2', t.mapId))
     await expect(layer).toBeVisible()

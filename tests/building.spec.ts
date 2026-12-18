@@ -40,11 +40,13 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
   try {
     const page = await context.newPage()
     const w = await newWorld(page, 'Quiet Marches')
-    // The menus: no Session or Campaign, and History is there (on a phone, the bar's Story is called History).
+    // The menus: no Session or Campaign, and History is there (on a phone, the bar's Story is called History,
+    // and holds Stories too; on a laptop Stories is an area of its own under History, 22a).
     await expect(areas(page, device).getByRole('link', { name: /Atlas/ })).toBeVisible()
     await expect(areas(page, device).getByRole('link', { name: /Session/ })).toHaveCount(0)
     await expect(areas(page, device).getByRole('link', { name: /Story/ })).toHaveCount(0)
     await expect(areas(page, device).getByRole('link', { name: 'History', exact: true })).toBeVisible()
+    await expect(areas(page, device).getByRole('link', { name: 'Stories', exact: true })).toHaveCount(device === 'phone' ? 0 : 1)
     await expect(areas(page, device).getByRole('link', { name: 'Campaign', exact: true })).toHaveCount(0)
     // The Desk is about the world.
     await expect(page.locator('.world-so-far')).toBeVisible()
@@ -64,6 +66,10 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
     // The timeline is one history.
     await open(page, `${w}/timeline`)
     await expect(page.locator('main')).not.toContainText('campaign')
+    // The story writer: its own area on a laptop, the last tab of History's row on a phone.
+    await open(page, `${w}/stories`)
+    await expect(areas(page, device).getByRole('link', { name: device === 'phone' ? 'History' : 'Stories', exact: true })).toHaveAttribute('aria-current', 'page')
+    if (device === 'phone') await expect(page.locator('.area-tabs a').last()).toHaveText('Stories')
 
     // A campaign: the game is back, in its own words.
     await open(page, w)

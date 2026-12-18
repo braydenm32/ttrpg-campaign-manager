@@ -1207,7 +1207,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     // (the fog was off: the toast says what it does now)
     await expect(host.locator('.undo-toast')).toContainText('Each their own is on: the map is covered but for what the characters can see now')
 
-    await (await mapTool(host, 'Show players')).click()
+    await (await mapTool(host, 'Show this map (live)')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
     const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
     const owns = () => gm.sent.filter((x) => x.event === 'own' && x.topic === `realtime:table:${wid}`)

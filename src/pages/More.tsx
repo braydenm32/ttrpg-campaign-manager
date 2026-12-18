@@ -105,13 +105,16 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
     </li>
   )
   // A tool inside a screen: a small link with its own star; where exactly it is shows when pointed at.
+  // On the Worldbuilding kit a screen of its own is a link too (24a), with its count and its line when pointed at.
   const link = (e: ToolEntry) => (
     <li key={e.key} className="toolbox-link">
-      <ToolLink item={e.item} to={e.to!} data-id={e.item.id} title={`In ${(phone && e.wherePhone) || e.where}`}>
+      <ToolLink item={e.item} to={e.to!} data-id={e.item.id} title={e.where ? `In ${(phone && e.wherePhone) || e.where}` : e.item.blurb}>
         {e.item.label}
         {isNew(e.key) && <span className="tool-new">New</span>}
         {e.planFirst && <span className="sr-only"> ({PLAN_FIRST})</span>}
       </ToolLink>
+      {/* A screen the Worldbuilding kit holds keeps its count (the GM's own tables on Generators). */}
+      {!e.where && counts[e.item.id] && <span className="more-count">{counts[e.item.id]}</span>}
       {!e.planFirst && star(e)}
     </li>
   )

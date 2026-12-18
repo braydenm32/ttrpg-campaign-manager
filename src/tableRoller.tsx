@@ -57,7 +57,7 @@ export type OnRolled = (r: { table: string; n: number; text: string }) => Promis
 /**
  * Pick a table (or use the one given) and roll on it. Used on table pages, the Generators page, the
  * Lectern and Bookmarks. Every roll is kept while you're here (the newest first, the rest folded), and
- * each one has the same buttons (ResultCard): Copy, Add to What happened, Show players, Save as page.
+ * each one has the same buttons (ResultCard): Copy, Add to What happened, Show this result, Save as page.
  * Each roll says the number it came to, and a part of it (dice, another table) can be rolled again on
  * its own. The GM's rolls skip lines already used on a table that uses each line once.
  */
@@ -193,7 +193,7 @@ const plain = (text: string) => text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
 
 /**
  * The one result card: the same buttons after any roll on a table or a generator. Copy (anyone); for
- * the GM, Add to What happened (while a session is being played), Show players (as text, with
+ * the GM, Add to What happened (while a session is being played), Show this result (as text, with
  * secret passages taken out and a question first if a GM-only name is in it), and Save as page (a new
  * page, GM only until you reveal it). `quiet`: the smaller version, for older rolls.
  */
@@ -220,7 +220,7 @@ export function ResultCard({
   sessionId?: string
   entities: Entity[]
   quiet?: boolean
-  /** No Show players (a generated person: their secret is in the text). */
+  /** No Show this result (a generated person: their secret is in the text). */
   noShow?: boolean
   /** Saving does something of its own (a generated NPC becomes a person in the scene). */
   onSave?: () => Promise<unknown>
@@ -290,7 +290,7 @@ export function ResultCard({
           </button>
           {!noShow && (
             <button className="ghost small" onClick={show} disabled={done.show} title="Puts it on every player’s screen as text">
-              <Ico as={Television} /> {done.show ? 'Shown' : 'Show players'}
+              <Ico as={Television} /> {done.show ? 'Shown' : 'Show this result'}
             </button>
           )}
           <button className="ghost small" onClick={save} disabled={done.save} title="Keeps it as a new page, GM only until you reveal it">

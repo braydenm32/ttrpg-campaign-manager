@@ -15,7 +15,7 @@ import { playerSheetsOf, playersLayout, playersSheetFor, usedLayout } from '../s
  * The example world's own faction sheet: Seat and Leader are links, Founded a date, "People in
  * Cinderford" a tick box, under three headings.
  *
- * Worldbuilding wording: a world with its game tools hidden offers no "Show players" and no new
+ * Worldbuilding wording: a world with its game tools hidden offers no "Show this page" and no new
  * progress clock on a page, its New page and Duplicate tips say Private, and its public wiki's
  * front page reads as a setting. Each test puts back what it changed.
  */
@@ -235,13 +235,13 @@ test('a worldbuilding world has no game buttons on a page, and its tips say Priv
   const clocked = world.dump.entities.find((e) => e.visibility === 'players' && !e.template && (e.clocks ?? []).length > 0)
   await open(page, `/w/${world.slug}/p/${shown.id}`)
   // With the game in it: both buttons are there.
-  await expect(page.getByRole('button', { name: /Show players/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Show this page/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: '+ New clock' })).toBeVisible()
   const before = await patchRecord(page, 'worlds', world.id, { hideGame: true })
   try {
     await open(page, `/w/${world.slug}/p/${shown.id}`)
     await expect(page.getByRole('heading', { name: shown.name, level: 1 })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Show players/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Show this page/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '+ New clock' })).toHaveCount(0)
     // A page that already has a clock keeps it, with no way to add another.
     if (clocked) {

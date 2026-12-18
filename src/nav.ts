@@ -171,7 +171,7 @@ export interface NavTab {
   searchOnly?: boolean | ((f: NavFacts) => boolean)
 }
 
-export type AreaId = 'desk' | 'session' | 'atlas' | 'campaign' | 'history' | 'more' | 'room' | 'world' | 'rules'
+export type AreaId = 'desk' | 'session' | 'atlas' | 'campaign' | 'history' | 'stories' | 'more' | 'room' | 'world' | 'rules'
 
 export interface NavArea {
   id: AreaId
@@ -337,8 +337,8 @@ export const AREAS: NavArea[] = [
     ],
   },
   // Story was one drawer of seven tabs (December 2026, Brayden's 2b): what the party is doing now is
-  // Campaign, how the world got here is History. A worldbuilding world has no Campaign (its tabs are
-  // all for running a game), so its History stands alone.
+  // Campaign, how the world got here is History, and what people wrote is Stories (22a). A worldbuilding
+  // world has no Campaign (its tabs are all for running a game), so its History and Stories stand alone.
   {
     id: 'campaign',
     label: 'Campaign',
@@ -392,6 +392,18 @@ export const AREAS: NavArea[] = [
         keywords: 'date today world date in-game time time of day game clock hour weather calendar move the date on',
       },
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), paths: ['web'], who: own, keywords: 'web family tree who knows' },
+    ],
+  },
+  // Stories were History's last tab; the owner's 22a (December 2026) keeps what people write apart from
+  // what happened in the world, as an area of its own under History. Its one tab is the area itself, so
+  // the sidebar lists no tabs under it; on a phone it is the last tab in Story's row (PHONE_JOINED).
+  {
+    id: 'stories',
+    label: 'Stories',
+    icon: PenNib,
+    who: own,
+    keywords: 'story stories books writing',
+    tabs: [
       {
         id: 'stories',
         label: 'Stories',
@@ -413,7 +425,7 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'more tools',
     // The Toolbox itself; each item on it lights its own name in the top bar (see moreTabs).
-    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop every tool all tools' }],
+    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
   },
 
   // ——— Players (and the GM previewing as one) ———
@@ -481,7 +493,9 @@ export const MORE_GROUPS: MoreGroup[] = [
     label: 'At the table',
     blurb: 'Things you reach for while you play.',
     items: [
-      { id: 'handouts', label: 'Handouts', icon: Newspaper, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Pictures, pages and notes you’ve shown the players.', keywords: 'shown' },
+      // The GM's Show players screen (the owner's 23b): the Lectern's panel laid out wide, with Handouts, the list of
+      // what you've shown, under it (players' own Handouts is the same address, in their Journal). Its id and address stay.
+      { id: 'handouts', label: 'Show players', icon: Television, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Put pictures, pages and notes on players’ screens, and Handouts: everything you’ve shown them.', keywords: 'handouts shown show players table screen tv' },
       { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
@@ -512,8 +526,10 @@ export const MORE_GROUPS: MoreGroup[] = [
     ],
   },
   {
+    // The owner's 24a (18 December 2026): Workshop is called the Worldbuilding kit. In the Toolbox its
+    // making tools are one card of that name (src/toolScreens.ts); its id stays.
     id: 'workshop',
-    label: 'Workshop',
+    label: 'Worldbuilding kit',
     blurb: 'Making things between sessions.',
     buildBlurb: 'Making things for your world.',
     items: [
@@ -748,7 +764,7 @@ export interface BarItem {
   label: string
   icon: Icon
   area: AreaId
-  /** Other areas it stands for as well (the phone's Story is Campaign and History together). */
+  /** Other areas it stands for as well (the phone's Story is Campaign, History and Stories together). */
   also?: AreaId[]
   /** Its name in a worldbuilding world, where that differs. */
   buildLabel?: string
@@ -756,16 +772,17 @@ export interface BarItem {
   tabs?: string[]
 }
 /**
- * The phone keeps its five GM places (Brayden, December 2026: the phone was fine as it was). Campaign
- * and History, two areas in the laptop's sidebar, are one "Story" place there, with the tabs of both
- * in the row under the top bar; a worldbuilding world has no Campaign, so it's History there.
+ * The phone keeps its five GM places (Brayden, December 2026: the phone was fine as it was). Campaign,
+ * History and Stories, three areas in the laptop's sidebar, are one "Story" place there, with the tabs
+ * of all three in the row under the top bar (Stories last, as before 22a); a worldbuilding world has
+ * no Campaign, so it's History there.
  */
 export const PHONE_BAR: Record<'gm' | 'player', BarItem[]> = {
   gm: [
     { id: 'desk', label: 'Desk', icon: Desk, area: 'desk' },
     { id: 'session', label: 'Session', icon: BookOpenText, area: 'session' },
     { id: 'atlas', label: 'Atlas', icon: MapTrifold, area: 'atlas' },
-    { id: 'story', label: 'Story', buildLabel: 'History', icon: Feather, area: 'campaign', also: ['history'] },
+    { id: 'story', label: 'Story', buildLabel: 'History', icon: Feather, area: 'campaign', also: ['history', 'stories'] },
     { id: 'more', label: 'More', icon: DotsThreeOutline, area: 'more' },
   ],
   player: [
@@ -856,8 +873,8 @@ export function locate(pathname: string, search: string, help: LocateHelp): NavS
   if (help.viewer === 'wiki') return { area: AREAS.find((a) => a.id === 'world')! }
 }
 
-/** Areas the phone shows as one place, and so as one row of tabs (Campaign and History are its Story). */
-export const PHONE_JOINED: AreaId[][] = [['campaign', 'history']]
+/** Areas the phone shows as one place, and so as one row of tabs (Campaign, History and Stories are its Story). */
+export const PHONE_JOINED: AreaId[][] = [['campaign', 'history', 'stories']]
 
 /** The tabs across the top for an area: its own, or for More the page itself and the item that's open. */
 export function topTabs(area: NavArea, f: NavFacts, lit?: NavTab) {
@@ -889,6 +906,12 @@ export interface NavTool extends NavTab {
    * search, saying “Plan a session first” and going to where a session is planned (toolPlace).
    */
   session?: boolean
+  /**
+   * Filed in the Toolbox's Worldbuilding kit (the owner's 24a) though it lives on another screen
+   * (a page's Dress and coat of arms, the Family kind in World settings). The tools of Generators
+   * and Look it up are in the kit by where they live (`screenOf`).
+   */
+  kit?: boolean
 }
 
 /** What a tool that needs a session says before the world has one, in the Toolbox and in search. */
@@ -933,7 +956,7 @@ export const TOOLS: NavTool[] = [
   { id: 'gametime', label: 'Time of day', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern (Date and time)', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern (Date and time › Travel)', keywords: 'journey travel road trip overland weather pace rations' },
   { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern', keywords: 'show players handout picture reveal screen' },
-  { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Handouts', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
+  { id: 'showhandouts', label: 'Show players and arrange the TV', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Show players', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
   { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, session: true, where: 'the Lectern', keywords: 'bookmarks gm screen reference pinned pages rules' },
   { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, session: true, where: 'the Lectern (Travel layout, or All)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
   { id: 'recording', label: 'Recording', icon: Play, to: lectern('recording'), who: own, session: true, where: 'the Lectern', keywords: 'record recording microphone audio transcript' },
@@ -941,7 +964,7 @@ export const TOOLS: NavTool[] = [
   // ——— Elsewhere for the GM ———
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
-  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Show players', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
+  { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps'), who: own, game: true, ...onMap('Show this map (live)', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
   { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps'), who: own, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
@@ -980,9 +1003,9 @@ export const TOOLS: NavTool[] = [
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
   { id: 'beastkind', label: 'Beasts as a kind of page', icon: BookOpenText, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'Look it up (Beast lore), or World settings › Kinds of page', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
-  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
-  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
-  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
+  { id: 'dress', label: 'Dress that links to its period', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
+  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
+  { id: 'familykind', label: 'Families as a kind of page', icon: ShieldChevron, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Kinds of page', wherePhone: 'World settings › Kinds of page', kit: true, keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
   { id: 'tags', label: 'Tags', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any list (Tags)', keywords: 'tags tag manager rename merge labels' },
   { id: 'copyworld', label: 'Copy pages to another world', icon: SquaresFour, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to)', keywords: 'copy pages another world move transfer duplicate' },

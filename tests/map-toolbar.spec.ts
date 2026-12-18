@@ -14,7 +14,7 @@ import { getRecord, patchRecord, putBack } from './lib/records'
 test.skip(({ device }) => device !== 'laptop', 'a phone has its own bar (tests/phone.spec.ts)')
 
 const BUILD = ['Select', 'Pin', '⬠ Region', 'Line', 'Party', 'Edit map', 'Export', 'What players see', 'Print', 'Map settings', 'Layers', 'Time']
-const PLAY = ['Select', 'Ruler', 'Trip', 'Draw', 'Tokens', 'Shapes', 'Show players', 'What players see']
+const PLAY = ['Select', 'Ruler', 'Trip', 'Draw', 'Tokens', 'Shapes', 'Show this map (live)', 'What players see']
 const ALL = [...new Set([...BUILD, ...PLAY])]
 
 /** The toolbar's buttons that show, by name, among the ones a side can have. */
@@ -87,7 +87,7 @@ test('Build | Play: a map being shown to players opens on Play, whatever side wa
   try {
     await expect(sideNow(page)).toHaveText('Build')
     await mapSide(page, 'Play')
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players', exact: true }).click()
+    await page.locator('.map-tools').getByRole('button', { name: 'Show this map (live)', exact: true }).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await mapSide(page, 'Build')
     await open(page, url)

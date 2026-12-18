@@ -16,7 +16,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 const undo = (page: Page) => toast(page).locator('.undo-button')
 
 /**
- * Handouts' Show players › Spreads › “+ New spread”: several at once lives in that one tab (it was also a
+ * Show players › Spreads › “+ New spread” (on the Show players screen): several at once lives in that one tab (it was also a
  * block of its own under it, PLAY-5). On a laptop the choices start open beside the TV; on a phone, behind
  * “Show something…”.
  */
@@ -32,8 +32,10 @@ async function shot(page: Page, name: string) {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, fullPage: true })
 }
 
-/** The GM tools, by their names on the More page. */
-const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'Files', 'The Archivist', 'World settings']
+/** The GM tools, by their names on the More page (a tile, or a card that is the screen). */
+const GM_TOOLS = ['Soundboard', 'Old corkboards', 'Files', 'World settings']
+/** The screens on the Worldbuilding kit's card as links (24a). */
+const KIT_SCREENS = ['generators', 'lookup', 'archivist']
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
 const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
@@ -42,18 +44,27 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await open(page, `/w/${world.slug}/more`)
     for (const g of ['Starred', 'Every screen', 'On their own']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
     // The More groups are the data now, not headings.
-    for (const g of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern']) await expect(page.getByRole('heading', { name: g, exact: true })).toHaveCount(0)
+    for (const g of ['At the table', 'Worldbuilding kit', 'Keeping the world', 'At the Lectern']) await expect(page.getByRole('heading', { name: g, exact: true })).toHaveCount(0)
     // Below the starred few, each screen once: a card (Generators, World settings) or a tile on its own.
     const listed = page.locator('.more-group:not(.toolbox-starred)')
     const named = (t: string) => listed.locator('.more-item b, .toolbox-card-head > b').filter({ hasText: new RegExp(`^${t}$`) })
     for (const t of GM_TOOLS) await expect(named(t), t).toHaveCount(1)
+    // Generators, Look it up and the Archivist are links on the Worldbuilding kit's card, once (24a), and no card of their own.
+    const kit = page.locator('.toolbox-card[data-screen="kit"]')
+    await expect(kit.locator('.toolbox-card-head > b')).toHaveText('Worldbuilding kit')
+    await expect(kit.locator('.toolbox-open')).toHaveCount(0)
+    for (const id of KIT_SCREENS) {
+      await expect(kit.locator(`.toolbox-link a[data-id="${id}"]`), id).toHaveCount(1)
+      await expect(listed.locator(`[data-id="${id}"]`), id).toHaveCount(1)
+    }
+    for (const id of ['generators', 'lookup']) await expect(page.locator(`.toolbox-card[data-screen="${id}"]`)).toHaveCount(0)
     for (const id of SEARCH_ONLY) await expect(page.locator(`main [data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
     // Counts where they help: the corkboard, the files with their size, the GM's own tables on Generators' card.
     await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
     await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
-    await expect(page.locator('.toolbox-card[data-screen="generators"] .more-count')).toHaveText(/^\d+$/)
+    await expect(kit.locator('.toolbox-link:has(a[data-id="generators"]) .more-count')).toHaveText(/^\d+$/)
     // A card opens its screen, or its list where a screen needs picking first.
     const mapCard = page.locator('.toolbox-card[data-screen="map"]')
     await expect(mapCard.locator('.toolbox-open')).toHaveText('Open Maps')
@@ -64,7 +75,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     const hexes = mapCard.locator('a[data-id="hexcrawl"]')
     await expect(hexes).toHaveAttribute('title', device === 'phone' ? 'In Maps (open a map › All tools › Map settings › Hexes)' : 'In Maps (open a map › Build › Map settings › Hexes)')
     await expect(page.locator('main a[title*="Tools ›"]')).toHaveCount(0)
-    for (const [screen, id] of [['lectern', 'cards'], ['page', 'arms'], ['lookup', 'beastlore'], ['settings', 'familykind'], ['lists', 'pagetable'], ['generators', 'tavernmenu'], ['stories', 'margin'], ['date', 'calendar'], ['handouts', 'showhandouts'], ['screen', 'gmcorner'], ['session', 'keepsake']])
+    for (const [screen, id] of [['lectern', 'cards'], ['page', 'pagehistory'], ['kit', 'arms'], ['kit', 'dress'], ['kit', 'beastlore'], ['kit', 'familykind'], ['kit', 'tavernmenu'], ['settings', 'sheets'], ['lists', 'pagetable'], ['stories', 'margin'], ['date', 'calendar'], ['handouts', 'showhandouts'], ['screen', 'gmcorner'], ['session', 'keepsake']])
       await expect(page.locator(`.toolbox-card[data-screen="${screen}"] a[data-id="${id}"]`), id).toHaveCount(1)
     // “Find a tool” narrows the cards and their links.
     const find = page.getByRole('searchbox', { name: 'Find a tool' })
@@ -96,8 +107,8 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
     await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
     await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
-    // A card that is a screen of its own has its star too (Generators is starred to begin with).
-    await expect(page.locator('.toolbox-card[data-screen="generators"]').getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
+    // A screen on the kit has its star too (Generators is starred to begin with).
+    await expect(kit.getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
     // A phone has World settings, Viewing as and Tips in one row at the top, above Find a tool (4a); a laptop has them in its sidebar.
     const top = page.locator('.toolbox-top')
     if (device === 'phone') {
@@ -962,4 +973,27 @@ test('the GM renames a player whose name came out as the invite link (a pretend 
   } finally {
     await context.close()
   }
+})
+
+test('“Show players” names only the panel (23b): the GM’s Handouts screen is called Show players, with its list called Handouts; players keep Handouts; a page’s button says Show this page', async ({ page, world, device }) => {
+  await open(page, `/w/${world.slug}/handouts`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\s*Show players\s*\??\s*$/)
+  await expect(page.locator('#handouts-show')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Handouts', exact: true })).toBeVisible()
+  // The Toolbox's card for it, and the old word still finds it.
+  await open(page, `/w/${world.slug}/more`)
+  await expect(page.locator('.toolbox-card[data-screen="handouts"]')).toContainText('Show players')
+  await page.getByRole('searchbox', { name: 'Find a tool' }).fill('handouts')
+  await expect(page.locator('.toolbox-card[data-screen="handouts"]')).toBeVisible()
+  // A page players can read puts up that page, and says so (on a phone the page's buttons are the same).
+  const shown = world.dump.entities.find((e) => e.type === 'location' && e.visibility === 'players' && !e.template)!
+  await open(page, `/w/${world.slug}/p/${shown.id}`)
+  await expect(page.getByRole('button', { name: 'Show this page', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show players', exact: true })).toHaveCount(0)
+  // Players' own list is still Handouts.
+  await setView(page, world, 'player')
+  await open(page, `/w/${world.slug}/handouts`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\s*Handouts\s*\??\s*$/)
+  await expect(page.locator('#handouts-show')).toHaveCount(0)
+  await shot(page, `show-players-names-${device}`)
 })

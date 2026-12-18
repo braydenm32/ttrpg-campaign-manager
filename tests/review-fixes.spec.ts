@@ -503,7 +503,7 @@ test('a roll shown from a GM-only table goes up as “A roll”, never under the
     await open(page, `/w/${world.slug}/p/${table.id}`)
     const roller = page.locator('.table-roller')
     await roller.getByRole('button', { name: 'Roll on Sleeper Dreams' }).click()
-    await roller.locator('.table-result').first().getByRole('button', { name: /Show players/ }).click()
+    await roller.locator('.table-result').first().getByRole('button', { name: /Show this result/ }).click()
     await expect.poll(async () => ((await getRecord(page, 'worlds', world.id)) as W).showing?.title).toBe('A roll')
     const w = (await getRecord(page, 'worlds', world.id)) as { handouts?: { title: string }[] }
     expect(w.handouts?.some((h) => h.title.includes('Sleeper'))).toBeFalsy()
