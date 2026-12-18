@@ -41,6 +41,7 @@ const ART = ['sil', 'crest', 'holy', 'item', 'handout', 'cover']
 const PAGE_SETTINGS = [
   'type', 'name', 'players', 'summary', 'parent', 'aliases', 'tags', 'gmTags', 'image', 'status', 'statusKnown', 'age', 'when', 'until', 'date', 'order',
   'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks', 'arms',
+  'shopOpen', 'hooks', 'gmHooks',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
 const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin']
@@ -67,6 +68,9 @@ export interface MapRefs {
   name: string
   location?: string
   pins: { page: string; map?: string; from?: string; until?: string; then?: { from: string }[] }[]
+  /** Its tokens (a battle map ready to play): whose they are, and the name players see under one with no page. */
+  tokens?: { page?: string; name?: string; side: string }[]
+  partyView?: boolean
 }
 
 /**
@@ -442,6 +446,13 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
   if (image && !ART.includes(image.split(':')[0]))
     report(`"image": pictures start with ${ART.map((a) => `${a}:`).join(', ')} (or are "cover").`, 'image', 'warning')
   if (type !== 'table' && split.parts.has('entries')) report('Only random tables have "== Entries ==".', '== entries')
+  const shopOpen = r.yes('shopOpen')
+  if (shopOpen && type !== 'shop') report('"shopOpen" only does anything on a shop (type: shop): players buy what a shop holds.', 'shopOpen', 'warning')
+  // Wants and hooks are a player character's (the box on their page); the GM's own never reach players.
+  const hooks = r.list('hooks')
+  const gmHooks = r.list('gmHooks')
+  for (const k of ['hooks', 'gmHooks'] as const)
+    if (r.s[k] !== undefined && type !== 'pc') report(`"${k}" (wants and hooks) only show on a player character (type: pc).`, k, 'warning')
   const page: ExPage = {
     key,
     type: type as EntityType,
@@ -473,6 +484,9 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     entries: listLines(split.parts.get('entries')),
     heldBy: r.text('heldBy'),
     quantity: r.num('quantity'),
+    shopOpen: shopOpen || undefined,
+    hooks: hooks?.length ? hooks : undefined,
+    gmHooks: gmHooks?.length ? gmHooks : undefined,
     template: r.yes('template'),
   }
   if (type === 'event' && page.order === undefined)
@@ -857,10 +871,13 @@ function checkReferences(
         err(s.file, `${at} "where": "${sc.where}" is a ${place.type} page, not a place (a location or shop).`, 'warning')
     }
   }
+  // An open shop with nothing held there has nothing to sell.
+  for (const p of pages) if (p.shopOpen && p.type === 'shop' && !pages.some((x) => x.type === 'item' && x.heldBy === p.key)) err(p.file, '"shopOpen": nothing is held here, so players have nothing to buy. Give items "heldBy" this page\'s key, and a "Price" detail.', 'warning')
   const mapKeys = new Set(maps.map((m) => m.key))
   for (const m of maps) {
     const file = `src/example/maps (the ${m.name} map)`
     page(file, m.location, 'its place')
+    checkTokens(m, file, pages, page, err)
     for (const [i, pin] of m.pins.entries()) {
       page(file, pin.page, `pin ${i + 1}`)
       if (pin.map && !mapKeys.has(pin.map)) err(file, `pin ${i + 1}: no map with the key "${pin.map}".`)
@@ -882,6 +899,27 @@ function checkReferences(
   }
   for (const p of pages) [p.body, p.gmNotes, p.summary, ...(p.entries ?? [])].forEach((t) => linkCheck(p.file, t))
   for (const s of sessions) [s.notes, s.happened, s.recap, s.prep?.strongStart, ...(s.prep?.scenes ?? []).flatMap((sc) => [sc.text, sc.readAloud]), ...(s.prep?.clues ?? []), s.lectern?.sceneText].forEach((t) => linkCheck(s.file, t))
+}
+
+/**
+ * A map's tokens: whose they are, on which side, and the name players see. A token for a page is named
+ * by the app's own rule as it loads (a page players can't see is "Enemy 1"), so it takes no name here;
+ * a token for no page is named here, and that name must not be a GM-only page's.
+ */
+function checkTokens(m: MapRefs, file: string, pages: ExPage[], page: (file: string, key: string | undefined, what: string) => void, err: (file: string, message: string, level?: Problem['level']) => void) {
+  for (const [i, t] of (m.tokens ?? []).entries()) {
+    const at = `token ${i + 1}${t.page ? ` (${t.page})` : t.name ? ` (${t.name})` : ''}`
+    if (!SIDES.includes(t.side as ExFoe['side'])) err(file, `${at}: "side" can be ${SIDES.join(', ')}.`)
+    if (t.page && t.name) err(file, `${at}: a token for a page is named by the app, as players may see it. Leave out "name".`)
+    if (!t.page && !t.name?.trim()) err(file, `${at}: give it a "page" (a key) or, for a token with no page, a "name".`)
+    page(file, t.page, at)
+    const of = t.page ? pages.find((p) => p.key === t.page) : undefined
+    if (t.side === 'pc' && of && of.type !== 'pc') err(file, `${at}: "side: pc" is for a player character's token, and "${t.page}" is a page of type ${of.type}.`)
+    const secret = t.name ? pages.find((p) => !p.players && [p.name, ...(p.aliases ?? [])].some((n) => n.trim().toLowerCase() === t.name!.trim().toLowerCase())) : undefined
+    if (secret) err(file, `${at}: players see a token's "name", and "${t.name}" is the name of a GM-only page. Write "page: ${secret.key}" instead (players then see "Enemy 1" until the page is revealed).`)
+  }
+  if (m.partyView && !(m.tokens ?? []).some((t) => t.side === 'pc' && t.page))
+    err(file, '"partyView": the fog uncovers itself where the player characters\' tokens can see, and this map has none, so it would stay covered.', 'warning')
 }
 
 /** Whether a map pin's date reads as one: "2981", "Frostcall 2981" or "14 Frostcall 2981" (as readWhen in src/mapTime.ts reads it). */

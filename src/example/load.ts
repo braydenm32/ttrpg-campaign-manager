@@ -182,6 +182,9 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
       entries: p.entries ?? e.entries,
       heldBy: p.heldBy === 'party' ? 'party' : ref(p.heldBy),
       quantity: p.quantity,
+      shopOpen: p.shopOpen,
+      // Wants and hooks players know are on the character; the GM's own are kept with the world's owner (below).
+      hooks: p.hooks?.map((text) => ({ id: newId(), text, at: now })),
       template: p.template,
       createdAt: now + i,
       updatedAt: now,
@@ -241,6 +244,9 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
   })
 
   const w = content.world
+  // The owner's own things, which players are never sent: the sheets, and the GM's own wants and hooks for each character.
+  const gmHooks = Object.fromEntries(content.pages.flatMap((p) => (p.gmHooks?.length ? [[id(p.key), p.gmHooks.map((text) => ({ id: newId(), text, at: now }))]] : [])))
+  const gmScreen = w.sheets || Object.keys(gmHooks).length ? { pages: [], rolls: [], ...(w.sheets ? { sheets: w.sheets } : {}), ...(Object.keys(gmHooks).length ? { hooks: gmHooks } : {}) } : undefined
   const world: World = {
     id: worldId,
     name: w.name,
@@ -253,7 +259,8 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
     safety: w.safety,
     partyCoin: w.partyCoin,
     // Sheets live with the owner's own things, which players are never sent; what players get of them (headings, names) is beside the world.
-    ...(w.sheets ? { gmScreen: { pages: [], rolls: [], sheets: w.sheets }, playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets: w.sheets } }, entities) } : {}),
+    ...(gmScreen ? { gmScreen } : {}),
+    ...(w.sheets ? { playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets: w.sheets } }, entities) } : {}),
     example: EXAMPLES[key].version,
     ...(key === 'vael-ardith' ? {} : { exampleOf: key }),
     createdAt: now,
@@ -263,7 +270,7 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
   plan.art.sort((a, b) => Number(b.id === world.coverId) - Number(a.id === world.coverId))
   plan.maps = (content.maps ?? []).map((m) => ({ id: newId(), key: m.key }))
   // Checked now, so a mistake in the content stops the load instead of failing halfway through drawing.
-  for (const m of content.maps ?? []) for (const p of m.pins) ref(p.page)
+  for (const m of content.maps ?? []) for (const p of [...m.pins, ...(m.tokens ?? [])]) if (p.page) ref(p.page)
   plan.pages = Object.fromEntries(ids)
 
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.sessions], async () => {
@@ -305,7 +312,7 @@ async function drawPlan(worldId: string, content: ExampleContent, drawArt: DrawA
     return true
   }
   const world = await db.worlds.get(worldId)
-  const classic = plan.maps.length ? await import('../mapArt/classic') : undefined
+  const [classic, tokens] = plan.maps.length ? await Promise.all([import('../mapArt/classic'), import('../mapTokens')]) : []
   await classic?.loadMapFonts()
   const mapIds = new Map(plan.maps.map((m) => [m.key, m.id]))
   const ref = (key?: string) => (key ? plan.pages[key] : undefined)
@@ -331,7 +338,7 @@ async function drawPlan(worldId: string, content: ExampleContent, drawArt: DrawA
   const drawOneMap = async (m: Plan['maps'][number]) => {
     const def = content.maps?.find((d) => d.key === m.key)
     if (!def || !classic || (await db.maps.get(m.id))) return
-    const made = drawMap(def, m.id, worldId, plan.now, ref, mapIds, (key) => content.pages.find((p) => p.key === key), classic.renderClassic, classic.pieceOutline, content.world.calendar)
+    const made = drawMap(def, m.id, worldId, plan.now, ref, mapIds, (key) => content.pages.find((p) => p.key === key), classic.renderClassic, classic.pieceOutline, content.world.calendar, tokens!.newToken)
     const blob = await classic.classicBlob(made.canvas)
     if (await gone()) return false
     const asset: Asset = { ...made.asset, name: `${def.name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, mime: blob.type, size: blob.size, blob }
@@ -378,12 +385,16 @@ function drawMap(
   renderClassic: typeof import('../mapArt/classic').renderClassic,
   pieceOutline: typeof import('../mapArt/classic').pieceOutline,
   calendar: WorldCalendar | undefined,
+  newToken: typeof import('../mapTokens').newToken,
 ): { map: WorldMap; asset: Asset; canvas: HTMLCanvasElement; pins: Pin[] } {
   const drawing = def.drawing()
   const canvas = renderClassic(drawing, def.width, def.height)
   const visibility = def.players ? ('players' as const) : ('gm' as const)
   const asset: Asset = { id: newId(), worldId, name: def.name, mime: '', size: 0, blob: new Blob(), tags: ['map', 'drawn', 'example'], visibility, createdAt: now }
   const map: WorldMap = { id: mapId, worldId, name: def.name, imageId: asset.id, width: def.width, height: def.height, visibility, locationId: ref(def.location), drawing, createdAt: now }
+  // Party's view, as the switch starts it on a map with no fog: everything covered, and what the party sees
+  // uncovered by the GM's device as soon as the map is open there (src/partySight.ts).
+  if (def.partyView) map.fog = { on: true, shapes: [], uncover: 'party' }
   const pins: Pin[] = []
   const H = def.height
   for (const p of def.pins) {
@@ -432,5 +443,17 @@ function drawMap(
       pins.push({ ...base, kind: 'region', color: '#e0b354', pieceId: shape.id, points: outline.map(([x, y]) => [Math.round((H - y) * 10) / 10, Math.round(x * 10) / 10]) })
     } else pins.push({ ...base, kind: 'point', color: shown === 'gm' ? '#d9534f' : '#e0b354', position: [H - p.at[1], p.at[0]] })
   }
+  // Tokens are put down as the Tokens tool puts them (newToken): named as players may see them (a page
+  // they can't see is "Enemy 1"), each on the middle of its square, shown, so the fog and Party's view
+  // decide what players get, and a foe no character sees goes out of sight by the rule.
+  const place = { map, onMap: [] as Pin[], fighters: [], hideNames: false, startHidden: false, campaigns: [] }
+  for (const t of def.tokens ?? []) {
+    const p = t.page ? page(t.page) : undefined
+    if (t.page && !p) throw new Error(`Example map "${def.name}": no page with key "${t.page}"`)
+    const entity = p && ({ id: ref(p.key)!, name: p.name, type: p.type, visibility: p.players ? 'players' : 'gm', template: p.template, fields: p.fields ?? [] } as Entity)
+    const pin = newToken(place, [H - t.at[1], t.at[0]], { side: t.side, name: p?.name ?? t.name ?? '', ...(entity ? { page: entity } : {}) }, [...place.onMap, ...pins])
+    place.onMap.push(pin)
+  }
+  pins.push(...place.onMap)
   return { map, asset, canvas, pins }
 }
