@@ -1,4 +1,4 @@
-/* World settings › Features › Master screen: the PIN box (src/masterPinBox.tsx). */
+/* World settings › Features › Table screen with touch: the PIN box (src/masterPinBox.tsx). */
 .master-pin-box { display: grid; gap: 8px; margin-top: 4px; }
 .master-pin-title { margin: 0; display: inline-flex; align-items: center; gap: .3em; }
 .master-pin-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }

@@ -419,7 +419,7 @@ export function GmCorner({
           <button type="button" className="gm-corner-row" onClick={onLeave}>
             <Ico as={SignOut} />
             <span>
-              <strong>Leave the master screen</strong>
+              <strong>Leave the table screen</strong>
               <small>Back to your own app, at the Desk</small>
             </span>
           </button>

@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
 import { offline } from './lib/playerCopy'
@@ -1193,8 +1193,8 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     const L = latticeOf(squares(mapId))
 
     // "Each their own" before the map goes up: the fog comes on, everything covered but the room they're in.
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    const bar = host.locator('.tokens-bar')
+    await (await mapTool(host, 'What players see')).click()
+    const bar = host.locator('.players-see')
     const own = bar.getByRole('radio', { name: 'Each their own' })
     const partys = bar.getByRole('radio', { name: 'Party’s view' })
     await expect(bar.getByRole('radio', { name: 'By hand' })).toHaveAttribute('aria-checked', 'true')
@@ -1207,7 +1207,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     // (the fog was off: the toast says what it does now)
     await expect(host.locator('.undo-toast')).toContainText('Each their own is on: the map is covered but for what the characters can see now')
 
-    await host.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(host, 'Show players')).click()
     await expect(host.locator('.map-live-chip')).toBeVisible()
     const maps = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins))
     const owns = () => gm.sent.filter((x) => x.event === 'own' && x.topic === `realtime:table:${wid}`)
@@ -1488,17 +1488,17 @@ test('in the app: Each their own: each player’s phone covers the room the othe
   }
 })
 
-test('in the app: the three choices of Uncovering fit the Tokens bar on a laptop 1100 and 1366 px wide, and the phone’s Tokens sheet at 390 px, nothing cut off or overlapping', async ({ page, world }) => {
+test('in the app: the three choices of Uncovering fit How it lifts in What players see on a laptop 1100 and 1366 px wide, and the phone’s sheet at 390 px, nothing cut off or overlapping', async ({ page, world }) => {
   test.setTimeout(120_000)
-  // (the example world's first map: the Tokens bar is the same on every map)
+  // (the example world's first map: the panel is the same on every map)
   const mapId = world.dump.maps[0].id
   const check = async (width: number) => {
     await page.setViewportSize({ width, height: width < 800 ? 844 : 860 })
     await open(page, `/w/${world.slug}/maps/${mapId}`)
-    if (width < 800) await page.getByRole('navigation', { name: 'Map tools' }).getByRole('button', { name: 'Tokens' }).click()
-    else await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    // (on a phone the bar sits in the Tokens sheet)
-    const holder = (width < 800 ? page.getByRole('region', { name: 'Tokens' }) : page).locator('.tokens-bar')
+    if (width < 800) await page.getByRole('navigation', { name: 'Map tools' }).getByRole('button', { name: 'What players see' }).click()
+    else await (await mapTool(page, 'What players see')).click()
+    // (on a phone the panel sits in the tool's sheet)
+    const holder = (width < 800 ? page.getByRole('region', { name: 'What players see' }) : page).locator('.players-see .see-lifts')
     const radios = holder.getByRole('radiogroup', { name: 'Uncovering' }).getByRole('radio')
     await expect(radios).toHaveCount(3)
     await radios.last().scrollIntoViewIfNeeded()
@@ -1516,9 +1516,9 @@ test('in the app: the three choices of Uncovering fit the Tokens bar on a laptop
       // no two overlapping
       for (const c of boxes.slice(i + 1)) expect(b.x + b.width <= c.x + 0.5 || c.x + c.width <= b.x + 0.5 || b.y + b.height <= c.y + 0.5 || c.y + c.height <= b.y + 0.5, `${width}: ${words[i]}`).toBe(true)
     }
-    // nothing else in the bar overlaps the choice
-    const choice = (await holder.locator('.tokens-uncover').boundingBox())!
-    const others = await holder.locator(':scope > *:not(.tokens-uncover)').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number }))
+    // nothing else in the part overlaps the choice
+    const choice = (await holder.getByRole('radiogroup', { name: 'Uncovering' }).boundingBox())!
+    const others = await holder.locator(':scope > *:not([role="radiogroup"])').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number }))
     for (const o of others) {
       if (!o.width || !o.height) continue
       const apart = o.x + o.width <= choice.x + 0.5 || choice.x + choice.width <= o.x + 0.5 || o.y + o.height <= choice.y + 0.5 || choice.y + choice.height <= o.y + 0.5

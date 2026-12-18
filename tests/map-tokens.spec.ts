@@ -1,4 +1,4 @@
-import { expect, open, setView, test, type Page } from './fixtures'
+import { expect, open, setView, test, type Page, mapTool } from './fixtures'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
@@ -576,7 +576,7 @@ async function clickPicture(p: Page, map: { width: number; height: number }, at:
 
 /** Opens the Tokens tool, and zooms out one step so the whole picture is in view beside the panel. */
 async function tokensTool(p: Page) {
-  await p.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+  await (await mapTool(p, 'Tokens')).click()
   await expect(p.locator('.tokens-panel')).toBeVisible()
   const wide = async () => (await p.locator('.leaflet-image-layer').first().boundingBox())!.width
   const before = await wide()
@@ -663,7 +663,7 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
 
     // Show players: the pins sent are the character and "Enemy 1" (no page id: players can't see it),
     // never the hidden token or the one under the fog.
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     type Sent = { label: string; token?: { side: string }; entityId?: string }
     const lastPins = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload.pins as Sent[] | undefined
@@ -818,7 +818,8 @@ test('the party on a map is one marker or their own tokens, and the GM turns one
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
     // The Party tool with their tokens down asks first (MAP-5) rather than putting a flag beside them:
     // No leaves everything as it was, Yes swaps them for one marker (the panel's own switch, one Undo).
-    const partyTool = page.locator('.map-tools').getByRole('button', { name: 'Party', exact: true })
+    // (the Party tool is on Build, the Tokens panel on Play)
+    const partyTool = await mapTool(page, 'Party')
     const asked: string[] = []
     page.once('dialog', (d) => {
       asked.push(d.message())
@@ -837,6 +838,7 @@ test('the party on a map is one marker or their own tokens, and the GM turns one
     await expect(swapped).toBeVisible()
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(0)
     expect((await onMap()).filter((p) => p.party).length).toBe(1)
+    await (await mapTool(page, 'Tokens')).click()
     await expect(ways.getByRole('button', { name: 'One marker' })).toHaveAttribute('aria-pressed', 'true')
     await swapped.getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)

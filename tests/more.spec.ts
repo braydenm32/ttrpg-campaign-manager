@@ -38,35 +38,56 @@ const GM_TOOLS = ['Soundboard', 'Generators and tables', 'Old corkboards', 'File
 const SEARCH_ONLY = ['templates', 'import', 'deleted', 'print', 'players', 'backups']
 
 test.describe('the More page (the GM’s Toolbox)', () => {
-  test('the GM’s Toolbox lists their tools in groups, with counts, where each tool inside a screen lives, and stars', async ({ page, world, device }) => {
+  test('the GM’s Toolbox: the starred few, a card per screen with its tools as links, the screens on their own, counts, where each tool lives, and stars (3c, 4a)', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}/more`)
-    for (const g of ['Starred', 'At the table', 'Workshop', 'Keeping the world', 'At the Lectern', 'On a map']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
-    // Below the starred few, each tool once.
+    for (const g of ['Starred', 'Every screen', 'On their own']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
+    // The More groups are the data now, not headings.
+    for (const g of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern']) await expect(page.getByRole('heading', { name: g, exact: true })).toHaveCount(0)
+    // Below the starred few, each screen once: a card (Generators, World settings) or a tile on its own.
     const listed = page.locator('.more-group:not(.toolbox-starred)')
-    for (const t of GM_TOOLS) await expect(listed.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(1)
-    for (const id of SEARCH_ONLY) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
+    const named = (t: string) => listed.locator('.more-item b, .toolbox-card-head > b').filter({ hasText: new RegExp(`^${t}$`) })
+    for (const t of GM_TOOLS) await expect(named(t), t).toHaveCount(1)
+    for (const id of SEARCH_ONLY) await expect(page.locator(`main [data-id="${id}"]`)).toHaveCount(0)
     // The players' scratchpad needs players: not offered in a world without sync.
     await expect(page.getByRole('link', { name: /scratchpad/i })).toHaveCount(0)
-    // Counts where they help: the corkboard, and the files with their size.
+    // Counts where they help: the corkboard, the files with their size, the GM's own tables on Generators' card.
     await expect(listed.locator('.more-item[data-id="boards"] .more-count')).toHaveText('1')
     await expect(listed.locator('.more-item[data-id="assets"] .more-count')).toHaveText(/^\d+ · [\d.]+ (KB|MB|GB)$/)
-    // A tool inside another screen says where it is, and goes there.
+    await expect(page.locator('.toolbox-card[data-screen="generators"] .more-count')).toHaveText(/^\d+$/)
+    // A card opens its screen, or its list where a screen needs picking first.
+    const mapCard = page.locator('.toolbox-card[data-screen="map"]')
+    await expect(mapCard.locator('.toolbox-open')).toHaveText('Open Maps')
+    await expect(mapCard.locator('.toolbox-open')).toHaveAttribute('href', `/w/${world.slug}/maps`)
+    await expect(page.locator('.toolbox-card[data-screen="lectern"] .toolbox-open')).toHaveAttribute('href', /\/lectern$/)
+    // A tool inside another screen is a link on that screen's card, and says exactly where it is when pointed at.
     // On a laptop a map's tools are buttons along its top; on a phone they wait behind “All tools” (MAP-6).
-    const hexes = listed.locator('.more-item[data-id="hexcrawl"]')
-    await expect(hexes).toContainText(device === 'phone' ? 'In Maps (open a map › All tools › Map settings › Hexes)' : 'In Maps (open a map › Map settings › Hexes)', { useInnerText: true })
-    await expect(page.locator('.more-item small', { hasText: /Tools ›/ }).filter({ visible: true })).toHaveCount(0)
-    // “Find a tool” narrows the list.
+    const hexes = mapCard.locator('a[data-id="hexcrawl"]')
+    await expect(hexes).toHaveAttribute('title', device === 'phone' ? 'In Maps (open a map › All tools › Map settings › Hexes)' : 'In Maps (open a map › Build › Map settings › Hexes)')
+    await expect(page.locator('main a[title*="Tools ›"]')).toHaveCount(0)
+    for (const [screen, id] of [['lectern', 'cards'], ['page', 'arms'], ['lookup', 'beastlore'], ['settings', 'familykind'], ['lists', 'pagetable'], ['generators', 'tavernmenu'], ['stories', 'margin'], ['date', 'calendar'], ['handouts', 'showhandouts'], ['screen', 'gmcorner'], ['session', 'keepsake']])
+      await expect(page.locator(`.toolbox-card[data-screen="${screen}"] a[data-id="${id}"]`), id).toHaveCount(1)
+    // “Find a tool” narrows the cards and their links.
     const find = page.getByRole('searchbox', { name: 'Find a tool' })
+    const links = page.locator('.toolbox-link a')
     await find.fill('scene art')
-    await expect(page.locator('.more-item')).toHaveCount(1)
-    await expect(page.locator('.more-item')).toContainText('Scene art')
+    await expect(links).toHaveCount(1)
+    await expect(links).toContainText('Scene art')
+    await expect(page.locator('.toolbox-card')).toHaveCount(1)
+    await expect(page.locator('.toolbox-card')).toContainText('The Lectern')
+    await expect(page.locator('.toolbox-starred, .more-item')).toHaveCount(0)
     // A keyboard's own apostrophe finds the curly one, and a space finds a hyphen.
     await find.fill('who\'s speaking')
-    await expect(page.locator('.more-item')).toHaveCount(1)
-    await expect(page.locator('.more-item')).toContainText('Who’s speaking')
-    await expect(page.locator('.more-item')).toContainText('Show players: tap a face')
+    await expect(links).toHaveCount(1)
+    await expect(links).toContainText('Who’s speaking')
+    await expect(links).toHaveAttribute('title', /Show players: tap a face/)
     await find.fill('coat of arms maker')
-    await expect(page.locator('.more-item[data-id="arms"]')).toHaveCount(1)
+    await expect(page.locator('main a[data-id="arms"]')).toHaveCount(1)
+    // A screen on its own is found as a tile.
+    await find.fill('map packs')
+    await expect(page.locator('.more-item[data-id="packs"]')).toHaveCount(1)
+    await expect(page.locator('.toolbox-card')).toHaveCount(0)
+    await find.fill('zzzz')
+    await expect(page.getByText('No tool matches “zzzz”')).toBeVisible()
     await find.fill('')
     // A star keeps a tool in the sidebar (a laptop's), and it stays starred.
     await page.getByRole('button', { name: 'Star Hexcrawl' }).click()
@@ -75,6 +96,17 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
     await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
     await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
+    // A card that is a screen of its own has its star too (Generators is starred to begin with).
+    await expect(page.locator('.toolbox-card[data-screen="generators"]').getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
+    // A phone has World settings, Viewing as and Tips in one row at the top, above Find a tool (4a); a laptop has them in its sidebar.
+    const top = page.locator('.toolbox-top')
+    if (device === 'phone') {
+      await expect(top.getByRole('link', { name: 'World settings' })).toHaveAttribute('href', `/w/${world.slug}/settings`)
+      await expect(top.getByRole('button', { name: 'GM', exact: true })).toBeVisible()
+      await expect(top.getByRole('switch', { name: 'Tips' })).toBeVisible()
+      expect((await top.boundingBox())!.y).toBeLessThan((await find.boundingBox())!.y)
+      await expect(page.locator('.more-foot')).toHaveCount(0)
+    } else await expect(top).toBeHidden()
     await shot(page, `more-gm-${device}`)
   })
 
@@ -82,11 +114,11 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     test.skip(device === 'phone', 'the same addresses as on a laptop')
     test.setTimeout(300_000)
     await open(page, `/w/${world.slug}/more`)
-    const read = () => page.locator('a.more-item:not([target])').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
-    // (Many tiles share an address: fifteen map tools open the list of maps. Counted once the sessions are
-    // read: before that the Lectern's tools all go to where a session is planned.)
-    await expect.poll(async () => (await read()).length).toBeGreaterThan(40)
-    const hrefs = await read()
+    // (Once the sessions are read: before that the Lectern's tools all go to where a session is planned.)
+    await expect(page.locator('.toolbox-card[data-screen="lectern"] .toolbox-open')).toHaveAttribute('href', /\/lectern$/)
+    const hrefs = await page.locator('main :is(a.more-item, .toolbox-link a, a.toolbox-open):not([target])').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
+    // (Many tiles share an address: fifteen map tools open the list of maps.)
+    expect(hrefs.length).toBeGreaterThan(40)
     for (const href of hrefs) {
       await go(page, href)
       await expect(page.locator('main'), href).not.toContainText(/nothing at this address|doesn’t exist|Something went wrong/)
@@ -96,7 +128,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
   test('a tile low on a scrolled Toolbox lands on the part of Generators it names (MAKE-3)', async ({ page, world }) => {
     for (const [id, part] of [['tavernmenu', 'menu'], ['dungeon', 'sites']]) {
       await open(page, `/w/${world.slug}/more`)
-      const tile = page.locator(`.more-item[data-id="${id}"]`).last()
+      const tile = page.locator(`main a[data-id="${id}"]`).last()
       await tile.scrollIntoViewIfNeeded()
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500)
       await tile.click()
@@ -109,7 +141,8 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     }
     // A tile that names no part opens its screen at the top, not as far down as the Toolbox was.
     await open(page, `/w/${world.slug}/more`)
-    const tile = page.locator('.more-item[data-id="generators"]').last()
+    // (Generators' card, its Open button, below the starred tile.)
+    const tile = page.locator('main a[data-id="generators"]').last()
     await tile.scrollIntoViewIfNeeded()
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500)
     await tile.click()

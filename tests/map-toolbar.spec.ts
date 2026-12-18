@@ -1,0 +1,176 @@
+import { expect, mapSide, open, test, type Page } from './fixtures'
+import { getRecord, patchRecord, putBack } from './lib/records'
+
+/**
+ * The GM's map toolbar on a laptop (src/mapToolbar.tsx), the owner's picks of 18 December. 11c:
+ * “Build | Play” at its start shows one side's tools (Select and What players see on both), a tool of
+ * the side left behind is put down while one on both stays, the side is kept on the device for the
+ * world, a map shown live opens on Play, and a worldbuilding world has no switch. 12b: one “What
+ * players see” in place of Fog and Light, a panel with Fog, How it lifts and Light (the long notes
+ * behind More) whose fog tools still paint on the map, and the Tokens bar's one line on Uncovering
+ * that opens it. (The phone's bar and sheet: tests/phone.spec.ts.)
+ */
+
+test.skip(({ device }) => device !== 'laptop', 'a phone has its own bar (tests/phone.spec.ts)')
+
+const BUILD = ['Select', 'Pin', '⬠ Region', 'Line', 'Party', 'Edit map', 'Export', 'What players see', 'Print', 'Map settings', 'Layers', 'Time']
+const PLAY = ['Select', 'Ruler', 'Trip', 'Draw', 'Tokens', 'Shapes', 'Show players', 'What players see']
+const ALL = [...new Set([...BUILD, ...PLAY])]
+
+/** The toolbar's buttons that show, by name, among the ones a side can have. */
+async function showing(page: Page) {
+  const out: string[] = []
+  for (const name of ALL) if (await page.locator('.map-toolbar').getByRole('button', { name, exact: true }).or(page.locator('.map-toolbar').getByRole('link', { name, exact: true })).isVisible()) out.push(name)
+  return out
+}
+
+const sideNow = (page: Page) => page.locator('.map-tools').getByRole('radiogroup', { name: 'Build or Play' }).locator('[aria-checked="true"]')
+
+test('Build | Play: one side’s tools at a time, a tool of the other side put down, kept for the world on this device', async ({ page, world }) => {
+  const url = `/w/${world.slug}/maps/${world.map('Cinderford').id}`
+  await open(page, url)
+  // A map nobody is shown starts on Build (the first time on this device).
+  await expect(sideNow(page)).toHaveText('Build')
+  await expect.poll(() => showing(page)).toEqual(ALL.filter((n) => BUILD.includes(n)))
+  // The switch is the first thing on the toolbar.
+  const first = page.locator('.map-tools > *').first()
+  await expect(first).toHaveAttribute('aria-label', 'Build or Play')
+
+  // Play: the tools for the table.
+  await mapSide(page, 'Play')
+  await expect.poll(() => showing(page)).toEqual(ALL.filter((n) => PLAY.includes(n)))
+
+  // A tool of the side left behind is put down, its bar with it.
+  await page.locator('.map-tools').getByRole('button', { name: 'Ruler', exact: true }).click()
+  await expect(page.locator('.measure-bar')).toBeVisible()
+  await mapSide(page, 'Build')
+  await expect(page.locator('.measure-bar')).toHaveCount(0)
+  await expect(page.locator('.map-tools').getByRole('button', { name: 'Select', exact: true })).toHaveClass(/\bon\b/)
+  await page.locator('.map-tools').getByRole('button', { name: '⬠ Region', exact: true }).click()
+  await expect(page.locator('.mark-bar, .map-tools').getByRole('button', { name: 'Finish region' })).toBeVisible()
+  await mapSide(page, 'Play')
+  await expect(page.getByRole('button', { name: 'Finish region' })).toHaveCount(0)
+  // What players see is on both sides, and stays open across the switch.
+  await page.locator('.map-tools').getByRole('button', { name: 'What players see', exact: true }).click()
+  await expect(page.locator('.players-see')).toBeVisible()
+  await mapSide(page, 'Build')
+  await expect(page.locator('.players-see')).toBeVisible()
+  await mapSide(page, 'Play')
+  await expect(page.locator('.players-see')).toBeVisible()
+  // Map settings and the layers close on the way to Play.
+  await mapSide(page, 'Build')
+  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await expect(page.locator('.map-panel.settings')).toBeVisible()
+  await mapSide(page, 'Play')
+  await expect(page.locator('.map-panel.settings')).toHaveCount(0)
+
+  // Kept on this device for the world: Play again on the next visit.
+  await open(page, url)
+  await expect(sideNow(page)).toHaveText('Play')
+  // A tool of the other side picked another way (a page's “Put it on the map” picks Pin) brings its side up.
+  const place = world.page('Sabe Hallows')
+  await open(page, `${url}?place=${place.id}`)
+  await expect(sideNow(page)).toHaveText('Build')
+  await expect(page.locator('.place-bar')).toBeVisible()
+  await page.locator('.place-bar').getByRole('button', { name: 'Cancel' }).click()
+  // ...for now only: the side kept is still Play.
+  await open(page, url)
+  await expect(sideNow(page)).toHaveText('Play')
+  await mapSide(page, 'Build')
+})
+
+test('Build | Play: a map being shown to players opens on Play, whatever side was kept', async ({ page, world }) => {
+  const map = world.map('Cinderford')
+  const url = `/w/${world.slug}/maps/${map.id}`
+  await open(page, url)
+  const was = await getRecord(page, 'worlds', world.id)
+  try {
+    await expect(sideNow(page)).toHaveText('Build')
+    await mapSide(page, 'Play')
+    await page.locator('.map-tools').getByRole('button', { name: 'Show players', exact: true }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await mapSide(page, 'Build')
+    await open(page, url)
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await expect(sideNow(page)).toHaveText('Play')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
+test('a worldbuilding world’s map has no Build | Play, and What readers see has the fog alone', async ({ page, world }) => {
+  const url = `/w/${world.slug}/maps/${world.map('Cinderford').id}`
+  await open(page, url)
+  const was = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+  try {
+    await open(page, url)
+    await expect(page.locator('.map-tools').getByRole('button', { name: 'Pin', exact: true })).toBeVisible()
+    await expect(page.locator('.map-tools').getByRole('radiogroup', { name: 'Build or Play' })).toHaveCount(0)
+    await expect(page.locator('.map-tools').getByRole('button', { name: 'Ruler', exact: true })).toBeVisible()
+    for (const name of ['Fog', 'Light', 'What players see']) await expect(page.locator('.map-tools').getByRole('button', { name, exact: true })).toHaveCount(0)
+    await page.locator('.map-tools').getByRole('button', { name: 'What readers see', exact: true }).click()
+    await expect(page.locator('.players-see h2')).toContainText('What readers see')
+    await expect(page.locator('.players-see .see-part > h3')).toHaveText([/^Fog/])
+    await expect(page.locator('.players-see').getByText('Readers see only what you uncover')).toBeVisible()
+    await expect(page.locator('.players-see .see-more')).toHaveCount(0)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
+test('What players see: Fog, How it lifts and Light in one panel, the fog tools painting on the map; the Tokens bar says how it lifts and opens it', async ({ page, world }) => {
+  const map = world.map('Cinderford')
+  const url = `/w/${world.slug}/maps/${map.id}`
+  await open(page, url)
+  const was = await getRecord(page, 'maps', map.id)
+  try {
+    const tools = page.locator('.map-tools')
+    for (const name of ['Fog', 'Light']) await expect(tools.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+    await tools.getByRole('button', { name: 'What players see', exact: true }).click()
+    await expect(tools.getByRole('button', { name: 'What players see', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    const panel = page.locator('.players-see')
+    await expect(panel.locator('h2')).toContainText('What players see')
+    await expect(panel.locator('.see-part > h3')).toHaveText([/^Fog/, /^How it lifts/, /^Light/])
+    // Each part with its own help tip.
+    await expect(panel.locator('.see-part > h3 .help')).toHaveCount(3)
+    await expect(panel.getByRole('radiogroup', { name: 'Uncovering' }).getByRole('radio')).toHaveText(['By hand', 'Party’s view', 'Each their own'])
+    await expect(panel.getByRole('radiogroup', { name: 'How dark it is' }).getByRole('radio')).toHaveCount(3)
+    // The long notes wait behind More.
+    const more = panel.locator('.see-more')
+    await expect(more.locator('summary')).toHaveText('More: walls, doors and lights drawn on the map')
+    await expect(more.getByText(/light reaches all round|Walls, closed doors/)).toBeHidden()
+    await more.locator('summary').click()
+    await expect(more.getByText(/light reaches all round|Walls, closed doors/)).toBeVisible()
+
+    // The fog: on, then a circle clicked on the map is uncovered with the panel open.
+    await panel.getByRole('checkbox', { name: 'Players see only what you uncover' }).click()
+    await expect(panel.getByRole('checkbox', { name: 'Players see only what you uncover' })).toBeChecked()
+    await expect.poll(async () => ((await getRecord(page, 'maps', map.id)) as { fog?: { on: boolean } }).fog?.on).toBe(true)
+    await panel.getByRole('button', { name: /Circle/ }).click()
+    // A spot with no pin on it (a pin takes the click), among the houses west of the market.
+    const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    await page.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.62)
+    await expect.poll(async () => ((await getRecord(page, 'maps', map.id)) as { fog?: { shapes: unknown[] } }).fog?.shapes.length).toBe(1)
+    await expect(panel.getByRole('button', { name: /Undo/ })).toBeEnabled()
+    // Light: Dim brings the lights' controls.
+    await panel.getByRole('radio', { name: /Dim/ }).click()
+    await expect(panel.getByRole('button', { name: 'Put down a light' })).toBeVisible()
+    await expect(panel.getByRole('combobox', { name: 'Kind of light to put down' })).toBeVisible()
+
+    // The Tokens bar: one line saying which is on, its link opening the panel.
+    await mapSide(page, 'Play')
+    await tools.getByRole('button', { name: 'Tokens', exact: true }).click()
+    const line = page.locator('.tokens-bar .tokens-uncovering')
+    await expect(line).toContainText('Uncovering By hand')
+    await expect(page.locator('.tokens-bar').getByRole('radiogroup', { name: 'Uncovering' })).toHaveCount(0)
+    await expect(panel).toHaveCount(0)
+    await line.getByRole('button', { name: 'Change it in What players see' }).click()
+    await expect(panel.getByRole('radiogroup', { name: 'Uncovering' })).toBeVisible()
+    await expect(page.locator('.tokens-bar')).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await expect(panel).toHaveCount(0)
+    await mapSide(page, 'Build')
+  } finally {
+    await putBack(page, 'maps', [[map.id, was]])
+  }
+})

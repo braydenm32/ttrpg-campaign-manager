@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
 import { readdirSync, readFileSync } from 'node:fs'
-import { expect, test } from './fixtures'
+import { expect, test, mapTool } from './fixtures'
 import { allText } from './lib/checks'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
@@ -436,20 +436,20 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   await patchRecord(page, 'maps', map.id, { visibility: 'players', drawing: o.drawing, ...(o.fog ? { fog: o.fog } : {}) })
   await putRows(page, 'pins', o.pins.map((x) => ({ worldId: wid, mapId: map.id, kind: 'point', color: '#4fc3f7', visibility: 'players', note: '', ...x })))
   await page.goto(`${w}/maps/${map.id}`)
-  await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+  await (await mapTool(page, 'Show players')).click()
   await expect(page.locator('.map-live-chip')).toBeVisible()
   const heard = (rt = gm) => rt.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload.pins as { id: string; label: string; position?: Point }[] | undefined
   await expect.poll(() => heard()?.length, { timeout: 20_000 }).toBeGreaterThan(0)
   return { context, page, hub, gm, wid, w, mapId: map.id, state, heard }
 }
 
-/** The master screen, opened in a tab of the GM's own browser (as the button beside Table screen opens it), on the same realtime server. */
+/** The master screen, opened in a tab of the GM's own browser (as Table screen opens it with “Usable with a touchscreen” ticked), on the same realtime server. */
 async function openMaster(m: Made) {
   const master = await m.context.newPage()
   const rt = await m.hub.join(master, 'master window')
   await master.goto(m.w.replace(/^\/w\//, '/master/'))
   await expect(master.locator('.master-map .leaflet-image-layer')).toBeVisible({ timeout: 20_000 })
-  await expect(master).toHaveTitle(/^Master screen · /)
+  await expect(master).toHaveTitle(/^Table screen · usable with a touchscreen · /)
   return { master, rt }
 }
 
@@ -568,7 +568,7 @@ test('locked, the master screen shows only what players get, and a drag there is
     // master screen drops it at once; unticked, it is back (answer 25: nothing new on the laptop).
     const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
     if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(page, 'Tokens')).click()
     await page.locator('.token-row').filter({ hasText: 'Isolde' }).getByRole('button').first().click()
     const hidden = page.locator('.token-card').getByRole('checkbox', { name: 'Hidden from players' })
     await hidden.click()
@@ -750,7 +750,7 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
     await expect(master.locator('.gm-corner-nopin')).toHaveText('Set a PIN in World settings to open the GM corner')
     await expect(pad(master)).toHaveCount(0)
 
-    // World settings › Features › Master screen: typed twice (they must agree), 4 to 8 digits.
+    // World settings › Features › Table screen with touch: typed twice (they must agree), 4 to 8 digits.
     await page.goto(`${w}/settings?tab=features`)
     const box = page.locator('#settings-master-pin')
     await expect(box).toContainText('No PIN')
@@ -1000,10 +1000,10 @@ test('the GM corner open: a drag goes through walls (not after Lock); Uncover a 
     await expect.poll(async () => (await pinRow(page, 'test-t-wren')).position).toEqual([245, 105])
     await expect(note(master)).toHaveText(STOP_WORDS.fog)
 
-    // Leave the master screen: back to the Desk.
+    // Leave the table screen: back to the Desk.
     await master.locator('.gm-corner-button').click()
     await typePin(master, '2468')
-    await row(master, 'Leave the master screen').click()
+    await row(master, 'Leave the table screen').click()
     await master.waitForURL(/\/w\/[^/]+$/)
   } finally {
     await made?.context.close()
@@ -1111,7 +1111,7 @@ test('at the table: no browser menu on a long press or right click, no pinch of 
     await expect(row(master, 'Next turn')).toContainText('Now Wren')
 
     // ... nor does it wait for the Desk: Leave, and no note from the table follows the GM there.
-    await row(master, 'Leave the master screen').click()
+    await row(master, 'Leave the table screen').click()
     await master.waitForURL(/\/w\/[^/]+$/)
     // (the Desk drawn, the app's own notes with it; looked at once, not waited on: a note goes by itself)
     await expect(master.getByRole('heading', { name: /Test minors/i }).first()).toBeVisible()
@@ -1264,11 +1264,24 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
     // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
     const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
     if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    // (A taller window: with Play's tools, the Tokens bar and the notes above it, the foot of the map can
+    // fall below a 860 px window where the fonts set the bars on more lines, and a drag there never lands.)
+    await page.setViewportSize({ width: 1366, height: 1100 })
+    await (await mapTool(page, 'Tokens')).click()
     since = await mark()
     from = lists().length
+    // (Once the map has stopped moving: picking Tokens brings up Play and its bar, which can push the map down.)
+    await expect(page.locator('.tokens-bar')).toBeVisible()
+    let box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    await expect
+      .poll(async () => {
+        const now = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+        const same = Math.abs(now.x - box.x) < 1 && Math.abs(now.y - box.y) < 1 && Math.abs(now.width - box.width) < 1
+        box = now
+        return same
+      }, { intervals: [300] })
+      .toBe(true)
     const onLaptop = async ([y, x]: Point) => {
-      const box = (await page.locator('.leaflet-image-layer').first().boundingBox())!
       return { x: box.x + (x / 700) * box.width, y: box.y + ((700 - y) / 700) * box.height }
     }
     const a = await onLaptop(BEHIND)
@@ -1337,7 +1350,7 @@ test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal 
     // The laptop: Hidden ticked on Enemy 1 and unticked again, then unticked on Enemy 2: the same answers.
     const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
     if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(page, 'Tokens')).click()
     const card = page.locator('.token-card')
     const hidden = card.getByRole('checkbox', { name: 'Hidden from players' })
     const openCard = async (name: string) => {
@@ -1530,7 +1543,7 @@ test('a world with no cloud: the master screen keeps its own lines when the GM d
     const map = (await readAll<Row>(page, 'maps'))[0]
     await patchRecord(page, 'maps', map.id, { visibility: 'players' })
     await page.goto(`${w}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     const master = await context.newPage()
     await master.goto(w.replace(/^\/w\//, '/master/'))
     await expect(master.locator('.master-map .leaflet-image-layer')).toBeVisible({ timeout: 20_000 })
@@ -1542,7 +1555,7 @@ test('a world with no cloud: the master screen keeps its own lines when the GM d
     await expect.poll(() => strokes(master, '.master-map')).toEqual([TABLE_COLOUR])
     // The GM draws on their own map in the other window: the master screen shows it beside its own (each
     // window's marks are kept apart, though both are kept under the world's one key on this device).
-    await page.locator('.map-tools').getByRole('button', { name: 'Draw', exact: true }).click()
+    await (await mapTool(page, 'Draw')).click()
     await page.locator('.draw-bar').getByRole('button', { name: 'Marker' }).click()
     await drawn(page)
     const box = (await page.locator('.map-body .leaflet-image-layer').first().boundingBox())!
@@ -1735,7 +1748,7 @@ test('one device keeps the shown map live: a claim is said once by the window do
 
     // The GM changes the fog on the laptop: this device takes the map back and says so once, with a
     // claim later than the one it heard (its clock is behind that device's), and only its working window sends.
-    await page.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    await (await mapTool(page, 'What players see')).click()
     await page.getByRole('button', { name: 'Cover all', exact: true }).click()
     await expect.poll(async () => Number(await held())).toBeGreaterThan(0)
     await expect.poll(() => hostWords(m).length).toBe(2)
@@ -2127,27 +2140,37 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
   }
 })
 
-test('a player’s device at the master screen’s address gets one line, and a worldbuilding world offers no master screen and its address gets one line too; a GM’s world offers it beside Table screen and in More', async ({ browser }) => {
+test('a player’s device at the master screen’s address gets one line, and a worldbuilding world offers no touchscreen and its address gets one line too; a GM’s world opens it from the one Table screen button with “Usable with a touchscreen” ticked, and from the Toolbox', async ({ browser }) => {
   test.setTimeout(180_000)
   let made: Made | undefined
   try {
     made = await gmShowing(browser, { name: 'Test offers', drawing: WALLED, pins: [{ id: 'test-t-wren', label: 'Wren', position: [595, 105], token: { side: 'pc' }, entityId: 'test-wren' }] })
     const { page, w, context, wid } = made
-    // Beside Table screen while showing something, and in More.
+    // One Table screen button while showing something, with the tick beside it; no second button.
     const banner = page.locator('.showing-banner')
-    await expect(banner.getByRole('link', { name: 'Table screen' })).toBeVisible()
-    await expect(banner.getByRole('link', { name: 'Master screen' })).toHaveAttribute('href', w.replace(/^\/w\//, '/master/'))
-    await expect(banner.getByRole('link', { name: 'Master screen' })).toHaveAttribute('target', '_blank')
+    const button = banner.getByRole('link', { name: /table screen/i })
+    await expect(button).toHaveCount(1)
+    await expect(banner.getByRole('link', { name: /master screen/i })).toHaveCount(0)
+    await expect(button).toHaveAttribute('href', w.replace(/^\/w\//, '/screen/'))
+    await banner.getByRole('checkbox', { name: 'Usable with a touchscreen' }).check()
+    await expect(button).toHaveAttribute('href', w.replace(/^\/w\//, '/master/'))
+    await expect(button).toHaveAttribute('target', '_blank')
     // A click opens it in a window of its own, at its own address, which doesn't share this tab's live session.
-    const [win] = await Promise.all([context.waitForEvent('page'), banner.getByRole('link', { name: 'Master screen' }).click()])
+    const [win] = await Promise.all([context.waitForEvent('page'), button.click()])
     await win.waitForURL(/\/master\//)
     expect(new URL(win.url()).pathname).toBe(w.replace(/^\/w\//, '/master/'))
     expect(await win.evaluate(() => window.opener)).toBeNull()
     expect(await win.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('codex.liveSession')))).toEqual([])
+    await expect(win).toHaveTitle(/^Table screen · usable with a touchscreen · /)
+    // Nothing on it turns the tick off or on (nobody at the table can).
+    await expect(win.getByText('Usable with a touchscreen', { exact: true })).toHaveCount(0)
     await win.close()
     await expect(page).toHaveURL(new RegExp(`${w}/maps/`))
     await page.goto(`${w}/more`)
-    await expect(page.getByRole('link', { name: /Master screen/ }).first()).toBeVisible()
+    const toolbox = page.locator('.toolbox-open[data-id="screen"]')
+    await expect(page.locator('.toolbox-card[data-screen="screen"]')).toContainText('Table screen')
+    await expect(toolbox).toHaveAttribute('href', w.replace(/^\/w\//, '/master/'))
+    await expect(page.locator('[data-id="master"], .toolbox-card[data-screen="master"]')).toHaveCount(0)
 
     // A player's copy of a world on this device: one calm line, nothing else of the world.
     await putBack(page, 'worlds', [
@@ -2158,12 +2181,13 @@ test('a player’s device at the master screen’s address gets one line, and a 
     ])
     const other = await context.newPage()
     await other.goto('/master/member-mastertest')
-    await expect(other.locator('.master-away')).toHaveText('The master screen opens from your GM’s own app.')
+    await expect(other.locator('.master-away')).toHaveText('The table screen with touch on opens from your GM’s own app.')
     await expect(other.locator('.master-map, .gm-corner-button, .master-dock, .leaflet-container')).toHaveCount(0)
-    expect((await other.locator('body').innerText()).trim()).toBe('The master screen opens from your GM’s own app.')
+    expect((await other.locator('body').innerText()).trim()).toBe('The table screen with touch on opens from your GM’s own app.')
     await putBack(page, 'worlds', [['member-mastertest', null]])
 
-    // A worldbuilding world (no campaign): no button in More, none beside Table screen.
+    // A worldbuilding world (no campaign), with the tick still on for this device: no Table screen in
+    // the Toolbox, and no tick anywhere.
     await page.goto('/')
     await page.getByRole('button', { name: /New world/ }).click()
     await page.getByLabel('Name').fill('Test setting')
@@ -2175,13 +2199,15 @@ test('a player’s device at the master screen’s address gets one line, and a 
     await page.goto(`${b}/more`)
     await expect(page.getByRole('heading').first()).toBeVisible()
     await expect(page.getByText('Master screen', { exact: false })).toHaveCount(0)
+    await expect(page.locator('[data-id="screen"], .toolbox-card[data-screen="screen"]')).toHaveCount(0)
+    await expect(page.getByText('Usable with a touchscreen')).toHaveCount(0)
     // Its address typed in: the one line a player's device gets, in words of its own, never the screen.
     const typed = await context.newPage()
     await typed.goto(b.replace(/^\/w\//, '/master/'))
-    await expect(typed.locator('.master-away')).toHaveText('The master screen is for a world with a game in it.')
+    await expect(typed.locator('.master-away')).toHaveText('The table screen with touch on is for a world with a game in it.')
     await typed.waitForTimeout(800)
     await expect(typed.locator('.master-screen, .master-map, .gm-corner-button, .master-dock, .leaflet-container')).toHaveCount(0)
-    expect((await typed.locator('body').innerText()).trim()).toBe('The master screen is for a world with a game in it.')
+    expect((await typed.locator('body').innerText()).trim()).toBe('The table screen with touch on is for a world with a game in it.')
     await typed.close()
     void wid
   } finally {

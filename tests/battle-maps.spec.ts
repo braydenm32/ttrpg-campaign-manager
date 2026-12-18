@@ -1,4 +1,4 @@
-import { expect, open, test, type Page } from './fixtures'
+import { expect, open, test, type Page, mapTool } from './fixtures'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
@@ -155,15 +155,15 @@ test('a Dungeondraft file comes in with its squares, and the fog Room tool follo
     expect((m as unknown as Record<string, unknown>).walls).toBeUndefined()
 
     // The ruler counts squares: four squares across is 20 ft.
-    await page.getByRole('button', { name: 'Ruler' }).click()
+    await (await mapTool(page, 'Ruler')).click()
     await clickPicture(page, m, [105, 455])
     await clickPicture(page, m, [385, 455])
     await expect(page.locator('.measure-bar')).toContainText('20 ft')
     await expect(page.locator('.measure-bar')).toContainText('(4 squares)')
-    await page.getByRole('button', { name: 'Ruler' }).click()
+    await (await mapTool(page, 'Ruler')).click()
 
     // Fog on: Room uncovers the left room only, up to its walls and the closed door.
-    await page.getByRole('button', { name: /^Fog/ }).click()
+    await (await mapTool(page, 'What players see')).click()
     await page.getByLabel('Players see only what you uncover').click()
     await expect(page.getByLabel('Players see only what you uncover')).toBeChecked()
     await page.getByRole('button', { name: 'Room' }).click()
@@ -266,7 +266,7 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     const shapesSent = () => gm.sent.filter((x) => x.event === 'shape')
 
     // The GM's fireball: a 20 ft circle (4 squares), its middle on the corner nearest the click.
-    await page.locator('.map-tools').getByRole('button', { name: 'Shapes' }).click()
+    await (await mapTool(page, 'Shapes')).click()
     const bar = page.locator('.shapes-bar')
     await expect(bar.getByLabel('Size in feet')).toHaveValue('20')
     await clickPicture(page, m, [214, 204])
@@ -310,7 +310,7 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     await expect(page.locator('path.map-shape')).toHaveCount(2)
 
     // On the table screen (a window of its own), once the map is up.
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .live-picture')).toBeVisible()
@@ -326,7 +326,7 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     // On a GM-only map a shape stays on the GM's screen: nothing is sent.
     await patchRecord(page, 'maps', m.id, { visibility: 'gm' })
     await open(page, `/w/${world.slug}/maps/${m.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Shapes' }).click()
+    await (await mapTool(page, 'Shapes')).click()
     await expect(bar).toContainText('This map is GM only')
     const sentBefore = shapesSent().length
     await clickPicture(page, m, [700, 420])
@@ -373,7 +373,7 @@ test('tokens for the fight: put down tap after tap, dragged, a ring for whose tu
     await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 
     // The Tokens tool, zoomed out a step so the whole picture is in view beside its panel.
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(page, 'Tokens')).click()
     const panel = page.locator('.tokens-panel')
     const bar = page.locator('.tokens-bar')
     const wide = async () => (await page.locator('.leaflet-image-layer').first().boundingBox())!.width
@@ -464,7 +464,7 @@ test('tokens for the fight: put down tap after tap, dragged, a ring for whose tu
     expect(JSON.stringify(lastTable())).not.toContain('"spot"')
 
     // The table screen draws them, ring and all.
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .map-token')).toHaveCount(3)

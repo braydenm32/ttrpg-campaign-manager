@@ -158,21 +158,24 @@ test.describe('GM view', () => {
     await expect(page.getByText('Back to GM view')).toHaveCount(0)
   })
 
-  test('“screen” and Enter never turns this window into the master screen; its GM corner opens in a window of its own (DIR-8)', async ({ page, world, device }) => {
+  test('“screen” and Enter never turns this window into the master screen; its GM corner opens in a window of its own (DIR-8); “master screen” and “touchscreen” find the one Table screen (13c)', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}`)
     let box = await openSearch(page, device)
-    // Its own name typed in full, so it is the best match: Enter still never takes this window there.
+    // Its old name typed in full: Enter still never takes this window there.
     await box.fill('master screen')
-    await expect(result(page, 'GM corner (master screen)')).toBeVisible()
+    await expect(result(page, 'GM corner (table screen with touch on)')).toBeVisible()
+    await expect(result(page, 'Table screen')).toBeVisible()
     await box.press('Enter')
     await page.waitForTimeout(500)
     expect(here(page)).not.toMatch(/^\/master\//)
     await open(page, `/w/${world.slug}`)
     box = await openSearch(page, device)
+    await box.fill('touchscreen')
+    await expect(result(page, 'Table screen')).toBeVisible()
     await box.fill('master screen')
     // A window of its own (noopener, so it is the context's new page rather than this one's popup).
     const popup = page.context().waitForEvent('page')
-    await result(page, 'GM corner (master screen)').click()
+    await result(page, 'GM corner (table screen with touch on)').click()
     const other = await popup
     await expect.poll(() => new URL(other.url()).pathname).toBe(`/master/${world.slug}`)
     await other.close()

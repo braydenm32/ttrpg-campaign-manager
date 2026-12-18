@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
-import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
+import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
+import { screenCards, screenOf, SCREENS, toolEntries } from '../src/toolScreens'
 
 /**
  * The menus in src/nav.ts, checked without a browser: every address in App.tsx has a home in them
@@ -209,6 +210,44 @@ test('every Toolbox tile and every tool inside a screen goes to a real screen, n
   }
 })
 
+test('the Toolbox’s cards (3c): every tool sits on its screen’s card, every screen of its own is a card or a tile, and nothing twice', () => {
+  // Every tool the GM can have finds a card by where it lives: none falls to “Other screens”.
+  for (const t of TOOLS.filter((x) => x.who.includes('gm'))) expect(screenOf(t.where), `${t.label} (${t.where})`).not.toBe('other')
+  for (const f of [GM, { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' } as NavFacts, { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' } as NavFacts]) {
+    const all = toolEntries(f)
+    const { cards, alone } = screenCards(f, all)
+    const onCards = cards.flatMap((c) => c.tools)
+    // Each tool inside a screen once, on a card; each More item once, as a card's own screen or a tile.
+    expect(onCards.map((e) => e.key).sort()).toEqual(all.filter((e) => e.where).map((e) => e.key).sort())
+    const items = [...cards.flatMap((c) => (c.entry ? [c.entry.key] : [])), ...alone.map((e) => e.key)]
+    expect(items.sort()).toEqual(all.filter((e) => !e.where).map((e) => e.key).sort())
+    expect(cards.map((c) => c.id)).not.toContain('other')
+    // A card is there only with a tool on it, in SCREENS' order, and every card can be opened.
+    for (const c of cards) {
+      expect(c.tools.length, c.id).toBeGreaterThan(0)
+      expect(c.to, c.id).toBeTruthy()
+    }
+    const order = cards.map((c) => SCREENS.findIndex((s) => s.id === c.id))
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  }
+  // A world with a game, a session in hand: the cards the owner saw in the mock-up, the Lectern first.
+  const { cards } = screenCards(GM, toolEntries(GM))
+  expect(cards.map((c) => c.id)).toEqual(['lectern', 'map', 'session', 'page', 'lookup', 'settings', 'lists', 'generators', 'stories', 'date', 'handouts', 'screen'])
+  expect(cards.find((c) => c.id === 'map')).toMatchObject({ open: 'Open Maps', to: '/w/w/maps' })
+  expect(cards.find((c) => c.id === 'lists')).toMatchObject({ open: 'Open People', to: '/w/w/npcs' })
+  expect(cards.find((c) => c.id === 'lectern')).toMatchObject({ label: 'The Lectern', to: '/w/w/s/s/lectern' })
+  // A world with no game has no Lectern, session, handouts or table screen card, and its calendar is called so.
+  const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' }
+  const quiet = screenCards(building, toolEntries(building)).cards
+  for (const id of ['lectern', 'session', 'handouts', 'screen']) expect(quiet.map((c) => c.id)).not.toContain(id)
+  expect(quiet.find((c) => c.id === 'date')!.label).toBe('Calendar')
+  // Before the first session the Lectern's card opens where one is planned, as its tools do.
+  const none: NavFacts = { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' }
+  const first = screenCards(none, toolEntries(none)).cards.find((c) => c.id === 'lectern')!
+  expect(first.to).toBe('/w/w/session')
+  expect(first.tools.every((e) => e.planFirst)).toBe(true)
+})
+
 test('before the first session the table tools are still listed, saying “Plan a session first” and going where one is planned; not in a worldbuilding world', () => {
   const none: NavFacts = { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' }
   const session = TOOLS.filter((t) => t.session)
@@ -248,12 +287,24 @@ test('a map’s tools say where they are on a laptop (a button along the top) an
   // A laptop's map has no button called Tools (MAP-6).
   for (const t of onMap) expect(t.where, t.label).not.toMatch(/Tools ›/)
   // The ones that are behind “All tools” on a phone say so there.
-  for (const id of ['hexcrawl', 'roads', 'light', 'tokens', 'partyview', 'drawing', 'partymarker', 'drawon']) {
+  // On a laptop the GM's toolbar shows Build or Play (11c), so the tools of one side say which; a phone has no sides.
+  for (const id of ['hexcrawl', 'roads', 'light', 'tokens', 'partyview', 'drawing', 'partymarker', 'drawon', 'fog', 'maptime', 'showmap', 'printmap', 'ruler']) {
     const t = TOOLS.find((x) => x.id === id)!
     expect(t.wherePhone, id).toMatch(/› All tools ›/)
-    expect(t.wherePhone!.replace(' › All tools', ''), id).toBe(t.where)
+    expect(t.wherePhone, id).not.toMatch(/› (Build|Play) ›/)
+    expect(t.wherePhone!.replace(' › All tools', ''), id).toBe(t.where.replace(/ › (Build|Play)/, ''))
   }
-  expect(TOOLS.find((t) => t.id === 'hexcrawl')!.where).toBe('Maps (open a map › Map settings › Hexes)')
+  expect(TOOLS.find((t) => t.id === 'hexcrawl')!.where).toBe('Maps (open a map › Build › Map settings › Hexes)')
+  expect(TOOLS.find((t) => t.id === 'tokens')!.where).toBe('Maps (open a map › Play › Tokens)')
+  // Fog, how it lifts and the light are in What players see, on both sides (12b).
+  expect(['fog', 'partyview', 'light'].map((id) => TOOLS.find((t) => t.id === id)!.where)).toEqual([
+    'Maps (open a map › What players see)',
+    'Maps (open a map › What players see › How it lifts)',
+    'Maps (open a map › What players see › Light)',
+  ])
+  // A worldbuilding world's map has no Build | Play: its tools leave the side out.
+  expect(whereFor(TOOLS.find((t) => t.id === 'roads')!.where, { building: true })).toBe('Maps (open a map › Line)')
+  expect(whereFor(TOOLS.find((t) => t.id === 'roads')!.where, { building: false })).toBe('Maps (open a map › Build › Line)')
 })
 
 test('“Who’s speaking” points at Show players (14a); names and treasure land on their part of Generators', () => {
@@ -262,8 +313,24 @@ test('“Who’s speaking” points at Show players (14a); names and treasure la
   const places = navPlaces(GM)
   expect(places.find((p) => p.title === 'Random names')!.to).toBe('/w/w/generators?at=names')
   expect(places.find((p) => p.title === 'Random treasure')!.to).toBe('/w/w/generators?at=treasure')
-  // A tool that opens a window of its own does so from search too (the master screen's GM corner, DIR-8).
-  expect(places.find((p) => p.title === 'GM corner (master screen)')!.external).toBe(true)
+  // A tool that opens a window of its own does so from search too (the GM corner, on the table screen with touch on, DIR-8).
+  expect(places.find((p) => p.title === 'GM corner (table screen with touch on)')!.external).toBe(true)
+})
+
+test('one Table screen (13c): it opens with touch on only while “Usable with a touchscreen” is ticked on this device; no Master screen of its own; found by its old name', () => {
+  const items = MORE_GROUPS.flatMap((g) => g.items)
+  expect(items.filter((t) => /screen/i.test(t.label)).map((t) => t.label)).toEqual(['Table screen'])
+  const screen = items.find((t) => t.id === 'screen')!
+  expect(screen.to(GM)).toBe('/screen/w')
+  expect(screen.to({ ...GM, touch: true })).toBe('/master/w')
+  const places = (f: NavFacts) => navPlaces(f).filter((p) => p.title === 'Table screen')
+  expect(places(GM).map((p) => p.to)).toEqual(['/screen/w'])
+  expect(places({ ...GM, touch: true }).map((p) => [p.to, p.external])).toEqual([['/master/w', true]])
+  for (const words of ['master screen', 'touchscreen', 'usable with a touchscreen']) expect(places(GM)[0].words).toContain(words)
+  // The GM corner always opens it with touch on.
+  expect(TOOLS.find((t) => t.id === 'gmcorner')!.to(GM)).toBe('/master/w')
+  // A worldbuilding world: neither.
+  expect(places({ ...GM, building: true, touch: true })).toEqual([])
 })
 
 test('with two campaigns, the “All sessions” tab is the one whose page is open', () => {

@@ -512,7 +512,7 @@ export interface GmScreen {
   pieceGroups?: import('./mapPicks').PieceGroup[]
   /**
    * The tools the GM starred in the Toolbox (src/toolbox.tsx): `m:<id>` for a More item, `t:<id>`
-   * for a tool inside a screen. Unset means the starting few. Listed under Toolbox in the sidebar.
+   * for a tool inside a screen. Unset means the starting few. Listed under Starred tools in the sidebar.
    */
   tools?: string[]
   /**

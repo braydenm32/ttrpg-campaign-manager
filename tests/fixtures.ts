@@ -82,6 +82,18 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   view: ['gm', { option: true }],
   page: async ({ atlas, view }, provide) => {
     const page = await atlas.context.newPage()
+    // Each test's tab starts the map toolbar on its usual side (Build | Play, src/mapToolbar.tsx), as a
+    // new device does, whatever side a test before it in this browser profile left (once per tab, so a
+    // reload still finds the side the test picked).
+    await page.addInitScript(() => {
+      try {
+        if (sessionStorage.getItem('test.mapSide')) return
+        sessionStorage.setItem('test.mapSide', '1')
+        for (const k of Object.keys(localStorage)) if (k.startsWith('atlas.mapSide.')) localStorage.removeItem(k)
+      } catch {
+        /* about:blank */
+      }
+    })
     await setView(page, atlas.world, view)
     await provide(page)
     await page.close()
@@ -111,6 +123,24 @@ export async function setView(page: Page, world: World, view: View) {
     },
     { key: `viewMode.${world.id}`, view, preview: `previewAs.${world.id}` },
   )
+}
+
+/** The laptop map toolbar's Play side (src/mapToolbar.tsx); every other tool is on Build, Select and What players see on both. */
+const PLAY_TOOLS = ['Ruler', 'Trip', 'Ping', 'Draw', 'Tokens', 'Shapes', 'Show players']
+
+/** Turns the GM's map toolbar on a laptop to one side of Build | Play (nothing to do where there is no switch). */
+export async function mapSide(page: Page, side: 'Build' | 'Play') {
+  const tools = page.locator('.map-tools')
+  await tools.waitFor()
+  const radio = tools.getByRole('radiogroup', { name: 'Build or Play' }).getByRole('radio', { name: side })
+  if ((await radio.count()) && (await radio.getAttribute('aria-checked')) !== 'true') await radio.click()
+}
+
+/** A button of the GM's map toolbar on a laptop, its side of Build | Play turned up first (Select and What players see are on both). */
+export async function mapTool(page: Page, name: string) {
+  if (name !== 'Select' && name !== 'What players see') await mapSide(page, PLAY_TOOLS.includes(name) ? 'Play' : 'Build')
+  else await page.locator('.map-tools').waitFor()
+  return page.locator('.map-tools').getByRole('button', { name, exact: true })
 }
 
 /** Waits until the screen has finished loading: no "Loading…", the address settled. */

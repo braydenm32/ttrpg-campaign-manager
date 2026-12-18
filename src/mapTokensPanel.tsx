@@ -35,7 +35,7 @@ import {
 import type { Person } from './players/owners'
 import { PagePicker } from './PagePicker'
 import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
-import { SeesInTheDark, TheySeeBox, UncoverChoice } from './partyView'
+import { SeesInTheDark, UncoverLine } from './partyView'
 import { pagePath } from './paths'
 import { toast } from './undo'
 
@@ -53,8 +53,9 @@ export type Armed =
 
 /**
  * The bar while the Tokens tool is on: one line of help, the tip, the device's "New tokens start
- * hidden", then `players` (what players may do with their tokens: TokenRulesSwitches) and `fight`
- * (the turn buttons, when the session in hand has a fight).
+ * hidden", then `players` (what players may do with their tokens: TokenRulesSwitches), one line on
+ * how the map is uncovered (the choice itself is in What players see, which `onUncover` opens) and
+ * `fight` (the turn buttons, when the session in hand has a fight).
  */
 export function TokensBar({
   map,
@@ -64,6 +65,7 @@ export function TokensBar({
   players,
   fight,
   doors,
+  onUncover,
 }: {
   map: WorldMap
   hint: string
@@ -74,6 +76,8 @@ export function TokensBar({
   fight?: ReactNode
   /** The map's doors open and shut with a click (src/mapDoorsLayer.tsx): a word on how, on a map with doors. */
   doors?: ReactNode
+  /** Opens What players see, where Uncovering is chosen. */
+  onUncover: () => void
 }) {
   return (
     <div className="map-toolbar measure-bar tokens-bar">
@@ -82,14 +86,12 @@ export function TokensBar({
       <label className="inline-check small" title="Tokens you put down that aren’t player characters start hidden from players, until you show them">
         <input type="checkbox" checked={startHidden} onChange={(e) => setStartHidden(e.target.checked)} /> New tokens start hidden
       </label>
-      {/* ("They see", for Party's view on a map with no walls: on this line, where it fits) */}
-      <TheySeeBox map={map} />
       {players && (
         <span className="tokens-players" role="group" aria-label="What players may do">
           {players}
         </span>
       )}
-      <UncoverChoice map={map} />
+      <UncoverLine map={map} onOpen={onUncover} />
       {fight}
       {doors}
       {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
@@ -500,8 +502,8 @@ function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: s
       Carries <Help topic="tokenCarries" />
       <select value={kind} onChange={(e) => void set(isLightKind(e.target.value) ? e.target.value : undefined)} aria-label="The light this token carries">
         <option value="">Nothing</option>
-        {/* the very list the Light bar offers for the party's light (LIGHT_KINDS), by the same names; read
-            here rather than through the Light bar, which this card would otherwise load with the app */}
+        {/* the very list the Light part of What players see offers for the party's light (LIGHT_KINDS), by the same names; read
+            here rather than through mapLightBar.tsx, which this card would otherwise load with the app */}
         {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
           <option key={k} value={k}>
             {LIGHT_KINDS[k].label}

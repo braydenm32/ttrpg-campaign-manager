@@ -1,5 +1,5 @@
 import type { Browser } from '@playwright/test'
-import { expect, go, here, open, test, type Page } from './fixtures'
+import { expect, go, here, open, test, type Page, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
@@ -636,7 +636,7 @@ test('damage and healing from a token’s card on the map, with Undo', async ({ 
   try {
     await open(page, `/w/${world.slug}/maps/${cinderford.id}`)
     await expect(page.locator('.map-token')).toHaveCount(3)
-    await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(page, 'Tokens')).click()
     const panel = page.locator('.tokens-panel')
     const card = (name: string) => panel.locator('.token-row').filter({ hasText: name }).getByRole('button').click()
     await card('ZZGoblin')
@@ -947,7 +947,7 @@ test('a map drawn with a scale bar measures trips by it, with no scale set (the 
   await open(page, w)
   expect((await getRecord(page, 'maps', map.id))?.scale).toBeUndefined()
   await open(page, `${w}/maps/${map.id}`)
-  await page.getByRole('button', { name: 'Trip', exact: true }).click()
+  await (await mapTool(page, 'Trip')).click()
   const bar = page.locator('.trip-bar')
   const clear = bar.getByRole('button', { name: 'Clear' })
   if (await clear.isEnabled()) await clear.click()

@@ -1,0 +1,28 @@
+/* The GM's map toolbar (src/mapToolbar.tsx): "Build | Play", and the "What players see" panel beside the map. */
+
+/* Build | Play: the side showing reads as picked, apart from the gold of the tool picked beside it. */
+.map-side { background: var(--panel-2); }
+.map-side button.on { background: var(--panel); color: var(--text); font-weight: 600; }
+
+/* What players see: three parts, each a heading and its controls flowing on. */
+.players-see h2 { margin: 0 0 .4em; }
+.players-see .see-part { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; margin: 0 0 1em; padding: 0; border: none; background: none; }
+.players-see .see-part > h3 { flex: 1 0 100%; margin: .3em 0 0; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.players-see .see-part > .inline-check,
+.players-see .see-part > .see-row { flex: 1 0 100%; }
+.players-see .see-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; }
+.players-see .see-part select { max-width: 100%; }
+.players-see .see-part .segmented button { white-space: nowrap; }
+/* The panel is narrow: its buttons a little smaller than the toolbar's, so a part's row stays one line (a phone's sheet keeps them finger-sized). */
+.map-panel .players-see .see-part button:not(.help-button):not(.link) { padding: .35em .55em; font-size: .9rem; }
+.map-panel .players-see .see-row { gap: .35em; }
+.players-see .see-lifts .tokens-sees { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+.players-see .see-lifts .tokens-sees .hp-input { width: 4.6em; flex: none; }
+.players-see .see-more { border-top: 1px solid var(--border); padding-top: .6em; }
+.players-see .see-more > summary { cursor: pointer; color: var(--muted); }
+.players-see .see-more > :not(summary) { display: block; margin-top: .5em; }
+/* On a phone the tool's sheet has the name and × already. */
+.map-tool-sheet .players-see > header { display: none; }
+
+/* The Tokens bar's one line on how the map is uncovered, with the way to the panel. */
+.tokens-bar .tokens-uncovering { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3em; }

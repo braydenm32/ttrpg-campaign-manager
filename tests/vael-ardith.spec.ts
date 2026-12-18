@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, open, setView, test } from './fixtures'
+import { expect, open, setView, test, mapTool } from './fixtures'
 import { getRecord } from './lib/records'
 import type { FogShape } from '../src/db'
 import { adviceFor } from '../src/arms/advice'
@@ -132,8 +132,11 @@ test('in the app: the Glass Barrow opens with the party’s tokens down and the 
   await open(page, `/w/${world.slug}/maps/${map.id}`)
   await expect(page.locator('.map-token')).toHaveCount(8)
   await expect(page.locator('.fog-layer')).toHaveCount(1)
-  await page.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-  await expect(page.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' })).toHaveAttribute('aria-checked', 'true')
+  // (as the Start Here tour says: What players see, How it lifts; the Tokens bar says so too)
+  await (await mapTool(page, 'What players see')).click()
+  await expect(page.locator('.players-see .see-lifts').getByRole('radio', { name: 'Party’s view' })).toHaveAttribute('aria-checked', 'true')
+  await (await mapTool(page, 'Tokens')).click()
+  await expect(page.locator('.tokens-bar .tokens-uncovering')).toContainText('Uncovering Party’s view')
   // Opened on the GM's device, it works out what the characters see: their street is uncovered (the
   // bakery with the spiders too), the Cold Room a hundred feet below is not, so the Captain is left to the fog.
   const shapes = async () => ((await getRecord(page, 'maps', map.id)) as { fog?: { shapes: FogShape[] } } | undefined)?.fog?.shapes ?? []
@@ -186,7 +189,7 @@ test('the Start Here tour ends at the Toolbox, naming it as a laptop and a phone
   expect(stops.at(-1)).toBe('Everything else: the Toolbox')
   expect(stops).toContain('A battle map, ready')
   const last = tour.slice(tour.indexOf('**Everything else: the Toolbox.**')).split('\n')[0]
-  for (const words of ['last area in the sidebar', '**More** on the bar along the bottom', '**Find a tool…**', '**Coat-of-arms maker**', '**Dress that links to its period**', '**Wants and hooks**'])
+  for (const words of ['at the foot of the sidebar', '**More** on the bar along the bottom', '**Find a tool…**', '**Coat-of-arms maker**', '**Dress that links to its period**', '**Wants and hooks**'])
     expect(last).toContain(words)
   await open(page, `/w/${world.slug}/p/${world.pageSlug('Start Here')}`)
   await expect(page.locator('main')).toContainText('Everything else: the Toolbox.')

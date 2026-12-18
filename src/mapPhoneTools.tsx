@@ -7,7 +7,7 @@ import { toast } from './undo'
 import './mapPhoneTools.css'
 
 /**
- * The map's tools on a phone (src/pages/MapView.tsx; a laptop keeps its toolbar as it is):
+ * The map's tools on a phone (src/pages/MapView.tsx; a laptop has its toolbar, Build | Play, src/mapToolbar.tsx):
  *
  *  - a bar of five tools along the foot of the map, in thumb reach, and “All tools” for the rest,
  *    in a sheet of tiles in three groups (At the table, Mark the map, This map);
@@ -44,7 +44,7 @@ const GROUPS: { id: MapTool['group']; label: string }[] = [
 const BAR_SIZE = 5
 /** The bar until it is changed: the first five of these this map has. */
 const FIRST_BAR: Record<'gm' | 'player', string[]> = {
-  gm: ['select', 'tokens', 'measure', 'pin', 'fog', 'ping', 'trip', 'print'],
+  gm: ['select', 'tokens', 'measure', 'pin', 'see', 'ping', 'trip', 'print'],
   player: ['measure', 'ping', 'shape', 'print', 'time'],
 }
 
@@ -68,13 +68,17 @@ export function useNarrow() {
 
 const barKey = (role: 'gm' | 'player') => `codex.mapBar.${role}`
 const BAR_EVENT = 'codex-map-bar'
+/** Tools gone into another (the owner's 12b: Fog and Light into What players see): a bar that had one has the new one in its place. */
+const BECAME: Record<string, string> = { fog: 'see', light: 'see' }
 
 function readBar(role: 'gm' | 'player'): string[] | undefined {
   try {
     const raw = localStorage.getItem(barKey(role))
     if (!raw) return undefined
     const ids = JSON.parse(raw)
-    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string').slice(0, BAR_SIZE) : undefined
+    if (!Array.isArray(ids)) return undefined
+    const now = ids.filter((x): x is string => typeof x === 'string').map((id) => BECAME[id] ?? id)
+    return now.filter((id, i) => now.indexOf(id) === i).slice(0, BAR_SIZE)
   } catch {
     return undefined
   }

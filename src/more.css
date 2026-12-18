@@ -30,7 +30,42 @@
 .more-item small span { display: inline; }
 .more-item small span.phone-only { display: none; }
 @media (max-width: 800px) { .more-item small span.phone-only { display: inline; } }
-.toolbox-inside { margin: 1.6em 0 -.6em; padding-top: 1em; border-top: 1px solid var(--border); }
+/* One card per screen (3c): its name, an Open button and its star, a line about it, then its tools as small links. */
+.toolbox-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr)); gap: .5em; }
+.toolbox-card { display: flex; flex-direction: column; gap: .7em; padding: .75em .9em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); min-width: 0; }
+.toolbox-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; column-gap: .75em; row-gap: .15em; align-items: center; }
+.toolbox-card-head > .icon { grid-column: 1; color: var(--accent); }
+.toolbox-card-head > b { grid-column: 2; min-width: 0; }
+.toolbox-card-head > .more-count { grid-column: 3; margin-left: 0; }
+.toolbox-card-head > .toolbox-open { grid-column: 4; flex: none; padding: .25em .8em; }
+.toolbox-card-head > .tool-star { grid-column: 5; position: static; margin: 0 -.35em 0 -.45em; }
+.toolbox-card-head > small { grid-column: 2 / -1; font-size: .85em; line-height: 1.35; }
+.toolbox-card > .tool-plan-first { margin: 0; color: var(--accent-text, var(--accent)); font-weight: 600; }
+.toolbox-links { list-style: none; margin: 0; padding: .65em 0 0; display: flex; flex-wrap: wrap; gap: .4em; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.toolbox-link { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); padding: 0 .15em 0 .75em; }
+.toolbox-link > a { color: var(--text); text-decoration: none; font-size: .88rem; padding: .22em 0; min-width: 0; }
+.toolbox-link > a:hover { color: var(--accent); }
+.toolbox-link:not(:has(.tool-star)) { padding-right: .75em; }
+.toolbox-link .tool-new { font-size: .62rem; margin-left: .45em; }
+.toolbox-link .tool-star { position: static; padding: .25em .3em; min-height: 0; min-width: 0; font-size: .85rem; }
+/* A phone: World settings, Viewing as and Tips in one row at the top (4a), and the cards one under another. */
+.toolbox-top { flex-direction: column; gap: .5em; margin: 0 0 1em; }
+.toolbox-top-row { display: flex; align-items: flex-end; justify-content: space-between; gap: .5em; }
+.toolbox-top-settings { min-height: 44px; padding: 0 .75em; font-size: .9rem; gap: .45em; color: var(--text); background: var(--panel); white-space: nowrap; }
+.toolbox-top-settings .icon { color: var(--accent); }
+.toolbox-top .mode-switch { gap: .2em; font-size: .72rem; color: var(--muted); }
+.toolbox-top .mode-switch .segmented { flex-wrap: nowrap; }
+.toolbox-top .mode-switch .segmented button { min-height: 44px; padding: 0 .8em; font-size: .9rem; }
+.toolbox-top .tips-switch { display: inline-flex; align-items: center; gap: .45em; min-height: 44px; padding: 0 .3em 0 .5em; color: var(--muted); font-size: .9rem; }
+.toolbox-top .tips-knob { background: var(--border); }
+.toolbox-top .tips-switch[aria-checked='true'] .tips-knob { background: var(--accent); }
+.toolbox-top .sync-badge { align-self: flex-start; }
+@media (max-width: 800px) {
+  .toolbox-top.phone-only { display: flex; }
+  .toolbox-cards { grid-template-columns: minmax(0, 1fr); }
+  .toolbox-link { padding-left: .8em; }
+  .toolbox-link > a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+}
 
 /* ——— World settings ——— */
 .settings-tabs { flex-wrap: wrap; }

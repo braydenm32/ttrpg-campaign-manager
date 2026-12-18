@@ -116,7 +116,7 @@ export function DoorBadges({ map, doors }: { map: Pick<WorldMap, 'id'>; doors: M
   )
 }
 
-/** A short word in the Tokens and Light bars, on a map with doors: what a badge does, and its help tip. */
+/** A short word in the Tokens bar and under More in What players see, on a map with doors: what a badge does, and its help tip. */
 export function DoorsNote() {
   return (
     <span className="row small doors-note">

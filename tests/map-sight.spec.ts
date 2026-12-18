@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
@@ -664,7 +664,7 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
   const lastMap = () => gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${wid}` && Array.isArray(x.payload.pins)).at(-1)?.payload
   const sent = () => lastMap()?.pins as { id: string; label: string }[] | undefined
   if (show) {
-    await page.locator('.map-tools').getByRole('button', { name: 'Show players' }).click()
+    await (await mapTool(page, 'Show players')).click()
     await expect(page.locator('.map-live-chip')).toBeVisible()
     await expect.poll(() => sent()?.length, { timeout: 20_000 }).toBe(tokens.length)
   }
@@ -808,8 +808,8 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     context = it.context
     const { page: host, gm, wid, fog, sent } = it
     await expect.poll(() => [...gm.joined]).toContain(`realtime:gm:${wid}`)
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    const bar = host.locator('.tokens-bar')
+    await (await mapTool(host, 'What players see')).click()
+    const bar = host.locator('.players-see')
     const byHand = bar.getByRole('radio', { name: 'By hand' })
     const partys = bar.getByRole('radio', { name: 'Party’s view' })
     await expect(byHand).toHaveAttribute('aria-checked', 'true')
@@ -910,11 +910,15 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
     const theirs = (rows: Row[]) => rows.filter((r) => (r.worldId ?? r.id) === COPY)
     for (const store of ['worlds', 'maps', 'pins', 'assets']) expect(JSON.stringify(theirs(await readAll<Row>(page, store)))).not.toMatch(/test-t-foe|Enemy 1|seen:|unseen|uncover|tokenDark/)
     // its card says why, and its Hidden box is the GM's own choice (not ticked)
+    await (await mapTool(host, 'Tokens')).click()
     await host.locator('.token-row').filter({ hasText: 'Enemy 1' }).getByRole('button').click()
     const card = host.locator('.token-card')
     await expect(card).toContainText('Out of sight: players see it when a character does.')
     await expect(card.getByRole('checkbox', { name: 'Hidden from players' })).not.toBeChecked()
     await card.getByRole('button', { name: 'Close the token’s card' }).click()
+    // (What players see, behind the Tokens panel, comes back in front)
+    await (await mapTool(host, 'What players see')).click()
+    await expect(byHand).toBeVisible()
     if (process.env.SHOTS_DIR) {
       await host.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-gm.png` })
       await page.screenshot({ path: `${process.env.SHOTS_DIR}/party-view-player.png` })
@@ -955,8 +959,7 @@ test('in the app: Party’s view uncovers what the characters see, a player’s 
 
     // The GM covers everything by hand: it stays covered, though the party still stands there, until
     // a character sees again (here: the door opened, and Wren sees her room and through the door).
-    await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
-    await host.getByRole('button', { name: 'Cover all', exact: true }).click()
+    await host.locator('.players-see').getByRole('button', { name: 'Cover all', exact: true }).click()
     await expect.poll(async () => (await fog())!.shapes.length).toBe(0)
     await host.waitForTimeout(1500)
     expect((await fog())!.shapes).toEqual([])
@@ -986,9 +989,10 @@ test('in the app: on a dark map a character sees only as far as “Sees in the d
     // Dark, the fog on only for the dark (as the Light bar does it), no lights.
     await patchRecord(host, 'maps', mapId, { fog: { on: true, shapes: [{ id: 'light:all', mode: 'reveal', points: [[0, 0], [0, 700], [700, 700], [700, 0]] }], light: { level: 'dark', lights: [], fogForLight: true } } })
     await open(host, new URL(host.url()).pathname)
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    await host.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    await (await mapTool(host, 'What players see')).click()
+    await host.locator('.players-see').getByRole('radio', { name: 'Party’s view' }).click()
     await expect.poll(async () => (await fog())?.uncover).toBe('party')
+    await (await mapTool(host, 'Tokens')).click()
     // within 30 ft and within 60 ft of her, both in view; the next room is past 60 ft and behind the wall
     const NEAR: XY = [245, 455]
     const MID: XY = [595, 630]
@@ -1100,7 +1104,9 @@ test('in the app: a foe put where no character sees it never reaches players the
     }
 
     // The GM drags Enemy 1 behind the short wall: out of sight in the same write.
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+    await (await mapTool(host, 'Tokens')).click()
+    // (the note that the map is on players' screens can sit over the foe at the foot of the map)
+    if (await host.locator('.undo-toast').isVisible()) await host.locator('.undo-toast .undo-close').click()
     await settled()
     let from = gm.sent.length
     const wrote = (await pinWrites(host)).length
@@ -1154,7 +1160,7 @@ test('in the app: a foe put where no character sees it never reaches players the
     const card = host.locator('.token-card')
     const openCard = async (name: string) => {
       // (from the Tokens panel's list, the Tokens tool in hand)
-      if (!(await host.locator('.tokens-bar').isVisible())) await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
+      if (!(await host.locator('.tokens-bar').isVisible())) await (await mapTool(host, 'Tokens')).click()
       await host.locator('.token-row').filter({ hasText: name }).getByRole('button').click()
     }
     await openCard('Enemy 1')
@@ -1178,7 +1184,7 @@ test('in the app: a foe put where no character sees it never reaches players the
 
     // The fog's box switched off: back to By hand, the foe out of sight shown again and the list gone;
     // the one hidden by hand stays hidden.
-    await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
+    await (await mapTool(host, 'What players see')).click()
     const box = host.locator('.fog-bar').getByRole('checkbox', { name: 'Players see only what you uncover' })
     await box.click()
     await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('players')
@@ -1187,12 +1193,10 @@ test('in the app: a foe put where no character sees it never reaches players the
     // On again, Party's view again (Enemy 2 out of sight again), then Remove fog: the same.
     await box.click()
     await expect.poll(async () => (await fog())!.on).toBe(true)
-    await host.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    await host.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    // (What players see is still open: How it lifts is in it, beside the fog)
+    await host.locator('.players-see').getByRole('radio', { name: 'Party’s view' }).click()
     await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('gm')
     expect((await fog())!.unseen).toEqual(['test-t-foe2'])
-    // (the fog's bar is still open: the Tokens bar opens beside it)
-    if (!(await host.locator('.fog-bar').isVisible())) await host.locator('.map-tools').getByRole('button', { name: /^Fog/ }).click()
     host.once('dialog', (d) => void d.accept())
     await host.getByRole('button', { name: 'Remove fog' }).click()
     await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('players')
@@ -1210,8 +1214,8 @@ test('in the app: two tabs with one map open work out a change once between them
     const it = await gmMap(browser, 'Test sight tabs', [{ id: 'test-wren', type: 'pc', name: 'Wren' }], [{ id: 'test-t-wren', label: 'Wren', position: pt(WREN), token: { side: 'pc' }, entityId: 'test-wren' }], false, recordWrites)
     context = it.context
     const { page: one, mapId, fog } = it
-    await one.locator('.map-tools').getByRole('button', { name: 'Tokens' }).click()
-    await one.locator('.tokens-bar').getByRole('radio', { name: 'Party’s view' }).click()
+    await (await mapTool(one, 'What players see')).click()
+    await one.locator('.players-see').getByRole('radio', { name: 'Party’s view' }).click()
     await expect.poll(async () => (await fog())?.uncover).toBe('party')
     const two = await context.newPage()
     await open(two, new URL(one.url()).pathname)
