@@ -76,6 +76,8 @@ export function useFrame(world: World | null | undefined): Frame {
   const inHand = first?.session
   const openId = pathname.match(/^\/w\/[^/]+\/s\/([^/]+)/)?.[1]
   const focus = sessions.find((s) => s.id === openId) ?? inHand
+  // A campaign's own page is open: the “All sessions” tab it lights leads to that campaign, not to the one in hand.
+  const openCampaign = pathname.match(/^\/w\/[^/]+\/c\/([^/]+)/)?.[1]
   const w = worldPath(worldId)
   const sessionHome = first?.underWay ? `${w}/s/${first.session.id}/lectern` : inHand && !isPlayed(inHand) ? `${w}/s/${inHand.id}?tab=prep` : `${w}/session`
   const visibleIds = new Set(entities.map((e) => e.id))
@@ -92,6 +94,7 @@ export function useFrame(world: World | null | undefined): Frame {
     cloud: !shared && !!world?.cloud?.enabled,
     sessionId: focus?.id,
     campaignId: focus?.campaignId ?? campaigns[0]?.id,
+    pageCampaignId: campaigns.find((c) => c.id === openCampaign)?.id,
     sessionHome,
     handouts,
     loot: partyLoot(entities, world).any,

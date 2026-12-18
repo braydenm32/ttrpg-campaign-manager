@@ -24,6 +24,12 @@
   font-size: .7rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
   color: var(--accent); border: 1px solid var(--accent);
 }
+/* A tool that needs a session, before the world has one. */
+.more-item .tool-plan-first { color: var(--accent-text, var(--accent)); font-weight: 600; }
+/* Where a tool is, in a laptop's words or a phone's (a map's tools are behind “All tools” there). */
+.more-item small span { display: inline; }
+.more-item small span.phone-only { display: none; }
+@media (max-width: 800px) { .more-item small span.phone-only { display: inline; } }
 .toolbox-inside { margin: 1.6em 0 -.6em; padding-top: 1em; border-top: 1px solid var(--border); }
 
 /* ——— World settings ——— */
@@ -34,6 +40,8 @@
 
 /* ——— Generators ——— */
 .gen-section { margin-top: 1.4em; }
+/* A part opened by name (?at=menu, sites, names, treasure) lands with its heading clear of the top bar. */
+.gen-section, .gen-section > .card { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 .gen-section > h2 { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
 
 /* ——— A short "players will see" review before something is shown or given to them ——— */

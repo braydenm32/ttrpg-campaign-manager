@@ -47,7 +47,7 @@ export default function Generators() {
   const system = useGameSystem(world)
   // A tavern's menu is priced beside what a mug of ale costs in this world.
   const coins = menuCoinsOf(world, system)
-  // “Tavern menus” and the dungeon generator in the Toolbox land on their own part of this long page.
+  // “Tavern menus”, the dungeon generator, names and treasure (the Toolbox, search) land on their own part of this long page.
   useKeepScroll(!!world)
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
@@ -204,13 +204,13 @@ export default function Generators() {
 
       {world && (
         <div className="home-grid gen-section">
-          <section className="card">
+          <section className="card" id="names">
             <h2>
               <Ico as={IdentificationCard} /> Names
             </h2>
             <NameGenerator world={world} entities={entities} />
           </section>
-          <section className="card">
+          <section className="card" id="treasure">
             <h2>
               <Ico as={Coins} /> Treasure
             </h2>

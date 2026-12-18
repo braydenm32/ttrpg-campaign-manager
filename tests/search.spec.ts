@@ -110,6 +110,67 @@ test.describe('GM view', () => {
       else await expect.poll(() => at(here(page))).toMatch(path)
     })
 
+  test('“who\'s” typed with a keyboard’s apostrophe finds Who’s speaking, which opens the Lectern at In this scene, whatever the layout', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    // The Talk layout leaves In this scene out; arriving at it brings it out (PLAY-1).
+    await page.evaluate(() => localStorage.setItem('lectern.layout', 'talk'))
+    try {
+      const box = await openSearch(page, device)
+      await box.fill("who's speaking")
+      const hit = result(page, 'Who’s speaking', 'Go to the Lectern \\(In this scene: tap a face\\)')
+      await expect(hit).toBeVisible()
+      await hit.click()
+      await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern\\?at=lectern-present$`))
+      await expect(page.locator('#lectern-present')).toBeInViewport()
+      await expect(page.locator('#lectern-present')).toContainText('Tap a face to show who’s speaking')
+    } finally {
+      await page.evaluate(() => localStorage.setItem('lectern.layout', 'all'))
+    }
+  })
+
+  test('a hyphen is a space: “coat of arms maker” finds the Coat-of-arms maker', async ({ page, world, device }) => {
+    await find(page, device, world, 'coat of arms maker', 'Coat-of-arms maker', 'Go to .+')
+  })
+
+  test('“layers” puts Map layers first, and Enter goes there, not to the Player view (DIR-7)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('layers')
+    const results = page.getByRole('dialog', { name: 'Search' }).locator('.search-results button')
+    await expect(results.first().locator('strong')).toHaveText('Map layers')
+    await expect(result(page, 'Player view')).toHaveCount(0)
+    await box.press('Enter')
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps`)
+    await expect(page.getByText('Back to GM view')).toHaveCount(0)
+  })
+
+  test('“screen” and Enter never turns this window into the master screen; its GM corner opens in a window of its own (DIR-8)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    let box = await openSearch(page, device)
+    await box.fill('screen')
+    await expect(result(page, 'GM corner (master screen)')).toBeVisible()
+    await box.press('Enter')
+    await page.waitForTimeout(500)
+    expect(here(page)).not.toMatch(/^\/master\//)
+    await open(page, `/w/${world.slug}`)
+    box = await openSearch(page, device)
+    await box.fill('master screen')
+    // A window of its own (noopener, so it is the context's new page rather than this one's popup).
+    const popup = page.context().waitForEvent('page')
+    await result(page, 'GM corner (master screen)').click()
+    const other = await popup
+    await expect.poll(() => new URL(other.url()).pathname).toBe(`/master/${world.slug}`)
+    await other.close()
+    expect(here(page)).toBe(`/w/${world.slug}`)
+  })
+
+  for (const [query, title, part] of [['names', 'Random names', 'names'], ['treasure', 'Random treasure', 'treasure']])
+    test(`“${query}” finds ${title}, which opens Generators at its part (MAKE-1)`, async ({ page, world, device }) => {
+      await (await find(page, device, world, query, title, 'Go to Generators')).click()
+      await expect.poll(() => here(page)).toBe(`/w/${world.slug}/generators?at=${part}`)
+      await expect(page.locator(`#${part}`)).toBeInViewport()
+    })
+
   test('“play” finds Play: the Lectern', async ({ page, world, device }) => {
     await (await find(page, device, world, 'play', 'Play: the Lectern', 'Go to')).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern$`))
@@ -148,8 +209,9 @@ test.describe('GM view', () => {
     const box = page.getByRole('dialog', { name: 'Search' }).getByRole('textbox')
     await box.fill('location')
     await expect(result(page, 'New place')).toBeVisible()
+    // In a world with a game in it an NPC is made by “New NPC” (“person” finds it too); a worldbuilding world says “New person”.
     await box.fill('person')
-    await expect(result(page, 'New person')).toBeVisible()
+    await expect(result(page, 'New NPC')).toBeVisible()
     // Two letters of another word for it aren't enough: "in" isn't asking for an inn.
     await box.fill('in')
     await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
@@ -157,7 +219,7 @@ test.describe('GM view', () => {
   })
 
   test('“new npc” makes a new NPC page (and Cancel removes it again)', async ({ page, world, device }) => {
-    await (await find(page, device, world, 'new npc', 'New person')).click()
+    await (await find(page, device, world, 'new npc', 'New NPC')).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/p/[^/?]+\\?edit=1&new=1$`))
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect.poll(() => here(page)).toBe(`/w/${world.slug}/npcs`)
@@ -228,6 +290,6 @@ test.describe('player view', () => {
     await expect(result(page, 'The Sleeper Below')).toHaveCount(0)
     await box.fill('new npc')
     await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
-    await expect(result(page, 'New person')).toHaveCount(0)
+    await expect(result(page, 'New NPC')).toHaveCount(0)
   })
 })

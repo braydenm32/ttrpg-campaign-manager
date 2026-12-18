@@ -5,6 +5,7 @@
  * "Find a setting" on World settings searches it; the app's Ctrl K search can list it too.
  * Plain data, no React, so anything can read it.
  */
+import { sameLetters } from './text'
 
 export type SettingsTab = 'features' | 'world' | 'sheets' | 'players' | 'account' | 'device' | 'data' | 'advanced' | 'about'
 
@@ -113,10 +114,10 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 /** Which section holds each part an ?at= address points at (anything else is on The world). */
 export const AT_TAB: Record<string, SettingsTab> = Object.fromEntries(SETTINGS_INDEX.flatMap((e) => (e.tab && e.at ? [[e.at, e.tab]] : [])))
 
-/** The words typed, each of which must be somewhere in the text. */
-const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean)
+/** The words typed, each of which must be somewhere in the text (either apostrophe, a hyphen or a space: `sameLetters`). */
+const words = (q: string) => sameLetters(q).split(/\s+/).filter(Boolean)
 const has = (text: string, q: string[]) => {
-  const t = text.toLowerCase()
+  const t = sameLetters(text)
   return q.every((w) => t.includes(w))
 }
 

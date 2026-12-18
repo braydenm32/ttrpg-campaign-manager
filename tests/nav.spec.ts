@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
-import { AREAS, CONTEXTUAL, locate, MORE_GROUPS, navPatterns, navPlaces, PLAYER_MORE_GROUPS, type LocateHelp, type Viewer } from '../src/nav'
+import { AREAS, CONTEXTUAL, locate, MORE_GROUPS, navPatterns, navPlaces, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
+import { sectionType } from '../src/paths'
 
 /**
  * The menus in src/nav.ts, checked without a browser: every address in App.tsx has a home in them
@@ -187,4 +188,83 @@ test('search finds every area, tab and More item by name, and the old place name
   // The names search used before the areas still find somewhere.
   for (const old of ['home', 'loose threads', 'generators and random tables', 'questions', 'campaigns'])
     expect(gm.some((p) => p.title.toLowerCase().includes(old) || p.words.includes(old)), old).toBe(true)
+})
+
+/** The GM in a world with a game in it, a session in hand and sync on: every tool has somewhere to go. */
+const GM: NavFacts = { worldId: 'w', viewer: 'gm', cloud: true, boards: 1, sessionId: 's', campaignId: 'c', sessionHome: '/w/w/s/s?tab=prep' }
+
+test('every Toolbox tile and every tool inside a screen goes to a real screen, never “Not found”', () => {
+  // The catch-alls answer anything, with “Not found” or the shelf: they don't count as a screen.
+  const routes = appRoutes().filter((r) => !r.endsWith('*'))
+  const items = [...MORE_GROUPS.flatMap((g) => g.items), ...TOOLS.filter((t) => t.who.includes('gm'))]
+  expect(items.length).toBeGreaterThan(80)
+  for (const t of items) {
+    const to = t.to(GM)
+    if (!to) continue
+    const path = to.split('?')[0]
+    const answers = routes.filter((r) => fits(path, r))
+    expect(answers, `${t.label} goes to ${to}, which no screen answers`).not.toEqual([])
+    // A list named by its section word (/w/w/npcs): the word must be a kind of page, or the list says Not found (“people” was).
+    if (answers.every((r) => r === '/w/:worldId/:section')) expect(sectionType(path.split('/')[3]), `${t.label} goes to ${to}`).toBeTruthy()
+  }
+})
+
+test('before the first session the table tools are still listed, saying “Plan a session first” and going where one is planned; not in a worldbuilding world', () => {
+  const none: NavFacts = { worldId: 'w', viewer: 'gm', campaignId: 'c', sessionHome: '/w/w/session' }
+  const session = TOOLS.filter((t) => t.session)
+  // The whole “At the Lectern” group, and the session's own tools (NEW-3 counted 19 missing).
+  expect(session.length).toBeGreaterThanOrEqual(19)
+  for (const t of session) {
+    if (t.when && !t.when(none)) continue
+    expect(toolPlace(t, none), t.label).toEqual({ to: '/w/w/session', planFirst: true })
+    // Once there is a session, the tool goes to it as before.
+    expect(toolPlace(t, GM).planFirst, t.label).toBeUndefined()
+    expect(toolPlace(t, GM).to, t.label).toBe(t.to(GM))
+  }
+  // Search finds them too, saying so.
+  const places = navPlaces(none)
+  for (const label of ['Dice', 'Initiative', 'Scene art', 'Cards and omens', 'Who’s speaking']) {
+    const p = places.find((x) => x.title === label)
+    expect(p, label).toBeTruthy()
+    expect(p!.planFirst, label).toBe(true)
+    expect(p!.to, label).toBe('/w/w/session')
+  }
+  expect(PLAN_FIRST).toBe('Plan a session first')
+  // A worldbuilding world keeps its game tools out of sight, sessions or not.
+  const building: NavFacts = { worldId: 'w', viewer: 'gm', building: true, sessionHome: '/w/w/session' }
+  for (const t of session) expect(toolPlace(t, building).planFirst, t.label).toBeUndefined()
+  const quiet = navPlaces(building).map((p) => p.title)
+  for (const label of ['Dice', 'Initiative', 'Scene art', 'Cards and omens', 'Who’s speaking']) expect(quiet, label).not.toContain(label)
+  // Players are never offered the GM's.
+  for (const t of session) expect(toolPlace(t, { ...none, viewer: 'player' }), t.label).toEqual({})
+})
+
+test('a map’s tools say where they are on a laptop (a button along the top) and on a phone (“All tools”)', () => {
+  const onMap = TOOLS.filter((t) => t.where.startsWith('Maps'))
+  expect(onMap.length).toBeGreaterThan(10)
+  // A laptop's map has no button called Tools (MAP-6).
+  for (const t of onMap) expect(t.where, t.label).not.toMatch(/Tools ›/)
+  // The ones that are behind “All tools” on a phone say so there.
+  for (const id of ['hexcrawl', 'roads', 'light', 'tokens', 'partyview', 'drawing', 'partymarker', 'drawon']) {
+    const t = TOOLS.find((x) => x.id === id)!
+    expect(t.wherePhone, id).toMatch(/› All tools ›/)
+    expect(t.wherePhone!.replace(' › All tools', ''), id).toBe(t.where)
+  }
+  expect(TOOLS.find((t) => t.id === 'hexcrawl')!.where).toBe('Maps (open a map › Map settings › Hexes)')
+})
+
+test('“Who’s speaking” points at In this scene; names and treasure land on their part of Generators', () => {
+  expect(TOOLS.find((t) => t.id === 'speaking')!.to(GM)).toBe('/w/w/s/s/lectern?at=lectern-present')
+  expect(TOOLS.find((t) => t.id === 'speaking')!.where).toMatch(/In this scene/)
+  const places = navPlaces(GM)
+  expect(places.find((p) => p.title === 'Random names')!.to).toBe('/w/w/generators?at=names')
+  expect(places.find((p) => p.title === 'Random treasure')!.to).toBe('/w/w/generators?at=treasure')
+  // A tool that opens a window of its own does so from search too (the master screen's GM corner, DIR-8).
+  expect(places.find((p) => p.title === 'GM corner (master screen)')!.external).toBe(true)
+})
+
+test('with two campaigns, the “All sessions” tab is the one whose page is open', () => {
+  const tab = AREAS.flatMap((a) => a.tabs).find((t) => t.label === 'All sessions')!
+  expect(tab.to({ worldId: 'w', viewer: 'gm', campaignId: 'a' })).toBe('/w/w/c/a')
+  expect(tab.to({ worldId: 'w', viewer: 'gm', campaignId: 'a', pageCampaignId: 'b' })).toBe('/w/w/c/b')
 })

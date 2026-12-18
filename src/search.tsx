@@ -11,11 +11,12 @@ import { useDialog } from './components'
 import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
-import { fold, plainLinks } from './text'
+import { fold, plainLinks, sameLetters } from './text'
 import { useWorldSessions } from './threads'
 import { useViewMode } from './viewMode'
 import { hrefFor, pagePath, worldPath } from './paths'
-import { navPlaces, type NavPlace } from './nav'
+import { navPlaces, PLAN_FIRST, type NavPlace } from './nav'
+import { onPhone } from './onPhone'
 import { useFrameContext } from './Sidebar'
 import { useRecentPages } from './recent'
 
@@ -45,19 +46,23 @@ export interface Hit {
   external?: boolean
 }
 
-/** The query's words: "mercy glass" finds pages with both words, in any order. */
-const searchWords = (q: string) => [...new Set(fold(q).split(/\s+/).filter(Boolean))]
+/**
+ * The query's words: "mercy glass" finds pages with both words, in any order. What was typed and
+ * what it is looked for in are both read with `sameLetters`: a keyboard's apostrophe finds the curly
+ * one the app writes, and a hyphen is a space ("coat of arms maker" finds "Coat-of-arms maker").
+ */
+const searchWords = (q: string) => [...new Set(sameLetters(q).split(/\s+/).filter(Boolean))]
 
 /** Whether every word is somewhere in the texts (each word may be in a different one). */
 const allIn = (words: string[], texts: string[]) => {
-  const low = texts.map((t) => fold(t))
+  const low = texts.map((t) => sameLetters(t))
   return words.every((w) => low.some((t) => t.includes(w)))
 }
 
 /** The words around the first match, for showing under a result. */
 function around(text: string, q: string) {
   const flat = text.replace(/^[ \t]*:::.*$/gim, (line) => line.replace(/^[ \t]*:::[ \t]*(gm|for[^:]*)?:{0,3}/i, '').replace(/:::[ \t]*$/, '')).replace(/[#>*_`~|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const i = fold(flat).indexOf(q)
+  const i = sameLetters(flat).indexOf(q)
   if (i < 0) return ''
   const start = Math.max(0, i - 50)
   return `${start ? '…' : ''}${flat.slice(start, i + q.length + 70)}${i + q.length + 70 < flat.length ? '…' : ''}`
@@ -67,7 +72,7 @@ export function searchWorld(
   query: string,
   { worldId, world, entities, sessions, maps, isGM }: { worldId: string; world?: World | null; entities: Entity[]; sessions: Session[]; maps: WorldMap[]; isGM: boolean },
 ): Hit[] {
-  const q = fold(query.trim()).replace(/\s+/g, ' ')
+  const q = sameLetters(query).trim().replace(/\s+/g, ' ')
   if (!q) return []
   const words = searchWords(q)
   const text = (t: string | undefined) => plainLinks(isGM ? (t ?? '') : stripSecrets(t ?? ''))
@@ -80,15 +85,15 @@ export function searchWorld(
     const extra = plainLinks([isGM ? e.gmNotes : '', text(e.playerBody), ...(isGM ? (e.entries ?? []) : listedEntries(e, false))].join('\n'))
     let score = 0
     let snippet = ''
-    if (names.some((n) => fold(n) === q)) score = 100
-    else if (names.some((n) => fold(n).startsWith(q))) score = 80
-    else if (names.some((n) => fold(n).includes(q))) score = 60
-    if (!score && (fold(e.summary).includes(q) || tags.some((t) => fold(t).includes(q)))) score = 40
-    if (!score && fields.some((f) => fold(f).includes(q))) {
+    if (names.some((n) => sameLetters(n) === q)) score = 100
+    else if (names.some((n) => sameLetters(n).startsWith(q))) score = 80
+    else if (names.some((n) => sameLetters(n).includes(q))) score = 60
+    if (!score && (sameLetters(e.summary).includes(q) || tags.some((t) => sameLetters(t).includes(q)))) score = 40
+    if (!score && fields.some((f) => sameLetters(f).includes(q))) {
       score = 30
-      snippet = fields.find((f) => fold(f).includes(q))!
+      snippet = fields.find((f) => sameLetters(f).includes(q))!
     }
-    if (!score && (fold(body).includes(q) || fold(extra).includes(q))) {
+    if (!score && (sameLetters(body).includes(q) || sameLetters(extra).includes(q))) {
       score = 20
       snippet = around(body, q) || around(extra, q)
     }
@@ -98,8 +103,8 @@ export function searchWorld(
       else if (allIn(words, [...names, e.summary, ...tags])) score = 38
       else {
         score = 18
-        const inText = words.find((w) => ![...names, e.summary, ...tags].some((t) => fold(t).includes(w)))
-        snippet = inText ? fields.find((f) => fold(f).includes(inText)) || around(body, inText) || around(extra, inText) : ''
+        const inText = words.find((w) => ![...names, e.summary, ...tags].some((t) => sameLetters(t).includes(w)))
+        snippet = inText ? fields.find((f) => sameLetters(f).includes(inText)) || around(body, inText) || around(extra, inText) : ''
       }
     }
     if (score)
@@ -110,9 +115,9 @@ export function searchWorld(
     const recap = text(s.recap)
     // Both of the GM's notes boxes, Plan and What happened.
     const notes = isGM ? text([s.notes, s.happened].filter(Boolean).join('\n')) : ''
-    const inTitle = fold(title).includes(q) || (words.length > 1 && allIn(words, [title]))
-    const w = fold(recap).includes(q) || fold(notes).includes(q) ? q : words.find((x) => !fold(title).includes(x)) ?? q
-    if (inTitle || fold(recap).includes(q) || fold(notes).includes(q) || allIn(words, [title, recap, notes]))
+    const inTitle = sameLetters(title).includes(q) || (words.length > 1 && allIn(words, [title]))
+    const w = sameLetters(recap).includes(q) || sameLetters(notes).includes(q) ? q : words.find((x) => !sameLetters(title).includes(x)) ?? q
+    if (inTitle || sameLetters(recap).includes(q) || sameLetters(notes).includes(q) || allIn(words, [title, recap, notes]))
       hits.push({ key: s.id, to: `${worldPath(worldId)}/s/${s.id}`, icon: '📖', node: <Ico as={BookOpen} />, title, kind: 'Session', snippet: inTitle ? s.date : around(recap, w) || around(notes, w), score: inTitle ? 50 : 15 })
   }
   for (const m of maps)
@@ -148,8 +153,9 @@ function commandHits(
   places: NavPlace[],
   create: (type: Entity['type'], customType?: string) => void,
   playerView?: () => void,
+  phone = false,
 ): Hit[] {
-  const q = fold(query.trim())
+  const q = sameLetters(query).trim()
   if (!q) return []
   const hits: Hit[] = []
   const own = isGM && !world?.shared
@@ -162,7 +168,7 @@ function commandHits(
     ]
     for (const [type, custom, one] of types) {
       // Its name, and the other words a GM might type for it ("new tavern", "location", "person").
-      const words = [fold(one), ...(custom ? [] : (NEW_WORDS[type] ?? []))]
+      const words = [sameLetters(one), ...(custom ? [] : (NEW_WORDS[type] ?? []))]
       if (want && !words.some((w) => w.includes(want))) continue
       // Without "new", the start of its name is enough; another word for it needs three letters ("in" isn't asking for an inn).
       if (!wantsNew && !words.some((w, i) => w.startsWith(q) && (i === 0 || q.length > 2))) continue
@@ -170,14 +176,15 @@ function commandHits(
     }
   }
   // The GM's Player view switch lives in the sidebar, so search says where it is and does it.
-  if (own && playerView && q.length >= 3 && ['player view', 'players view', 'preview as players', 'see as players'].some((w) => w.includes(q)))
+  // From the start of a word, like every place below: “layers” is not asking for “players view”.
+  if (own && playerView && q.length >= 3 && ['player view', 'players view', 'preview as players', 'see as players'].some((w) => startsWord(w, q)))
     hits.push({ key: 'cmd:player-view', to: '', icon: '👁', node: <Ico as={Eye} />, title: 'Player view', snippet: 'See the world as your players do', score: 85, run: playerView })
   // Every area, tab, More item and tool the viewer has (src/nav.ts), found by its name or the names it used to have.
   // Words match from their start ("end" finds Wrap up's "end of session", not "calendar"). A place found
   // by its own words ranks above pages that only mention them; only a page named that comes first.
   for (const p of places) {
-    const title = fold(p.title)
-    const names = [title, ...(p.names ?? []).map((n) => fold(n))]
+    const title = sameLetters(p.title)
+    const names = [title, ...(p.names ?? []).map((n) => sameLetters(n))]
     const all = `${names.join(' ')} ${p.words}`
     let score = 0
     if (names.includes(q)) score = 95
@@ -187,7 +194,9 @@ function commandHits(
     if (!score) continue
     // A place that opens a second browser tab (the TV screen) is never the one Enter opens by surprise.
     if (p.external) score -= 15
-    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.where ? `Go to ${p.where}` : 'Go to', score, external: p.external })
+    // A map's tools are behind “All tools” on a phone; a tool that needs a session says so before there is one.
+    const where = (phone && p.wherePhone) || p.where
+    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : 'Go to', score, external: p.external })
   }
   return hits
 }
@@ -221,7 +230,7 @@ export function QuickSearch({ worldId, world, onClose }: { worldId: string; worl
   const recentHits: Hit[] = recent.map((e) => ({ key: e.id, to: pagePath(worldId, e.id), icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, snippet: e.summary, score: 0, gmOnly: data.isGM && e.visibility === 'gm' }))
   const typed = !!query.trim()
   // At most 40 pages, but every matching place and action stays: a big world never pushes them off the list.
-  const hits = typed ? [...commandHits(query, world, data.isGM, places, create, () => setMode('player')), ...found].sort((a, b) => b.score - a.score) : recentHits
+  const hits = typed ? [...commandHits(query, world, data.isGM, places, create, () => setMode('player'), onPhone()), ...found].sort((a, b) => b.score - a.score) : recentHits
   const open = (h: Hit | undefined) => {
     if (!h) return
     onClose()

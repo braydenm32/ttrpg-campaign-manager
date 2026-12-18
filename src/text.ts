@@ -44,6 +44,14 @@ export const fold = (s: string) =>
     return plain.length === ch.length ? plain : ch
   })
 
+/**
+ * `fold`, and what a keyboard types for what the app writes: its plain apostrophe for the curly one
+ * (“who's speaking” finds “Who’s speaking”), and a space for a hyphen (“coat of arms maker” finds
+ * “Coat-of-arms maker”, and the other way round). For the boxes that find things by name: search,
+ * the Toolbox's “Find a tool” and World settings' “Find a setting”. It keeps the length too.
+ */
+export const sameLetters = (s: string) => fold(s).replace(/[‘’ʼ`]/g, "'").replace(/[-‐‑–]/g, ' ')
+
 /** Names in alphabetical order the way people expect: accents and capitals don't matter, and 2 comes before 10. */
 export const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
