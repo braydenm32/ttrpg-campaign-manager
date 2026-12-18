@@ -26,6 +26,7 @@
   .map-tool-cell.own > .map-live-chip { border-color: var(--accent); color: var(--accent-text, var(--accent)); white-space: normal; }
   /* A tool that brings its own button (Show this map (live)) wraps its words inside its tile too. */
   .map-tool-cell.own > button { white-space: normal; }
+  .map-dock .map-tool-cell.own > button .tool-word { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* ---------- All tools ---------- */
   .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: rgb(0 0 0 / .35); }

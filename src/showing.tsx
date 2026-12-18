@@ -1248,7 +1248,7 @@ export function ShowMapButton({ map, world }: { map: WorldMap; world: World | nu
         </span>
       ) : (
         <button type="button" disabled={busy} onClick={show} title="Put this map on every player’s screen, as players may see it: fog kept, GM-only pins and pieces left out. It stays live while it’s up.">
-          <Ico as={Television} /> {SHOW_MAP}
+          <Ico as={Television} /> <span className="tool-word">{SHOW_MAP}</span>
         </button>
       )}
       {dialog}

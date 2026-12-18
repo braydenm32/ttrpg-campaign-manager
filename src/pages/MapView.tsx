@@ -2864,7 +2864,7 @@ function PinEditor({
             <p className="muted small">
               {map.visibility !== 'players' ? 'This map is GM only, so they get the pin once the map is revealed. ' : ''}
               {map.fog?.on && !pinRevealed(map.fog, pin) ? 'It is under the fog, so they get it once you uncover it. ' : ''}
-              It stays off Show players and the TV, which the whole table sees.
+              It stays off a map you show the whole table (Show this map (live)) and off the TV.
             </p>
           )}
         </div>

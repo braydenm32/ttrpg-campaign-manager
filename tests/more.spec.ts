@@ -44,7 +44,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await open(page, `/w/${world.slug}/more`)
     for (const g of ['Starred', 'Every screen', 'On their own']) await expect(page.getByRole('heading', { name: g, exact: true })).toBeVisible()
     // The More groups are the data now, not headings.
-    for (const g of ['At the table', 'Workshop', 'Keeping the world', 'At the Lectern']) await expect(page.getByRole('heading', { name: g, exact: true })).toHaveCount(0)
+    for (const g of ['At the table', 'Worldbuilding kit', 'Keeping the world', 'At the Lectern']) await expect(page.getByRole('heading', { name: g, exact: true })).toHaveCount(0)
     // Below the starred few, each screen once: a card (Generators, World settings) or a tile on its own.
     const listed = page.locator('.more-group:not(.toolbox-starred)')
     const named = (t: string) => listed.locator('.more-item b, .toolbox-card-head > b').filter({ hasText: new RegExp(`^${t}$`) })
