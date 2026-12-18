@@ -3,7 +3,6 @@
  * own setting), a menu put onto an inn's page, and a menu made into things to buy there.
  */
 import { blankEntity, db, deleteEntity, restoreDeletedPage, saveEntity, type Entity, type GmScreen, type PageVersion, type World } from '../db'
-import { generateTavern, placeToEntities } from '../generators'
 import { cleanCoins, coinsFor, menuItems, menuMarkdown, withMenu, type Menu, type MenuCoins } from './menu'
 
 /** The tag on an item page a menu made, so the next menu can take its place. */
@@ -99,12 +98,4 @@ export async function menuAsShop(pageId: string, menu: Menu, coins: MenuCoins) {
         }),
     }
   })
-}
-
-/** A new tavern that opens with this menu on its page (and, when asked, as things to buy). All GM only. */
-export async function tavernWithMenu(worldId: string, menu: Menu, coins: MenuCoins, opts: { parentId?: string; shop?: boolean } = {}) {
-  const pages = placeToEntities(worldId, generateTavern(coins, menu), opts.parentId)
-  const made = opts.shop ? [...pages, ...itemsFor(pages[0], menu, coins)] : pages
-  await db.entities.bulkAdd(made)
-  return { inn: pages[0], pages: made.length, undo: () => db.entities.bulkDelete(made.map((e) => e.id)) }
 }
