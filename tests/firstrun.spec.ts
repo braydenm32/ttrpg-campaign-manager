@@ -6,8 +6,8 @@ import { PORT } from './lib/server'
 /**
  * The first run and the things that follow the campaign, on a laptop and a phone: the front page's
  * big button opens Vael Ardith at its Start here tour (the small sample is the second choice);
- * Getting started stays after the first campaign and goes when hidden or when all seven steps are
- * done (More brings it back, or says they're done), and never starts by itself in the example; Look
+ * Getting started stays after the first campaign and goes when hidden or when all eight steps are
+ * done (the last ticks once the Toolbox has been opened; More brings it back, or says they're done), and never starts by itself in the example; Look
  * it up follows the game of the campaign on the Desk; a paused campaign is off the Desk, the Session
  * area and the players' next session until Carry on, except while a session of it is being played;
  * Planning turns Active by itself; and the date in the top bar opens Date and time, with nothing
@@ -31,7 +31,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 
 /** Forgets what Getting started remembers about a world on this device (tests in one worker share the profile). */
 const forgetFirstSteps = (page: Page, worldId: string) =>
-  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
+  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox', 'toolboxLooked'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
 
 test('the big button on an empty shelf opens Vael Ardith at its Start here tour; the small sample is the second choice', async ({ browser, device }) => {
   test.setTimeout(150_000)
@@ -85,7 +85,7 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     const w = here(page).split('?')[0]
     const start = page.locator('.getting-started')
     await expect(start).toBeVisible()
-    await expect(start).toContainText('0 of 7 done')
+    await expect(start).toContainText('0 of 8 done')
     // A world with no campaign is a worldbuilding world: no Session area, and the first steps are about the world.
     await expect(start.locator('[data-step="campaign"]')).toHaveCount(0)
     await expect(page.locator(device === 'phone' ? '.bottom-bar' : '.areas').getByRole('link', { name: /Session/ })).toHaveCount(0)
@@ -101,10 +101,18 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     // Still there, with the campaign ticked.
     await expect(start).toBeVisible()
     await expect(start.locator('[data-step="campaign"]')).toHaveAttribute('data-done', 'yes')
-    await expect(start).toContainText('1 of 7 done')
+    await expect(start).toContainText('1 of 8 done')
     // An optional step can be skipped.
     await start.locator('[data-step="invite"]').getByRole('button', { name: 'Skip' }).click()
     await expect(start.locator('[data-step="invite"]')).toHaveAttribute('data-done', 'yes')
+    // The last step opens the Toolbox (More on a phone), and ticks once it has been opened.
+    const toolbox = start.locator('[data-step="toolbox"]')
+    await expect(toolbox).toHaveAttribute('data-done', 'no')
+    await toolbox.getByRole('link', { name: device === 'phone' ? 'Open More' : 'Open the Toolbox' }).click()
+    await expect(page).toHaveURL(/\/more$/)
+    await open(page, w)
+    await expect(toolbox).toHaveAttribute('data-done', 'yes')
+    await expect(start).toContainText('3 of 8 done')
     await start.getByRole('button', { name: 'Hide' }).click()
     await expect(start).toHaveCount(0)
     await open(page, w)
@@ -140,7 +148,7 @@ test('the example world doesn’t show Getting started on its Desk, however ofte
   }
 })
 
-test('Getting started, brought back in a world that is under way: hand-made pages don’t tick “Bring them in”, and it goes when all seven are done', async ({ page, world }) => {
+test('Getting started, brought back in a world that is under way: hand-made pages don’t tick “Bring them in”, and it goes when all eight are done', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, w)
   await forgetFirstSteps(page, world.id)
@@ -150,7 +158,7 @@ test('Getting started, brought back in a world that is under way: hand-made page
     await expect(start).toBeVisible()
     await expect(start).toBeInViewport()
     // The example has a campaign, people and places, maps, revealed pages and is the example itself: five done.
-    await expect(start).toContainText('5 of 7 done')
+    await expect(start).toContainText('5 of 8 done')
     const bringIn = start.locator('[data-step="import"]')
     // Its pages were never imported, so that step is still open, and says so honestly.
     await expect(bringIn).toHaveAttribute('data-done', 'no')
@@ -159,15 +167,39 @@ test('Getting started, brought back in a world that is under way: hand-made page
     // The importer is still one press away after the step is ticked.
     await expect(bringIn.getByRole('button', { name: 'Import notes' })).toBeVisible()
     await start.locator('[data-step="invite"]').getByRole('button', { name: 'Skip' }).click()
-    // All seven ticked: the card goes by itself, and stays gone.
+    await expect(start).toContainText('7 of 8 done')
+    // The last one ticks once the Toolbox has been opened, from the step or from anywhere else.
+    await open(page, `${w}/more`)
+    await open(page, w)
+    // All eight ticked: the card goes by itself, and stays gone.
+    await expect(page.locator('.needs-you')).toBeVisible()
     await expect(start).toHaveCount(0)
     await open(page, w)
     await expect(page.locator('.needs-you')).toBeVisible()
     await expect(start).toHaveCount(0)
     // Asked for again, there's nothing to show, and it says so.
     await open(page, `${w}?start=1`)
-    await expect(toast(page)).toContainText('All seven first steps are done')
+    await expect(toast(page)).toContainText('All eight first steps are done')
     await expect(start).toHaveCount(0)
+  } finally {
+    await forgetFirstSteps(page, world.id)
+  }
+})
+
+test('Getting started doesn’t come back for the Toolbox step in a world that had finished the other seven', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  await forgetFirstSteps(page, world.id)
+  try {
+    // As a world left by the version before: the card started, its two optional steps skipped, the Toolbox step unknown.
+    await page.evaluate((id) => {
+      localStorage.setItem(`gettingStarted.started.${id}`, '1')
+      localStorage.setItem(`gettingStarted.skipped.${id}`, 'import,invite')
+    }, world.id)
+    await open(page, w)
+    await expect(page.locator('.needs-you')).toBeVisible()
+    await expect(page.locator('.getting-started')).toHaveCount(0)
+    await expect.poll(() => page.evaluate((id) => localStorage.getItem(`gettingStarted.toolbox.${id}`), world.id)).toBe('1')
   } finally {
     await forgetFirstSteps(page, world.id)
   }

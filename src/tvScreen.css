@@ -91,7 +91,9 @@
 .tv-layouts .chip.on { background: var(--accent); color: var(--accent-ink, #1b1508); border-color: var(--accent); }
 .tv-layouts form { gap: .35em; }
 .tv-layouts form input { width: 12em; }
-.tv-pieces summary { cursor: pointer; font-size: .92em; }
+/* The table screen's set-up (layouts, what's on the TV), folded under one line (the owner's 15b). */
+.tv-setup summary { cursor: pointer; font-size: .92em; }
+.tv-setup > :not(summary) { margin-top: .5em; }
 .tv-pieces ul { list-style: none; margin: .4em 0 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
 .tv-pieces label { align-items: flex-start; gap: .5em; }
 .tv-pieces .tv-sub { margin-left: 1.8em; margin-top: .2em; }

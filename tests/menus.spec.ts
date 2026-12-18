@@ -1,5 +1,5 @@
 import { expect, open, test, type Page } from './fixtures'
-import { getRecord, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { Entity, World } from '../src/db'
 import { generateTavern } from '../src/generators'
 import { ALE, COURSES, DISHES, dishById, twinsOf } from '../src/menu/dishes'
@@ -18,7 +18,8 @@ import { splitSecrets } from '../src/secretText'
  *
  * In the example world: the menu maker rolls, follows the ale price and a fish day, puts a menu on
  * The Last Candle's page with Undo, makes it things to buy there (a second menu takes the first
- * one's place) with Undo, and makes a new tavern. Each test puts back what it changed.
+ * one's place) with Undo, has no tavern of its own (with none, it sends you to Roll something new),
+ * and the page's jump row goes to each part. Each test puts back what it changed.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone (the Generators screen itself is checked by screens.spec.ts)')
@@ -360,27 +361,43 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
   }
 })
 
-test('with no tavern picked, the buttons make a new one that opens with the menu', async ({ page, world }) => {
+test('one tavern maker (9a): the menu is for a tavern you have; with none, “Roll a tavern” goes to Roll something new', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/generators?at=menu`)
-  const before = new Set((await allPages(page)).map((e) => e.id))
+  const shops = (await allPages(page)).filter((e) => e.worldId === world.id && e.type === 'shop' && !e.template)
+  const before = await Promise.all(shops.map(async (e): Promise<[string, Row]> => [e.id, (await getRecord(page, 'entities', e.id)) as Row]))
   try {
     const menu = section(page)
+    // No tavern of its own: until one of yours is picked, its buttons wait.
     await expect(menu.getByRole('combobox', { name: 'Whose menu it is' })).toHaveValue('')
-    await menu.getByRole('button', { name: 'Make a tavern that sells it' }).click()
-    await expect(page.locator('.undo-toast')).toContainText('with this menu to buy from')
-    await expect(page.locator('#page-stock')).toContainText('Good ale')
-    const made = (await allPages(page)).filter((e) => !before.has(e.id))
-    const inn = made.find((e) => e.type === 'shop')!
-    expect(inn.tags).toEqual(['generated', 'tavern'])
-    expect(inn.body).toContain('### Menu\n')
-    // Everything new starts GM only.
-    expect(made.every((e) => e.visibility === 'gm')).toBe(true)
-    expect(made.filter((e) => e.heldBy === inn.id && e.tags.includes('menu')).length).toBeGreaterThanOrEqual(8)
-    // Undo takes the tavern, its people and its menu away again.
-    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => (await allPages(page)).filter((e) => !before.has(e.id)).length).toBe(0)
+    await expect(menu.getByRole('option', { name: /new tavern/i })).toHaveCount(0)
+    await expect(menu.getByRole('button', { name: /Make a tavern/ })).toHaveCount(0)
+    await expect(menu.getByRole('button', { name: 'Put it on the page' })).toBeDisabled()
+    await expect(menu.getByRole('button', { name: 'Make it a shop' })).toBeDisabled()
+    await menu.getByRole('combobox', { name: 'Whose menu it is' }).selectOption({ label: 'The Last Candle' })
+    await expect(menu.getByRole('button', { name: 'Put it on the page' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: /Make a tavern|tavern that sells/ })).toHaveCount(0)
+
+    // With no tavern at all, it says so and sends you to the page's one tavern maker, on Tavern.
+    for (const [id] of before) await patchRecord(page, 'entities', id, { template: true })
+    await open(page, `/w/${world.slug}/generators?at=menu`)
+    await page.locator('#roll').getByRole('button', { name: /Shop/ }).click()
+    await expect(menu).toContainText('you have none yet')
+    await expect(menu.getByRole('combobox', { name: 'Whose menu it is' })).toHaveCount(0)
+    await menu.getByRole('button', { name: 'Roll a tavern' }).click()
+    await expect(page.locator('#roll > h2')).toBeInViewport()
+    await expect(page.locator('#roll').getByRole('button', { name: /Tavern/ })).toHaveClass(/\bon\b/)
+    await expect(page.locator('#roll .generated')).toContainText('Menu')
   } finally {
-    const made = (await allPages(page)).filter((e) => !before.has(e.id))
-    await putBack(page, 'entities', made.map((e): [string, null] => [e.id, null]))
+    await putBack(page, 'entities', before)
+  }
+})
+
+test('the jump row under the title goes to each part of Generators and says so in the address (9a)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/generators`)
+  const row = page.getByRole('navigation', { name: 'Parts of Generators' })
+  for (const [label, id] of [['Treasure', 'treasure'], ['Tavern menu', 'menu'], ['Tavern, shop, NPC', 'roll'], ['Dungeon or village', 'sites'], ['Names', 'names'], ['Tables', 'tables']]) {
+    await row.getByRole('button', { name: label, exact: true }).click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('at')).toBe(id)
+    await expect(page.locator(`#${id} h2`).first()).toBeInViewport()
   }
 })

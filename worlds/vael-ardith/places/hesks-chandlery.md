@@ -5,6 +5,7 @@ players: true
 summary: The Smokes' candle-and-oil shop, kept by a Vesh with the dust-cough. The town buys its candles here; the Keep, until this year, bought its oil.
 parent: the-smokes
 tags: [ shop, chandlery ]
+shopOpen: true
 fields:
   Keeper: Hesk Varro, Vesh, chandler
   Hours: dusk to midnight, like any Vesh shop; knock in the day and wait

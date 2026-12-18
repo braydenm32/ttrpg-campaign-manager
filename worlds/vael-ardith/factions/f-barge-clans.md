@@ -6,6 +6,7 @@ summary: Halfling river-barge clans who carry trade, letters and contraband, and
 aliases: [ the Clans ]
 tags: [ halflings, smugglers ]
 image: crest:f-barge-clans
+arms: { field: { kind: plain, t: azure }, main: { what: lymphad, n: 1, t: argent }, edge: [ { what: base, t: argent, line: wavy } ] }
 fields:
   Crest: A small white sail over three wavy lines of blue, with a tiny lantern at the prow
   Seat: The Low Quay

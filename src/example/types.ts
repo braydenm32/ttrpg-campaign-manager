@@ -62,6 +62,12 @@ export interface ExPage {
   /** Items: a page key or 'party'. */
   heldBy?: string
   quantity?: number
+  /** Shops: players who joined the world can buy what it holds themselves ("Players can buy here"). */
+  shopOpen?: boolean
+  /** Player characters: their wants and hooks that players know, one line each (Entity.hooks). */
+  hooks?: string[]
+  /** Player characters: the GM's own wants and hooks for them, which players never get (gmScreen.hooks). */
+  gmHooks?: string[]
   template?: boolean
 }
 
@@ -173,6 +179,21 @@ export interface ExMapPin {
   then?: { from: string; points: [number, number][] }[]
 }
 
+/**
+ * A token standing on an example map (a battle map ready to play): an ordinary token pin when the world
+ * loads, named as players may see it by the app's own rule (src/mapTokens.ts newToken), never by words
+ * written here for a page.
+ */
+export interface ExToken {
+  /** Whose token it is: a page by key (a player character, an NPC). */
+  page?: string
+  /** A token for no page (a glass-spider): the name players see under it. Only without `page`. */
+  name?: string
+  side: 'pc' | 'ally' | 'foe'
+  /** Where it stands, in map pixels from the top left; it goes to the middle of that square. */
+  at: [number, number]
+}
+
 /** A map drawn in the classic style when the world loads, kept editable in the map builder. */
 export interface ExMap {
   key: string
@@ -188,6 +209,13 @@ export interface ExMap {
   /** The owner's own list of this map's layers, in order; `hidden` ones start switched off on their screens. Without it, layers come in the order their pins do. */
   layers?: { name: string; hidden?: boolean }[]
   pins: ExMapPin[]
+  /** Tokens standing on the map, ready for a fight. */
+  tokens?: ExToken[]
+  /**
+   * Party's view: the fog is on, everything covered, and it uncovers itself where the player
+   * characters' tokens can see (worked out on the GM's device when the map is opened, src/partySight.ts).
+   */
+  partyView?: boolean
 }
 
 export interface ExampleContent {

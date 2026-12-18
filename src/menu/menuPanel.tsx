@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom'
 import { DiceFive } from '@phosphor-icons/react'
 import { useKept } from '../ai/kept'
 import { useWords } from '../building'
@@ -6,12 +5,11 @@ import { DraftText } from '../components'
 import type { Entity, SeasonFeel, World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
-import { pagePath } from '../paths'
 import { toast } from '../undo'
 import { seasonOn } from '../weather'
 import { COURSES } from './dishes'
 import { coinsFor, COURSE_NAMES, DEARNESS, HOUSES, KITCHENS, lodging, MENU_CHOICES, menuLines, rollMenu, type Dearness, type House, type Kitchen, type Menu, type MenuChoices } from './menu'
-import { menuAsShop, menuCoinsOf, menuOntoPage, setMenuCoins, tavernWithMenu } from './menuSave'
+import { menuAsShop, menuCoinsOf, menuOntoPage, setMenuCoins } from './menuSave'
 
 /** The season box: the world's own (from its date), any, or one picked. */
 type SeasonPick = 'world' | '' | SeasonFeel
@@ -21,11 +19,12 @@ const SEASON_NAMES: Record<SeasonFeel, string> = { winter: 'Winter', spring: 'Sp
 /**
  * “A tavern's menu” on the Generators page: what an inn serves today, by the kind of house, its
  * kitchen, the season and whether it is a fish day, priced beside what a mug of ale costs in this
- * world. Tick a line to keep it through the next roll. The two buttons put it on an inn's page as
- * its Menu, or make each line a thing to buy there (the page's Stock).
+ * world. Tick a line to keep it through the next roll. The two buttons put it on an inn you already
+ * have as its Menu, or make each line a thing to buy there (the page's Stock). A new tavern is the
+ * page's one tavern maker's (“Roll something new”, which opens with a menu of its own: the owner's 9a);
+ * `rollTavern` takes you there.
  */
-export function TavernMenu({ world, entities, system }: { world: World; entities: Entity[]; system: string }) {
-  const navigate = useNavigate()
+export function TavernMenu({ world, entities, system, rollTavern }: { world: World; entities: Entity[]; system: string; rollTavern: () => void }) {
   const words = useWords()
   const kept = `menu:${world.id}`
   const cal = world.calendar
@@ -51,22 +50,12 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
   }
 
   const onto = async () => {
-    if (!inn) {
-      const made = await tavernWithMenu(world.id, menu, coins)
-      toast(`Made ${made.inn.name} with this menu: ${made.pages} pages, all ${words.hidden}.`, made.undo)
-      navigate(pagePath(world.id, made.inn.id))
-      return
-    }
+    if (!inn) return
     const undo = await menuOntoPage(inn.id, menu, coins)
     if (undo) toast(`The menu is on ${inn.name}’s page${inn.visibility === 'players' ? `, where ${words.them} can read it` : ''}.`, undo)
   }
   const shop = async () => {
-    if (!inn) {
-      const made = await tavernWithMenu(world.id, menu, coins, { shop: true })
-      toast(`Made ${made.inn.name} with this menu to buy from: ${made.pages} pages, all ${words.hidden}.`, made.undo)
-      navigate(pagePath(world.id, made.inn.id))
-      return
-    }
+    if (!inn) return
     const done = await menuAsShop(inn.id, menu, coins)
     if (!done) return
     toast(
@@ -82,7 +71,7 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
       <h2>
         🍲 A tavern’s menu <Help topic="tavernMenu" />
       </h2>
-      <p className="muted small">What an inn or an alehouse serves today: bread, ale and the pot always, and more the grander the house. Tick a line to keep it when you roll again.</p>
+      <p className="muted small">A new menu for an inn or an alehouse you already have: bread, ale and the pot always, and more the grander the house. Tick a line to keep it when you roll again.</p>
       <div className="row wrap menu-choices">
         <select value={picked.house} aria-label="Kind of house" onChange={(e) => choose({ house: Number(e.target.value) as House })}>
           {([0, 1, 2, 3] as House[]).map((h) => (
@@ -191,30 +180,45 @@ export function TavernMenu({ world, entities, system }: { world: World; entities
         )}
         <blockquote>“{menu.host}”</blockquote>
       </div>
-      <div className="row wrap">
-        <select value={inn ? inn.id : ''} aria-label="Whose menu it is" onChange={(e) => setForId(e.target.value)}>
-          <option value="">For a new tavern</option>
-          {inns.length > 0 && (
-            <optgroup label="Your shops and taverns">
-              {inns.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <button className="primary" onClick={() => void onto()}>
-          {inn ? 'Put it on the page' : 'Make a tavern with this menu'}
-        </button>
-        <button onClick={() => void shop()}>{inn ? 'Make it a shop' : 'Make a tavern that sells it'}</button>
-      </div>
-      <p className="muted small">
-        {inn
-          ? `“Put it on the page” writes it under “Menu” on ${inn.name}’s page. “Make it a shop” makes each line a thing to buy there.`
-          : 'Pick one of your taverns to give it this menu, or make a new one here.'}{' '}
-        <Help topic="menuButtons" />
-      </p>
+      {inns.length > 0 ? (
+        <>
+          <div className="row wrap">
+            <select value={inn ? inn.id : ''} aria-label="Whose menu it is" onChange={(e) => setForId(e.target.value)}>
+              <option value="">Pick one of your taverns…</option>
+              <optgroup label="Your shops and taverns">
+                {inns.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <button className="primary" disabled={!inn} onClick={() => void onto()}>
+              Put it on the page
+            </button>
+            <button disabled={!inn} onClick={() => void shop()}>
+              Make it a shop
+            </button>
+          </div>
+          <p className="muted small">
+            {inn
+              ? `“Put it on the page” writes it under “Menu” on ${inn.name}’s page. “Make it a shop” makes each line a thing to buy there.`
+              : 'Pick one of your taverns to give it this menu.'}{' '}
+            <Help topic="menuButtons" />
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="muted small">
+            This gives a menu to a tavern you already have, and you have none yet. Roll one under “Roll something new”: it opens with a menu of its own. <Help topic="menuButtons" />
+          </p>
+          <div className="row">
+            <button type="button" onClick={rollTavern}>
+              <Ico as={DiceFive} /> Roll a tavern
+            </button>
+          </div>
+        </>
+      )}
     </section>
   )
 }

@@ -2140,7 +2140,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .page-more > .menu-wrap { width: 100%; }
 .page-more-toggle { display: inline-flex; }
 .page-jumps { margin-top: -.6em; }
-:is(#page-top, #page-details, #page-gm-notes, #page-mentioned, #edit-image) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
+:is(#page-top, #page-details, #page-gm-notes, #page-mentioned, #edit-text, #edit-details, #edit-image, #edit-arms, #edit-tags) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 .pc-glance { margin: 0 0 1em; max-width: 34em; }
 .pc-glance.you { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: var(--radius); padding: .6em .8em .8em; }
 .pc-you { margin: 0 0 .5em; display: flex; align-items: center; gap: .4em; font-weight: 600; color: var(--accent); }

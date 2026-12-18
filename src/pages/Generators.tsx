@@ -34,7 +34,7 @@ import { pagePath } from '../paths'
 import { NewPageButton } from '../NewPage'
 import { SiteGenerators } from '../siteGeneratorsPanel'
 import { useGameSystem } from '../gameSystem'
-import { useKeepScroll } from '../jump'
+import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
 
@@ -82,6 +82,10 @@ export default function Generators() {
       : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, ${words.building ? 'Private until you make it Public' : 'GM only until you reveal it'}.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
   const preview = flavour ? `${rolled}\n\n${keepSecretsSecret(flavour)}` : rolled
 
+  // “NPC” in a game, “person” in a world with no game.
+  const one = kindLabel('npc', worldId).one
+  const person = /^[A-Z]{2}/.test(one) ? one : one.toLowerCase()
+
   if (!isGM) return <Empty>Generators are a GM tool. Switch back to the GM view to use them.</Empty>
   const tables = entities.filter((e) => e.type === 'table')
   return (
@@ -94,6 +98,21 @@ export default function Generators() {
           <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
         </div>
       </header>
+      {/* A long page (four screens on a laptop, eight on a phone): a row to jump to each maker (the owner's 9a). */}
+      {world && (
+        <JumpRow
+          label="Parts of Generators"
+          className="gen-jumps"
+          targets={[
+            { id: 'tables', label: 'Tables' },
+            { id: 'sites', label: 'Dungeon or village' },
+            { id: 'roll', label: `Tavern, shop, ${person}` },
+            { id: 'menu', label: 'Tavern menu' },
+            { id: 'names', label: 'Names' },
+            { id: 'treasure', label: 'Treasure' },
+          ]}
+        />
+      )}
 
       <section className="gen-section" id="tables">
         <h2>
@@ -137,7 +156,7 @@ export default function Generators() {
         </section>
       )}
 
-      <section className="gen-section">
+      <section className="gen-section" id="roll">
         <h2>Roll something new</h2>
         <p className="muted small">
           {words.building
@@ -207,7 +226,21 @@ export default function Generators() {
         {world && !flavour && <GeneratorFlavour world={world} entities={entities} preview={rolled} parentId={parentId || undefined} onUse={setFlavour} />}
       </section>
 
-      {world && <TavernMenu world={world} entities={entities} system={system} />}
+      {/* Menus for the taverns you have; a new tavern is rolled above, with a menu of its own. */}
+      {world && (
+        <TavernMenu
+          world={world}
+          entities={entities}
+          system={system}
+          rollTavern={() => {
+            if (kind !== 'tavern') {
+              setKind('tavern')
+              reroll('tavern')
+            }
+            jumpTo('roll')
+          }}
+        />
+      )}
 
       {world && (
         <div className="home-grid gen-section">

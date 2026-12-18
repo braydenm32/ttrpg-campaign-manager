@@ -23,6 +23,12 @@
 .speaking-face .speaking-shadow-mark { position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .55), transparent 60%); }
 .present.speaking { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .present-tip { margin: 0 0 .3em; }
+/* The same faces in a row inside Show players (SceneFaces), each a fingertip wide with its name under it. */
+.scene-faces { display: flex; flex-direction: column; gap: .3em; margin: .5em 0; }
+.scene-faces-row { display: flex; flex-wrap: wrap; gap: .5em .4em; }
+.scene-face { display: flex; flex-direction: column; align-items: center; gap: .15em; width: 4.6em; }
+.scene-face .speaking-face { width: 2.9em; height: 2.9em; min-width: 44px; min-height: 44px; margin: 0; }
+.scene-face-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 1.2; }
 .speaking-box { display: flex; flex-direction: column; gap: .3em; padding: .3em 0 .4em; }
 .speaking-box .row { gap: .4em; }
 .speaking-box input { flex: 1; min-width: 0; }

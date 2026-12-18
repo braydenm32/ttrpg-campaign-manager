@@ -11,8 +11,8 @@ import { Ico } from './icons'
 import './speaking.css'
 
 /**
- * Who's speaking: the GM taps a face in the Lectern's "In this scene", and that person's portrait and
- * name go on the table screen and players' phones, with a line they say if the GM types one.
+ * Who's speaking: the GM taps a face in the Lectern's "In this scene" (or the same faces in a row in
+ * Show players, `SceneFaces`), and that person's portrait and name go on the table screen and players' phones, with a line they say if the GM types one.
  *
  * It lives on the Lectern (LecternState.speaking, GM-only) and reaches players only through the live
  * link, filtered by tableStateFor (speakerFor in src/cloud/table.ts): someone whose page players can
@@ -98,6 +98,37 @@ export function SpeakingBox({ e, lectern, edit, worldId, naming, onDone }: { e: 
       <button type="button" className="ghost small" onClick={() => edit((l) => void (l.speaking = undefined))}>
         Stop
       </button>
+    </div>
+  )
+}
+
+/**
+ * The scene's faces in a row inside Show players (the owner's 14a), beside everything else that goes
+ * on players' screens: the very same faces and box as "In this scene" (which stays as it is), so a tap
+ * goes through the same code and players get exactly the same. Nothing while nobody is in the scene.
+ */
+export function SceneFaces({ people, lectern, edit, worldId }: { people: Entity[]; lectern: LecternState; edit: Edit; worldId: string }) {
+  // Someone players haven't met, being named before they speak.
+  const [naming, setNaming] = useState<string>()
+  if (!people.length) return null
+  // Under the row: the one being named, else the one speaking now.
+  const boxed = people.find((e) => e.id === naming) ?? people.find((e) => e.id === lectern.speaking?.entityId)
+  return (
+    <div className="scene-faces" role="group" aria-label="Who’s speaking">
+      <span className="small muted">
+        Who’s speaking: tap a face <Help topic="whoSpeaking" />
+      </span>
+      <div className="scene-faces-row">
+        {people.map((e) => (
+          <span key={e.id} className="scene-face">
+            <SpeakingFace e={e} lectern={lectern} edit={edit} worldId={worldId} naming={naming === e.id} onName={() => setNaming((n) => (n === e.id ? undefined : e.id))} />
+            <span className="scene-face-name small" aria-hidden="true">
+              {e.name}
+            </span>
+          </span>
+        ))}
+      </div>
+      {boxed && <SpeakingBox key={`${boxed.id}:${naming === boxed.id ? 'naming' : 'shown'}`} e={boxed} lectern={lectern} edit={edit} worldId={worldId} naming={naming === boxed.id} onDone={() => setNaming(undefined)} />}
     </div>
   )
 }

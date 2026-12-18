@@ -16,6 +16,13 @@ fields:
   Background: Soldier
 gmFields:
   5e: AC 16 (chain mail), HP 12. STR 16, DEX 12, CON 15, INT 8, WIS 13, CHA 10. Greatsword 2d6+3. Second Wind (bonus action, 1d10+1 HP); Great Weapon Fighting; orc Relentless Endurance (drop to 1 HP instead of 0, once per long rest).
+hooks:
+  - Find out what Sergeant Vosk knows about her family, and why he won't say it.
+  - Collect what she is owed (the red thread round her little finger), whoever owes it.
+  - Be welcome among the Iron again, without unsaying the north road.
+gmHooks:
+  - Give her an oath to make in session 1 or 2 (to Marrow, to a dying soldier, to the company) and test it in session 7, when Sallow's mutiny asks her to break it.
+  - Vosk knew Grashka's face in hers on the first day. Let him tell her so in session 3 or 5.
 relations:
   - to: f-ninth-lantern
     kind: serves

@@ -1308,8 +1308,12 @@ const FIRST_PICTURES = 8
  * picture (this scene's first, with a search), a page (revealing it if need be), some text, or a
  * board of several at once. The players' TV screen opens from the button in the heading.
  */
-/** `tv`: the live copy of the table screen and its controls (src/tvScreen.tsx), put at the top by the Lectern. */
-export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId = 'lectern-show' }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: ReactNode; /** On a page of its own (Handouts): the table screen on the left, what to show on the right. */ wide?: boolean; sectionId?: string }) {
+/**
+ * `tv`: the live copy of the table screen and its controls (src/tvScreen.tsx), put at the top; given
+ * what to show, it puts that right under its curtain (the owner's 15b). `faces`: the scene's faces,
+ * to show who's speaking (the Lectern's, src/speaking.tsx: the owner's 14a).
+ */
+export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, sectionId = 'lectern-show' }: { world: World; sceneText?: string; sceneIds?: string[]; tv?: (show?: ReactNode) => ReactNode; faces?: ReactNode; /** On a page of its own (Handouts): the table screen on the left, what to show on the right. */ wide?: boolean; sectionId?: string }) {
   const entities = useVisibleEntities(world.id)
   const pictures = useShowablePictures(world.id, entities, sceneIds)
   const [tab, setTab] = useState<ShowTab>('image')
@@ -1337,8 +1341,8 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId
     toast(revealShowNote(p.name, held), undo, 'Hide it again')
   }
   const live = !!(world.showing || world.spread || world.gameTime)
-  // What to show and what is up now (beside the table screen's copy when `wide`, below it otherwise).
-  const body = (
+  // What to show and what is up now (beside the table screen's copy when `wide`, under its curtain otherwise).
+  const show = (
     <>
       {live && <NowShowing world={world} />}
       <SceneArtNow world={world} />
@@ -1476,6 +1480,11 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId
         )}
         </>
       )}
+      {faces}
+    </>
+  )
+  const foot = (
+    <>
       {dialog}
       {titleDialog}
       {!wide && !!world.handouts?.length && (
@@ -1514,13 +1523,16 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, wide, sectionId
     >
       {wide ? (
         <div className="show-wide">
-          <div className="show-wide-tv">{tv}</div>
-          <div className="show-wide-side">{body}</div>
+          <div className="show-wide-tv">{tv?.()}</div>
+          <div className="show-wide-side">
+            {show}
+            {foot}
+          </div>
         </div>
       ) : (
         <>
-          {tv}
-          {body}
+          {tv ? tv(show) : show}
+          {foot}
         </>
       )}
     </LecternPanel>

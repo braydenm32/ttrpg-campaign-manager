@@ -226,10 +226,10 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `tags` | Tags players can see (if the page is revealed) | `tags: [ tavern, cinderford ]` |
 | `gmTags` | Tags only the GM sees | `gmTags: [ traitor ]` |
 | `image` | The page's picture (see [Pictures](#6h-pictures)) | `image: sil:fennick` |
-| `arms` | A coat of arms, shown as a small shield by the page's name. It is the design in words, exactly as the app keeps it, so the easy way is to make one in the app (on a faction, a person, a place or a family: Edit › Image › Make a coat of arms) and copy what you like from an example in `worlds/meridew/realms/`. A person with no `arms` line shows the arms of their family or faction (the one a link detail of theirs names), so only the family or faction needs the line. `t` is a colour by its herald's name (`or` gold, `argent` white, `gules` red, `azure` blue, `vert` green, `sable` black, `purpure` purple) | `arms: { field: { kind: plain, t: azure }, main: { what: tower, n: 3, t: argent } }` |
+| `arms` | A coat of arms, shown as a small shield by the page's name. It is the design in words, exactly as the app keeps it, so the easy way is to make one in the app (on a faction, a person, a place or a family: Edit › Image › Make a coat of arms) and copy what you like from an example in `worlds/meridew/realms/` or Vael Ardith's `factions/` (the Ninth Lantern, the Barge Clans, the Rook-Court). A person with no `arms` line shows the arms of their family or faction (the one a link detail of theirs names), so only the family or faction needs the line. `t` is a colour by its herald's name (`or` gold, `argent` white, `gules` red, `azure` blue, `vert` green, `sable` black, `purpure` purple) | `arms: { field: { kind: plain, t: azure }, main: { what: tower, n: 3, t: argent } }` |
 | `status` | `alive`, `dead`, `missing` or `captured` | `status: missing` |
 | `statusKnown` | `true` if players know the status | `statusKnown: true` |
-| `fields` | The fact box. One line each, indented two spaces | see above |
+| `fields` | The fact box. One line each, indented two spaces. A line called `Dress:` that names a period or a people (`Dress: Landsknecht`, `Dress: 1480s`, `Dress: Byzantine`) gets a link to what was worn then | see above |
 | `gmFields` | Fact-box lines only the GM sees (5e stats, secrets) | see above |
 | `relations` | Ties to other pages (by key), for the relationship web. `known: true` means players know about it | see [links](#6d-links-and-relationships) |
 | `clocks` | Progress clocks on the page | `- { name: The ward cracks, segments: 6, filled: 2 }` |
@@ -243,6 +243,9 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `raisedIn` / `tiedOffIn` | Quests: the session number that raised it, and the one it ended in | `raisedIn: 1` |
 | `heldBy` | Items: who has it, by key, or `party` | `heldBy: party` |
 | `quantity` | Items: how many | `quantity: 3` |
+| `shopOpen` | Shops: `true` ticks "Players can buy here", so players who joined the world buy what the shop holds themselves, paid from the party's purse. What it holds are items with `heldBy:` the shop's key and a `Price` detail (`Price: 4 cp`) | `shopOpen: true` |
+| `hooks` | Player characters: their wants and hooks that players know, one per line starting with `- ` (the Wants and hooks box on their page) | see `people/varra.md` |
+| `gmHooks` | Player characters: your own wants and hooks for them, which players never see | see `people/varra.md` |
 | `template` | `true` makes it a page template rather than a page | `template: true` |
 
 ### Parts of the text
@@ -497,7 +500,7 @@ The example world's pictures aren't image files: they're drawn by code when the 
 
 ### 6i. Maps
 
-Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon). The Shattered Coast's maps are in `src/sampleMap.ts`.
+Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon, with the party's tokens down). The Shattered Coast's maps are in `src/sampleMap.ts`.
 
 Most of each file is drawing code: ask Claude for changes to the land, buildings or labels. Each file has one block that starts like `export const CINDERFORD: ExMap = {`, holding the map's name, who can see it and its pins. Three small edits there are safe (search the file for `pins:` to find it):
 
@@ -518,6 +521,24 @@ Most of each file is drawing code: ask Claude for changes to the land, buildings
 - **Whether players can see the map**: the line `players: true,` in the same block, as on pages. Without it the map is GM only (the Lip of the Rent and the Glass Barrow are, so players don't see the battle and the dungeon ahead of time).
 
 Run `npm run check` afterwards: it checks every pin's key too.
+
+**Tokens and Party's view (the Glass Barrow).** A battle map can be ready to play, with tokens standing on it and the fog on. In `glass-barrow.ts`, under the pins, `tokens:` is a list, one token per line:
+
+```ts
+tokens: [
+  { page: 'varra', side: 'pc', at: s(7.5, 5.5) },
+  { name: 'Glass-spider', side: 'foe', at: s(10.5, 2.5) },
+],
+partyView: true,
+```
+
+- `page` is whose token it is, by key. The app names it as players may see it: a player character by their name, a page players can't see as "Enemy 1" or "Ally 1". So a token with a page takes no `name`.
+- `name` is for a token with no page (a glass-spider, a guard). Players see it under the token, so never write a secret there; the checker refuses the name of a GM-only page.
+- `side` is `pc` (a player character), `ally` or `foe`. It sets the ring's colour, and Party's view goes by it.
+- `at` is where it stands. `s(7.5, 5.5)` means 7½ squares across and 5½ down, the middle of a square; the token goes to the middle of whichever square it is in.
+- `partyView: true` turns the fog on in Party's view: everything starts covered, and the map uncovers itself wherever the player characters' tokens can see, as soon as you open it. A foe stays hidden from players until a character sees it.
+
+Leave both out and the map has no tokens and no fog, as before. `npm run check` checks the keys, the sides and the names.
 
 Meridew's two maps (`src/example/meridew/maps/vale.ts` and `combe.ts`) work the same way, and use two more settings. `layers:` is the map's list of layers in order, and `{ name: 'Secrets', hidden: true }` starts a layer switched off. `secret: true` on a pin keeps that one pin Private (GM only) even though its page and its map are not.
 

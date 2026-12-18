@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBin } from '../bin'
 import { db, type World } from '../db'
@@ -10,6 +10,7 @@ import { blurbFor, MORE_GROUPS, moreFor, PLAN_FIRST, type NavFacts, type NavTab 
 import { hrefFor } from '../paths'
 import { ShellFoot, useFrameContext } from '../Sidebar'
 import { isNew, StarButton, toolEntries, toolMatches, useToolStars, type ToolEntry } from '../toolbox'
+import { markToolboxSeen } from '../toolboxSeen'
 import '../more.css'
 
 /**
@@ -25,6 +26,11 @@ export default function More() {
   const frame = useFrameContext()
   const gm = frame?.facts.viewer === 'gm'
   const counts = useCounts(worldId, gm)
+  // Getting started's last step ticks once a GM has opened this page in the world, however they got
+  // here: the owner's Toolbox and a co-GM's plain More alike.
+  useEffect(() => {
+    if (gm && worldId) markToolboxSeen(worldId)
+  }, [gm, worldId])
   if (!world || !frame) return null
   if (frame.facts.handouts) counts.handouts = `${frame.facts.handouts}`
   const foot = (

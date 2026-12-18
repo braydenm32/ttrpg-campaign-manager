@@ -19,7 +19,7 @@ The full step-by-step guide is [docs/EDITING.md](../../docs/EDITING.md).
 | The eight sessions (the plan, what happened, recap, prep, fights (`encounters`), Lectern) | `sessions/` |
 | The GM's guides (Start Here, Running The Lantern Gutters, The Clocks) and the Player's Guide | `guides/` |
 | Page templates | `templates/` |
-| Maps (drawn by code; pins point at pages by key) | `src/example/maps/` |
+| Maps (drawn by code; pins point at pages by key; the Glass Barrow's tokens and fog) | `src/example/maps/` |
 
 Can't find a page? Search for its name across the folder (Mac: Cmd+Shift+F in VS Code, Windows: Ctrl+Shift+F).
 The folders are only for tidiness: a page works in any folder.
@@ -53,6 +53,13 @@ Notes players never see.
 - Secrets go in a `:::gm` block (closed with `:::`) or under `== GM notes ==`. **Rumour lists are player-visible**: write the rumours plain and put the truth key in a `:::gm` block straight after the list ("Which are true: 1. … 2. …").
 - A link from player text to a GM-only page shows players a locked name. Use it only for places they will find; otherwise write the name as plain text.
 - `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, table, custom.
+
+A few settings show off newer parts of the app (the full table is in [docs/EDITING.md](../../docs/EDITING.md#every-setting)):
+
+- `arms:` a coat of arms, the small shield by a page's name (three factions have one: `factions/f-ninth-lantern.md`, `f-barge-clans.md`, `f-rook-court.md`).
+- `Dress:` under `fields:`, naming a period or a people (`Dress: Landsknecht`), links to what was worn then (the Ninth Lantern and the Church of the Unburnt Saint).
+- `shopOpen: true` on a shop lets players buy what it holds (items with `heldBy:` the shop and a `Price:` detail) from the party's purse. Hesk's Chandlery is open.
+- `hooks:` and `gmHooks:` on a player character are their wants and hooks: the first list players know, the second is yours alone. Varra has both.
 
 ## The faction sheet
 
@@ -105,6 +112,24 @@ In a session file, each scene under `== Scenes ==` is one line starting with `- 
 - `>` lines are the read-aloud text, one paragraph per line. Players hear it: no secrets.
 - `show: <key>` puts a page on players' screens and `reveal: [ … ]` reveals GM-only pages, both when the scene starts. Only use them for pages players may read in full.
 - Every part is optional. A scene with nothing under it still works. More in [docs/EDITING.md](../../docs/EDITING.md#6f-sessions-quests-and-loose-threads).
+
+## Tokens on a battle map
+
+The Glass Barrow's map (`src/example/maps/glass-barrow.ts`) has the party's tokens down and the fog on in Party's view. Under its `pins:` are two more settings:
+
+```ts
+tokens: [
+  { page: 'varra', side: 'pc', at: s(7.5, 5.5) },
+  { name: 'Glass-spider', side: 'foe', at: s(10.5, 2.5) },
+],
+partyView: true,
+```
+
+- `page` is whose token it is, by key; the app names it as players may see it, so it takes no `name`. A token with no page has a `name` instead, which players see: never a secret.
+- `side` is `pc`, `ally` or `foe`. `at` is squares across and down (`s(7.5, 5.5)`, the middle of a square).
+- `partyView: true`: the fog starts with everything covered and uncovers itself wherever the player characters' tokens can see.
+
+More in [docs/EDITING.md](../../docs/EDITING.md#6i-maps).
 
 ## The five rules that stop mistakes
 

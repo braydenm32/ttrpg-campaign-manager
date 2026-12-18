@@ -329,10 +329,14 @@ function copyOpenAtFirst() {
 
 /**
  * The live copy of the table screen, the curtain, the switches and the saved layouts: one place to
- * see and steer the TV. Drag and resize pieces on the copy with Arrange.
+ * see and steer the TV. Drag and resize pieces on the copy with Arrange. `show` (Show players'
+ * “Show something…” and what's up) sits right under the curtain, and the set-up (layouts, what's on
+ * the TV) folds under one line, the owner's 15b; the curtain and the copy stay unfolded.
  */
-export function TvControls({ world }: { world: World }) {
+export function TvControls({ world, show }: { world: World; show?: ReactNode }) {
   const [open, setOpenState] = useState(copyOpenAtFirst)
+  // The set-up, folded until it's wanted (Arrange opens it: its layouts go with arranging).
+  const [setUp, setSetUp] = useState(false)
   // While arranging: the layout being made, on this screen only. Nothing reaches players until "Use this layout".
   const [draft, setDraft] = useState<TableScreen>()
   const arranging = !!draft
@@ -355,6 +359,7 @@ export function TvControls({ world }: { world: World }) {
   }
   const arrange = () => {
     setOpen(true)
+    setSetUp(true)
     // From the screen laying itself out: every piece starts where the screen would put it.
     setDraft(layoutOf(isArranged(live) ? live : { ...live, spots: Object.fromEntries(SCREEN_PIECES.map((p) => [p.id, p.spot])), layoutId: undefined }))
   }
@@ -441,70 +446,74 @@ export function TvControls({ world }: { world: World }) {
             : 'The table screen and players’ own stay as they are until you press “Use this layout”.'}
         </p>
       )}
+      {show && <div className="tv-show">{show}</div>}
       {open && <TvCopy world={world} draft={draft} onMove={(id, spot) => setDraft((d) => d && { ...d, spots: { ...d.spots, [id]: spot }, layoutId: undefined })} />}
       {arranging && <p className="muted small">Drag a piece to move it, drag its corner to resize it. Pieces with nothing in them right now still have a box here.</p>}
-      <div className="row wrap tv-layouts" role="group" aria-label="Layouts">
-        <span className="muted small">Layout:</span>
-        <button type="button" className={`chip ${!arranged ? 'on' : ''}`} aria-pressed={!arranged} onClick={auto} disabled={arranging} title={arranging ? 'Use this layout or cancel first' : 'The table screen lays itself out around what’s up'}>
-          By itself
-        </button>
-        {layouts.map((l) => (
-          <span key={l.id} className="row tv-layout">
-            <button type="button" className={`chip ${screen.layoutId === l.id ? 'on' : ''}`} aria-pressed={screen.layoutId === l.id} onClick={() => pickLayout(l)} title={arranging ? `Arrange from “${l.name}”` : `Put “${l.name}” up on the table screen`}>
-              {l.name}
-            </button>
-            <button type="button" className="ghost small" aria-label={`Delete the layout “${l.name}”`} onClick={() => removeLayout(l)}>
-              <Ico as={X} />
-            </button>
-          </span>
-        ))}
-        {naming === undefined ? (
-          <button type="button" className="ghost small" onClick={() => setNaming('')} title="Keep the pieces as they are now, to put up again with one tap">
-            <Ico as={FloppyDisk} /> Save this layout
+      <details className="tv-setup" open={setUp} onToggle={(e) => setSetUp(e.currentTarget.open)}>
+        <summary>Layouts and what’s on the TV</summary>
+        <div className="row wrap tv-layouts" role="group" aria-label="Layouts">
+          <span className="muted small">Layout:</span>
+          <button type="button" className={`chip ${!arranged ? 'on' : ''}`} aria-pressed={!arranged} onClick={auto} disabled={arranging} title={arranging ? 'Use this layout or cancel first' : 'The table screen lays itself out around what’s up'}>
+            By itself
           </button>
-        ) : (
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (naming.trim()) void saveLayout(naming.trim())
-            }}
-          >
-            <input autoFocus value={naming} maxLength={40} onChange={(e) => setNaming(e.target.value)} placeholder="Name it, e.g. Big map" aria-label="Name of the layout" onKeyDown={(e) => e.key === 'Escape' && setNaming(undefined)} />
-            <button className="primary" disabled={!naming.trim()}>Save</button>
-            <button type="button" className="ghost" onClick={() => setNaming(undefined)}>Cancel</button>
-          </form>
-        )}
-      </div>
-      <details className="tv-pieces">
-        <summary>What’s on the TV</summary>
-        <ul>
-          {SCREEN_PIECES.filter((p) => p.id !== 'show').map((p) => (
-            <li key={p.id}>
-              <label className="row small">
-                <input type="checkbox" checked={pieceOn(screen, p.id)} onChange={(e) => {
-                    // Read now: React puts a controlled box back before the change is saved.
-                    const v = e.target.checked
-                    void change((s) => ({ ...s, on: { ...s.on, [p.id]: v }, layoutId: undefined }))
-                  }} />
-                <span>
-                  {p.label} <span className="muted">({p.hint})</span>
-                </span>
-              </label>
-              {p.id === 'party' && pieceOn(screen, 'party') && (
-                <label className="row small tv-sub">
-                  <input type="checkbox" checked={!!screen.partyHp} onChange={(e) => {
+          {layouts.map((l) => (
+            <span key={l.id} className="row tv-layout">
+              <button type="button" className={`chip ${screen.layoutId === l.id ? 'on' : ''}`} aria-pressed={screen.layoutId === l.id} onClick={() => pickLayout(l)} title={arranging ? `Arrange from “${l.name}”` : `Put “${l.name}” up on the table screen`}>
+                {l.name}
+              </button>
+              <button type="button" className="ghost small" aria-label={`Delete the layout “${l.name}”`} onClick={() => removeLayout(l)}>
+                <Ico as={X} />
+              </button>
+            </span>
+          ))}
+          {naming === undefined ? (
+            <button type="button" className="ghost small" onClick={() => setNaming('')} title="Keep the pieces as they are now, to put up again with one tap">
+              <Ico as={FloppyDisk} /> Save this layout
+            </button>
+          ) : (
+            <form
+              className="row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (naming.trim()) void saveLayout(naming.trim())
+              }}
+            >
+              <input autoFocus value={naming} maxLength={40} onChange={(e) => setNaming(e.target.value)} placeholder="Name it, e.g. Big map" aria-label="Name of the layout" onKeyDown={(e) => e.key === 'Escape' && setNaming(undefined)} />
+              <button className="primary" disabled={!naming.trim()}>Save</button>
+              <button type="button" className="ghost" onClick={() => setNaming(undefined)}>Cancel</button>
+            </form>
+          )}
+        </div>
+        <div className="tv-pieces" role="group" aria-label="What’s on the TV">
+          <span className="muted small">What’s on the TV:</span>
+          <ul>
+            {SCREEN_PIECES.filter((p) => p.id !== 'show').map((p) => (
+              <li key={p.id}>
+                <label className="row small">
+                  <input type="checkbox" checked={pieceOn(screen, p.id)} onChange={(e) => {
+                      // Read now: React puts a controlled box back before the change is saved.
                       const v = e.target.checked
-                      void change((s) => ({ ...s, partyHp: v || undefined, layoutId: undefined }))
+                      void change((s) => ({ ...s, on: { ...s.on, [p.id]: v }, layoutId: undefined }))
                     }} />
                   <span>
-                    With their hit points <span className="muted">(from their sheets: the whole room sees the TV)</span>
+                    {p.label} <span className="muted">({p.hint})</span>
                   </span>
                 </label>
-              )}
-            </li>
-          ))}
-        </ul>
+                {p.id === 'party' && pieceOn(screen, 'party') && (
+                  <label className="row small tv-sub">
+                    <input type="checkbox" checked={!!screen.partyHp} onChange={(e) => {
+                        const v = e.target.checked
+                        void change((s) => ({ ...s, partyHp: v || undefined, layoutId: undefined }))
+                      }} />
+                    <span>
+                      With their hit points <span className="muted">(from their sheets: the whole room sees the TV)</span>
+                    </span>
+                  </label>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       </details>
     </div>
   )

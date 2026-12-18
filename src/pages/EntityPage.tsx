@@ -252,6 +252,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               world={world}
               name={e.name}
               of={borne?.from?.name}
+              onChange={isGM ? () => onEdit(EDIT_ARMS) : undefined}
               note={
                 borne?.from && (
                   <>
@@ -320,6 +321,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               <ShowToSome worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} only={e.visibility === 'players' ? undefined : e.revealedTo} preset={e.visibility === 'players' ? undefined : e.revealedTo} />
             )}
             {isGM && e.type === 'pc' && !e.template && world && <ImportSheetButton worldId={worldId} system={world.system} into={e} label="Update from sheet" />}
+            {/* A faction, person, place or family with no arms of its own: the editor, at its coat of arms (the owner's 10a). */}
+            {isGM && world && bearsArms(e, world) && !readArms(e.arms) && (
+              <button type="button" className="ghost" onClick={() => onEdit(EDIT_ARMS)}>
+                <Ico as={ShieldChevron} /> Coat of arms…
+              </button>
+            )}
             {isGM && <HistoryButton entity={e} />}
             {isGM && !e.template && world && !world.shared && <BookmarkButton world={world} pageId={e.id} />}
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
@@ -715,6 +722,15 @@ function sayMoved(merged: Entity, under: { id: string; from?: string }[], world:
 
 /** The editor's Image part: “Add a picture” on a page opens the editor there (`?edit=1&at=edit-image`). */
 const EDIT_IMAGE = 'edit-image'
+/** Its coat of arms, under the picture: the shield's “Change the coat of arms” and More's “Coat of arms…” open the editor there. */
+const EDIT_ARMS = 'edit-arms'
+/** The editor's parts, for its jump row (the owner's 10a: Text · Details · Picture and arms · Tags) and for opening it at one. */
+const EDIT_PARTS = [
+  { id: 'edit-text', label: 'Text' },
+  { id: 'edit-details', label: 'Details' },
+  { id: EDIT_IMAGE, label: 'Picture and arms' },
+  { id: 'edit-tags', label: 'Tags' },
+]
 
 /**
  * The page editor. Nothing typed here is lost: Save writes it; leaving any other way (a link, Back,
@@ -725,12 +741,12 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const { worldId, world } = useWorld()
   const words = useWords()
   const navigate = useNavigate()
-  // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form): go
-  // there, and once more when the text boxes above it have settled.
+  // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form, the
+  // shield its coat of arms): go there, and once more when the text boxes above it have settled.
   const [search] = useSearchParams()
   const [arrive] = useState(() => search.get('at'))
   useEffect(() => {
-    if (arrive !== EDIT_IMAGE) return
+    if (!arrive || !(arrive === EDIT_ARMS || EDIT_PARTS.some((p) => p.id === arrive))) return
     const frame = requestAnimationFrame(() => jumpTo(arrive))
     const later = setTimeout(() => jumpTo(arrive), 250)
     return () => {
@@ -909,6 +925,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {d.type === 'pc' && !d.template && d.name.trim() !== opened.name.trim() && <NameClashNotice clashes={nameClashes(d.name, entities, d.id)} />}
           </div>
         </header>
+        <JumpRow targets={EDIT_PARTS} label="Parts of the editor" className="edit-jumps" help="editJumps" />
         {kept && !dirty && (
           <p className="notice">
             You have unsaved changes to this page from {new Date(kept.at).toLocaleString()}.{' '}
@@ -1180,7 +1197,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             </label>
           </div>
         )}
-        <label>
+        <label id="edit-text">
           Summary
           <input value={d.summary} onChange={(ev) => set('summary', ev.target.value)} placeholder="One line shown in lists and on map pins" />
         </label>
@@ -1212,7 +1229,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           </label>
         )}
         <div className="grid-2">
-          <div>
+          <div id="edit-details">
             <div className="label">
               Details <Help topic="fields" />
             </div>
@@ -1312,7 +1329,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             </div>
             {/* Factions, people, places and families get the maker; a page of another kind that has arms can still change them or take them off. */}
             {(bearsArms(d, world) || readArms(d.arms)) && world && (
-              <div className="arms-edit">
+              <div className="arms-edit" id={EDIT_ARMS}>
                 <span className="label">
                   Coat of arms <Help topic="arms" />
                 </span>
@@ -1359,7 +1376,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             )}
           </div>
         </div>
-        <div className="grid-2">
+        <div className="grid-2" id="edit-tags">
           <div>
             <div className="label">Tags</div>
             <TagInput tags={d.tags} onChange={(t) => set('tags', t)} />
