@@ -1,7 +1,7 @@
 /** A coat of arms drawn on the page: a picture made from the design each time, never a file. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DownloadSimple } from '@phosphor-icons/react'
+import { DownloadSimple, ShieldChevron } from '@phosphor-icons/react'
 import { Modal } from '../components'
 import type { World } from '../db'
 import { Ico } from '../icons'
@@ -25,9 +25,10 @@ export function ArmsPicture({ arms, look, px, className, quiet, title }: { arms:
  * A page's arms as a small shield beside its name; a tap shows them large with the blazon. `value`
  * is whatever the page holds: it is read afresh here, so nothing odd in it is ever drawn. `of` is
  * whose arms they are when they aren't the page's own (a person showing their family's or faction's,
- * `armsBearers`), and `note` the line that says so under the large picture.
+ * `armsBearers`), and `note` the line that says so under the large picture. `onChange`, for the GM
+ * on the page whose own arms these are, adds “Change the coat of arms” to the large view (the owner's 10a).
  */
-export function ArmsBadge({ value, world, name, px = 44, still, of, note }: { value: unknown; world: Pick<World, 'armsLook'> | null | undefined; name: string; px?: number; still?: boolean; of?: string; note?: ReactNode }) {
+export function ArmsBadge({ value, world, name, px = 44, still, of, note, onChange }: { value: unknown; world: Pick<World, 'armsLook'> | null | undefined; name: string; px?: number; still?: boolean; of?: string; note?: ReactNode; onChange?: () => void }) {
   const arms = useMemo(() => readArms(value), [value])
   const [open, setOpen] = useState(false)
   const lib = useArmsLib()
@@ -58,6 +59,17 @@ export function ArmsBadge({ value, world, name, px = 44, still, of, note }: { va
                 >
                   <Ico as={DownloadSimple} /> Save as a picture
                 </button>
+                {onChange && !of && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      onChange()
+                    }}
+                  >
+                    <Ico as={ShieldChevron} /> Change the coat of arms
+                  </button>
+                )}
               </div>
             </div>
           </Modal>,

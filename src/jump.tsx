@@ -30,6 +30,8 @@ export function jumpTo(id: string) {
  */
 export function JumpRow({ targets, label, className = '', help }: { targets: JumpTarget[]; label: string; className?: string; help?: HelpTopic }) {
   const [params, setParams] = useSearchParams()
+  // Kept as the step had it (the page editor's `fromPage`, so Save still steps back to the page).
+  const { state } = useLocation()
   const at = params.get('at')
   return (
     <nav className={`jump-row ${className}`} aria-label={label}>
@@ -43,7 +45,7 @@ export function JumpRow({ targets, label, className = '', help }: { targets: Jum
             t.open?.()
             const next = new URLSearchParams(params)
             next.set('at', t.id)
-            setParams(next, { replace: true })
+            setParams(next, { replace: true, state })
             // After the panel opens (if it was folded).
             requestAnimationFrame(() => jumpTo(t.id))
           }}
