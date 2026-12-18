@@ -231,7 +231,7 @@ export const BIG_FILE = 50 * 1024 * 1024
 
 /** Says plainly that the device is full, for whoever shows the error (outOfRoom still knows it for one). */
 export const noRoomFor = (what: string) =>
-  Object.assign(new Error(`Not enough room on this device for ${what}. Free some space (old recordings, big files, or Recently deleted in More), then try again.`), {
+  Object.assign(new Error(`Not enough room on this device for ${what}. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`), {
     name: 'QuotaExceededError',
   })
 

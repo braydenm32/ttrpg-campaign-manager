@@ -271,7 +271,7 @@ test('an import that runs out of room adds nothing, and says so plainly', async 
     ])
     await importArea(page).getByRole('button', { name: 'Import 2 pages' }).click()
     await expect(importArea(page).locator('.error')).toHaveText(
-      'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in More), then try again.',
+      'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.',
     )
     // Not the first page, nor its picture: nothing half done.
     expect(await ours()).toEqual({ pages: [], files: [] })
@@ -295,7 +295,7 @@ test('the Files page says when the device is full, carries on with the rest, and
       { name: 'import-test-2.png', mimeType: 'image/png', buffer: DOT },
     ])
     await expect(page.getByRole('alert')).toHaveText(
-      'Not enough room on this device for “full.png”. Free some space (old recordings, big files, or Recently deleted in More), then upload it again.',
+      'Not enough room on this device for “full.png”. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then upload it again.',
     )
     await expect.poll(async () => (await ours()).map((a) => a.name).sort()).toEqual(['import-test-1.png', 'import-test-2.png'])
     // Pictures in the grid load as they scroll into view.

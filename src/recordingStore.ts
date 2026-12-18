@@ -173,7 +173,7 @@ export async function recoverRecording(sessionId: string, recordingId: string, s
       const full = err instanceof Error && /quota/i.test(`${err.name} ${err.message}`)
       throw new Error(
         full
-          ? `Couldn’t recover the recording: this device has run out of room. Recovering needs about as much free space again as the recording takes (${Math.round(blob.size / 1e6)} MB). Free some space (old recordings, big files, or Recently deleted in More), then press Recover it again. Nothing has been lost.`
+          ? `Couldn’t recover the recording: this device has run out of room. Recovering needs about as much free space again as the recording takes (${Math.round(blob.size / 1e6)} MB). Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then press Recover it again. Nothing has been lost.`
           : `Couldn’t recover the recording (${(err as Error).message || 'something went wrong'}). Nothing has been lost: press Recover it to try again.`,
       )
     }

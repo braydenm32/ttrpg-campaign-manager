@@ -191,7 +191,7 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
             </button>
           )}
         </div>
-        {sure && <p className="small muted">The story and every chapter go to Recently deleted (in More), where they can be restored.</p>}
+        {sure && <p className="small muted">The story and every chapter go to Recently deleted (World settings › Data and backups), where they can be restored.</p>}
       </form>
     </Modal>
   )

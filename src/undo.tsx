@@ -173,7 +173,7 @@ export function saveFailed(what: string, err: unknown) {
   console.warn('Save failed', err)
   toast(
     outOfRoom(err)
-      ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in More), then try again.`
+      ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`
       : `Couldn’t save ${what}: something went wrong. Try again.`,
   )
 }

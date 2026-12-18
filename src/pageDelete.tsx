@@ -11,8 +11,8 @@ import { Ico } from './icons'
 
 /**
  * Deleting a page: the app's own "are you sure?", saying what else it touches (places inside it,
- * items it carries, map pins, pages that link to it), then an Undo note. Restore (Undo, or More →
- * Recently deleted) brings it back with those links.
+ * items it carries, map pins, pages that link to it), then an Undo note. Restore (Undo, or Recently
+ * deleted in World settings › Data and backups) brings it back with those links.
  */
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -46,7 +46,7 @@ async function consequences(e: Entity) {
 export async function deletePageWithUndo(e: Entity) {
   const v = await deleteEntity(e.id)
   // A new page that was never saved has nothing to bring back.
-  if (v) toast(`“${e.name}” deleted. It’s in More → Recently deleted.`, () => restoreDeletedPage(v))
+  if (v) toast(`“${e.name}” deleted. It’s in Recently deleted (World settings › Data and backups).`, () => restoreDeletedPage(v))
   else toast(`“${e.name || 'Untitled'}” deleted.`)
 }
 
@@ -86,7 +86,7 @@ export function DeletePageButton({ entity, className = 'danger', beforeDelete }:
               </ul>
             )}
             <p className="small">
-              {ask.length > 0 ? 'Restore puts them back. ' : ''}You can bring it back with Undo, or later from More → Recently deleted (on this device).
+              {ask.length > 0 ? 'Restore puts them back. ' : ''}You can bring it back with Undo, or later from Recently deleted in World settings › Data and backups (on this device).
             </p>
             <div className="row end wrap review-step-buttons">
               <button type="button" onClick={() => setAsk(null)}>

@@ -116,7 +116,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
     run(async () => {
       const answer = await ask({
         title: `Delete ${count(n)}?`,
-        note: `${n === 1 ? picked[0].name : picked.slice(0, 6).map((e) => e.name).join(', ') + (n > 6 ? ` and ${n - 6} more` : '')}. Pages inside or under them move up a level, and map pins stop opening them. You can bring them back with Undo, or later from More → Recently deleted (on this device).`,
+        note: `${n === 1 ? picked[0].name : picked.slice(0, 6).map((e) => e.name).join(', ') + (n > 6 ? ` and ${n - 6} more` : '')}. Pages inside or under them move up a level, and map pins stop opening them. You can bring them back with Undo, or later from Recently deleted in World settings › Data and backups (on this device).`,
         confirm: n === 1 ? 'Delete it' : `Delete ${n} pages`,
       })
       if (answer !== 'ok') return
@@ -126,7 +126,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         if (v) versions.push(v)
       }
       clear()
-      toast(`${count(n)} deleted. ${n === 1 ? 'It’s' : 'They’re'} in More → Recently deleted.`, async () => {
+      toast(`${count(n)} deleted. ${n === 1 ? 'It’s' : 'They’re'} in Recently deleted (World settings › Data and backups).`, async () => {
         // Last out, first back: a page goes back before the pages that sat under it look for it.
         for (const v of versions.reverse()) await restoreDeletedPage(v)
       })

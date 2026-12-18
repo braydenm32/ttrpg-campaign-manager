@@ -1660,7 +1660,7 @@ async function syncAll() {
         keptTheirs.delete(id)
         if (clashes?.length)
           notes.push(
-            `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in More → Recently deleted, marked “changed on another device”, if you want it back.`,
+            `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`,
           )
         const pages = keptInHistory.get(id)
         keptInHistory.delete(id)
