@@ -452,7 +452,8 @@ test('starting a scene with the curtain down keeps its reveal and its picture be
 
     // Started again, then the curtain opens: now it's revealed and up.
     await start()
-    await page.locator('.showing-banner').getByRole('button', { name: 'Open the curtain' }).click()
+    // On a laptop's Lectern the banner above the page is left out (SESSION-2): the Show players panel has the curtain.
+    await page.locator('#lectern-show').getByRole('button', { name: 'Open the curtain' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', secret.id))?.visibility).toBe('players')
     expect(await showingPage()).toBe(secret.id)
   } finally {

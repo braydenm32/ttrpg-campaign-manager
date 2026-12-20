@@ -159,6 +159,7 @@ async function removeMap(page: Page, name: string, also: string[]) {
 async function upload(page: Page, world: World, name: string) {
   await open(page, `/w/${world.slug}/maps`)
   await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: await picture(page, 1400, 1050) })
+  await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await page.waitForURL(/\/maps\/[^/]+$/)
   await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 }

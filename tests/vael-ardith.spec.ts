@@ -136,7 +136,9 @@ test('in the app: the Glass Barrow opens with the party’s tokens down and the 
   await (await mapTool(page, 'What players see')).click()
   await expect(page.locator('.players-see .see-lifts').getByRole('radio', { name: 'Party’s view' })).toHaveAttribute('aria-checked', 'true')
   await (await mapTool(page, 'Tokens')).click()
-  await expect(page.locator('.tokens-bar .tokens-uncovering')).toContainText('Uncovering Party’s view')
+  const more = page.locator('.tokens-panel .tokens-more')
+  if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
+  await expect(more.locator('.tokens-uncovering')).toContainText('Uncovering Party’s view')
   // Opened on the GM's device, it works out what the characters see: their street is uncovered (the
   // bakery with the spiders too), the Cold Room a hundred feet below is not, so the Captain is left to the fog.
   const shapes = async () => ((await getRecord(page, 'maps', map.id)) as { fog?: { shapes: FogShape[] } } | undefined)?.fog?.shapes ?? []
@@ -193,6 +195,10 @@ test('the Start Here tour ends at the Toolbox, naming it as a laptop and a phone
     expect(last).toContain(words)
   await open(page, `/w/${world.slug}/p/${world.pageSlug('Start Here')}`)
   await expect(page.locator('main')).toContainText('Everything else: the Toolbox.')
+  // It reads as a guide: no trail of lists above it, no empty picture box before its words (FIRSTRUN-8).
+  await expect(page.locator('.entity-head .kicker')).toContainText('A guide to this example')
+  await expect(page.locator('main nav.crumbs')).toHaveCount(0)
+  await expect(page.locator('main .portrait-placeholder')).toHaveCount(0)
   // The words it names are the Toolbox's own.
   await open(page, `/w/${world.slug}/more`)
   await expect(page.getByRole('searchbox', { name: 'Find a tool' })).toHaveAttribute('placeholder', 'Find a tool…')

@@ -33,7 +33,7 @@ import { fightPlayersSee, judgeMove, listenLimit, MOVE_WHYS, readMove, readNo, r
  * sends who may move each player character's token (and the rules), never keeping it on the pin; a
  * try heard in the GM's inbox moves the token to the middle of its square (one into the fog only as
  * far as its edge, then a fixed word says so), and every other try is answered in the GM's room with
- * a fixed word; the switches in the Tokens bar; a foe's health word and Wren's hit points go out in the
+ * a fixed word; the switches under More in the Tokens panel; a foe's health word and Wren's hit points go out in the
  * fight players are told about (again when a hit point changes what they say), and the card says what
  * players see; Wren lent to Ash on her card, Ash moving her on her own turn, and Undo taking the loan
  * back; at most ten tries a second from one sender; no full-screen map on the GM's own device.
@@ -635,6 +635,7 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     // A 700 × 700 battle map with squares of 70, players can see it, and two tokens on it.
     await open(page, `${w}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test barrow.png', mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === 'Test barrow')!
     await patchRecord(page, 'maps', map.id, { visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true } })
@@ -723,10 +724,13 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     expect(await at('test-t-wren')).toEqual([315, 455])
     expect(JSON.stringify(gm.sent.filter((x) => x.event === 'token-no' || x.event === 'token-stop').map((x) => x.payload))).not.toMatch(/u-ash|u-sam|movers/)
 
-    // The switches in the Tokens bar: Hold still (off to start with) and "only on their own turn" (on).
+    // The switches under More in the Tokens panel: Hold still (off to start with) and "only on their own turn" (on).
     await (await mapTool(page, 'Tokens')).click()
-    const hold = page.locator('.tokens-bar').getByRole('switch', { name: 'Hold still' })
-    const turns = page.locator('.tokens-bar').getByRole('switch', { name: 'In a fight, only on their own turn' })
+    // (under More in the Tokens panel: the bar above the map is one row)
+    const more = page.locator('.tokens-panel .tokens-more')
+    if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
+    const hold = more.getByRole('switch', { name: 'Hold still' })
+    const turns = more.getByRole('switch', { name: 'In a fight, only on their own turn' })
     await expect(hold).toHaveAttribute('aria-checked', 'false')
     await expect(turns).toHaveAttribute('aria-checked', 'true')
     await hold.click()
@@ -809,6 +813,8 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await expect.poll(() => sentToken('test-t-foe')).toEqual({ side: 'foe', fighter: 'c-foe', health: 'unhurt' })
     expect((await getRecord(page, 'pins', 'test-t-foe'))!.token).toEqual({ side: 'foe', fighter: 'c-foe' })
     expect((await getRecord(page, 'pins', 'test-t-wren'))!.token).toEqual({ side: 'pc' })
+    // (the offer to post a link for the group sits over the foot of the panel: put away)
+    await page.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
     // The foe's card says what players see.
     const panel = page.locator('.tokens-panel')
     const card = panel.locator('.token-card')
@@ -821,8 +827,6 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await expect(panel.locator('.token-row').filter({ hasText: 'Wren' }).locator('.token-row-note')).toHaveText('moved by Sam')
 
     // Lending: Wren's card says who moves her, and lets the GM lend her to Ash too (never on the pin).
-    // (the offer to post a link for the group sits over the foot of the card: put away)
-    await page.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
     await panel.locator('.token-row').filter({ hasText: 'Wren' }).getByRole('button').first().click()
     await expect(card.locator('.token-movers')).toHaveText('Moved by: Sam')
     await expect(card.getByRole('checkbox', { name: 'Let Sam move this' })).toHaveCount(0)
@@ -1309,6 +1313,7 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     state.character_claims.push({ world_id: wid, entity_id: 'tm-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
     await open(host, `${w}/maps`)
     await host.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test walls.png', mimeType: 'image/png', buffer: Buffer.from(await picture(host, 700, 700), 'base64') })
+    await host.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await host.waitForURL(/\/maps\/[^/]+$/)
     const map = (await readAll<Row & { name: string }>(host, 'maps')).find((m) => m.name === 'Test walls')!
     // Drawn as a battle map, so its squares come from the drawing (the map keeps none of its own).
@@ -1530,6 +1535,7 @@ async function gmShowing(browser: Browser, name: string, drawing: object | undef
   for (const id of plays) state.character_claims.push({ world_id: wid, entity_id: id, user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
   await open(page, `${w}/maps`)
   await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+  await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await page.waitForURL(/\/maps\/[^/]+$/)
   const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === name)!
   await patchRecord(page, 'maps', map.id, { visibility: 'players', ...(drawing ? { drawing } : { grid: { size: 70, x: 0, y: 0, lines: true } }) })

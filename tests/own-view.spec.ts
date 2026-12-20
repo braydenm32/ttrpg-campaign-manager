@@ -1172,6 +1172,7 @@ test('in the app: Each their own: each player’s phone covers the room the othe
     )
     await open(host, `${w}/maps`)
     await host.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test own view.png', mimeType: 'image/png', buffer: Buffer.from(await plainPicture(host, 700, 700), 'base64') })
+    await host.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await host.waitForURL(/\/maps\/[^/]+$/)
     const map = (await readAll<Row & { name: string }>(host, 'maps')).find((m) => m.name === 'Test own view')!
     const mapId = map.id

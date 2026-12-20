@@ -152,6 +152,9 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
     // Tokens: its switches and the party list share one sheet, the map still in view above it.
     await dock.getByRole('button', { name: 'Tokens' }).click()
     const tokens = page.getByRole('region', { name: 'Tokens' })
+    // (the bar's one row, then the panel: “New tokens start hidden” is under its More)
+    const more = tokens.locator('.tokens-more')
+    if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
     await expect(tokens.getByText('New tokens start hidden')).toBeVisible()
     await expect(tokens.locator('.token-list').first()).toBeAttached()
     expect((await tokens.boundingBox())!.y).toBeGreaterThan(m.y + m.height * 0.4)
@@ -181,7 +184,7 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
     // What players see: the fog, how it lifts and the light in one sheet.
     await dock.getByRole('button', { name: 'What players see' }).click()
     const see = page.getByRole('region', { name: 'What players see' })
-    await expect(see.locator('.see-part > h3')).toHaveText([/^Fog/, /^How it lifts/, /^Light/])
+    await expect(see.locator('.see-part > h3')).toHaveText([/^As players see it/, /^Fog/, /^How it lifts/, /^Light/])
     await expect(see.getByRole('checkbox', { name: /Players see only what you uncover/ })).toBeVisible()
     await expect(see.getByRole('radiogroup', { name: 'Uncovering' })).toBeVisible()
     await expect(see.getByRole('radiogroup', { name: 'How dark it is' })).toBeVisible()
@@ -257,4 +260,29 @@ test('on a short window the jump row stops sticking under the top bar (POLISH-11
   expect(await row.evaluate((el) => getComputedStyle(el).position)).toBe('static')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(() => row.evaluate((el) => getComputedStyle(el).position)).toBe('sticky')
+})
+
+test('the quest board stacks with In play above the hooks, and the top bar’s date button says the day, even 360 px wide (CAMPAIGN-2, CAMPAIGN-16)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/quests`)
+  const top = async (stage: string) => (await page.locator('.thread-column', { has: page.getByRole('heading', { name: new RegExp(`^${stage}`) }) }).boundingBox())!.y
+  expect(await top('In play')).toBeLessThan(await top('Hook'))
+  // Each column folds after 8 cards, so the next one is close by.
+  await expect(page.locator('.thread-column.status-open .thread-card')).toHaveCount(8)
+  await page.setViewportSize({ width: 360, height: 780 })
+  try {
+    await open(page, w)
+    const date = page.locator('.topbar a.world-date')
+    const short = await date.locator('.world-date-short').getAttribute('data-short')
+    expect(short).toMatch(/^\d+ \S/)
+    const shown = await date.locator('.world-date-short').evaluate((el) => getComputedStyle(el, '::after').content)
+    expect(shown).toBe(`"${short}"`)
+    // The bar still fits: nothing in it runs past the window's edge.
+    const right = await page.locator('.topbar > *:not(.area-tabs)').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right)))
+    expect(right).toBeLessThanOrEqual(360)
+    const box = (await date.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  } finally {
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
 })

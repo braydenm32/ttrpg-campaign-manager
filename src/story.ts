@@ -268,22 +268,74 @@ export const pieceStory = (s: { name?: string; summary?: string; base?: unknown 
 // Check for inconsistencies
 // ---------------------------------------------------------------------------------------------
 
-/** The world's pages a text names: by [[link]], or by a name (or nickname) of four letters or more written out. Most-named first. */
+/** Words before a person's own name that are no part of it: “Queen Isolde Varn” is Isolde to the story. */
+const TITLES = new Set(
+  'the a an queen king prince princess lord lady sir dame duke duchess count countess baron baroness earl captain capt general commander mother father brother sister aunt uncle old young master mistress madam madame mister mr mrs ms miss doctor dr professor high saint st elder archmage magister barge-mother'.split(' '),
+)
+
+/**
+ * The plain names a page also goes by in prose (WORLDBUILDING-6): a person's first name (“Isolde” for
+ * “Queen Isolde Varn”) when no other page has it, and any page's name without its “The” (“Barge
+ * Clans”). A first name counts only written with a capital, so “Will” or “Rose” in a sentence isn't
+ * taken for someone unless it starts with one.
+ */
+function plainNames(pages: Entity[]) {
+  const first = new Map<string, Entity | null>()
+  for (const e of pages) {
+    if (e.template || (e.type !== 'npc' && e.type !== 'pc')) continue
+    const word = e.name
+      .trim()
+      .split(/\s+/)
+      .find((w) => !TITLES.has(w.toLowerCase()))
+    if (!word || word.length < 3 || word.trim().toLowerCase() === e.name.trim().toLowerCase()) continue
+    const key = word.toLowerCase()
+    first.set(key, first.has(key) && first.get(key)?.id !== e.id ? null : e)
+  }
+  // A first name that is also another page's whole name or other name is that page's.
+  for (const e of pages) for (const n of [e.name, ...(e.aliases ?? [])]) if (first.get(n.trim().toLowerCase())?.id !== e.id) first.delete(n.trim().toLowerCase())
+  const byPage = new Map<string, { first?: string; plain?: string }>()
+  for (const [key, e] of first) if (e) byPage.set(e.id, { first: key })
+  for (const e of pages) {
+    const plain = e.name.trim().replace(/^the\s+/i, '')
+    if (plain !== e.name.trim() && plain.length >= 4) byPage.set(e.id, { ...byPage.get(e.id), plain: plain.toLowerCase() })
+  }
+  return byPage
+}
+
+const wordAt = (lower: string, at: number, len: number) => {
+  const before = lower[at - 1]
+  const after = lower[at + len]
+  return !(before && /[\p{L}\p{N}]/u.test(before)) && !(after && /[\p{L}\p{N}]/u.test(after))
+}
+
+/**
+ * The world's pages a text names: by [[link]], or by a name (or nickname) of four letters or more
+ * written out, or by a plain name (`plainNames`: a person's first name, a name without its “The”).
+ * Most-named first.
+ */
 export function pagesNamedIn(text: string, pages: Entity[], limit = 40): Entity[] {
-  const lower = plainLinks(text).toLowerCase()
+  const plain = plainLinks(text)
+  const lower = plain.toLowerCase()
+  const also = plainNames(pages)
   const hits: { e: Entity; n: number }[] = []
   for (const e of pages) {
     if (e.template || e.type === 'table') continue
     let n = 0
-    for (const name of [e.name, ...(e.aliases ?? [])]) {
+    const counted = new Set<number>()
+    for (const name of [e.name, ...(e.aliases ?? []), also.get(e.id)?.plain ?? '']) {
       const needle = name.trim().toLowerCase()
       if (needle.length < 4) continue
-      for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
-        const before = lower[at - 1]
-        const after = lower[at + needle.length]
-        if (!(before && /[\p{L}\p{N}]/u.test(before)) && !(after && /[\p{L}\p{N}]/u.test(after))) n++
-      }
+      for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length))
+        if (wordAt(lower, at, needle.length) && !counted.has(at)) {
+          counted.add(at)
+          n++
+        }
     }
+    // A first name: with a capital, and not where a longer name of this page already starts.
+    const firstName = also.get(e.id)?.first
+    if (firstName)
+      for (let at = lower.indexOf(firstName); at >= 0; at = lower.indexOf(firstName, at + firstName.length))
+        if (wordAt(lower, at, firstName.length) && /\p{Lu}/u.test(plain[at]) && ![...counted].some((c) => c <= at && at < c + e.name.length)) n++
     if (n) hits.push({ e, n })
   }
   return hits.sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name)).slice(0, limit).map((h) => h.e)

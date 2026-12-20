@@ -13,6 +13,8 @@ import { partyLoot, quantityLabel } from '../counts'
 import { changeCoin, editPurse, tidyPurse } from '../purse'
 import { removeWithUndo } from '../undo'
 import { useKeepScroll } from '../jump'
+import { LootGive } from '../lootGive'
+import { useCampaignFilter } from '../campaignPages'
 
 /**
  * Party loot: the party's coin, the party stash and what each player character carries. The GM also
@@ -25,6 +27,8 @@ export default function PartyLoot() {
   const entities = useVisibleEntities(worldId)
   // Opened from the Lectern's "Party loot" panel: a way straight back to the table.
   const from = useSearchParams()[0].get('from')
+  // A new item follows the campaign picked in the GM's Campaign box, as other new pages do.
+  const { campaignId } = useCampaignFilter(worldId)
   const fromSession = useLiveQuery(async () => (from ? ((await db.sessions.get(from)) ?? null) : null), [from])
   useKeepScroll(!!world)
   if (!world) return null
@@ -68,6 +72,8 @@ export default function PartyLoot() {
             ) : (
               <ItemList items={g.items} worldId={worldId} holders={holders} isGM={isGM} />
             )}
+            {/* Treasure handed out right here (CAMPAIGN-5): the Lectern's give form, to the party or one character. */}
+            {isGM && g.id === 'party' && <LootGive world={world} entities={entities} campaignId={campaignId} />}
           </section>
         ))}
       {emptyHanded.length > 0 && (
@@ -103,7 +109,7 @@ export default function PartyLoot() {
         </details>
       )}
       {isGM && loot.elsewhere.length + loot.loose.length === 0 && (
-        <Empty>Every item is with someone. New treasure? Make an item page and set who carries it.</Empty>
+        <Empty>Every item is with someone. New treasure? Give it under the party stash above.</Empty>
       )}
     </div>
   )
@@ -170,6 +176,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
         </h2>
         {editable && coin.length > 0 && (
           <div className="row coin-steps" role="group" aria-label="How many coins each tap">
+            <span className="muted small">Step:</span>
             {STEPS.map((n) => (
               <button key={n} className={`chip ${step === n ? 'on' : ''}`} aria-pressed={step === n} onClick={() => setStep(n)}>
                 {n}

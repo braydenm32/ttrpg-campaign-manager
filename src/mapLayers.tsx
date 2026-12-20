@@ -19,10 +19,11 @@ import { toast } from './undo'
  */
 
 /** The row above the map: a chip for each layer, lit while it shows. */
-export function LayersBar({ layers, hidden, setHidden }: { layers: LayerRow[]; hidden: Set<string>; setHidden: (next: Set<string>) => void }) {
+export function LayersBar({ layers, hidden, setHidden, fold }: { layers: LayerRow[]; hidden: Set<string>; setHidden: (next: Set<string>) => void; fold?: boolean }) {
   const words = useWords()
+  // fold: on a phone the row is left to the Layers tool while every layer shows (17j); a hidden one keeps it up.
   return (
-    <nav className="map-legend" aria-label="Layers">
+    <nav className={`map-legend${fold && !hidden.size ? ' map-legend-fold' : ''}`} aria-label="Layers">
       <strong className="map-legend-title">
         <Ico as={Stack} /> Layers
       </strong>

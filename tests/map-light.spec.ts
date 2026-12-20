@@ -209,6 +209,7 @@ test('a dark map: players see only what the lights reach, walls stop light, the 
   try {
     await open(page, `/w/${world.slug}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${NAME}.png`, mimeType: 'image/png', buffer: await whitePicture(page, 1400, 1400) })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     const m0 = (await mapNamed(page, NAME))!
     mapId = m0.id
@@ -282,6 +283,7 @@ test('on a dark map a door opened with a click lets the torch’s light through 
   try {
     await open(page, `/w/${world.slug}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${NAME}.png`, mimeType: 'image/png', buffer: await whitePicture(page, 1400, 1400) })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     const m0 = (await mapNamed(page, NAME))!
     mapId = m0.id

@@ -115,6 +115,9 @@ async function clickPicture(page: Page, map: { width: number; height: number }, 
 async function uploadMap(page: Page, world: World, file: { name: string; mimeType: string; buffer: Buffer }) {
   await open(page, `/w/${world.slug}/maps`)
   await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles(file)
+  // the map's name is asked first, starting from the file's (JOURNEYS-17)
+  await expect(page.getByRole('dialog').getByLabel('Map name')).toHaveValue(file.name.replace(/\.[^.]+$/, ''))
+  await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await page.waitForURL(/\/maps\/[^/]+$/)
   await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
 }
@@ -353,6 +356,8 @@ test('a GM-only map shown live and then revealed to players takes its own name a
     expect(m.visibility).toBe('gm')
     await open(page, `/w/${world.slug}/maps/${m.id}`)
     await (await mapTool(page, 'Show this map (live)')).click()
+    // It's GM only: the app says so and offers to reveal it first; the picture alone is the other way (JOURNEYS-1).
+    await page.getByRole('dialog', { name: /is GM only/ }).getByRole('button', { name: 'Show the picture only' }).click()
     const ask = page.getByRole('dialog', { name: 'Show this map?' })
     await expect(ask.getByRole('textbox')).toHaveValue('A map')
     await ask.getByRole('button', { name: 'Show this map (live)' }).click()

@@ -4,7 +4,9 @@ import { Empty, Skeleton } from '../components'
 import { ENTITY_LABELS, type Entity } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
-import { familyOf, linksOf, toneOf } from '../relations'
+import { AddRelation, familyOf, linksOf, toneOf } from '../relations'
+import { familyTie } from '../familyWords'
+import { PagePicker } from '../PagePicker'
 import { useViewMode } from '../viewMode'
 import { Ico, TypeIcon } from '../icons'
 import { Graph, TreeStructure } from '@phosphor-icons/react'
@@ -119,14 +121,8 @@ export default function RelationWeb() {
               </option>
             ))}
           </select>
-          <select value={focus || 'all'} onChange={(e) => setParam('focus', e.target.value)} aria-label="Who’s in the middle">
-            <option value="all">Everyone</option>
-            {people.map((e) => (
-              <option key={e.id} value={e.id}>
-                Around {e.name}
-              </option>
-            ))}
-          </select>
+          {/* Type to find who goes in the middle; Clear (or Show everyone) draws everyone (CAMPAIGN-8). */}
+          <PagePicker entities={people} value={focus && focus !== 'all' ? focus : ''} onPick={(id) => setParam('focus', id || 'all')} placeholder="Around… (everyone)" label="Who’s in the middle" className="web-around" />
         </div>
       </header>
       {stillReading(entities) ? (
@@ -134,7 +130,7 @@ export default function RelationWeb() {
       ) : nodeIds.length === 0 ? (
         <Empty>
           {mode === 'family'
-            ? 'No family links yet. On a character’s page, use Relationships to add “parent of”, “married to” or “sibling of”.'
+            ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of” or the like.'
             : isGM
               ? 'No links yet. Open any page and use the Relationships box to say who knows, serves, loves or hates whom.'
               : 'Your GM hasn’t shared any relationships yet.'}
@@ -155,15 +151,28 @@ export default function RelationWeb() {
               </h2>
               {focused.summary && <p className="muted">{focused.summary}</p>}
               <ul className="entity-list relation-list">
-                {linksOf(focused, entities).map(({ rel, other, label }) => (
-                  <li key={rel.id} className={`tone-${toneOf(rel.kind)}`}>
-                    <span className="muted">{label}</span>{' '}
+                {linksOf(focused, entities).map(({ rel, other, label, back }) => {
+                  const to = (
                     <button className="link" onClick={() => setParam('focus', other.id)}>
                       {other.name}
                     </button>
-                  </li>
-                ))}
+                  )
+                  return (
+                    <li key={rel.id} className={`tone-${toneOf(rel.kind)}`}>
+                      {back ? (
+                        <>
+                          {to} <span className="muted">{label} {focused.name}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="muted">{label}</span> {to}
+                        </>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
+              {isGM && <WebAdd key={focused.id} focused={focused} entities={entities} />}
               <button className="small" onClick={() => setParam('focus', 'all')}>
                 Show everyone
               </button>
@@ -178,6 +187,18 @@ export default function RelationWeb() {
         </div>
       )}
     </div>
+  )
+}
+
+/** "+ Relationship" in the side panel: the page's own add form, for the page in focus (the owner's answer 16g). */
+function WebAdd({ focused, entities }: { focused: Entity; entities: Entity[] }) {
+  const [adding, setAdding] = useState(false)
+  return adding ? (
+    <AddRelation entity={focused} entities={entities} onDone={() => setAdding(false)} />
+  ) : (
+    <button className="small" onClick={() => setAdding(true)}>
+      + Relationship
+    </button>
   )
 }
 
@@ -438,9 +459,10 @@ function zoomBox(b: Box, k: number, at?: { x: number; y: number }): Box {
 
 /** Family tree: generations in rows, partners side by side, children under their parents. */
 function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]; edges: Edge[]; byId: Map<string, Entity>; focus: string; onPick: (id: string) => void }) {
-  const { pos, parentLinks, partnerLinks } = useMemo(() => {
+  const { pos, parentLinks, partnerLinks, siblingLinks } = useMemo(() => {
     const parentsOf = new Map<string, Set<string>>()
     const partners: [string, string][] = []
+    const siblings: [string, string][] = []
     const same = new Map<string, string[]>()
     const addSame = (a: string, b: string) => {
       same.set(a, [...(same.get(a) ?? []), b])
@@ -449,12 +471,15 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     for (const e of edges) {
       const fam = familyOf(e.kind)
       if (fam === 'parent') {
-        const [parent, child] = e.kind === 'child of' ? [e.to, e.from] : [e.from, e.to]
+        const [parent, child] = familyTie(e.kind) === 'child' ? [e.to, e.from] : [e.from, e.to]
         parentsOf.set(child, (parentsOf.get(child) ?? new Set()).add(parent))
       } else if (fam === 'partner') {
         partners.push([e.from, e.to])
         addSame(e.from, e.to)
-      } else if (fam === 'sibling') addSame(e.from, e.to)
+      } else if (fam === 'sibling') {
+        siblings.push([e.from, e.to])
+        addSame(e.from, e.to)
+      }
     }
     const childrenOf = new Map<string, string[]>()
     for (const [child, ps] of parentsOf) for (const p of ps) childrenOf.set(p, [...(childrenOf.get(p) ?? []), child])
@@ -503,6 +528,8 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
         if (placed.includes(id)) continue
         placed.push(id)
         for (const s of same.get(id) ?? []) if (row.includes(s) && !placed.includes(s) && partners.some(([a, b]) => (a === id && b === s) || (a === s && b === id))) placed.push(s)
+        // Brothers and sisters beside them too (WORLDBUILDING-5), so their bracket stays short.
+        for (const s of same.get(id) ?? []) if (row.includes(s) && !placed.includes(s) && siblings.some(([a, b]) => (a === id && b === s) || (a === s && b === id))) placed.push(s)
       }
       placed.forEach((id, i) => {
         order.set(id, i)
@@ -514,11 +541,18 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       return pos[child] && list.length ? [{ child, parents: list }] : []
     })
     const partnerLinks = partners.filter(([a, b]) => pos[a] && pos[b])
-    return { pos, parentLinks, partnerLinks }
+    // A sibling tie both of whose parents' lines are drawn already says nothing more.
+    const shareParent = (a: string, b: string) => [...(parentsOf.get(a) ?? [])].some((p) => parentsOf.get(b)?.has(p) && pos[p])
+    const siblingLinks = siblings.filter(([a, b]) => pos[a] && pos[b] && pos[a].y === pos[b].y && !shareParent(a, b))
+    return { pos, parentLinks, partnerLinks, siblingLinks }
   }, [nodeIds, edges])
 
   return (
     <svg className="web-graph family" viewBox={boxText(viewBoxOf(pos))}>
+      {siblingLinks.map(([a, b]) => {
+        const top = pos[a].y - NODE_H / 2
+        return <path key={`s-${a}-${b}`} className="family-sibling" d={`M${pos[a].x},${top} V${top - 14} H${pos[b].x} V${top}`} />
+      })}
       {partnerLinks.map(([a, b]) => (
         <line key={`${a}-${b}`} className="family-partner" x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} />
       ))}

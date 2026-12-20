@@ -119,7 +119,7 @@ function PageHistoryOffer() {
       <button onClick={() => setOpen(true)}>Open this page’s history</button>
       {open && (
         <ErrorBoundary quiet fallback={<span className="small muted">The history of this page couldn’t be opened either.</span>}>
-          <HistoryModal entity={{ ...page, name: typeof page.name === 'string' ? page.name : 'this page' }} onClose={() => setOpen(false)} />
+          <HistoryModal entity={{ ...page, name: typeof page.name === 'string' ? page.name : 'this page' }} onClose={() => setOpen(false)} plain />
         </ErrorBoundary>
       )}
     </>

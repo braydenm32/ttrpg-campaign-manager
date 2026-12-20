@@ -25,4 +25,4 @@
 .map-tool-sheet .players-see > header { display: none; }
 
 /* The Tokens bar's one line on how the map is uncovered, with the way to the panel. */
-.tokens-bar .tokens-uncovering { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3em; }
+:is(.tokens-bar, .tokens-more) .tokens-uncovering { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3em; }

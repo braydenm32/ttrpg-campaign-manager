@@ -1,4 +1,5 @@
 import { expect, open, setView, test } from './fixtures'
+import { timeInWords } from '../src/timeWords'
 import { getRecord, putBack } from './lib/records'
 
 /**
@@ -77,6 +78,47 @@ test('the in-game time is set, runs to a time, keeps its alarm to the GM, shows 
     // Hidden again: players' copy goes.
     await card.getByRole('button', { name: 'Stop showing' }).click()
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.gameTime ?? null).toBeNull()
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('the time in words, under the dial', () => {
+  const h = (n: number, m = 0) => n * 3600 + m * 60
+  expect(timeInWords(h(8))).toBe('8:00 in the morning')
+  expect(timeInWords(h(0))).toBe('12:00 midnight')
+  expect(timeInWords(h(12))).toBe('12:00 noon')
+  expect(timeInWords(h(12, 5))).toBe('12:05 in the afternoon')
+  expect(timeInWords(h(15, 30))).toBe('3:30 in the afternoon')
+  expect(timeInWords(h(21))).toBe('9:00 in the evening')
+  expect(timeInWords(h(23, 30))).toBe('11:30 at night')
+  expect(timeInWords(h(3, 5))).toBe('3:05 at night')
+  expect(timeInWords(h(24 + 8))).toBe('8:00 in the morning')
+})
+
+test('the GM’s dial says the time in words, and the date goes back a week or a month with Undo (CAMPAIGN-16)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/date`)
+  const before = await getRecord(page, 'worlds', world.id)
+  const today = async () => ((await getRecord(page, 'worlds', world.id))!.calendar as Cal).today!
+  const start = (before!.calendar as Cal).today!
+  const days = (d: { year: number; month: number; day: number }) => d.year * 360 + d.month * 30 + d.day
+  try {
+    const card = page.locator('.game-clock')
+    await card.getByRole('button', { name: 'Clock face' }).click()
+    await card.getByLabel('Set the time to').fill('08:00')
+    await card.getByRole('button', { name: 'Set', exact: true }).click()
+    await expect(card.locator('.game-words')).toHaveText('8:00 in the morning')
+
+    const row = page.locator('.date-today')
+    await row.getByRole('button', { name: /^−1 (week|tenday)$/ }).click()
+    const week = (before!.calendar as { weekdays?: string[] }).weekdays?.length || 10
+    await expect.poll(async () => days(await today())).toBe(days(start) - week)
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => days(await today())).toBe(days(start))
+    await row.getByRole('button', { name: '−1 month' }).click()
+    await expect.poll(async () => days(await today())).toBe(days(start) - 30)
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => days(await today())).toBe(days(start))
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }

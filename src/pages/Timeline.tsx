@@ -9,9 +9,9 @@ import { useBuilding, useNoCampaign } from '../building'
 import { MonthGrid, toDays } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
-import { Hourglass } from '@phosphor-icons/react'
+import { CalendarBlank, Hourglass } from '@phosphor-icons/react'
 import { JumpRow } from '../jump'
-import { pagePath } from '../paths'
+import { pagePath, worldPath } from '../paths'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
 import { TimelineLine } from '../timelineLine'
@@ -159,6 +159,12 @@ export default function Timeline() {
             + New event
           </button>
         )}
+        {/* A player's Date and time (today, the weather, the time of day) is here and in the top bar's date (18h). */}
+        {!isGM && world && !world.shared?.token && (
+          <Link className="button" to={`${worldPath(world.id)}/date`}>
+            <Ico as={CalendarBlank} /> Date and time
+          </Link>
+        )}
         {isGM && !world?.shared && (
           <button onClick={() => setEditingAges(true)} title="Split history into named ages, like “The Age of Kings”">
             Ages of history
@@ -173,7 +179,21 @@ export default function Timeline() {
       {view === 'line' && world ? (
         <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} sessions={building ? undefined : sessions} focus={params.get('event') ?? undefined} />
       ) : view === 'month' && world?.calendar ? (
-        <MonthGrid world={world} events={events} sessions={sessions} month={month} onMonth={(m) => setParam('month', `${m.year}-${m.month + 1}`)} />
+        <MonthGrid
+          world={world}
+          events={events}
+          sessions={sessions}
+          month={month}
+          // A new month lets the day go; the day tapped stays in the address (?day=), so Back from an event comes back to it.
+          onMonth={(m) => {
+            const next = new URLSearchParams(params)
+            next.set('month', `${m.year}-${m.month + 1}`)
+            next.delete('day')
+            setParams(next, { replace: true })
+          }}
+          day={Number(params.get('day')) || undefined}
+          onDay={(d) => setParam('day', d ? String(d) : '')}
+        />
       ) : shownEras.map((era) => (
         <section key={era.key} id={`era-${era.key}`} className="timeline-era">
           <div className="section-header">

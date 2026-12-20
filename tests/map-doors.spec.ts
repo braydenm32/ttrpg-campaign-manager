@@ -587,6 +587,7 @@ test('in the app: a badge 40 px across to click, Enter opens a door and Space sh
   try {
     await open(page, `/w/${world.slug}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test door keys.png', mimeType: 'image/png', buffer: await whitePicture(page, 700, 700) })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     const path = new URL(page.url()).pathname
     mapId = path.split('/').pop()!

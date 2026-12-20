@@ -19,6 +19,10 @@ import { onPhone } from '../onPhone'
 import { useWords } from '../building'
 import { warnUntilClosed } from '../undo'
 import { errorText } from '../errorWords'
+import { askFirst } from '../review'
+import { nestedOrder } from '../mapNesting'
+import { useMapParents } from '../mapUp'
+import { StillArriving, useArriving } from '../stillArriving'
 
 export default function MapList() {
   const { worldId } = useWorld()
@@ -26,6 +30,9 @@ export default function MapList() {
   const { building } = useWords()
   const navigate = useNavigate()
   const maps = useVisibleMaps(worldId)
+  // a map a pin on another map opens is listed after that map, saying so (17b)
+  const parents = useMapParents()
+  const arriving = useArriving(worldId)
   const [busy, setBusy] = useState(false)
   // New › Map… in the sidebar arrives with ?new=draw: the same box as “Draw a new map” (FRAME-10).
   const [params, setParams] = useSearchParams()
@@ -43,9 +50,16 @@ export default function MapList() {
   useRedrawOldMaps(isGM ? maps : [])
 
   const upload = async (file: File) => {
+    // the map's name is asked first, starting from the file's (JOURNEYS-17)
+    const asked = await askFirst({
+      title: 'Name this map',
+      input: { label: 'Map name', value: file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() },
+      confirm: 'Add the map',
+    })
+    const name = asked?.trim()
+    if (!name) return
     setBusy(true)
     try {
-      const name = file.name.replace(/\.[^.]+$/, '')
       // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors (kept apart, so a door can be opened) for the fog's Room tool, light and tokens.
       const vtt = isVttFile(file.name) ? await readVtt(await file.text(), imageSize) : undefined
       const picture = vtt?.picture ?? file
@@ -83,7 +97,17 @@ export default function MapList() {
           <button className="primary" onClick={() => setDrawing(true)}><Ico as={PencilSimple} /> Draw a new map</button>
           <label className="button">
             {busy ? 'Uploading…' : '+ Upload map image'}
-            <input type="file" accept="image/*,.dd2vtt,.uvtt,.df2vtt" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            <input
+              type="file"
+              accept="image/*,.dd2vtt,.uvtt,.df2vtt"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                // the same file can be picked again after Cancel
+                e.target.value = ''
+                if (file) void upload(file)
+              }}
+            />
           </label>
           </div>
         )}
@@ -93,7 +117,9 @@ export default function MapList() {
           {maps.length ? `Open a map to use ${toolFor.label}: it is in ${toolFor.way}.` : `${toolFor.label} is on a map: draw or upload one first, then it is in ${toolFor.way}.`}
         </p>
       )}
-      {maps.length === 0 ? (
+      {/* An example's first open draws its maps after its pages: say so rather than "no maps" (SPEED-4). */}
+      <StillArriving worldId={worldId} what="maps" />
+      {maps.length === 0 && arriving ? null : maps.length === 0 ? (
         <Empty>
           {isGM
             ? 'Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan, or a Dungeondraft .dd2vtt file), then add clickable pins and regions.'
@@ -101,8 +127,8 @@ export default function MapList() {
         </Empty>
       ) : (
         <div className="card-grid">
-          {maps.map((m) => (
-            <MapCard key={m.id} map={m} worldId={worldId} />
+          {nestedOrder(maps, parents).map(({ map: m, depth }) => (
+            <MapCard key={m.id} map={m} worldId={worldId} inside={depth ? maps.find((x) => x.id === parents.get(m.id))?.name : undefined} />
           ))}
         </div>
       )}
@@ -144,16 +170,17 @@ function useRedrawOldMaps(maps: WorldMap[]) {
   }, [maps])
 }
 
-function MapCard({ map, worldId }: { map: WorldMap; worldId: string }) {
+function MapCard({ map, worldId, inside }: { map: WorldMap; worldId: string; inside?: string }) {
   const { isGM } = useViewMode()
   // Previewing as a player shows the picture players get: fogged, or without the GM's secrets.
   const url = useAssetUrl(isGM ? map.imageId : map.fog?.on ? map.fog.imageId : playersImageId(map))
   return (
-    <Link className="card map-card" to={`${worldPath(worldId)}/maps/${map.id}`}>
+    <Link className={`card map-card${inside ? ' map-card-inside' : ''}`} to={`${worldPath(worldId)}/maps/${map.id}`}>
       {url && <img src={url} alt="" />}
       <h2 className="card-title">
         {map.name} {isGM && <SeenMark entity={map} />}
       </h2>
+      {inside && <p className="muted small map-inside">Inside {inside}</p>}
     </Link>
   )
 }

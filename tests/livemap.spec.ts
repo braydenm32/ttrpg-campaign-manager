@@ -175,7 +175,7 @@ test('Show this map (live) puts up the players’ copy: the fog stays on it, and
     // "Stop showing" takes it down, and Undo puts it back.
     await page.getByRole('button', { name: 'Stop showing' }).first().click()
     await expect(page.locator('.undo-toast')).toContainText('Players’ screens are clear.')
-    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
+    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toEqual(wasWorld.showing ?? null)
     await page.locator('.undo-toast .undo-button').click()
     await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))!.showing as { mapId?: string } | undefined)?.mapId).toBe(map.id)
   } finally {
@@ -397,6 +397,8 @@ test('a GM-only map shown as “A map” goes out as its picture alone: no map i
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await (await mapTool(page, 'Show this map (live)')).click()
+    // It's GM only: the app says so and offers to reveal it first; the picture alone is the other way (JOURNEYS-1).
+    await page.getByRole('dialog', { name: /is GM only/ }).getByRole('button', { name: 'Show the picture only' }).click()
     // Its own name would give it away: it goes out as "A map".
     const ask = page.getByRole('dialog', { name: 'Show this map?' })
     await expect(ask.getByLabel('What players see it called')).toHaveValue('A map')
@@ -431,6 +433,32 @@ test('a GM-only map shown as “A map” goes out as its picture alone: no map i
     } finally {
       await tv.close()
     }
+  } finally {
+    await tidy(page, world, wasWorld, wasMap)
+  }
+})
+
+test('Show this map (live) on a GM-only map offers to reveal it there, and one Undo takes the showing and the reveal back (JOURNEYS-1)', async ({ page, world }) => {
+  const map = world.map(MAP) as unknown as MapRow
+  const pins = sortPins(world, map.id)
+  await open(page, '/')
+  const wasWorld = (await getRecord(page, 'worlds', world.id))!
+  const wasMap = await fogWith(page, map.id, pins.box, { visibility: 'gm' })
+  try {
+    await open(page, `/w/${world.slug}/maps/${map.id}`)
+    await (await mapTool(page, 'Show this map (live)')).click()
+    const ask = page.getByRole('dialog', { name: /is GM only/ })
+    await expect(ask).toContainText('Players don’t see this map yet')
+    await expect(ask).toContainText('its name')
+    await ask.getByRole('button', { name: 'Reveal the map and show it' }).click()
+    // No name to make up: it goes out as itself, a map players can see.
+    await expect(page.getByRole('dialog', { name: 'Show this map?' })).toHaveCount(0)
+    await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
+    expect(((await getRecord(page, 'maps', map.id)) as MapRow).visibility).toBe('players')
+    expect((await getRecord(page, 'worlds', world.id))!.showing).toMatchObject({ mapId: map.id, title: MAP })
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'maps', map.id)) as MapRow).visibility).toBe('gm')
+    await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toEqual(wasWorld.showing ?? null)
   } finally {
     await tidy(page, world, wasWorld, wasMap)
   }
@@ -523,8 +551,8 @@ test('Print on a map offers the GM copy or the player copy, and the player copy 
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await page.locator('.map-tools').getByRole('button', { name: 'Print', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Print this map' })
-    await expect(dialog.getByRole('link', { name: /GM copy/ })).toHaveAttribute('href', new RegExp(`/print/m/${map.id}$`))
-    await dialog.getByRole('link', { name: /Player copy/ }).click()
+    await expect(dialog.getByRole('link', { name: /Your copy/ })).toHaveAttribute('href', new RegExp(`/print/m/${map.id}$`))
+    await dialog.getByRole('link', { name: /Players’ copy/ }).click()
     await page.waitForURL(new RegExp(`/print/m/${map.id}\\?copy=players$`))
     const sheet = page.locator('.print-map')
     await expect(sheet.getByRole('heading', { name: MAP })).toBeVisible()

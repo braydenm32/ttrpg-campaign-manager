@@ -6,18 +6,46 @@ import { useViewMode } from './viewMode'
 import { inHand, isPlayed, localDate } from './sessions'
 import { previewedCampaigns, reachesPlayer } from './campaignRule'
 
-/** The pages a quest involves: anything it [[links]] to, plus where it's located (or the quest it's part of). */
+/**
+ * The look-ups questLinks needs, made once for each list of pages (SPEED-1): every page by its names
+ * and by its id, and each quest's answer once worked out. A list of pages is a new array whenever a
+ * page changes, so a changed page is always looked up afresh; a turn or a hit at the Lectern, which
+ * changes no page, costs nothing that grows with the world.
+ */
+interface LinkIndex {
+  byName: Map<string, Entity>
+  byId: Map<string, Entity>
+  /** A quest's links, with the GM's passages read (0) and without (1). */
+  done: WeakMap<Entity, [Entity[]?, Entity[]?]>
+}
+const indexes = new WeakMap<Entity[], LinkIndex>()
+function linkIndex(entities: Entity[]) {
+  let index = indexes.get(entities)
+  if (!index) {
+    index = { byName: nameIndex(entities), byId: new Map(entities.map((e) => [e.id, e])), done: new WeakMap() }
+    indexes.set(entities, index)
+  }
+  return index
+}
+
+/** The pages a quest involves: anything it [[links]] to, plus where it's located (or the quest it's part of). Don't change the list it gives back: it is shared. */
 export function questLinks(thread: Entity, entities: Entity[], showSecrets: boolean) {
-  const byName = nameIndex(entities)
+  const { byName, byId, done } = linkIndex(entities)
+  const kept = done.get(thread) ?? []
+  const had = kept[showSecrets ? 0 : 1]
+  if (had) return had
   const text = `${thread.summary}\n${showSecrets ? thread.body : stripSecrets(thread.body)}`
   const found = new Map<string, Entity>()
-  const parent = thread.parentId && entities.find((e) => e.id === thread.parentId)
+  const parent = thread.parentId && byId.get(thread.parentId)
   if (parent) found.set(parent.id, parent)
   for (const m of text.matchAll(/\[\[([^\]|]+)/g)) {
     const e = byName.get(m[1].trim().toLowerCase())
     if (e && e.id !== thread.id) found.set(e.id, e)
   }
-  return [...found.values()]
+  const list = [...found.values()]
+  kept[showSecrets ? 0 : 1] = list
+  done.set(thread, kept)
+  return list
 }
 
 /** Campaigns the viewer may see: a campaign the GM keeps hidden never shows in the player view. */

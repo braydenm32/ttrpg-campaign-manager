@@ -465,6 +465,7 @@ async function table(browser: Browser, page: Page, world: { world: unknown }) {
   state.character_claims.push({ world_id: wid, entity_id: 'tm-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
   await open(host, `${w}/maps`)
   await host.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test marks.png', mimeType: 'image/png', buffer: Buffer.from(await picture(host, 700, 700), 'base64') })
+  await host.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await host.waitForURL(/\/maps\/[^/]+$/)
   const map = (await readAll<Row & { name: string }>(host, 'maps')).find((m) => m.name === 'Test marks')!
   await patchRecord(host, 'maps', map.id, { visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true } })
@@ -678,10 +679,12 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect.poll(() => rt.sent.filter((x) => x.event === 'ping').length).toBe(pinged + 1)
     expect(draws().length).toBe(before)
     await tools.getByRole('button', { name: 'Draw' }).click()
-    // (the same switch sits with the players' switches in the Tokens bar)
+    // (the same switch sits with the players' switches under More in the Tokens panel)
     await (await mapTool(host, 'Tokens')).click()
-    await expect(host.locator('.tokens-bar').getByRole('switch', { name: 'Can draw' })).toHaveAttribute('aria-checked', 'false')
-    await host.locator('.tokens-bar').getByRole('switch', { name: 'Can draw' }).click()
+    const more = host.locator('.tokens-panel .tokens-more')
+    if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
+    await expect(more.getByRole('switch', { name: 'Can draw' })).toHaveAttribute('aria-checked', 'false')
+    await more.getByRole('switch', { name: 'Can draw' }).click()
     // On again: their marker line is back on both.
     await expect(lines(host, '.map-body')).toHaveCount(2)
     await expect(lines(page, '.live-map-layer')).toHaveCount(2)

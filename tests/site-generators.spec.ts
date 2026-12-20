@@ -84,6 +84,10 @@ test('a dungeon and a village in one click each, all GM only, and Undo takes the
     // ---- a village ----
     await open(page, `/w/${world.slug}/generators`)
     await page.getByRole('textbox', { name: 'Name of the dungeon or village' }).fill('Testwick')
+    // Placed in a place with a map of its own: filed under it, with a pin on its map that opens the new one (WORLDBUILDING-14).
+    const outer = world.map('Cinderford') as unknown as { id: string; locationId?: string }
+    const outerPlace = world.dump.entities.find((e) => e.id === outer.locationId)!
+    await page.getByRole('combobox', { name: 'Place the dungeon or village in' }).selectOption({ label: outerPlace.name })
     await page.getByRole('group', { name: 'Size' }).getByRole('button', { name: 'Small' }).click()
     await page.getByRole('button', { name: 'Make a village' }).click()
     await expect(page).toHaveURL(/\/maps\/[^/]+$/, { timeout: 30_000 })
@@ -99,7 +103,10 @@ test('a dungeon and a village in one click each, all GM only, and Undo takes the
     expect(vpages.some((p) => p.type === 'npc' && p.parentId === tavern.id)).toBe(true)
     expect(vpages.find((p) => p.name === 'The temple at Testwick')).toBeTruthy()
     expect(vpages.some((p) => p.type === 'item' && p.heldBy)).toBe(true)
+    expect(village.parentId).toBe(outerPlace.id)
+    await expect(page.locator('.undo-toast')).toContainText(`filed inside ${outerPlace.name}, with a pin in the middle of the map “${(outer as unknown as { name: string }).name}”`)
     const vpins = await fresh(page, 'pins', before.pins)
+    expect(vpins.find((p) => p.mapId === outer.id)).toMatchObject({ entityId: village.id, childMapId: town.id, visibility: 'gm' })
     expect(vpins.length).toBeGreaterThanOrEqual(3)
     for (const pin of vpins) expect(pin.visibility).toBe('gm')
     await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'test-results'}/village.png` })

@@ -128,7 +128,7 @@ interface ViewProps {
  * The strip across the top of Prepare and Wrap up: the stage, "#1 Payday" (click to change; it
  * saves as you type), what's planned at a glance, and one button for what comes next.
  */
-function SessionStrip({ session, stage, world, view }: ViewProps & { view: 'prep' | 'wrap' }) {
+function SessionStrip({ session, campaign, stage, world, view }: ViewProps & { view: 'prep' | 'wrap' }) {
   const w = worldPath(world.id)
   const update = (patch: Partial<Session>) => db.sessions.update(session.id, patch)
   const counts = prepCounts(session.prep)
@@ -189,7 +189,16 @@ function SessionStrip({ session, stage, world, view }: ViewProps & { view: 'prep
           {stats.map((s) => (
             <span key={s}>{s}</span>
           ))}
-          <span>{session.visibility === 'players' ? <><Ico as={Eye} /> players can see this</> : <><Ico as={Lock} /> GM only</>}</span>
+          <span>
+            {session.visibility !== 'players' ? (
+              <><Ico as={Lock} /> GM only</>
+            ) : campaign?.visibility === 'gm' ? (
+              // Revealed, but players still get nothing while its campaign is GM only (JOURNEYS-1).
+              <><Ico as={Lock} /> players can see this once the campaign is revealed</>
+            ) : (
+              <><Ico as={Eye} /> players can see this</>
+            )}
+          </span>
         </span>
         <span className="grow" />
         {action}

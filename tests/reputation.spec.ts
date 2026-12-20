@@ -162,3 +162,36 @@ test('a reputation change from a pasted recap is made only when the GM adds it',
     if (before) await putBack(page, 'sessions', [[s1.id, before]])
   }
 })
+
+test('a tap on a level jumps there in one change, and Save works with no reason (CAMPAIGN-12)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  try {
+    await open(page, `${w}/reputation`)
+    await expect(page.locator('.rep-reach')).toHaveText('Not known yet')
+    // Straight to Country: the form opens with the jump, and saves with nothing typed.
+    await page.locator('.rep-ladder').getByRole('button', { name: 'Country' }).click()
+    const form = page.locator('form.rep-change')
+    await expect(form.locator('.rep-preview')).toContainText('Word spread to Country')
+    await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect(page.locator('.rep-reach')).toHaveText('Country')
+    const history = page.locator('.rep-history > li')
+    await expect(history).toHaveCount(1)
+    await expect(history.first()).toContainText('Word spread to Country')
+    // The level it is at now can't be tapped; one below fades it back in one change too.
+    await expect(page.locator('.rep-ladder').getByRole('button', { name: 'Country' })).toBeDisabled()
+    await page.locator('.rep-ladder').getByRole('button', { name: 'Town' }).click()
+    await expect(form.locator('.rep-preview')).toContainText('Faded back to Town')
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(history).toHaveCount(2)
+    // Players see the ladder, with no buttons in it.
+    await setView(page, world, 'player')
+    await open(page, `${w}/reputation`)
+    await expect(page.locator('.rep-reach')).toHaveText('Town')
+    await expect(page.locator('.rep-ladder button')).toHaveCount(0)
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'reputation', [[partyRow(world.id), null]])
+  }
+})

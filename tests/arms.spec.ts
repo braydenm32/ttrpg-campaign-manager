@@ -402,7 +402,16 @@ test('a faction gets a coat of arms: made in the editor, kept as words, shown by
 
     // Kept as the design alone.
     await expect.poll(async () => ((await getRecord(page, 'entities', house.id)) as unknown as Entity).arms).toEqual({ v: 1, shield: 'heater', field: { kind: 'plain', t: 'gules' }, main: { what: 'tower', n: 3, t: 'or' }, edge: [{ what: 'chief', t: 'or' }] })
-    // Shown by the name; a tap shows it large with its blazon.
+    // With no picture the arms fill the picture box, “Add a picture” under them, and there is no second shield by the name (WORLDBUILDING-7).
+    const pictured = !!(before as unknown as Entity).imageId
+    await expect(page.locator('.arms-portrait')).toHaveCount(pictured ? 0 : 1)
+    if (!pictured) {
+      await expect(page.locator('.arms-portrait img.arms-picture')).toBeVisible()
+      expect((await page.locator('.arms-portrait img.arms-picture').boundingBox())!.height).toBeGreaterThan(100)
+      await expect(page.locator('.arms-portrait').getByRole('button', { name: 'Add a picture' })).toBeVisible()
+      await expect(page.locator('.title-row .arms-badge-button')).toHaveCount(0)
+    }
+    // Shown on the page; a tap shows it large with its blazon.
     const badge = page.getByRole('button', { name: 'The arms of The Concord Houses: show them large' })
     await expect(badge).toBeVisible()
     await badge.click()

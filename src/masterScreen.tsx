@@ -154,7 +154,7 @@ function MasterScreen({ world }: { world: World }) {
   const [cornerTool, setCornerTool] = useState<CornerTool>()
   const [folded, setFolded] = useState(false)
   const [edge, setEdge] = useDockEdge()
-  const { note, say, clear } = useMasterToast()
+  const { note, say, clear, tapped } = useMasterToast()
   // The app's own note (src/undo.tsx), raised by shared code the corner calls (Next turn's "… has run out"
   // names a foe as the GM knows it): never drawn on this page, and dropped as it is raised, so none waits
   // to show on the Desk after Leave.
@@ -284,6 +284,8 @@ function MasterScreen({ world }: { world: World }) {
 
   const hold = !!world.gmScreen?.tokenRules?.hold
   const lock = () => {
+    // (a reveal's Undo isn't left for the table to press)
+    tapped()
     setOpen(false)
     setCornerTool(undefined)
     setFolded(false)
@@ -313,6 +315,7 @@ function MasterScreen({ world }: { world: World }) {
           cornerTool={open ? cornerTool : undefined}
           panelShown={open && !cornerTool && !folded}
           say={say}
+          onMapTap={tapped}
           claim={claim}
           combat={combat}
           turnLine={names ? `${names.now}’s turn${names.next ? ` · then ${names.next}` : ''}` : undefined}
@@ -379,7 +382,7 @@ function FullScreenButton() {
   )
 }
 
-/** How near a finger has to stay to count as a tap, and Reveal what's here's reach, in screen pixels. */
+/** How near a finger has to stay to count as a tap, and the reveal tools' reach, in screen pixels. */
 const TAP_PX = 12
 const REVEAL_PX = 40
 /** How long a note beside the dock stays up. */
@@ -471,12 +474,19 @@ function OneTokenAtATime() {
 }
 
 /** One move made here, for Undo: the token, where it stood, the way it went (as far as it got), and its id in the turn's tally. */
-interface Done {
+interface Moved {
   n: string
   pin: string
   from: Point
   path: Point[]
 }
+/** A reveal made in the GM corner, for the dock's Undo (only while the corner is open). */
+interface Revealed {
+  n: string
+  back: () => Promise<unknown>
+}
+type Done = Moved | Revealed
+const isMove = (d: Done): d is Moved => 'pin' in d
 
 const NO_WAIT: ReadonlyMap<string, Point> = new Map()
 const DRAW_OFF = 'Your GM has switched drawing off.'
@@ -509,6 +519,7 @@ function MasterMap({
   cornerTool,
   panelShown,
   say,
+  onMapTap,
   claim,
   combat,
   turnLine,
@@ -521,7 +532,9 @@ function MasterMap({
   open: boolean
   cornerTool: CornerTool | undefined
   panelShown: boolean
-  say: (text: string, undo?: () => unknown) => void
+  say: (text: string, undo?: () => unknown, stay?: boolean) => void
+  /** A finger or a click on the map itself (a reveal's note goes then). */
+  onMapTap: () => void
   claim: (mapId: string) => void
   combat: TableState['combat'] | undefined
   turnLine: string | undefined
@@ -609,6 +622,8 @@ function MasterMap({
   }
 
   // ---------- the GM corner's taps and drags ----------
+  // (the screen's own moves and the corner's reveals, for the dock's Undo)
+  const [undos, setUndos] = useState<Done[]>([])
   const leaflet = useRef<L.Map>(undefined)
   const grab = useCallback((m: L.Map) => {
     leaflet.current = m
@@ -620,23 +635,27 @@ function MasterMap({
     const t = cornerTool
     if (!t) return
     claim(map.id)
-    if (t === 'reveal') {
+    if (t === 'reveal' || t === 'pins') {
       const r = Math.max(ground.width || 0, REVEAL_PX * perPx())
       const asked = Date.now()
-      const { appeared, undo } = await revealNear(map.id, from, r)
+      const { appeared, names, undo } = await revealNear(map.id, from, r, t === 'pins' ? 'pins' : 'tokens')
       if (appeared) schedule(200)
       // (the same wait whatever was there: see REVEAL_ANSWER_AFTER)
       await new Promise((done) => setTimeout(done, Math.max(0, asked + REVEAL_ANSWER_AFTER - Date.now())))
-      say(
-        revealWords(appeared),
-        appeared
-          ? async () => {
-              claim(map.id)
-              await undo()
-              schedule(200)
-            }
-          : undefined,
-      )
+      if (!appeared) return say(revealWords(names))
+      // Its Undo: in the note until the next tap on the map, and on the dock while the corner is open.
+      const n = newId()
+      let undone = false
+      const back = async () => {
+        if (undone) return
+        undone = true
+        setUndos((u) => u.filter((x) => x.n !== n))
+        claim(map.id)
+        await undo()
+        schedule(200)
+      }
+      setUndos((u) => [...u, { n, back }].slice(-UNDO_MOST))
+      say(revealWords(names), back, true)
       return
     }
     const fresh = await db.maps.get(map.id)
@@ -668,7 +687,7 @@ function MasterMap({
         if (!g) return
         g.to = at
         const r = Math.hypot(at[0] - g.from[0], at[1] - g.from[1])
-        circle.set(cornerToolNow.current !== 'reveal' && r > TAP_PX * perPx() ? { at: g.from, r } : undefined)
+        circle.set((cornerToolNow.current === 'uncover' || cornerToolNow.current === 'cover') && r > TAP_PX * perPx() ? { at: g.from, r } : undefined)
       },
       end: () => {
         const g = gesture.current
@@ -685,7 +704,6 @@ function MasterMap({
   )
   // ---------- moving tokens ----------
   const [waiting, setWaiting] = useState<ReadonlyMap<string, Point>>(NO_WAIT)
-  const [undos, setUndos] = useState<Done[]>([])
   const [tally, setTally] = useState<TurnTally>(NO_TALLY)
   const [moveNote, setMoveNote] = useState<{ text: string; at: number }>()
   const tell = useCallback((text: string) => setMoveNote({ text, at: Date.now() }), [])
@@ -773,11 +791,18 @@ function MasterMap({
     },
     [claim, map.id, world.id, ground, near, tell, unwait, waitAt],
   )
+  // (a reveal is the GM's: taken back from the dock only while the corner is open, and let go at Lock)
+  const undoable = open ? undos : undos.filter(isMove)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!open) setUndos((u) => (u.every(isMove) ? u : u.filter(isMove)))
+  }, [open])
   const undo = () => {
-    const last = undos[undos.length - 1]
+    const last = undoable[undoable.length - 1]
     if (!last || waiting.size) return
+    if (!isMove(last)) return void last.back()
     const at = pins?.find((p) => p.id === last.pin)?.position
-    if (!at) return setUndos((u) => u.slice(0, -1))
+    if (!at) return setUndos((u) => u.filter((x) => x.n !== last.n))
     // Back the way it came (a wall it went round mustn't stop it): the spots before where it got to, last first.
     const k = last.path.findLastIndex((p) => sameSpot(p, at, near))
     const back = k > 0 ? viaOf([at, ...last.path.slice(1, k).reverse(), last.from]) : []
@@ -880,7 +905,7 @@ function MasterMap({
 
   const ready = !!picture && pins !== undefined && doors !== undefined
   return (
-    <div className={`master-map tool-${busyCorner ? 'corner' : tool}`}>
+    <div className={`master-map tool-${busyCorner ? 'corner' : tool}`} onPointerDownCapture={(e) => (e.target as Element).closest?.('.leaflet-container') && onMapTap()}>
       {ready ? (
         <Suspense fallback={<p className="muted master-loading">Loading the map…</p>}>
           <LiveMapView
@@ -936,9 +961,9 @@ function MasterMap({
           setShapeStart(undefined)
         }}
         off={off}
-        canUndo={undos.length > 0 && waiting.size === 0}
+        canUndo={undoable.length > 0 && waiting.size === 0}
         onUndo={undo}
-        undoTitle={undos.length ? 'Take back the last move made at this screen' : 'No move made at this screen to take back'}
+        undoTitle={!undoable.length ? 'No move made at this screen to take back' : isMove(undoable[undoable.length - 1]) ? 'Take back the last move made at this screen' : 'Take back the last reveal'}
         options={options}
         onOff={tell}
         note={

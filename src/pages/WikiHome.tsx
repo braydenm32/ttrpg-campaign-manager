@@ -13,6 +13,8 @@ import { Ico, TypeIcon } from '../icons'
 import { Hourglass, MapTrifold } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { countByType, useVisibleMaps } from '../counts'
+import { HelpTipsToggle } from '../help'
+import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
 
 /**
  * The front page of a world opened from a public wiki link: a tidy read-only wiki of everything the
@@ -44,6 +46,8 @@ export default function WikiHome({ world }: { world: World }) {
       <WorldCover world={world} help={setting ? 'wikiSetting' : 'wiki'}>
         <span className="world-cover-meta">Public wiki · read only</span>
       </WorldCover>
+      {/* A first word for a reader, once per world on this device (18d). */}
+      <RoomWelcome worldId={worldId} worldName={world.name} reader />
 
       <input className="search" type="search" aria-label="Search this world" placeholder="Search this world…" value={query} onChange={(e) => setQuery(e.target.value)} />
       {query.trim() && (
@@ -134,7 +138,13 @@ export default function WikiHome({ world }: { world: World }) {
           </ul>
         </section>
       </div>
-      <p className="muted small wiki-footer">Made with the Warded Atlas.</p>
+      <p className="muted small wiki-footer">
+        Made with the Warded Atlas. <WelcomeAgain worldId={worldId} label="How to read this world" />
+      </p>
+      {/* A phone's reader has no More tab when there's nothing else to open (18h): the tips switch lives here. */}
+      <div className="phone-only more-tips">
+        <HelpTipsToggle />
+      </div>
     </div>
   )
 }

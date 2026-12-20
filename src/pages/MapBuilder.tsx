@@ -7,7 +7,7 @@ import { VisibilityControl } from '../reveal'
 import { toast } from '../undo'
 import { ExportMap } from '../ExportMap'
 import { keepBeforeChange, keepMapVersion, MapVersions, restorePiecePins } from '../mapVersions'
-import { db, ENTITY_LABELS, newId, type Entity, type PackPiece, type Pin, type WorldMap } from '../db'
+import { db, newId, type Entity, type PackPiece, type Pin, type WorldMap } from '../db'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { renderPlayerFog } from '../fog'
 import {
@@ -51,14 +51,16 @@ import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileM
 import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack } from '../packs/builtin'
 import { worldPacks } from '../packs/store'
-import { canTurn, classicBlob, classicHitSvg, drawPiece, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
+import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
 import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
+import { BuilderMenuButton } from '../builderWide'
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
 import { worldPath } from '../paths'
 import { PlacePrompt, type PlaceChoice } from '../placePrompt'
 import { askOnPlace, pinLink } from '../placeLink'
+import { PagePicker } from '../PagePicker'
 import { Ico } from '../icons'
 import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { askFirst } from '../review'
@@ -90,7 +92,7 @@ const BATTLE_TOOLS: ToolDef[] = [
   { id: 'land', icon: PaintBrush, label: 'Ground', hint: 'Drag to paint grass, dirt, sand, stone, mud, snow, floors or water. Where two kinds meet they blend softly' },
   { id: 'room', icon: Wall, label: 'Rooms', hint: 'Drag to dig out a room, passage or cave. Rooms that touch join up, and the walls draw themselves' },
   { id: 'line', icon: PencilLine, label: 'Line', hint: 'Drag to draw fences, hedges, stone walls and cliff edges' },
-  { id: 'tiles', icon: CastleTurret, label: 'Walls', hint: 'Drag along the squares to build a wall or fence from a map pack. It joins up at corners and crossings by itself' },
+  { id: 'tiles', icon: CastleTurret, label: 'Wall pieces', hint: 'Drag along the squares to build a wall or fence from a map pack’s pieces. It joins up at corners and crossings by itself' },
   { id: 'stamp', icon: Tree, label: 'Place', hint: 'Click to place a piece. Click and hold, then drag, to scatter lots of them' },
   { id: 'label', icon: TextT, label: 'Label', hint: 'Click to place text, or drag to write it along a curve' },
   { id: 'erase', icon: Eraser, label: 'Erase', hint: 'Click a piece, line or label, a room’s edge or a painted stroke to delete it, or drag across several' },
@@ -446,7 +448,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     | { kind: 'pan'; client: Point; view: typeof view }
     | { kind: 'draw'; points: Point[] }
     | { kind: 'room'; points: Point[] }
-    | { kind: 'move'; ids: string[]; start: Point; before: Drawing; moved: boolean; drop?: string }
+    | { kind: 'move'; ids: string[]; start: Point; before: Drawing; moved: boolean; drop?: string; alone?: boolean }
     | { kind: 'box'; start: Point; base: string[] }
     | { kind: 'scatter'; before: Drawing; placed: Shape[]; start: Point; at: Point; t0: number; moved: boolean; fits: (asset: string, p: Point) => boolean }
     | { kind: 'erase'; before: Drawing; ids: Set<string>; strokes: boolean }
@@ -569,8 +571,65 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   // the picture under a map drawn on an upload can reach this device after the map does: drawn again once it's here
   const underId = drawing.underlay?.imageId
   const underHere = useLiveQuery(async () => (underId ? !!(await db.assets.get(underId)) : true), [underId])
+  /** Puts the map's saved picture on the canvas, if it is the map's own size; false if it can't. */
+  const showSaved = useCallback(
+    async (el: HTMLCanvasElement, still: () => boolean) => {
+      const blob = (await db.assets.get(map.imageId))?.blob
+      const pic = blob ? await createImageBitmap(blob).catch(() => undefined) : undefined
+      if (!pic || pic.width !== W || pic.height !== H) return false
+      // changed meanwhile: that change draws the map
+      if (!still()) return true
+      el.width = W
+      el.height = H
+      el.getContext('2d')!.drawImage(pic, 0, 0)
+      pic.close()
+      return true
+    },
+    [map.imageId, W, H],
+  )
   const nextArt = useRef<Drawing>(undefined)
   const artTimer = useRef<number>(undefined)
+  // Opening: the map's saved picture is this very drawing (unless it was left behind), so it's shown as
+  // it is and the map is first drawn at the first change.
+  const savedPicture = useRef<Drawing | undefined>(!isBehind(map.id) && drawing === map.drawing ? drawing : undefined)
+  // Pieces being dragged are drawn alone on a small canvas over the map as they move (where they were
+  // stays drawn until they're let go, when the map is drawn again once), so a drag never draws the
+  // whole map, and the drawing itself only changes when they're let go.
+  const dragRef = useRef<HTMLCanvasElement>(null)
+  const dragNow = useRef<{ d: Drawing; ids: string[] }>(undefined)
+  const dragFrame = useRef(0)
+  const drawDrag = (d: Drawing, ids: string[]) => {
+    dragNow.current = { d, ids }
+    if (dragFrame.current) return
+    dragFrame.current = requestAnimationFrame(() => {
+      dragFrame.current = 0
+      const over = dragRef.current
+      const now = dragNow.current
+      if (!over || !now) return
+      const these = new Set(now.ids)
+      const shown = (playersView.current ? playersCopy(now.d, W, H) : now.d).shapes.filter((s) => these.has(s.id))
+      // only as big as the pieces, with room for shadows and a standing house's height
+      const reach = shown.flatMap((s) => (s.kind === 'asset' || s.kind === 'stamp' ? [{ at: s.at, r: s.size * 1.6 }] : []))
+      if (!reach.length) return void (over.width = over.height = 0)
+      const x0 = Math.floor(Math.min(...reach.map((p) => p.at[0] - p.r)))
+      const y0 = Math.floor(Math.min(...reach.map((p) => p.at[1] - p.r)))
+      const w = Math.ceil(Math.max(...reach.map((p) => p.at[0] + p.r))) - x0
+      const h = Math.ceil(Math.max(...reach.map((p) => p.at[1] + p.r))) - y0
+      over.width = w
+      over.height = h
+      Object.assign(over.style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` })
+      const ctx = over.getContext('2d')!
+      ctx.translate(-x0, -y0)
+      drawPiecesAlone(ctx, now.d, shown, W, H)
+    })
+  }
+  /** A drag of pieces let go of half way: nothing of it stays drawn. */
+  const dropDrag = () => {
+    cancelAnimationFrame(dragFrame.current)
+    dragFrame.current = 0
+    dragNow.current = undefined
+    if (dragRef.current) dragRef.current.width = dragRef.current.height = 0
+  }
   useEffect(() => {
     nextArt.current = drawing
     if (artTimer.current !== undefined) return
@@ -584,6 +643,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (!d || !el) return
       const t0 = performance.now()
       const players = playersView.current
+      if (d === savedPicture.current && !players && (await showSaved(el, () => nextArt.current === d && artTimer.current === undefined))) return
+      savedPicture.current = undefined
+      const over = dragRef.current
+      // the pieces dragged alone are drawn in the map now
+      if (over) over.width = over.height = 0
       const art = renderClassic(players ? playersCopy(d, W, H) : d, W, H)
       if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
       // drawn with everything it needs (the save only reuses a picture that was)
@@ -592,7 +656,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       el.height = art.height
       el.getContext('2d')!.drawImage(art, 0, 0)
     }, 40)
-  }, [drawing, W, H, seePlayers, underHere])
+  }, [drawing, W, H, seePlayers, underHere, showSaved])
   useEffect(
     () => () => {
       window.clearTimeout(artTimer.current)
@@ -884,6 +948,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         // a move let go of half way goes back where it was
         if (gesture.current?.kind === 'move') setDrawing(gesture.current.before)
         gesture.current = undefined
+        dropDrag()
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !gesture.current) {
         const next = TOOLS.find((t) => TOOL_KEYS[t.id] === e.key.toUpperCase())
         if (next) setTool(next.id)
@@ -1235,6 +1300,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const abandonGesture = () => {
     const g = gesture.current
     gesture.current = undefined
+    dropDrag()
     window.clearInterval(scatterTimer.current)
     setDraft([])
     setRoomDraft(undefined)
@@ -1412,13 +1478,19 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     } else if (g.kind === 'move') {
       let dx = p[0] - g.start[0]
       let dy = p[1] - g.start[1]
-      if (Math.hypot(dx, dy) > 4 * unitsPerPixel()) g.moved = true
+      if (!g.moved && Math.hypot(dx, dy) > 4 * unitsPerPixel()) {
+        g.moved = true
+        // pieces alone are drawn over the map as they move (drawDrag), and the drawing changes once, when they're let go
+        g.alone = g.ids.every((id) => g.before.shapes.some((s) => s.id === id && (s.kind === 'asset' || s.kind === 'stamp')))
+      }
       // several things only start to move once the drag is clearly a drag, so a click to add or take out one doesn't nudge the lot
       if ((g.ids.length > 1 || g.drop) && !g.moved) return
       const ids = new Set(g.ids)
       // rooms move a whole square at a time when they snap to the squares, so their walls stay on the grid lines (and what's picked with them keeps its place beside them)
       if (snapping && g.before.rooms?.some((r) => ids.has(r.id))) [dx, dy] = [Math.round(dx / gs) * gs, Math.round(dy / gs) * gs]
-      setDrawing(dx || dy ? shiftThings(g.before, ids, dx, dy) : g.before)
+      const next = dx || dy ? shiftThings(g.before, ids, dx, dy) : g.before
+      if (g.alone) drawDrag(next, g.ids)
+      else setDrawing(next)
     }
   }
 
@@ -1494,7 +1566,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         commit({ ...drawing, shapes: [...drawing.shapes, { id: newId(), kind: 'line', style: lineStyle, points: pts, smooth: !STRAIGHT.includes(lineStyle), ...extra }] })
       }
     } else if (g.kind === 'move') {
-      if (drawing !== g.before) commit(drawing, g.before)
+      const moved = g.alone ? (dragNow.current?.d ?? g.before) : drawing
+      // (the pieces stay drawn where they were let go until the map is drawn again with them there)
+      if (g.alone) {
+        cancelAnimationFrame(dragFrame.current)
+        dragFrame.current = 0
+        dragNow.current = undefined
+        if (moved === g.before) dropDrag()
+      }
+      if (moved !== g.before) commit(moved, g.before)
       else if (g.drop && !g.moved) pick(g.ids.filter((id) => id !== g.drop))
     } else if (g.kind === 'box') {
       setBox(undefined)
@@ -1581,6 +1661,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     <div className="map-page builder">
       <div className="map-toolbar builder-bar">
         <Link to={`${worldPath(worldId)}/maps/${map.id}`}>← Done</Link>
+        <BuilderMenuButton />
         <strong role="heading" aria-level={1}>{map.name}</strong>
         {saveError && !saved ? (
           <span className="error small">
@@ -1664,6 +1745,9 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             aria-hidden
             style={{ width: W * sc, height: H * sc, transform: `translate(${-view.x * sc}px, ${-view.y * sc}px)` }}
           />
+          <div className="builder-art" aria-hidden style={{ width: W * sc, height: H * sc, transform: `translate(${-view.x * sc}px, ${-view.y * sc}px)` }}>
+            <canvas ref={dragRef} width={0} height={0} style={{ position: 'absolute', willChange: 'transform' }} />
+          </div>
           <svg
             ref={svgRef}
             className={`builder-canvas tool-${tool}`}
@@ -1779,7 +1863,6 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               onLink={(entity) => {
                 if (selected.kind === 'asset') void linkPiece(selected, { entity })
               }}
-              onAsk={() => setAskingPiece(selected.id)}
               onChange={(patch) => updateShape(selected.id, patch)}
               onReveal={battle ? () => revealDoor(selected.id) : undefined}
               onDelete={() => removeShape(selected.id)}
@@ -2094,6 +2177,7 @@ function ToolOptions(p: {
           )}
         </>
       )}
+      {p.tool === 'land' && top && city && p.groundBrush.ground === 'water' && <p className="muted small">For the sea or a harbour with its shore drawn, use Coast; for a river, Line.</p>}
       {p.tool === 'tiles' && <WallOptions drawing={p.drawing} brush={p.tileBrush} setBrush={p.setTileBrush} />}
       {p.tool === 'room' && (
         <>
@@ -2170,6 +2254,11 @@ function ToolOptions(p: {
       )}
       {p.tool === 'line' && (
         <>
+          <p className="muted small">
+            {battle
+              ? 'These lines are part of the picture. A stone wall or hedge stops light and tokens, as the walls of Rooms and Wall pieces do.'
+              : 'These lines are part of the picture. For a road or border you can name, link, hide or date, use Line on the map itself.'}
+          </p>
           <div className="swatch-grid">
             {lines.map((s) => (
               <button key={s} className={p.lineStyle === s ? 'on' : ''} onClick={() => p.setLineStyle(s)}>
@@ -2530,14 +2619,12 @@ function PieceThumb({ asset, look, biome, colours, variant = 0, seed = 7, px = 4
   return <canvas ref={ref} style={{ width: px, height: px, borderRadius: 4 }} aria-hidden />
 }
 
-function ShapeProps({ shape, drawing, pin, onLink, onAsk, onChange, onReveal, onDelete, onClose }: {
+function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
   shape: Shape
   drawing: Drawing
   /** The pin a linked piece works as, if it's linked to a page. */
   pin?: Pin
   onLink: (entity: Entity) => void
-  /** Open “What is here?” for this piece. */
-  onAsk: () => void
   onChange: (p: Partial<Shape>) => void
   /** A secret door the players have found becomes a plain door. */
   onReveal?: () => void
@@ -2680,7 +2767,7 @@ function ShapeProps({ shape, drawing, pin, onLink, onAsk, onChange, onReveal, on
             </label>
           )}
           {secret}
-          <PieceLink shape={shape} pin={pin} onLink={onLink} onAsk={onAsk} />
+          <PieceLink shape={shape} pin={pin} onLink={onLink} />
         </>
       )}
       {shape.kind === 'label' && (
@@ -2796,7 +2883,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
  * Link a piece to a page and it works like a pin on the map: click the cottage, read about the
  * cottage. The link is a real pin, so who can see it follows the same rules as any other pin.
  */
-function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind: 'asset' }>; pin?: Pin; onLink: (entity: Entity) => void; onAsk: () => void }) {
+function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asset' }>; pin?: Pin; onLink: (entity: Entity) => void }) {
   const { worldId } = useWorld()
   const entities = useVisibleEntities(worldId)
   const linked = pin?.entityId ? entities.find((e) => e.id === pin.entityId) : undefined
@@ -2807,17 +2894,21 @@ function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind
       </h3>
       {pin ? (
         <>
-          <label>
-            Linked page
-            <select value={pin.entityId ?? ''} onChange={(e) => db.pins.update(pin.id, { entityId: e.target.value || undefined, label: entities.find((x) => x.id === e.target.value)?.name ?? pin.label })}>
-              <option value="">(none)</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="pin-link">
+            <span className="small">Linked page</span>
+            <PagePicker
+              entities={entities}
+              value={pin.entityId ?? ''}
+              label="Linked page"
+              placeholder="Find a page, or type a new name"
+              onPick={(id, made?: Entity) => {
+                const picked = made ?? entities.find((x) => x.id === id)
+                // (never a GM-only page's name on a pin players can read: "Name on the map" below is theirs to set)
+                const safe = !!picked && (picked.visibility === 'players' || (pin.visibility === 'gm' && !pin.revealedTo?.length))
+                void db.pins.update(pin.id, { entityId: id || undefined, label: picked && safe ? picked.name : pin.label })
+              }}
+            />
+          </div>
           <label>
             Name on the map
             <DraftText value={pin.label} onCommit={(label) => db.pins.update(pin.id, { label })} />
@@ -2860,28 +2951,19 @@ function PieceLink({ shape, pin, onLink, onAsk }: { shape: Extract<Shape, { kind
           </p>
         </>
       ) : (
-        <>
-          <label>
-            Linked page
-            <select
-              value=""
-              onChange={(e) => {
-                const entity = entities.find((x) => x.id === e.target.value)
-                if (entity) onLink(entity)
-              }}
-            >
-              <option value="">(none)</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" onClick={onAsk}>
-            Find or make its place…
-          </button>
-        </>
+        <div className="pin-link">
+          <span className="small">Linked page</span>
+          <PagePicker
+            entities={entities}
+            label="Linked page"
+            placeholder="Find a page, or type a new name"
+            onPick={(id, made?: Entity) => {
+              // (a page just made in the picker isn't in the list yet: it comes as `made`)
+              const entity = made ?? entities.find((x) => x.id === id)
+              if (entity) onLink(entity)
+            }}
+          />
+        </div>
       )}
     </section>
   )

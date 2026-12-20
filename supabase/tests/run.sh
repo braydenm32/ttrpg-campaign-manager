@@ -66,6 +66,10 @@ db -U postgres -d atlas11 -f "$here/storage_limits.sql"
 db -U supabase_admin -d postgres -c 'create database atlas12 owner postgres'
 db -U supabase_admin -d atlas12 -f "$here/stubs.sql"
 db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
+# An invite link names its world and who sent it, to the signed-in holder of a link that works (20 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas13 owner postgres'
+db -U supabase_admin -d atlas13 -f "$here/stubs.sql"
+db -U postgres -d atlas13 -f "$here/invite_preview.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

@@ -302,6 +302,8 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     await open(page, '/')
     const before = await worldIds()
     await page.locator('input[type=file]').first().setInputFiles(await download.path())
+    // A backup of a world still here asks first (SAFETY-12): a second world, as before.
+    await page.getByRole('dialog').getByRole('button', { name: 'Keep both' }).click()
     await expect.poll(async () => [...(await worldIds())].filter((x) => !before.has(x)).length).toBe(1)
     const second = [...(await worldIds())].find((x) => !before.has(x))!
     made.push(second)

@@ -342,15 +342,40 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
-/** Entities whose page links to the given entity, for "mentioned in" backlinks. Links in hidden passages only count for the GM. */
+/** For each list of pages, which pages link to each name (as the GM reads them, or as a player does), with each page's place in the list. */
+const linkedFrom = new WeakMap<Entity[], { length: number; gm?: Map<string, Entity[]>; players?: Map<string, Entity[]>; at: Map<string, number> }>()
+
+function linksTo(entities: Entity[], isGM: boolean) {
+  let kept = linkedFrom.get(entities)
+  if (!kept || kept.length !== entities.length) {
+    kept = { length: entities.length, at: new Map(entities.map((e, i) => [e.id, i])) }
+    linkedFrom.set(entities, kept)
+  }
+  const which = isGM ? 'gm' : 'players'
+  let to = kept[which]
+  if (!to) {
+    to = new Map<string, Entity[]>()
+    for (const e of entities) {
+      const named = new Set([...(isGM ? e.body : stripSecrets(e.body)).matchAll(/\[\[([^\]|]+)/g)].map((m) => m[1].trim().toLowerCase()))
+      for (const n of named) to.set(n, [...(to.get(n) ?? []), e])
+    }
+    kept[which] = to
+  }
+  return { to, at: kept.at }
+}
+
+/**
+ * The pages whose text links to this one, by any of its names, in the order of the list. Which page
+ * links to which name is worked out once per list of pages (SPEED-7), not again on every page opened.
+ * Links in hidden passages only count for the GM.
+ */
 export function findBacklinks(target: Entity, entities: Entity[], isGM = true) {
-  const needles = new Set(namesOf(target))
-  if (!needles.size) return []
-  return entities.filter(
-    (e) =>
-      e.id !== target.id &&
-      [...(isGM ? e.body : stripSecrets(e.body)).matchAll(/\[\[([^\]|]+)/g)].some((m) => needles.has(m[1].trim().toLowerCase())),
-  )
+  const needles = namesOf(target)
+  if (!needles.length) return []
+  const { to, at } = linksTo(entities, isGM)
+  const found = new Map<string, Entity>()
+  for (const n of needles) for (const e of to.get(n) ?? []) if (e.id !== target.id) found.set(e.id, e)
+  return [...found.values()].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
 }
 
 /**

@@ -90,7 +90,9 @@ export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => v
       ) : (
         <>
           <span className="row wrap">
-            <span className="small">Squares across</span>
+            <span className="small" title="Count the squares drawn along the top edge of the picture">
+              Squares across (count them along the top)
+            </span>
             <input
               key={g.size}
               className="hp-input"

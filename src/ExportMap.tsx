@@ -12,6 +12,7 @@ import { forPlayers, hasSecrets, type Drawing } from './mapDrawing'
 import type { VttParts } from './mapArt/vtt'
 import type { KeyEntry } from './mapKey'
 import { saveFile } from './saveFile'
+import { writesRealm } from './paintedNames'
 
 type Parts = VttParts & { feet: number; from: Drawing }
 
@@ -176,7 +177,11 @@ export function ExportMap({
       // The players' copy leaves out the GM's own entries, on the picture and in the key.
       const key = format === 'png' && withKey ? (copy === 'gm' ? (mapKey ?? []) : (playersKey ?? [])) : undefined
       // …and the roads and realms players haven't been shown.
-      const drawn = format === 'png' && withLines ? lines.filter((l) => (copy === 'gm' ? l.gm : l.players)).map((l) => ({ pin: l.pin, name: copy === 'gm' ? l.name : l.playersName })) : undefined
+      const drawn = format === 'png' && withLines ? lines.filter((l) => (copy === 'gm' ? l.gm : l.players)).map((l) => {
+              const named = copy === 'gm' ? l.name : l.playersName
+              // a realm whose name the picture writes itself isn't written again (17h)
+              return { pin: l.pin, name: isRealm(l.pin) && writesRealm(chosen, named, copy === 'gm') ? '' : named }
+            }) : undefined
       await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn })
       onClose()
     } catch (e) {
@@ -227,7 +232,7 @@ export function ExportMap({
               </button>
               {yours && (
                 <button type="button" className={copy === 'gm' ? 'on' : ''} onClick={() => setCopy('gm')}>
-                  Yours, with the secrets
+                  Your copy
                 </button>
               )}
               {fog && (

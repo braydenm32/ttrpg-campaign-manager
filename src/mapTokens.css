@@ -53,8 +53,8 @@
 .token-drag-chip.over { background: #4a1612; color: #ffd9d2; border-color: #e57373; }
 
 /* The GM's Tokens bar and panel (src/mapTokensPanel.tsx). */
-.tokens-bar .tokens-players { display: inline-flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
-.tokens-bar .tokens-players-word { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+:is(.tokens-bar, .tokens-more) .tokens-players { display: inline-flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
+:is(.tokens-bar, .tokens-more) .tokens-players-word { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .token-switch { display: inline-flex; align-items: center; gap: .5em; padding: .3em .7em .3em .4em; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text); font-size: .88rem; font-weight: normal; box-shadow: none; }
 .token-switch:hover { border-color: var(--muted); }
 .token-switch .switch-knob { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--border); transition: background .15s; }
@@ -89,3 +89,42 @@
 @media (pointer: coarse), (max-width: 600px) {
   .token-row > button.link, .token-row button, .token-switch { min-height: 44px; }
 }
+
+/* The Tokens bar is one row on a laptop (the owner's 11a): what the next click does gives way first; the rest is under More in the panel. */
+@media (min-width: 801px) {
+  .tokens-bar { flex-wrap: nowrap; }
+  .tokens-bar > * { flex: none; }
+  .tokens-bar > .tokens-bar-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tokens-bar > .row { flex-wrap: nowrap; }
+}
+.tokens-more { margin: 0 0 .6em; border: 1px solid var(--border); border-radius: 8px; padding: .35em .6em; }
+.tokens-more > summary { cursor: pointer; color: var(--muted); }
+.tokens-more[open] { display: flex; flex-direction: column; gap: .5em; padding-bottom: .6em; }
+.tokens-more > p { margin: 0; }
+.tokens-gm-map { margin: 0 0 .6em; }
+
+/* A token's name and the word under it, drawn in a pane over every token (src/mapTokens.tsx labelHtml), so
+   a token standing below never covers them; the same words inside the token itself stay unseen. */
+.map-token .map-token-name, .map-token .map-token-health { visibility: hidden; }
+.token-label-icon { background: none; border: none; pointer-events: none; }
+.token-label { position: relative; pointer-events: none; }
+.token-label.hidden { opacity: .7; }
+.token-label.down { opacity: .45; }
+.token-label-name {
+  position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
+  max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
+}
+.token-label-word {
+  position: absolute; top: calc(100% + 3px + 1.15 * clamp(10px, .82em, 13px)); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: clamp(9px, .7em, 12px); font-weight: 700; line-height: 1.1;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
+}
+.token-label-word.health-unhurt { color: #b9d8b0; }
+.token-label-word.health-hurt { color: #ecd49a; }
+.token-label-word.health-bloodied { color: #f2a99f; }
+.token-label-word.health-down { color: #c9c3bb; font-style: italic; }
+.token-label-word.health-hidden { color: #9fd8cf; font-style: italic; font-weight: 600; }
+.players-screen .live-map.big .token-label-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); }
+.players-screen .live-map.big .token-label-word { font-size: clamp(.7rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }

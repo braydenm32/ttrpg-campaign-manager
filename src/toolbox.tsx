@@ -5,7 +5,7 @@ import { HELP } from './help'
 import { Ico } from './icons'
 import { allowed, MORE_GROUPS, TOOLS, type NavFacts, type NavTab } from './nav'
 import { insideEntry, type ToolEntry } from './toolScreens'
-import { sameLetters } from './text'
+import { matches } from './finder'
 import { toast } from './undo'
 
 /**
@@ -116,9 +116,8 @@ export function toolByKey(f: NavFacts, key: string): ToolEntry | undefined {
  * (“who's speaking”, “coat of arms maker”): `sameLetters`, as search reads it.
  */
 export function toolMatches(e: ToolEntry, query: string) {
-  const q = sameLetters(query).split(/\s+/).filter(Boolean)
-  const text = sameLetters(`${e.item.label} ${e.item.blurb ?? ''} ${e.item.keywords ?? ''} ${e.where ?? ''} ${e.wherePhone ?? ''} ${e.group}`)
-  return q.every((w) => text.includes(w))
+  // The app's one matcher (src/finder.ts): from the start of a word, a slip forgiven in a longer one.
+  return matches(query, e.item.label, ...(e.item.searchNames ?? []), e.item.blurb ?? '', e.item.keywords ?? '', e.where ?? '', e.wherePhone ?? '', e.group)
 }
 
 /** The GM's starred tools (their own list, or the starting few), and a way to star or unstar one. */

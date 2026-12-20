@@ -3,6 +3,9 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { armsBearers } from '../src/arms/bearer'
 import type { Entity, World } from '../src/db'
 import { FAMILY, FAMILY_HEADINGS, FAMILY_SECRET, FAMILY_SHEET, bearsArms, familyKind, familyTemplate } from '../src/families'
+import { familyOtherSide, familyTie } from '../src/familyWords'
+import { familyMembers } from '../src/familyMembers'
+import { linksOf, linkWords } from '../src/relations'
 
 /**
  * The Family kind of page (src/families.ts) and who the coat-of-arms maker is offered to, on a laptop.
@@ -198,4 +201,52 @@ test('in the app a person shows their faction’s arms: on the page, in the list
   } finally {
     await putBack(page, 'entities', [[faction.id, factionBefore], [person.id, personBefore]])
   }
+})
+
+test('the family tree reads everyday family words, and a tie reads right from both pages and shows once (15c, 15d)', () => {
+  // Any case, “is”, “eldest”, “half-”: the tree's four ties.
+  for (const [kind, tie] of [['Mother of', 'parent'], ['father of', 'parent'], ['is the eldest son of', 'child'], ['Daughter of', 'child'], ['wife of', 'partner'], ['Married to', 'partner'], ['husband of', 'partner'], ['sister of', 'sibling'], ['half-brother of', 'sibling'], ['Twin of', 'sibling']] as const)
+    expect(familyTie(kind), kind).toBe(tie)
+  for (const kind of ['enemy of', 'cousin of', 'mentor of', 'of']) expect(familyTie(kind), kind).toBeUndefined()
+  expect(familyOtherSide('Aunt of')).toBe('niece or nephew of')
+  expect(familyOtherSide('answers to')).toBeUndefined()
+
+  const page = (id: string, more: Partial<Entity> = {}) => ({ id, worldId: 'w', type: 'npc', name: id, fields: [], visibility: 'players', ...more }) as unknown as Entity
+  const rel = (to: string, kind: string, known = true) => ({ id: `${to}-${kind}`, to, kind, known })
+  // Words nobody can turn round read the plain way round, the other page first.
+  const posy = page('Posy')
+  const kettle = page('Kettle', { relations: [rel('Posy', 'answers to')] })
+  const [back] = linksOf(posy, [posy, kettle])
+  expect(back.back).toBe(true)
+  expect(linkWords(back, posy)).toBe('Kettle answers to Posy')
+  expect(JSON.stringify(linksOf(posy, [posy, kettle]))).not.toContain('other side')
+  // Written on both pages: once, the line written here.
+  const ada = page('Ada', { relations: [rel('Fen', 'parent of')] })
+  const fen = page('Fen', { relations: [rel('Ada', 'child of')] })
+  expect(linksOf(ada, [ada, fen]).map((l) => linkWords(l, ada))).toEqual(['parent of Fen'])
+  expect(linksOf(fen, [ada, fen]).map((l) => linkWords(l, fen))).toEqual(['child of Ada'])
+  const nan = page('Nan', { relations: [rel('Posy', 'cousin of')] })
+  const posy2 = page('Posy', { relations: [rel('Nan', 'Cousin of')] })
+  expect(linksOf(posy2, [posy2, nan])).toHaveLength(1)
+  // Everyday words are turned round too.
+  const mum = page('Mum', { relations: [rel('Kid', 'mother of')] })
+  const kid = page('Kid')
+  expect(linksOf(kid, [mum, kid]).map((l) => linkWords(l, kid))).toEqual(['child of Mum'])
+})
+
+test('a Family page’s members are worked out from details, relationships and kin, never from what the reader can’t see (15d)', () => {
+  const page = (id: string, more: Partial<Entity> = {}) => ({ id, worldId: 'w', type: 'npc', name: id, fields: [], visibility: 'players', ...more }) as unknown as Entity
+  const rel = (to: string, kind: string, known = true) => ({ id: `${to}-${kind}`, to, kind, known })
+  const house = page('House Varn', { type: 'custom', customType: 'fam' })
+  const queen = page('Isolde', { fields: [{ key: 'House', value: 'House Varn', to: 'House Varn' }] })
+  const tobin = page('Tobin', { relations: [rel('Isolde', 'brother of')] })
+  const maren = page('Maren', { relations: [rel('Isolde', 'Daughter of')] })
+  const spy = page('Spy', { relations: [rel('House Varn', 'spies on')] })
+  const steward = page('Steward', { relations: [rel('House Varn', 'serves', false)] })
+  const filed = page('Page', { parentId: 'House Varn' })
+  const all = [house, queen, tobin, maren, spy, steward, filed]
+  expect(familyMembers(house, all, false).map((m) => m.page.name)).toEqual(['Isolde', 'Maren', 'Page', 'Steward', 'Tobin'])
+  // For players a relationship they don't know of counts for nothing.
+  expect(familyMembers(house, all, true).map((m) => m.page.name)).toEqual(['Isolde', 'Maren', 'Page', 'Tobin'])
+  expect(familyMembers(house, all, false).find((m) => m.page.name === 'Maren')?.how).toBe('child of Isolde')
 })

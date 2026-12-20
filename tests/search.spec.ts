@@ -1,4 +1,5 @@
 import { expect, here, open, test, type Device, type Page } from './fixtures'
+import { getRecord, patchRecord, putBack } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -81,14 +82,14 @@ async function find(page: Page, device: Device, world: World, query: string, tit
 test.describe('GM view', () => {
   for (const [old, title, path] of PLACES)
     test(`“Go to” ${old}`, async ({ page, world, device }) => {
-      const hit = await find(page, device, world, old, title, 'Go to')
+      const hit = await find(page, device, world, old, title, 'Open')
       await hit.click()
       await expect.poll(() => here(page)).toBe(`/w/${world.slug}${path}`)
     })
 
   for (const [query, title, path] of NEW_PLACES)
     test(`“Go to” ${title} (new, “${query}”)`, async ({ page, world, device }) => {
-      const hit = await find(page, device, world, query, title, 'Go to')
+      const hit = await find(page, device, world, query, title, 'Open')
       await hit.click()
       const at = (url: string) => url.replace(`/w/${world.slug}`, '')
       if (typeof path === 'string') await expect.poll(() => at(here(page))).toBe(path)
@@ -191,13 +192,13 @@ test.describe('GM view', () => {
     })
 
   test('“play” finds Play: the Lectern', async ({ page, world, device }) => {
-    await (await find(page, device, world, 'play', 'Play: the Lectern', 'Go to')).click()
+    await (await find(page, device, world, 'play', 'Play: the Lectern', 'Open')).click()
     await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern$`))
   })
 
   test('finds a campaign by name', async ({ page, world, device }) => {
     const c = world.dump.campaigns[0]
-    await (await find(page, device, world, c.name, c.name, 'Go to')).click()
+    await (await find(page, device, world, c.name, c.name, 'Open')).click()
     await expect.poll(() => here(page)).toBe(`/w/${world.slug}/c/${c.id}`)
   })
 
@@ -281,11 +282,11 @@ test.describe('player view', () => {
       await box.fill(old)
       if (!players) {
         await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
-        await expect(result(page, gmTitle, 'Go to')).toHaveCount(0)
-        await expect(result(page, old, 'Go to')).toHaveCount(0)
+        await expect(result(page, gmTitle, 'Open')).toHaveCount(0)
+        await expect(result(page, old, 'Open')).toHaveCount(0)
         return
       }
-      await result(page, players[0], 'Go to').click()
+      await result(page, players[0], 'Open').click()
       const path = players[1]
       await expect.poll(() => here(page)).toBe(`/w/${world.slug}${path}`)
     })
@@ -296,7 +297,7 @@ test.describe('player view', () => {
       const box = await openSearch(page, device)
       await box.fill(query)
       await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
-      await expect(result(page, title, 'Go to')).toHaveCount(0)
+      await expect(result(page, title, 'Open')).toHaveCount(0)
     })
 
   test('finds a revealed page, not a GM-only one, and offers no “New …”', async ({ page, world, device }) => {
@@ -325,4 +326,115 @@ test('the arrow keys keep the lit result in view, and Escape after Ctrl K gives 
   await expect(box).toHaveCount(0)
   // Nothing had the focus before: it goes to the search button, not the page itself.
   await expect(page.locator('.search-button')).toBeFocused()
+})
+
+test.describe('the full pass (the owner’s 6a)', () => {
+  /** The first line for what is typed. */
+  const first = (page: Page) => page.getByRole('dialog', { name: 'Search' }).locator('.search-results button').first()
+
+  // A slip of one letter, an everyday word, the party: each finds the thing (FRAME-3, 16e).
+  const FOUND: [string, string][] = [
+    ['fogg', 'Fog of war'],
+    ['initative', 'Initiative'],
+    ['dark mode', 'Dark or light look'],
+    ['light mode', 'Dark or light look'],
+    ['login', 'Your account'],
+    ['transcribe', 'Transcripts'],
+    ['journal', 'Wrap up the session'],
+  ]
+  for (const [query, title] of FOUND)
+    test(`“${query}” finds ${title}`, async ({ page, world, device }) => {
+      await find(page, device, world, query, title)
+    })
+
+  // The thing asked for comes first, not a neighbour (FRAME-4); the party comes before the NPCs.
+  const FIRST: [string, string][] = [
+    ['fight', 'Initiative'],
+    ['encounter', 'Initiative'],
+    ['export', 'Save the world as one web page'],
+    ['undo', 'Undo a change'],
+    ['party', 'Player characters'],
+    ['player characters', 'Player characters'],
+    ['pcs', 'Player characters'],
+    ['Cinderford', 'Cinderford'],
+  ]
+  for (const [query, title] of FIRST)
+    test(`“${query}” puts ${title} first`, async ({ page, world, device }) => {
+      await open(page, `/w/${world.slug}`)
+      const box = await openSearch(page, device)
+      await box.fill(query)
+      await expect(first(page).locator('strong')).toHaveText(new RegExp(`^\\s*${title}\\s*$`))
+    })
+
+  test('“player characters” and Enter open the list of player characters', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('player characters')
+    await expect(first(page).locator('strong')).toHaveText(/Player characters/)
+    await box.press('Enter')
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/characters`)
+  })
+
+  test('“new map” says what it does and Enter does it: Maps with Draw a new map', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('new map')
+    await expect(first(page).locator('strong')).toHaveText(/Draw a new map/)
+    await box.press('Enter')
+    // Maps opens with its Draw a new map box up, and the address forgets ?new=draw so a reload doesn't open it again.
+    await expect(page.getByRole('radiogroup', { name: 'Kind of map' })).toBeVisible()
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps`)
+  })
+
+  test('“start session” says it starts the session in hand, and Enter asks first in the Start playing box', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('start session')
+    await expect(first(page).locator('strong')).toHaveText(/^\s*(Start|Continue) playing #\d+/)
+    const started = /Continue/.test(await first(page).locator('strong').innerText())
+    await box.press('Enter')
+    if (started) await expect.poll(() => here(page)).toMatch(/\/lectern$/)
+    else {
+      const ask = page.getByRole('dialog', { name: /^Start playing #\d+/ })
+      await expect(ask).toBeVisible()
+      await ask.getByRole('button', { name: 'Cancel' }).click()
+      await expect(ask).toHaveCount(0)
+    }
+  })
+
+  test('“player view” says it switches the view, and where to switch back (Enter no longer switches unsaid)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('player view')
+    await expect(first(page).locator('strong')).toHaveText(/Switch to Player view/)
+    await expect(first(page)).toContainText('Changes Viewing as to Player')
+  })
+
+  test('“new session” makes the next session, saying its number, and opens it at Prepare', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const box = await openSearch(page, device)
+    await box.fill('new session')
+    await expect(first(page).locator('strong')).toHaveText(/Make the next session/)
+    await expect(first(page)).toContainText(/Makes session #\d+ of /)
+    await box.press('Enter')
+    await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/?]+\\?tab=prep$`))
+    // The world is shared by the tests that follow: the new session goes again.
+    const id = new URL(page.url()).pathname.split('/')[4]
+    expect(await getRecord(page, 'sessions', id)).toBeTruthy()
+    await putBack(page, 'sessions', [[id, null]])
+  })
+
+  test('in a world with game tools off, a game word says why nothing matches and what to do (FRAME-16)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const was = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+    try {
+      await open(page, `/w/${world.slug}`)
+      const box = await openSearch(page, device)
+      await box.fill('fog')
+      await expect(first(page).locator('strong')).toHaveText(/Fog of war is a game tool/)
+      await expect(first(page)).toContainText('World settings › Features')
+    } finally {
+      await putBack(page, 'worlds', [[world.id, was]])
+    }
+  })
 })

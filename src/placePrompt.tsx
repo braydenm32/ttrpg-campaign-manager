@@ -142,7 +142,7 @@ export function PlacePrompt({
           <span>
             {kind ? `The ${asPlace ? 'place' : 'page'} or map this ${kind.toLowerCase()} stands for` : 'The place or map this stands for'} <Help topic="placePrompt" />
           </span>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find one by name, or type a new name" maxLength={120} />
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Find or name a place" maxLength={120} />
         </label>
         {picks.length > 0 && (
           <ul className="place-picks" aria-label={name ? 'What fits that name' : 'Your places and maps'}>

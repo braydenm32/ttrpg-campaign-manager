@@ -209,7 +209,7 @@ test('“and draw its map” makes the place and goes to draw a map tied to it',
   }
 })
 
-test('“Just a pin” leaves it plain; unticked, the box stays away until the editor asks for it', async ({ page, world }) => {
+test('“Just a pin” leaves it plain; unticked, the box stays away until the editor’s tick turns it back on', async ({ page, world }) => {
   const map = world.map('The Ashenreach')
   await open(page, `/w/${world.slug}/maps/${map.id}`)
   const before = await snapshot(page, ['pins', 'entities'])
@@ -232,16 +232,16 @@ test('“Just a pin” leaves it plain; unticked, the box stays away until the e
     await expect(editor.getByRole('heading', { name: 'Edit pin' })).toBeVisible()
     await expect(box(page)).toHaveCount(0)
 
-    // the editor opens the box again, where asking can be turned back on
-    await editor.getByRole('button', { name: 'Find or make its place…' }).click()
+    // the editor's tick turns asking back on (17f: the editor links a page with the one page picker)
+    await editor.getByLabel('Ask what a new pin stands for when it goes down').click()
+    await expect(editor.getByLabel('Ask what a new pin stands for when it goes down')).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Done' }).click()
+    await putPin(page, 0.5, 0.3)
     await expect(box(page)).toBeVisible()
-    await expect(box(page).getByLabel('Ask this each time')).not.toBeChecked()
-    await box(page).getByLabel('Ask this each time').click()
     await expect(box(page).getByLabel('Ask this each time')).toBeChecked()
-    // Escape closes it and the pin stays as it was
+    // Escape closes it, and takes back the pin just put down
     await page.keyboard.press('Escape')
     await expect(box(page)).toHaveCount(0)
-    await expect(editor.getByRole('heading', { name: 'Edit pin' })).toBeVisible()
     expect((await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id))).toHaveLength(3)
   } finally {
     await page.evaluate(() => localStorage.removeItem('atlas.askOnPlace'))

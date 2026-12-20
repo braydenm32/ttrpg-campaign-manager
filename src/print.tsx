@@ -23,6 +23,9 @@ import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
+import { PrintedNames } from './printMapNames'
+import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
+import { toClassic } from './mapDrawing'
 
 export { PrintButton } from './printButton'
 
@@ -89,12 +92,12 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={ArrowLeft} /> Back
         </button>
         {!world.shared && kind !== 'b' && kind !== 'k' && (
-          <div className="segmented">
-            <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams({}, { replace: true })}>
-              <Ico as={Lock} /> GM copy
+          <div className="segmented" role="group" aria-label="Which copy">
+            <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setParams((p) => (p.set('copy', 'players'), p), { replace: true })}>
+              <Ico as={Eye} /> Players’ copy
             </button>
-            <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setParams({ copy: 'players' }, { replace: true })}>
-              <Ico as={Eye} /> Player copy
+            <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams((p) => (p.delete('copy'), p), { replace: true })}>
+              <Ico as={Lock} /> Your copy
             </button>
           </div>
         )}
@@ -103,7 +106,7 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The player copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Player copy for one to hand out.'}
+          {kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
         </p>
       </div>
       <div className="print-sheet">
@@ -171,7 +174,7 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
   const image = useAssetUrl(stored && (isGM || canSeeEntity(stored)) ? stored.imageId : undefined)
   if (stored === undefined) return null
   if (!stored || stored.worldId !== world.id) return <Missing world={world}>Page not found. It may have been deleted.</Missing>
-  if (!isGM && !canSeeEntity(stored)) return <Missing world={world}>This page is GM only, so a player copy would be empty. Reveal it first, or print the GM copy.</Missing>
+  if (!isGM && !canSeeEntity(stored)) return <Missing world={world}>This page is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
   const seen = new Set(entities.map((x) => x.id))
   const e: Entity = isGM ? stored : { ...asPlayerSees(stored), fields: playersDetails(stored.fields, (x) => seen.has(x)) }
   return (
@@ -216,7 +219,7 @@ function PrintSession({ world, id }: { world: World; id: string }) {
   const entities = useVisibleEntities(world.id)
   if (s === undefined) return null
   if (!s || s.worldId !== world.id) return <Missing world={world}>Session not found. It may have been deleted.</Missing>
-  if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a player copy would be empty. Reveal it first, or print the GM copy.</Missing>
+  if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
   const featured = entities.filter((e) => s.entityIds.includes(e.id))
   return (
     <article>
@@ -318,7 +321,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 function PrintMap({ world, id }: { world: World; id: string }) {
   const { isGM } = useViewMode()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const map = useLiveQuery(async () => (await db.maps.get(id)) ?? null, [id])
   // (tokens are table play, never on a printed map: src/mapTokens.ts)
   const pins = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
@@ -354,7 +357,14 @@ function PrintMap({ world, id }: { world: World; id: string }) {
     const q = pinAt(p, world.calendar, t)
     return q && (isGM || q === p || pinRevealed(fog, q)) ? [q] : []
   })
-  const key = map.numbers ? mapKey(seen, entities, map.height, isGM) : []
+  // Names by the pins and places (as the map shows them with Names on), or numbers with a key: a map with numbers starts on its key (17a)
+  const show = params.get('show') === 'names' || (params.get('show') !== 'key' && !map.numbers) ? 'names' : 'key'
+  const key = map.numbers && show === 'key' ? mapKey(seen, entities, map.height, isGM) : []
+  // what is written is what this copy may have: a page's name only from a page the reader can see (the players' copy is read as a player)
+  const pageName = new Map(entities.map((e) => [e.id, e.name]))
+  const nameOf = (p: (typeof seen)[number]) => p.label || (p.entityId ? (pageName.get(p.entityId) ?? '') : '')
+  const drawing = map.drawing ? toClassic(map.drawing) : undefined
+  const painted = paintedNames(drawing, isGM)
   // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
   return (
@@ -364,9 +374,31 @@ function PrintMap({ world, id }: { world: World; id: string }) {
         {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
       </div>
       <h1>{title}</h1>
+      {!pictureOnly && map.numbers && (
+        <div className="segmented print-map-show" role="group" aria-label="What to write on the map">
+          <button className={show === 'names' ? 'on' : ''} aria-pressed={show === 'names'} onClick={() => setParams((p) => (p.set('show', 'names'), p), { replace: true })}>
+            Names
+          </button>
+          <button className={show === 'key' ? 'on' : ''} aria-pressed={show === 'key'} onClick={() => setParams((p) => (p.set('show', 'key'), p), { replace: true })}>
+            Numbers with a key
+          </button>
+        </div>
+      )}
       <div className="print-map-picture">
         {image ? <img src={image} alt={title} /> : <p className="muted small">Preparing the picture…</p>}
         {image && <PrintedLines pins={seen} width={map.width} height={map.height} />}
+        {image && (
+          <PrintedNames
+            pins={seen}
+            nameOf={nameOf}
+            skip={(n) => painted.has(nameKey(n))}
+            realmSkip={(n) => writesRealm(drawing, n, isGM)}
+            others={paintedSpots(drawing, map.height, isGM)}
+            pinNames={show === 'names'}
+            width={map.width}
+            height={map.height}
+          />
+        )}
         {key.map((k) =>
           k.at ? (
             <span key={k.pin.id} className="print-map-no" style={{ left: `${(k.at[0] / map.width) * 100}%`, top: `${(k.at[1] / map.height) * 100}%` }}>
@@ -388,9 +420,9 @@ function PrintMap({ world, id }: { world: World; id: string }) {
           </ol>
         </>
       ) : pictureOnly ? (
-        <p className="muted small print-map-note">This map is GM only, so the player copy is its picture alone{fog ? ', under the fog' : ''}: no name, no pins and no key. (This note isn’t printed.)</p>
+        <p className="muted small print-map-note">This map is GM only, so the players’ copy is its picture alone{fog ? ', under the fog' : ''}: no name, no pins and no key. (This note isn’t printed.)</p>
       ) : (
-        isGM && <p className="muted small">No numbered key: switch on “Number the pins, with a key” in the map’s settings to add one.</p>
+        isGM && !map.numbers && <p className="muted small print-map-note">No numbered key: switch on “Number the pins, with a key” in the map’s settings to add one. (This note isn’t printed.)</p>
       )}
     </article>
   )

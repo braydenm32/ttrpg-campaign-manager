@@ -14,6 +14,7 @@ import { detailFor, sheetDetails, ticksOf } from './sheetSetup'
 import { TickBoxes } from './sheetSlots'
 import { finishKeeping, keepChoices, passes, type TableChoices } from './tableChoices'
 import { fold, nameOrder } from './text'
+import { TagLink } from './tagLinks'
 import './pageTable.css'
 
 /**
@@ -55,15 +56,18 @@ function columnsFor(pages: Entity[], sheet: SheetField[], byId: Map<string, Enti
     out.push({ id: `d:${k}`, label: o.label, kind: guessColumnKind(o.details), key: k })
   if (pages.some((p) => p.summary.trim())) out.push({ id: 'b:summary', label: 'Summary', kind: 'text', builtIn: 'summary' })
   if (pages.some((p) => p.tags.length)) out.push({ id: 'b:tags', label: 'Tags', kind: 'text', builtIn: 'tags' })
-  if (pages.some((p) => p.parentId && byId.has(p.parentId))) out.push({ id: 'b:where', label: 'Where', kind: 'link', builtIn: 'where' })
+  // Beside a detail called Where, the page it is filed inside says so (PAGES-7: no two columns called Where).
+  if (pages.some((p) => p.parentId && byId.has(p.parentId))) out.push({ id: 'b:where', label: out.some((c) => fold(c.label) === 'where') ? 'Filed inside' : 'Where', kind: 'link', builtIn: 'where' })
   return out
 }
 
 /** The columns a table starts with: the sheet's (not its paragraphs), else the details most pages have, else summary and tags. Five at most. */
 function startColumns(all: Column[], pages: Entity[]) {
-  const sheet = all.filter((c) => c.field && c.field.kind !== 'long')
-  const common = all.filter((c) => c.key && pages.filter((p) => p.fields.some((f) => detailKey(f.key) === c.key)).length >= Math.max(1, Math.ceil(pages.length / 3)))
-  const picked = [...sheet, ...(sheet.length < 2 ? common : [])].slice(0, 5)
+  // A sheet's column only when some page has filled it: never a row of empty ones (PAGES-7).
+  const filled = (c: Column) => pages.some((p) => !!detailIn(p, c)?.value.trim())
+  const sheet = all.filter((c) => c.field && c.field.kind !== 'long' && filled(c))
+  const common = all.filter((c) => c.key && pages.filter((p) => p.fields.some((f) => detailKey(f.key) === c.key && f.value.trim())).length >= Math.max(1, Math.ceil(pages.length / 3)))
+  const picked = [...sheet, ...(sheet.length < 3 ? common : [])].slice(0, 5)
   return (picked.length ? picked : all.filter((c) => c.builtIn === 'summary' || c.builtIn === 'tags')).map((c) => c.id)
 }
 
@@ -125,6 +129,8 @@ export function PageTable({
 }) {
   const byId = useMemo(() => new Map(all.map((p) => [p.id, p])), [all])
   const byName = useMemo(() => (ownPages ? nameIndex(all) : undefined), [all, ownPages])
+  // Words that are exactly the name of a page the reader has link to it (PAGES-14).
+  const named = useMemo(() => nameIndex(all), [all])
   const columns = useMemo(() => columnsFor(pages, ownPages ? sheet : [], byId), [pages, sheet, ownPages, byId])
   // What was chosen here wins for as long as the table is open; until then, what was kept.
   const [chosen, setChosen] = useState<Saved>()
@@ -256,9 +262,7 @@ export function PageTable({
       return (
         <span className="tags">
           {p.tags.map((t) => (
-            <span key={t} className="tag">
-              {t}
-            </span>
+            <TagLink key={t} worldId={worldId} tag={t} />
           ))}
         </span>
       )
@@ -274,7 +278,15 @@ export function PageTable({
         <span className="sr-only">Only you see this: </span>
       </span>
     ) : null
-    const page = c.kind === 'link' || d.to ? linkedPage(d, byId, c.field ? byName : undefined) : undefined
+    const page =
+      c.kind === 'link' || d.to
+        ? linkedPage(d, byId, c.field ? byName : undefined)
+        : c.kind === 'text' && !c.field?.kind?.match(/pick|check|ticks/)
+          ? (() => {
+              const x = named.get(d.value.trim().toLowerCase())
+              return x && x.id !== p.id ? x : undefined
+            })()
+          : undefined
     return (
       <>
         {lock}

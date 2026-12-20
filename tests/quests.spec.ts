@@ -81,7 +81,8 @@ test.describe('on a laptop', () => {
     await putBack(page, 'entities', rows.map((r) => [r.id, r]))
     try {
       // Opened again, the app turns them over before anything reads them.
-      await open(page, `${w}/quests?closed=1`)
+      // (Filtered to the two: the example's long Hook column folds after 8 cards.)
+      await open(page, `${w}/quests?closed=1&q=${encodeURIComponent('Test ')}`)
       await expect.poll(async () => (await getRecord(page, 'entities', rows[0].id))?.type).toBe('quest')
       const [a, b] = await Promise.all(rows.map((r) => getRecord(page, 'entities', r.id)))
       expect(a).toMatchObject({ type: 'quest', questStatus: 'open', threadUrgency: 'high' })
@@ -188,8 +189,8 @@ test.describe('on a laptop', () => {
     const w = `/w/${world.slug}`
     await open(page, `${w}/quests`)
     // A new hook from the board starts GM only, as a hook.
-    await page.getByRole('textbox', { name: 'New quest' }).fill('Test hook from the board')
-    await page.getByRole('button', { name: '+ Add hook' }).click()
+    await page.getByRole('textbox', { name: 'Quick hook' }).fill('Test hook from the board')
+    await page.getByRole('button', { name: '+ Quick hook' }).click()
     const card = column(page, 'Hook').locator('.thread-card', { hasText: 'Test hook from the board' })
     await expect(card).toBeVisible()
     const id = (await readDatabase(page)).entities.find((e) => e.name === 'Test hook from the board')!.id
@@ -217,4 +218,51 @@ test.describe('on a laptop', () => {
       await putBack(page, 'entities', [[id, null]])
     }
   })
+})
+
+test('the board: a long column folds after 8 with Show all (remembered), a quick hook lands on top lit up, and one Filter box also finds the pages a quest involves (CAMPAIGN-2, CAMPAIGN-18)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/quests`)
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('quests.unfolded.')).forEach((k) => localStorage.removeItem(k)))
+  await open(page, `${w}/quests`)
+  const hook = column(page, 'Hook')
+  const total = Number(await hook.locator('h2 .count').textContent())
+  expect(total).toBeGreaterThan(8)
+  await expect(hook.locator('.thread-card')).toHaveCount(8)
+  // On a phone the columns stack, and what is in play comes first.
+  if (device === 'phone') {
+    const top = async (stage: string) => (await column(page, stage).boundingBox())!.y
+    expect(await top('In play')).toBeLessThan(await top('Hook'))
+  }
+  await hook.getByRole('button', { name: `Show all ${total}` }).click()
+  await expect(hook.locator('.thread-card')).toHaveCount(total)
+  await open(page, `${w}/quests`)
+  await expect(hook.locator('.thread-card')).toHaveCount(total)
+  await hook.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(hook.locator('.thread-card')).toHaveCount(8)
+
+  // The one-line form is the Quick hook, beside "+ New quest"; the old second picker is gone.
+  await expect(page.getByRole('button', { name: /\+ New quest/ })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Involving anyone or anywhere' })).toHaveCount(0)
+  await page.getByRole('textbox', { name: 'Quick hook' }).fill('ZZ quick hook at the top')
+  await page.getByRole('button', { name: '+ Quick hook' }).click()
+  const first = hook.locator('.thread-card').first()
+  await expect(first).toContainText('ZZ quick hook at the top')
+  await expect(first).toContainText('Just added')
+  await expect(hook.locator('.quest-just-added')).toHaveCount(1)
+  await expect(hook.locator('.thread-card')).toHaveCount(8)
+  const id = (await readDatabase(page)).entities.find((e) => e.name === 'ZZ quick hook at the top')!.id
+  try {
+    // "Filter…" finds a quest by the name of a page it involves, not only by its own words.
+    const names = new Map(world.dump.entities.map((e) => [e.name.toLowerCase(), e]))
+    const pick = world.dump.entities
+      .filter((e) => e.type === 'quest' && !e.template)
+      .flatMap((q) => [...`${q.summary}\n${q.body}`.matchAll(/\[\[([^\]|]+)/g)].map((m) => ({ q, name: m[1].trim() })))
+      .find(({ q, name }) => names.has(name.toLowerCase()) && !q.name.toLowerCase().includes(name.toLowerCase()) && !q.summary.toLowerCase().includes(name.toLowerCase()))!
+    expect(pick).toBeTruthy()
+    await page.getByRole('searchbox', { name: /Filter/ }).fill(pick.name)
+    await expect(page.locator('.thread-card', { hasText: pick.q.name }).first()).toBeVisible()
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
 })

@@ -12,6 +12,7 @@ import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
 import { hasTime, shiftWhen } from './mapTime'
+import { DayList } from './monthDay'
 
 /**
  * In-world calendars: month and day names, the era after the year, and moons. Dates are stored as
@@ -275,6 +276,13 @@ export function formatDate(c: WorldCalendar | undefined, d: CalDate | undefined,
   // One-day months and festivals read better without a day number; longer festivals count their days.
   const day = monthDays(c, d.month, d.year) <= 1 ? m.name : m.festival ? `${ordinal(d.day)} day of ${m.name}` : `${d.day} ${m.name}`
   return `${wd ? `${wd}, ` : ''}${day} ${d.year}${c.era ? ` ${c.era}` : ''}`
+}
+
+/** A date in a few words for a phone's top bar: "14 Leafrot" (no weekday or year). */
+export function shortDate(c: WorldCalendar, d: CalDate) {
+  const m = c.months[d.month]
+  if (!m) return `${d.year}`
+  return monthDays(c, d.month, d.year) <= 1 ? m.name : `${d.day} ${m.name}`
 }
 
 /**
@@ -832,6 +840,22 @@ function daysToNextMonth(c: WorldCalendar, d: CalDate) {
   return len ? Math.max(1, toDays(c, { year: y, month: m, day: Math.min(d.day, len) }) - toDays(c, d)) : 30
 }
 
+/** The same back to the same day number of the month before: a negative number of days. */
+function daysToLastMonth(c: WorldCalendar, d: CalDate) {
+  let m = d.month
+  let y = d.year
+  for (let tries = 0; tries <= c.months.length; tries++) {
+    m--
+    if (m < 0) {
+      m = c.months.length - 1
+      y--
+    }
+    if (!c.months[m].festival && monthDays(c, m, y) > 0) break
+  }
+  const len = monthDays(c, m, y)
+  return len ? Math.min(-1, toDays(c, { year: y, month: m, day: Math.min(d.day, len) }) - toDays(c, d)) : -30
+}
+
 /**
  * Today's date in the world, its moons, and (for the GM) buttons to move time on, each with Undo.
  */
@@ -864,7 +888,14 @@ export function WorldToday({ world, isGM }: { world: World; isGM: boolean }) {
         </span>
       ))}
       {isGM && (
-        <span className="row">
+        <span className="row wrap">
+          {/* Back a month and a week too, the same move with its Undo (the owner's answer 16h). */}
+          <button className="small" onClick={() => move(daysToLastMonth(c, c.today!))} title="Back to the same day of the month before">
+            −1 month
+          </button>
+          <button className="small" onClick={() => move(-week)} title={`Back a ${c.weekdays.length ? 'week' : 'tenday'}`}>
+            −1 {c.weekdays.length ? 'week' : 'tenday'}
+          </button>
           <button className="small" onClick={() => move(-1)} title="Back a day">
             −1 day
           </button>
@@ -979,6 +1010,8 @@ export function MonthGrid({
   sessions,
   month: shown,
   onMonth,
+  day: shownDay,
+  onDay,
 }: {
   world: World
   events: Entity[]
@@ -986,13 +1019,23 @@ export function MonthGrid({
   /** The month to show, when the screen keeps it (in the address, say); otherwise today's, then wherever ‹ › go. */
   month?: { year: number; month: number }
   onMonth?: (at: { year: number; month: number }) => void
+  /** The day tapped, listed under the grid (the owner's answer 16f), when the screen keeps it; otherwise this grid's own. */
+  day?: number
+  onDay?: (day: number | undefined) => void
 }) {
   const c = world.calendar!
   const [own, setOwn] = useState<{ year: number; month: number }>(() => ({ year: c.today?.year ?? 1, month: c.today?.month ?? 0 }))
+  const [ownDay, setOwnDay] = useState<number>()
   const at = shown && c.months[shown.month] ? shown : own
-  const setAt = onMonth ?? setOwn
+  const pickDay = onDay ?? setOwnDay
+  const setAt = (m: { year: number; month: number }) => {
+    if (!onDay) setOwnDay(undefined)
+    ;(onMonth ?? setOwn)(m)
+  }
   const month = c.months[at.month] ?? c.months[0]
   const days = Math.max(1, monthDays(c, at.month, at.year))
+  const picked = (onDay ? shownDay : ownDay) ?? 0
+  const day0 = picked >= 1 && picked <= days ? picked : undefined
   const cols = c.weekdays.length || 10
   const first = toDays(c, { year: at.year, month: at.month, day: 1 })
   const lead = c.weekdays.length ? (((first + weekdayShift(c)) % cols) + cols) % cols : 0
@@ -1024,6 +1067,18 @@ export function MonthGrid({
     })
     .sort((a, b) => a.from - b.from || b.to - a.to)
     .map((x, n) => ({ ...x, n }))
+  /** What is on one day of this month: the events still running, holidays, sessions and the day's own events. */
+  const onDay_ = (day: number) => {
+    const t = first + day - 1
+    const runs = lasting.filter((x) => t >= x.from && t <= x.to)
+    return {
+      t,
+      runs,
+      evs: events.filter((e) => on(e.eventWhen, day) && !runs.some((x) => x.e.id === e.id)),
+      ses: sessions.filter((s) => on(s.worldDate, day)),
+      named: holidaysOn(c, { year: at.year, month: at.month, day }),
+    }
+  }
   return (
     <div className="month-grid-wrap">
       <div className="row spread">
@@ -1050,15 +1105,17 @@ export function MonthGrid({
         ))}
         {Array.from({ length: days }, (_, i) => {
           const day = i + 1
-          const t = first + i
-          const runs = lasting.filter((x) => t >= x.from && t <= x.to)
-          const evs = events.filter((e) => on(e.eventWhen, day) && !runs.some((x) => x.e.id === e.id))
-          const ses = sessions.filter((s) => on(s.worldDate, day))
+          const { t, runs, evs, ses, named } = onDay_(day)
           const column = (lead + i) % Math.min(cols, 10)
-          const named = holidaysOn(c, { year: at.year, month: at.month, day })
           return (
-            <div key={day} className={`month-day ${isToday(day) ? 'today' : ''} ${month.festival ? 'festival' : ''}`}>
-              <span className="month-num">{day}</span>
+            <div
+              key={day}
+              className={`month-day ${isToday(day) ? 'today' : ''} ${month.festival ? 'festival' : ''} ${day0 === day ? 'picked' : ''}`}
+            >
+              {/* Its tap area is the whole day (index.css), under the day's links: it lists what's on it under the grid. */}
+              <button type="button" className="month-num" aria-pressed={day0 === day} aria-label={`What’s on ${day} ${month.name}`} onClick={() => pickDay(day0 === day ? undefined : day)}>
+                {day}
+              </button>
               {/* the bars first, so each keeps its row from one day to the next */}
               {runs.map(({ e, from, to, n }) => {
                 // Its name is written where it starts, and again at the start of each row and of the month; in between it is only the bar.
@@ -1095,6 +1152,7 @@ export function MonthGrid({
           )
         })}
       </div>
+      {day0 && <DayList worldId={world.id} title={formatDate(c, { year: at.year, month: at.month, day: day0 })} {...onDay_(day0)} spanOf={(e) => formatSpan(c, e.eventWhen, e.eventEnd)} onClose={() => pickDay(undefined)} />}
     </div>
   )
 }

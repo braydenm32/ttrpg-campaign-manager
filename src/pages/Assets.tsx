@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import '../more.css'
 import { useState } from 'react'
-import { Empty, Skeleton, TagInput } from '../components'
+import { Empty, Modal, Skeleton, TagInput } from '../components'
 import { VisibilityControl } from '../reveal'
 import { db, type Asset } from '../db'
 import { BIG_FILE, formatBytes, saveFileAsAsset, useBlobUrl, useWorld } from '../hooks'
@@ -11,7 +11,7 @@ import { outOfRoom, toast } from '../undo'
 import { ShowButton, ShowToSome, unshowableImages } from '../showing'
 import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
-import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock } from '@phosphor-icons/react'
+import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock, MusicNote } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
 import { saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
@@ -27,6 +27,8 @@ export default function Assets() {
   const [filter, setFilter] = useState('')
   const [unused, setUnused] = useState(false)
   const [uploadNote, setUploadNote] = useState('')
+  const [openId, setOpenId] = useState<string>()
+  const opened = openId ? assets.find((a) => a.id === openId) : undefined
   const q = filter.trim().toLowerCase()
   const nameOf = (a: Asset) => friendlyName(a.name, uses?.get(a.id))
   const isUnused = (a: Asset) => !!uses && !uses.has(a.id)
@@ -84,13 +86,41 @@ export default function Assets() {
       ) : shown.length === 0 ? (
         <Empty>{unused && !q ? 'Every file is used somewhere.' : `No ${unused ? 'unused ' : ''}file’s name or tag has “${filter.trim()}” in it.`}</Empty>
       ) : (
-        <div className="card-grid asset-grid">
+        <ul className="asset-tiles">
           {shown.map((a) => (
-            <AssetCard key={a.id} asset={a} unshowable={unshowable} uses={uses?.get(a.id)} known={!!uses} reach={reach && (reach.get(a.id) ?? null)} />
+            <AssetTile key={a.id} asset={a} name={nameOf(a)} uses={uses?.get(a.id)} known={!!uses} onOpen={() => setOpenId(a.id)} />
           ))}
-        </div>
+        </ul>
+      )}
+      {opened && (
+        <Modal title={nameOf(opened)} onClose={() => setOpenId(undefined)}>
+          <AssetCard asset={opened} unshowable={unshowable} uses={uses?.get(opened.id)} known={!!uses} reach={reach && (reach.get(opened.id) ?? null)} />
+        </Modal>
       )}
     </div>
+  )
+}
+
+/**
+ * One file as a small tile (PAGES-13): its picture (or an icon), its name and size, and where it is
+ * used as its tip. A click or a tap opens its card with everything else (name, tags, Show, who gets
+ * it, download, delete); a PDF keeps Open on the tile.
+ */
+function AssetTile({ asset, name, uses, known, onOpen }: { asset: Asset; name: string; uses?: string[]; known: boolean; onOpen: () => void }) {
+  const url = useBlobUrl(asset)
+  const kind = asset.mime.split('/')[0]
+  const where = !known ? '' : uses?.length ? `Used by ${uses.slice(0, 3).join(', ')}${uses.length > 3 ? ` and ${uses.length - 3} more` : ''}` : 'Not used anywhere'
+  return (
+    <li className="asset-tile">
+      <button type="button" className="asset-tile-open" onClick={onOpen} title={where || undefined} aria-label={`${name}${where ? `. ${where}` : ''}`}>
+        <span className="asset-thumb">
+          {url && kind === 'image' ? <img src={url} alt="" loading="lazy" decoding="async" /> : <Ico as={kind === 'audio' ? MusicNote : File} />}
+        </span>
+        <span className="asset-tile-name">{name}</span>
+        <span className="muted small">{formatBytes(asset.size)}{known && !uses?.length ? ' · unused' : ''}</span>
+      </button>
+      {isPdf(asset) && <OpenPdf asset={asset} />}
+    </li>
   )
 }
 

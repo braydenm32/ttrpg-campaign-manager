@@ -107,13 +107,33 @@ export function ShowToPlayers({
   startOpen?: boolean
 }) {
   const [review, setReview] = useState(startOpen)
+  // A session of a campaign still GM only reaches nobody: the reveal offers the campaign too (JOURNEYS-1).
+  // Ticked to start with only while players see no other campaign: a second visible campaign splits
+  // the world by campaign (src/campaignRule.ts), so there it is the GM's own tick to make.
+  const othersSee = useLiveQuery(async () => (await db.campaigns.where({ worldId: session.worldId }).toArray()).some((c) => c.id !== session.campaignId && c.visibility !== 'gm'), [session.worldId, session.campaignId])
+  const [ticked, setCampaignToo] = useState<boolean>()
+  const campaignToo = ticked ?? !othersSee
   const set = (visibility: Session['visibility']) => db.sessions.update(session.id, { visibility })
+  const hiddenCampaign = campaign?.visibility === 'gm' ? campaign : undefined
+  const showCampaign = async () => {
+    if (!hiddenCampaign) return
+    await db.campaigns.update(hiddenCampaign.id, { visibility: 'players' })
+    toast(`Players can see “${hiddenCampaign.name}” and the sessions you’ve revealed.`, () => db.campaigns.update(hiddenCampaign.id, { visibility: 'gm' }))
+  }
   if (session.visibility === 'players')
     return (
       <div className="row wrap show-players">
         <span className="chip shown-chip">
           <Ico as={Eye} /> Players can see this
         </span>
+        {hiddenCampaign && (
+          <>
+            <span className="notice small">But the campaign “{hiddenCampaign.name}” is still GM only, so players can’t see it yet.</span>
+            <button type="button" onClick={showCampaign}>
+              <Ico as={Eye} /> Reveal the campaign
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={async () => {
@@ -151,18 +171,29 @@ export function ShowToPlayers({
         {featured.length > 0 && <li>who featured, only pages they can already see: {featured.slice(0, 6).map((e) => e.name).join(', ')}{featured.length > 6 && ` and ${featured.length - 6} more`}</li>}
       </ul>
       <p className="muted small">Your notes (Plan and What happened), the prep, the recording and its transcript stay yours.</p>
-      {campaign?.visibility === 'gm' && (
-        <p className="notice small">The campaign “{campaign.name}” is still GM only, so players won’t see this session until you reveal the campaign too (on its own page, under Session).</p>
+      {hiddenCampaign && (
+        <label className="inline-check notice small">
+          <input type="checkbox" checked={campaignToo} onChange={(e) => setCampaignToo(e.target.checked)} /> Reveal the campaign “{hiddenCampaign.name}” too. It is still GM only, so without it players won’t see this session.
+          {othersSee && ' Players already see another campaign: with two revealed, each player gets only the campaign their character plays in.'}
+        </label>
       )}
       <div className="row wrap">
         <button
           type="button"
           className="primary"
           onClick={async () => {
+            const withCampaign = !!hiddenCampaign && campaignToo
             await set('players')
+            if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'players' })
             setReview(false)
-            toast(`Players can read #${session.number} now.`, () => set('gm'))
-            offerGroupPost(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
+            toast(
+              withCampaign ? `Players can read #${session.number} and see “${hiddenCampaign.name}” now.` : hiddenCampaign ? `#${session.number} is revealed, but players won’t see it until “${hiddenCampaign.name}” is.` : `Players can read #${session.number} now.`,
+              async () => {
+                await set('gm')
+                if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'gm' })
+              },
+            )
+            if (!hiddenCampaign || withCampaign) offerGroupPost(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
           }}
         >
           <Ico as={Eye} /> Reveal to players
@@ -277,8 +308,9 @@ function wrapSteps({ world, session, campaign, entities, live }: WrapProps & { l
         `${linked ? `The ${linked} under “Featured in this session” ${linked === 1 ? 'was' : 'were'} linked while planning, so ${linked === 1 ? 'it isn’t' : 'they aren’t'} counted here. ` : ''}People you put in a scene at the Lectern are added by themselves. Add others under “Featured in this session”.`,
     },
     {
-      done: session.visibility === 'players',
-      label: session.visibility === 'players' ? 'Players can read the recap' : 'Show the recap to players',
+      // Revealed in a campaign still GM only reaches nobody yet, so it isn't ticked (JOURNEYS-1).
+      done: session.visibility === 'players' && campaign?.visibility !== 'gm',
+      label: session.visibility !== 'players' ? 'Show the recap to players' : campaign?.visibility === 'gm' ? 'Players can read the recap once the campaign is revealed' : 'Players can read the recap',
       detail: <ShowToPlayers session={session} campaign={campaign} entities={entities} />,
     },
   ]

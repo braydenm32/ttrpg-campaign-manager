@@ -129,7 +129,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await expect(results.locator('strong', { hasText: /Backups|Import pages/ }).first()).toBeVisible()
   await page.keyboard.press('Escape')
   results = await open_('player view')
-  await results.locator('button', { has: page.locator('strong', { hasText: /^\s*Player view\s*$/ }) }).first().click()
+  await results.locator('button', { has: page.locator('strong', { hasText: /^\s*Switch to Player view\s*$/ }) }).first().click()
   await expect(page.getByText(/Player view: you're seeing only|Player view as/)).toBeVisible()
 })
 
@@ -277,6 +277,8 @@ test('small buttons are one height on a computer, and cards in a grid one gap ap
   for (const url of [`/w/${world.slug}/generators`, `/w/${world.slug}/date`, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}?edit=1`]) {
     await open(page, url)
     await expect(page.locator('main h1, main .title-input').first()).toBeVisible()
+    // Generators draws its parts only once the world's pages are read (POLISH-7): wait for its buttons.
+    await expect(page.locator('main :is(button, .button).small:not(.link, .help-button)').first()).toBeVisible()
     const heights = await page.locator('main :is(button, .button).small:not(.link, .help-button)').evaluateAll((els) => [...new Set(els.filter((b) => b.checkVisibility()).map((b) => Math.round(b.getBoundingClientRect().height)))])
     expect(heights, url).toEqual([30])
   }

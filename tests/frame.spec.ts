@@ -185,7 +185,7 @@ test.describe('player view', () => {
 
   test('the More page offers no GM tools', async ({ page, world }) => {
     await open(page, `/w/${world.slug}/more`)
-    await expect(page.getByRole('heading', { name: 'The world' })).toBeVisible()
+    await expect(page.getByText('Nothing else to open here.', { exact: false })).toBeVisible()
     for (const gm of ['Soundboard', 'Generators', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Templates', 'Recently deleted'])
       await expect(page.getByRole('link', { name: new RegExp(`^${gm}`) })).toHaveCount(0)
   })
@@ -376,4 +376,95 @@ test('New in the sidebar offers a kind’s templates as the list’s own New doe
   await expect(page.locator('form.editor')).toBeVisible()
   await expect.poll(() => page.locator('form.editor').evaluate((f, want) => [...f.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].some((x) => x.value === want), template.summary)).toBe(true)
   await page.getByRole('button', { name: 'Cancel' }).first().click()
+})
+
+test('starred tools and bookmarks sit fixed above the foot, always in view, and fold to one line remembered on the device (the owner’s 7: FRAME-2, FIRSTRUN-4)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  const w = `/w/${world.slug}`
+  const sidebar = page.locator('.sidebar')
+  const kept = sidebar.getByRole('region', { name: 'Starred tools and bookmarks' })
+  const stars = sidebar.getByRole('navigation', { name: 'Starred tools' })
+  // Not in the list that scrolls: a full-HD window and a small laptop both show the stars and the menus' tip.
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 657]]) {
+    await page.setViewportSize({ width, height })
+    await open(page, `${w}/maps`)
+    await expect(page.locator('.sidebar-scroll .sidebar-starred')).toHaveCount(0)
+    // Its head is always whole; on a short window its list scrolls inside it, so the first star may be partly under the head.
+    await expect(kept.getByRole('button', { name: 'Starred and bookmarks' })).toBeInViewport({ ratio: 1 })
+    await expect(stars.getByRole('link').first()).toBeInViewport()
+    // The areas above still show, each at least on a line of its own; on a small laptop the list scrolls above the kept part.
+    if (height >= 900) for (const area of ['Desk', 'Session', 'Atlas', 'Campaign', 'History', 'Stories']) await expect(areas(page).getByRole('link', { name: area, exact: true })).toBeInViewport({ ratio: 1 })
+    else {
+      await expect(areas(page).getByRole('link', { name: 'Atlas', exact: true })).toBeInViewport({ ratio: 1 })
+      const stories = areas(page).getByRole('link', { name: 'Stories', exact: true })
+      await stories.scrollIntoViewIfNeeded()
+      await expect(stories).toBeInViewport({ ratio: 0.9 })
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, `${w}/maps`)
+  await expect(kept.getByText('How the menus work')).toBeInViewport()
+  // Its words are the button, and they answer with Tips off too (FIRSTRUN-12).
+  const menus = kept.getByRole('button', { name: 'How the menus work' })
+  await menus.click()
+  await expect(page.locator('.help-bubble')).toBeVisible()
+  await menus.click()
+  await page.evaluate(() => localStorage.setItem('codex.help', 'off'))
+  try {
+    await open(page, `${w}/maps`)
+    await menus.click()
+    await expect(page.locator('.help-bubble')).toBeVisible()
+    await menus.click()
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('codex.help'))
+  }
+  await open(page, `${w}/maps`)
+  // One arrow folds the part to its one line, and the device remembers it.
+  const fold = kept.getByRole('button', { name: 'Starred and bookmarks' })
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(stars).toHaveCount(0)
+  await open(page, `${w}/maps`)
+  await expect(kept.getByRole('button', { name: 'Starred and bookmarks' })).toHaveAttribute('aria-expanded', 'false')
+  await kept.getByRole('button', { name: 'Starred and bookmarks' }).click()
+  await expect(stars.getByRole('link').first()).toBeVisible()
+})
+
+test('between 801 and 1,100 px the sidebar is a rail of icons with their names, opened over the page by one button (the owner’s 8a: POLISH-1)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'a tablet’s or a narrow window’s')
+  const w = `/w/${world.slug}`
+  const sidebar = page.locator('.sidebar')
+  const toggle = sidebar.getByRole('button', { name: 'Open the menu' })
+  for (const width of [820, 1000, 1100]) {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, `${w}/maps`)
+    // Narrow: the icons alone, each still named for a screen reader and as a tip, no tabs, the screen wide.
+    expect((await sidebar.boundingBox())!.width).toBeLessThan(80)
+    const atlas = areas(page).getByRole('link', { name: 'Atlas', exact: true })
+    await expect(atlas).toBeVisible()
+    await expect(atlas).toHaveAttribute('title', 'Atlas')
+    await expect(sidebar.getByRole('navigation', { name: 'Atlas', exact: true })).toBeHidden()
+    await expect(sidebar.getByRole('link', { name: 'World settings' })).toHaveAttribute('title', 'World settings')
+    // The one button opens it at full width over the page, with the tabs; Escape closes it and keeps the keyboard's place.
+    await toggle.click()
+    await expect(sidebar.getByRole('button', { name: 'Close the menu' })).toHaveAttribute('aria-expanded', 'true')
+    expect((await sidebar.boundingBox())!.width).toBeGreaterThan(200)
+    await expect(sidebar.getByRole('navigation', { name: 'Atlas', exact: true }).getByRole('link', { name: 'Maps' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+    expect((await sidebar.boundingBox())!.width).toBeLessThan(80)
+  }
+  // Going somewhere from the open menu closes it; a click outside does too.
+  await toggle.click()
+  await sidebar.getByRole('navigation', { name: 'Atlas', exact: true }).getByRole('link', { name: 'Places' }).click()
+  await expect.poll(() => here(page)).toBe(`${w}/locations`)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await page.mouse.click(700, 500)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // Above 1,100 px nothing changes: the full sidebar, no button.
+  await page.setViewportSize({ width: 1101, height: 900 })
+  await expect(toggle).toBeHidden()
+  expect((await sidebar.boundingBox())!.width).toBeGreaterThan(200)
 })

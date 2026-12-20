@@ -329,7 +329,7 @@ test('walls join up square by square, and floor textures paint the ground', asyn
     const mid = (c: number) => (c + 0.5) * 70
 
     // the Walls tool: pick the set (only the colour pictures come down: a new battle map is in colour)
-    await page.locator('.builder-tools button', { hasText: 'Walls' }).click()
+    await page.locator('.builder-tools button', { hasText: 'Wall pieces' }).click()
     await panel.locator('.pack-tile', { hasText: 'Test wall' }).click()
     await expect(panel.locator('.pack-tile.on', { hasText: 'Test wall' })).toBeVisible()
     const full = asked.filter((u) => u.startsWith('wa-test-wall/') && u.includes('-full.'))

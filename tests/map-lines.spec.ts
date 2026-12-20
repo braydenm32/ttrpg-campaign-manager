@@ -120,6 +120,73 @@ test('the example’s Ash Road is a line: it opens its page and says how long it
   await expect(page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: /Roads/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('a linked piece shows its name with Names on unless the picture writes it, and is edited as a place (17e)', async ({ page, world }) => {
+  const map = world.map('The Ashenreach')
+  const hill = (world.dump.pins as unknown as PinRow[]).find((p) => p.mapId === map.id && p.pieceId && p.entityId === world.page('Lantern Hill').id)!
+  expect(hill, 'Lantern Hill is a linked piece').toBeTruthy()
+  await open(page, `/w/${world.slug}/maps/${map.id}?pin=${hill.id}`)
+  const names = page.locator('.leaflet-tooltip.pin-name')
+  // Lantern Hill has no name in the picture; Fort Mercy's is painted there, so it isn't written again
+  await expect(names.filter({ hasText: 'Lantern Hill' })).toHaveCount(1)
+  await expect(names.filter({ hasText: 'Fort Mercy' })).toHaveCount(0)
+  await expect(page.locator('.map-panel').getByRole('button', { name: 'Edit this place' })).toBeVisible()
+})
+
+test('a printed map writes the names the map shows, for the copy picked, and Names or a key on a map with numbers (17a, 17g)', async ({ page, world }) => {
+  const map = world.map('The Ashenreach')
+  const w = `/w/${world.slug}`
+  const base = { worldId: world.id, mapId: map.id, note: '', color: '#3a6fd8' }
+  const square: [number, number][] = [[200, 1250], [200, 1450], [400, 1450], [400, 1250]]
+  const made: PinRow[] = [
+    { ...base, id: 'test-print-well', label: 'Test Old Well', kind: 'point', position: [600, 300], visibility: 'players' },
+    { ...base, id: 'test-print-cave', label: 'Test Hidden Cave', kind: 'point', position: [620, 340], visibility: 'gm' },
+    { ...base, id: 'test-print-march', label: 'Test March', kind: 'region', line: 'border', points: square, visibility: 'players' },
+    { ...base, id: 'test-print-pact', label: 'Test Secret Pact', kind: 'region', line: 'border', points: square.map(([y, x]) => [y + 300, x] as [number, number]), visibility: 'gm' },
+  ]
+  await open(page, w)
+  await putBack(page, 'pins', made.map((p) => [p.id as string, p]))
+  const names = page.locator('.print-map-names')
+  try {
+    // your copy: every name the map shows, but not one the picture already writes (Fort Mercy)
+    await open(page, `${w}/print/m/${map.id}`)
+    await expect(page.getByRole('button', { name: 'Your copy' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(names).toContainText('Test Old Well')
+    await expect(names).toContainText('Test Hidden Cave')
+    await expect(names).toContainText('Lantern Hill')
+    await expect(names).toContainText('TEST MARCH')
+    await expect(names).toContainText('TEST SECRET PACT')
+    await expect(names.locator('text', { hasText: /^Fort Mercy$/ })).toHaveCount(0)
+    // the players' copy: only what players get
+    await page.getByRole('button', { name: 'Players’ copy' }).click()
+    await expect(names).toContainText('Test Old Well')
+    await expect(names).toContainText('TEST MARCH')
+    await expect(names).not.toContainText('Test Hidden Cave')
+    await expect(names).not.toContainText('SECRET PACT')
+    // with numbers on, the key is first and Names is the other choice; realms keep their names either way
+    const was = (await getRecord(page, 'maps', map.id))!
+    await putBack(page, 'maps', [[map.id, { ...was, numbers: true }]])
+    try {
+      await open(page, `${w}/print/m/${map.id}?copy=players`)
+      await expect(page.getByRole('button', { name: 'Numbers with a key' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(names).toContainText('TEST MARCH')
+      await expect(names).not.toContainText('Test Old Well')
+      await page.getByRole('button', { name: 'Names', exact: true }).click()
+      await expect(names).toContainText('Test Old Well')
+      expect(page.url()).toContain('copy=players')
+    } finally {
+      await putBack(page, 'maps', [[map.id, was]])
+    }
+    // the Print box asks in the same words and order as Export
+    await open(page, `${w}/maps/${map.id}`)
+    await page.locator('.map-tools').getByRole('button', { name: 'Print', exact: true }).click()
+    const links = page.getByRole('dialog', { name: 'Print this map' }).getByRole('link')
+    await expect(links.nth(0)).toContainText('Players’ copy')
+    await expect(links.nth(1)).toContainText('Your copy')
+  } finally {
+    await putBack(page, 'pins', made.map((p) => [p.id as string, null]))
+  }
+})
+
 test('the Line tool draws a line that starts GM only on its kind’s layer; its kind changes and its bends reshape', async ({ page, world }) => {
   const map = world.map('The Ashenreach')
   await open(page, `/w/${world.slug}/maps/${map.id}`)

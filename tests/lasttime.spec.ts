@@ -197,3 +197,35 @@ test('players never get Last time: a revealed session opens as its recap, with n
     await putBack(page, 'campaigns', [[campaign.id, beforeCampaign]])
   }
 })
+
+test('Before that, folded under Last time: the two sessions before it, the first lines of each and a link, and the story so far linked (JOURNEYS-11)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  const [s1, s2, s3, s4] = [1, 2, 3, 4].map((n) => world.session(n))
+  await open(page, `${w}/s/${s4.id}?tab=prep`)
+  const was = await Promise.all([s1, s2].map((s) => getRecord(page, 'sessions', s.id)))
+  await patchRecord(page, 'sessions', s1.id, { recap: '## The first night\n\nZZBEFORE1 They came down the [[Ash Road|old road]] in the rain, and *nobody* met them at the gate. ' + 'More words. '.repeat(40) })
+  await patchRecord(page, 'sessions', s2.id, { recap: '', happened: 'ZZBEFORE2 Promised Old Wenna to find her son.' })
+  try {
+    await open(page, `${w}/s/${s4.id}?tab=prep`)
+    const box = page.locator('#last-time')
+    await expect(box).toContainText(`#3 ${s3.title}`)
+    // Folded just under the Last time card, not inside it, so the card stays as short as before.
+    const fold = page.locator('#last-time + details.last-before')
+    await expect(fold.locator('summary')).toHaveText('Before that (2)')
+    await expect(fold.getByText('ZZBEFORE1')).toBeHidden()
+    await fold.locator('summary').click()
+    // Newest first, each a link to its session.
+    await expect(fold.locator('li > a')).toHaveText([`#2 ${s2.title}`, `#1 ${s1.title}`])
+    await expect(fold.locator('li > a').first()).toHaveAttribute('href', `${w}/s/${s2.id}`)
+    // No recap: the GM's own notes on what happened instead.
+    await expect(fold.locator('li').first()).toContainText('ZZBEFORE2 Promised Old Wenna')
+    // A recap's first lines as plain words (a link reads as its words), cut short.
+    const first = fold.locator('li').nth(1).locator('p')
+    await expect(first).toContainText('The first night ZZBEFORE1 They came down the old road in the rain, and nobody met them')
+    expect(((await first.textContent()) ?? '').length).toBeLessThan(230)
+    await expect(fold.getByRole('link', { name: 'The story so far' })).toHaveAttribute('href', `${w}/c/${s4.campaignId}`)
+    if (device === 'phone') expect(await smallIn(page, '.last-before')).toEqual([])
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, was[0]], [s2.id, was[1]]])
+  }
+})

@@ -229,7 +229,10 @@ test('Places, People and Legends each switch between their two kinds, and headin
   // The second kind opens its own list.
   await open(page, `${w}/locations`)
   await page.locator('.people-switch').getByRole('link', { name: 'Shops' }).click()
-  await expect(page.locator('.kicker').first()).toContainText('Shops')
+  // The switch names the kind it is on, so no line over the heading repeats it (FIRSTRUN-11).
+  await expect(page.locator('.people-switch').getByRole('link', { name: 'Shops' })).toHaveClass(/\bon\b/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Places')
+  await expect(page.locator('.kicker')).toHaveCount(0)
   // Loose threads are quests now: the old board's address opens the Quests board, with what it was searching for.
   await open(page, `${w}/threads?q=shadow`)
   await expect.poll(() => here(page)).toBe(`${w}/quests?q=shadow`)
@@ -252,8 +255,9 @@ test('for players, People also switches to Factions; the GM keeps a Factions tab
   await page.locator('.people-switch').getByRole('link', { name: 'Factions' }).click()
   await expect.poll(() => here(page)).toBe(`${w}/factions`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('People')
-  await expect(page.locator('.kicker').first()).toContainText('Factions')
+  // The switch names the kind it is on, so no line over the heading repeats it (FIRSTRUN-11).
   await expect(page.locator('.people-switch').getByRole('link', { name: 'Factions' })).toHaveClass(/\bon\b/)
+  await expect(page.locator('.kicker')).toHaveCount(0)
   await expect(page.locator('.entity-cards > *').first()).toBeVisible()
 })
 
@@ -310,3 +314,41 @@ function countFiles(page: Page, worldId: string) {
     worldId,
   )
 }
+
+test('a long list draws its first cards and the rest as it is scrolled, with the counts and the filter over every page (SPEED-6)', async ({ page, world }) => {
+  const npcs = world.dump.entities.filter((e) => e.type === 'npc' && !e.template)
+  test.skip(npcs.length <= 60, 'the example has too few people to need it')
+  const cards = page.locator('.entity-cards > .card')
+  await open(page, `/w/${world.slug}/npcs`)
+  await expect(cards).toHaveCount(60)
+  await expect(page.locator('.draw-more')).toContainText(`60 of ${npcs.length} shown`)
+  await expect(page.locator('.list-seen')).toContainText(`${npcs.length} pages`)
+  // “Show all” draws every card at once, for the browser's own find. (Pressed where it is: scrolling down to it would draw the rest by itself.)
+  await page.getByRole('button', { name: `Show all ${npcs.length}` }).evaluate((b: HTMLElement) => b.click())
+  await expect(cards).toHaveCount(npcs.length)
+  await expect(page.locator('.draw-more')).toHaveCount(0)
+  // The filter looks through every page, drawn or not: the last one by name is found.
+  const last = [...npcs].sort((a, b) => b.name.localeCompare(a.name))[0]
+  await open(page, `/w/${world.slug}/npcs?q=${encodeURIComponent(last.name)}`)
+  await expect(cards.filter({ hasText: last.name }).first()).toBeVisible()
+  // Scrolling near the end draws the rest.
+  await open(page, `/w/${world.slug}/npcs`)
+  await expect(cards.first()).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(cards).toHaveCount(npcs.length)
+})
+
+test('“Mentioned in” lists every page whose text links to this one, by any of its names (SPEED-7: worked out once per change of the pages)', async ({ page, world }) => {
+  const target = world.page('Ford Street') as unknown as { id: string; name: string; aliases?: string[] }
+  const names = new Set([target.name, ...(target.aliases ?? [])].map((n) => n.trim().toLowerCase()))
+  const linking = (world.dump.entities as unknown as { id: string; body?: string; template?: boolean; type: string; customType?: string }[]).filter(
+    (e) => e.id !== target.id && !e.template && !(e.type === 'custom' && (e.customType === 'story' || e.customType === 'chapter')) && [...(e.body ?? '').matchAll(/\[\[([^\]|]+)/g)].some((m) => names.has(m[1].trim().toLowerCase())),
+  )
+  await open(page, `/w/${world.slug}/p/${target.id}`)
+  if (!linking.length) return await expect(page.locator('#page-mentioned')).toHaveCount(0)
+  await expect(page.locator('#page-mentioned .count')).toHaveText(String(linking.length))
+  // Opening another page and coming back gives the same answer from the kept index.
+  await page.goBack()
+  await page.goForward()
+  await expect(page.locator('#page-mentioned .count')).toHaveText(String(linking.length))
+})

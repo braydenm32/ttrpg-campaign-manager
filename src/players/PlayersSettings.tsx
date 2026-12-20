@@ -1,4 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { PlayersWillSee } from '../playersWillSee'
+import { useBuilding } from '../building'
 import { Help } from '../help'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -41,6 +43,7 @@ export function PlayersSettings({ world }: { world: World }) {
   const [error, setError] = useState('')
   const pcs = useLiveQuery(() => db.entities.where({ worldId: world.id }).filter((e) => e.type === 'pc' && !e.template).toArray(), [world.id]) ?? []
   const hiddenPcs = pcs.filter((e) => e.visibility !== 'players')
+  const building = useBuilding(world)
 
   const load = useCallback(async () => {
     try {
@@ -140,6 +143,8 @@ export function PlayersSettings({ world }: { world: World }) {
           .
         </p>
       )}
+
+      {!building && <PlayersWillSee world={world} />}
 
       {members.length > 0 && (
         <ul className="player-list">

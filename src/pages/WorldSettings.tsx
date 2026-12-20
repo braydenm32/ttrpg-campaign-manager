@@ -466,7 +466,7 @@ function SettingsList({ worldId, tab, at, find, setFind, building, example }: { 
                   <Link className="settings-nav-item found" data-id={e.id} to={`${w}/${e.to}`}>
                     <span>
                       {e.label}
-                      <small>{section(e.tab)}</small>
+                      <small>{e.where ?? section(e.tab)}</small>
                     </span>
                   </Link>
                 </li>

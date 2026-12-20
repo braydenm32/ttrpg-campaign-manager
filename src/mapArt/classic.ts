@@ -1604,6 +1604,33 @@ function drawSecretHints(ctx: CanvasRenderingContext2D, d: Drawing, W: number, H
  * Draw a map once at any size, for exporting, without disturbing what the editor keeps between
  * redraws: a copy at twice the size would push the editor's out, and hold on to a huge canvas.
  */
+/**
+ * Only these pieces (and stamps), drawn as renderClassic draws them, on a canvas the map's size. The
+ * builder moves a dragged piece this way over the map drawn once without it, so a drag never draws
+ * the whole map again (the whole map is drawn once when the piece is let go).
+ */
+export function drawPiecesAlone(ctx: CanvasRenderingContext2D, d: Drawing, shapes: Shape[], W: number, H: number) {
+  const st = styleFor(d, W, H)
+  const stLand = { ...st, paper: st.mode === 'colour' ? st.tint.land : st.paper }
+  const top = fromAbove(d)
+  const pieces = shapes.map((s) => pieceOf(s, top)).filter((p): p is Piece => !!p)
+  if (!top) pieces.sort((a, b) => a.at[1] - b.at[1])
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  const bird = d.scene === 'city' && !!d.birdsEye
+  if (bird) {
+    Atlas.bird = 1
+    Atlas.wallHeight = townWallHeight(d)
+  }
+  try {
+    pieces.forEach((p) => drawPiece(ctx, p, stLand))
+  } finally {
+    if (bird) Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
+    ctx.restore()
+  }
+}
+
 export function renderClassicOnce(d: Drawing, W: number, H: number, scale = 1): HTMLCanvasElement {
   const keep = { base: [...baseCache], rock: [...rockCache] }
   try {

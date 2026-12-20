@@ -162,11 +162,16 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50)
   })
 
-  test('a player’s lists no GM tool', async ({ page, world, device }) => {
+  test('a player’s lists no GM tool, and is no tab of The World while it has nothing (18h)', async ({ page, world, device }) => {
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/more`)
-    await expect(page.getByRole('heading', { name: 'The world' })).toBeVisible()
-    await expect(page.locator('.more-item').first()).toBeVisible()
+    // Relationships went under People and Date and time under Timeline: nothing is left, so no tab, and an old address says where they went.
+    await expect(page.locator('.more-item')).toHaveCount(0)
+    await expect(page.getByText('Relationships is under People')).toBeVisible()
+    await open(page, `/w/${world.slug}/timeline`)
+    await expect(page.locator('main').getByRole('link', { name: 'Date and time' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'Timeline', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'More', exact: true })).toHaveCount(0)
     // 34a/b/c: nothing that is a World tab, in the sidebar or on the Common Room repeats here (search still finds them).
     for (const id of ['rules', 'screen', 'lookup', 'everything', 'timeline']) await expect(page.locator(`.more-item[data-id="${id}"]`)).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'At the table' })).toHaveCount(0)

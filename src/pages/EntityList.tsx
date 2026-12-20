@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { DrawnInParts } from '../drawMore'
 import { armsBearers, type Borne } from '../arms/bearer'
 import { useNoCampaign, useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
@@ -13,6 +14,7 @@ import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
 import { NewPageButton } from '../NewPage'
+import { EmptyList } from '../emptyList'
 import { listedEntries } from '../tables'
 import { TableRoller } from '../tableRoller'
 import { pagesIn } from '../counts'
@@ -28,6 +30,7 @@ import { useGameSystem } from '../gameSystem'
 import { QuestBoard } from './QuestBoard'
 import { useKeepScroll } from '../jump'
 import { PageIcon } from '../icons'
+import { useState } from 'react'
 
 /**
  * Kinds that share one tab, with the switch between them. The heading is the tab's name; the kind sits above it in small type.
@@ -65,6 +68,7 @@ export default function EntityList() {
   }
   // Arriving by a link starts at the top (FRAME-5: from the Toolbox it opened as far down as the Toolbox was); Back comes back to the place.
   useKeepScroll(!stillReading(all))
+  const [toolsOpen, setToolsOpen] = useState(false)
 
   if (!ENTITY_TYPES.includes(type as EntityType))
     return <NothingHere />
@@ -123,13 +127,15 @@ export default function EntityList() {
     <div className="page">
       <header className="page-header">
         <div>
-          {group && label.many !== group.title && <div className="kicker">{label.many}</div>}
+          {/* The kind's name over the area's, unless the switch below already names it (FIRSTRUN-11). */}
+          {group && label.many !== group.title && switchTypes.length < 2 && <div className="kicker">{label.many}</div>}
           <h1>
             <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
           {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
-        {isGM && world && (t !== 'custom' || kind) && <NewPageButton world={world} type={t} customType={kind} />}
+        {/* An empty list offers its first page inside the box instead (FIRSTRUN-11). */}
+        {isGM && world && (t !== 'custom' || kind) && (stillReading(all) || ofKind.length > 0) && <NewPageButton world={world} type={t} customType={kind} />}
       </header>
       {isGM && ofType.length > 0 && (
         <p className="muted small list-seen">
@@ -153,13 +159,25 @@ export default function EntityList() {
           Also: <Link to={typePath(worldId, 'item')}>Items</Link> · <Link to={typePath(worldId, 'event')}>Events</Link> · <Link to={`${worldPath(worldId)}/everything`}>Everything</Link>
         </p>
       )}
+      {/* Readers' Relationships (who knows whom) is here, not on a More tab of its own (18h). */}
+      {!isGM && group?.title === 'People' && all.some((e) => e.relations?.some((r) => all.some((x) => x.id === r.to))) && (
+        <p className="muted small people-also">
+          Also: <Link to={`${worldPath(worldId)}/web`}>Relationships</Link>
+        </p>
+      )}
       {t === 'table' && ofType.length > 0 && (
         <div className="card">
           <TableRoller tables={ofType} worldId={worldId} entities={all} showSecrets={isGM} />
         </div>
       )}
-      <div className="row wrap list-tools">
+      <div className={`row wrap list-tools ${toolsOpen || tag ? 'open' : ''}`}>
         <input className="search" type="search" placeholder="Filter…" aria-label={`Filter ${label.many.toLowerCase()}`} value={query} onChange={(e) => setParam('q', e.target.value)} />
+        {/* On a phone the rest folds behind one button, so the first screen is the list (PAGES-9). */}
+        {(tags.length > 0 || canTable) && (
+          <button type="button" className="list-tools-toggle" aria-expanded={toolsOpen || !!tag} onClick={() => setToolsOpen(!toolsOpen)}>
+            {tags.length > 0 ? 'Tags and view' : 'View'}
+          </button>
+        )}
         {tags.length > 0 && (
           <select value={tag} onChange={(e) => setParam('tag', e.target.value)} aria-label="Tag">
             <option value="">All tags</option>
@@ -201,19 +219,19 @@ export default function EntityList() {
           filter={(text) => !q || fold(text).includes(q)}
         />
       ) : asBoard ? (
-        <QuestBoard worldId={worldId} quests={filtered} entities={all} />
+        // The board does its own filtering, so "Filter…" also finds the pages a quest involves.
+        <QuestBoard worldId={worldId} quests={ofType.filter((e) => !tag || e.tags.includes(tag))} query={q} entities={all} />
       ) : filtered.length === 0 ? (
-        <Empty>{ofKind.length === 0 ? `No ${/^[A-Z]{2}/.test(label.many) ? label.many : label.many.toLowerCase()} yet.` : 'Nothing matches.'}</Empty>
+        ofKind.length === 0 ? <EmptyList world={world ?? undefined} type={t} customType={kind} isGM={isGM} building={words.building} /> : <Empty>Nothing matches.</Empty>
       ) : showTree ? (
         <PageTree worldId={worldId} entities={filtered} isGM={isGM} />
       ) : t === 'quest' ? (
         <QuestGroups worldId={worldId} entities={filtered} isGM={isGM} tree={!q && !tag} byId={byId} />
       ) : (
-        <div className="card-grid entity-cards">
-          {filtered.map((e) => (
-            <EntityCard key={e.id} worldId={worldId} world={world} entity={e} isGM={isGM} byId={byId} borne={bearer(e)} />
-          ))}
-        </div>
+        // A long list draws as it is scrolled (SPEED-6): the filter and the counts above still cover every page.
+        <DrawnInParts key={`${q}|${tag}|${t}|${kind ?? ''}`} items={filtered} className="card-grid entity-cards">
+          {(e) => <EntityCard key={e.id} worldId={worldId} world={world} entity={e} isGM={isGM} byId={byId} borne={bearer(e)} />}
+        </DrawnInParts>
       )}
     </div>
   )

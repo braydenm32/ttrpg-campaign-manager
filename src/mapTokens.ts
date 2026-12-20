@@ -560,6 +560,20 @@ export function numbered(word: 'Enemy' | 'Ally', onMap: Pick<Pin, 'label'>[]): s
   return `${word} ${n}`
 }
 
+/**
+ * A name typed in for a token with no page and no combatant ("Cutthroat") that a token on the map is
+ * called by already: numbered as the Lectern numbers a second one ("Cutthroat 2", then 3), so the table
+ * can tell them apart. Anything else keeps the name it was given.
+ */
+function againNumbered(name: string, who: Pick<TokenWho, 'page' | 'entityId' | 'fighter'>, onMap: Pick<Pin, 'label'>[]) {
+  if (who.page || who.entityId || who.fighter || /^(Enemy|Ally) \d+$/.test(name)) return name
+  const taken = new Set(onMap.map((p) => p.label))
+  if (!taken.has(name)) return name
+  let n = 2
+  while (taken.has(`${name} ${n}`)) n++
+  return `${name.slice(0, 74)} ${n}`
+}
+
 /** A world's campaigns as the campaign rule needs them (src/campaignRule.ts). */
 export type TokenCampaigns = Pick<Campaign, 'id' | 'visibility'>[]
 
@@ -712,7 +726,9 @@ export async function placeToken(place: TokenPlace, at: [number, number], who: T
     await db.pins.update(had.id, { position: tokenSpot(cx.map, at, token?.size), token })
     return { id: had.id, moved: true, undo: () => db.pins.update(had.id, was) }
   }
-  const pin = newToken(cx, at, who)
+  // (a name typed in again is numbered here, where the GM puts one down: the example worlds keep their own names)
+  const made = newToken(cx, at, who)
+  const pin = { ...made, label: againNumbered(made.label, who, cx.onMap) }
   await db.pins.add(pin)
   return { id: pin.id, moved: false, undo: () => db.pins.delete(pin.id) }
 }

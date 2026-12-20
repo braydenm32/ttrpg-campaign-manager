@@ -9,7 +9,7 @@ import { Modal } from '../components'
 import { db, type Entity, type World } from '../db'
 import { useCharacterOwners } from './owners'
 import { Ico } from '../icons'
-import { FileArrowUp, MaskHappy, PencilSimple, UserSquare } from '@phosphor-icons/react'
+import { FileArrowUp, MaskHappy, PencilSimple, Shield, UserSquare } from '@phosphor-icons/react'
 import { ImportSheet } from '../sheets/ImportSheet'
 import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
@@ -407,6 +407,8 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
                   className="primary"
                   disabled={!!busy}
                   onClick={async () => {
+                    // Asked once, so a stray tap on a phone doesn't claim someone else's character (PLAYERS-14).
+                    if (!(await sure({ title: `Play ${e.name}?`, note: 'Your GM is asked to approve it. Until they do, you can take the request back here.', confirm: `Play ${e.name.split(' ')[0]}`, cancel: 'Not this one' }))) return
                     setBusy(e.id)
                     setError('')
                     try {
@@ -418,7 +420,7 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
                     }
                   }}
                 >
-                  {busy === e.id ? 'Claiming…' : `🛡️ ${e.name}`}
+                  {busy === e.id ? 'Claiming…' : <><Ico as={Shield} /> {e.name}</>}
                 </button>
                 <Link className="small" to={`${pagePath(world.id, e.id)}`}>
                   read

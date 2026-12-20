@@ -1,11 +1,15 @@
 import { TEST_CUSTOM_TYPE, type World } from './lib/world'
 import { expect, here, open, test } from './fixtures'
+import { byName } from '../src/text'
 
 /**
  * Old addresses keep working: links and bookmarks from before the short addresses ("#/…" links,
  * long ids, /e/ for pages, /type/npc for lists) must still land on the same screen, tidied to
  * today's form (src/paths.ts tidyPath and upgradeHashLink). The redesign must keep all of these.
  */
+
+/** The person a list of people draws first (a long list draws its first 60 cards and the rest as it is scrolled, SPEED-6). */
+const firstPerson = (w: World) => byName(w.dump.entities.filter((e) => e.type === 'npc' && !e.template))[0].name
 
 /** from: the old address; to: where it must end up; shows: something that must then be on screen. */
 const cases: { name: string; from: (w: World) => string; to: (w: World) => string; shows: (w: World) => string | RegExp }[] = [
@@ -19,11 +23,11 @@ const cases: { name: string; from: (w: World) => string; to: (w: World) => strin
   { name: '/e/ page by name', from: (w) => `/w/${w.slug}/e/${w.pageSlug('Sabe Hallows')}`, to: (w) => `/w/${w.slug}/p/${w.pageSlug('Sabe Hallows')}`, shows: () => 'Sabe Hallows' },
   { name: '/p/ page by long id', from: (w) => `/w/${w.slug}/p/${w.page('Tharos').id}`, to: (w) => `/w/${w.slug}/p/${w.pageSlug('Tharos')}`, shows: () => 'Tharos' },
   { name: 'page by long ids throughout', from: (w) => `/w/${w.id}/p/${w.page('Tharos').id}`, to: (w) => `/w/${w.slug}/p/${w.pageSlug('Tharos')}`, shows: () => 'Tharos' },
-  { name: '/type/npc', from: (w) => `/w/${w.slug}/type/npc`, to: (w) => `/w/${w.slug}/npcs`, shows: () => 'Sabe Hallows' },
+  { name: '/type/npc', from: (w) => `/w/${w.slug}/type/npc`, to: (w) => `/w/${w.slug}/npcs`, shows: firstPerson },
   { name: '/type/location', from: (w) => `/w/${w.id}/type/location`, to: (w) => `/w/${w.slug}/locations`, shows: () => 'Ford Street' },
-  { name: 'the tab’s own name /people', from: (w) => `/w/${w.slug}/people`, to: (w) => `/w/${w.slug}/npcs`, shows: () => 'Sabe Hallows' },
+  { name: 'the tab’s own name /people', from: (w) => `/w/${w.slug}/people`, to: (w) => `/w/${w.slug}/npcs`, shows: firstPerson },
   { name: 'the tab’s own name /places', from: (w) => `/w/${w.slug}/places`, to: (w) => `/w/${w.slug}/locations`, shows: () => 'Ford Street' },
-  { name: 'bare old type word /npc (kept as it is)', from: (w) => `/w/${w.slug}/npc`, to: (w) => `/w/${w.slug}/npc`, shows: () => 'Sabe Hallows' },
+  { name: 'bare old type word /npc (kept as it is)', from: (w) => `/w/${w.slug}/npc`, to: (w) => `/w/${w.slug}/npc`, shows: firstPerson },
   { name: '/type/custom/<id>', from: (w) => `/w/${w.slug}/type/custom/${TEST_CUSTOM_TYPE.id}`, to: (w) => `/w/${w.slug}/other/ward-notes`, shows: () => TEST_CUSTOM_TYPE.many },
   { name: '/other/<id>', from: (w) => `/w/${w.slug}/other/${TEST_CUSTOM_TYPE.id}`, to: (w) => `/w/${w.slug}/other/ward-notes`, shows: () => TEST_CUSTOM_TYPE.many },
   { name: 'map by long world id', from: (w) => `/w/${w.id}/maps/${w.map('Cinderford').id}`, to: (w) => `/w/${w.slug}/maps/${w.map('Cinderford').id}`, shows: () => 'Cinderford' },

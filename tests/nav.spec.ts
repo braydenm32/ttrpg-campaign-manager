@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { appRoutes } from './lib/app-routes'
 import { ROUTES } from './routes'
+import { folded, pagesNamed, rankOf, readQuery } from '../src/finder'
 import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PHONE_BAR, phoneTopTabs, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
 import { screenCards, screenOf, screensFor, toolEntries } from '../src/toolScreens'
@@ -148,8 +149,9 @@ test('each address lights the right area and tab, player view and wiki', () => {
     [`${W}/stories`, 'world/stories'],
     [`${W}/stories/st`, 'world/stories'],
     [`${W}/more`, 'world/more'],
-    [`${W}/web`, 'world/more'],
-    [`${W}/date`, 'world/more'],
+    // Relationships and Date and time live under People and Timeline (18h).
+    [`${W}/web`, 'world/people'],
+    [`${W}/date`, 'world/timeline'],
     // GM tools have no place in a player's menus.
     [`${W}/generators`, undefined],
     [`${W}/settings`, undefined],
@@ -214,7 +216,7 @@ test('search finds every area, tab and More item by name, and the old place name
   // An area that opens on one of its tabs is one row with both names (Atlas is Maps), so either counts.
   for (const a of AREAS.filter((a) => a.who.includes('gm'))) expect(gm.some((p) => p.title === a.label || p.names?.includes(a.label)), a.label).toBe(true)
   // No screen is listed twice under two names (Desk and Today were).
-  const plain = gm.filter((p) => !p.where).map((p) => p.to)
+  const plain = gm.filter((p) => !p.where && !p.note).map((p) => p.to)
   expect(plain.length).toBe(new Set(plain).size)
   for (const t of MORE_GROUPS.flatMap((g) => g.items)) if (t.to({ worldId: 'w', viewer: 'gm' })) expect(titles).toContain(t.label)
   for (const title of ['Play: the Lectern', 'Wrap up the session', 'Inbox', 'Group notes', 'All sessions', 'Templates', 'Recently deleted']) expect(titles).toContain(title)
@@ -462,4 +464,27 @@ test('Find a setting matches from the start of words, and offers the example’s
   const sample: NavFacts = { worldId: 'w', viewer: 'gm', sessionHome: '/w/w/session' }
   expect(navPlaces(sample).map((p) => p.title)).not.toContain('Reset the example world')
   expect(navPlaces({ ...sample, example: true }).map((p) => p.title)).toContain('Reset the example world')
+})
+
+test('the one matcher (6a): a slip forgiven in a longer word, never the first letter; the thing named so first; settings kept elsewhere found too (FRAME-3, FRAME-7)', () => {
+  const rank = (q: string, ...names: string[]) => rankOf(readQuery(q), names.map((n) => folded(n)))
+  expect(rank('initative', 'Initiative')).toBeGreaterThan(0)
+  expect(rank('calender', 'Calendar')).toBeGreaterThan(0)
+  expect(rank('fogg', 'Fog of war')).toBeGreaterThan(0)
+  // Never the first letter, never letters inside a word, and a word of four only one letter too many.
+  expect(rank('layers', 'Players')).toBe(0)
+  expect(rank('date', 'Data and backups')).toBe(0)
+  expect(rank('ale', 'Calendar')).toBe(0)
+  // Exact, then starts with it, then a word that starts with it, then a slip.
+  expect(rank('cinderford', 'Cinderford')).toBeGreaterThan(rank('cinderford', 'Cinderford Rumours'))
+  expect(rank('cinderford', 'Cinderford Rumours')).toBeGreaterThan(rank('cinderford', 'Old Cinderford'))
+  expect(rank('cinderford', 'Old Cinderford')).toBeGreaterThan(rank('cinderfrod', 'Cinderford'))
+  expect(pagesNamed('cinderford', [{ name: 'Dannic Rook' }, { name: 'Cinderford Rumours' }, { name: 'Cinderford' }]).map((p) => p.name)).toEqual(['Cinderford', 'Cinderford Rumours'])
+  const ids = (q: string) => findSettings(q).map((e) => e.id)
+  expect(ids('dark mode')[0]).toBe('theme')
+  expect(ids('log in')[0]).toBe('account')
+  expect(ids('coins')[0]).toBe('menu-coins')
+  expect(ids('hold still')[0]).toBe('token-rules')
+  expect(findSettings('price')[0].where).toMatch(/Generators/)
+  expect(ids('tags')).toContain('tags')
 })

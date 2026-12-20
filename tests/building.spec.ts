@@ -220,12 +220,16 @@ test('a world made “Just building it for now” isn’t nagged: the quiet line
     })
     await open(page, `${w}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Vale.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     await expect(page.locator('.map-tools button', { hasText: 'Region' })).toBeVisible()
     await expect(page.locator('.map-tools button', { hasText: /^\s*Party\s*$/ })).toHaveCount(0)
     // No Shapes (a fight's spell shapes) and no hexcrawl tick in Map settings (the owner's 6a); the Ruler stays.
     await expect(page.locator('.map-tools button', { hasText: /^\s*Shapes\s*$/ })).toHaveCount(0)
     await expect(page.locator('.map-tools button', { hasText: /^\s*Ruler\s*$/ })).toBeVisible()
+    // The building tools come first, the Ruler after Map settings (17i).
+    const names = (await page.locator('.map-tools button').allInnerTexts()).map((t) => t.trim())
+    expect(names.findIndex((t) => /^Ruler$/.test(t))).toBeGreaterThan(names.findIndex((t) => /Map settings/.test(t)))
     await page.getByRole('button', { name: 'Map settings' }).first().click()
     await expect(page.locator('.map-panel h2', { hasText: 'Map settings' })).toBeVisible()
     await expect(page.getByRole('checkbox', { name: /Hexes \(a hexcrawl\)/ })).toHaveCount(0)

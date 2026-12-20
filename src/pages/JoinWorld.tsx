@@ -2,7 +2,7 @@ import logo from '../assets/logo.svg'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AccountModal, useAuthSession } from '../cloud/auth'
-import { joinWorld, loadMemberWorld, nameProblem, pendingInvite } from '../cloud/players'
+import { invitePreview, joinWorld, loadMemberWorld, nameProblem, pendingInvite } from '../cloud/players'
 import { downloadCloudWorld } from '../cloud/sync'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
@@ -23,6 +23,18 @@ export default function JoinWorld() {
   const [typed, setTyped] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Which world and who sent it, once signed in (18g); nothing while the server can't say (the screen as before).
+  const [about, setAbout] = useState<{ token: string; world: string; from?: string }>()
+  const uid = user?.id
+  useEffect(() => {
+    if (!uid) return
+    let live = true
+    void invitePreview(token).then((p) => live && p && setAbout({ token, ...p }))
+    return () => {
+      live = false
+    }
+  }, [token, uid])
+  const named = uid && about?.token === token ? about : undefined
 
   // Keep the invite only while signed out, for coming back after signing in or confirming an email.
   // Once someone signed in has seen it, it's forgotten, so leaving without joining doesn't bring
@@ -70,8 +82,9 @@ export default function JoinWorld() {
         {asGM ? (
           <>
             <h2>
-              <Ico as={BookOpen} /> You’re invited to co-GM a world <Help topic="coGM" />
+              <Ico as={BookOpen} /> {named ? `You’re invited to co-GM ${named.world}` : 'You’re invited to co-GM a world'} <Help topic="coGM" />
             </h2>
+            {named?.from && <p className="join-from">{named.from} sent you this link.</p>}
             <p className="muted">
               You’ll get the whole world on your device, secrets included, and anything you change syncs back to the other GM.
             </p>
@@ -79,10 +92,10 @@ export default function JoinWorld() {
         ) : (
           <>
             <h2>
-              <Ico as={MaskHappy} /> You’re invited to a world <Help topic="joining" />
+              <Ico as={MaskHappy} /> {named ? `You’re invited to ${named.world}` : 'You’re invited to a world'} <Help topic="joining" />
             </h2>
             <p className="muted">
-              Your GM has invited you to play. You’ll see everything they’ve revealed, kept up to date as they add to it, and you can
+              {named?.from ? `${named.from}, your GM, has invited you to play.` : 'Your GM has invited you to play.'} You’ll see everything they’ve revealed, kept up to date as they add to it, and you can
               claim your character.
             </p>
           </>

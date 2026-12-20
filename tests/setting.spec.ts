@@ -123,8 +123,8 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
   try {
     const page = await context.newPage()
     await page.goto('/')
-    // On an empty shelf the welcome offers it to someone building a world, and it is the third book.
-    await expect(page.locator('.welcome-sample').getByRole('button', { name: 'Open Meridew, a small setting' })).toBeVisible()
+    // On an empty shelf the welcome names it for someone building a world, and it is the third book.
+    await expect(page.locator('.welcome-sample')).toContainText('Meridew, a small setting with no game in it')
     const book = page.locator('.shelf.examples .book-example', { hasText: 'Meridew' })
     await expect(book).toContainText('no game')
     await book.click()
@@ -150,7 +150,7 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     await expect(page.locator('.vis-control')).not.toContainText('Players')
     const secret = page.locator('main .secret').first()
     await expect(secret).toContainText('The mound is a grave')
-    expect(await secret.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('Private')
+    await expect.poll(() => secret.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('Private')
     await open(page, `${w}/p/what-really-happened-to-the-bees`)
     await expect(page.locator('.vis-control')).toContainText('Private')
     await expect(page.locator('.vis-control')).not.toContainText('GM only')

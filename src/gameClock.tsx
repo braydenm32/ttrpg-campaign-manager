@@ -12,6 +12,7 @@ import { screenPath, worldPath } from './paths'
 import { toast } from './undo'
 import { dateSnapshot, finishStep, moveWorldDate, stepWorld, type DateStep } from './worldDate'
 import './gameClock.css'
+import { timeInWords } from './timeWords'
 
 /**
  * The in-game clock: the time of day in the world, on Date and time and at the Lectern. The GM sets
@@ -552,6 +553,8 @@ export function GameClockCard({ world }: { world: World }) {
       <div className="game-clock-body">
         <div className="game-clock-now">
           {c.look === 'digital' ? <span className="game-digital">{hhmm(secs)}</span> : <ClockDial secs={secs} size={150} />}
+          {/* The dial in words, on the GM's card only (the owner's answer 16h). */}
+          {c.look !== 'digital' && <span className="game-words">{timeInWords(secs)}</span>}
           {date && <span className="game-date">{date}</span>}
           <span className="muted small">{c.running ? speedWords(c.rate) : 'Stopped'}</span>
         </div>

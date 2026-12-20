@@ -45,7 +45,7 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
   return (
     <span className="menu-wrap sidebar-new" {...menu.wrapProps}>
       <button className="primary" {...menu.buttonProps} title={(facts.building && BUILDING_HELP.sidebarNew) || HELP.sidebarNew}>
-        <Ico as={Plus} /> New <Ico as={CaretDown} size=".9em" />
+        <Ico as={Plus} /> <span className="side-label">New</span> <Ico as={CaretDown} size=".9em" />
       </button>
       {menu.open && (
         <span className="menu" {...menu.menuProps}>

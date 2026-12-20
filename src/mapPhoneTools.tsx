@@ -257,7 +257,10 @@ export function AllToolsSheet({
   changed,
   onClose,
   help,
+  building,
 }: {
+  /** A worldbuilding world: marking the map comes first, and the first group is called what it is there (17i). */
+  building?: boolean
   tools: MapTool[]
   bar: MapTool[]
   toggle: (t: MapTool) => void
@@ -287,7 +290,7 @@ export function AllToolsSheet({
           {picking ? 'Tap a tool to put it on the bar or take it off.' : 'Hold a tool to put it on the bar along the foot of the map, or take it off.'}{' '}
           <Help topic="mapToolBar" keep />
         </p>
-        {GROUPS.map((g) => {
+        {(building ? [GROUPS[1], GROUPS[2], { ...GROUPS[0], label: 'Measure and show' }] : GROUPS).map((g) => {
           const here = tools.filter((t) => t.group === g.id)
           if (!here.length) return null
           return (

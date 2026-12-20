@@ -74,7 +74,7 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
 }
 
 /**
- * The Tokens bar's one line on it (the choice's one home is What players see): which is on, and a
+ * The Tokens panel's one line on it (under its More) (the choice's one home is What players see): which is on, and a
  * link that opens the panel.
  */
 export function UncoverLine({ map, onOpen }: { map: WorldMap; onOpen: () => void }) {

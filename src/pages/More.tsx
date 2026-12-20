@@ -10,7 +10,7 @@ import { moreFor, PLAN_FIRST, type NavTab } from '../nav'
 import { onPhone } from '../onPhone'
 import { hrefFor } from '../paths'
 import { SettingsLink, ShellFoot, SyncBadge, useFrameContext, ViewingAs } from '../Sidebar'
-import { sameLetters } from '../text'
+import { matches } from '../finder'
 import { isNew, StarButton, toolMatches, useToolStars } from '../toolbox'
 import { screenCards, toolEntries, type ScreenCard, type ToolEntry } from '../toolScreens'
 import { markToolboxSeen } from '../toolboxSeen'
@@ -71,6 +71,12 @@ export default function More() {
           </ul>
         </section>
       ))}
+      {/* A player's tiles moved where they look (18h): an old address to More says where. */}
+      {!gm && !groups.length && (
+        <p className="muted">
+          {frame.facts.viewer === 'player' ? 'Nothing else to open here. Relationships is under People, and Date and time under Timeline (and the date at the top).' : 'Nothing else to open here.'}
+        </p>
+      )}
       {foot}
     </div>
   )
@@ -94,7 +100,7 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
   // While typing: a card shows if it or a tool on it fits, with only the tools that fit.
   const shownCards = cards
     .map((c) => ({ ...c, tools: c.tools.filter(fits) }))
-    .filter((c) => c.tools.length || !q || (c.entry ? fits(c.entry) : sameLetters(q).split(/\s+/).every((w) => sameLetters(`${c.label} ${c.blurb ?? ''}`).includes(w))))
+    .filter((c) => c.tools.length || !q || (c.entry ? fits(c.entry) : matches(q, c.label, c.blurb ?? '')))
   const shownAlone = alone.filter(fits)
   const phone = onPhone()
   const star = (e: ToolEntry) => <StarButton label={e.item.label} on={stars.includes(e.key)} onClick={() => void toggle(e.key)} />

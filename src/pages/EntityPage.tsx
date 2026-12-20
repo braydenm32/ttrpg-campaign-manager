@@ -1,6 +1,7 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
 import { NothingHere } from '../NothingHere'
 import { armsBearers } from '../arms/bearer'
+import { ArmsPortrait } from '../armsPortrait'
 import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
 import { CampaignOfPage } from '../campaignPages'
@@ -51,7 +52,8 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheet'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
@@ -80,6 +82,9 @@ import { SourceOut } from '../realObjectLink'
 import { RealObjectPicker } from '../realObjectPicker'
 import { bearsArms } from '../families'
 import { TextArea } from '../stretch'
+import { TagLink } from '../tagLinks'
+import { FamilyMembers } from '../familyMembers'
+import { MergeButton } from '../mergePage'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
 const ArmsMaker = lazy(() => import('../arms/ArmsMaker').then((m) => ({ default: m.ArmsMaker })))
@@ -130,6 +135,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const image = useAssetUrl(e.imageId)
   useNoteOpened(worldId, e.id)
   // People, places and groups wear their initials where a picture would be; quests, threads, events, lore and tables a type icon ("The Drowned Man" would read as "DM").
+  // An example world's own guide (Start Here and the others): read as a guide, not a bare page (FIRSTRUN-8).
+  const guide = isExampleGuide(e, world)
   const lettered = ['npc', 'pc', 'faction', 'location', 'shop', 'deity', 'item', 'custom'].includes(e.type)
   const { owners } = useCharacterOwners(e.type === 'pc' ? world : undefined)
   // The sheet for this kind of page: tiles follow its "player's phone" details, and tick boxes show as boxes.
@@ -147,6 +154,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const dressFrom = dressOfPage?.from ? { detail: dressOfPage.detail, from: dressOfPage.from } : undefined
   // A person with no arms of their own shows their family's or faction's (src/arms/bearer.ts), from the pages this reader has.
   const borne = useMemo(() => armsBearers(entities, world, !isGM)(e), [entities, world, isGM, e])
+  // With no picture the arms fill the picture box instead of a small shield by the name (WORLDBUILDING-7).
+  const armsInBox = !!borne && !e.imageId
   const pins =
     useLiveQuery(
       async () => {
@@ -189,7 +198,10 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
     { id: 'page-details', label: 'Details' },
     ...(gmNotes ? [{ id: 'page-gm-notes', label: words.notes }] : []),
     ...(backlinks.length ? [{ id: 'page-mentioned', label: 'Mentioned in' }] : []),
+    ...(e.type === 'shop' && entities.some((x) => x.type === 'item' && x.heldBy === e.id) ? [{ id: 'page-stock', label: 'Stock' }] : []),
   ]
+  // A shop players can buy in shows them its stock first, above the description (PLAYERS-4, 18c).
+  const stockFirst = !isGM && e.type === 'shop' && !!e.shopOpen && !!world?.shared?.memberOf && !e.template
   const [allMentions, setAllMentions] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   // The More menu closes on Escape, or a click away from it (not while one of its own dialogs is up).
@@ -217,7 +229,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
 
   return (
     <div className="page entity-page" id="page-top">
-      <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
+      {!guide && <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
         <Link to={typePath(worldId, e.type, e.customType)}>{readerLabel(e, world, isGM).many}</Link>
         {ancestors.map((a, i) => (
           <span key={a.id} className={i < ancestors.length - 1 ? 'crumb-mid' : 'crumb-last'}>
@@ -233,11 +245,19 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             <Link to={`${pagePath(worldId, a.id)}`}>{a.name}</Link>
           </span>
         ))}
-      </nav>
+      </nav>}
       <header className="page-header entity-head">
         <div>
           <div className="kicker">
-            <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {readerLabel(e, world, isGM).one}
+            {guide ? (
+              <>
+                <Ico as={BookOpen} /> A guide to this example
+              </>
+            ) : (
+              <>
+                <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {readerLabel(e, world, isGM).one}
+              </>
+            )}
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
             {e.type === 'item' && e.heldBy && ` · carried by ${e.heldBy === 'party' ? 'the party' : (entities.find((x) => x.id === e.heldBy)?.name ?? 'someone')}`}
             {e.type === 'event' &&
@@ -249,7 +269,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>
           <div className="title-row">
-            <ArmsBadge
+            {!armsInBox && <ArmsBadge
               value={borne?.arms}
               world={world}
               name={e.name}
@@ -262,7 +282,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
                   </>
                 )
               }
-            />
+            />}
             <h1>
               {e.name} {!isGM && <RevealedToBadge entity={e} world={world} entities={entities} isGM={isGM} />}
               {isGM && <Help topic="entityPage" />}
@@ -336,6 +356,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
             {isGM && world && !e.template && e.type !== 'custom' && <NewPageLines world={world} type={e.type} />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
+            {isGM && !e.template && <MergeButton entity={e} />}
             {ownSheet && !e.template && <CopyToWorldButton entity={e} />}
             {isGM && <DeletePageButton entity={e} className="ghost danger" />}
           </span>
@@ -354,6 +375,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
 
       <div className="entity-layout">
         <div className="entity-main">
+          {stockFirst && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
           {e.type === 'table' && (
             <div className="card">
               {!isGM && e.playersRoll && world?.shared?.memberOf ? (
@@ -405,7 +427,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {e.type === 'pc' && <CharacterFame entity={e} worldId={worldId} />}
           {/* A progress clock is a game tool: a worldbuilding world keeps the ones a page has, and offers no new one. */}
           {!e.template && !(words.building && !e.clocks?.length) && <ClocksBox entity={e} isGM={isGM} worldId={worldId} noNew={words.building} />}
-          {e.type !== 'item' && e.type !== 'pc' && e.type !== 'npc' && !e.template && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
+          {e.type !== 'item' && e.type !== 'pc' && e.type !== 'npc' && !e.template && !stockFirst && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
+          {!e.template && <FamilyMembers family={e} pages={entities} world={world} isGM={isGM} worldId={worldId} />}
           {!e.template && <RelationsBox entity={e} entities={entities} isGM={isGM} worldId={worldId} />}
           {world && <PlayerNotesBox world={world} entityId={e.id} entities={entities} />}
           {world && <AskGmBox world={world} entityId={e.id} />}
@@ -453,7 +476,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           <div className="infobox">
             {image ? (
               <img className="portrait" src={image} alt={e.name} />
-            ) : isGM && !e.template ? (
+            ) : armsInBox ? (
+              <ArmsPortrait borne={borne} world={world} worldId={worldId} name={e.name} onAdd={isGM && !e.template ? () => onEdit(EDIT_IMAGE) : undefined} onChange={isGM ? () => onEdit(EDIT_ARMS) : undefined} />
+            ) : guide ? null : isGM && !e.template ? (
               <button className="portrait-placeholder" onClick={() => onEdit(EDIT_IMAGE)} title="Add a picture">
                 <span aria-hidden="true">{lettered ? initials(e.name) : <PageIcon page={e} world={world} size="1em" />}</span>
                 <small>Add a picture</small>
@@ -503,7 +528,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
                         {f.key}
                       </dt>
                       <dd>
-                        <DetailValue detail={f} field={(!ownSheet && fieldFor(tilesSheet, f.key)) || fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} />
+                        <DetailValue detail={f} field={(!ownSheet && fieldFor(tilesSheet, f.key)) || fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} named={pagesByName} self={e.id} />
                       </dd>
                     </div>
                   ))}
@@ -560,15 +585,13 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {(e.tags.length > 0 || (isGM && !!e.gmTags?.length)) && (
             <div className="tags">
               {e.tags.map((t) => (
-                <span key={t} className="tag">
-                  {t}
-                </span>
+                <TagLink key={t} worldId={worldId} tag={t} />
               ))}
               {isGM &&
                 e.gmTags?.map((t) => (
-                  <span key={`gm-${t}`} className="tag gm" title={words.hidden}>
+                  <TagLink key={`gm-${t}`} worldId={worldId} tag={t} className="tag gm" title={`${words.hidden}. Every page tagged “${t}”`}>
                     <Ico as={Lock} /> {t}
-                  </span>
+                  </TagLink>
                 ))}
             </div>
           )}
@@ -588,8 +611,26 @@ function ShownTicks({ value, field }: { value: string; field: SheetField }) {
 /**
  * What a detail says, as its kind shows it: a link you can follow, one of a list as a chip, a tick,
  * boxes, or just the words. `byName` (the GM's own pages) lets a link typed as plain words find its page.
+ * `named` (the pages the reader has, by name) makes words that are exactly a page's name a link to it
+ * (PAGES-14: “Faction: The Barge Clans”), never to the page itself; a reader only has pages they may see.
  */
-export function DetailValue({ detail: d, field, worldId, byId, byName }: { detail: Detail; field?: SheetField; worldId: string; byId: Map<string, Entity>; byName?: Map<string, Entity> }) {
+export function DetailValue({
+  detail: d,
+  field,
+  worldId,
+  byId,
+  byName,
+  named,
+  self,
+}: {
+  detail: Detail
+  field?: SheetField
+  worldId: string
+  byId: Map<string, Entity>
+  byName?: Map<string, Entity>
+  named?: Map<string, Entity>
+  self?: string
+}) {
   if (field?.kind === 'ticks') return <ShownTicks value={d.value} field={field} />
   if (d.to || field?.kind === 'link') {
     const page = linkedPage(d, byId, field?.kind === 'link' ? byName : undefined)
@@ -614,6 +655,8 @@ export function DetailValue({ detail: d, field, worldId, byId, byName }: { detai
     )
   // A Source detail that names a museum's object links to it there (src/realObjects.ts); its words are shown without the address.
   const source = isSourceKey(d.key) ? sourceLink(d.value) : undefined
+  const same = !field || field.kind === 'text' ? named?.get(d.value.trim().toLowerCase()) : undefined
+  if (same && same.id !== self && !source && !dress) return <Link to={pagePath(worldId, same.id)}>{d.value}</Link>
   return (
     <>
       {source ? source.words : d.value}

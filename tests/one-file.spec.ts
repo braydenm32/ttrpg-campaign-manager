@@ -5,6 +5,7 @@ import type { Browser, Download } from '@playwright/test'
 import { CALENDAR_PRESETS } from '../src/calendar'
 import type { Campaign, Entity, Pin, Session, World, WorldMap } from '../src/db'
 import { openLinks, openText, privateIds, publicCopy, type WorldRows } from '../src/export/publicCopy'
+import { publishNow } from '../src/publishGaps'
 import { expect, open, test, type Page } from './fixtures'
 import { allText } from './lib/checks'
 import { leaksIn, secretsOf } from './lib/secrets'
@@ -466,6 +467,40 @@ test('a story is in the public copy only once it is Public, and a chapter only w
   for (const id of ['ch-later', 'st-later', 'ch-of-later', 'ch-of-nothing', 'ch-of-a-page', 'ch-of-a-chapter']) expect(secret.has(id), id).toBe(true)
 })
 
+test('Ready to publish? counts what readers get as the public copy does, and finds the gaps (WORLDBUILDING-3)', () => {
+  const pages = [
+    ent('a', 'Isolde', { relations: [{ id: 'r1', to: 'b', kind: 'married to' }, { id: 'r2', to: 'c', kind: 'mother of', known: true }, { id: 'r3', to: 'hidden', kind: 'fears' }] }),
+    ent('b', 'Aldric', { relations: [{ id: 'r4', to: 'a', kind: 'married to', known: true }] }),
+    ent('c', 'Edric'),
+    ent('hidden', 'Hidden', { visibility: 'gm' }),
+  ]
+  const maps = [
+    { id: 'm1', worldId: 'w', name: 'Realm', imageId: '', width: 10, height: 10, visibility: 'players', createdAt: 1 },
+    { id: 'm2', worldId: 'w', name: 'Secret', imageId: '', width: 10, height: 10, visibility: 'gm', createdAt: 1 },
+  ] as WorldMap[]
+  const pin = (id: string, mapId: string, more: Partial<Pin> = {}) => ({ id, worldId: 'w', mapId, label: id, kind: 'point', position: [1, 1], color: '', visibility: 'gm', note: '', ...more }) as Pin
+  const pins = [pin('p1', 'm1'), pin('p2', 'm1', { visibility: 'players' }), pin('tok', 'm1', { token: { side: 'foe' } } as Partial<Pin>), pin('key', 'm1', { category: 'Hex key' }), pin('p3', 'm2')]
+  const stories = [
+    ent('s1', 'Tale', { type: 'custom', customType: 'story' }),
+    ent('ch1', 'One', { type: 'custom', customType: 'chapter', parentId: 's1' }),
+    ent('ch2', 'Two', { type: 'custom', customType: 'chapter', parentId: 's1', visibility: 'gm' }),
+    ent('s2', 'Draft', { type: 'custom', customType: 'story', visibility: 'gm' }),
+    ent('ch3', 'Three', { type: 'custom', customType: 'chapter', parentId: 's2', visibility: 'gm' }),
+  ]
+  const now = publishNow({ pages, stories, maps, pins })
+  expect([now.pages, now.maps, now.pins, now.ties, now.stories, now.chapters]).toEqual([3, 1, 1, 2, 1, 1])
+  // The map's Private pin is a gap; a token and a hexcrawl's key note never are.
+  expect(now.privatePins.map((x) => [x.map.id, x.pins.map((p) => p.id)])).toEqual([['m1', ['p1']]])
+  // Isolde married to Aldric is Private between two Public pages; her fear of a Private page is no gap.
+  expect(now.privateTies.map((t) => t.r.id)).toEqual(['r1'])
+  expect(now.privateChapters.map((x) => x.chapters.map((c) => c.id))).toEqual([['ch2']])
+  // Ticking the Private map and story offers their pins and chapters too.
+  const after = publishNow({ pages, stories, maps, pins }, new Set(['m2', 's2', 'hidden']))
+  expect(after.privatePins.flatMap((x) => x.pins.map((p) => p.id))).toEqual(['p1', 'p3'])
+  expect(after.privateTies.map((t) => t.r.id).sort()).toEqual(['r1', 'r3'])
+  expect(after.privateChapters.flatMap((x) => x.chapters.map((c) => c.id))).toEqual(['ch2', 'ch3'])
+})
+
 test('secret passages and names behind labels come out of any text', () => {
   expect(openText('a\n:::gm\nb\n:::\nc')).toBe('a\nc')
   expect(openText('a\n:::for Wren\nb\n:::\nc')).toBe('a\nc')
@@ -578,6 +613,8 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
   try {
     const f = file.page
     await expect(f.locator('#home h1')).toHaveText('Vael Ardith')
+    // The front page opens on a picture: the world's cover, or its widest map (WORLDBUILDING-8).
+    await expect(f.locator('#home img.cover')).toBeVisible()
     // Everything a person could get at, shown or hidden: still no secrets.
     const leaks = leaksIn(await allText(f), secrets)
     expect(leaks.map((s) => `“${s.text}” (${s.why})`), 'GM secrets in the opened file').toEqual([])
@@ -619,6 +656,8 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     await expect(timeline.locator('.events li').first()).toBeHidden()
     await timeline.getByRole('button', { name: 'Wider' }).click()
     await expect(timeline.locator('.tl-canvas')).toHaveAttribute('data-z', '1.5')
+    // The button not chosen reads as an ordinary button, not a greyed-out one (WORLDBUILDING-8).
+    expect(await timeline.getByRole('button', { name: 'List' }).evaluate((b) => getComputedStyle(b).opacity)).toBe('1')
     await timeline.getByRole('button', { name: 'List' }).click()
     await expect(timeline.locator('.events li').first()).toBeVisible()
     await expect(timeline.locator('.tl-ev').first()).toBeHidden()
@@ -839,6 +878,56 @@ test('a worldbuilding world saves a public copy: People, no story, Private and P
     } finally {
       await file.close()
     }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('Ready to publish? in a worldbuilding world: nothing ticked to start, one review, one Undo (WORLDBUILDING-3)', async ({ page, world }) => {
+  const { patchRecord, putBack } = await import('./lib/records')
+  await open(page, `/w/${world.slug}`)
+  const before = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+  try {
+    await open(page, `/w/${world.slug}/settings?tab=data&at=ready-to-publish`)
+    const panel = page.locator('#settings-ready-to-publish')
+    await expect(panel).toContainText('Ready to publish?')
+    await expect(panel).toContainText(/Right now readers get \d+ pages?, \d+ maps? with \d+ pins?/)
+    const still = (await panel.locator('p.small').first().innerText()).replace(/^.*Still Private: /, '')
+    await panel.getByRole('button', { name: 'Choose what to make Public…' }).click()
+    expect(await panel.locator('input[type=checkbox]').count()).toBeGreaterThan(0)
+    expect(await panel.locator('input[type=checkbox]:checked').count()).toBe(0)
+    await expect(panel.getByRole('button', { name: 'Tick something to make Public' })).toBeDisabled()
+    // A kind of page that is open: tick one, review, make it public.
+    await panel.locator('details[open]').first().getByRole('checkbox').first().check({ timeout: 10_000 })
+    await panel.getByRole('button', { name: 'Review and make 1 thing public…' }).click({ timeout: 10_000 })
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Make 1 thing public?')
+    await dialog.getByRole('button', { name: 'Make them public' }).click()
+    await expect(page.getByText('Made 1 thing public.')).toBeVisible()
+    await expect(panel.locator('p.small').first()).not.toContainText(`Still Private: ${still}`)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(panel.locator('p.small').first()).toContainText(`Still Private: ${still}`)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a map’s Private chip by its name makes it Public through the review, and back with Undo (WORLDBUILDING-13)', async ({ page, world }) => {
+  const { patchRecord, putBack } = await import('./lib/records')
+  const map = world.dump.maps.find((m) => m.visibility === 'gm')!
+  await open(page, `/w/${world.slug}`)
+  const before = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+  try {
+    await open(page, `/w/${world.slug}/maps/${map.id}`)
+    const chip = page.locator('.map-toolbar .vis-control')
+    await expect(chip).toContainText('Private')
+    await chip.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText(`Make the map “${map.name}” public?`)
+    await dialog.getByRole('button', { name: 'Make it public' }).click()
+    await expect(chip).toContainText('Public')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(chip).toContainText('Private')
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }
