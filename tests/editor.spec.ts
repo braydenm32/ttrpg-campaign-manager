@@ -542,3 +542,43 @@ test('switching a GM-only page to players in the editor asks with the reveal’s
     await putBack(page, 'entities', [[god.id, original]])
   }
 })
+
+test('a save that fails because the device is full says so until it is closed, and the editor keeps what was typed', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the same note on a phone')
+  const npc = world.page('Sabe Hallows')
+  const address = `/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}`
+  await open(page, `${address}?edit=1`)
+  const original = await getRecord(page, 'entities', npc.id)
+  try {
+    await page.getByPlaceholder('One line shown in lists and on map pins').fill('Typed on a full device')
+    // The browser's storage says it is full for every write from now on.
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      w.__put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function () {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      }
+    })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const warning = page.locator('.save-warning')
+    await expect(warning).toContainText('this device has run out of room')
+    await expect(page).toHaveURL(/edit=1/)
+    // Still there long after an ordinary note would have gone.
+    await page.waitForTimeout(8000)
+    await expect(warning).toBeVisible()
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      if (w.__put) IDBObjectStore.prototype.put = w.__put
+    })
+    await warning.getByRole('button', { name: 'Close' }).click()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByPlaceholder('One line shown in lists and on map pins')).toHaveValue('Typed on a full device')
+  } finally {
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      if (w.__put) IDBObjectStore.prototype.put = w.__put
+      for (const k of Object.keys(localStorage)) if (k.startsWith('codex.draft.')) localStorage.removeItem(k)
+    })
+    await putBack(page, 'entities', [[npc.id, original]])
+  }
+})

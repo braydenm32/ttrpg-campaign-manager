@@ -1814,12 +1814,18 @@ a.more-item:hover { border-color: var(--accent); }
  */
 .undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
 .undo-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A failed save: in a warning colour, above the ordinary note, until it is closed. */
+.save-warning { position: fixed; z-index: 2401; left: 50%; bottom: 5.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: #8f1d17; color: #fff; box-shadow: var(--shadow); font-weight: 500; }
+.save-warning > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.save-warning .undo-close { color: #fff; min-width: 44px; min-height: 44px; justify-content: center; }
 .undo-toast .undo-button { background: transparent; border-color: transparent; color: var(--bg); font-weight: 700; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; }
 .undo-toast .undo-close { color: var(--bg); min-width: 44px; min-height: 44px; justify-content: center; opacity: .7; }
 .saved-mark { display: inline-flex; align-items: center; gap: .25em; min-width: 4.5em; font: 500 .8rem var(--font-body); color: var(--muted); opacity: 0; transition: opacity .3s; }
 .saved-mark.on { opacity: 1; }
 @media (max-width: 800px) {
   body:has(.app-shell.with-bottom-bar) .undo-toast { bottom: calc(var(--bottombar-h) + .75em); }
+  body:has(.app-shell.with-bottom-bar) .save-warning { bottom: calc(var(--bottombar-h) + 4.75em); }
+  .save-warning { width: calc(100vw - 2em); }
   .undo-toast { width: calc(100vw - 2em); }
   .undo-toast.long-action { flex-wrap: wrap; row-gap: 0; padding-top: .6em; }
   .undo-toast.long-action > span { flex-basis: 100%; }
