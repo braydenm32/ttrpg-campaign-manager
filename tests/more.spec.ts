@@ -530,6 +530,49 @@ test.describe('before players see something', () => {
   // A click that can't happen fails with the reason instead of waiting out the whole test.
   test.use({ actionTimeout: 15_000 })
 
+  test('“+ Upload” in Show something only gets a picture ready: it waits picked out until the GM taps it to show it', async ({ page, world }) => {
+    await open(page, `/w/${world.slug}/handouts`)
+    const before = await getRecord(page, 'worlds', world.id)
+    const assetsBefore = new Set(
+      await page.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            const req = indexedDB.open('ttrpg-campaign-manager')
+            req.onsuccess = () => {
+              const all = req.result.transaction('assets').objectStore('assets').getAllKeys()
+              all.onsuccess = () => resolve(all.result as string[])
+            }
+          }),
+      ),
+    )
+    try {
+      const something = page.getByRole('button', { name: /^Show something/ })
+      if (await something.isVisible()) await something.click()
+      await page.getByRole('tab', { name: 'Pictures' }).click()
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+      await page.locator('.show-find input[type=file]').setInputFiles({ name: 'upload-test-handout.png', mimeType: 'image/png', buffer: png })
+      const waiting = page.locator('.show-just-uploaded')
+      await expect(waiting).toContainText('Uploaded, and not shown yet. Tap it to show it to players.')
+      // Nothing went on players' screens.
+      expect((await getRecord(page, 'worlds', world.id))?.showing).toEqual(before?.showing)
+      await waiting.locator('.show-thumb').click()
+      await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))?.showing as { kind?: string } | undefined)?.kind).toBe('image')
+    } finally {
+      await putBack(page, 'worlds', [[world.id, before]])
+      const now = await page.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            const req = indexedDB.open('ttrpg-campaign-manager')
+            req.onsuccess = () => {
+              const all = req.result.transaction('assets').objectStore('assets').getAllKeys()
+              all.onsuccess = () => resolve(all.result as string[])
+            }
+          }),
+      )
+      await putBack(page, 'assets', now.filter((id) => !assetsBefore.has(id)).map((id) => [id, null]))
+    }
+  })
+
   test('a handout is revealed and shown only after saying what players will see, and Undo hides it again', async ({ page, world, device }) => {
     await open(page, `/w/${world.slug}/handouts`)
     const first = page.locator('.handout-list li', { has: page.getByRole('button', { name: 'Reveal and show…' }) }).first()
