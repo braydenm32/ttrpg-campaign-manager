@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Lock, MegaphoneSimple, SlidersHorizontal, ThumbsDown, ThumbsUp, X } from '@phosphor-icons/react'
 import { db, newId, PARTY, repId, type Entity, type Reputation, type ReputationChange, type ReputationNote, type Session } from './db'
 import { DraftText, Empty } from './components'
+import { formatDate } from './calendar'
 import { Help } from './help'
 import { Ico, TypeIcon } from './icons'
 import { PagePicker } from './PagePicker'
@@ -97,6 +98,8 @@ export interface Move {
 /** Moves a reputation and writes the change in its history. Returns the row as it was, for Undo. */
 export async function moveReputation(worldId: string, of: string, m: Move) {
   const levels = levelsOf(await db.reputation.get(repId(worldId, PARTY)))
+  // The day in the world, so the log reads by the world's calendar rather than the real one.
+  const today = (await db.worlds.get(worldId))?.calendar?.today
   return changeRep(worldId, of, (r) => {
     const reach = clamp(r.reach + (m.reach ?? 0), 0, levels.length)
     const lean = clamp(r.lean + (m.lean ?? 0), LEAN_MIN, LEAN_MAX)
@@ -109,6 +112,7 @@ export async function moveReputation(worldId: string, of: string, m: Move) {
       lean,
       reason: m.reason.trim(),
       ...(m.sessionId ? { sessionId: m.sessionId } : {}),
+      ...(today ? { when: { ...today } } : {}),
       ...(m.known ? { known: true } : {}),
     })
     r.reach = reach
@@ -327,6 +331,7 @@ function ChangeForm({
 /** Every change, newest first. The GM can show or hide each reason, or take a line out. */
 function HistoryList({ worldId, rep, levels, sessions, isGM }: { worldId: string; rep: Reputation; levels: string[]; sessions: Session[]; isGM: boolean }) {
   const byId = new Map(sessions.map((s) => [s.id, s]))
+  const calendar = useWorld().world?.calendar
   const list = [...rep.history].reverse()
   if (!list.length) return <p className="muted small">{isGM ? 'No changes yet. Each one you make is listed here with its reason.' : 'Nothing written down yet.'}</p>
   const edit = (fn: (h: ReputationChange[]) => ReputationChange[]) => changeRep(worldId, rep.of, (r) => (r.history = fn(r.history)))
@@ -341,7 +346,7 @@ function HistoryList({ worldId, rep, levels, sessions, isGM }: { worldId: string
               {h.reason && <span className="rep-reason">: {h.reason}</span>}
             </div>
             <div className="muted small row wrap rep-history-meta">
-              {s ? <Link to={`${worldPath(worldId)}/s/${s.id}`}>Session {sessionName(s)}</Link> : <span>{new Date(h.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+              {s ? <Link to={`${worldPath(worldId)}/s/${s.id}`}>Session {sessionName(s)}</Link> : <span>{calendar && h.when ? formatDate(calendar, h.when, false) : new Date(h.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
               {isGM && (
                 <>
                   <label className="inline-check" title="Players see this change either way; this shows them why">

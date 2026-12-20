@@ -119,7 +119,7 @@ export default function EntityList() {
           <h1>
             {label.icon} {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
-          {isGM && t === 'quest' && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
+          {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
         {isGM && world && (t !== 'custom' || kind) && <NewPageButton world={world} type={t} customType={kind} />}
       </header>
