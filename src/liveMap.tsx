@@ -46,6 +46,34 @@ export const isLiveMap = (showing: Showing | null | undefined) => !!showing && s
  * map that is GM only, whose id players aren't sent) the map that picture belongs to. Null when this
  * device has no such map (a player's, for a map they can't see); undefined while it's being looked up.
  */
+/** What a shown map is called when players can't see the map itself (its own name would give it away). */
+export const A_MAP = 'A map'
+
+/**
+ * A map shown live while it was GM only goes out with no id and under the name the GM gave it (“A map”
+ * to start with). Once the map itself is revealed to players while it is up, the showing follows at
+ * once: it gets the map's id, so drawing on it and the ruler everyone sees work, and, if it was still
+ * called “A map”, the map's own name, which players may know now (a name the GM typed is kept). The
+ * handout it made is named the same. Nothing changes while the map is still GM only.
+ */
+export async function showingFollowsReveal(worldId: string, showingId: string, map: Pick<WorldMap, 'id' | 'name' | 'visibility'>) {
+  if (map.visibility !== 'players') return false
+  let changed = false
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const s = w.showing
+      if (!s || s.id !== showingId || !s.live || s.mapId) return
+      const title = s.title === A_MAP ? map.name : s.title
+      w.showing = { ...s, mapId: map.id, title }
+      if (w.handouts?.some((h) => h.id === s.id)) w.handouts = w.handouts.map((h) => (h.id === s.id ? { ...h, title } : h))
+      changed = true
+    })
+  if (changed) schedule(200)
+  return changed
+}
+
 export function useShownMap(worldId: string, showing: Showing | null | undefined): WorldMap | null | undefined {
   const live = isLiveMap(showing)
   const mapId = live ? showing!.mapId : undefined
@@ -217,6 +245,14 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
   const here = since > 0
   const holder = useLiveLock(mapId)
   const hosting = here && holder
+  // Revealed to players while it is up: the showing takes the map's id and name at once (showingFollowsReveal),
+  // written by the window doing the work on this device.
+  const revealedWhileUp = !!showing && !showing.mapId && map?.visibility === 'players'
+  const mapName = map?.name
+  useEffect(() => {
+    if (!revealedWhileUp || !showingId || !mapId || !holder || mapName === undefined) return
+    void showingFollowsReveal(world.id, showingId, { id: mapId, name: mapName, visibility: 'players' })
+  }, [revealedWhileUp, showingId, mapId, holder, mapName, world.id])
   // The window holding the lock answers an app's catch-up of the lines and shapes (src/cloud/table.ts).
   useEffect(() => (holder && mapId ? holdLiveMap(marksAt, mapId) : undefined), [holder, mapId, marksAt])
 

@@ -6,7 +6,7 @@ import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
-import { isLiveMap, LiveMap, useShownMap } from './liveMap'
+import { A_MAP, isLiveMap, LiveMap, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
@@ -1256,8 +1256,6 @@ export function ShowMapButton({ map, world }: { map: WorldMap; world: World | nu
   )
 }
 
-/** What a shown map is called when players can't see the map itself (its own name would give it away). */
-const A_MAP = 'A map'
 
 /**
  * Before showing the picture of a page or map players can't see: asks what players should see it
