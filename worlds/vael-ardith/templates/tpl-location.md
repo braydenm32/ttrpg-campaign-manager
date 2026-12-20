@@ -1,6 +1,6 @@
 ---
 type: location
-name: Location (Vael Ardith style)
+name: Place (Vael Ardith style)
 summary: "One line: what this place is and why anyone goes there."
 tags: [ template ]
 template: true

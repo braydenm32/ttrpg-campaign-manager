@@ -96,7 +96,7 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
       <p className="muted small">
         {allPacks ? (
           <>
-            Switch one of your map packs on for this world in <Link to={`${worldPath(worldId)}/settings?at=packs`}>World settings › Map pieces</Link>.
+            Switch one of your map packs on for this world in <Link to={`${worldPath(worldId)}/settings?at=packs`}>World settings › Advanced › Map pieces</Link>.
           </>
         ) : (
           <>

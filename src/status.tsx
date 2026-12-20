@@ -4,6 +4,7 @@ import { worldPath } from './paths'
 import { bySessionOrder } from './threads'
 import { useViewMode } from './viewMode'
 import { useWordsHere } from './building'
+import { Ico, LIFE_ICONS } from './icons'
 
 /** A small badge for a character who is dead, missing or captured (alive needs no badge in lists). */
 export function StatusBadge({ entity: e, showAlive }: { entity: Entity; showAlive?: boolean }) {
@@ -14,7 +15,7 @@ export function StatusBadge({ entity: e, showAlive }: { entity: Entity; showAliv
   // "Players know this" is ticked or not there at all: unticked, players aren't told.
   return (
     <span className={`tag status-life status-${e.status}`} title={isGM && !e.statusKnown ? `${s.label} (${words.building ? 'private' : 'players don’t know'})` : s.label}>
-      {s.icon} {s.label}
+      <Ico as={LIFE_ICONS[e.status]} /> {s.label}
     </span>
   )
 }

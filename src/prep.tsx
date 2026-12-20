@@ -488,7 +488,7 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
           setLine('')
         }}
       >
-        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add foes, e.g. 4 bandits hp 11 ac 12" aria-label="Add foes: a name, and how many, hp and ac if you like" />
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add combatants, e.g. 4 bandits hp 11 ac 12" aria-label="Add combatants: a name, and how many, hp and ac if you like" />
         <button disabled={!parsed}>Add</button>
         <Help topic="smartAdd" keep />
       </form>

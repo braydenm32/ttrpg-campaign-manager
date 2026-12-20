@@ -8,6 +8,7 @@ import { Markdown } from '../Markdown'
 import { Ico } from '../icons'
 import { Notepad } from '@phosphor-icons/react'
 import { TextArea } from '../stretch'
+import { forDevice } from '../onPhone'
 
 /**
  * Players' own notes on a page (or, with entityId '', the world's scratchpad).
@@ -361,9 +362,9 @@ function NoteEditor({
         </div>
       )}
       <span className="note-meta">
-        {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved. ' : state === 'error' ? (keepAs ? 'Not saved yet: it’s kept on this device and goes once you’re connected again. ' : 'Couldn’t save. Check your connection and click away to try again. ') : ''}
+        {state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved. ' : state === 'error' ? (keepAs ? 'Not saved yet: it’s kept on this device and goes once you’re connected again. ' : forDevice('Couldn’t save. Check your connection and click away to try again. ')) : ''}
         {state !== 'saving' && hint}
-        {state === '' && !clash && ' Saves when you click away.'}
+        {state === '' && !clash && forDevice(' Saves when you click away.')}
       </span>
     </>
   )

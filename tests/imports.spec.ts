@@ -145,12 +145,11 @@ test('a ZIP made to freeze or fill the app is refused at once, with a plain mess
   const before = await worlds()
   // A world backup: ZIP64 sizes left out, a file unpacking to more than it says, and one saying 2 GB.
   for (const backup of [zip64WithoutSizes('world.json'), zip([lyingBomb('world.json')]), zip([hugeBomb('world.json')])]) {
-    const said = page.waitForEvent('dialog')
     const t0 = Date.now()
     await page.locator('input[type=file]').first().setInputFiles({ name: 'world.zip', mimeType: 'application/zip', buffer: backup })
-    const dialog = await said
-    expect(dialog.message()).toBe('Couldn’t import that file. This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.')
-    await dialog.dismiss()
+    // Said on the page in the app's own words, never in the browser's box.
+    const said = page.locator('.home p.error[role=alert]')
+    await expect(said).toHaveText('Couldn’t import that file. This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.')
     expect(Date.now() - t0).toBeLessThan(5000)
   }
   expect(await worlds()).toBe(before)
@@ -304,16 +303,11 @@ test('the Files page says when the device is full, carries on with the rest, and
     // Over 50 MB, the GM is asked first; saying no leaves it out.
     const big = testInfo.outputPath('import-test-big.bin')
     writeFileSync(big, Buffer.alloc(51 * 1024 * 1024))
-    // (The question comes up while the file box is still handing over the file, so it's answered here.)
-    const asked: string[] = []
-    page.once('dialog', (d) => {
-      asked.push(d.message())
-      void d.dismiss()
-    })
     await upload.setInputFiles(big)
-    await expect.poll(() => asked.length).toBe(1)
-    expect(asked[0]).toContain('“import-test-big.bin” is 51.0 MB.')
-    expect(asked[0]).toContain('Upload it anyway?')
+    const ask = page.getByRole('dialog', { name: 'Upload “import-test-big.bin” anyway?' })
+    await expect(ask).toContainText('“import-test-big.bin” is 51.0 MB.')
+    await ask.getByRole('button', { name: 'Leave it out' }).click()
+    await expect(ask).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect((await ours()).map((a) => a.name)).not.toContain('import-test-big.bin')
   } finally {
@@ -410,6 +404,7 @@ test('a character sheet’s portrait is only fetched from the sites sheets come 
       await page.locator('.sheet-way input[type=file]').setInputFiles({ name: 'actor.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(actor)) })
       await page.getByRole('button', { name: 'Add the character' }).click()
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
     }
     // Another website is never asked about or fetched from (the site's security policy would block it anyway).
     expect(asked).toHaveLength(0)

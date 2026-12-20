@@ -459,7 +459,8 @@ export function TimelineLine({
   const edge = (sx: number) => {
     const b = bandAt(line, uAt(sx))
     // Past the last band the line is empty: the last day on it is the band's own.
-    return scale(b) ? dayWords(c, tOf(b, Math.min(uAt(sx), b.u1)), scale(b)) : b.title
+    // A part with no dates is named as its band is (FIRSTRUN-15: “The campaign”, not “During the campaign”).
+    return scale(b) ? dayWords(c, tOf(b, Math.min(uAt(sx), b.u1)), scale(b)) : b.era === 'campaign' ? 'The campaign' : b.title
   }
   const showing = width ? [edge(0), edge(W - 1)] : []
 

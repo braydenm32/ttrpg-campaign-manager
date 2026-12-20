@@ -34,7 +34,7 @@ test('Now answers next session, last time and what we’re doing first, and chan
   await expect(answers(page)).toContainText('Not set yet')
   await expect(answers(page)).toContainText('Recap')
   await expect(answers(page)).toContainText('Nothing yet')
-  // What we're doing: the leads under way first, three of them, and a way to the rest.
+  // Leads (5a): the leads under way first, three of them, and a way to the rest.
   await expect(doing(page).locator('.lead-row')).toHaveCount(3)
   await expect(doing(page).locator('.lead-row').first()).toContainText('In play')
   await expect(doing(page).getByRole('link', { name: /^All \d+ leads$/ })).toBeVisible()
@@ -142,7 +142,7 @@ test('“Leads” is one list: Now, the Journal and the leads page agree, and Ba
   await expect.poll(() => here(page)).toBe(w)
 })
 
-test('the Journal holds Quests and leads, Notes, Handouts and Ask your GM, with a row to jump between them', async ({ page, world, device }) => {
+test('the Journal holds Leads, Notes, Handouts and Ask your GM, with a row to jump between them', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
   await open(page, w)
   const was = await getRecord(page, 'worlds', world.id)
@@ -150,7 +150,7 @@ test('the Journal holds Quests and leads, Notes, Handouts and Ask your GM, with 
   try {
     await open(page, `${w}?tab=journal`)
     await expect(page.getByRole('heading', { level: 1, name: /Journal/ })).toBeVisible()
-    for (const part of ['Quests and leads', 'Notes', 'Handouts', 'Ask your GM']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
+    for (const part of ['Leads', 'Notes', 'Handouts', 'Ask your GM']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
     await expect(page.locator('#leads .lead-name').first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'ZZA letter from the harbourmaster' })).toHaveAttribute('href', `${w}/handouts`)
     await expect(page.locator('#ask').getByRole('heading', { name: /Questions for your GM/ })).toBeVisible()

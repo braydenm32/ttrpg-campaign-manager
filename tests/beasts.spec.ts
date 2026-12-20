@@ -129,7 +129,7 @@ test('a beast is found by another name, read, and kept as a Beast, which adds th
     await expect(result.getByRole('link', { name: 'Basilisk at The Medieval Bestiary' })).toHaveAttribute('href', 'https://medievalbestiary.info/beasts/beast265.htm')
 
     // Kept as a Beast: the world has no such kind yet, so it comes with the page.
-    await expect(result.getByRole('combobox', { name: 'Type' })).toHaveValue('beast:new')
+    await expect(result.getByRole('combobox', { name: 'Kind' })).toHaveValue('beast:new')
     await result.getByRole('button', { name: 'Make the page' }).click()
     await expect(page.getByRole('heading', { name: 'Basilisk', level: 1 })).toBeVisible()
     await expect(page.locator('.undo-toast')).toContainText('added Beasts as a kind of page')
@@ -160,7 +160,7 @@ test('a beast is found by another name, read, and kept as a Beast, which adds th
     const birds = rules.entries.filter((e) => e.k === 'Bird')
     await expect(page.getByRole('list', { name: 'Results' }).getByRole('listitem')).toHaveCount(birds.length)
     await page.getByRole('list', { name: 'Results' }).getByRole('button', { name: 'Pelican', exact: true }).click()
-    await expect(page.locator('.lookup-result').getByRole('combobox', { name: 'Type' })).toHaveValue(`custom:${kind.id}`)
+    await expect(page.locator('.lookup-result').getByRole('combobox', { name: 'Kind' })).toHaveValue(`custom:${kind.id}`)
   } finally {
     const made = (await allPages(page)).filter((e) => !before.has(e.id))
     await putBack(page, 'entities', made.map((e) => [e.id, null]))

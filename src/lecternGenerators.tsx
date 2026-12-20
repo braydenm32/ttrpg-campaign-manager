@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { DiceFive } from '@phosphor-icons/react'
+import { BeerStein, Coins, DiceFive, IdentificationCard, Storefront, Table, User, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { db, type Entity, type LecternState, type World } from './db'
 import { useGameSystem } from './gameSystem'
 import { menuCoinsOf } from './menu/menuSave'
@@ -16,7 +16,8 @@ import { ResultCard, TableRoller } from './tableRoller'
 type Edit = (fn: (l: LecternState) => void) => unknown
 type Kind = 'tables' | 'npc' | 'tavern' | 'shop' | 'name' | 'loot'
 
-const KIND_LABEL: Record<Kind, string> = { tables: '🎲 Your tables', npc: '🧙 NPC', tavern: '🍺 Tavern', shop: '⚒️ Shop', name: '🏷️ Names', loot: '💰 Treasure' }
+const KIND_LABEL: Record<Kind, string> = { tables: 'Your tables', npc: 'NPC', tavern: 'Tavern', shop: 'Shop', name: 'Names', loot: 'Treasure' }
+const KIND_ICON: Record<Kind, PhosphorIcon> = { tables: Table, npc: User, tavern: BeerStein, shop: Storefront, name: IdentificationCard, loot: Coins }
 
 /**
  * The Lectern's "Generators and tables" (it was two panels, Random tables and Improvise): your own
@@ -83,7 +84,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
                 reroll(k)
               }}
             >
-              {KIND_LABEL[k]}
+              <Ico as={KIND_ICON[k]} /> {KIND_LABEL[k]}
             </button>
           ))}
         </div>

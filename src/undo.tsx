@@ -94,8 +94,14 @@ export async function removeWithUndo(text: string, remove: () => unknown, restor
   toast(text, restore)
 }
 
-/** How long a note stays: long enough to read and reach for Undo at the table. */
+/** How long a note with Undo stays: long enough to read and reach for Undo at the table. */
 const SHOW_FOR = 7000
+
+/**
+ * How long a plain note stays (POLISH-13): long enough to read it, longer the more it says, at
+ * least 4 s and at most 12 s. Other notes of their own (a roll at the Lectern) use it too.
+ */
+export const readFor = (text: string) => Math.min(12000, Math.max(4000, 1500 + text.length * 60))
 
 /**
  * A warning that must not be missed (a save that failed): it stays, above the ordinary note, until
@@ -134,7 +140,7 @@ export function ToastHost() {
   useEffect(() => () => letGo(current), [])
   useEffect(() => {
     if (!t || held) return
-    const timer = setTimeout(() => dismissToast(t.id), SHOW_FOR)
+    const timer = setTimeout(() => dismissToast(t.id), t.undo ? SHOW_FOR : readFor(t.text))
     return () => clearTimeout(timer)
   }, [t, held])
   // The live region is always on the page, empty, so a screen reader hears the note when its text arrives.

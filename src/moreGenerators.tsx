@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ClipboardText, Coins, DiceFive, IdentificationCard, Plus } from '@phosphor-icons/react'
+import { ClipboardText, Coins, DiceFive, IdentificationCard, Plus, Sparkle } from '@phosphor-icons/react'
 import { blankEntity, db, type Entity, type EntityType, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -193,7 +193,7 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
             {i.quantity && i.quantity > 1 ? `${i.quantity} × ` : ''}
             {i.name}
             {i.value && <span className="muted"> ({i.value}{i.quantity && i.quantity > 1 ? ' each' : ''})</span>}
-            {i.magic && <span title="Magical"> ✨</span>}
+            {i.magic && <span title="Magical"> <Ico as={Sparkle} /><span className="sr-only">Magical</span></span>}
           </li>
         ))}
       </ul>

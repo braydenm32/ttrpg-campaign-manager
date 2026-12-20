@@ -66,6 +66,37 @@ test('Duplicate opens a GM-only copy with (copy) in its name, and Cancel leaves 
   await expect.poll(() => countPages(page)).toBe(count)
 })
 
+test('Cancel in the editor asks in the app’s own box, only once something changed, with Keep editing first (PAGES-19)', async ({ page, world }) => {
+  const e = gmPage(world)
+  const w = `/w/${world.slug}`
+  const boxes: string[] = []
+  page.on('dialog', (d) => {
+    boxes.push(d.message())
+    void d.dismiss()
+  })
+  await open(page, `${w}/p/${world.pageSlug(e.name)}?edit=1`)
+  const name = page.getByLabel(/^Name of this/)
+  await name.fill(`${e.name} ZZchanged`)
+  await page.getByRole('button', { name: 'Cancel' }).first().click()
+  const ask = page.getByRole('dialog', { name: 'Throw away your changes?' })
+  await expect(ask).toBeVisible()
+  // The safe choice has the focus, and keeps what was typed.
+  await expect(ask.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await ask.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(name).toHaveValue(`${e.name} ZZchanged`)
+  await page.getByRole('button', { name: 'Cancel' }).first().click()
+  await ask.getByRole('button', { name: 'Throw away my changes' }).click()
+  await expect(name).toHaveCount(0)
+  expect((await getRecord(page, 'entities', e.id))?.name).toBe(e.name)
+  // Nothing changed: Cancel just closes, with no question.
+  await open(page, `${w}/p/${world.pageSlug(e.name)}?edit=1`)
+  await page.getByRole('button', { name: 'Cancel' }).first().click()
+  await expect(page.getByLabel(/^Name of this/)).toHaveCount(0)
+  await expect(ask).toHaveCount(0)
+  expect(boxes).toEqual([])
+})
+
 test('roll:1d6 in a page is a button that rolls, for the GM and in the player view', async ({ page, world }) => {
   const p = world.playerPages[0]
   const before = await (async () => {

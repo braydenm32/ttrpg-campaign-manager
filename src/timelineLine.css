@@ -20,13 +20,13 @@
 .tl-band.campaign { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tl-band-name {
   position: absolute; top: 8px; left: 9px; right: 6px;
-  font: 600 11px/1.3 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--heading);
+  font: 600 12px/1.3 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--heading);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;
 }
-.tl-band-note { position: absolute; left: 9px; right: 6px; bottom: 8px; z-index: 2; font-size: 11px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-band-note { position: absolute; left: 9px; right: 6px; bottom: 8px; z-index: 2; font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tl-today { position: absolute; top: 26px; bottom: 30px; width: 0; border-left: 1px dashed var(--ward); pointer-events: none; }
-.tl-today span { position: absolute; top: 0; left: 4px; font-size: 10.5px; color: var(--ward); white-space: nowrap; }
+.tl-today span { position: absolute; top: 0; left: 4px; font-size: 12px; color: var(--ward); white-space: nowrap; }
 
 /* An event: a dot with its name beside it. The button starts at the dot's middle. */
 .tl-box button.tl-ev {
@@ -79,7 +79,7 @@
 
 /* The ruler. */
 .tl-axis { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--border); background: var(--bg); pointer-events: none; }
-.tl-tick { position: absolute; top: 0; padding: 10px 0 0 5px; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.tl-tick { position: absolute; top: 0; padding: 10px 0 0 5px; font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; }
 .tl-tick::before { content: ''; position: absolute; left: 0; top: 0; height: 6px; border-left: 1px solid var(--muted); opacity: .6; }
 .tl-tick.major::before { height: 14px; opacity: 1; }
 .tl-empty { position: absolute; inset: 40% 1em auto; margin: 0; text-align: center; pointer-events: none; }
@@ -89,7 +89,7 @@
 .tl-card-wrap, .tl-card { scroll-margin-bottom: 1em; }
 .tl-card h3 { font-family: var(--font-book); font-size: 1.25em; font-weight: 500; }
 .tl-card .tl-when { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
-.tl-card .chip { padding: .1em .6em; border-radius: 999px; font-size: .85em; color: var(--muted); }
+.tl-card .chip { padding: .1em .6em; border-radius: 999px; font-size: max(.8rem, .85em); color: var(--muted); }
 .tl-list { margin: 0; padding-left: 1.1em; }
 
 @media (pointer: coarse) {
@@ -132,6 +132,6 @@
 .tl-box :is(a, button).tl-played {
   position: absolute; z-index: 2; transform: translateX(-50%); margin: 0; padding: 1px 6px; min-height: 0; min-width: 0; height: 20px; box-sizing: border-box;
   display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 10px;
-  background: var(--panel-2); color: var(--accent); font: 600 11px/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
+  background: var(--panel-2); color: var(--accent); font: 600 12px/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .tl-box :is(a, button).tl-played:is(:hover, :focus-visible, .on) { border-color: var(--accent); color: var(--heading); }

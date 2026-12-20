@@ -117,7 +117,7 @@ It uses your Claude or ChatGPT account, so it costs nothing extra. The answer co
 2. Open the session (**Session**, or the tab under Session called by the campaign’s name for another one) and press **Start recording**.
    - At the table: choose **In person: this device's microphone**. A laptop in the middle of the table works; a cheap USB conference microphone works better.
    - Online: choose **Online: microphone + call audio (Discord, Zoom…)**, pick the tab or screen with the call when the browser asks, and tick **Share audio**.
-3. Press **Bookmark** at big moments (a death, a twist, a new NPC). Claude gets them as hints.
+3. Press **Mark this moment** at big moments (a death, a twist, a new NPC). Claude gets them as hints.
 4. Press **Stop** at the end. The recording saves as it goes, so a crash loses almost nothing.
 
 The recording stays **on the device that made it**, so transcribe on that device. The transcript then syncs to your other devices.

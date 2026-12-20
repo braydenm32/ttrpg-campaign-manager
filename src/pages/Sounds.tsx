@@ -1,4 +1,4 @@
-import { binSound } from '../bin'
+import { binSound, deletedNote } from '../bin'
 import { useState } from 'react'
 import { DraftText, Empty } from '../components'
 import { db, newId, type Sound } from '../db'
@@ -144,9 +144,9 @@ export default function Sounds() {
                       className="ghost"
                       title="Remove"
                       onClick={async () => {
-                        if (!confirm(`Remove “${s.name}”?`)) return
+                        // No question: it waits in Recently deleted, and the note's Undo puts it back.
                         await stop(s).catch(() => {})
-                        await binSound(s.id)
+                        deletedNote(`“${s.name}” removed.`, await binSound(s.id))
                       }}
                     >
                       ✕

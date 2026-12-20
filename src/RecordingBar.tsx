@@ -6,7 +6,7 @@ import { Ico } from './icons'
 import { BookmarkSimple } from '@phosphor-icons/react'
 import { worldPath } from './paths'
 
-/** While a session is being recorded, a slim bar on every other screen: how long, a bookmark, and Stop. */
+/** While a session is being recorded, a slim bar on every other screen: how long, Mark this moment, and Stop. */
 export function RecordingBar() {
   const live = useLiveRecording()
   const { pathname } = useLocation()
@@ -35,7 +35,7 @@ export function RecordingBar() {
       <span className="rec-dot" /> Recording <Link to={sessionPath!}>session #{live.sessionNumber}</Link> · {formatTime(recordedFor(live, now))}
       {marking === undefined ? (
         <button className="small" onClick={() => setMarking('')}>
-          <Ico as={BookmarkSimple} /> Bookmark
+          <Ico as={BookmarkSimple} /> Mark this moment
         </button>
       ) : (
         <form
@@ -46,7 +46,7 @@ export function RecordingBar() {
             setMarking(undefined)
           }}
         >
-          <input autoFocus value={marking} onChange={(e) => setMarking(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setMarking(undefined)} placeholder="Bookmark this moment" aria-label="Bookmark this moment" />
+          <input autoFocus value={marking} onChange={(e) => setMarking(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setMarking(undefined)} placeholder="What happened? (a moment to come back to)" aria-label="Mark this moment" />
           <button className="small">Save</button>
           <button type="button" className="small ghost" onClick={() => setMarking(undefined)}>
             Cancel

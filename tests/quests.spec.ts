@@ -88,7 +88,7 @@ test.describe('on a laptop', () => {
       expect(a).not.toHaveProperty('threadStatus')
       expect(b).toMatchObject({ type: 'quest', questStatus: 'done' })
       // On the board: a hook (marked pressing) and a done one.
-      await expect(column(page, 'Hook').locator('.thread-name', { hasText: 'Test dangling thread' })).toContainText('🔥')
+      await expect(column(page, 'Hook').locator('.thread-name', { hasText: 'Test dangling thread' })).toContainText('Pressing:')
       await expect(column(page, 'Done').locator('.thread-name', { hasText: 'Test tied-off thread' })).toBeVisible()
       // No thread is left anywhere in the world.
       expect((await readDatabase(page)).entities.filter((e) => (e.type as string) === 'thread')).toEqual([])

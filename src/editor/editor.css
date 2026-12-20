@@ -5,7 +5,7 @@
 .pm-top > .name-suggestions, .pm-top > .pm-bar { box-shadow: var(--shadow); }
 .pm-tool { min-width: 2.3em; min-height: 2.3em; justify-content: center; padding: .25em .45em; background: transparent; border-color: transparent; }
 .pm-tool.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: var(--accent); }
-.pm-tool.wide { border-color: var(--border); font-size: .85em; }
+.pm-tool.wide { border-color: var(--border); font-size: max(.8rem, .85em); }
 label.pm-tool.disabled { opacity: .5; pointer-events: none; }
 .pm-toolbar .pm-type { width: auto; min-height: 2.3em; padding: .25em .4em; font-size: .9em; }
 .pm-bar { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .35em .5em; border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
@@ -49,7 +49,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .pm-text th { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .pm-text pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .5em .7em; margin: 0 0 .6em; font: .9em/1.45 ui-monospace, Menlo, monospace; }
 .pm-text pre.pm-raw { border-style: dashed; padding-top: 1.7em; position: relative; }
-.pm-text pre.pm-raw::before { content: 'Kept as typed (Markdown)'; position: absolute; top: .35em; left: .7em; font: 600 .7rem/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pm-text pre.pm-raw::before { content: 'Kept as typed (Markdown)'; position: absolute; top: .35em; left: .7em; font: 600 .8rem/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .pm-text .pm-wikilink { color: var(--link); text-decoration: underline; text-decoration-color: var(--link-line); cursor: pointer; border-radius: 3px; }
 .pm-text a { cursor: text; }
 .pm-text img.pm-picture { cursor: pointer; max-height: 40vh; }

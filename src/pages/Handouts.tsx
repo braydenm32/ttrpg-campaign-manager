@@ -9,7 +9,7 @@ import { TvControls } from '../tvScreen'
 import { useViewMode } from '../viewMode'
 import { useState } from 'react'
 import { Ico } from '../icons'
-import { Newspaper, Television } from '@phosphor-icons/react'
+import { Cards, FileText, Image, Newspaper, Television, TextT } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { useVisibleHandouts } from '../counts'
 import { toast } from '../undo'
@@ -145,12 +145,12 @@ export default function Handouts() {
                   <div className="handout-text">
                   <button className="link" onClick={() => setOpen(open === h.id ? undefined : h.id)}>
                     <strong>
-                      {h.cards ? '🃏' : { image: '🖼️', page: '📄', text: '📝' }[h.kind]} {h.title}
+                      <Ico as={h.cards ? Cards : { image: Image, page: FileText, text: TextT }[h.kind]} /> {h.title}
                     </strong>
                   </button>
                   <span className="muted small">{new Date(h.at).toLocaleDateString()}</span>
                   {isGM && !!h.to?.length && (
-                    <span className="chip small" title="Shown to these players only, never on the TV">
+                    <span className="chip small" title="Shown to these players only, never on the table screen">
                       Only for {players.filter((p) => h.to!.includes(p.userId)).map((p) => p.name).join(', ') || `${h.to.length} player${h.to.length > 1 ? 's' : ''}`}
                     </span>
                   )}
@@ -176,7 +176,10 @@ export default function Handouts() {
                         onClick={() =>
                           revealed
                             ? setRemoving(h.id)
-                            : confirm(h.kind === 'page' ? `Take “${h.title}” off the handouts?` : `Take “${h.title}” back from the players?`) && removeHandout(worldId, h.id)
+                            : // No question: the note's Undo puts it back.
+                              void removeHandout(worldId, h.id).then((undo) =>
+                                toast(h.kind === 'page' ? `“${h.title}” is off the handouts.` : `“${h.title}” is taken back from the players.`, undo),
+                              )
                         }
                       >
                         Remove

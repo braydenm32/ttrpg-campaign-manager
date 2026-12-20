@@ -7,6 +7,7 @@ import { DiscordButton, getWebhook, postToDiscord } from '../discord'
 import { Ico } from '../icons'
 import { CalendarBlank, PushPin } from '@phosphor-icons/react'
 import { removeWithUndo } from '../undo'
+import { askFirst } from '../review'
 import { AddToCalendar } from '../addToCalendar'
 import { worldPath } from '../paths'
 
@@ -132,10 +133,16 @@ export function SessionScheduler({
                     <button
                       className="small primary"
                       onClick={async () => {
-                        if (!confirm(`Book ${showDate(o)}? This makes the next session with that date and clears the other suggestions.`)) return
+                        const answer = await askFirst({
+                          title: `Book ${showDate(o)}?`,
+                          note: 'This makes the next session with that date and clears the other suggestions, with everyone’s answers to them.',
+                          confirm: 'Book it',
+                          others: getWebhook(world.id) ? [{ label: 'Book it and tell everyone on Discord', value: 'discord' }] : undefined,
+                        })
+                        if (!answer) return
                         await onBook(o.at.slice(0, 10))
                         await db.campaigns.update(campaign.id, { schedule: [], booked: o })
-                        if (getWebhook(world.id) && confirm('Tell everyone on Discord?'))
+                        if (answer === 'discord')
                           postToDiscord(world.id, `📅 Next session: ${showDate(o)}`, `${campaign.name}${o.note ? `\n${o.note}` : ''}`).catch((e) =>
                             setError((e as Error).message),
                           )

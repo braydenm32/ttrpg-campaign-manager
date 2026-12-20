@@ -113,7 +113,7 @@ export function LeadsView({ worldId, entities }: { worldId: string; entities: En
       )}
       {clocks.length > 0 && (
         <section className="leads-clocks">
-          <h2>Ticking</h2>
+          <h2>Progress clocks</h2>
           <ClockList entities={entities} worldId={worldId} />
           <Link className="small" to={`${worldPath(worldId)}/clocks`}>
             All clocks, with the ones that ran out

@@ -414,7 +414,7 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
         )}
         {!arranging && (
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the TV'}
+            <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the table screen'}
           </button>
         )}
         {arranging ? (
@@ -450,7 +450,7 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
       {open && <TvCopy world={world} draft={draft} onMove={(id, spot) => setDraft((d) => d && { ...d, spots: { ...d.spots, [id]: spot }, layoutId: undefined })} />}
       {arranging && <p className="muted small">Drag a piece to move it, drag its corner to resize it. Pieces with nothing in them right now still have a box here.</p>}
       <details className="tv-setup" open={setUp} onToggle={(e) => setSetUp(e.currentTarget.open)}>
-        <summary>Layouts and what’s on the TV</summary>
+        <summary>Layouts and what’s on the table screen</summary>
         <div className="row wrap tv-layouts" role="group" aria-label="Layouts">
           <span className="muted small">Layout:</span>
           <button type="button" className={`chip ${!arranged ? 'on' : ''}`} aria-pressed={!arranged} onClick={auto} disabled={arranging} title={arranging ? 'Use this layout or cancel first' : 'The table screen lays itself out around what’s up'}>
@@ -484,8 +484,8 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
             </form>
           )}
         </div>
-        <div className="tv-pieces" role="group" aria-label="What’s on the TV">
-          <span className="muted small">What’s on the TV:</span>
+        <div className="tv-pieces" role="group" aria-label="What’s on the table screen">
+          <span className="muted small">What’s on the table screen:</span>
           <ul>
             {SCREEN_PIECES.filter((p) => p.id !== 'show').map((p) => (
               <li key={p.id}>
@@ -506,7 +506,7 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
                         void change((s) => ({ ...s, partyHp: v || undefined, layoutId: undefined }))
                       }} />
                     <span>
-                      With their hit points <span className="muted">(from their sheets: the whole room sees the TV)</span>
+                      With their hit points <span className="muted">(from their sheets: the whole room sees the table screen)</span>
                     </span>
                   </label>
                 )}

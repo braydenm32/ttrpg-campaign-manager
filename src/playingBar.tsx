@@ -138,7 +138,7 @@ function Bar({ world, session }: { world: World; session: Session }) {
             className={`play-kit ${open ? 'on' : ''}`}
             aria-expanded={open}
             aria-label={open ? 'Fold the table kit away' : 'Pop up the table kit'}
-            title={open ? 'Fold the table kit away' : 'The fight order, dice, notes so far and Bookmarks, all at once'}
+            title={open ? 'Fold the table kit away' : 'The turn order, dice, notes so far and Bookmarks, all at once'}
             onClick={() => setOpen(!open)}
           >
             <Ico as={open && isPhone() ? CaretDown : Toolbox} className="play-kit-icon" />

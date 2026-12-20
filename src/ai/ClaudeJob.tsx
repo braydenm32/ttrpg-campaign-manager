@@ -186,7 +186,7 @@ function ClaudeJobWithAi({
       )}
       {!key && !writing && (
         <p className="muted small">
-          “Open in Claude” and “Open in ChatGPT” are free with your own account there. For one click, add an Anthropic API key in <Link to={`${worldPath(worldId)}/settings?tab=device`}>World settings › This device</Link>.
+          “Open in Claude” and “Open in ChatGPT” are free with your own account there. To do it in one press, add an Anthropic API key in <Link to={`${worldPath(worldId)}/settings?tab=device`}>World settings › This device</Link>.
         </p>
       )}
       {paste !== 'closed' && !writing && (

@@ -39,11 +39,13 @@ import { DiceRoller, RollLog } from '../diceRoller'
 import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
 import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
+import { useKeyboardLift } from '../lecternPhone'
+import { forDevice, onPhone } from '../onPhone'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { secretNamesInPlain } from '../links'
-import { markSaved, removeWithUndo, SavedMark, toast } from '../undo'
+import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
 import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
@@ -128,6 +130,8 @@ export default function Lectern() {
   useKeepScroll(!!session && !!world)
   // Leaving the Lectern (to Wrap up, say) takes its “Scene 2: …” note with it.
   useEffect(() => clearSceneToast, [])
+  // On a phone the quick note is fixed at the foot: it rides above the on-screen keyboard.
+  useKeyboardLift()
 
   if (session === undefined) return <Skeleton />
   if (!isGM) return <Empty>The Lectern is a GM tool. Switch back to the GM view to use it.</Empty>
@@ -151,9 +155,29 @@ export default function Lectern() {
     requestAnimationFrame(() => jumpTo('lectern-recording'))
   }
 
+  // The jump buttons in the order the parts stand on a phone (in a fight, Initiative before the scene).
+  const sceneJump = { id: 'lectern-scene', label: 'Scene', open: unfold('scene') }
+  const initiativeJump = { id: 'lectern-initiative', label: 'Initiative', open: unfold('initiative') }
+
   return (
-    <div className="page wide lectern-page">
-      <FightBar lectern={lectern} edit={edit} system={system} />
+    <div className={`page wide lectern-page lectern-layout-${layout.id}`}>
+      {/* On a phone the turn bar and the jump row are one bar stuck at the top (the owner's 10b). */}
+      <div className="lectern-stick">
+        <FightBar lectern={lectern} edit={edit} system={system} />
+        <JumpRow
+          label="Parts of the Lectern"
+          className="lectern-jump phone-only"
+          help="lecternJump"
+          targets={[
+            ...(layout.id === 'fight' ? [initiativeJump, sceneJump] : [sceneJump, initiativeJump]),
+            { id: 'lectern-present', label: 'People', open: unfold('present') },
+            { id: 'lectern-clocks', label: 'Progress clocks', open: unfold('clocks') },
+            { id: 'lectern-show', label: 'Show', open: unfold('show') },
+            { id: 'lectern-dice', label: 'Dice', open: unfold('dice') },
+            { id: 'lectern-notes', label: 'Notes', open: unfold('notes') },
+          ]}
+        />
+      </div>
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
       <OneHp lectern={lectern} edit={edit} entities={entities} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
@@ -201,23 +225,9 @@ export default function Lectern() {
       </section>
       <FightSwitch fighters={lectern.combat.combatants.length} layout={layout} />
       <FoldingProvider value={{ ...folding.value, shown: layout.shown }}>
-        <JumpRow
-          label="Parts of the Lectern"
-          className="lectern-jump phone-only"
-          help="lecternJump"
-          targets={[
-            { id: 'lectern-scene', label: 'Scene', open: unfold('scene') },
-            { id: 'lectern-initiative', label: 'Initiative', open: unfold('initiative') },
-            { id: 'lectern-present', label: 'People', open: unfold('present') },
-            { id: 'lectern-clocks', label: 'Progress clocks', open: unfold('clocks') },
-            { id: 'lectern-show', label: 'Show', open: unfold('show') },
-            { id: 'lectern-dice', label: 'Dice', open: unfold('dice') },
-            { id: 'lectern-notes', label: 'Notes', open: unfold('notes') },
-          ]}
-        />
         <div className="lectern">
           {/* Inside the columns' grid so a phone can put the scene before these. */}
-          {/* One bar: the layouts, the quick note, the find box and a ⋯ for folding (on a phone the note and the find box come after the scene). */}
+          {/* One bar: the layouts, the quick note, the find box and a ⋯ for folding (on a phone the layouts come before the scene, the find box after the session's strip, and the note is a bar fixed at the foot). */}
           <div className={`lectern-top ${query.trim() ? 'searching' : ''}`}>
             <LayoutChips current={layout.id} choose={layout.choose} />
             <QuickNote session={session} />
@@ -450,7 +460,7 @@ function QuickNote({ session }: { session: Session }) {
       }}
     >
       <Ico as={NotePencil} />
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Quick note… (Enter adds it to What happened, with the time)" aria-label="Quick note" />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={onPhone() ? 'Quick note for What happened…' : 'Quick note… (Enter adds it to What happened, with the time)'} aria-label="Quick note" />
       <SavedMark />
       <button disabled={!text.trim()}>Add</button>
       <Help topic="quickNote" keep />
@@ -708,7 +718,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
           <details>
             <summary>Page text</summary>
             <Markdown text={place.body} entities={entities} worldId={worldId} showSecrets />
-            {place.gmNotes && <div className="secret">🔒 {place.gmNotes}</div>}
+            {place.gmNotes && <div className="secret"><Ico as={Lock} /> {place.gmNotes}</div>}
           </details>
           {here.length > 0 && (
             <details className="small found-here">
@@ -1084,7 +1094,7 @@ function Initiative({
       {list.length === 0 && session && (session.prep?.encounters ?? []).some((enc) => enc.foes.length) && (
         <div className="row wrap small planned-fights">
           <span className="muted">
-            <Ico as={Sword} /> Planned:
+            <Ico as={Sword} /> Planned fights:
           </span>
           {(session.prep?.encounters ?? [])
             .filter((enc) => enc.foes.length)
@@ -1267,7 +1277,7 @@ function SessionNotes({ session, entities, worldId }: { session: Session; entiti
           )}
         </>
       ) : (
-        <p className="muted small">Nothing written yet. Lines from the quick note at the top land here, and on Wrap up.</p>
+        <p className="muted small">{forDevice('Nothing written yet. Lines from the quick note at the top land here, and on Wrap up.')}</p>
       )}
       {session.notes.trim() && (
         <details className="lectern-plan-notes">
@@ -1491,7 +1501,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
       </div>
       {/* Said whether or not a timer is running yet: a new one is shown to players unless it's hidden. */}
       <p className="muted small timers-shown-note">
-        Players can see every timer you start: on the Table screen (a TV){shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye to make it GM only.
+        Players can see every timer you start: on the table screen{shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye to make it GM only.
       </p>
     </LecternPanel>
   )
@@ -1583,7 +1593,7 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
   }, [])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(undefined), 2500)
+    const t = setTimeout(() => setToast(undefined), readFor(toast.text))
     return () => clearTimeout(t)
   }, [toast])
   return (

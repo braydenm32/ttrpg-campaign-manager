@@ -24,6 +24,7 @@ import { outOfRoom, toast } from '../undo'
 import { useViewMode } from '../viewMode'
 import { errorText } from '../errorWords'
 import { glide } from '../jump'
+import { sure } from '../review'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },
@@ -65,7 +66,7 @@ export default function MapPacks() {
       </header>
       <p className="muted">
         Your own pictures as pieces for the map builder, in every one of your worlds. Upload a pack once, then switch it on for a world in{' '}
-        {world ? <Link to={`${worldPath(world.id)}/settings?at=packs`}>World settings › Map pieces</Link> : 'World settings › Map pieces'}. Players only ever get the finished map picture.
+        {world ? <Link to={`${worldPath(world.id)}/settings?at=packs`}>World settings › Advanced › Map pieces</Link> : 'World settings › Advanced › Map pieces'}. Players and readers only ever get the finished map picture.
       </p>
       {!user && (
         <p className="notice small">
@@ -427,7 +428,7 @@ function RemovePack({ pack }: { pack: MapPack }) {
       className="link danger-link"
       onClick={async () => {
         const note = using.length ? ` It’s switched on for ${using.map((w) => w.name).join(', ')}; it will be switched off.` : ''
-        if (!confirm(`Remove ${pack.name}?${note} Maps already drawn with its pieces keep them.`)) return
+        if (!(await sure({ title: `Remove ${pack.name}?`, note: `${note.trim()} Maps already drawn with its pieces keep them. The pack itself can’t be brought back.`.trim(), confirm: 'Remove pack', danger: true }))) return
         for (const w of using) await setWorldPack(w, pack.id, false)
         await removePack(pack.id)
         toast(`${pack.name} removed.`)
@@ -496,7 +497,7 @@ function PieceEditor({ piece, onClose }: { piece: PackPiece; onClose: () => void
                 const pics = await makePictures(files.map((f) => ({ path: f.name, blob: f })))
                 await replacePictures(piece.id, pics)
                 forgetPictures(piece.id)
-                toast(`${piece.label} has new pictures. Maps drawn with the old ones keep them until you swap in World settings › Map pieces.`)
+                toast(`${piece.label} has new pictures. Maps drawn with the old ones keep them until you swap in World settings › Advanced › Map pieces.`)
               } catch {
                 toast('Couldn’t read those pictures.')
               } finally {

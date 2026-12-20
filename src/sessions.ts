@@ -1,4 +1,4 @@
-import { blankLectern, blankPrep, db, newId, type CalDate, type Campaign, type CheckItem, type Encounter, type Entity, type PrepScene, type Session } from './db'
+import { blankLectern, blankPrep, db, newId, type Brought, type CalDate, type Campaign, type CheckItem, type Encounter, type Entity, type PrepScene, type Session, type SessionPrep, type World } from './db'
 import { encounterLoaded } from './encounters'
 
 /** Today's date on this device, "2026-10-26" (not UTC, which is a day off in the evening or morning in many places). */
@@ -101,24 +101,79 @@ export async function bookNextSession(worldId: string, campaignId: string, date:
   return createNextSession(worldId, campaignId, date)
 }
 
+/** A session's brought things as kept, cleaned (an entry can come from a backup or another device). */
+function readBrought(v: unknown): Brought | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const b = v as Record<string, unknown>
+  const ids = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])
+  const out: Brought = { from: typeof b.from === 'number' ? b.from : 0, title: typeof b.title === 'string' ? b.title : '', scenes: ids(b.scenes), clues: ids(b.clues), fights: ids(b.fights) }
+  return out.scenes.length || out.clues.length || out.fights.length ? out : undefined
+}
+
+/** What a session brought from the last one, until its card on Prepare is answered (gmScreen.brought). */
+export const broughtOf = (world: Pick<World, 'gmScreen'> | null | undefined, sessionId: string) => readBrought(world?.gmScreen?.brought?.[sessionId])
+
+/**
+ * The GM screen with what a session brought changed (undefined: taken away), and the entries of the
+ * sessions in `gone` (ones just binned) dropped. Never dropped for a session this device merely
+ * doesn't have: on another device the world can arrive a moment before the session it speaks of.
+ */
+export function withBrought(world: Pick<World, 'gmScreen'>, sessionId: string, b: Brought | undefined, gone: readonly string[] = []) {
+  const gm = { pages: [], rolls: [], ...(world.gmScreen ?? {}) }
+  const all: Record<string, Brought> = {}
+  for (const [k, v] of Object.entries(gm.brought ?? {})) {
+    const kept = readBrought(v)
+    if (kept && k !== sessionId && !gone.includes(k)) all[k] = kept
+  }
+  const next = readBrought(b)
+  if (next && sessionId && !gone.includes(sessionId)) all[sessionId] = next
+  return { ...gm, brought: Object.keys(all).length ? all : undefined }
+}
+
+/** Changes what a session brought (read fresh, in one go with the world); `gone`: sessions just binned, whose notes go. */
+export async function changeBrought(worldId: string, sessionId: string, change: (now: Brought | undefined) => Brought | undefined, gone: readonly string[] = []) {
+  await db.transaction('rw', db.worlds, async () => {
+    const world = await db.worlds.get(worldId)
+    if (!world) return
+    const next = change(broughtOf(world, sessionId))
+    const gmScreen = withBrought(world, sessionId, next, gone)
+    if (JSON.stringify(gmScreen.brought) === JSON.stringify(world.gmScreen?.brought)) return
+    await db.worlds.update(worldId, { gmScreen, updatedAt: Date.now() })
+  })
+}
+
+/** What came into a plan from session `from`, added to what the session already says it brought. */
+const addBrought = (now: Brought | undefined, from: Pick<Session, 'number' | 'title'>, prep: Pick<SessionPrep, 'scenes' | 'clues' | 'encounters'>): Brought => ({
+  from: from.number,
+  title: from.title,
+  scenes: [...(now?.scenes ?? []), ...prep.scenes.map((x) => x.id)],
+  clues: [...(now?.clues ?? []), ...prep.clues.map((x) => x.id)],
+  fights: [...(now?.fights ?? []), ...prep.encounters.map((x) => x.id)],
+})
+
 /**
  * Makes the next session of a campaign. The prep starts with the clues the players haven't found
  * and the scenes they didn't reach last time, and the Lectern starts where the party left off
- * (same place, same people around). It has no date until one is set or booked.
+ * (same place, same people around), but only when that last session was played, or at least
+ * started at the table (a GM who skipped "Mark as played" still gets the leftovers): one never
+ * played hands nothing on. What came is noted (gmScreen.brought) for the card on the new session's Prepare.
+ * It has no date until one is set or booked.
  */
 export async function createNextSession(worldId: string, campaignId: string, date = '') {
   const all = await db.sessions.where({ campaignId }).sortBy('number')
   const prev = all.at(-1)
   const number = (prev?.number ?? 0) + 1
   const prep = blankPrep()
-  if (prev?.prep) {
+  // Only a session that was played, or started, hands anything on (its plan, its place, its people).
+  const bring = !!prev && (isPlayed(prev) || !!prev.startedAt)
+  if (prev?.prep && bring) {
     const { fights, map } = waitingFights(prev)
     prep.clues = carried(prev.prep.clues, prev.number)
     prep.encounters = fights
     prep.scenes = carriedScenes(prev.prep.scenes, prev.number, map)
   }
   const lectern = blankLectern()
-  if (prev?.lectern) {
+  if (prev?.lectern && bring) {
     lectern.sceneId = prev.lectern.sceneId
     lectern.sceneText = prev.lectern.sceneText
     lectern.presentIds = [...prev.lectern.presentIds]
@@ -138,10 +193,11 @@ export async function createNextSession(worldId: string, campaignId: string, dat
     entityIds: [],
     recordings: [],
     prep: prep.clues.length || prep.scenes.length || prep.encounters.length ? prep : undefined,
-    lectern: prev?.lectern ? lectern : undefined,
+    lectern: prev?.lectern && bring ? lectern : undefined,
     createdAt: Date.now(),
   }
   await db.sessions.add(session)
+  if (prev && session.prep) await changeBrought(worldId, session.id, () => addBrought(undefined, prev, session.prep!))
   return session
 }
 
@@ -407,6 +463,8 @@ export async function markPlayed(session: Session) {
           s.lectern.combat = structuredClone(running)
         }
       })
+  // The card on its Prepare says what came, whether the session was just made or already waiting.
+  if (added.size) await changeBrought(session.worldId, next.id, (now) => addBrought(now, session, { scenes, clues, encounters: toFight.fights }))
   // The new session as this left it, to tell on Undo whether anybody has touched it since.
   const asMade = made && (added.size || running ? await db.sessions.get(made.id) : made)
   const undo = async () => {
@@ -415,8 +473,12 @@ export async function markPlayed(session: Session) {
     await backToPlanning?.()
     if (made) {
       const now = await db.sessions.get(made.id)
-      if (now && JSON.stringify(now) === JSON.stringify(asMade)) return void (await db.sessions.delete(made.id))
+      if (now && JSON.stringify(now) === JSON.stringify(asMade)) {
+        await db.sessions.delete(made.id)
+        return void (await changeBrought(session.worldId, made.id, () => undefined))
+      }
     }
+    if (added.size) await changeBrought(session.worldId, next.id, (now) => now && { ...now, scenes: now.scenes.filter((id) => !added.has(id)), clues: now.clues.filter((id) => !added.has(id)), fights: now.fights.filter((id) => !added.has(id)) })
     if (added.size || running)
       await db.sessions
         .where('id')

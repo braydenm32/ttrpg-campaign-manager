@@ -17,6 +17,8 @@ import { isVttFile, readVtt } from '../mapArt/vttImport'
 import { TOOLS, whereFor } from '../nav'
 import { onPhone } from '../onPhone'
 import { useWords } from '../building'
+import { warnUntilClosed } from '../undo'
+import { errorText } from '../errorWords'
 
 export default function MapList() {
   const { worldId } = useWorld()
@@ -64,7 +66,7 @@ export default function MapList() {
       })
       navigate(`${worldPath(worldId)}/maps/${id}`)
     } catch (err) {
-      alert((err as Error).message)
+      warnUntilClosed(errorText('Couldn’t add that map. Check the file is a picture (or a Dungeondraft .dd2vtt file), then try again.', err))
     } finally {
       setBusy(false)
     }
@@ -95,7 +97,7 @@ export default function MapList() {
         <Empty>
           {isGM
             ? 'Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan, or a Dungeondraft .dd2vtt file), then add clickable pins and regions.'
-            : 'Your GM hasn’t shared a map yet.'}
+            : 'No map has been shared with you yet.'}
         </Empty>
       ) : (
         <div className="card-grid">

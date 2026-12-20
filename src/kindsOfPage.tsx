@@ -35,15 +35,16 @@ export function sheetKinds(world: World, building = false) {
   return [
     ...SHEET_TYPES.filter((t) => !building || !GAME_KINDS.includes(t)).map((t) => ({
       key: t as string,
-      label: t === 'pc' ? 'Player characters' : t === 'npc' && !building ? 'NPCs and creatures' : kindLabel(t, world.id).many,
+      label: t === 'pc' ? 'Player characters' : kindLabel(t, world.id).many,
     })),
     ...(world.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, label: c.many })),
   ]
 }
 
 /** Which kinds a link can be kept to: any page, or one kind of page. */
-const linkKinds = (world: World) => [
-  ...PICKER_TYPES.filter((t) => t !== 'table').map((t) => ({ key: t as string, label: kindLabel(t, world.id).many })),
+const linkKinds = (world: World, building = false, used: (string | undefined)[] = []) => [
+  // A world with no game leaves the game's kinds out (WORLDBUILDING-2 p), but never one a detail already offers first.
+  ...PICKER_TYPES.filter((t) => t !== 'table' && (!building || !GAME_KINDS.includes(t) || used.includes(t))).map((t) => ({ key: t as string, label: kindLabel(t, world.id).many })),
   ...(world.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, label: c.many })),
 ]
 
@@ -80,7 +81,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
   const game = gameOf(system)
   // The party card and the initiative line are for characters and creatures; a phone tile for player characters.
   const atTable = !building && (kind === 'pc' || kind === 'npc' || kind.startsWith('custom:'))
-  const pages = linkKinds(world)
+  const pages = linkKinds(world, building, fields.map((x) => x.of))
   const lockTitle = (x: SheetField) =>
     x.kind === 'heading'
       ? x.gm
@@ -97,7 +98,8 @@ export function SheetSetupEditor({ world }: { world: World }) {
     <>
       <button type="button" className={`ghost field-lock ${x.gm ? 'on' : ''}`} title={lockTitle(x)} aria-label={x.gm ? `${x.name}: ${words.hidden}` : `${x.name}: ${building ? 'public' : 'players know'}`} aria-pressed={!!x.gm} onClick={() => change(i, { gm: !x.gm || undefined })}>
         <Ico as={x.gm ? Lock : Eye} />
-        {x.kind === 'heading' && <span className="small"> {x.gm ? words.hidden : building ? 'Public' : 'Players see it'}</span>}
+        {/* Written on every row, a heading's and a detail's alike (PAGES-17). */}
+        <span className="small"> {x.gm ? words.hidden : building ? 'Public' : 'Players know'}</span>
       </button>
       <span className="sheet-field-move">
         <button type="button" className="ghost" disabled={i === 0} aria-label={`Move ${x.name} up`} onClick={() => move(i, -1)}>
@@ -133,7 +135,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
   return (
     <div className="sheet-setup">
       <h3>
-        Sheets <Help topic="sheetSetup" />
+        Sheet setup <Help topic="sheetSetup" />
       </h3>
       <div className="row wrap">
         <label className="row">

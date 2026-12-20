@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { blankEntity, db, ENTITY_LABELS, isStoryPage, kindLabel, restoreDeletedPage, type Entity, type EntityType, type Session } from './db'
+import { blankEntity, db, isStoryPage, kindLabel, restoreDeletedPage, type Entity, type EntityType, type Session } from './db'
+import { TypeIcon } from './icons'
 import { toast } from './undo'
 import { Help } from './help'
 import { nameIndex } from './links'
@@ -66,7 +67,7 @@ export function MakePageButtons({ worldId, name, onMade }: { worldId: string; na
             openNewPage(navigate, blankEntity(worldId, t, name.trim()))
           }}
         >
-          {ENTITY_LABELS[t].icon} {kindLabel(t, worldId).one}
+          <TypeIcon type={t} /> {kindLabel(t, worldId).one}
         </button>
       ))}
     </span>

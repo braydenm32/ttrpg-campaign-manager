@@ -6,7 +6,7 @@ import { db, type Campaign, type Entity, type Session, type World } from './db'
 import { Help } from './help'
 import { featuredInPlay, inHand, markPlayed, notesFromPlay, unmarkPlayed } from './sessions'
 import { Ico } from './icons'
-import { Broadcast, CheckCircle, Eye, EyeSlash, FlagCheckered, ListChecks } from '@phosphor-icons/react'
+import { Broadcast, CheckCircle, Eye, EyeSlash, FlagCheckered, ListChecks, Lock } from '@phosphor-icons/react'
 import { worldPath } from './paths'
 import { liveEndedHere, liveSessionOf, setLiveSession, useLiveSession } from './cloud/table'
 import { useLiveRecording } from './recordingStore'
@@ -49,10 +49,10 @@ export function useFinish(session: Session) {
   const recording = useLiveRecording()
   const [busy, setBusy] = useState(false)
   const blocked = recording?.sessionId === session.id ? 'Stop the recording first' : undefined
-  /** `sure`: the GM has just said they played it (the Desk's "Did you play it?"), so there's nothing to ask. */
+  /** `sure`: the GM has just said they played it (the Desk's "Did you play it?"), so players' screens stay as they are. */
   const finish = async ({ sure = false } = {}) => {
     if (blocked || busy) return
-    if (!sure && !session.startedAt && live !== session.id && !confirm('You haven’t started playing this one. Mark it played anyway?')) return
+    // Not started yet: no question first, since the note's Undo puts it all back.
     setBusy(true)
     try {
       // Players' Common Room stops showing this session as being played.
@@ -128,7 +128,7 @@ export function ShowToPlayers({
   if (!review)
     return (
       <div className="row wrap show-players">
-        <span className="chip">🔒 GM only</span>
+        <span className="chip"><Ico as={Lock} /> GM only</span>
         <button type="button" onClick={() => setReview(true)}>
           <Ico as={Eye} /> Reveal to players…
         </button>

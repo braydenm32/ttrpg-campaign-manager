@@ -253,7 +253,7 @@ export function ResultCard({
     if (named.length) {
       const answer = await ask({
         title: 'Show this to players?',
-        note: 'It goes on every player’s screen and the TV, and into their Handouts.',
+        note: 'It goes on every player’s screen and the table screen, and into their Handouts.',
         see: [plain(safe).slice(0, 200)],
         warn: `It has ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in it: ${named.join(', ')}.`,
         confirm: 'Show it anyway',

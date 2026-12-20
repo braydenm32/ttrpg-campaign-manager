@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import type { Visibility } from './db'
 import { Ico } from './icons'
-import { Lock } from '@phosphor-icons/react'
+import { Eye, Lock } from '@phosphor-icons/react'
 import { saving } from './undo'
 
 export function VisibilityToggle({
@@ -18,7 +18,7 @@ export function VisibilityToggle({
       title={value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.'}
       onClick={() => onChange(value === 'gm' ? 'players' : 'gm')}
     >
-      {value === 'gm' ? '🔒 GM only' : '👁 Players can see this'}
+      {value === 'gm' ? <><Ico as={Lock} /> GM only</> : <><Ico as={Eye} /> Players can see this</>}
     </button>
   )
 }

@@ -12,7 +12,7 @@ import { isOpenQuest } from '../counts'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { LeadsView } from '../players/Leads'
 import { useViewMode } from '../viewMode'
-import { Ico } from '../icons'
+import { Ico, URGENCY_ICONS } from '../icons'
 import { Graph, Spiral } from '@phosphor-icons/react'
 import { useCampaignFilter } from '../campaignPages'
 import { useWords } from '../building'
@@ -121,7 +121,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
         <select value={urgency} onChange={(e) => setUrgency(e.target.value as typeof urgency)} title="How pressing it is" aria-label="How pressing it is">
           {(['high', 'normal', 'low'] as const).map((u) => (
             <option key={u} value={u}>
-              {URGENCY[u].icon} {URGENCY[u].label}
+              {URGENCY[u].label}
             </option>
           ))}
         </select>
@@ -152,7 +152,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
         )}
       </div>
       <p className="muted small thread-legend">
-        Columns say where a quest stands{words.building ? '' : ' with the players'}; <span aria-hidden="true">🔥</span> pressing, <span aria-hidden="true">⏳</span> normal and <span aria-hidden="true">🕯️</span> slow burn say how soon it bites, and order each column.
+        Columns say where a quest stands{words.building ? '' : ' with the players'}; <Ico as={URGENCY_ICONS.high} /> pressing, <Ico as={URGENCY_ICONS.normal} /> normal and <Ico as={URGENCY_ICONS.low} /> slow burn say how soon it bites, and order each column.
         {coming && (
           <>
             {' '}

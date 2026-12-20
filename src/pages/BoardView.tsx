@@ -1,4 +1,4 @@
-import { binBoard } from '../bin'
+import { binBoard, deletedNote } from '../bin'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { Ico, TypeIcon } from '../icons'
 import { PushPin, Spiral } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
+import { forDevice } from '../onPhone'
 
 const W = 2400
 const H = 1600
@@ -129,9 +130,10 @@ function BoardEditor({ board, worldId }: { board: Board; worldId: string }) {
           <button
             className="danger"
             onClick={async () => {
-              if (!confirm(`Delete the board “${board.name}”? The pages on it are kept.`)) return
-              await binBoard(board.id)
+              // No question: it waits in Recently deleted, and the note's Undo puts it back.
+              const bin = await binBoard(board.id)
               navigate(`${worldPath(worldId)}/boards`)
+              deletedNote(`The board “${board.name}” is deleted. The pages on it are kept.`, bin)
             }}
           >
             Delete board
@@ -159,7 +161,7 @@ function BoardEditor({ board, worldId }: { board: Board; worldId: string }) {
         </form>
         {connectFrom && (
           <span className="notice small">
-            <Ico as={Spiral} /> Now click the card to tie the string to. <button className="link" onClick={() => setConnectFrom(undefined)}>Cancel</button>
+            <Ico as={Spiral} />{forDevice(' Now click the card to tie the string to. ')}<button className="link" onClick={() => setConnectFrom(undefined)}>Cancel</button>
           </span>
         )}
         {string && (

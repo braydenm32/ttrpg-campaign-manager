@@ -7,6 +7,7 @@ import { Sparkle } from '@phosphor-icons/react'
 import { useAuthSession } from '../cloud/auth'
 import { saveKeysToAccount, useAccountKeys } from './accountKeys'
 import { toast } from '../undo'
+import { sure } from '../review'
 
 /** Keys and choices for transcription and recaps. Stored on this device, and the keys in the account if the GM ticks it. */
 export function AiSettingsSection() {
@@ -19,7 +20,7 @@ export function AiSettingsSection() {
         <Ico as={Sparkle} /> AI tools (this device) <Help topic="aiTools" />
       </h2>
       <p className="muted">
-        Used to turn session recordings into transcripts and recaps. These settings stay on this device and apply to all your
+        Used by the Archivist, imports and the other Claude tools, and to turn session recordings into transcripts and recaps. These settings stay on this device and apply to all your
         worlds. Keys are never put in worlds or backups. Tick “Save my keys to my account” to have them on every device you
         sign in on; otherwise add them again on each device you use.
       </p>
@@ -62,9 +63,18 @@ export function AiSettingsSection() {
             type="checkbox"
             checked={s.keysInAccount}
             disabled={!user || account.status === 'loading' || account.status === 'saving'}
-            onChange={(e) => {
-              if (e.target.checked || confirm('Take your keys out of your account? This device keeps its copy; other devices keep theirs too until you remove them there.'))
-                saveKeysToAccount(e.target.checked)
+            onChange={async (e) => {
+              const on = e.target.checked
+              if (
+                on ||
+                (await sure({
+                  title: 'Take your keys out of your account?',
+                  note: 'They are deleted from your account. This device keeps its copy; other devices keep theirs too until you remove them there.',
+                  confirm: 'Take them out',
+                  danger: true,
+                }))
+              )
+                saveKeysToAccount(on)
             }}
           />
           <span>

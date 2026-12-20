@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
-import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, typeLabel, type EntityType } from '../db'
+import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, LEAD_LABEL, readerLabel, type EntityType } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { TypeIcon } from '../icons'
@@ -32,7 +32,7 @@ export default function Everything() {
   // How many of each kind players can read, for the GM.
   const seen = (key: string) => pagesIn(entities, world, key).filter((e) => e.visibility === 'players').length
   const kinds = [
-    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
+    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: !isGM && t === 'quest' ? LEAD_LABEL.many : kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
     ...(world?.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, to: typePath(worldId, 'custom', c.id), label: c.many, icon: <TypeIcon type="custom" custom={c} size="1.4em" /> })),
     { key: 'other', to: typePath(worldId, 'custom'), label: ENTITY_LABELS.custom.many, icon: <TypeIcon type="custom" size="1.4em" /> },
   ]
@@ -82,7 +82,7 @@ export default function Everything() {
                 <Link to={pagePath(worldId, e.id)}>
                   <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {e.name}
                 </Link>{' '}
-                {isGM && <SeenMark entity={e} />} <span className="muted small">· {typeLabel(e, world).one}</span>
+                {isGM && <SeenMark entity={e} />} <span className="muted small">· {readerLabel(e, world, isGM).one}</span>
               </li>
             ))}
           </ul>

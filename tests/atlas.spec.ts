@@ -170,8 +170,15 @@ test('The Quests board keeps its search when you come Back from a quest', async 
   test.skip(device === 'phone', 'The address is the same on a phone.')
   const w = `/w/${world.slug}`
   await open(page, `${w}/quests`)
-  // The card's name may start with how pressing it is (an icon); search by the words.
-  const name = (await page.locator('.thread-name').first().innerText()).replace(/^[^\p{L}\p{N}]+/u, '').trim()
+  // The card's name may start with how pressing it is (an icon, and its word for a screen reader): search by the quest's own words.
+  const name = await page
+    .locator('.thread-name')
+    .first()
+    .evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement
+      copy.querySelectorAll('.thread-urgency').forEach((x) => x.remove())
+      return (copy.textContent ?? '').trim()
+    })
   const words = name.slice(0, 12).trim()
   const search = page.getByRole('searchbox', { name: 'Filter quests' })
   await search.fill(words)

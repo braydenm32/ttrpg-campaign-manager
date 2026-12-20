@@ -4,6 +4,7 @@ import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
 import { ToastHost } from './undo'
+import { AskHost } from './review'
 import { useTuckingTopBar } from './phoneFrame'
 import { TipsSwitch } from './help'
 import type { AreaId } from './nav'
@@ -99,6 +100,8 @@ export default function App() {
     <ViewModeProvider>
       <CloudBoot />
       <UpdateBanner />
+      {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
+      <AskHost />
       <Router>
         <Routes>
           <Route path="/" element={<Home />} />

@@ -9,7 +9,8 @@ import { Modal } from './components'
 import './more.css'
 import { formatBytes } from './hooks'
 import { pagePath, worldPath } from './paths'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
+import { errorText } from './errorWords'
 import { BackupButton } from './BackupReminder'
 import { listPlayers, UNNAMED } from './cloud/players'
 import { oneShotOf, planReset, resetToStart, saveStartingPoint, setOneShot, startingPointFromBackup, startingPointSize, type ResetPlan } from './oneShot'
@@ -61,7 +62,7 @@ function FromBackup({ world, label }: { world: World; label: string }) {
             if (!oneShotOf(world)) await setOneShot(world.id, { ...(world.gmScreen?.oneShot ?? {}), on: true, since: Date.now() })
             toast(`The backup from ${when(sp.savedAt)} is now this world’s starting point on this device.`)
           } catch (err) {
-            alert((err as Error).message)
+            warnUntilClosed(errorText('That backup couldn’t be used as the starting point. Check it is a backup of this world, then try again.', err))
           } finally {
             setBusy(false)
           }
@@ -76,13 +77,13 @@ export function OneShotSettings({ world }: { world: World }) {
   const os = oneShotOf(world)
   const sp = useStartingPoint(world.id)
   const [busy, setBusy] = useState(false)
-  const save = async (message: string) => {
+  const save = async (message: string, undo?: () => unknown) => {
     setBusy(true)
     try {
       await saveStartingPoint(world.id)
-      toast(message)
+      toast(message, undo)
     } catch (e) {
-      alert(`The starting point couldn’t be saved (${(e as Error).message}). If this device is short of space, free some up and try again.`)
+      warnUntilClosed(`The starting point couldn’t be saved. ${errorText('If this device is short of space, free some up and try again.', e)}`)
     } finally {
       setBusy(false)
     }
@@ -132,10 +133,14 @@ export function OneShotSettings({ world }: { world: World }) {
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                (!sp || confirm(`Save the world as it is now as its starting point? Resets will come back to this instead of how it was ${when(sp.savedAt)}.`)) &&
-                save('The world as it is now is the starting point.')
-              }
+              onClick={async () => {
+                // No question: Undo puts the starting point from before back.
+                const was = await db.startingPoints.get(world.id)
+                void save(
+                  was ? `The world as it is now is the starting point. Resets come back to this instead of how it was ${when(was.savedAt)}.` : 'The world as it is now is the starting point.',
+                  was && (() => db.startingPoints.put(was)),
+                )
+              }}
             >
               {sp ? 'Update starting point' : 'Save the world as it is now'}
             </button>
@@ -144,10 +149,14 @@ export function OneShotSettings({ world }: { world: World }) {
               type="button"
               className="ghost"
               onClick={async () => {
-                if (!confirm('Stop running this world as a one-shot? The starting point saved on this device is removed. The Past runs page stays.')) return
+                // No question: Undo puts the one-shot and the starting point saved on this device back.
+                const was = await db.startingPoints.get(world.id)
                 await setOneShot(world.id, { ...os, on: false })
                 await db.startingPoints.delete(world.id)
-                toast('This world is no longer a one-shot.')
+                toast('This world is no longer a one-shot, and its starting point is gone from this device. The Past runs page stays.', async () => {
+                  if (was) await db.startingPoints.put(was)
+                  await setOneShot(world.id, os)
+                })
               }}
             >
               Stop being a one-shot
@@ -186,6 +195,7 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
   const [freeCharacters, setFreeCharacters] = useState(true)
   const [clearNotes, setClearNotes] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
   const cloud = !!world.cloud?.enabled
   useEffect(() => {
     let live = true
@@ -206,13 +216,14 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
   const shown = all ? pages : pages.slice(0, SHORT)
   const run = async () => {
     setBusy(true)
+    setFailed('')
     try {
       const { run, problems } = await resetToStart(world.id, { keep: [...keep], log, removePlayers: cloud && removePlayers, freeCharacters: cloud && freeCharacters, clearNotes: cloud && clearNotes })
       onClose()
       navigate(worldPath(world.id))
       toast(`Reset for the next table.${log ? ` Run ${run} is on the Past runs page.` : ''}${problems.length ? ` Not done: ${problems.join('; ')}.` : ''}`)
     } catch (e) {
-      alert(`The world couldn’t be reset (${(e as Error).message}). Nothing was changed.`)
+      setFailed(`The world couldn’t be reset. Nothing was changed. ${errorText('Try again; if it keeps failing, download a backup first.', e)}`)
       setBusy(false)
     }
   }
@@ -300,6 +311,11 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
           <div className="row wrap">
             <BackupButton worldId={world.id} label="Download a backup first" />
           </div>
+          {failed && (
+            <p className="error" role="alert">
+              {failed}
+            </p>
+          )}
           <div className="row wrap">
             <button type="button" className="danger" disabled={busy} onClick={run}>
               {busy ? 'Resetting…' : 'Reset now'}

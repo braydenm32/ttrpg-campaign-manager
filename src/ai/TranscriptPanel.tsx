@@ -11,6 +11,7 @@ import { Ico } from '../icons'
 import { Cloud, Desktop, Scroll, UsersThree } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { removeWithUndo, toast } from '../undo'
+import { sure } from '../review'
 import { partyOf } from '../sessions'
 import { forgetVoices, keepPrints, rememberVoice, savedVoices } from './voicesSaved'
 
@@ -108,7 +109,15 @@ function TranscriptPanelWithAi({
     if (!resuming && !asset) return setError('The audio file for this recording is missing.')
     // The first time on this device, check the table agreed to their voices going to a US company.
     if (engine === 'cloud' && !resuming && !getAiSettings().assemblyAgreed) {
-      if (!confirm('“Transcribe in the cloud” uploads the whole recording to AssemblyAI, a company in the United States, to be turned into text.\n\nDid everyone who was recorded agree to sending it to AssemblyAI (US)?')) return
+      if (
+        !(await sure({
+          title: 'Did everyone agree to sending it to AssemblyAI?',
+          note: '“Transcribe in the cloud” uploads the whole recording to AssemblyAI, a company in the United States, to be turned into text. Ask everyone who was recorded first.',
+          confirm: 'Everyone agreed: send it',
+          danger: true,
+        }))
+      )
+        return
       setAiSettings({ assemblyAgreed: true })
     }
     const abort = new AbortController()
@@ -186,7 +195,15 @@ function TranscriptPanelWithAi({
         () => saveTranscript(sessionId, recording.assetId, was),
       )
     // AssemblyAI's copy goes first, so the table's talk isn't left there; it can't be picked up again afterwards.
-    if (!confirm('Start over? The cloud transcript is deleted from AssemblyAI too, so it can’t be picked up again.')) return
+    if (
+      !(await sure({
+        title: 'Start the transcript over?',
+        note: 'The cloud transcript is deleted from AssemblyAI too, so it can’t be picked up again.',
+        confirm: 'Start over',
+        danger: true,
+      }))
+    )
+      return
     setNote('')
     await saveTranscript(sessionId, recording.assetId, undefined)
     const { forgetCloudJob } = await import('./cloud')
@@ -259,7 +276,13 @@ function TranscriptPanelWithAi({
         transcript={t}
         seek={seek}
         focus={focus}
-        onRedo={() => saveTranscript(sessionId, recording.assetId, undefined)}
+        onRedo={() =>
+          removeWithUndo(
+            'Transcript thrown away, ready to make a new one.',
+            () => saveTranscript(sessionId, recording.assetId, undefined),
+            () => saveTranscript(sessionId, recording.assetId, t),
+          )
+        }
       />
     </>
   )
@@ -330,9 +353,8 @@ function TranscriptView({
         )}
         <button
           className="ghost small"
-          onClick={() => {
-            if (confirm('Throw away this transcript and make a new one?')) onRedo()
-          }}
+          // No question: the note's Undo puts the transcript back.
+          onClick={onRedo}
         >
           Redo
         </button>
@@ -548,7 +570,15 @@ function ForgetVoices({ worldId }: { worldId: string }) {
       <button
         className="small ghost"
         onClick={async () => {
-          if (!confirm('Forget every voice this device remembers in this world? Names already given stay.')) return
+          if (
+            !(await sure({
+              title: 'Forget every voice?',
+              note: 'This device forgets every voice it remembers in this world, for good. Names already given stay.',
+              confirm: 'Forget them',
+              danger: true,
+            }))
+          )
+            return
           forgetVoices(worldId, assets ?? [])
           setCount(0)
         }}

@@ -745,7 +745,9 @@ test('renaming one of two pages with the same name leaves [[links]] to that name
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', east.id))?.name).toBe('ZZCaptain Hale')
     expect((await getRecord(page, 'entities', linker.id))?.body).toBe('Ask the [[ZZGate Guard]] about the toll.')
-    await expect.poll(() => said.join(' ')).toContain('were left as they are')
+    // Said in a note that stays until it is closed, never in the browser's box.
+    await expect(page.locator('.save-warning')).toContainText('were left as they are')
+    expect(said).toEqual([])
   } finally {
     await putBack(page, 'entities', [east, west, linker].map((r) => [r.id, null] as [string, null]))
   }

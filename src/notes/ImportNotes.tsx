@@ -302,10 +302,10 @@ function NotesReview({
                 <input className="notes-name" value={r.page.name} onChange={(e) => setPage(i, { name: e.target.value })} aria-label="Name" />
               </div>
               <div className="notes-where">
-                <select value={r.page.type} onChange={(e) => setPage(i, { type: e.target.value as EntityType })} aria-label="Type" disabled={!!r.into}>
+                <select value={r.page.type} onChange={(e) => setPage(i, { type: e.target.value as EntityType })} aria-label="Kind" disabled={!!r.into}>
                   {TYPES.map((t) => (
                     <option key={t} value={t}>
-                      {ENTITY_LABELS[t].icon} {ENTITY_LABELS[t].one}
+                      {ENTITY_LABELS[t].one}
                     </option>
                   ))}
                 </select>

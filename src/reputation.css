@@ -4,7 +4,7 @@
 .rep-measure { display: flex; align-items: baseline; gap: .5em; flex-wrap: wrap; }
 .rep-measure strong { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); }
 .rep-ladder { list-style: none; margin: 0 0 .4em; padding: 0; display: flex; flex-wrap: wrap; gap: .3em; }
-.rep-ladder li { font-size: .85em; padding: .15em .6em; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+.rep-ladder li { font-size: max(.8rem, .85em); padding: .15em .6em; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
 .rep-ladder li.lit { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .rep-ladder li[aria-current='step'] { font-weight: 600; }
 .rep-scale { display: flex; align-items: center; gap: .6em; }

@@ -366,7 +366,12 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
             Undo last day
           </button>
         )}
-        <button className="ghost small" onClick={() => (arrived || confirm('End this journey? Its log is cleared.')) && edit((l) => void (l.journey = undefined))}>
+        <button className="ghost small" onClick={async () => {
+            // No question: Undo puts the journey and its log back as they were.
+            const was = structuredClone(j)
+            await edit((l) => void (l.journey = undefined))
+            toast('Journey ended and its log cleared.', () => edit((l) => void (l.journey = was)))
+          }}>
           End journey
         </button>
       </div>

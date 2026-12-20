@@ -7,7 +7,7 @@
 /* What players see: three parts, each a heading and its controls flowing on. */
 .players-see h2 { margin: 0 0 .4em; }
 .players-see .see-part { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; margin: 0 0 1em; padding: 0; border: none; background: none; }
-.players-see .see-part > h3 { flex: 1 0 100%; margin: .3em 0 0; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.players-see .see-part > h3 { flex: 1 0 100%; margin: .3em 0 0; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .players-see .see-part > .inline-check,
 .players-see .see-part > .see-row { flex: 1 0 100%; }
 .players-see .see-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; }

@@ -17,7 +17,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from '
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
+import { blankEntity, db, isStoryPage, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -49,7 +49,7 @@ import { CharacterFame } from '../reputation'
 import { QuestBox, questProgress } from '../quests'
 import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
-import { markSaved, saveFailed, toast } from '../undo'
+import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
 import { Bank, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { initials } from '../text'
@@ -218,7 +218,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   return (
     <div className="page entity-page" id="page-top">
       <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
-        <Link to={typePath(worldId, e.type, e.customType)}>{typeLabel(e, world).many}</Link>
+        <Link to={typePath(worldId, e.type, e.customType)}>{readerLabel(e, world, isGM).many}</Link>
         {ancestors.map((a, i) => (
           <span key={a.id} className={i < ancestors.length - 1 ? 'crumb-mid' : 'crumb-last'}>
             {/* On a phone the places in between fold into "…". */}
@@ -237,7 +237,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       <header className="page-header entity-head">
         <div>
           <div className="kicker">
-            <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {typeLabel(e, world).one}
+            <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {readerLabel(e, world, isGM).one}
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
             {e.type === 'item' && e.heldBy && ` · carried by ${e.heldBy === 'party' ? 'the party' : (entities.find((x) => x.id === e.heldBy)?.name ?? 'someone')}`}
             {e.type === 'event' &&
@@ -246,7 +246,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               ` · ${eventPart(e, world)}`}
             {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
-            {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
+            {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>
           <div className="title-row">
             <ArmsBadge
@@ -347,7 +347,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       )}
       {e.template && (
         <p className="notice">
-          <Ico as={Ruler} /> This is a template <Help topic="templates" />: a starting point for new {typeLabel(e, world).many.toLowerCase()}. It’s
+          <Ico as={Ruler} /> This is a template <Help topic="templates" />: a starting point for new {lowerKind(typeLabel(e, world).many)}. It’s
           {' '}{words.hidden} and doesn’t show up in lists.
         </p>
       )}
@@ -398,7 +398,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               <Markdown text={e.gmNotes} entities={entities} worldId={worldId} showSecrets />
             </div>
           )}
-          {isGM && world && !e.template && e.type === 'npc' && <NpcLines world={world} entity={e} entities={entities} />}
+          {/* Lines to read out at the table: a game's (WORLDBUILDING-2). */}
+          {isGM && world && !words.building && !e.template && e.type === 'npc' && <NpcLines world={world} entity={e} entities={entities} />}
           {(e.body || gmNotes) && <div className="fleuron" aria-hidden="true">❦</div>}
           {!e.template && e.type === 'quest' && <QuestBox quest={e} entities={entities} isGM={isGM} worldId={worldId} />}
           {e.type === 'pc' && <CharacterFame entity={e} worldId={worldId} />}
@@ -927,12 +928,23 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       saveFailed(`“${d.name.trim() || 'this page'}”`, err)
       return
     }
-    if (renamed) alert(renamed)
+    // Links left as they were: a note that stays until it is closed, above the Undo note rather than in its place.
+    if (renamed) warnUntilClosed(renamed)
     markSaved()
     onDone()
   }
   const cancel = async () => {
-    if (dirty && !confirm('Throw away what you changed on this page?')) return
+    if (
+      dirty &&
+      (await askReview({
+        title: 'Throw away your changes?',
+        note: 'What you changed on this page since you started editing isn’t saved yet. Thrown away, it can’t be brought back.',
+        confirm: 'Throw away my changes',
+        cancel: 'Keep editing',
+        danger: true,
+      })) !== 'ok'
+    )
+      return
     leaving.current.closed = true
     clearDraft(entity.id)
     // A brand-new page goes away again, so Cancel doesn't leave clutter behind.
@@ -947,7 +959,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const saveAsTemplate = async () => {
     const t: Entity = { ...templateOf(d), name: d.name.trim() || 'Untitled', template: true }
     await db.entities.add(t)
-    alert(`Saved “${t.name}” as a template. Choose it next time you make a new ${typeLabel(d, world).one.toLowerCase()}. Templates are listed in World settings.`)
+    toast(`Saved “${t.name}” as a template. Choose it next time you make a new ${typeLabel(d, world).one.toLowerCase()}. Templates are listed in World settings.`)
   }
 
   return (
@@ -976,13 +988,13 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         </div>
         <header className="page-header">
           <div className="title-block">
-            <h1 className="sr-only">Editing {d.name || `a new ${typeLabel(d, world).one.toLowerCase()}`}</h1>
+            <h1 className="sr-only">Editing {d.name || `a new ${lowerKind(typeLabel(d, world).one)}`}</h1>
             <input
               className="title-input"
-              aria-label={`Name of this ${typeLabel(d, world).one.toLowerCase()}`}
+              aria-label={`Name of this ${lowerKind(typeLabel(d, world).one)}`}
               value={d.name}
               onChange={(ev) => set('name', ev.target.value)}
-              placeholder={`Name this ${typeLabel(d, world).one.toLowerCase()}`}
+              placeholder={`Name this ${lowerKind(typeLabel(d, world).one)}`}
               autoFocus={fresh}
               onFocus={fresh ? (ev) => ev.target.select() : undefined}
             />
@@ -1080,7 +1092,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         )}
         <div className="grid-2">
           <label>
-            Type
+            Kind
             <select
               value={d.type === 'custom' ? `custom:${d.customType}` : d.type}
               onChange={(ev) => {
@@ -1160,9 +1172,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <input
                   value={d.eventDate ?? ''}
                   onChange={(ev) => set('eventDate', ev.target.value)}
-                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : 'e.g. 1492 DR, Year of Three Ships'}
+                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : words.building ? 'e.g. Year 412, the Year of Three Ships' : 'e.g. 1492 DR, Year of Three Ships'}
                 />
               </label>
+              {/* A world with no game has one history: the campaign's part only for an event already filed there (WORLDBUILDING-2). */}
+              {(!words.building || d.eventEra === 'campaign') && (
               <label>
                 When
                 <select value={d.eventEra ?? 'pre'} onChange={(ev) => set('eventEra', ev.target.value as Entity['eventEra'])}>
@@ -1170,6 +1184,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   <option value="campaign">During the campaign</option>
                 </select>
               </label>
+              )}
               {d.eventEra !== 'campaign' && !!world?.ages?.length && (
                 <label>
                   <span>
@@ -1203,7 +1218,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   }}
                 >
                   <option value="">(nobody: not in the party’s hands)</option>
-                  <option value="party">🎒 The party stash</option>
+                  <option value="party">The party stash</option>
                   <option value="page">A character, shop or place…</option>
                 </select>
               </label>
@@ -1232,7 +1247,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <option value="">(not set)</option>
                 {(Object.keys(LIFE_STATUS) as LifeStatus[]).map((k) => (
                   <option key={k} value={k}>
-                    {LIFE_STATUS[k].icon} {LIFE_STATUS[k].label}
+                    {LIFE_STATUS[k].label}
                   </option>
                 ))}
               </select>
@@ -1365,7 +1380,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             ))}
             <div className="row wrap">
               <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
-                + Field
+                + Detail
               </button>
               {DRESSED.has(d.type) && !d.fields.some((f) => isDressKey(f.key)) && (
                 <button type="button" onClick={() => set('fields', [...d.fields, { key: 'Dress', value: '' }])} title="What people wear: name a period or a people and the page links to it">
@@ -1382,7 +1397,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {world && !d.template && sheetKinds(world, words.building).some((k) => k.key === sheetKindOf(d)) && (
               <p className="muted small sheet-setup-link">
                 <Link to={`${worldPath(worldId)}/settings?at=sheets&kind=${encodeURIComponent(sheetKindOf(d))}`}>
-                  {sheet.length ? `Change the details every ${typeLabel(d, world).one.toLowerCase()} has` : `Give every ${typeLabel(d, world).one.toLowerCase()} the same details`}
+                  {sheet.length ? `Change the details every ${lowerKind(typeLabel(d, world).one)} has` : `Give every ${lowerKind(typeLabel(d, world).one)} the same details`}
                 </Link>{' '}
                 <Help topic="detailKinds" />
               </p>
@@ -1551,7 +1566,7 @@ function QuestFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: K
         <select value={d.threadUrgency ?? 'normal'} onChange={(ev) => set('threadUrgency', ev.target.value as Entity['threadUrgency'])}>
           {(['high', 'normal', 'low'] as const).map((u) => (
             <option key={u} value={u}>
-              {URGENCY[u].icon} {URGENCY[u].label}
+              {URGENCY[u].label}
             </option>
           ))}
         </select>

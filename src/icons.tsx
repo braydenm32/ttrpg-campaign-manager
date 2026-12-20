@@ -6,14 +6,21 @@ import {
   Compass,
   DiceFive,
   File,
+  Fire,
   FlagBanner,
+  Heart,
+  Hourglass,
   Key,
+  Lamp,
+  LinkSimple,
+  Question,
   Scroll,
+  Skull,
   Shield,
   Sparkle,
   User,
 } from '@phosphor-icons/react'
-import type { CustomType, EntityType } from './db'
+import type { CustomType, EntityType, LifeStatus } from './db'
 
 /**
  * One set of thin line icons for the whole app, so nothing depends on how a phone draws emoji.
@@ -41,6 +48,12 @@ export function TypeIcon({ type, custom, size = '1.1em' }: { type: EntityType; c
   const I = TYPE_ICONS[type] ?? File
   return <I className="icon" size={size} aria-hidden="true" />
 }
+
+/** A quest's urgency, drawn as a line icon on cards and in the legend (the drop-downs keep words only). */
+export const URGENCY_ICONS: Record<'high' | 'normal' | 'low', PhosphorIcon> = { high: Fire, normal: Hourglass, low: Lamp }
+
+/** A character's status (alive, dead, missing, captured) as a line icon, beside its word. */
+export const LIFE_ICONS: Record<LifeStatus, PhosphorIcon> = { alive: Heart, dead: Skull, missing: Question, captured: LinkSimple }
 
 /** A Phosphor icon at the app's usual size and weight. */
 export function Ico({ as: I, size = '1.1em', ...rest }: { as: PhosphorIcon } & IconProps) {

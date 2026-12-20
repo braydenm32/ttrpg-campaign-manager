@@ -587,7 +587,7 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
         </label>
       )}
       <p className="muted small">
-        At the Lectern, <b>▶ Start</b> on this scene does all of this at once. <Help topic="sceneCards" />
+        At the Lectern, starting this scene (<b>First scene</b>, <b>Next scene</b>, or its line in the scene list) does all of this at once. <Help topic="sceneCards" />
       </p>
     </div>
   )

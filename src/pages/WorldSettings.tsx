@@ -12,8 +12,8 @@ import { useBuilding } from '../building'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
-import { saveFailed, toast } from '../undo'
-import { db, GAME_SYSTEMS, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
+import { saveFailed, toast, warnUntilClosed } from '../undo'
+import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { familyKind } from '../families'
@@ -28,6 +28,7 @@ import {
   DownloadSimple,
   FileArrowUp,
   GearSix,
+  PuzzlePiece,
   GlobeHemisphereWest,
   Info,
   MagnifyingGlass,
@@ -55,6 +56,8 @@ import { useAuthSession } from '../cloud/auth'
 import { FeaturesSettings } from '../settingsFeatures'
 import { AboutSettings, AccountSettings } from '../settingsAccount'
 import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
+import { sure } from '../review'
+import { errorText } from '../errorWords'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -212,7 +215,7 @@ export default function WorldSettings() {
                   <option key={s}>{s}</option>
                 ))}
               </select>
-              <small className="muted">Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).</small>
+              <small className="muted">{building ? 'A world with no campaign uses none. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
             </label>
             <label>
               Description
@@ -241,8 +244,8 @@ export default function WorldSettings() {
         <section id="settings-kinds" className="kinds-of-page">
           <p className="muted small">
             {building
-              ? 'What a person or one of your own types is in this world: its sheet and its templates.'
-              : 'What a person, a player character or one of your own types is in this world: its sheet, its conditions in a fight, and its templates.'}
+              ? 'What a person or one of your own kinds is in this world: its sheet and its templates.'
+              : 'What a person, a player character or one of your own kinds is in this world: its sheet, its conditions in a fight, and its templates.'}
           </p>
           <CustomTypes world={world} update={update} />
           <div id="settings-sheets">
@@ -341,11 +344,19 @@ export default function WorldSettings() {
                 className="danger"
                 onClick={async () => {
                   const cloud = world.cloud?.enabled ? ' Its cloud copy is deleted too, so players who joined it lose it.' : ''
-                  if (!confirm(`Reset the example world? Everything you changed in it is lost.${cloud}`)) return
+                  if (
+                    !(await sure({
+                      title: 'Reset the example world?',
+                      note: `Everything you changed in it is lost, and can’t be brought back.${cloud}`,
+                      confirm: 'Reset the example world',
+                      danger: true,
+                    }))
+                  )
+                    return
                   try {
                     navigate(worldPath(await resetExampleWorld(worldId)))
                   } catch (e) {
-                    alert(`The example world couldn’t be reset (${(e as Error).message}). Your copy is unchanged.`)
+                    warnUntilClosed(`The example world couldn’t be reset. Your copy is unchanged. ${errorText('Try again in a moment.', e)}`)
                   }
                 }}
               >
@@ -514,7 +525,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
   return (
     <div>
       <h3>
-        🧩 Kinds of page <Help topic="customTypes" />
+        <Ico as={PuzzlePiece} /> Kinds of page <Help topic="customTypes" />
       </h3>
       {types.length > 0 && (
         <ul className="custom-types">
@@ -575,7 +586,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
           onChange={(e) => setDraft({ ...draft, many: e.target.value })}
           placeholder={draft.one ? `${draft.one}s` : 'Plural, e.g. Ships'}
         />
-        <button disabled={!draft.one.trim()}>+ New type</button>
+        <button disabled={!draft.one.trim()}>+ New kind</button>
       </form>
       {(!beastKind(world) || !familyKind(world)) && (
         <p className="row wrap small ready-kinds">
@@ -612,7 +623,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
               <Link to={`${pagePath(world.id, t.id)}`}>
                 <PageIcon page={t} world={world} /> {t.name}
               </Link>{' '}
-              <span className="muted small">· for new {typeLabel(t, world).many.toLowerCase()}</span>
+              <span className="muted small">· for new {lowerKind(typeLabel(t, world).many)}</span>
             </li>
           ))}
         </ul>
@@ -623,6 +634,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
 
 /** The world's cover picture and colour, shown on Home and on its book on the shelf of worlds. */
 function WorldLook({ world, update }: { world: World; update: (patch: Partial<World>) => void }) {
+  const building = useBuilding(world)
   const pictures = useLiveQuery(() => db.assets.where({ worldId: world.id }).filter((a) => a.mime.startsWith('image/')).toArray(), [world.id]) ?? []
   // The cover is for everyone: players get the picture while it's the cover (the server adds it),
   // and stop getting it if you pick another, unless it's marked for players in Files.
@@ -649,7 +661,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
           />
         ))}
       </div>
-      <p className="muted small">Cover picture (players see it too):</p>
+      <p className="muted small">Cover picture ({building ? 'readers of your wiki see it too' : 'players see it too'}):</p>
       <div className="row wrap cover-now">
         {current ? <CoverThumb asset={current} on onPick={() => setPicking(!picking)} /> : <span className="show-thumb no-cover on">None</span>}
         <button type="button" aria-expanded={picking} onClick={() => setPicking(!picking)}>

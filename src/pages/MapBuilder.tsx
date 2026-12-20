@@ -61,6 +61,7 @@ import { PlacePrompt, type PlaceChoice } from '../placePrompt'
 import { askOnPlace, pinLink } from '../placeLink'
 import { Ico } from '../icons'
 import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
+import { askFirst } from '../review'
 
 type Tool = 'select' | 'hand' | 'land' | 'coast' | 'room' | 'line' | 'tiles' | 'stamp' | 'label' | 'erase'
 
@@ -1073,10 +1074,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
 
   /** Whether a point is on the map (not in the dark margin round it). */
   const onMap = ([x, y]: Point) => x >= 0 && y >= 0 && x <= W && y <= H
-  const addLabel = (at: Point, curve?: Point[]) => {
+  const addLabel = async (at: Point, curve?: Point[]) => {
     // a label off the edge of the map would never be seen
     if (!onMap(at)) return
-    const text = labelText.trim() || prompt('Label text')?.trim()
+    const text = labelText.trim() || (await askFirst({ title: 'Add a label', input: { label: 'Label text' }, confirm: 'Add label' }))?.trim()
     if (!text) return
     const id = newId()
     commit({
@@ -1484,8 +1485,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (tool === 'label') {
         let len = 0
         for (let i = 1; i < g.points.length; i++) len += Math.hypot(g.points[i][0] - g.points[i - 1][0], g.points[i][1] - g.points[i - 1][1])
-        if (len < 12 * unitsPerPixel()) addLabel(g.points[0])
-        else addLabel(g.points[Math.floor(g.points.length / 2)], simplify(g.points, 3 * unitsPerPixel()))
+        if (len < 12 * unitsPerPixel()) void addLabel(g.points[0])
+        else void addLabel(g.points[Math.floor(g.points.length / 2)], simplify(g.points, 3 * unitsPerPixel()))
       }
       if (tool === 'line' && pts.length >= 2) {
         const way = wayOf(lineStyle, drawing)
@@ -1867,7 +1868,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                       scene !== 'battle' && drawing.rooms?.length ? 'rooms and passages' : '',
                     ].filter(Boolean)
                     const kind = scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world map'
-                    if (lost.length && !confirm(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or Undo) brings them back. Change the kind of map?`)) return
+                    // No question: the builder's Undo, or switching back, brings them back.
+                    if (lost.length) toast(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or the builder’s Undo) brings them back.`)
                     // on an uploaded picture the squares are the picture's own (Map settings › Squares), and there's no border
                     const own = map.grid?.size && map.grid.size > 0 ? map.grid.size : 70
                     commit(
@@ -2291,7 +2293,7 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
     if (!worldPacks(world ?? undefined).includes(BUILTIN_PACK))
       return (
         <p className="muted small">
-          Walls and fences come from map packs. Switch the Warded Atlas pack on for this world in <Link to={`${worldPath(worldId)}/settings?at=packs`}>World settings › Map pieces</Link>.
+          Walls and fences come from map packs. Switch the Warded Atlas pack on for this world in <Link to={`${worldPath(worldId)}/settings?at=packs`}>World settings › Advanced › Map pieces</Link>.
         </p>
       )
     return <p className="muted small">No walls or fences in your map packs yet. The Line tool draws stone walls and fences.</p>

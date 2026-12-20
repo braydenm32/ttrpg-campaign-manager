@@ -6,10 +6,11 @@ import { restoreStoryPage } from './storyActions'
 import { renameLinks } from './links'
 import { Help } from './help'
 import { binSize, deleteFromBin, emptyBin, restoreFromBin, useBin } from './bin'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
+import { sure } from './review'
 import { formatBytes, useWorld } from './hooks'
 import { Ico, PageIcon } from './icons'
-import { ClockCounterClockwise } from '@phosphor-icons/react'
+import { ArrowsSplit, BookOpen, ClockCounterClockwise, Cloud, DiceFive, Folder, MapPin, MapTrifold, MusicNote, PushPin, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 
 /**
  * Page history: every save keeps the version it replaced, on this device. Changes that arrive from
@@ -74,7 +75,7 @@ async function restoreVersion(entity: Entity, v: PageVersion) {
   await saveEntity(restored)
   if (!restored.template && restored.name.trim() !== now.name.trim()) {
     const note = await renameLinks(now.worldId, now, restored)
-    if (note) alert(note)
+    if (note) warnUntilClosed(note)
   }
 }
 
@@ -104,9 +105,11 @@ export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () 
                   onClick={async () => {
                     const pc = entity.type === 'pc' || !!entity.playerBody
                     if (
-                      !confirm(
-                        `Put “${entity.name}” back the way it was on ${when(v.at)}?\n\nIts name, description, GM notes, details and tags come back. Who can see it stays as it is now${pc ? ', and so does what the player wrote (in their own words) and their inspiration' : ''}.`,
-                      )
+                      !(await sure({
+                        title: `Put “${entity.name}” back the way it was on ${when(v.at)}?`,
+                        note: `Its name, description, GM notes, details and tags come back. Who can see it stays as it is now${pc ? ', and so does what the player wrote (in their own words) and their inspiration' : ''}. The version it has now stays in this history, so you can go back to it.`,
+                        confirm: 'Put this version back',
+                      }))
                     )
                       return
                     await restoreVersion(entity, v)
@@ -134,7 +137,7 @@ export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () 
   )
 }
 
-const BIN_ICON: Record<string, string> = { session: '📖', campaign: '🎲', file: '📁', board: '📌', sound: '🎵', map: '🗺️', pin: '📍', elsewhere: '☁️', conflict: '🔀', reset: '🔁' }
+const BIN_ICON: Record<string, PhosphorIcon> = { session: BookOpen, campaign: DiceFive, file: Folder, board: PushPin, sound: MusicNote, map: MapTrifold, pin: MapPin, elsewhere: Cloud, conflict: ArrowsSplit, reset: ClockCounterClockwise }
 
 /** How many of each list show before "Show all". */
 const SHORT_LIST = 30
@@ -157,7 +160,7 @@ export function RecentlyDeleted() {
   return (
     <section>
       <h2>
-        🗑️ Recently deleted <Help topic="recentlyDeleted" />
+        Recently deleted <Help topic="recentlyDeleted" />
       </h2>
       {bin.length > 0 && (
         <>
@@ -165,7 +168,7 @@ export function RecentlyDeleted() {
             {(all ? bin : bin.slice(0, SHORT_LIST)).map((b) => (
               <li key={b.id} className="row spread">
                 <span>
-                  {BIN_ICON[b.kind]} {b.label || 'Untitled'}{' '}
+                  {BIN_ICON[b.kind] && <Ico as={BIN_ICON[b.kind]} />} {b.label || 'Untitled'}{' '}
                   <span className="muted small">
                     · {b.kind === 'elsewhere' ? 'deleted on another device' : b.kind === 'conflict' ? 'changed on another device' : b.kind === 'reset' ? 'replaced by the one-shot reset' : 'deleted'} {when(b.at)}
                     {binSize(b) ? ` · ${formatBytes(binSize(b))}` : ''}
@@ -183,7 +186,9 @@ export function RecentlyDeleted() {
                   >
                     {b.kind === 'conflict' ? 'Use this version' : 'Restore'}
                   </button>
-                  <button className="small ghost" onClick={() => confirm(`Delete “${b.label || 'Untitled'}” for good? It can’t be brought back.`) && deleteFromBin(b.id)}>
+                  <button className="small ghost" onClick={async () =>
+                      (await sure({ title: `Delete “${b.label || 'Untitled'}” for good?`, note: 'It can’t be brought back.', confirm: 'Delete forever', danger: true })) && deleteFromBin(b.id)
+                    }>
                     Delete forever
                   </button>
                 </span>
@@ -196,7 +201,14 @@ export function RecentlyDeleted() {
             </span>
             <button
               className="small ghost"
-              onClick={() => confirm('Delete everything listed here for good? Nothing in it can be brought back afterwards. (Deleted pages below are kept.)') && emptyBin(worldId)}
+              onClick={async () =>
+                (await sure({
+                  title: 'Delete everything listed here for good?',
+                  note: 'Nothing in it can be brought back afterwards. Deleted pages below are kept.',
+                  confirm: 'Delete all for good',
+                  danger: true,
+                })) && emptyBin(worldId)
+              }
             >
               Delete all for good
             </button>
@@ -225,8 +237,8 @@ export function RecentlyDeleted() {
                 </button>
                 <button
                   className="small ghost"
-                  onClick={() =>
-                    confirm(`Delete “${v.entity.name}” for good, with all its earlier versions? It can’t be brought back.`) &&
+                  onClick={async () =>
+                    (await sure({ title: `Delete “${v.entity.name}” for good?`, note: 'It goes with all its earlier versions, and can’t be brought back.', confirm: 'Delete forever', danger: true })) &&
                     db.history.where({ entityId: v.entityId }).delete()
                   }
                 >

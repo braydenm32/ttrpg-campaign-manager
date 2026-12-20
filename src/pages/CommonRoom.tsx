@@ -437,12 +437,12 @@ function LastTimeFull({ ctx }: { ctx: RoomContext }) {
   )
 }
 
-/** What we're doing: the leads under way first, three of them, and how many more there are. */
+/** Leads (once “What we're doing”, the owner's 5a): the leads under way first, three of them, and how many more there are. */
 function DoingCard({ ctx }: { ctx: RoomContext }) {
   const { entities, worldId } = ctx
   const leads = openLeads(entities)
   return (
-    <Card title="What we’re doing" icon={Spiral} to={leads.length ? roomLink(worldId, 'journal') : undefined} more={leads.length > 3 ? `All ${leads.length} leads` : 'Leads'} className="room-doing">
+    <Card title="Leads" icon={Spiral} to={leads.length ? roomLink(worldId, 'journal') : undefined} more={leads.length > 3 ? `All ${leads.length} leads` : 'All leads'} className="room-doing">
       {leads.length ? (
         <ul className="lead-list">
           {leads.slice(0, 3).map((e) => (
@@ -730,13 +730,13 @@ function StoryCard({ ctx, campaign }: { ctx: RoomContext; campaign: Campaign }) 
 }
 
 /** On Me: the rules and wikis for the game (Look it up), for a spell or a monster mid-session. */
-function LookItUpLink({ worldId }: { worldId: string }) {
+function LookItUpLink({ worldId, noGame }: { worldId: string; noGame?: boolean }) {
   return (
     <p className="room-lookup small">
       <Link to={`${worldPath(worldId)}/lookup`}>
         <Ico as={BookOpenText} /> Look it up
       </Link>
-      <span className="muted">: search the rules and wikis for your game (spells, monsters, conditions, lore).</span>
+      <span className="muted">{noGame ? ': search Wikipedia, Beast lore and the other worldbuilding references.' : ': search the rules and wikis for your game (spells, monsters, conditions, lore).'}</span>
     </p>
   )
 }
@@ -859,6 +859,9 @@ function NoCharacter({ ctx }: { ctx: RoomContext }) {
         </Link>
       </>
     )
+  // A world with no game (the owner's preview as a reader): readers have no character to be (WORLDBUILDING-1).
+  if (ctx.noGame && !ctx.party.length)
+    return <p className="muted small">Previewing as a reader. A world with no game has no characters to play, so there’s no “you” here: readers read the world itself, under The World.</p>
   if (!ctx.party.length)
     return (
       <p className="muted small">
@@ -894,7 +897,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
           </section>
         )}
         <MyTableName world={world} />
-        <LookItUpLink worldId={worldId} />
+        <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       </>
     )
   const revealed = entities.filter((e) => e.secretForYou)
@@ -988,7 +991,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         </section>
       )}
       <MyTableName world={world} />
-      <LookItUpLink worldId={worldId} />
+      <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       <p className="room-foot-note muted small">
         My notes, Group notes, questions for your GM and downtime are in the <Link to={roomLink(worldId, 'journal', 'notes')}>Journal</Link>.
       </p>
@@ -1093,7 +1096,7 @@ function PartyTab({ ctx }: { ctx: RoomContext }) {
           })}
         </ul>
       ) : (
-        <p className="muted">Nobody’s in the party yet. Once your GM adds your characters, they show here.</p>
+        <p className="muted">{ctx.noGame ? 'A world with no game has no party. Readers meet the people of this world under The World.' : 'Nobody’s in the party yet. Once your GM adds your characters, they show here.'}</p>
       )}
     </>
   )
@@ -1116,7 +1119,7 @@ function ItemLinks({ items, worldId }: { items: Entity[]; worldId: string }) {
 // ——— Journal ———
 
 /**
- * The Journal: what a player keeps and asks, in one tab. Quests and leads first, then the notes
+ * The Journal: what a player keeps and asks, in one tab. Leads first, then the notes
  * (My notes and Group notes), the handouts the GM has shown, and Ask your GM (questions and
  * downtime). It took the place of the Leads and Notes tabs; their addresses open it at their part.
  */
@@ -1128,11 +1131,20 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
   const questions = world.shared?.questions ?? []
   const handouts = useVisibleHandouts(world, entities)
   const parts = [
-    { id: 'leads', label: 'Quests and leads' },
+    { id: 'leads', label: 'Leads' },
     { id: 'notes', label: 'Notes' },
     ...(handouts.length ? [{ id: 'handouts', label: 'Handouts' }] : []),
     { id: 'ask', label: 'Ask your GM' },
   ]
+  // A world with no game (the owner's preview as a reader): leads, notes and questions are a table's,
+  // so the Journal says so once instead of four empty parts in a game's words (WORLDBUILDING-1, 7b).
+  if (ctx.noGame)
+    return (
+      <>
+        <TabHead title="Journal" help="journal" />
+        <p className="muted">A world with no game has no journal: leads, notes and questions are for players at a table. Readers read this world under The World.</p>
+      </>
+    )
   return (
     <>
       <TabHead title="Journal" help="journal" />
@@ -1140,7 +1152,7 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
       <SignedOutCard world={world} />
       <section className="journal-part" id="leads" aria-labelledby="journal-leads">
         <h2 className="journal-title" id="journal-leads">
-          <Ico as={Spiral} /> Quests and leads <Help topic="leads" />
+          <Ico as={Spiral} /> Leads <Help topic="leads" />
         </h2>
         <p className="muted small room-lead-in">What the party knows about and is working on.</p>
         <LeadsView worldId={worldId} entities={entities} />

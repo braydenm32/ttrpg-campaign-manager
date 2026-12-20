@@ -11,9 +11,13 @@ import { CoGmSettings, PlayersSettings } from '../players/PlayersSettings'
 import { Ico } from '../icons'
 import { BookOpen, Cloud, Scroll } from '@phosphor-icons/react'
 import { DeleteCloudCopyButton } from '../worldDelete'
+import { sure } from '../review'
+import { useBuilding } from '../building'
 
 /** World settings section: turn on sync, and manage the player share link. */
 export default function CloudSettings({ world }: { world: World }) {
+  // A worldbuilding world has readers of its wiki, not players (WORDS-2); only the words change.
+  const building = useBuilding(world)
   const { user } = useAuthSession()
   const sync = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const [account, setAccount] = useState(false)
@@ -35,9 +39,12 @@ export default function CloudSettings({ world }: { world: World }) {
     run(async () => {
       if (
         (await wouldOverwriteCloud(world.id)) &&
-        !confirm(
-          'This world already has a copy in the cloud, and this device has no record of syncing with it.\n\nTurning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back.\n\nTo use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Home (“In your cloud”). Turn sync on anyway?',
-        )
+        !(await sure({
+          title: 'Send this copy over the cloud’s?',
+          note: 'This world already has a copy in the cloud, and this device has no record of syncing with it. Turning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back. To use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Home (“In your cloud”).',
+          confirm: 'Turn sync on anyway',
+          danger: true,
+        }))
       )
         return
       await enableCloud(world.id)
@@ -60,7 +67,7 @@ export default function CloudSettings({ world }: { world: World }) {
   return (
     <section id="settings-sync">
       <h2>
-        <Ico as={Cloud} /> Cloud sync, sharing and players <Help topic="cloudSync" />
+        <Ico as={Cloud} /> {building ? 'Cloud sync and sharing' : 'Cloud sync, sharing and players'} <Help topic="cloudSync" />
       </h2>
       {!user ? (
         <>
@@ -69,16 +76,29 @@ export default function CloudSettings({ world }: { world: World }) {
             <li>
               <strong>Sign in</strong> (free). Turn on sync, and the world is backed up and kept in step on every device you sign in on.
             </li>
-            <li>
-              <strong>Invite your players.</strong> You get an invite link to send them. Each player signs in, joins, and claims their character.
-              They see only what you reveal: GM-only pages, GM notes and GM-only passages never leave your devices.
-            </li>
-            <li>
-              <strong>Or share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s revealed to the whole table.
-            </li>
-            <li>
-              <strong>A co-GM</strong> gets their own link and sees everything, secrets included.
-            </li>
+            {building ? (
+              <>
+                <li>
+                  <strong>Share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s Public: Private pages, Private notes and private passages never leave your devices.
+                </li>
+                <li>
+                  <strong>Start a campaign</strong> and you can invite players too, each claiming their character, and a co-GM.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <strong>Invite your players.</strong> You get an invite link to send them. Each player signs in, joins, and claims their character.
+                  They see only what you reveal: GM-only pages, GM notes and GM-only passages never leave your devices.
+                </li>
+                <li>
+                  <strong>Or share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s revealed to the whole table.
+                </li>
+                <li>
+                  <strong>A co-GM</strong> gets their own link and sees everything, secrets included.
+                </li>
+              </>
+            )}
           </ol>
           <button className="primary" onClick={() => setAccount(true)}>
             Sign in or create an account
@@ -149,10 +169,12 @@ export default function CloudSettings({ world }: { world: World }) {
           <div className="row wrap">
             <button onClick={() => syncNow()}>Sync now</button>
             <button
-              onClick={() =>
-                confirm(
-                  'Stop syncing this world on this device?\n\nChanges you make here stop reaching the cloud, your other devices and your players, and changes made elsewhere stop arriving here. The cloud copy, the links and your players stay as they are. You can turn sync back on later.',
-                ) && run(() => disableCloud(world.id))
+              onClick={async () =>
+                (await sure({
+                  title: 'Stop syncing this world on this device?',
+                  note: 'Changes you make here stop reaching the cloud, your other devices and your players, and changes made elsewhere stop arriving here. The cloud copy, the links and your players stay as they are. You can turn sync back on later.',
+                  confirm: 'Stop syncing',
+                })) && run(() => disableCloud(world.id))
               }
             >
               Stop syncing on this device
@@ -189,16 +211,22 @@ export default function CloudSettings({ world }: { world: World }) {
                 </button>
               </div>
               <div className="row wrap">
-                <button disabled={busy} onClick={() => confirm('Make a new link? The old one will stop working.') && run(async () => setToken(await createShareLink(world.id)))}>
+                <button disabled={busy} onClick={async () =>
+                    (await sure({ title: 'Make a new wiki link?', note: 'The old one stops working for good, so anyone you sent it to needs the new one.', confirm: 'Make a new link', danger: true })) &&
+                    run(async () => setToken(await createShareLink(world.id)))
+                  }>
                   New link
                 </button>
                 <button
                   className="danger"
                   disabled={busy}
-                  onClick={() =>
-                    confirm(
-                      'Turn off the public wiki link?\n\nAnyone opening it, bookmarks included, gets “link not working” from now on. This can’t be undone: if you create a wiki link again it’s a new address, so you’ll have to send it out again.',
-                    ) && run(async () => (await revokeShareLink(world.id), setToken(null)))
+                  onClick={async () =>
+                    (await sure({
+                      title: 'Turn off the public wiki link?',
+                      note: 'Anyone opening it, bookmarks included, gets “link not working” from now on. This can’t be undone: if you create a wiki link again it’s a new address, so you’ll have to send it out again.',
+                      confirm: 'Turn off link',
+                      danger: true,
+                    })) && run(async () => (await revokeShareLink(world.id), setToken(null)))
                   }
                 >
                   Turn off link

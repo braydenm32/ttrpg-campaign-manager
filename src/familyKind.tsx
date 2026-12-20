@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import type { World } from './db'
 import { addFamilyKind, FAMILY, familyKind } from './families'
 import { Help } from './help'
+import { Ico } from './icons'
+import { ShieldChevron } from '@phosphor-icons/react'
 import { typePath } from './paths'
 import { toast } from './undo'
 
@@ -35,7 +37,7 @@ export function FamilyKindButton({ world, quiet }: { world: World; quiet?: boole
           }
         }}
       >
-        {FAMILY.icon} Add {FAMILY.many} as a kind of page
+        <Ico as={ShieldChevron} /> Add {FAMILY.many} as a kind of page
       </button>
       <Help topic="familyKind" />
     </>

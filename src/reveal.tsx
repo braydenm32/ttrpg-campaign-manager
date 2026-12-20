@@ -2,7 +2,7 @@ import { type ReactNode } from 'react'
 import { Eye, EyeClosed, Lock, Television } from '@phosphor-icons/react'
 import { useReview, type Review } from './review'
 import { useWords, useWordsHere, wordsFor, type Words } from './building'
-import { db, saveEntity, type Entity, type Visibility, type World } from './db'
+import { buildingWorlds, db, saveEntity, type Entity, type Visibility, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { splitSecrets } from './Markdown'
@@ -24,6 +24,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** What players get of a page once it's revealed, and what they don't, in plain words. */
 export function pageReveal(e: Entity, pages: Entity[]) {
+  // A worldbuilding world says Private and Public, and readers (WORLDBUILDING-2): only the words change.
+  const words = wordsFor(buildingWorlds.has(e.worldId))
+  const known_ = words.building ? '“Public”' : '“Players know”'
   const see: string[] = []
   const kept: string[] = []
   const segs = splitSecrets(e.body ?? '')
@@ -37,23 +40,23 @@ export function pageReveal(e: Entity, pages: Entity[]) {
   if (e.imageId) see.push('the picture')
   if (e.playerBody) see.push('what the player wrote')
   const known = (e.relations ?? []).filter((r) => r.known).length
-  if (known) see.push(`${plural(known, 'relationship')} marked “Players know”, with ${known === 1 ? 'its note' : 'their notes'} (to pages they can see)`)
+  if (known) see.push(`${plural(known, 'relationship')} marked ${known_}, with ${known === 1 ? 'its note' : 'their notes'} (to pages they can see)`)
   // Quests have no list of their own for players: they're in the Common Room's Leads.
   // Last, and worded to follow "Players will see" (alone in a list, or after a semicolon for several pages).
   if (e.type === 'quest') see.push('it under Leads, in the Common Room')
   const gmPassages = segs.filter((s) => s.kind === 'gm').length
   const forPassages = segs.filter((s) => s.kind === 'for')
-  if (e.gmNotes.trim()) kept.push('GM notes')
-  if (gmPassages) kept.push(plural(gmPassages, 'GM-only passage'))
+  if (e.gmNotes.trim()) kept.push(words.notes)
+  if (gmPassages) kept.push(plural(gmPassages, words.building ? 'private passage' : 'GM-only passage'))
   if (forPassages.length)
     kept.push(`${plural(forPassages.length, 'passage')} for some characters only (${[...new Set(forPassages.flatMap((s) => (s.kind === 'for' ? s.names : [])))].join(', ')} see theirs)`)
-  if (shut.length) kept.push(`${plural(shut.length, 'GM-only detail')}: ${shut.map((f) => f.key).join(', ')}`)
-  if (e.gmTags?.length) kept.push('GM-only tags')
+  if (shut.length) kept.push(`${plural(shut.length, words.building ? 'private detail' : 'GM-only detail')}: ${shut.map((f) => f.key).join(', ')}`)
+  if (e.gmTags?.length) kept.push(words.building ? 'private tags' : 'GM-only tags')
   if (e.status && !e.statusKnown) kept.push('their status')
   const hiddenRel = (e.relations ?? []).length - known
-  if (hiddenRel) kept.push(plural(hiddenRel, 'relationship') + ' not marked “Players know”')
+  if (hiddenRel) kept.push(plural(hiddenRel, 'relationship') + ` not marked ${known_}`)
   const names = secretNames([e.summary, e.body, e.playerBody], pages)
-  return { see, kept, warn: names.length ? `These GM-only pages are named in it, so players will read their names: ${names.join(', ')}.` : undefined }
+  return { see, kept, warn: names.length ? (words.building ? `These Private pages are named in it, so readers will read their names: ${names.join(', ')}.` : `These GM-only pages are named in it, so players will read their names: ${names.join(', ')}.`) : undefined }
 }
 
 /**
@@ -71,7 +74,8 @@ export function pagesReveal(list: Entity[], pages: Entity[]) {
     if (r.kept.length) kept.push(<><strong>{e.name}</strong>: {r.kept.join('; ')}</>)
     for (const n of secretNames([e.summary, e.body, e.playerBody], pages)) if (!list.some((x) => x.name === n)) names.add(n)
   }
-  return { see, kept, warn: names.size ? `These GM-only pages are named in them, so players will read their names: ${[...names].join(', ')}.` : undefined }
+  const building = !!list[0] && buildingWorlds.has(list[0].worldId)
+  return { see, kept, warn: names.size ? `${building ? 'These Private pages are named in them, so readers' : 'These GM-only pages are named in them, so players'} will read their names: ${[...names].join(', ')}.` : undefined }
 }
 
 /** "Sam", "Sam and Ana", "Sam, Ana and Wren", or "2 players" when the names aren't known here. */

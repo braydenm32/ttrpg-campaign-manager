@@ -86,6 +86,8 @@ export interface CustomType {
  */
 export const buildingWorlds = new Set<string>()
 const PERSON = { one: 'Person', many: 'People', icon: ENTITY_LABELS.npc.icon }
+/** What a worldbuilding world (and a reader of a world with no campaign) calls an NPC. */
+export const PERSON_LABEL = PERSON
 
 /**
  * Stories (src/story.ts, the Stories screen). A story and its chapters are pages, so they sync, keep
@@ -113,6 +115,13 @@ export function typeLabel(e: { type: EntityType; customType?: string }, world?: 
   if (e.type === 'npc' && world?.id && buildingWorlds.has(world.id)) return PERSON
   return ENTITY_LABELS[e.type] ?? ((e.type as string) === OLD_THREAD ? ENTITY_LABELS.quest : ENTITY_LABELS.custom)
 }
+
+/** A kind's name inside a sentence: “person”, “place”, but “NPC” as it is (PAGES-17). */
+export const lowerKind = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.toLowerCase())
+/** What players call a quest: Leads, everywhere a player reads (the owner's 5a). The GM's side keeps Quests. */
+export const LEAD_LABEL = { one: 'Lead', many: 'Leads', icon: ENTITY_LABELS.quest.icon }
+/** A page's kind as this reader names it: a quest is a lead to a player. */
+export const readerLabel = (e: { type: EntityType; customType?: string }, world: Parameters<typeof typeLabel>[1], isGM: boolean) => (!isGM && e.type === 'quest' ? LEAD_LABEL : typeLabel(e, world))
 
 /** The name of a built-in kind of page in this world: "Person" for NPC in a worldbuilding world, the usual name otherwise. */
 export const kindLabel = (type: EntityType, worldId?: string) => typeLabel({ type }, { id: worldId })
@@ -571,6 +580,13 @@ export interface GmScreen {
    */
   hooks?: Record<string, Hook[]>
   /**
+   * What each new session brought from the last one (src/carryOver.tsx), by the new session's id,
+   * until the GM answers its card on Prepare (Keep these, Start clean). Kept here because
+   * public.player_view never sends gmScreen; a session that is binned takes its entry with it
+   * (moveToBin, through changeBrought).
+   */
+  brought?: Record<string, Brought>
+  /**
    * What players may do with their own tokens on a map shown to them (src/tokenMoves.ts): "Hold still"
    * (hold, off unless set) and "In a fight, only on their own turn" (on unless anyTurn is set). The GM's
    * own: players' apps hear them on the live link, never with the world.
@@ -646,6 +662,18 @@ export interface Hook {
   at: number
   /** When the GM last marked it as having come up at the table (Spotlight's "Came up"). */
   touched?: number
+}
+
+/**
+ * What a new session brought from the session before it (gmScreen.brought): that session's number
+ * and title, and the ids of the scenes, clues and fights in the NEW session's plan that came from it.
+ */
+export interface Brought {
+  from: number
+  title: string
+  scenes: string[]
+  clues: string[]
+  fights: string[]
 }
 
 /** What the story writer remembers about one chapter (gmScreen.storyNotes). */

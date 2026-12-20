@@ -45,6 +45,18 @@ export const GAME_KINDS: readonly EntityType[] = ['pc', 'quest']
 export const kindsFor = <T extends EntityType>(types: readonly T[], building: boolean, keep?: string) =>
   types.filter((t) => !building || !GAME_KINDS.includes(t) || t === keep)
 
+/**
+ * Whether the world on screen has no campaign on this device. A player or a reader of a wiki gets the
+ * campaigns they may see, so a world with none reads as a wiki to them, in readers' words (PLAYERS-8:
+ * People, not NPCs and player characters; no "the campaign"). Only labels hang on it: nothing shown
+ * or sent changes. Undefined while still counting.
+ */
+export function useNoCampaign() {
+  const worldId = useWorld().world?.id
+  const n = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
+  return n === undefined ? undefined : n === 0
+}
+
 /** The words that differ between a worldbuilding world and one with a game in it. */
 export interface Words {
   building: boolean

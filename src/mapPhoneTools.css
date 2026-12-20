@@ -16,7 +16,7 @@
   .map-tool-cell.own > :is(button, .map-live-chip) {
     flex: 1 1 auto; min-width: 44px; min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     padding: 4px 2px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text);
-    font: 500 .72rem/1.15 var(--font-body); text-align: center; text-decoration: none; box-shadow: none;
+    font: 500 .8rem/1.15 var(--font-body); text-align: center; text-decoration: none; box-shadow: none;
   }
   .map-tool .icon, .map-tool-cell.own > button .icon { font-size: 1.35rem; }
   .map-tool .tool-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -39,7 +39,7 @@
   .map-sheet-head h2 { margin: 0; font-size: 1.05rem; }
   .map-sheet-x { margin-left: auto; min-width: 44px; min-height: 44px; font-size: 1.3rem; justify-content: center; }
   .map-all-hint { margin: 0 0 .2em; }
-  .map-tool-group h3 { margin: .7em 0 .4em; font: 600 .72rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .map-tool-group h3 { margin: .7em 0 .4em; font: 600 .8rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .map-tool-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .map-tool-grid .map-tool,
   .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--border); }

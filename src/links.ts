@@ -186,7 +186,7 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
   const notes: string[] = []
   if (kept)
     notes.push(
-      `This page is GM-only, so its new name stays secret: ${kept === 1 ? 'one place your players can read still says' : `${kept} places your players can read still say`} “${from}”. “${from}” is now one of this page’s other names, so those links still work.`,
+      `This page is GM only, so its new name stays secret: ${kept === 1 ? 'one place your players can read still says' : `${kept} places your players can read still say`} “${from}”. “${from}” is now one of this page’s other names, so those links still work.`,
     )
   if (forLines) notes.push(`${forLines === 1 ? 'One secret passage' : `${forLines} secret passages`} for ${from} now ${forLines === 1 ? 'uses' : 'use'} the new name.`)
   return notes.join('\n\n')

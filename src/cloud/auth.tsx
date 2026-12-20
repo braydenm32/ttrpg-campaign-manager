@@ -11,6 +11,7 @@ import { appLink, appUrl, cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwo
 import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
 import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
+import { askFirst, sure } from '../review'
 
 type Provider = 'google' | 'facebook'
 const PROVIDERS: { id: Provider; label: string }[] = [
@@ -135,18 +136,24 @@ export async function verifyEmailLink(): Promise<{ type?: EmailOtpType; email?: 
     // Signed out, and this device didn't ask for this email: someone may have sent their own.
     const ok =
       askedHere(linked.user.email) ||
-      confirm(
-        `This link signs you in as ${them}.\n\nOnly go ahead if you asked for this email yourself: someone could send you a link to their own account, to get your worlds and AI keys into it.`,
-      )
+      (await sure({
+        title: `Sign in as ${them}?`,
+        note: 'Only go ahead if you asked for this email yourself: someone could send you a link to their own account, to get your worlds and AI keys into it.',
+        confirm: `Sign in as ${them}`,
+        danger: true,
+      }))
     if (!ok) {
       await side.signOut({ scope: 'local' }).catch(() => {})
       return { error: `Nothing changed: you’re not signed in, and that link won’t work again. If ${them} is yours, sign in with it from the account button.` }
     }
   } else if (linked.user.id !== now.user.id) {
     const me = now.user.email || 'your account'
-    const ok = confirm(
-      `This link signs in as ${them}, but you’re signed in as ${me}.\n\nSwitch to ${them}? You’ll be signed out of ${me} on this device.\n\nOnly switch if you asked for this email yourself: someone could send you a link to their account to get your worlds into it.`,
-    )
+    const ok = await sure({
+      title: `Switch to ${them}?`,
+      note: `This link signs in as ${them}, but you’re signed in as ${me}. Switching signs you out of ${me} on this device. Only switch if you asked for this email yourself: someone could send you a link to their account to get your worlds into it.`,
+      confirm: `Switch to ${them}`,
+      danger: true,
+    })
     if (!ok) {
       await side.signOut({ scope: 'local' }).catch(() => {})
       return { error: `Nothing changed: you’re still signed in as ${me}, and that link won’t work again. If ${them} is yours too, sign out first, then sign in with it.` }
@@ -423,9 +430,13 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
             className="link danger-link"
             disabled={busy}
             onClick={async () => {
-              const typed = prompt(
-                'Delete your account?\n\nThis removes the cloud copy of every world you own (and its share and invite links), and takes you out of worlds you joined. Worlds saved on this device stay here.\n\nType DELETE to confirm.',
-              )
+              const typed = await askFirst({
+                title: 'Delete your account?',
+                note: 'This removes the cloud copy of every world you own (and its share and invite links), and takes you out of worlds you joined. It can’t be undone. Worlds saved on this device stay here.',
+                input: { label: 'Type DELETE to confirm', must: 'DELETE' },
+                confirm: 'Delete my account',
+                danger: true,
+              })
               if (typed?.trim().toUpperCase() !== 'DELETE') return
               setBusy(true)
               setError('')
@@ -448,14 +459,17 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
             onClick={async () => {
               // On a shared computer the worlds you joined shouldn't stay readable after you leave.
               const joined = await joinedHere()
-              if (
-                joined.length &&
-                confirm(
-                  `Also remove the ${joined.length === 1 ? 'world' : `${joined.length} worlds`} you joined as a player from this device?\n\n${joined
-                    .map((w) => `• ${w.name}`)
-                    .join('\n')}\n\nYou stay in ${joined.length === 1 ? 'it' : 'them'}: sign in again and Your worlds lists ${joined.length === 1 ? 'it' : 'them'} to open. Cancel keeps ${joined.length === 1 ? 'it' : 'them'} here.`,
-                )
-              ) {
+              const one = joined.length === 1
+              const answer = joined.length
+                ? await askFirst({
+                    title: `Also remove the ${one ? 'world' : `${joined.length} worlds`} you joined as a player from this device?`,
+                    note: `${joined.map((w) => `“${w.name}”`).join(', ')}. You stay in ${one ? 'it' : 'them'}: sign in again and Your worlds lists ${one ? 'it' : 'them'} to open.`,
+                    confirm: 'Remove and sign out',
+                    others: [{ label: `Keep ${one ? 'it' : 'them'} and sign out`, value: 'keep' }],
+                  })
+                : 'keep'
+              if (!answer) return
+              if (answer === 'ok') {
                 await removeJoinedCopies()
                 // Don't leave the screen on a world that's just gone.
                 if (currentPath().startsWith('/w/')) goToPath('/')
@@ -480,12 +494,18 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
 
 export function AccountModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuthSession()
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
+  const [mode, pickMode] = useState<'signin' | 'signup' | 'reset'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  // Another of sign in, create account and forgot password starts clean: a note from the last one isn't about it (FIRSTRUN-15).
+  const setMode = (m: typeof mode) => {
+    pickMode(m)
+    setError('')
+    setMessage('')
+  }
   const [providers, setProviders] = useState<Provider[]>([])
   // The desktop app can't hand a Google or Facebook sign-in back to itself, so it keeps to email.
   const desktop = '__TAURI_INTERNALS__' in window

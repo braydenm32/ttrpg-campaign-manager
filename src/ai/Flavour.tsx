@@ -59,7 +59,7 @@ ${nearby(world, entities, parentId)}`,
         <div className="card">
           <Markdown text={flavour} entities={entities} worldId={world.id} showSecrets />
           {!hasSecret(flavour) && (
-            <p className="small flavour-warn">No “Secret” line found here, so nothing in this flavour will be kept GM-only. Check it before players can see the page.</p>
+            <p className="small flavour-warn">No “Secret” line found here, so nothing in this flavour will be kept GM only. Check it before players can see the page.</p>
           )}
           <div className="row">
             <button

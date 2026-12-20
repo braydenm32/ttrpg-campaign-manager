@@ -164,6 +164,8 @@ export function AboutStory({
             <span className="muted small">They read only the chapters you also mark “{words.shown}”. Private passages inside a chapter are never sent.</span>
           </span>
         </label>
+        {/* A world with no game has no players to send chapters (WORLDBUILDING-2): kept as it is, not offered. */}
+        {(!words.building || open) && (
         <label className="check">
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
           <span>
@@ -175,6 +177,7 @@ export function AboutStory({
             </span>
           </span>
         </label>
+        )}
         <div className="row wrap">
           <button className="primary">Save</button>
           <button type="button" onClick={onCancel}>

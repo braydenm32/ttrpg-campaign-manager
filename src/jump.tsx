@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Help, type HelpTopic } from './help'
 
@@ -36,8 +36,10 @@ export function JumpRow({ targets, label, className = '', help }: { targets: Jum
   // Kept as the step had it (the page editor's `fromPage`, so Save still steps back to the page).
   const { state } = useLocation()
   const at = params.get('at')
+  const row = useRef<HTMLElement>(null)
+  useCutEdges(row)
   return (
-    <nav className={`jump-row ${className}`} aria-label={label}>
+    <nav className={`jump-row ${className}`} aria-label={label} ref={row}>
       {targets.map((t) => (
         <button
           key={t.id}
@@ -59,6 +61,35 @@ export function JumpRow({ targets, label, className = '', help }: { targets: Jum
       {help && <Help topic={help} keep />}
     </nav>
   )
+}
+
+/**
+ * A row that scrolls sideways fades at an edge where there is more to scroll to (`data-cut`: left,
+ * right or both), as the sidebar's list does, and the fade goes once it is scrolled to the end (POLISH-10).
+ */
+export function useCutEdges(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const cut = () => {
+      const left = box.scrollLeft > 2
+      const right = box.scrollWidth - box.clientWidth - box.scrollLeft > 2
+      const v = [left && 'left', right && 'right'].filter(Boolean).join(' ')
+      if (v) box.setAttribute('data-cut', v)
+      else box.removeAttribute('data-cut')
+    }
+    cut()
+    box.addEventListener('scroll', cut, { passive: true })
+    const watcher = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(cut) : undefined
+    watcher?.observe(box)
+    const changes = typeof MutationObserver !== 'undefined' ? new MutationObserver(cut) : undefined
+    changes?.observe(box, { childList: true, subtree: true, characterData: true })
+    return () => {
+      box.removeEventListener('scroll', cut)
+      watcher?.disconnect()
+      changes?.disconnect()
+    }
+  }, [ref])
 }
 
 const scrollKey = (key: string) => `scroll.${key}`
