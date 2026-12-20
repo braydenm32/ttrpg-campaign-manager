@@ -393,3 +393,51 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
     await setView(page, world, 'gm')
   }
 })
+
+test('“Start from an export…” keeps “Running a game in it”: the first campaign is asked for, then the importer opens (FIRSTRUN-1)', async ({ browser, device }) => {
+  test.setTimeout(90_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Imported Table')
+    await page.getByLabel(/Running a game in it/).check()
+    // On a phone the box's buttons stay in view at its foot (FIRSTRUN-2).
+    const createButton = page.getByRole('button', { name: 'Create world' })
+    await expect(createButton).toBeInViewport({ ratio: 1 })
+    const box = (await page.getByRole('dialog').boundingBox())!
+    const b = (await createButton.boundingBox())!
+    expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height)
+    await page.getByRole('button', { name: 'Start from an export…' }).click()
+    await page.waitForURL(/\/w\/[^/]+\?import=1&campaign=1/)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('The Imported Road')
+    await dialog.getByRole('button', { name: 'Create' }).click()
+    await page.waitForURL(/\/w\/[^/?]+\?import=1$/)
+    // A world with a game: Session is there, and the importer is open.
+    await expect(page.locator(device === 'phone' ? '.bottom-bar' : '.areas').getByRole('link', { name: 'Session', exact: true })).toBeVisible()
+    await expect(page.locator('#getting-started-import')).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('Getting started in a worldbuilding world points to Meridew, the example with no game (FIRSTRUN-5)', async ({ browser, device }) => {
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Quiet Lands')
+    await page.getByLabel(/Just building it for now/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const step = page.locator('.getting-started [data-step="example"]')
+    await expect(step).toContainText('Meridew')
+    await expect(step).not.toContainText('Vael Ardith')
+    await expect(step.getByRole('button', { name: 'Open Meridew' })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})

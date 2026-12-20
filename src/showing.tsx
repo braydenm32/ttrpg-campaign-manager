@@ -6,7 +6,7 @@ import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
-import { isLiveMap, LiveMap, useShownMap } from './liveMap'
+import { A_MAP, isLiveMap, LiveMap, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
@@ -1256,8 +1256,6 @@ export function ShowMapButton({ map, world }: { map: WorldMap; world: World | nu
   )
 }
 
-/** What a shown map is called when players can't see the map itself (its own name would give it away). */
-const A_MAP = 'A map'
 
 /**
  * Before showing the picture of a page or map players can't see: asks what players should see it
@@ -1409,18 +1407,16 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
             pictures={pictures}
             isOn={(id) => world.showing?.kind === 'image' && world.showing.assetId === id}
             onPick={(p) => void showPicture(p)}
-            uploadTitle="Upload a picture and show it"
+            uploadTitle="Upload a picture, ready to show"
+            // Uploading only gets it ready: it waits first in the list, picked out, until the GM taps it to show it.
             onUpload={async (f) => {
-              let id: string
               try {
-                id = await saveFileAsAsset(world.id, f, f.name, ['handout'])
+                return await saveFileAsAsset(world.id, f, f.name, ['handout'])
               } catch (err) {
-                return saveFailed(`“${f.name}”`, err)
+                saveFailed(`“${f.name}”`, err)
               }
-              // Called by its file's name, unless that's after a page players can't see: then asked first.
-              const title = await askTitle(await pictureTitleOf(world.id, id))
-              if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: id })
             }}
+            uploadedNote="Uploaded, and not shown yet. Tap it to show it to players."
           />
         )}
         {tab === 'art' && (
@@ -1574,20 +1570,26 @@ export function PicturePicker({
   onUpload,
   verb = 'Show',
   uploadTitle,
+  uploadedNote,
 }: {
   pictures: Showable[]
   isOn: (assetId: string) => boolean
   /** The picture picked, with what players would see it called (title) and the name they mustn't (secret). */
   onPick: (picture: Showable) => void
-  onUpload: (file: File) => Promise<void>
+  /** Gives back the new picture's id when it is only got ready (not shown): it then waits first in the list, picked out. */
+  onUpload: (file: File) => Promise<string | void>
   /** What a tap does, for each picture's tip ("Show Jeb", "Add Jeb"). */
   verb?: string
   uploadTitle: string
+  /** Said under a picture just uploaded and waiting. */
+  uploadedNote?: string
 }) {
   const [find, setFind] = useState('')
   const [all, setAll] = useState(false)
+  const [just, setJust] = useState<string>()
   const needle = find.trim().toLowerCase()
-  const found = needle ? pictures.filter(({ asset, name }) => [name, asset.name, ...asset.tags].some((x) => x.toLowerCase().includes(needle))) : pictures
+  const waiting = needle ? undefined : pictures.find((p) => p.asset.id === just)
+  const found = (needle ? pictures.filter(({ asset, name }) => [name, asset.name, ...asset.tags].some((x) => x.toLowerCase().includes(needle))) : pictures).filter((p) => p !== waiting)
   const scene = needle ? [] : found.filter((p) => p.first)
   const rest = needle ? found : found.filter((p) => !p.first)
   const listed = all || needle ? rest : rest.slice(0, FIRST_PICTURES)
@@ -1605,12 +1607,20 @@ export function PicturePicker({
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
-              await onUpload(f)
+              const id = await onUpload(f)
+              if (id) setJust(id)
               e.target.value = ''
             }}
           />
         </label>
       </div>
+      {waiting && (
+        <div className="show-just-uploaded">
+          <h3 className="show-group">Just uploaded</h3>
+          <div className="show-thumbs show-pics">{thumb(waiting)}</div>
+          {uploadedNote && <p className="muted small">{uploadedNote}</p>}
+        </div>
+      )}
       {pictures.length === 0 ? (
         <p className="muted small">No pictures in this world yet. Upload one here, or in {toolboxName()} › Files.</p>
       ) : found.length === 0 ? (

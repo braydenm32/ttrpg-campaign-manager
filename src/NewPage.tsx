@@ -2,19 +2,23 @@ import { useNavigate } from 'react-router-dom'
 import { blankEntity, fromTemplate, newId, newWord, typeLabel, type Entity, type EntityType, type World } from './db'
 import { useMenu } from './components'
 import { Ico } from './icons'
-import { useWords } from './building'
+import { useBuilding, useWords } from './building'
+import { eventToday } from './timelineScale'
 import { BUILDING_HELP, HELP } from './help'
-import { Copy } from '@phosphor-icons/react'
+import { Copy, Plus } from '@phosphor-icons/react'
 import { useTemplates } from './hooks'
 import { openNewPage } from './pendingPages'
 
 /** Opens the editor on a new page (blank, or from a template). It's only added to the world once saved. */
 export function useCreatePage(world: World | null | undefined) {
   const navigate = useNavigate()
+  const building = useBuilding(world)
   return async (type: EntityType, customType?: string, template?: Entity) => {
     if (!world) return
     const label = typeLabel({ type, customType }, world)
     const e = template ? fromTemplate(template) : { ...blankEntity(world.id, type, `New ${label.one}`), ...(customType ? { customType } : {}) }
+    // A new event starts on the world's today, in the part of the timeline today is in.
+    if (type === 'event' && !template) Object.assign(e, eventToday(world, building))
     openNewPage(navigate, e)
   }
 }
@@ -50,6 +54,28 @@ export function NewPageButton({ world, type, customType, className = 'primary' }
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * “New place” as ordinary lines of a page's More menu (FRAME-18: it was the list's “+ New place ▾”
+ * button squeezed in): one for a blank page and one for each template of the kind.
+ */
+export function NewPageLines({ world, type, customType }: { world: World; type: EntityType; customType?: string }) {
+  const create = useCreatePage(world)
+  const templates = useTemplates(world.id).filter((t) => t.type === type && (type !== 'custom' || t.customType === customType))
+  const word = newWord(typeLabel({ type, customType }, world).one, type)
+  return (
+    <>
+      <button type="button" className="ghost" onClick={() => create(type, customType)}>
+        <Ico as={Plus} /> New {word}
+      </button>
+      {templates.map((t) => (
+        <button key={t.id} type="button" className="ghost" onClick={() => create(type, customType, t)}>
+          <Ico as={Plus} /> New {word} from {t.name}
+        </button>
+      ))}
+    </>
   )
 }
 

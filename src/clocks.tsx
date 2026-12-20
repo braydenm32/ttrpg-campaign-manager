@@ -217,6 +217,8 @@ function NewClock({ entities }: { entities: Entity[] }) {
       <button type="button" onClick={() => setOpen(false)}>
         Cancel
       </button>
+      {/* A clock lives on a page: say so while that is all Add waits for. */}
+      {name.trim() && !owner && <span className="small clock-needs-page">Pick the page it belongs to (a faction, a villain, a quest), then Add.</span>}
       <span className="muted small">New clocks are GM only until you tick “Players know”.</span>
     </form>
   )

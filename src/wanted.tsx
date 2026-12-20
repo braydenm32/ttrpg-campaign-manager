@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { blankEntity, ENTITY_LABELS, kindLabel, type Entity, type EntityType, type Session } from './db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { blankEntity, db, ENTITY_LABELS, isStoryPage, kindLabel, restoreDeletedPage, type Entity, type EntityType, type Session } from './db'
+import { toast } from './undo'
 import { Help } from './help'
 import { nameIndex } from './links'
 import { pagePath, worldPath } from './paths'
@@ -71,20 +73,60 @@ export function MakePageButtons({ worldId, name, onMade }: { worldId: string; na
   )
 }
 
-/** The little card that opens on a missing link: make the page now, as one of the common types. */
+/**
+ * The newest deleted version of a page this name answers to (by its name or another name), while the
+ * page is still gone: it waits in Recently deleted (the page history on this device).
+ */
+function useDeletedPage(worldId: string, name: string) {
+  return useLiveQuery(async () => {
+    const key = name.trim().toLowerCase()
+    const vs = (await db.history.where('[worldId+reason]').equals([worldId, 'deleted']).toArray()).filter(
+      (v) => !v.entity.template && !isStoryPage(v.entity) && [v.entity.name, ...(v.entity.aliases ?? [])].some((n) => n.trim().toLowerCase() === key),
+    )
+    const newest = vs.sort((a, b) => b.at - a.at)[0]
+    return newest && !(await db.entities.get(newest.entityId)) ? newest : null
+  }, [worldId, name])
+}
+
+/**
+ * The little card that opens on a missing link (the GM's view only): a page deleted under that name
+ * can be restored from here; otherwise, or as well, make the page now, as one of the common types.
+ */
 export function MakePagePopover({ worldId, name, left, top, onClose }: { worldId: string; name: string; left: number; top: number; onClose: () => void }) {
+  const deleted = useDeletedPage(worldId, name)
   return (
     <>
       <div className="popover-backdrop" onClick={onClose} />
-      <div className="link-peek make-page" style={{ left, top }} role="dialog" aria-label={`Make a page for ${name}`}>
+      <div className="link-peek make-page" style={{ left, top }} role="dialog" aria-label={deleted ? `${name} was deleted` : `Make a page for ${name}`}>
         <div>
           <div className="row spread">
-            <strong>No page for “{name}” yet</strong>
+            <strong>{deleted ? `“${deleted.entity.name}” was deleted` : `No page for “${name}” yet`}</strong>
             <button className="ghost small" onClick={onClose} aria-label="Close">
               ✕
             </button>
           </div>
-          <p className="muted small">Make one now? It starts as GM only.</p>
+          {deleted ? (
+            <>
+              <p className="muted small">
+                It was deleted {new Date(deleted.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} and waits in Recently deleted. Restore brings it back with its links.
+              </p>
+              <p>
+                <button
+                  className="primary small"
+                  onClick={async () => {
+                    await restoreDeletedPage(deleted)
+                    onClose()
+                    toast(`“${deleted.entity.name}” is back.`)
+                  }}
+                >
+                  Restore it
+                </button>
+              </p>
+              <p className="muted small">Or make a new page with this name. It starts as GM only.</p>
+            </>
+          ) : (
+            <p className="muted small">Make one now? It starts as GM only.</p>
+          )}
           <MakePageButtons worldId={worldId} name={name} onMade={onClose} />
         </div>
       </div>

@@ -142,6 +142,21 @@ export function useDialog(onClose: () => void) {
 }
 
 /**
+ * Nudges a menu that would open past the left or right edge of the window back inside it, 8 px
+ * from the edge (PAGES-2: a list's “+ New person ▾” opened off a phone's left edge). Narrower than
+ * the window always; it keeps its own top.
+ */
+export function keepOnScreen(el: HTMLElement | null) {
+  if (!el) return
+  el.style.transform = ''
+  const vw = document.documentElement.clientWidth
+  el.style.maxWidth = `${vw - 16}px`
+  const r = el.getBoundingClientRect()
+  const dx = r.left < 8 ? 8 - r.left : r.right > vw - 8 ? Math.max(8 - r.left, vw - 8 - r.right) : 0
+  if (dx) el.style.transform = `translateX(${Math.round(dx)}px)`
+}
+
+/**
  * A small pop-down menu (New page…): it closes on Escape (focus goes back to its button), when you
  * tap or click elsewhere, and when Tab leaves it; the arrow keys step through its items.
  * Spread `wrapProps` on the wrapper, `buttonProps` on the button and `menuProps` on the list.
@@ -183,21 +198,71 @@ export function useMenu() {
     },
   }
   const buttonProps = { 'aria-haspopup': 'menu' as const, 'aria-expanded': open, onClick: () => setOpen(!open) }
-  const menuProps = { role: 'menu', onMouseLeave: () => setOpen(false) }
+  const menuProps = { role: 'menu', onMouseLeave: () => setOpen(false), ref: keepOnScreen }
   return { open, setOpen, wrapProps, buttonProps, menuProps }
 }
 
+/**
+ * Words typed into a form (a text box, a long text, the formatted editor): what the dialog asks about
+ * before it throws them away. A tick or a pick isn't asked about, nor a search or an email address
+ * (nothing there is writing to lose), nor a form that says so itself with `data-no-ask` (one that is
+ * a quick question, like “What is here?”, where closing is an answer).
+ */
+function typedInForm(el: HTMLElement) {
+  const form = el.closest?.('form')
+  if (!form || form.getAttribute('role') === 'search' || form.hasAttribute('data-no-ask')) return false
+  if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true
+  return el instanceof HTMLInputElement && ['text', 'url', 'number', 'tel', ''].includes(el.type)
+}
+
+/**
+ * The shared dialog. Escape, its × and a click outside close it, except once words were typed into a
+ * form inside it (one with its own Save) and not sent: then it asks once, “Keep editing”
+ * or “Throw it away”, as the coat-of-arms maker does. The form's own Cancel and Save are their own
+ * answer (they call the caller's onClose themselves). A form sent clears it.
+ */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useDialog(onClose)
+  const typed = useRef(false)
+  const [asking, setAsking] = useState(false)
+  const leave = () => {
+    if (typed.current && !asking) setAsking(true)
+    else onClose()
+  }
+  const ref = useDialog(leave)
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && leave()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={ref}
+        tabIndex={-1}
+        onInput={(e) => {
+          if (typedInForm(e.target as HTMLElement)) typed.current = true
+        }}
+        onSubmit={() => {
+          typed.current = false
+          setAsking(false)
+        }}
+      >
         <header>
           <h2>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">
+          <button className="ghost" onClick={leave} aria-label="Close">
             ×
           </button>
         </header>
+        {asking && (
+          <div className="modal-leaving notice row wrap" role="alert">
+            <span className="grow">What you changed here isn’t saved yet. Throw it away?</span>
+            <button type="button" className="primary" autoFocus onClick={() => setAsking(false)}>
+              Keep editing
+            </button>
+            <button type="button" onClick={onClose}>
+              Throw it away
+            </button>
+          </div>
+        )}
         {children}
       </div>
     </div>

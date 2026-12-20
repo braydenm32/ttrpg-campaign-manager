@@ -4,7 +4,7 @@ import { FeatureRow } from './featureRow'
 import { DiceFive } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
 import { useParams } from 'react-router-dom'
-import { resolveWorld } from './paths'
+import { resolveWorld, worldPath } from './paths'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
@@ -81,6 +81,22 @@ export function useWordsHere() {
  */
 export function GameToolsSettings({ world, update }: { world: World; update: (changes: Partial<World>) => unknown }) {
   const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
+  // With no campaign the game tools are away whatever the switch says, so it says Off, with the way to bring them in (WORLDBUILDING-10).
+  if (campaigns === 0)
+    return (
+      <FeatureRow
+        id="game"
+        icon={DiceFive}
+        name="Game tools"
+        pitch="The Session area, quests, clocks, handouts and the table tools. Off, the world is for building in peace and pages say Private and Public. Nothing is deleted."
+        kept="world"
+        help="hideGame"
+        status="Off"
+        setUp={{ to: `${worldPath(world.id)}?campaign=start`, label: 'Start a campaign' }}
+      >
+        <p className="muted small">This world has no campaign yet, so the game tools are off. They come in with its first campaign.</p>
+      </FeatureRow>
+    )
   return (
     <FeatureRow
       id="game"
@@ -92,9 +108,6 @@ export function GameToolsSettings({ world, update }: { world: World; update: (ch
       on={!world.hideGame}
       onChange={(on) => update({ hideGame: on ? undefined : true })}
     >
-      {campaigns === 0 && !world.hideGame && (
-        <p className="muted small">This world has no campaign yet, so the game tools are tucked away already. They appear when you start a campaign (on the Desk).</p>
-      )}
     </FeatureRow>
   )
 }

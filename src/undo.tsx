@@ -97,6 +97,33 @@ export async function removeWithUndo(text: string, remove: () => unknown, restor
 /** How long a note stays: long enough to read and reach for Undo at the table. */
 const SHOW_FOR = 7000
 
+/**
+ * A warning that must not be missed (a save that failed): it stays, above the ordinary note, until
+ * it is closed, and the next note doesn't replace it. A new warning replaces the one before.
+ */
+let warning: { id: number; text: string } | undefined
+export function warnUntilClosed(text: string) {
+  warning = { id: nextId++, text }
+  emit()
+}
+const closeWarning = () => {
+  warning = undefined
+  emit()
+}
+
+function WarningNote() {
+  const w = useSyncExternalStore(subscribe, () => warning)
+  if (!w) return null
+  return (
+    <div key={w.id} className="save-warning" role="alert">
+      <span>{w.text}</span>
+      <button className="ghost undo-close" aria-label="Close" onClick={closeWarning}>
+        ✕
+      </button>
+    </div>
+  )
+}
+
 /** The note itself, drawn once in the world's frame (App.tsx). */
 export function ToastHost() {
   const t = useSyncExternalStore(subscribe, () => current)
@@ -112,6 +139,8 @@ export function ToastHost() {
   }, [t, held])
   // The live region is always on the page, empty, so a screen reader hears the note when its text arrives.
   return (
+    <>
+    <WarningNote />
     <div role="status" aria-live="polite" aria-atomic="true">
       {t && (
       <div
@@ -148,6 +177,7 @@ export function ToastHost() {
       </div>
       )}
     </div>
+    </>
   )
 }
 
@@ -171,7 +201,8 @@ export const outOfRoom = (err: unknown) => err instanceof Error && /quota/i.test
  */
 export function saveFailed(what: string, err: unknown) {
   console.warn('Save failed', err)
-  toast(
+  // It stays until it is closed: the one message that must not be missed (an Undo note after it doesn't take it away).
+  warnUntilClosed(
     outOfRoom(err)
       ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`
       : `Couldn’t save ${what}: something went wrong. Try again.`,

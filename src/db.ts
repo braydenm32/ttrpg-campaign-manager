@@ -604,6 +604,12 @@ export interface GmScreen {
    * gmScreen). None: no PIN set, and the corner can't be opened.
    */
   masterPin?: MasterPin
+  /**
+   * The world's own calendar as it was when another (or none) was picked in the calendar editor, so
+   * “My own calendar” brings it back rather than a blank one (src/calendar.tsx). The GM's own:
+   * player_view never sends gmScreen.
+   */
+  ownCalendar?: WorldCalendar
 }
 
 /** A PIN as it is kept: a random salt and the SHA-256 of the salt and the digits, both in hex, and how many digits it has (so the pad knows when it is typed in full). */
@@ -1650,6 +1656,8 @@ export interface ReputationChange {
   reason: string
   /** The session it happened in. */
   sessionId?: string
+  /** The world's date when it was written (a world with a calendar and a today), shown in place of the real day. GM only: player_view sends only the fields it names. */
+  when?: CalDate
   /** Players can see why. */
   known?: boolean
 }

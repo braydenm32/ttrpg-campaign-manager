@@ -838,3 +838,116 @@ test('a short ask, like lines in character, opens ChatGPT with it already typed 
     await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('codex.kept.npcLines:')).forEach((k) => sessionStorage.removeItem(k)))
   }
 })
+
+test('Claude’s player recap over one already written: Replace, Add underneath or Cancel, each doing what it says, with Undo', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the same box on a phone')
+  const s1 = world.session(1)
+  await open(page, `/w/${world.slug}/s/${s1.id}?tab=recap`)
+  const before = await patchRecord(page, 'sessions', s1.id, {
+    recap: 'What the GM wrote.',
+    recapDraft: { gm: 'A summary.', players: 'What Claude wrote.', source: 'pasted', createdAt: Date.now() },
+  })
+  try {
+    await open(page, `/w/${world.slug}/s/${s1.id}?tab=recap`)
+    const use = page.getByRole('button', { name: 'Use as the player recap' })
+    const dialog = page.getByRole('dialog', { name: 'This session already has a player recap' })
+    const recap = async () => (await getRecord(page, 'sessions', s1.id))?.recap
+    // Cancel changes nothing at all.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await recap()).toBe('What the GM wrote.')
+    // Add underneath, and Undo.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Add underneath' }).click()
+    await expect.poll(recap).toBe('What the GM wrote.\n\nWhat Claude wrote.')
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(recap).toBe('What the GM wrote.')
+    // Replace.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Replace it' }).click()
+    await expect.poll(recap).toBe('What Claude wrote.')
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, before]])
+  }
+})
+
+test('the fight on a laptop: no name cut mid-word, Temp inside its panel, the note in the corner, End fight back to the top, the find box keeps every letter (SESSION-6, -11, -12, JOURNEYS-7)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the three-column Lectern is a laptop’s')
+  const s1 = world.session(1)
+  const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
+  await open(page, lectern)
+  const before = await getRecord(page, 'sessions', s1.id)
+  await page.evaluate(() => localStorage.setItem('lectern.layout', 'fight'))
+  try {
+    for (const w of [1440, 1366]) {
+      await page.setViewportSize({ width: w, height: 760 })
+      await open(page, lectern)
+      const panel = page.locator('#lectern-initiative')
+      const box = panel.getByRole('textbox', { name: /Add combatants/ })
+      if ((await panel.locator('.combatant').count()) === 0) {
+        await panel.getByRole('button', { name: /Add the party/ }).click().catch(() => {})
+        for (const line of ['Ysse Lampwright hp 20', 'Varra Nine-Knuckles hp 22', 'Tibbet Marlowe hp 14', '6 ZZgoblins hp 7']) {
+          await box.fill(line)
+          await panel.getByRole('button', { name: 'Add', exact: true }).click()
+        }
+      }
+      await panel.locator('.fighter-name').first().click()
+      const out = await page.evaluate(() => {
+        const p = document.querySelector('#lectern-initiative')!.getBoundingClientRect()
+        const t = document.querySelector('.temp-hp')?.getBoundingClientRect()
+        const broken: string[] = []
+        for (const el of document.querySelectorAll<HTMLElement>('#lectern-initiative .combatant-name')) {
+          const text = el.firstChild
+          if (!text || text.nodeType !== 3) continue
+          const s = text.textContent ?? ''
+          let i = 0
+          for (const word of s.split(/(\s+|(?<=-))/)) {
+            if (word.trim()) {
+              const r = document.createRange()
+              r.setStart(text, i)
+              r.setEnd(text, i + word.length)
+              const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top)))
+              if (lines.size > 1) broken.push(word)
+            }
+            i += word.length
+          }
+        }
+        const rows = [...document.querySelectorAll<HTMLElement>('#lectern-initiative .combatant')].map((r) => Math.round(r.getBoundingClientRect().height))
+        return { panelRight: Math.round(p.right), tempRight: t && Math.round(t.right), broken, rows }
+      })
+      expect(out.broken).toEqual([])
+      expect(out.tempRight!).toBeLessThanOrEqual(out.panelRight)
+    }
+    // End fight from the foot of the page.
+    await page.setViewportSize({ width: 1366, height: 657 })
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.locator('#lectern-initiative').getByRole('button', { name: 'End fight' }).click()
+    await page.waitForTimeout(800)
+    const y = await page.evaluate(() => window.scrollY)
+    expect(y).toBeLessThan(5)
+    const t = await page.locator('.undo-toast').boundingBox()
+    // The note sits in the bottom right corner, clear of the middle column.
+    expect(t!.x).toBeGreaterThan(1366 / 2)
+    // Find box typed fast keeps every letter.
+    const find = page.getByRole('searchbox', { name: 'Find a panel or a page' })
+    await find.pressSequentially('Cinderford', { delay: 15 })
+    await expect(find).toHaveValue('Cinderford')
+    await expect.poll(() => new URL(page.url()).searchParams.get('find')).toBe('Cinderford')
+    await page.reload()
+    await expect(page.getByRole('searchbox', { name: 'Find a panel or a page' })).toHaveValue('Cinderford')
+  } finally {
+    await page.evaluate(() => (localStorage.setItem('lectern.layout', 'all'), localStorage.removeItem('lectern.tonight')))
+    await putBack(page, 'sessions', [[s1.id, before!]])
+  }
+})
+
+test('Wrap up from the Lectern lands on the checklist and stays there (POLISH-8)', async ({ page, world }) => {
+  const s1 = world.session(1)
+  await open(page, `/w/${world.slug}/s/${s1.id}/lectern`)
+  await page.goto(`/w/${world.slug}/s/${s1.id}?end=1`)
+  await page.waitForTimeout(1500)
+  const r = await page.locator('#finish').boundingBox()
+  expect(r!.y).toBeLessThan(600)
+  expect(r!.y + 20).toBeGreaterThan(0)
+})

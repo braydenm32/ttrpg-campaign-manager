@@ -921,7 +921,7 @@ function MasterMap({
           <strong>{showing.title}</strong>
           {turnLine && (
             <span className="master-card-turn">
-              <Ico as={UserCircle} /> {turnLine}
+              <Ico as={UserCircle} /> <span>{turnLine}</span>
             </span>
           )}
         </span>

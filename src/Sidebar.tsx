@@ -21,6 +21,8 @@ import { isPlayed, sessionFirstTab } from './sessions'
 import { usePlayingNow } from './stage'
 import { useHasReputation } from './reputation'
 import { pagePath, resolvePage, worldPath } from './paths'
+import { heldPage } from './pendingPages'
+import { AT_TAB, sectionAs, SETTINGS_SECTIONS } from './settingsIndex'
 import { cleanCalendar, formatDate } from './calendar'
 import { syncNow, syncStore, type SyncState } from './cloud/sync'
 import { leaveWorld } from './cloud/players'
@@ -44,8 +46,10 @@ export interface Frame {
   inHandId?: string
   /** What's waiting on the GM from players (empty for anyone else). Screens read this copy, so counts agree. */
   inbox: GmInbox
+  /** Everything the menus hang on has been read (the pages, at least): until then the sidebar's list is drawn unseen, so it doesn't jump as tabs and stars arrive (POLISH-7). */
+  ready: boolean
   /** The name of the page or session an address names (for the browser tab's title). */
-  nameOf: (kind: 'page' | 'session', param: string) => string | undefined
+  nameOf: (kind: 'page' | 'session' | 'map' | 'campaign', param: string) => string | undefined
 }
 
 /** Works out the frame for the current address and viewer. */
@@ -86,6 +90,8 @@ export function useFrame(world: World | null | undefined): Frame {
   // Players' menus leave out parts of the world with nothing in them yet (the GM's always show);
   // while the pages are still being read, everything shows.
   const mapCount = useLiveQuery(() => (worldId && viewer !== 'gm' ? db.maps.where({ worldId }).filter((m) => canSeeMap(m, false)).count() : 0), [worldId, viewer])
+  // The maps' names, for the browser tab's title on an open map (only the ones this viewer may open).
+  const mapNames = useLiveQuery(() => (worldId ? db.maps.where({ worldId }).filter((m) => canSeeMap(m, viewer === 'gm')).toArray((ms) => ms.map((m) => ({ id: m.id, name: m.name }))) : []), [worldId, viewer])
   const kinds = new Set(entities.filter((e) => !e.template).map((e) => e.type))
   const any = (...types: string[]) => types.some((t) => kinds.has(t as never))
 
@@ -111,6 +117,7 @@ export function useFrame(world: World | null | undefined): Frame {
     leads: openLeads(entities).length,
     boards,
     oneShot: viewer === 'gm' && !!oneShotOf(world),
+    example: viewer === 'gm' && !!world?.example,
     noAi: aiHidden(world),
     building: viewer === 'gm' && building,
     // "Usable with a touchscreen" (this device's): the Toolbox's Table screen opens with touch on. Only
@@ -131,6 +138,7 @@ export function useFrame(world: World | null | undefined): Frame {
   }
   const help: LocateHelp = {
     viewer,
+    building: facts.building,
     pageType: (param) => entities.find((e) => e.id === resolvePage(worldId, param))?.type,
     sessionTab: (id) => {
       const s = sessions.find((x) => x.id === id)
@@ -138,11 +146,15 @@ export function useFrame(world: World | null | undefined): Frame {
     },
   }
   const nameOf: Frame['nameOf'] = (kind, param) => {
-    if (kind === 'page') return entities.find((e) => e.id === resolvePage(worldId, param))?.name
+    // A new page waits in the editor until it is saved: its name is the one it was given (“New place”).
+    if (kind === 'page') return entities.find((e) => e.id === resolvePage(worldId, param))?.name ?? heldPage(param)?.name
+    if (kind === 'map') return mapNames?.find((m) => m.id === param)?.name
+    if (kind === 'campaign') return campaigns.find((c) => c.id === param)?.name
     const s = sessions.find((x) => x.id === param)
     return s ? `#${s.number} ${s.title}`.trim() : undefined
   }
-  return { facts, help, spot: locate(pathname, search, help), inHandId: inHand?.id, inbox, nameOf }
+  const ready = !!world && !stillReading(entities) && mapNames !== undefined
+  return { facts, help, spot: locate(pathname, search, help), inHandId: inHand?.id, inbox, nameOf, ready }
 }
 
 const FrameContext = createContext<Frame | undefined>(undefined)
@@ -239,7 +251,7 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
   })
   const hidden = rows.filter((r) => r.shut)
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" data-settling={frame.ready ? undefined : ''}>
       {own && <SidebarNew world={world} facts={facts} />}
       <div className="sidebar-scroll" ref={scroll}>
         <nav className="areas" aria-label="Areas" ref={list}>
@@ -399,9 +411,12 @@ export function phoneAreaLabel(area: NavArea, facts: NavFacts) {
 /** Where you are, in the laptop's top bar (the sidebar has the tabs there): "Atlas › Places". */
 export function WhereYouAre({ frame }: { frame: Frame }) {
   const { spot, facts } = frame
+  const { pathname, search } = useLocation()
   if (!spot) return <span className="where-you-are" />
-  const area = labelOf(spot.area, facts)
-  const tab = spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''
+  // World settings has its own line beside the Toolbox in the sidebar: “World settings › Features”, not “Toolbox › World settings” (FRAME-12).
+  const settings = /^\/w\/[^/]+\/settings\/?$/.test(pathname)
+  const area = settings ? 'World settings' : labelOf(spot.area, facts)
+  const tab = settings ? (settingsSectionOf(search, facts) ?? '') : spot.tab && spot.tab.label !== spot.area.label ? labelOf(spot.tab, facts) : ''
   return (
     <span className="where-you-are not-phone" aria-hidden="true">
       {area}
@@ -426,18 +441,39 @@ export function AreaTabs({ frame, phoneTabs }: { frame: Frame; phoneTabs: Set<st
     const nav = strip.current
     if (!nav) return
     const measure = () => setMore(nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 4)
-    const on = nav.querySelector<HTMLElement>('a.on')
-    if (on && nav.scrollWidth > nav.clientWidth) {
+    // Brought into view again while the row is still finding its size (its letters and counts arrive
+    // after it is drawn: FRAME-1, arriving on Stories by address left the lit tab past the edge),
+    // until the person scrolls the row themselves.
+    let theirs = false
+    const bring = () => {
+      const on = nav.querySelector<HTMLElement>('a.on')
+      if (theirs || !on || nav.scrollWidth <= nav.clientWidth) return
       const at = on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft
       nav.scrollTo({ left: Math.max(0, at - (nav.clientWidth - on.offsetWidth) / 2) })
     }
+    const mine = () => void (theirs = true)
+    bring()
     measure()
     nav.addEventListener('scroll', measure, { passive: true })
-    const watcher = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined
+    nav.addEventListener('pointerdown', mine, { passive: true })
+    nav.addEventListener('wheel', mine, { passive: true })
+    nav.addEventListener('touchstart', mine, { passive: true })
+    const watcher = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => (bring(), measure())) : undefined
     watcher?.observe(nav)
+    const watchTabs = () => Array.from(nav.children).forEach((tab) => watcher?.observe(tab))
+    watchTabs()
+    // A tab that comes later (a campaign's name, a count) moves the others too.
+    const added = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => (watchTabs(), bring(), measure())) : undefined
+    added?.observe(nav, { childList: true, subtree: true, characterData: true })
+    void document.fonts?.ready.then(() => (bring(), measure()))
     return () => {
+      theirs = true
       nav.removeEventListener('scroll', measure)
+      nav.removeEventListener('pointerdown', mine)
+      nav.removeEventListener('wheel', mine)
+      nav.removeEventListener('touchstart', mine)
       watcher?.disconnect()
+      added?.disconnect()
     }
   }, [lit, spot?.area.id, facts.viewer])
   if (!spot) return <nav className="area-tabs" aria-label="Tabs" />
@@ -547,7 +583,8 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
           facts={facts}
           sub={
             <>
-              <small className="not-phone">{facts.viewer === 'gm' && campaign ? campaign.name : 'The Warded Atlas'}</small>
+              {/* With the game tools hidden the world says nothing of its campaign (JOURNEYS-18). */}
+              <small className="not-phone">{facts.viewer === 'gm' && campaign && !facts.building ? campaign.name : 'The Warded Atlas'}</small>
               {where && <small className="phone-only">{where}</small>}
             </>
           }
@@ -730,13 +767,31 @@ export function isDeep(frame: Frame, pathname: string) {
   return !to || pathOf(to) !== pathname
 }
 
+/** The section of World settings an address opens (its `tab=`, or the section holding its `at=`), by the name the world calls it. */
+function settingsSectionOf(search: string, facts: NavFacts) {
+  const q = new URLSearchParams(search)
+  const at = q.get('at')
+  const id = q.get('tab') ?? (at ? (AT_TAB[at] ?? 'world') : undefined)
+  const found = id ? SETTINGS_SECTIONS.find((x) => x.id === id) : undefined
+  return found && sectionAs(found, !!facts.building).label
+}
+
 /** The name of the screen at an address, as the browser tab shows it: "Ford Street · Atlas · Vael Ardith". */
-export function screenTitle(world: World, frame: Frame, pathname: string) {
+export function screenTitle(world: World, frame: Frame, pathname: string, search = '') {
   const { spot, nameOf } = frame
   const parts = pathname.match(/^\/w\/[^/]+(?:\/(.*))?$/)?.[1]?.split('/').filter(Boolean) ?? []
   let name: string | undefined
   if ((parts[0] === 'p' || parts[0] === 'e') && parts[1]) name = nameOf('page', parts[1])
   else if (parts[0] === 's' && parts[1]) name = nameOf('session', parts[1])
+  // An open map, a campaign's page and the old Chronicle go by their own names (FRAME-12).
+  else if (parts[0] === 'maps' && parts[1]) name = nameOf('map', parts[1])
+  else if (parts[0] === 'c' && parts[1]) name = nameOf('campaign', parts[1])
+  else if (parts[0] === 'chronicle') name = 'What changed'
+  // Each section of World settings by its own name: “Features · World settings”.
+  if (parts[0] === 'settings' && parts.length === 1) {
+    const section = settingsSectionOf(search, frame.facts)
+    return [section, 'World settings', world.name].filter(Boolean).join(' · ')
+  }
   // The Lectern goes by the pair, "Play: the Lectern", before the session's name.
   if (parts[0] === 's' && parts[2] === 'lectern') name = [spot?.tab?.searchTitle, name].filter(Boolean).join(' · ')
   // A screen reached from More (players' Handouts, say) lights More, but the tab names the screen itself.
@@ -749,10 +804,25 @@ export function screenTitle(world: World, frame: Frame, pathname: string) {
   return [name ?? sub, spot && labelOf(spot.area, frame.facts), world.name].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ')
 }
 
+/** How many not-found cards are up (NothingHere), so the browser tab says “Not found” and not a screen that isn't there. */
+let notFoundCards = 0
+const notFoundHeard = new Set<() => void>()
+/** Called by the not-found card while it is up; gives back the call that takes it down. */
+export function noteNotFound() {
+  notFoundCards++
+  notFoundHeard.forEach((f) => f())
+  return () => {
+    notFoundCards--
+    notFoundHeard.forEach((f) => f())
+  }
+}
+const hearNotFound = (f: () => void) => (notFoundHeard.add(f), () => void notFoundHeard.delete(f))
+
 /** Keeps the browser tab's title in step with the screen, and puts it back on leaving the world. */
 export function useScreenTitle(world: World | null | undefined, frame: Frame) {
-  const { pathname } = useLocation()
-  const title = world ? screenTitle(world, frame, pathname) : ''
+  const { pathname, search } = useLocation()
+  const missing = useSyncExternalStore(hearNotFound, () => notFoundCards > 0)
+  const title = world ? (missing ? `Not found · ${world.name}` : screenTitle(world, frame, pathname, search)) : ''
   useEffect(() => {
     if (!title) return
     const before = document.title

@@ -176,8 +176,8 @@ test('Show numbers: pins get numbers and a key, and the players’ copy leaves o
     await open(page, `${w}/maps/${map.id}`)
     await page.getByRole('button', { name: /Map settings/ }).click()
     // The box follows the saved map, a moment after the click.
-    await page.getByLabel(/Show numbers/).click()
-    await expect(page.getByLabel(/Show numbers/)).toBeChecked()
+    await page.getByLabel(/Number the pins/).click()
+    await expect(page.getByLabel(/Number the pins/)).toBeChecked()
     await page.locator('.map-panel').getByRole('button', { name: 'Close' }).click()
     await page.getByRole('button', { name: 'Key' }).click()
     await expect(page.locator('.map-key-list li')).toHaveCount(pins.length)
@@ -258,6 +258,12 @@ test('saved map versions: name one, and restore it', async ({ page, world }) => 
     await expect(toast(page)).toContainText('Restored')
     // The drawing as it was is that same version, so restoring doesn't keep a second copy of it.
     await page.getByRole('button', { name: /Versions/ }).click()
+    await expect(dialog.locator('.map-version-list li')).toHaveCount(1)
+    // Deleting a version is one tap, with Undo to bring it back.
+    await dialog.getByRole('button', { name: 'Delete this version' }).click()
+    await expect(dialog.locator('.map-version-list li')).toHaveCount(0)
+    await expect(toast(page)).toContainText('Version “Before the test” deleted.')
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect(dialog.locator('.map-version-list li')).toHaveCount(1)
   } finally {
     const kept = await rowsOf<{ id: string; mapId: string }>(page, 'mapVersions', (v) => v.mapId === map.id)

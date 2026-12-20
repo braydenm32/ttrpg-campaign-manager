@@ -1,4 +1,5 @@
 import { DeleteCampaignButton } from '../deleteAsk'
+import { NothingHere } from '../NothingHere'
 import { setCampaignStatus, STATUS_WORDS } from '../campaignStatus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -21,10 +22,11 @@ import { Compass, FlagCheckered, ListChecks, Microphone, Play, Shield } from '@p
 import { pagePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
-import { useKeepScroll } from '../jump'
+import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
+import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
   const { worldId, world } = useWorld()
@@ -45,12 +47,14 @@ export default function CampaignPage() {
   useKeepScroll(campaign !== undefined)
 
   if (campaign === undefined) return <Skeleton />
-  if (campaign === null || campaign.worldId !== worldId || (!isGM && campaign.visibility === 'gm')) return <Empty>Campaign not found.</Empty>
+  if (campaign === null || campaign.worldId !== worldId || (!isGM && campaign.visibility === 'gm')) return <NothingHere what="campaign" />
   const update = (patch: Partial<Campaign>) => db.campaigns.update(campaign.id, patch)
   const w = worldPath(worldId)
   // The same "next session" the Desk shows (a finished campaign still has one here).
   const next = nextSessions([{ ...campaign, status: 'active' }], sessions, playing)[0]?.session
 
+  // A finished campaign offers no next session (“Back on the Desk” at the top opens it again).
+  const playOn = isGM && campaign.status !== 'finished'
   const newSession = async (date?: string) => {
     const s = await createNextSession(worldId, campaignId, date)
     navigate(`${w}/s/${s.id}?tab=prep`)
@@ -100,7 +104,7 @@ export default function CampaignPage() {
                     // The keepsake appears below once the page has the new status: brought into view when it does.
                     for (let i = 0; i < 20; i++) {
                       const at = document.getElementById('keepsake')
-                      if (at) return at.scrollIntoView({ block: 'start', behavior: 'smooth' })
+                      if (at) return at.scrollIntoView({ block: 'start', behavior: glide() })
                       await new Promise((r) => setTimeout(r, 100))
                     }
                   }}
@@ -112,7 +116,7 @@ export default function CampaignPage() {
             )}
           </div>
         </div>
-        {isGM && (
+        {playOn && sessions.length > 0 && (
           <button onClick={() => newSession()}>
             + New session
           </button>
@@ -125,7 +129,17 @@ export default function CampaignPage() {
           All sessions <Help topic="session" />
         </h2>
         {sessions.length === 0 ? (
-          <Empty>{isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}</Empty>
+          <Empty>
+            {isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}
+            {playOn && (
+              <>
+                {' '}
+                <button className="primary" onClick={() => newSession()}>
+                  <Ico as={ListChecks} /> Plan session #1
+                </button>
+              </>
+            )}
+          </Empty>
         ) : (
           <ul className="session-rows">
             {[...sessions].reverse().map((s) => {
@@ -135,7 +149,11 @@ export default function CampaignPage() {
                   <Link to={`${w}/s/${s.id}${isGM ? `?tab=${sessionFirstTab(s)}` : ''}`}>
                     <span className="session-num">#{s.number}</span>
                     <span className="session-name">{s.title}</span>
-                    <span className="muted small session-date">{s.date ? showDay(s.date) : isGM ? 'no date' : ''}</span>
+                    <span className="muted small session-date">
+                      {s.date ? showDay(s.date) : isGM ? 'no play date' : ''}
+                      {/* The other date a session has: when it happens in the world. */}
+                      {isGM && s.worldDate && world?.calendar && ` · in the world ${formatDate(world.calendar, s.worldDate, false)}`}
+                    </span>
                   </Link>
                   {isGM && <StageChip stage={stage} />}
                   {isGM && s.visibility === 'gm' && <VisibilityBadge value={s.visibility} />}
@@ -147,7 +165,7 @@ export default function CampaignPage() {
         )}
       </section>
 
-      {isGM && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
+      {playOn && sessions.length > 0 && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
 
       <div className="two-col">
         <section>
@@ -185,7 +203,7 @@ export default function CampaignPage() {
       {world && <KeepsakePanel world={world} campaign={campaign} party={pcs} isGM={isGM} />}
       {world && <StorySoFar world={world} campaign={campaign} sessions={sessions} entities={entities} isGM={isGM} />}
 
-      {world && (
+      {world && (!isGM || playOn) && (
         <SessionScheduler
           world={world}
           campaign={campaign}
@@ -276,7 +294,7 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
         </Link>
       </div>
       <p className="muted small">
-        {[next.date || 'No date yet', scenes.total ? `${scenes.total} scene${scenes.total === 1 ? '' : 's'}, ${clues.total} clue${clues.total === 1 ? '' : 's'} planned` : 'Nothing planned yet'].join(' · ')}
+        {[next.date ? showDay(next.date) : 'No play date yet', scenes.total ? `${scenes.total} scene${scenes.total === 1 ? '' : 's'}, ${clues.total} clue${clues.total === 1 ? '' : 's'} planned` : 'Nothing planned yet'].join(' · ')}
       </p>
       <div className="row wrap">
         {stage === 'playing' ? (

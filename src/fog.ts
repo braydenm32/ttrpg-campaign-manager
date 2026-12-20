@@ -1,4 +1,4 @@
-import { db, newId, type FogShape, type MapFog, type Pin, type WorldMap } from './db'
+import { db, newId, type Asset, type FogShape, type MapFog, type Pin, type WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
 import { allLights, carriedLights, carriedOf, lightKey, lit, paintDark } from './mapLight'
@@ -454,18 +454,44 @@ async function renderFogNow(mapId: string) {
   }
 }
 
-/** Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors, and every map the doors the GM opened or shut, for next time). */
-export async function removeFog(map: WorldMap) {
+/**
+ * Turns fog off and removes the players' copy of the picture (a .dd2vtt map keeps its walls and doors,
+ * and every map the doors the GM opened or shut, for next time). Gives back an Undo that puts back
+ * everything it changed, in one write: the fog as it was (its shapes, Party's view and Each their own
+ * with what each character had seen, the light, the list of foes out of sight), the players' picture,
+ * and the foes it showed again, out of sight once more if nobody has shown or hidden them since.
+ */
+export async function removeFog(map: WorldMap): Promise<(() => Promise<void>) | undefined> {
   // One write, on the map as it is now: Party's view's foes out of sight are shown again and their list
   // goes with the fog, so nothing worked out meanwhile can hide one again with no list left to show it.
+  let was: { fog: NonNullable<WorldMap['fog']>; picture?: Asset; shown: string[] } | undefined
   await db.transaction('rw', db.maps, db.pins, db.assets, async () => {
     const m = await db.maps.get(map.id)
     if (!m) return
     const listed = m.fog?.unseen?.length ? listedFoes(await db.pins.where({ mapId: m.id }).toArray(), m.fog.unseen) : []
     for (const id of listed) await db.pins.update(id, { visibility: 'players' })
+    const picture = m.fog?.imageId ? await db.assets.get(m.fog.imageId) : undefined
     if (m.fog?.imageId) await db.assets.delete(m.fog.imageId)
+    if (m.fog) was = { fog: m.fog, picture, shown: listed }
     const { walls, portals, doors } = m.fog ?? {}
     const kept = { ...(walls?.length ? { walls } : {}), ...(portals?.length ? { portals } : {}), ...(doors && Object.keys(doors).length ? { doors } : {}) }
     await db.maps.update(m.id, { fog: Object.keys(kept).length ? { on: false, shapes: [], ...kept } : undefined })
   })
+  if (!was) return undefined
+  const before = was
+  return async () => {
+    fogChangedHere(map.id)
+    await db.transaction('rw', db.maps, db.pins, db.assets, async () => {
+      const m = await db.maps.get(map.id)
+      // Switched on again meanwhile: that fog is the GM's newer choice, and stays.
+      if (!m || m.fog?.on) return
+      if (before.picture && !(await db.assets.get(before.picture.id))) await db.assets.put(before.picture)
+      // The doors and walls as they are now (a door opened or shut since stays as it is).
+      const { walls, portals, doors } = m.fog ?? {}
+      await db.maps.update(m.id, { fog: { ...before.fog, ...(walls ? { walls } : {}), ...(portals ? { portals } : {}), ...(doors ? { doors } : {}) } })
+      const pins = new Map((await db.pins.where({ mapId: m.id }).toArray()).map((p) => [p.id, p]))
+      // A foe shown again by Remove fog and left alone since goes back out of sight; one the GM changed since stays.
+      for (const id of before.shown) if (pins.get(id)?.visibility === 'players') await db.pins.update(id, { visibility: 'gm' })
+    })
+  }
 }

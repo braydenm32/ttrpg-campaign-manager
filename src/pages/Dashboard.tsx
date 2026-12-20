@@ -22,7 +22,7 @@ import { approveClaimLater } from '../players/inboxActions'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
 import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
-import { syncProblem, useInbox } from '../Sidebar'
+import { syncProblem, useFrameContext, useInbox } from '../Sidebar'
 import { MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
@@ -86,6 +86,17 @@ export default function Dashboard() {
   return building ? <BuildingDesk world={world} /> : <Today world={world} />
 }
 
+/**
+ * Whether the Desk has what its cards are drawn from: its pages, campaigns and sessions, and the
+ * menus' own reading. Until then it is laid out unseen (`data-settling`), so its cards don't jump
+ * down as the lists above them arrive and “Start playing” doesn't move under the pointer (POLISH-7).
+ */
+function useDeskSettled(worldId: string, every: Entity[]) {
+  const read = useLiveQuery(() => Promise.all([db.campaigns.where({ worldId }).count(), db.sessions.where({ worldId }).count()]).then(() => true), [worldId])
+  const frame = useFrameContext()
+  return !!read && !stillReading(every) && frame?.ready !== false
+}
+
 /** The session in hand and its campaign, as the Desk and the Session area pick it (see nextSessions). */
 type InHand = ReturnType<typeof nextSessions>[number]
 
@@ -107,9 +118,10 @@ function Today({ world }: { world: World }) {
   const cards = nextSessions(campaigns, sessions, playing)
   const inHand = cards[0]
   const stage = inHand && sessionStage(inHand.session, playing.includes(inHand.session.id))
+  const settled = useDeskSettled(worldId, every)
 
   return (
-    <div className="page home-page desk-today">
+    <div className="page home-page desk-today" data-settling={settled ? undefined : ''}>
       {/* The game named on the cover is the one being played: the campaign in hand's, else the world's. */}
       <WorldCover world={world} compact system={gameSystemOf(world, campaigns, sessions, playing)}>
         <NewPageMenu world={world} />
@@ -130,7 +142,7 @@ function Today({ world }: { world: World }) {
       <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
       <div className="desk-cols">
         <DeskParty world={world} entities={entities} campaignId={inHand?.campaign.id ?? campaigns[0]?.id} />
-        <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} onNewCampaign={() => setNewCampaign(true)} />
+        <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} inHand={inHand} onNewCampaign={() => setNewCampaign(true)} />
       </div>
       <RecentlyChanged world={world} entities={entities} />
       <StatLine world={world} entities={entities} sessions={sessions} />
@@ -193,7 +205,8 @@ function BuildingDesk({ world }: { world: World }) {
   // "Running a game in it" on the new-world form arrives here with ?campaign=1: the first campaign is asked for straight away.
   const [params, setParams] = useSearchParams()
   const inbox = useInbox()
-  const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1')
+  // (?campaign=start, from World settings' “Start a campaign”, opens it too, without counting as put off when cancelled.)
+  const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1' || params.get('campaign') === 'start')
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
   // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
   // in a world made “Just building it for now” and cancelled leaves that world as it was.
@@ -300,7 +313,15 @@ function BuildingDesk({ world }: { world: World }) {
           </>
         )}
       </p>}
-      {newCampaign && <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={cancelCampaign} onCreated={(id) => navigate(`${worldPath(worldId)}/c/${id}`)} />}
+      {/* Made with "Start from an export…" (?import=1): once the campaign is made, the Desk opens again with the importer. */}
+      {newCampaign && (
+        <NewCampaign
+          worldId={worldId}
+          defaultSystem={world.system}
+          onClose={cancelCampaign}
+          onCreated={(id) => navigate(params.get('import') === '1' ? `${worldPath(worldId)}?import=1` : `${worldPath(worldId)}/c/${id}`)}
+        />
+      )}
     </div>
   )
 }
@@ -412,7 +433,7 @@ function SessionStrip({
   const prep = prepCounts(s.prep)
   const when = whenOf(c, s)
   const planned = prep.scenes.total || prep.clues.total ? `${prep.scenes.total} scene${prep.scenes.total === 1 ? '' : 's'} and ${prep.clues.total} clue${prep.clues.total === 1 ? '' : 's'} written` : ''
-  const facts = [c.name, stage === 'played' ? 'last played' : when || 'no date set', stage === 'played' ? '' : planned].filter(Boolean)
+  const facts = [c.name, stage === 'played' ? 'last played' : when || 'no play date set', stage === 'played' ? '' : planned].filter(Boolean)
   const next = NEXT[stage]
   const main: Record<SessionStage, ReactNode> = {
     planned: (
@@ -630,7 +651,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
       action: <Overdue session={s} />,
     })
   if (s && upcomingStage && !s.date && inHand && !upcoming(inHand.campaign))
-    needs.push({ key: 'date', chip: 'No date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {s.title} has no date yet</>, action: <SetDate session={s} /> })
+    needs.push({ key: 'date', chip: 'No play date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {s.title} has no play date yet</>, action: <SetDate session={s} /> })
   if (s && stage === 'planned')
     needs.push({
       key: 'prep',
@@ -891,8 +912,8 @@ function recapRow(world: World, sessions: Session[], inHand: InHand | undefined,
   }
 }
 
-/** "Set a date": a date box in place; the session takes the day you pick (today or later). */
-function SetDate({ session, label = 'Set a date' }: { session: Session; label?: string }) {
+/** "Set the play date": a date box in place; the session takes the day you pick (today or later) as the day you play. */
+function SetDate({ session, label = 'Set the play date' }: { session: Session; label?: string }) {
   const [open, setOpen] = useState(false)
   const [min] = useState(() => localDate())
   if (!open)
@@ -1013,21 +1034,28 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   )
 }
 
-/** The next few sessions of each running campaign, with their stage, and the campaigns themselves. */
+/**
+ * The next few sessions of each running campaign, with their stage, and the campaigns themselves.
+ * “+ New session” plans the next one of the campaign in hand. Before a campaign has a session the
+ * strip above already says so with its one button, so this card waits until there is one.
+ */
 function ComingUp({
   world,
   campaigns,
   sessions,
   playing,
+  inHand,
   onNewCampaign,
 }: {
   world: World
   campaigns: Campaign[]
   sessions: Session[]
   playing: string[]
+  inHand?: InHand
   onNewCampaign: () => void
 }) {
   const w = worldPath(world.id)
+  const navigate = useNavigate()
   // The running campaigns, and a paused or finished one while a session of it is still being played.
   const running = campaignsOnDesk(campaigns, sessions, playing)
   const next = sessions
@@ -1035,17 +1063,28 @@ function ComingUp({
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.number - b.number)
     .slice(0, 4)
   const booked = running.filter((c) => upcoming(c) && !next.some((s) => s.campaignId === c.id))
+  if (!inHand && !booked.length) return null
+  const campaign = inHand?.campaign
   return (
     <section className="card coming-up">
       <div className="card-head">
         <h2>
           Next sessions <Help topic="comingUp" />
         </h2>
-        <button className="small" onClick={onNewCampaign}>
-          <Ico as={Plus} /> Campaign
-        </button>
+        {campaign && (
+          <button
+            className="small"
+            title={`Plan the next session of ${campaign.name}`}
+            onClick={async () => {
+              const s = await createNextSession(world.id, campaign.id)
+              navigate(`${w}/s/${s.id}?tab=prep`)
+            }}
+          >
+            <Ico as={Plus} /> New session
+          </button>
+        )}
       </div>
-      {!next.length && !booked.length && <p className="muted small">{campaigns.length ? 'No sessions planned.' : 'A campaign is one group’s story in this world. You can run several in the same world.'}</p>}
+      {!next.length && !booked.length && <p className="muted small">No sessions planned.</p>}
       <ul className="coming-list">
         {next.map((s) => (
           <li key={s.id}>
@@ -1076,6 +1115,10 @@ function ComingUp({
               {c.status !== 'active' && <span className="muted"> ({c.status})</span>}
             </span>
           ))}
+          {' · '}
+          <button className="link small" onClick={onNewCampaign}>
+            + Another campaign
+          </button>
         </p>
       )}
     </section>

@@ -20,6 +20,7 @@ import { toast } from '../undo'
 import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { DownloadSimple } from '@phosphor-icons/react'
+import { errorText } from '../errorWords'
 
 export default function Home() {
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
@@ -118,7 +119,7 @@ export default function Home() {
                 toast(made.copyOf ? `Imported as a new world, “${made.name}”. Your existing “${made.copyOf}” is unchanged.` : `Imported “${made.name}” as a new world.`)
                 navigate(`${worldPath(made.id)}`)
               } catch (err) {
-                alert(`Import failed: ${(err as Error).message}`)
+                alert(`Couldn’t import that file. ${errorText('Check it is a Warded Atlas backup (.zip or .json), then try again.', err)}`)
               }
             }}
           />
@@ -178,7 +179,7 @@ export default function Home() {
                       await downloadCloudWorld(c)
                       navigate(`${worldPath(c.id)}`)
                     } catch (err) {
-                      alert(`Download failed: ${(err as Error).message}`)
+                      alert(`Couldn’t download that world. ${errorText('Try again in a minute.', err)}`)
                     } finally {
                       setDownloading('')
                     }
@@ -237,7 +238,7 @@ export default function Home() {
         </a>
       </footer>
       {account && <AccountModal onClose={() => setAccount(false)} />}
-      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => navigate(`${worldPath(id)}${importing ? '?import=1' : game ? '?campaign=1' : ''}`)} />}
+      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => navigate(`${worldPath(id)}${importing ? (game ? '?import=1&campaign=1' : '?import=1') : game ? '?campaign=1' : ''}`)} />}
     </div>
   )
 }
@@ -395,7 +396,8 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
     const id = newId()
     const now = Date.now()
     await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
-    onCreated(id, importing, !!game && !importing)
+    // "Running a game in it" holds for "Start from an export…" too (FIRSTRUN-1): the campaign is asked for first, then the importer.
+    onCreated(id, importing, !!game)
   }
   return (
     <Modal title="New world" onClose={onClose}>
@@ -439,7 +441,8 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
           Already keep your notes in Obsidian, Kanka or World Anvil? Start from an export and bring them in. <Help topic="importPages" />
         </p>
         {game === undefined && <p className="muted small world-for-wait">Pick one of the two answers above to create the world.</p>}
-        <div className="row end wrap">
+        {/* Kept at the box's foot while it scrolls, so Create world is always in view on a phone (FIRSTRUN-2). */}
+        <div className="row end wrap new-world-foot">
           <button type="button" onClick={onClose}>Cancel</button>
           <button type="button" disabled={!name.trim()} onClick={() => create(true)}>Start from an export…</button>
           <button className="primary" disabled={!name.trim() || game === undefined}>Create world</button>

@@ -104,6 +104,7 @@
   .need-action > .row { flex-wrap: wrap; justify-content: flex-end; }
   .desk-statline a, .coming-campaigns a, .card-head > a, .recent-list li > a { min-height: 44px; }
   .coming-campaigns a, .card-head > a { display: inline-flex; align-items: center; }
+  .coming-up .card-head > button, .coming-campaigns button { min-height: 44px; }
   .desk-party-list { display: grid; grid-template-columns: 1fr 1fr; }
   .getting-started li :is(button, .button) { min-height: 44px; }
 }

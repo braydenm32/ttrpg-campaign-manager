@@ -65,6 +65,7 @@ test('deleting a page after typing in its editor deletes it, says what moves, an
   const w = `/w/${world.slug}`
   const hollow = pageRow(world.id, 'Data Test Hollow')
   const cellar = pageRow(world.id, 'Data Test Cellar', { parentId: hollow.id })
+  const linker = pageRow(world.id, 'Data Test Linker', { body: 'The way down is through [[Data Test Hollow]].' })
   await open(page, `${w}/locations`)
   await putBack(page, 'entities', [
     [hollow.id, hollow],
@@ -104,8 +105,26 @@ test('deleting a page after typing in its editor deletes it, says what moves, an
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', hollow.id))?.name).toBe('Data Test Hollow')
     await expect.poll(async () => (await getRecord(page, 'entities', cellar.id))?.parentId).toBe(hollow.id)
+
+    // A link to it on another page, once it's deleted, says so and offers Restore (not “No page yet”).
+    await putBack(page, 'entities', [[linker.id, linker]])
+    await open(page, `${w}/p/${slugify(String(hollow.name))}`)
+    if (await toggle.isVisible()) await toggle.click()
+    await page.locator('.page-more').getByRole('button', { name: 'Delete' }).click()
+    const asked = page.getByRole('dialog')
+    await expect(asked).toContainText('1 other page links to it (Data Test Linker). The link waits as a plain name and works again if it comes back.')
+    await expect(asked).not.toContainText('Restore puts them back')
+    await asked.getByRole('button', { name: 'Delete it' }).click()
+    await expect.poll(async () => getRecord(page, 'entities', hollow.id)).toBeUndefined()
+    await open(page, `${w}/p/${slugify(String(linker.name))}`)
+    await page.locator('.markdown [data-missing]').first().click()
+    const card = page.getByRole('dialog', { name: 'Data Test Hollow was deleted' })
+    await expect(card).toContainText('“Data Test Hollow” was deleted')
+    await card.getByRole('button', { name: 'Restore it' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', hollow.id))?.name).toBe('Data Test Hollow')
+    await expect(page.locator('.markdown a.wikilink', { hasText: 'Data Test Hollow' })).toBeVisible()
   } finally {
-    await forget(page, [hollow.id, cellar.id])
+    await forget(page, [hollow.id, cellar.id, linker.id])
   }
 })
 
@@ -313,5 +332,22 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
         }),
       made,
     )
+  }
+})
+
+test('a page that crashes offers its history, where an earlier version mends it', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const good = pageRow(world.id, 'Data Test Broken', { body: 'All was well.' })
+  const broken = { ...good, fields: 'not a list', updatedAt: Date.now() + 1 }
+  await open(page, `${w}/locations`)
+  await putBack(page, 'entities', [[good.id, broken]])
+  await putBack(page, 'history', [[`test-v-${good.id}`, { id: `test-v-${good.id}`, entityId: good.id, worldId: world.id, at: Date.now() - 60_000, reason: 'edit', entity: good }]])
+  try {
+    await open(page, `${w}/p/${slugify(String(good.name))}`)
+    await expect(page.locator('.error-screen')).toContainText('Something went wrong with this page')
+    await page.getByRole('button', { name: 'Open this page’s history' }).click()
+    await expect(page.getByRole('dialog', { name: 'History of Data Test Broken' })).toBeVisible()
+  } finally {
+    await forget(page, [good.id])
   }
 })

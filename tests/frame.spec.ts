@@ -1,5 +1,5 @@
 import { expect, here, open, test, type Page } from './fixtures'
-import { putBack } from './lib/records'
+import { getRecord, patchRecord, putBack } from './lib/records'
 
 /**
  * The world's frame (src/Sidebar.tsx, from src/nav.ts): the areas (the sidebar on a laptop, the bar
@@ -49,6 +49,10 @@ test.describe('GM view', () => {
       const row = tabs(page, 'Story').getByRole('link')
       await expect(row.last()).toHaveText('Stories')
       await expect(row.last()).toHaveAttribute('aria-current', 'page')
+      // Arrived at by its address, the lit tab is brought wholly into view (FRAME-1: it was past the edge).
+      await expect(row.last()).toBeInViewport({ ratio: 1 })
+      await page.reload()
+      await expect(row.last()).toBeInViewport({ ratio: 1 })
       await expect(row.filter({ hasText: 'Timeline' })).toHaveCount(1)
       await expect(row.filter({ hasText: 'Quests' })).toHaveCount(1)
       // The top bar says where: Story, then the tab.
@@ -249,4 +253,126 @@ test('with two campaigns, the lit campaign tab in the sidebar is the campaign wh
   } finally {
     await putBack(page, 'campaigns', [[id, null]])
   }
+})
+
+test('menus stay inside the window: a list’s “+ New … ▾” on a phone (PAGES-2) and New › More kinds of page… on a small laptop (FRAME-9)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  if (device === 'phone') {
+    await open(page, `${w}/npcs`)
+    await page.getByRole('button', { name: /New NPC ▾/ }).click()
+    const blank = page.getByRole('menuitem', { name: 'Blank page' })
+    await expect(blank).toBeVisible()
+    const box = (await page.getByRole('menu').boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    return
+  }
+  await page.setViewportSize({ width: 1366, height: 657 })
+  await open(page, `${w}/maps`)
+  await page.locator('.sidebar-new > button').click()
+  await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
+  // The lines it opens are scrolled into view inside the menu.
+  await expect(page.getByRole('menuitem', { name: /Make your own/ })).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+})
+
+test('a link from the Toolbox opens the People list at its top, not as far down as the Toolbox was (FRAME-5)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/more`)
+  const link = page.locator('main').getByRole('link', { name: 'Table of pages' }).first()
+  await link.scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 400)
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300)
+  await link.click()
+  await expect(page).toHaveURL(/\/npcs/)
+  await page.waitForTimeout(600)
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(5)
+  void device
+})
+
+test('the browser tab and the top bar say where you are: a map by its name, a new page, each settings section (FRAME-12)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  const map = world.dump.maps[0]
+  await open(page, `${w}/maps/${map.id}`)
+  await expect(page).toHaveTitle(`${map.name} · Atlas · ${world.world.name}`)
+  for (const [tab, name] of [['features', 'Features'], ['data', 'Data and backups'], ['device', 'This device']]) {
+    await open(page, `${w}/settings?tab=${tab}`)
+    await expect(page).toHaveTitle(`${name} · World settings · ${world.world.name}`)
+    if (device !== 'phone') await expect(page.locator('.where-you-are')).toHaveText(new RegExp(`^World settings\\s*${name}$`))
+  }
+  await open(page, `${w}/c/${world.dump.campaigns[0].id}`)
+  await expect(page).toHaveTitle(new RegExp(`^${world.dump.campaigns[0].name} · `))
+  // A new page in its editor goes by the name it was given.
+  await open(page, `${w}/npcs`)
+  await page.getByRole('button', { name: /New NPC/ }).click()
+  if (await page.getByRole('menuitem', { name: 'Blank page' }).count()) await page.getByRole('menuitem', { name: 'Blank page' }).click()
+  await expect(page).toHaveTitle(/^New NPC · /)
+  await page.getByRole('button', { name: 'Cancel' }).first().click()
+})
+
+test('a starred tool and a bookmark come off from their sidebar line, with Undo (FRAME-14)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  const w = `/w/${world.slug}`
+  const page1 = world.page('Ford Street')
+  await open(page, '/')
+  const before = await patchRecord(page, 'worlds', world.id, { gmScreen: { ...world.world.gmScreen, pages: [page1.id], rolls: [], tools: ['m:generators', 'm:lookup'] } })
+  try {
+    await open(page, `${w}/maps`)
+    const stars = page.getByRole('navigation', { name: 'Starred tools' })
+    await expect(stars.getByRole('link', { name: 'Generators' })).toBeVisible()
+    await stars.getByRole('button', { name: 'Unstar Generators' }).click()
+    await expect(stars.getByRole('link', { name: 'Generators' })).toHaveCount(0)
+    await page.locator('.undo-toast').filter({ hasText: 'off Starred tools' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(stars.getByRole('link')).toHaveText([/Generators/, /Look it up/])
+    const marks = page.getByRole('navigation', { name: 'Bookmarks' })
+    await marks.getByRole('button', { name: 'Remove the bookmark to Ford Street' }).click()
+    await expect(marks).toHaveCount(0)
+    expect(((await getRecord(page, 'worlds', world.id)) as { gmScreen: { pages: string[] } }).gmScreen.pages).toEqual([])
+    await page.locator('.undo-toast').filter({ hasText: 'off Bookmarks' }).getByRole('button', { name: 'Undo' }).click()
+    await expect(page.getByRole('navigation', { name: 'Bookmarks' }).getByRole('link', { name: 'Ford Street' })).toBeVisible()
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a page’s More has “New …” as ordinary lines (FRAME-18), and New › Map… opens the Draw a new map box (FRAME-10)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  const more = page.locator('.page-more')
+  await expect(more.getByRole('button', { name: 'New place', exact: true })).toBeVisible()
+  await expect(more).not.toContainText('▾')
+  await expect(more.locator('.menu-wrap')).toHaveCount(0)
+  if (device === 'phone') return
+  await open(page, `${w}/maps`)
+  await page.locator('.sidebar-new > button').click()
+  await page.getByRole('menuitem', { name: /Map…/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect.poll(() => here(page)).toBe(`${w}/maps`)
+  await page.keyboard.press('Escape')
+})
+
+test('a map’s tool from the Toolbox says on the Maps list that it lives on a map (FRAME-17)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/maps?for=fog`)
+  await expect(page.locator('.map-tool-asked')).toHaveText(device === 'phone' ? 'Open a map to use Fog of war: it is in All tools › What players see.' : 'Open a map to use Fog of war: it is in What players see.')
+})
+
+test('New in the sidebar offers a kind’s templates as the list’s own New does (WORLDBUILDING-5)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  const w = `/w/${world.slug}`
+  const template = world.dump.entities.find((e) => e.template && e.type === 'npc')!
+  await open(page, `${w}/maps`)
+  await page.locator('.sidebar-new > button').click()
+  const npc = page.getByRole('menuitem', { name: /^NPC/ })
+  // Its templates are read with the sidebar; the line says it opens once they are.
+  await expect(npc).toHaveAttribute('aria-expanded', 'false')
+  await npc.click()
+  await expect(npc).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('menuitem', { name: 'Blank page' })).toBeVisible()
+  await page.getByRole('menuitem', { name: `From template: ${template.name}` }).click()
+  // The editor opens on the template's own words.
+  await expect(page.locator('form.editor')).toBeVisible()
+  await expect.poll(() => page.locator('form.editor').evaluate((f, want) => [...f.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].some((x) => x.value === want), template.summary)).toBe(true)
+  await page.getByRole('button', { name: 'Cancel' }).first().click()
 })

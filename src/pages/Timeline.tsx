@@ -15,7 +15,7 @@ import { pagePath } from '../paths'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
 import { TimelineLine } from '../timelineLine'
-import { whenOf, type Era } from '../timelineScale'
+import { ageOfDate, eventToday, whenOf, type Era } from '../timelineScale'
 
 type View = 'line' | 'list' | 'month'
 
@@ -63,15 +63,20 @@ export default function Timeline() {
     })
   const [editingAges, setEditingAges] = useState(false)
   const ages = world?.ages ?? []
-  const history = events.filter((e) => e.eventEra !== 'campaign')
+  // A dated event sits in the age its date falls in, whatever age it was filed under (ageOfDate);
+  // one of the campaign moves only into an age that has ended.
+  const dateAge = new Map(events.map((e) => [e.id, ageOfDate(e, ages, world?.calendar)]))
+  const inCampaign = (e: Entity) => e.eventEra === 'campaign' && !dateAge.get(e.id)
+  const history = events.filter((e) => !inCampaign(e))
+  const ageId = (e: Entity) => dateAge.get(e.id)?.id ?? e.eventAge
   // With named ages, history splits into one section per age, oldest first; events in no age (or a
   // deleted one) gather under "Other history" so nothing goes missing.
-  const inNoAge = history.filter((e) => !e.eventAge || !ages.some((a) => a.id === e.eventAge))
+  const inNoAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
   const allEras: Era[] = ages.length
     ? [
-        ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => e.eventAge === a.id) })),
+        ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => ageId(e) === a.id) })),
         ...(inNoAge.length ? [{ key: 'pre', era: 'pre' as const, title: 'Other history', items: inNoAge }] : []),
-        { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter((e) => e.eventEra === 'campaign') },
+        { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter(inCampaign) },
       ]
     : [
         { key: 'pre', era: 'pre', title: building ? 'History' : 'History (before the campaign)', items: history },
@@ -101,11 +106,17 @@ export default function Timeline() {
     ])
   }
 
-  const add = async (era: 'pre' | 'campaign', age?: TimelineAge) => {
+  // Today in the world, and the part of the timeline it falls in (the campaign's, in a world with a game).
+  const today = world ? eventToday(world, building) : undefined
+  const todayIn = (era: 'pre' | 'campaign', age?: TimelineAge) => !!today && today.eventEra === era && today.eventAge === age?.id && (era === 'campaign' || !!age || !ages.length)
+  /** A new event in one part of the list (on today's date when today is in that part), or with none given, on today. */
+  const add = async (era?: 'pre' | 'campaign', age?: TimelineAge) => {
     const e = blankEntity(worldId, 'event', 'New event')
-    e.eventEra = era
+    const here = era === undefined || todayIn(era, age)
+    e.eventEra = era ?? today?.eventEra ?? (building ? 'pre' : 'campaign')
     if (age) e.eventAge = age.id
     e.eventOrder = Date.now()
+    if (here && today) Object.assign(e, today)
     if (place) e.parentId = place
     openNewPage(navigate, e)
   }
@@ -140,6 +151,11 @@ export default function Timeline() {
               </option>
             ))}
         </select>
+        {isGM && view === 'list' && (
+          <button onClick={() => add()} title={today ? 'Adds an event on today’s date in the world' : undefined}>
+            + New event
+          </button>
+        )}
         {isGM && !world?.shared && (
           <button onClick={() => setEditingAges(true)} title="Split history into named ages, like “The Age of Kings”">
             Ages of history
@@ -165,7 +181,11 @@ export default function Timeline() {
               </h2>
               {era.age?.summary && <p className="muted small age-summary">{era.age.summary}</p>}
             </div>
-            {isGM && <button onClick={() => add(era.era, era.age)}>+ New event</button>}
+            {isGM && (
+              <button onClick={() => add(era.era, era.age)} title={`Adds an event to ${era.era === 'campaign' ? 'the campaign' : era.title}`}>
+                + Add here
+              </button>
+            )}
           </div>
           {era.items.length === 0 ? (
             // An empty age is one quiet line, so a long history doesn't turn into a column of boxes.

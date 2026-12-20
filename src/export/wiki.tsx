@@ -22,7 +22,7 @@ import { notesFromPlay, planNotes } from '../sessions'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
-import { buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import type { WorldRows } from './publicCopy'
 
 /**
@@ -580,13 +580,18 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
       return (a.eventOrder ?? a.createdAt) - (b.eventOrder ?? b.createdAt)
     })
   const ages = world.ages ?? []
-  const history = events.filter((e) => e.eventEra !== 'campaign')
-  const noAge = history.filter((e) => !e.eventAge || !ages.some((a) => a.id === e.eventAge))
-  const during = events.filter((e) => e.eventEra === 'campaign')
+  // As the app's List and Line do: a dated event sits in the age its date falls in (ageOfDate), and one
+  // of the campaign moves only into an age that has ended.
+  const dateAge = new Map(events.map((e) => [e.id, ageOfDate(e, ages, world.calendar)]))
+  const inCampaign = (e: Entity) => e.eventEra === 'campaign' && !dateAge.get(e.id)
+  const ageId = (e: Entity) => dateAge.get(e.id)?.id ?? e.eventAge
+  const history = events.filter((e) => !inCampaign(e))
+  const noAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
+  const during = events.filter(inCampaign)
   const eras: { key: string; title: string; span?: string; summary?: string; items: Entity[] }[] = [
     ...(ages.length
       ? [
-          ...ages.map((a) => ({ key: a.id, title: a.name, span: a.span, summary: a.summary, items: history.filter((e) => e.eventAge === a.id) })),
+          ...ages.map((a) => ({ key: a.id, title: a.name, span: a.span, summary: a.summary, items: history.filter((e) => ageId(e) === a.id) })),
           ...(noAge.length ? [{ key: 'pre', title: 'Other history', items: noAge }] : []),
         ]
       : history.length
@@ -944,6 +949,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
       </>
     )
   }
+  /** A story's cover, when it has one the file may hold. */
+  const storyCover = (s: Entity) => picture(s.imageId, PORTRAIT)
   const BooksView = () => (
     <section className="view" id="stories" data-nav="stories" data-title="Stories">
       <h1>Stories</h1>
@@ -1008,6 +1015,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         <h1>
           {s.name} <Private show={s.visibility === 'gm'} />
         </h1>
+        {storyCover(s) && <img className="portrait" src={storyCover(s)} alt="" />}
         <p className="facts">
           <Author s={s} />
         </p>

@@ -77,7 +77,9 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const maps = useLiveQuery(() => db.maps.where({ worldId: world.id }).count(), [world.id])
   // Counted here rather than taken from the list, which is empty both while loading and when there are none.
   const campaignCount = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
-  const hasExample = useLiveQuery(async () => (await db.worlds.toArray()).some((x) => exampleOf(x) === 'vael-ardith' && !x.shared), [])
+  // The example the last step points to: Meridew, the setting with no game, in a worldbuilding world (FIRSTRUN-5).
+  const example = building ? 'meridew' : 'vael-ardith'
+  const hasExample = useLiveQuery(async () => (await db.worlds.toArray()).some((x) => exampleOf(x) === example && !x.shared), [example])
   const imported = useImported(world.id)
   // Everything the steps are judged by has been read. Until then the world only looks new.
   const loaded = !stillReading(entities) && maps !== undefined && campaignCount !== undefined && hasExample !== undefined
@@ -234,7 +236,12 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       done: cloud && pages.some((e) => e.visibility === 'players'),
       optional: true,
     },
-    { ...gameSteps[6], title: 'See how a finished world looks' },
+    {
+      ...gameSteps[6],
+      title: 'See how a finished world looks',
+      text: 'Meridew, a small setting with no game in it, starting at its Start here tour.',
+      action: <SeeTheExampleButton example="meridew" />,
+    },
     gameSteps[7],
   ]
   const steps = building ? buildSteps : gameSteps

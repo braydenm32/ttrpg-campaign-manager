@@ -181,7 +181,7 @@ export function StarsAndWishesCard({ world, session, mine, stage }: { world: Wor
           }}
         >
           <p className="muted small">
-            About {sessionName(session)}: one thing you loved, and one thing you’d like more of. Your GM (and any co-GM) reads it, with your name, and
+            About {sessionName(session)}: one thing you loved, and one thing you’d like more of. Your GM reads it, with your name, and
             may share it with Claude, an AI from Anthropic in the US, to help plan the next session.
           </p>
           {mine.length > 1 && (

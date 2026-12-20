@@ -53,11 +53,6 @@ export default function DateTime() {
       {editing && (
         <section className="card date-calendar" id="settings-calendar" aria-label="The calendar">
           <CalendarEditor world={world} />
-          <div className="row">
-            <button type="button" onClick={() => setEditing(false)}>
-              Done
-            </button>
-          </div>
         </section>
       )}
       {cal?.today ? (

@@ -280,11 +280,21 @@ test('fog cleared while a map is shown reaches a player without a new Show: a pi
     await (await mapTool(page, 'What players see')).click()
     await page.locator('.fog-bar').getByRole('button', { name: /Circle/ }).click()
     let at: { x: number; y: number } | null = null
-    for (const c of within) {
-      at = await spotOnScreen(page, map, c)
-      const size = page.viewportSize()!
-      if (at && at.x > 0 && at.y > 0 && at.x < size.width && at.y < size.height) break
-      at = null
+    const find = async () => {
+      for (const c of within) {
+        at = await spotOnScreen(page, map, c)
+        const size = page.viewportSize()!
+        if (at && at.x > 0 && at.y > 0 && at.x < size.width && at.y < size.height) return
+        at = null
+      }
+    }
+    await find()
+    if (!at) {
+      // (the panel beside the map takes its edge, and which pin is the secret one decides where the
+      // covered spots are: when they are all behind the panel, zoom out as a GM would)
+      await page.locator('.leaflet-control-zoom-out').click()
+      await page.waitForTimeout(500)
+      await find()
     }
     expect(at, 'a covered spot on the map to click').not.toBeNull()
     const before = gm.sent.length

@@ -1,34 +1,83 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Compass } from '@phosphor-icons/react'
+import { Compass, MagnifyingGlass } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
 import { Ico } from './icons'
 import { worldPath } from './paths'
-import { useFrameContext } from './Sidebar'
+import { noteNotFound, useFrameContext } from './Sidebar'
+import { QuickSearch } from './search'
 import { useViewMode } from './viewMode'
 
+/** What wasn't found, for the card's heading: an address that goes nowhere, or a thing that isn't there. */
+export type Missing = 'address' | 'page' | 'map' | 'session' | 'campaign' | 'story' | 'world'
+
+const HEADS: Record<Missing, string> = {
+  address: 'Not found',
+  page: 'This page isn’t here',
+  map: 'This map isn’t here',
+  session: 'This session isn’t here',
+  campaign: 'This campaign isn’t here',
+  story: 'This story isn’t here',
+  world: 'This world isn’t here',
+}
+
 /**
- * An address inside a world that goes nowhere (a mistyped word, an old bookmark, a page that was
- * renamed or removed): says so plainly, with one way home: the Desk for the GM, the Common Room
- * for players, the front page for a public wiki.
+ * The one card for whatever can't be found (FRAME-6): an address inside a world that goes nowhere (a
+ * mistyped word, an old bookmark), or a page, map, session, campaign or story that isn't there (deleted,
+ * or not shared with this player). It says what wasn't found, with a way home (the Desk for the GM, the
+ * Common Room for players, the front page for a public wiki) and search; the GM is told where deleted
+ * things wait. A world that isn't on this device goes to the front page instead. The browser tab says
+ * “Not found” while it is up.
  */
-export function NothingHere() {
+export function NothingHere({ what = 'address' }: { what?: Missing }) {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
   const viewer = useFrameContext()?.facts.viewer ?? (world?.shared?.token ? 'wiki' : isGM ? 'gm' : 'player')
   const home = viewer === 'gm' ? 'the Desk' : viewer === 'wiki' ? 'the front page' : 'the Common Room'
+  const [searching, setSearching] = useState(false)
+  useEffect(() => noteNotFound(), [])
+  if (what === 'world')
+    return (
+      <div className="page nothing-here more-screen">
+        <div className="calm-note card" role="status">
+          <Ico as={Compass} size="2em" />
+          <h1>{HEADS.world}</h1>
+          <p>This world isn’t on this device. It may have been deleted, or it lives on another device or account.</p>
+          <Link className="button primary" to="/">
+            Go to your worlds
+          </Link>
+        </div>
+      </div>
+    )
+  const thing = what === 'address' ? undefined : what
   return (
     <div className="page nothing-here more-screen">
       <div className="calm-note card" role="status">
         <Ico as={Compass} size="2em" />
-        <h1>Not found</h1>
+        <h1>{HEADS[what]}</h1>
         <p>
-          There’s nothing at this address. It may have been renamed or removed, or the link was mistyped.
-          {viewer === 'gm' ? '' : ' Some pages only appear once your GM reveals them.'}
+          {thing
+            ? viewer === 'gm'
+              ? `It may have been deleted. Deleted things wait in Recently deleted, in World settings › Data and backups, where you can bring the ${thing} back.`
+              : `It may have been removed, or your GM hasn’t shared it with you yet.`
+            : 'There’s nothing at this address. It may have been renamed or removed, or the link was mistyped.'}
+          {!thing && viewer !== 'gm' ? ' Some pages only appear once your GM reveals them.' : ''}
         </p>
-        <Link className="button primary" to={worldPath(worldId)}>
-          Back to {home}
-        </Link>
+        <div className="row wrap">
+          <Link className="button primary" to={worldPath(worldId)}>
+            Back to {home}
+          </Link>
+          {thing && viewer === 'gm' && (
+            <Link className="button" to={`${worldPath(worldId)}/settings?tab=data&at=deleted`}>
+              Recently deleted
+            </Link>
+          )}
+          <button type="button" onClick={() => setSearching(true)}>
+            <Ico as={MagnifyingGlass} /> Search
+          </button>
+        </div>
       </div>
+      {searching && <QuickSearch worldId={worldId} world={world} onClose={() => setSearching(false)} />}
     </div>
   )
 }

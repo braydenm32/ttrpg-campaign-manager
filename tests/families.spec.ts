@@ -72,6 +72,8 @@ test('the one button adds the Family kind, its Undo takes it away, and a family�
     expect((await now()).gmScreen?.sheets?.[`custom:${first.id}`]?.map((x) => x.name)).toEqual(FAMILY_SHEET.map((x) => x.name))
     await expect.poll(async () => (await allPages(page)).filter((e) => !before.has(e.id)).map((e) => [e.name, e.template, e.customType])).toEqual([['Family', true, first.id]])
     await expect(add).toHaveCount(0)
+    // Its row counts its pages, never its template (PAGES-18: it said “1 page” with no families).
+    await expect(page.locator('.custom-types li').last().getByRole('link', { name: /pages?$/ })).toHaveText('0 pages')
 
     await note.getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await allPages(page)).filter((e) => !before.has(e.id)).length).toBe(0)

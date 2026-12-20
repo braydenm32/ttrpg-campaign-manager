@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty } from '../components'
 import { VisibilityControl } from '../reveal'
 import { toast } from '../undo'
@@ -396,8 +396,16 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       keep()
     }
   }, [map.id])
+  // A map with something on it already opens on Select, so a first drag never paints over it by mistake (on
+  // a phone a drag is how a map is moved everywhere else); a brand new one opens on its first drawing tool:
   // a fresh dungeon is all rock, so it starts on Rooms; a town starts on Place (houses)
-  const [tool, setTool] = useState<Tool>(() => (battle && drawing.outside === 'rock' ? 'room' : city || drawing.underlay ? 'stamp' : 'land'))
+  const opened = useLocation()
+  const [tool, setTool] = useState<Tool>(() => {
+    // (just made: the screen that made it says so as it opens the builder, `fresh` in the address's state)
+    const fresh = !!(opened.state as { fresh?: boolean } | null)?.fresh || !(drawing.shapes.length || drawing.land?.length || drawing.ground?.length || drawing.rooms?.length)
+    if (!fresh) return 'select'
+    return battle && drawing.outside === 'rock' ? 'room' : city || drawing.underlay ? 'stamp' : 'land'
+  })
   const [lineStyle, setLineStyle] = useState<LineStyle>(battle ? 'fence' : city ? 'street' : 'river')
   const [lineOpts, setLineOpts] = useState<LineOpts>({ ft: { street: 20, river: 50 }, towers: 0 })
   const [brush, setBrush] = useState<{ mode: 'land' | 'water'; size: number }>(() => ({ mode: 'land', size: Math.round(Math.max(W, H) / 16) }))
@@ -1734,7 +1742,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               const pinId = await linkPiece(askedPiece, choice)
               const name = choice.entity?.name ?? choice.map?.name ?? 'It'
               // a map made just now is drawn straight away (this one is saved on the way out)
-              if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`)
+              if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`, { state: { fresh: true } })
               else toast(`“${name}” is linked: click it on the map to open it (GM only for now).`, () => db.pins.delete(pinId))
             }}
           />

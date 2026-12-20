@@ -208,7 +208,7 @@ export const HELP = {
     'A map through time. Anything on a map (a pin, a region, a road, a river, a realm) can say when it appears and when it is gone, and where it stood or how it was shaped at other dates. Pick it, choose Edit, and open “Through time”: fill in “On the map from” and “Until” with a year (and a month and day if it matters; leave them empty for “always”). For a town that moved or a border that shifted, give the date under “It moves from” or “Its shape changes from” and press Add: the map jumps to that date, and dragging the pin or pressing Reshape now changes it from then on, while earlier dates keep the old spot or shape. The bar under the map picks the date: drag it, step to the next change with the arrows, press Play to watch the map change, or pick from “Jump to”, which lists every change on this map and the events of your timeline. While Play runs, a pin that moves glides to its next spot. If the land itself changed, “Earlier pictures” in Map settings gives the map another picture up to a date. The gold marks on the bar are changes, the grey ones timeline events, and the line under the date says what the timeline has going on then. “Today” goes back to the map as it is now (the date in your calendar; with no calendar, the latest). The Time button at the top shows and hides the bar. Printing prints the date showing; “Show this map (live)” always shows today. Players get the dates only of things they can see, and of those only what has happened by today in the game: see “What players get” under “Through time”.',
   pinDates:
     'Players only ever get what has happened by today in the game (the date on your calendar). A pin that appears later isn’t on their map yet; a move, a new shape or a last day still to come reaches them when its day comes, so you can plan ahead on something they already have. Move today forward and it follows. A world with no date set for today has no “later”: players then get every date. Tick “GM only” beside a date or a move to keep it from them whenever it is: with a GM-only first day the thing looks as if it was always there, with a GM-only last day as if it still is, and a GM-only move never happened for them. The same holds for a map you show players live, print, the exported picture and the world saved as one web page.',
-  mapNumbers: 'For dungeons and towns: switch on “Show numbers” in Map settings and each pin and linked piece gets a number, like a published adventure (“4. The ossuary”). Key lists number, name and one line; tap one to find it. Numbers stay put as you add and reveal pins; “Number again” starts over. The Export picture and Print can include the numbers and key. Players see only the numbers and key entries they can see.',
+  mapNumbers: 'For dungeons and towns: switch on “Number the pins, with a key” in Map settings and each pin and linked piece gets a number, like a published adventure (“4. The ossuary”). Key lists number, name and one line; tap one to find it. Numbers stay put as you add and reveal pins; “Number again” starts over. The Export picture and Print can include the numbers and key. Players see only the numbers and key entries they can see.',
   pinOnMap: 'Opens the map you pick ready to place a pin for this page: click the spot and the pin is made, linked to the page and named after it. It starts GM only, like a new page.',
   mapVersions:
     'The map builder saves as you draw. Before each spell of drawing it also keeps the map as it was (the last ten, on this device only), so a fill or erase you regret after closing the tab can still be put right. “Name this version” keeps the map as it is now under a name, until you delete it. Restore puts that drawing back, with the pins of its linked pieces, and the players’ copy is redrawn from it; Undo takes a restore back.',
@@ -534,7 +534,7 @@ export const HELP = {
   gettingStarted: 'Eight first steps for a new world, each with a button to the place where it’s done. Each one ticks itself when it’s done (the two optional ones can be skipped; bringing in notes ticks the first, pages you type yourself don’t; opening the Toolbox ticks the last), and the card stays on the Desk until all eight are ticked or you press Hide. Toolbox › Getting started brings it back, in any world. It’s remembered on this device. The example worlds don’t show it unless you bring it back.',
   inbox:
     'Everything your players sent that waits on you, oldest first: questions, what their characters do between sessions (downtime), asking to play a character, new characters they wrote up, and edits or new pages they suggest. Answer each one right here. Deleting, approving and turning down wait a few seconds with Undo before they reach the player. The number on Desk and Inbox counts what’s still waiting.',
-  comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. A campaign is one group’s story in this world; “+ Campaign” starts another.',
+  comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. “+ New session” plans the next session of the campaign in hand. A campaign is one group’s story in this world; “+ Another campaign” under the list starts another.',
   openQuests: 'The quests still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   recentChanges: 'The pages you changed or added most recently, newest first, to pick up where you left off.',
   deskParty: 'The player characters in the session’s campaign, with their armour class and hit points when their pages have them.',
@@ -544,7 +544,7 @@ export const HELP = {
   myName: 'The name the GM and the other players see you by: next to your character, in group notes and in the GM’s list of players. Typed it wrong when you joined? Change it here and everyone sees the new name. Your GM can rename you too.',
   joining: 'An invite link from your GM lets you join their world as a player. Paste it here if it opened somewhere else, sign in, type the name the table should call you (your name, not the link), and you’re in. You can change the name later in the Common Room under Me.',
   questions:
-    'Ask your GM something privately: about a page, or anything at all. Only your GM (and any co-GM) sees your question, and only you see the answer.',
+    'Ask your GM something privately: about a page, or anything at all. Only your GM sees your question, and only you see the answer.',
   editCharacter:
     'Keep your character’s details up to date: the one-line summary, stats and anything you want to write about them. Your GM sees your changes and can change them back.',
   character: 'Who plays this character. Players ask to play their character from here, and you approve it (here or in World settings) before it counts, so nobody can take someone else’s character or their secrets. You can release a claim later.',
@@ -680,7 +680,7 @@ export const HELP = {
   rewards:
     'What finishing the quest is worth. A reward is GM only until you click its eye to reveal it. “Give to the party” puts any coins in its text (like “200 gp”) into the party’s purse and its item into the party stash, and reveals it to players.',
   downtime:
-    'Tell your GM what your character does between sessions: training, research, crafting, visiting someone, working a job. Only your GM (and any co-GM) sees it, and their answer appears here, for you alone.',
+    'Tell your GM what your character does between sessions: training, research, crafting, visiting someone, working a job. Only your GM sees it, and their answer appears here, for you alone.',
   askInitiative:
     'While you’re live, “Ask for initiative” puts the characters at the table tonight into the fight and gives each of their players a Roll initiative button on their phone, with the bonus from their sheet filled in, or a box to type in what their real dice showed. Their numbers land in the list as they come in, marked with a phone (rolled in the app) or a hand (real dice, typed in). Type a number yourself for anyone without a phone; you can type over any of them. Starting the fight stops the asking. A phone only fills its own character, and only once: a second answer from it is ignored, while your own rolls and typed numbers always count.',
   youAtTheTable:
@@ -698,7 +698,7 @@ export const HELP = {
   sceneMusic:
     'The scene’s music: a looping sound or a Syrinscape mood from the Soundboard. Starting the scene stops the music that was playing and plays this, so each scene brings its own. Other sounds you tick still play on top.',
   ruler:
-    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, or one with Squares set in Map settings, one square is 5 feet and the squares are counted. GM: if the map has no scale yet, measure something you know the length of and name it. “Plan a trip along this line” turns what you measured into a trip (see Trip).',
+    'Measure a route: click points along it on the map and the total distance shows, with how many days it takes on foot, riding, by wagon or by ship. On a battle map drawn here, or one with Squares set in Map settings, one square is 5 feet and the squares are counted as a token’s move counts them, a step on the slant one square like any other (“15 ft · 3 squares”), with the straight distance after it when that is different. GM: if the map has no scale yet, measure something you know the length of and name it. “Plan a trip along this line” turns what you measured into a trip (see Trip).',
   trip:
     'Plan the party’s next trip on the map. Press Trip, then tap where they set out (it starts at the party’s pin when there is one) and each stop along the way, ending on where they’re going; tapping a pin uses its name. The bar shows how far it is, how long at the pace you pick, and the date they’d arrive. “Set out” takes the trip to the Lectern’s Travel fold, filled in, to run day by day with encounters and rations. “Skip to arrival” runs every day at once: the date moves on, each day gets its weather, and the party arrives (their marker moves and a new scene starts there); one Undo takes it all back. The map needs a scale in miles or kilometres, and a session to put the trip in.',
   ping:
@@ -808,6 +808,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  questList:
+    'Every quest, mystery, promise and grudge, on one board. The columns are the stages: Hook (set up, not taken up yet) and In play, and with “Show finished” also Done, Failed and Dropped. Pressing, normal and slow burn say how soon a quest bites and order each column. Moving a quest offers Undo. Switch to Table for a quest per row, with a column for each detail.',
   syncProblem:
     'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Readers and sharing).',
   arms:
@@ -1029,7 +1031,14 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         setOpen(false)
       }
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (setPinned(false), setOpen(false))
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Focus inside the tip goes back to its “?”, so the keyboard keeps its place.
+      const inside = !!ref.current?.contains(document.activeElement)
+      setPinned(false)
+      setOpen(false)
+      if (inside) ref.current?.querySelector<HTMLElement>('.help-button')?.focus()
+    }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', esc)
     return () => {
@@ -1055,10 +1064,18 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
       data-pinned={pinned || undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
-      // Focus on the “?” opens it, and stays open while focus is anywhere inside (Tab to More or Hide all
-      // tips); it closes only once focus leaves the tip altogether.
-      onFocus={() => setOpen(true)}
-      onBlur={(e) => !pinned && !e.currentTarget.contains(e.relatedTarget as Node | null) && closeSoon()}
+      // From the keyboard the “?” is one stop: focus alone doesn't open it (POLISH-2), Enter or Space
+      // does (the click below), and then Tab reaches More and Hide all tips inside it. It closes on
+      // Escape, or once focus leaves the tip altogether.
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null
+        if (e.currentTarget.contains(to)) return
+        if (!pinned) closeSoon()
+        else if (to) {
+          setPinned(false)
+          setOpen(false)
+        }
+      }}
     >
       <button
         type="button"
@@ -1091,6 +1108,8 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
                 setPinned(true)
                 setOpen(true)
                 setWhole(true)
+                // More goes once pressed: the focus goes back to the “?”, the next Tab is Hide all tips.
+                if (e.currentTarget === document.activeElement) requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('.help-button')?.focus())
               }}
             >
               More

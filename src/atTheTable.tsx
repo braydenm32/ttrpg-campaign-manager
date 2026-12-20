@@ -38,6 +38,7 @@ import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast } from './undo'
+import { errorText } from './errorWords'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -284,7 +285,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
         {done !== undefined ? (
           <div className="small">
             You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}.{' '}
-            {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
+            {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM sees it.' : 'Everyone at the table sees it.'}
           </div>
         ) : (
           asked.map((c) => (
@@ -457,7 +458,7 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
       toast(`You bought “${got.name}” for ${got.amount} ${got.coin}. It’s in the party’s stash; the purse has ${got.left} ${got.coin} left.`)
       setState('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.')
+      setError(errorText('Couldn’t buy it. Try again in a moment.', e, 'No connection, so nothing was bought. Try again in a moment.'))
       setState('')
     }
   }
@@ -545,7 +546,7 @@ export function TableDice({ worldId, cloudId, who, system }: { worldId: string; 
           </label>
         )
       }
-      note={cloudId ? (toGM ? 'Only your GM (and any co-GM) sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
+      note={cloudId ? (toGM ? 'Only your GM sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
     />
   )
 }

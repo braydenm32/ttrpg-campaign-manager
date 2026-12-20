@@ -8,6 +8,7 @@ import { toast } from './undo'
 import { hooksOf, newHook, putBackHook, saveHooks, sessionsSince, type PlacedHook } from './wants'
 import { setMyHooks } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
+import { errorText } from './errorWords'
 
 /**
  * “Wants and hooks” on a player character's page (sums in src/wants.ts). The GM writes what the
@@ -108,7 +109,7 @@ function PlayerWants({ entity, world }: { entity: Entity; world: World }) {
       await setMyHooks(memberOf, entity, next)
       return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.')
+      setError(errorText('Couldn’t save that. Try again in a moment.', e, 'No connection, so that wasn’t saved. Try again in a moment.'))
       return false
     } finally {
       setBusy(false)

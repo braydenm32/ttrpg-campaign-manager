@@ -149,7 +149,7 @@ test('a ZIP made to freeze or fill the app is refused at once, with a plain mess
     const t0 = Date.now()
     await page.locator('input[type=file]').first().setInputFiles({ name: 'world.zip', mimeType: 'application/zip', buffer: backup })
     const dialog = await said
-    expect(dialog.message()).toBe('Import failed: This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.')
+    expect(dialog.message()).toBe('Couldn’t import that file. This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.')
     await dialog.dismiss()
     expect(Date.now() - t0).toBeLessThan(5000)
   }
@@ -166,7 +166,7 @@ test('a ZIP made to freeze or fill the app is refused at once, with a plain mess
   await open(page, `/w/${world.slug}/packs`)
   for (const pack of [zip([{ name: 'Pack/tile.png', packed: deflateRawSync(Buffer.from('x')), size: 1024 * 1024 * 1024 }]), zip([lyingBomb('Pack/tile.png')])]) {
     await page.locator('input[type=file]').first().setInputFiles({ name: 'tiles.zip', mimeType: 'application/zip', buffer: pack })
-    await expect(page.getByText(`Couldn’t open that: ${TOO_BIG}`)).toBeVisible()
+    await expect(page.getByText(`Couldn’t open that pack. ${TOO_BIG}`)).toBeVisible()
   }
 })
 

@@ -492,3 +492,151 @@ test('“Add a picture” on a page with none opens the editor at its Image part
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.locator('form.editor')).toHaveCount(0)
 })
+
+test('switching a GM-only page to players in the editor asks with the reveal’s review, Cancel saves nothing, and Undo hides it again', async ({ page, world, device }) => {
+  const god = world.page('The Sleeper Below')
+  const address = `/w/${world.slug}/p/${world.pageSlug('The Sleeper Below')}`
+  await open(page, `${address}?edit=1`)
+  const original = await getRecord(page, 'entities', god.id)
+  expect(original?.visibility).toBe('gm')
+  try {
+    const choice = page.getByRole('group', { name: 'Who can read this page' })
+    await press(device, choice.getByRole('button', { name: /Players can see this/ }))
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    const review = page.getByRole('dialog')
+    await expect(review).toContainText('Reveal “The Sleeper Below” to players?')
+    await expect(review).toContainText('Players will see')
+    await expect(review).toContainText('Still kept from them')
+    // Cancel: still editing, and nothing reached players.
+    await press(device, review.getByRole('button', { name: 'Cancel' }))
+    await expect(review).toHaveCount(0)
+    await expect(page).toHaveURL(/edit=1/)
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+
+    // Save again and reveal: the note says so, and its Undo makes it GM only again.
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    await press(device, page.getByRole('dialog').getByRole('button', { name: 'Save and reveal to players' }))
+    const note = page.locator('.undo-toast')
+    await expect(note).toContainText('Saved “The Sleeper Below” and revealed it to players.')
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('players')
+    await press(device, note.getByRole('button', { name: 'Undo' }))
+    await expect.poll(async () => (await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+
+    // “Save, but keep it GM only” saves the rest and leaves it hidden.
+    await open(page, `${address}?edit=1`)
+    await press(device, page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }))
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    await press(device, page.getByRole('dialog').getByRole('button', { name: 'Save, but keep it GM only' }))
+    await expect(page).not.toHaveURL(/edit=1/)
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+    // And players still don't get it.
+    const player = await page.context().newPage()
+    await setView(player, world, 'player')
+    await open(player, address)
+    await expect(player.locator('main')).not.toContainText('The buried god')
+    await player.close()
+  } finally {
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('codex.draft.')) localStorage.removeItem(k)
+    })
+    await putBack(page, 'entities', [[god.id, original]])
+  }
+})
+
+test('a save that fails because the device is full says so until it is closed, and the editor keeps what was typed', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the same note on a phone')
+  const npc = world.page('Sabe Hallows')
+  const address = `/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}`
+  await open(page, `${address}?edit=1`)
+  const original = await getRecord(page, 'entities', npc.id)
+  try {
+    await page.getByPlaceholder('One line shown in lists and on map pins').fill('Typed on a full device')
+    // The browser's storage says it is full for every write from now on.
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      w.__put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function () {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      }
+    })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const warning = page.locator('.save-warning')
+    await expect(warning).toContainText('this device has run out of room')
+    await expect(page).toHaveURL(/edit=1/)
+    // Still there long after an ordinary note would have gone.
+    await page.waitForTimeout(8000)
+    await expect(warning).toBeVisible()
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      if (w.__put) IDBObjectStore.prototype.put = w.__put
+    })
+    await warning.getByRole('button', { name: 'Close' }).click()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByPlaceholder('One line shown in lists and on map pins')).toHaveValue('Typed on a full device')
+  } finally {
+    await page.evaluate(() => {
+      const w = window as unknown as { __put?: typeof IDBObjectStore.prototype.put }
+      if (w.__put) IDBObjectStore.prototype.put = w.__put
+      for (const k of Object.keys(localStorage)) if (k.startsWith('codex.draft.')) localStorage.removeItem(k)
+    })
+    await putBack(page, 'entities', [[npc.id, original]])
+  }
+})
+
+test('renaming a page renames its map pins that still carry the old name, never a token or a pin labelled otherwise, with Undo for the pins', async ({ page, world }) => {
+  const map = world.dump.maps.find((m) => (m as { worldId?: string }).worldId === world.id)!
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  const place = { id, worldId: world.id, type: 'location', name: 'Test Ford Street', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const pin = (pid: string, label: string, extra: Record<string, unknown> = {}) => ({ id: pid, worldId: world.id, mapId: map.id, label, kind: 'point', position: [10, 10], color: '#c33', visibility: 'players', entityId: id, ...extra })
+  const pins = [pin(`test-rn-a-${id}`, 'Test Ford Street'), pin(`test-rn-b-${id}`, 'The old ford'), pin(`test-rn-t-${id}`, 'Test Ford Street', { token: { side: 'ally' } })]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, place]])
+  await putBack(page, 'pins', pins.map((p) => [p.id, p]))
+  const label = async (pid: string) => (await getRecord(page, 'pins', pid))?.label
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    await page.getByRole('textbox', { name: /^Name of this/ }).fill('Test Ford Row')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Its map pin now reads “Test Ford Row”.')
+    await expect.poll(() => label(pins[0].id)).toBe('Test Ford Row')
+    expect(await label(pins[1].id)).toBe('The old ford')
+    expect(await label(pins[2].id)).toBe('Test Ford Street')
+    await page.locator('.undo-toast').getByRole('button', { name: 'Keep the old label' }).click()
+    await expect.poll(() => label(pins[0].id)).toBe('Test Ford Street')
+    expect((await getRecord(page, 'entities', id))?.name).toBe('Test Ford Row')
+  } finally {
+    await putBack(page, 'pins', pins.map((p) => [p.id, null]))
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a GM-only page renamed and revealed in one Save: a pin players can see keeps the old name, so Undo of the reveal leaves no secret behind', async ({ page, world }) => {
+  const map = world.dump.maps.find((m) => (m as { worldId?: string }).worldId === world.id)!
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  const stranger = { id, worldId: world.id, type: 'npc', name: 'Test Hooded Stranger', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const pin = (pid: string, visibility: string) => ({ id: pid, worldId: world.id, mapId: map.id, label: 'Test Hooded Stranger', kind: 'point', position: [12, 12], color: '#c33', visibility, entityId: id })
+  const pins = [pin(`test-rv-open-${id}`, 'players'), pin(`test-rv-own-${id}`, 'gm')]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, stranger]])
+  await putBack(page, 'pins', pins.map((p) => [p.id, p]))
+  const label = async (pid: string) => (await getRecord(page, 'pins', pid))?.label
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    await page.getByRole('textbox', { name: /^Name of this/ }).fill('Test Duke Vexis')
+    await page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Save and reveal to players' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.visibility).toBe('players')
+    // The GM's own pin follows the name; the one players already see does not.
+    await expect.poll(() => label(pins[1].id)).toBe('Test Duke Vexis')
+    expect(await label(pins[0].id)).toBe('Test Hooded Stranger')
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.visibility).toBe('gm')
+    expect(await label(pins[0].id)).toBe('Test Hooded Stranger')
+  } finally {
+    await putBack(page, 'pins', pins.map((p) => [p.id, null]))
+    await putBack(page, 'entities', [[id, null]])
+  }
+})

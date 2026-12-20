@@ -1,4 +1,5 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
+import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -37,7 +38,7 @@ import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
 import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
-import { JumpRow, jumpTo, useKeepScroll } from '../jump'
+import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
@@ -73,18 +74,31 @@ export default function Lectern() {
   // Opening the Lectern sends nothing: players see this session only once the GM goes live with it.
   const live = useLiveSession(worldId) === sessionId
   const stage = useSessionStage(session)
-  // The find box is in the address, so Back from a page you opened finds it as you left it.
+  // The find box keeps what is typed itself (so no key is lost to a slow redraw), and the address
+  // follows a moment later, so Back from a page you opened finds it as you left it.
   const [params, setParams] = useSearchParams()
-  const query = params.get('find') ?? ''
-  const setQuery = (q: string) => {
-    const next = new URLSearchParams(params)
-    if (q) next.set('find', q)
-    else next.delete('find')
-    setParams(next, { replace: true })
-  }
+  const [query, setQuery] = useState(() => params.get('find') ?? '')
+  const inAddress = params.get('find') ?? ''
+  useEffect(() => {
+    if (inAddress === query) return
+    const t = setTimeout(
+      () =>
+        setParams(
+          (now) => {
+            const next = new URLSearchParams(now)
+            if (query) next.set('find', query)
+            else next.delete('find')
+            return next
+          },
+          { replace: true },
+        ),
+      300,
+    )
+    return () => clearTimeout(t)
+  }, [query, inAddress, setParams])
   const folding = useFolding(query)
   // Talk, Fight or Travel: which panels show (the rest are under "More panels" at the foot).
-  const layout = useLayout()
+  const layout = useLayout(sessionId)
   // Arriving at one panel (`?at=lectern-timers`, from search's "Go to"): bring it out if the layout
   // leaves it out, open it if it's folded, then go to it.
   const arriveAt = params.get('at')
@@ -117,7 +131,7 @@ export default function Lectern() {
 
   if (session === undefined) return <Skeleton />
   if (!isGM) return <Empty>The Lectern is a GM tool. Switch back to the GM view to use it.</Empty>
-  if (session === null || session.worldId !== worldId) return <Empty>Session not found.</Empty>
+  if (session === null || session.worldId !== worldId) return <NothingHere what="session" />
 
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
   const edit = editLectern(session.id)
@@ -360,21 +374,20 @@ function MorePanels({ hidden, open, auto, setAuto }: { hidden: string[]; open: (
  * and back to the layout before once the fight is cleared. "All" is never switched.
  */
 function FightSwitch({ fighters, layout }: { fighters: number; layout: ReturnType<typeof useLayout> }) {
-  const last = useRef(fighters)
-  const before = useRef<LayoutId | undefined>(undefined)
-  const { id, choose, auto } = layout
+  const last = useRef<number | undefined>(undefined)
+  const { id, switchFor, before, auto } = layout
   useEffect(() => {
-    const was = last.current
+    // On first look (the Lectern opened again, or reloaded), a fight that switched to Fight and has
+    // ended meanwhile still switches back; otherwise only a change from now on counts.
+    const was = last.current ?? (before ? 1 : fighters)
     last.current = fighters
     if (!auto) return
     if (!was && fighters && (id === 'talk' || id === 'travel')) {
-      before.current = id
-      choose('fight')
-    } else if (was && !fighters && id === 'fight' && before.current) {
-      choose(before.current)
-      before.current = undefined
+      switchFor('fight', id)
+    } else if (was && !fighters && id === 'fight' && before) {
+      switchFor(before)
     }
-  }, [fighters, id, choose, auto])
+  }, [fighters, id, switchFor, before, auto])
   return null
 }
 
@@ -934,6 +947,14 @@ function Initiative({
     if (!row || !panel || panel.bottom < 0 || panel.top > window.innerHeight) return
     row.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [activeId])
+  // End fight takes the long list away: if that leaves the window below the Lectern's panels, back to its top.
+  const ending = useRef(false)
+  useEffect(() => {
+    if (!ending.current || list.length) return
+    ending.current = false
+    const panel = listRef.current?.closest('section')?.getBoundingClientRect()
+    if (panel && panel.top < 0) window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [list.length])
   // Conditions typed in for this fight (any game's: “Burning 2”, “Marked”, “ends round 5”) are offered again for the others.
   const customConditions = [...new Set(list.flatMap((c) => c.conditions))].filter((k) => !conditions.includes(k))
   const [line, setLine] = useState('')
@@ -1115,6 +1136,7 @@ function Initiative({
             className="danger"
             onClick={() => {
               const before = lectern.combat
+              ending.current = true
               removeWithUndo(
                 `Fight ended (${list.length} cleared).`,
                 () => edit((l) => void (l.combat = { round: 0, combatants: [] })),
@@ -1485,7 +1507,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   if (!turn) return null
   const jump = () => {
     const row = document.querySelector('#lectern-initiative .combatant.active') ?? document.getElementById('lectern-initiative')
-    row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    row?.scrollIntoView({ behavior: glide(), block: 'center' })
   }
   return (
     <div className="fight-bar" role="toolbar" aria-label="Combat">

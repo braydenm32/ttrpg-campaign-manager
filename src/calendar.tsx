@@ -7,6 +7,7 @@ import { CalendarBlank, CloudSun, Confetti, DiceFive } from '@phosphor-icons/rea
 import { pagePath, worldPath } from './paths'
 import { DraftText } from './components'
 import { toast } from './undo'
+import { useReview, type Review } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
@@ -288,9 +289,35 @@ export function formatSpan(c: WorldCalendar | undefined, from: CalDate | undefin
   return `${from.year === to.year && start.endsWith(tail) ? start.slice(0, -tail.length) : start} to ${end}`
 }
 
-/** Pick a year, month and day on the world's calendar. */
-export function CalDateInput({ calendar, value, from, onChange }: { calendar: WorldCalendar; value?: CalDate; /** Where an empty one starts from when a part is picked (today, unless said). */ from?: CalDate; onChange: (d: CalDate | undefined) => void }) {
-  const d = value ?? from ?? calendar.today ?? { year: 1, month: 0, day: 1 }
+/**
+ * Pick a year, month and day on the world's calendar. An empty one with `from` (an event's end starts
+ * from its start) fills the rest from that date; with none, nothing is made up: the date is given only
+ * once the day, the month and the year are all picked, and until then `onPart` hears what is (a year
+ * alone, say, which an event keeps in its words).
+ */
+export function CalDateInput({
+  calendar,
+  value,
+  from,
+  onChange,
+  onPart,
+  sayYear,
+}: {
+  calendar: WorldCalendar
+  value?: CalDate
+  /** Where an empty one starts from when a part is picked. */
+  from?: CalDate
+  onChange: (d: CalDate | undefined) => void
+  /** The parts picked so far while the date isn't whole (nothing once it is). */
+  onPart?: (p: Partial<CalDate>) => void
+  /** Writes “year” before the year's box, where nothing else says what the number is. */
+  sayYear?: boolean
+}) {
+  const [draft, setDraft] = useState<Partial<CalDate>>({})
+  const base = value ?? from
+  // What the boxes show, and the month and year the lists of days and months are drawn for.
+  const shown: Partial<CalDate> = value ?? draft
+  const d: CalDate = base ?? { year: draft.year ?? calendar.today?.year ?? 1, month: draft.month ?? 0, day: draft.day ?? 1 }
   // A leap-year-only festival in an ordinary year moves on to the next month.
   const fit = (x: CalDate): CalDate => {
     for (let i = 0; i < calendar.months.length; i++) {
@@ -300,9 +327,27 @@ export function CalDateInput({ calendar, value, from, onChange }: { calendar: Wo
     }
     return x
   }
+  const pick = (part: Partial<CalDate>, refit: boolean) => {
+    if (base) return onChange(refit ? fit({ ...base, ...part }) : { ...base, ...part })
+    const next = { ...draft, ...part }
+    if (next.day !== undefined && next.month !== undefined && next.year !== undefined) {
+      setDraft({})
+      onPart?.({})
+      return onChange(fit(next as CalDate))
+    }
+    setDraft(next)
+    onPart?.(next)
+  }
+  const clear = (part: keyof CalDate) => {
+    if (value) return onChange(undefined)
+    const next = { ...draft }
+    delete next[part]
+    setDraft(next)
+    onPart?.(next)
+  }
   return (
     <span className="row cal-input">
-      <select value={value ? d.day : ''} onChange={(e) => onChange(e.target.value ? { ...d, day: Number(e.target.value) } : undefined)} aria-label="Day">
+      <select value={shown.day ?? ''} onChange={(e) => (e.target.value ? pick({ day: Number(e.target.value) }, false) : clear('day'))} aria-label="Day">
         <option value="">Day</option>
         {Array.from({ length: Math.max(1, monthDays(calendar, d.month, d.year)) }, (_, i) => (
           <option key={i} value={i + 1}>
@@ -310,14 +355,7 @@ export function CalDateInput({ calendar, value, from, onChange }: { calendar: Wo
           </option>
         ))}
       </select>
-      <select
-        value={value ? d.month : ''}
-        onChange={(e) => {
-          if (e.target.value === '') return onChange(undefined)
-          onChange(fit({ ...d, month: Number(e.target.value) }))
-        }}
-        aria-label="Month"
-      >
+      <select value={shown.month ?? ''} onChange={(e) => (e.target.value === '' ? clear('month') : pick({ month: Number(e.target.value) }, true))} aria-label="Month">
         <option value="">Month</option>
         {calendar.months.map((m, i) =>
           monthDays(calendar, i, d.year) > 0 || i === d.month ? (
@@ -327,25 +365,42 @@ export function CalDateInput({ calendar, value, from, onChange }: { calendar: Wo
           ) : null,
         )}
       </select>
+      {sayYear && <span className="muted">year</span>}
       <input
         type="number"
         className="year-input"
-        value={value ? d.year : ''}
+        value={shown.year ?? ''}
         placeholder="Year"
-        onChange={(e) => onChange(e.target.value === '' ? undefined : fit({ ...d, year: Math.round(Number(e.target.value)) }))}
+        onChange={(e) => (e.target.value === '' ? clear('year') : pick({ year: Math.round(Number(e.target.value)) }, true))}
         aria-label="Year"
       />
       {calendar.era && <span className="muted">{calendar.era}</span>}
+      {!value && !onPart && Object.keys(draft).length > 0 && <span className="muted small">Pick the day, the month and the year.</span>}
     </span>
   )
 }
 
+/** “12 months, 7 day names, 4 holidays, 4 seasons, 2 moons and today's date (Coinday, 14 Ashfall 3011 AW)”: what a calendar holds, for the question before it goes. */
+export function calendarHolds(c: WorldCalendar) {
+  const n = (count: number, one: string, many = `${one}s`) => (count ? `${count} ${count === 1 ? one : many}` : '')
+  const parts = [
+    n(c.months.length, 'month'),
+    n(c.weekdays.length, 'day name'),
+    n(c.holidays?.length ?? 0, 'holiday'),
+    n(c.seasons?.length ?? 0, 'season'),
+    n(c.moons.length, 'moon'),
+    c.today ? `today’s date (${formatDate(c, c.today)})` : '',
+  ].filter(Boolean)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'nothing'
+}
+
 /**
- * Takes a month out of the calendar. Dates store the month's place in the list, so everything dated
- * after it is moved up to keep reading the same month; anything dated inside it loses its calendar date
- * (a date written by hand stays), and holidays in it go.
+ * Takes a month out of the calendar, after asking in the app's own dialog. Dates store the month's
+ * place in the list, so everything dated after it is moved up to keep reading the same month; anything
+ * dated inside it loses its calendar date (a date written by hand stays), and holidays in it go. Undo
+ * puts back the calendar, the GM's own dates and every date it changed, in one go.
  */
-async function removeMonth(world: World, c: WorldCalendar, i: number) {
+async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: Review) => Promise<string | null>) {
   const events = await db.entities.where({ worldId: world.id }).filter((e) => (!!e.eventWhen && e.eventWhen.month >= i) || (!!e.eventEnd && e.eventEnd.month >= i)).toArray()
   const sessions = await db.sessions.where({ worldId: world.id }).filter((x) => !!x.worldDate && x.worldDate.month >= i).toArray()
   const inside = events.filter((e) => e.eventWhen?.month === i).length + sessions.filter((x) => x.worldDate!.month === i).length
@@ -355,12 +410,26 @@ async function removeMonth(world: World, c: WorldCalendar, i: number) {
     inside && `${inside} dated event${inside === 1 ? '' : 's'} or session${inside === 1 ? '' : 's'} in it will lose their calendar date`,
     holidays && `${holidays} holiday${holidays === 1 ? '' : 's'} in it will be removed`,
     later && `${later} later date${later === 1 ? '' : 's'} will be moved up so they keep their month`,
+    c.today?.month === i && 'today’s date is in it, so it moves to the first day of the month after',
   ].filter(Boolean)
-  if (!confirm(`Remove the month “${c.months[i].name}”?${note.length ? ` ${note.join('; ')}.` : ''}`)) return
+  const name = c.months[i].name
+  const answer = await ask({
+    title: `Remove the month “${name}”?`,
+    note: `${note.length ? `${note.join('; ')}. ` : ''}Undo puts it all back.`.replace(/^./, (x) => x.toUpperCase()),
+    confirm: 'Remove the month',
+  })
+  if (answer !== 'ok') return
   const up = (d: CalDate): CalDate => (d.month > i ? { ...d, month: d.month - 1 } : d)
   const last = c.months.length - 2
   // Dates on map pins (when a thing appears, is gone, moves) keep their month too; one inside the month keeps its year.
   const pins = (await db.pins.where({ worldId: world.id }).toArray()).filter(hasTime)
+  // As they were, for Undo: only the fields this changes, so anything else edited meanwhile stays.
+  const was = {
+    world: await db.worlds.get(world.id),
+    pins: pins.map((p) => ({ id: p.id, since: p.since, until: p.until, stages: p.stages })),
+    events: events.map((e) => ({ id: e.id, eventWhen: e.eventWhen, eventEnd: e.eventEnd })),
+    sessions: sessions.map((x) => ({ id: x.id, worldDate: x.worldDate })),
+  }
   await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
     for (const p of pins) await db.pins.update(p.id, { since: shiftWhen(p.since, i), until: shiftWhen(p.until, i), stages: p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at })) })
     // An event that loses its date loses its end with it; an end inside the month goes by itself.
@@ -381,13 +450,75 @@ async function removeMonth(world: World, c: WorldCalendar, i: number) {
       updatedAt: Date.now(),
     })
   })
+  toast(`Month “${name}” removed.`, () =>
+    db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
+      const now = Date.now()
+      for (const p of was.pins) await db.pins.update(p.id, { since: p.since, until: p.until, stages: p.stages })
+      for (const e of was.events) await db.entities.update(e.id, { eventWhen: e.eventWhen, eventEnd: e.eventEnd, updatedAt: now })
+      for (const x of was.sessions) await db.sessions.update(x.id, { worldDate: x.worldDate })
+      // Of the GM's own settings only the dates this moved go back: anything else changed meanwhile (a star, a loan) stays.
+      const cur = await db.worlds.get(world.id)
+      if (was.world && cur) {
+        const g = was.world.gmScreen
+        const gmScreen = cur.gmScreen || g ? { pages: [], rolls: [], ...cur.gmScreen, revealOn: g?.revealOn, clockFills: g?.clockFills, weatherDays: g?.weatherDays } : cur.gmScreen
+        await db.worlds.update(world.id, { calendar: was.world.calendar, gmScreen, updatedAt: now })
+      }
+    }),
+  )
 }
+
+/** A calendar the GM made (or one of an example world), as against one of the ready-made ones. */
+const handMade = (c: WorldCalendar | undefined) => !!c && (!c.preset || c.preset === 'custom')
 
 /** World settings: choose or build the calendar. */
 export function CalendarEditor({ world }: { world: World }) {
   // Read as cleaned, so a calendar that came in the wrong shape can still be seen to and put right here.
   const c = cleanCalendar(world.calendar)
   const set = (next: WorldCalendar | undefined) => db.worlds.update(world.id, { calendar: next, updatedAt: Date.now() })
+  const { ask, dialog } = useReview()
+  /**
+   * Another calendar, or none: asks first in the app's own dialog, saying what goes, then keeps a
+   * hand-made calendar in the GM's own settings (gmScreen, which players are never sent) so “My own
+   * calendar” brings it back, and Undo puts back the calendar and the world's date exactly as they were.
+   */
+  const pick = async (key: string) => {
+    const p = key ? CALENDAR_PRESETS[key] : undefined
+    if (key && !p) return
+    const own = world.gmScreen?.ownCalendar
+    const next = !p ? undefined : key === 'custom' && own ? structuredClone(own) : structuredClone(p.calendar)
+    if (c) {
+      const answer = await ask(
+        p
+          ? {
+              title: `Switch to ${p.label}?`,
+              note: `This replaces ${calendarHolds(c)}. Dates already set on events and sessions keep their numbers and are read in the new months.${key === 'custom' && own ? ' Your own calendar comes back as you last had it.' : ''} Undo puts it all back.`,
+              confirm: 'Switch calendar',
+            }
+          : {
+              title: 'Stop using a calendar?',
+              note: `This takes away ${calendarHolds(c)}. Dates already set on events stay, but are shown without month names. Undo puts it all back.`,
+              confirm: 'Stop using it',
+            },
+      )
+      if (answer !== 'ok') return
+    }
+    const before = await db.worlds.get(world.id)
+    if (!before) return
+    const keep = handMade(c) && c ? c : undefined
+    await db.worlds.update(world.id, {
+      calendar: next,
+      ...(keep ? { gmScreen: { pages: [], rolls: [], ...before.gmScreen, ownCalendar: structuredClone(before.calendar ?? keep) } } : {}),
+      updatedAt: Date.now(),
+    })
+    if (c)
+      toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', async () => {
+        // Only the kept calendar goes back in the GM's own settings: anything else changed there meanwhile stays.
+        const cur = await db.worlds.get(world.id)
+        if (!cur) return
+        const gmScreen = keep && cur.gmScreen ? { ...cur.gmScreen, ownCalendar: before.gmScreen?.ownCalendar } : cur.gmScreen
+        await db.worlds.update(world.id, { calendar: before.calendar, gmScreen, updatedAt: Date.now() })
+      })
+  }
   const change = (patch: Partial<WorldCalendar>) => c && set({ ...c, ...patch })
   /** Removes a holiday, season or moon at once, with Undo putting it back in its place. */
   const takeOut = (key: 'holidays' | 'seasons' | 'moons', i: number, what: string) => {
@@ -412,22 +543,11 @@ export function CalendarEditor({ world }: { world: World }) {
   return (
     <section>
       <h2>
-        <Ico as={CalendarBlank} /> Calendar <Help topic="calendar" />
+        <Ico as={CalendarBlank} /> Set up the calendar <Help topic="calendar" />
       </h2>
+      {dialog}
       <div className="row wrap">
-        <select
-          aria-label="Which calendar"
-          value={c?.preset ?? (c ? 'custom' : '')}
-          onChange={(e) => {
-            const p = CALENDAR_PRESETS[e.target.value]
-            if (!e.target.value) {
-              if (confirm('Stop using a calendar? Dates already set on events stay, but are shown without month names.')) set(undefined)
-              return
-            }
-            if (c && !confirm(`Switch to ${p.label}? Your months and weekdays are replaced.`)) return
-            set(structuredClone(p.calendar))
-          }}
-        >
+        <select aria-label="Which calendar" value={c?.preset ?? (c ? 'custom' : '')} onChange={(e) => void pick(e.target.value)}>
           <option value="">No calendar (dates are free text)</option>
           {Object.entries(CALENDAR_PRESETS).map(([k, p]) => (
             <option key={k} value={k}>
@@ -442,8 +562,25 @@ export function CalendarEditor({ world }: { world: World }) {
             <span>
               Today in the world <Help topic="worldToday" />
             </span>
-            <CalDateInput calendar={c} value={c.today} onChange={(today) => change({ today })} />
+            <CalDateInput calendar={c} value={c.today} onChange={(today) => change({ today })} sayYear />
           </label>
+          {c.weekdays.length > 0 && c.today && (
+            <label className="inline-check small">
+              Today is a
+              <select
+                value={weekday(c, c.today)}
+                onChange={(e) => {
+                  const want = c.weekdays.indexOf(e.target.value)
+                  const n = toDays(c, c.today!)
+                  change({ weekdayOffset: (((want - n) % c.weekdays.length) + c.weekdays.length) % c.weekdays.length })
+                }}
+              >
+                {c.weekdays.map((w) => (
+                  <option key={w}>{w}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="grid-2">
             <label>
               Written after the year
@@ -463,7 +600,8 @@ export function CalendarEditor({ world }: { world: World }) {
               />
             </label>
           </div>
-          <details>
+          {/* A new calendar of your own still has “Month 1”…: the months open, ready to be named. */}
+          <details open={c.months.every((m, i) => m.name === `Month ${i + 1}`) || undefined}>
             <summary>
               Months and festivals ({c.months.length}, {yearLength(c)} days a year{leapExtra(c) ? `, ${yearLength(c) + leapExtra(c)} in a leap year` : ''})
             </summary>
@@ -518,7 +656,7 @@ export function CalendarEditor({ world }: { world: World }) {
                   <input type="checkbox" checked={!!m.festival} onChange={(e) => change({ months: c.months.map((x, j) => (j === i ? { ...x, festival: e.target.checked || undefined } : x)) })} />
                   festival
                 </label>
-                <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => removeMonth(world, c, i)}>
+                <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => void removeMonth(world, c, i, ask)}>
                   ×
                 </button>
               </div>
@@ -657,23 +795,6 @@ export function CalendarEditor({ world }: { world: World }) {
               + Moon
             </button>
           </details>
-          {c.weekdays.length > 0 && c.today && (
-            <label className="inline-check small">
-              Today is a
-              <select
-                value={weekday(c, c.today)}
-                onChange={(e) => {
-                  const want = c.weekdays.indexOf(e.target.value)
-                  const n = toDays(c, c.today!)
-                  change({ weekdayOffset: (((want - n) % c.weekdays.length) + c.weekdays.length) % c.weekdays.length })
-                }}
-              >
-                {c.weekdays.map((w) => (
-                  <option key={w}>{w}</option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
       )}
     </section>

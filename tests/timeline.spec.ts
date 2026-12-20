@@ -1,7 +1,7 @@
 import { expect, here, open, setView, test } from './fixtures'
 import { getRecord, patchRecord, putBack } from './lib/records'
 import { CALENDAR_PRESETS, formatSpan, toDays } from '../src/calendar'
-import { buildLine, dateForNew, eventDays, ticks, yearsIn, type Era } from '../src/timelineScale'
+import { ageOfDate, buildLine, dateForNew, eventDays, ticks, yearsIn, type Era } from '../src/timelineScale'
 import type { Entity, WorldCalendar } from '../src/db'
 
 /**
@@ -269,4 +269,65 @@ test.describe('as a player', () => {
     await expect(page.locator('.tl-card')).toContainText('3 Longnight 2981 AW to 20 Frostcall 3002 AW')
     await expect(page.locator('.tl-card').getByRole('link', { name: 'Change its dates' })).toHaveCount(0)
   })
+})
+
+test('Ages of history fits its dialog; a dated event sits in the age of its date; a new event starts on today; a year alone stays a year (CAMPAIGN-1, -9, WORLDBUILDING-4)', async ({ page, world }) => {
+  for (const w of [1440, 390]) {
+    await page.setViewportSize({ width: w, height: 800 })
+    await open(page, `/w/${world.slug}/timeline?view=list`)
+    await page.getByRole('button', { name: 'Ages of history' }).click()
+    const bad = await page.evaluate(() => {
+      const d = document.querySelector('.modal, [role=dialog]')!.getBoundingClientRect()
+      return [...document.querySelectorAll<HTMLElement>('.ages-list input, .ages-list textarea, .ages-list button')].filter((el) => el.getBoundingClientRect().right > d.right + 1).length
+    })
+    expect(bad).toBe(0)
+    await page.keyboard.press('Escape')
+  }
+  await page.setViewportSize({ width: 1366, height: 860 })
+  const ev = world.page('The First Imperial Loan')
+  const was = await getRecord(page, 'entities', ev.id)
+  try {
+    await patchRecord(page, 'entities', ev.id, { eventWhen: { year: 3005, month: 2, day: 4 }, eventDate: '2720 AW' })
+    await open(page, `/w/${world.slug}/timeline?view=list`)
+    const sec = page.locator('section.timeline-era', { has: page.getByRole('link', { name: ev.name, exact: true }) })
+    await expect(sec.locator('h2')).toContainText('Ashen')
+    await open(page, `/w/${world.slug}/timeline`)
+    await page.locator('.tl-tools').getByRole('button', { name: '+ New event' }).click()
+    await expect(page.locator('form.editor')).toBeVisible()
+    const d = await page.locator('form.editor label', { hasText: 'Date on the calendar' }).getByLabel('Year').inputValue()
+    expect(d).toBe('3011')
+    await page.locator('form.editor').getByRole('button', { name: 'Cancel' }).first().click()
+    // A year alone stays a year alone.
+    await open(page, `/w/${world.slug}/timeline?view=list`)
+    await page.locator('.page-header').getByRole('button', { name: '+ New event' }).click()
+    const date = page.locator('form.editor label', { hasText: 'Date on the calendar' })
+    await date.getByLabel('Day').selectOption('')
+    await expect(date.getByLabel('Year')).toHaveValue('')
+    await date.getByLabel('Year').fill('2900')
+    await expect(date.getByLabel('Day')).toHaveValue('')
+    await expect(page.locator('form.editor').getByPlaceholder(/1492 DR/)).toHaveValue('2900 AW')
+    await page.locator('form.editor').getByRole('button', { name: 'Cancel' }).first().click()
+  } finally {
+    await putBack(page, 'entities', [[ev.id, was!]])
+  }
+})
+
+test('a dated event’s age is the one its year falls in (ageOfDate)', () => {
+  const ages = [
+    { id: 'myth', name: 'Myth', span: 'myth, long ago' },
+    { id: 'crowns', name: 'Crowns', span: '940 to 1740 AW' },
+    { id: 'imperial', name: 'Imperial', span: '1740 to 2981 AW' },
+    { id: 'ashen', name: 'Ashen', span: '2981 AW to now' },
+  ]
+  const at = (e: Partial<Entity>) => ageOfDate({ eventEra: 'pre', ...e }, ages, undefined)?.id
+  expect(at({ eventWhen: { year: 3011, month: 8, day: 14 }, eventAge: 'imperial' })).toBe('ashen')
+  expect(at({ eventDate: '1200 AW', eventAge: 'imperial' })).toBe('crowns')
+  // On the year one age ends and the next begins, the one it was filed under.
+  expect(at({ eventDate: '1740 AW', eventAge: 'crowns' })).toBe('crowns')
+  expect(at({ eventDate: '1740 AW' })).toBe('imperial')
+  // No year, no age from the date.
+  expect(at({ eventDate: 'Before the Count', eventAge: 'myth' })).toBeUndefined()
+  // A campaign event moves only into an age that has ended.
+  expect(ageOfDate({ eventEra: 'campaign', eventWhen: { year: 3011, month: 0, day: 1 } }, ages, undefined)).toBeUndefined()
+  expect(ageOfDate({ eventEra: 'campaign', eventWhen: { year: 2720, month: 0, day: 1 } }, ages, undefined)?.id).toBe('imperial')
 })

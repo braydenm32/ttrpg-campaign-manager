@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { NothingHere } from '../NothingHere'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
 import { useWords } from '../building'
@@ -43,7 +44,7 @@ export default function StoryScreen() {
   const pages = useStoryPages(worldId)
   if (stored === undefined || pages === undefined || !world) return <Skeleton />
   const story = pages.find((p) => p.id === stored?.id && isStory(p))
-  if (!story) return <Empty>{isGM ? 'This story doesn’t exist. It may have been deleted (see Recently deleted in World settings › Data and backups).' : 'This story isn’t here, or it hasn’t been shared with you yet.'}</Empty>
+  if (!story) return <NothingHere what="story" />
   const writer = isGM && !world.shared
   return writer && params.get('read') !== '1' ? <Writer world={world} story={story} pages={pages} /> : <Reader world={world} story={story} pages={pages} writer={writer} />
 }
@@ -199,6 +200,17 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
             setAbout(false)
             if (params.get('new')) setParams(current ? { ch: current.id } : {}, { replace: true })
           }}
+          onCancel={async () => {
+            setAbout(false)
+            // “+ New story” left without a word: the empty story and its empty first chapter go again, so nothing is left behind.
+            const untouched = story.name === 'Untitled story' && !story.summary.trim() && !story.imageId && chapters.every((c) => !c.name.trim() && !c.body.trim())
+            if (params.get('new') && untouched) {
+              navigate(storyPath(worldId), { replace: true })
+              await db.entities.bulkDelete([story.id, ...chapters.map((c) => c.id)])
+              return
+            }
+            if (params.get('new')) setParams(current ? { ch: current.id } : {}, { replace: true })
+          }}
         />
       )}
       {reading && <ReviewSuggestion world={world} suggestion={reading} player={inbox.nameOf(reading.userId)} onClose={() => setReading(undefined)} onDone={inbox.reload} />}
@@ -304,6 +316,32 @@ const SAVE_AFTER = 700
 /** While writing, an earlier version is kept this often (and when the chapter is opened), for History. */
 const VERSION_EVERY = 10 * 60_000
 
+
+/** What was typed into a chapter as the tab went (src/pages/StoryWriter.tsx), kept on this device until it is saved. */
+const chapterDraftKey = (id: string) => `codex.chapterDraft.${id}`
+function keepChapterDraft(id: string, d: { name: string; body: string }) {
+  try {
+    localStorage.setItem(chapterDraftKey(id), JSON.stringify({ ...d, at: Date.now() }))
+  } catch {
+    // Storage full or blocked: the save to the database is still tried.
+  }
+}
+function readChapterDraft(id: string): { name: string; body: string; at: number } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(chapterDraftKey(id)) ?? 'null')
+    return d && typeof d.name === 'string' && typeof d.body === 'string' && typeof d.at === 'number' ? d : null
+  } catch {
+    return null
+  }
+}
+function dropChapterDraft(id: string) {
+  try {
+    localStorage.removeItem(chapterDraftKey(id))
+  } catch {
+    // (nothing kept anyway)
+  }
+}
+
 function ChapterEditor({
   world,
   story,
@@ -338,10 +376,20 @@ function ChapterEditor({
 }) {
   const words = useWords()
   const menu = useMenu()
-  const [name, setName] = useState(chapter.name)
-  const [body, setBody] = useState(chapter.body)
-  const latest = useRef({ name: chapter.name, body: chapter.body })
-  const dirty = useRef(false)
+  // Typing kept on the device as the tab closed or reloaded (the save to the database can't finish
+  // then): brought back here, and saved, unless the chapter was changed since somewhere else.
+  const [left] = useState(() => {
+    const d = readChapterDraft(chapter.id)
+    return d && d.at > chapter.updatedAt && (d.name !== chapter.name || d.body !== chapter.body) ? d : null
+  })
+  const [name, setName] = useState(left?.name ?? chapter.name)
+  const [body, setBody] = useState(left?.body ?? chapter.body)
+  const latest = useRef({ name: left?.name ?? chapter.name, body: left?.body ?? chapter.body })
+  const dirty = useRef(!!left)
+  // One older than the chapter as it is now (it was changed since, somewhere else) isn't wanted.
+  useEffect(() => {
+    if (!left) dropChapterDraft(chapter.id)
+  }, [left, chapter.id])
   const keptAt = useRef(0)
   const inserter = useRef<Inserter | null>(null)
 
@@ -353,12 +401,13 @@ function ChapterEditor({
       const now = await db.entities.get(chapter.id)
       // Deleted meanwhile (here or on another device): nothing to save into.
       if (!now) return
-      if (now.name === nextName && now.body === nextBody) return
+      if (now.name === nextName && now.body === nextBody) return void (dirty.current || dropChapterDraft(chapter.id))
       if (Date.now() - keptAt.current > VERSION_EVERY) {
         await keepVersion(now, 'edit')
         keptAt.current = Date.now()
       }
       await db.entities.update(chapter.id, { name: nextName, body: nextBody, updatedAt: Date.now() })
+      if (!dirty.current) dropChapterDraft(chapter.id)
       markSaved()
     } catch (err) {
       dirty.current = true
@@ -379,7 +428,11 @@ function ChapterEditor({
     return () => clearTimeout(t)
   }, [name, body, save])
   useEffect(() => {
-    const now = () => void save()
+    const now = () => {
+      // Kept on the device at once, for a tab closing before the save below finishes.
+      if (dirty.current) keepChapterDraft(chapter.id, latest.current)
+      void save()
+    }
     const hidden = () => document.visibilityState === 'hidden' && now()
     document.addEventListener('visibilitychange', hidden)
     window.addEventListener('pagehide', now)
@@ -388,7 +441,7 @@ function ChapterEditor({
       window.removeEventListener('pagehide', now)
       now()
     }
-  }, [save])
+  }, [save, chapter.id])
 
   // Changed somewhere else (another device, an earlier version brought back): follow it, unless there is typing still to save.
   useEffect(() => {

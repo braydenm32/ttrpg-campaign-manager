@@ -15,6 +15,7 @@ import { loopArea, smoothLine, traceLoops } from './geometry'
 import type { Drawing, Shape } from '../mapDrawing'
 import { tileWalls } from '../packs/tiles'
 import { OPENINGS, TOKENS_PASS } from './openings'
+import { cut, type Hole } from './wallCut'
 
 type Asset = Extract<Shape, { kind: 'asset' }>
 
@@ -61,78 +62,6 @@ export interface VttParts {
 
 const ang = (s: Asset) => (((s.turn ?? 0) % 360) * Math.PI) / 180
 const variantOf = (s: Asset) => ((s.variant % 8) + 8) % 8
-const lerp = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-
-/** A door's opening as a box: its middle, the way across it (u) and through it (n), and how far each way. */
-interface Hole {
-  c: Point
-  u: Point
-  n: Point
-  hw: number
-  hd: number
-}
-
-/** The part of the segment a→b that lies inside a hole, as [t0, t1], or undefined. */
-function inside(h: Hole, a: Point, b: Point): [number, number] | undefined {
-  let lo = 0
-  let hi = 1
-  for (const [axis, half] of [
-    [h.u, h.hw],
-    [h.n, h.hd],
-  ] as const) {
-    const p = (a[0] - h.c[0]) * axis[0] + (a[1] - h.c[1]) * axis[1]
-    const q = (b[0] - a[0]) * axis[0] + (b[1] - a[1]) * axis[1]
-    if (Math.abs(q) < 1e-9) {
-      if (Math.abs(p) > half) return undefined
-      continue
-    }
-    let t0 = (-half - p) / q
-    let t1 = (half - p) / q
-    if (t0 > t1) [t0, t1] = [t1, t0]
-    lo = Math.max(lo, t0)
-    hi = Math.min(hi, t1)
-    if (lo >= hi) return undefined
-  }
-  return [lo, hi]
-}
-
-/** A wall with the holes cut out of it, as the runs of wall left over. */
-function cut(pts: Point[], closed: boolean, holes: Hole[], used: Set<Hole>): Point[][] {
-  const n = closed ? pts.length : pts.length - 1
-  const out: Point[][] = []
-  let cur: Point[] = []
-  const flush = () => {
-    if (cur.length > 1) out.push(cur)
-    cur = []
-  }
-  for (let i = 0; i < n; i++) {
-    const a = pts[i]
-    const b = pts[(i + 1) % pts.length]
-    const cuts: [number, number][] = []
-    for (const h of holes) {
-      const c = inside(h, a, b)
-      if (c) {
-        cuts.push(c)
-        used.add(h)
-      }
-    }
-    cuts.sort((x, y) => x[0] - y[0])
-    if (!cur.length) cur.push(a)
-    let t = 0
-    for (const [t0, t1] of cuts) {
-      if (t1 <= t) continue
-      if (t0 > t) cur.push(lerp(a, b, t0))
-      flush()
-      t = Math.max(t, t1)
-      if (t < 1) cur.push(lerp(a, b, t))
-    }
-    if (t < 1) cur.push(b)
-  }
-  flush()
-  // a loop that wasn't cut where it starts carries on into its first run
-  if (closed && out.length > 1 && out[0][0] === pts[0] && out[out.length - 1].at(-1) === pts[0]) out[0] = [...out.pop()!, ...out[0].slice(1)]
-  return out
-}
 
 /** The outline of a piece as drawn: the shape it covers, traced from a small drawing of it. */
 function silhouette(s: Asset, d: Drawing, W: number, H: number): Point[][] {

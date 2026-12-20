@@ -145,16 +145,16 @@ test('Needs you: one action each, the same count as the badge, and a date set in
     for (const t of pressing) await expect(section.getByText(t.name)).toHaveCount(1)
     for (const row of await section.locator('.need').all()) expect(await row.locator('.need-action').count()).toBeLessThanOrEqual(1)
 
-    // "No date" gets one in place, with Undo.
-    await section.getByRole('button', { name: 'Set a date' }).click()
+    // "No play date" gets one in place, with Undo; the date you play is said apart from the date in the world (CAMPAIGN-13).
+    await section.getByRole('button', { name: 'Set the play date' }).click()
     const day = new Date(Date.now() + 7 * 86_400_000)
     const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
     await section.getByLabel('Date of #1').fill(iso)
     await expect(toast(page)).toContainText('#1 is on')
-    await expect(section).not.toContainText('has no date yet')
-    await expect(strip(page)).not.toContainText('no date set')
+    await expect(section).not.toContainText('has no play date yet')
+    await expect(strip(page)).not.toContainText('no play date set')
     await toast(page).getByRole('button', { name: 'Undo' }).click()
-    await expect(section).toContainText('has no date yet')
+    await expect(section).toContainText('has no play date yet')
   } finally {
     await putBack(page, 'sessions', [[s1.id, before]])
   }
@@ -181,9 +181,10 @@ test('the Desk is short, its one date is the top bar’s, and every old card has
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/w/${world.slug}/date`)
   for (const name of ['−1 day', '+1 day', /^\+1 (week|tenday)$/, '+1 month']) await expect(page.locator('.date-today').getByRole('button', { name })).toBeVisible()
   await open(page, `/w/${world.slug}`)
-  // The old Dashboard's cards: the numbers lead to the quests and sessions; Campaign is in Coming up.
+  // The old Dashboard's cards: the numbers lead to the quests and sessions; Next sessions plans a new session (SESSION-13).
   for (const name of [/open quests?/, /sessions? to play/, /pages?$/, /maps?$/]) await expect(page.locator('.desk-statline').getByRole('link', { name })).toBeVisible()
-  await expect(page.locator('.coming-up').getByRole('button', { name: 'Campaign' })).toBeVisible()
+  await expect(page.locator('.coming-up').getByRole('button', { name: 'New session' })).toBeVisible()
+  await expect(page.locator('.coming-up').getByRole('button', { name: 'Campaign', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'New page' })).toBeVisible()
   if (device === 'laptop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1500)
 })

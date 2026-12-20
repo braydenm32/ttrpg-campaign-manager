@@ -94,7 +94,7 @@ function pinsOf(page: Page, mapId: string) {
  */
 async function clickMap(page: Page, fx: number, fy: number) {
   const box = (await page.locator('.leaflet-map').boundingBox())!
-  const count = page.locator('.map-tools .muted', { hasText: /^\d+ points$/ })
+  const count = page.locator('.map-mark-strip .muted', { hasText: /^\d+ points$/ })
   const had = Number.parseInt((await count.textContent()) ?? '0')
   for (let i = 0; i < 6; i++) {
     await page.mouse.click(box.x + box.width * fx, box.y + box.height * (fy + i * 0.025))

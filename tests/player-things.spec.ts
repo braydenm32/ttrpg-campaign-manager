@@ -1,6 +1,7 @@
 import { expect, open, setView, test, type Page } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { errorText } from '../src/errorWords'
 
 /**
  * Small things for players (December 2026), on a laptop:
@@ -15,6 +16,18 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
+
+test('errors in plain words: the app’s own sentence as it is, the browser’s words behind a plain one, no connection said as such', () => {
+  const away = 'No connection, so nothing was bought. Try again in a moment.'
+  // A failed buy with the connection down (supabase-js hands back the browser's words).
+  expect(errorText('Couldn’t buy it. Try again in a moment.', new Error('TypeError: Failed to fetch'), away)).toBe(`${away} (Details: Error: TypeError: Failed to fetch)`)
+  expect(errorText('Couldn’t buy it. Try again in a moment.', new TypeError('Failed to fetch'), away)).toBe(`${away} (Details: TypeError: Failed to fetch)`)
+  // The server's own refusal is shown as it says it.
+  expect(errorText('Couldn’t buy it.', new Error('The price changed since you looked. Have another look.'))).toBe('The price changed since you looked. Have another look.')
+  // A browser's refusal to play is never the whole message.
+  const played = errorText('That sound couldn’t play. Tap it again.', new DOMException('play() failed because the user didn’t interact with the document first.', 'NotAllowedError'))
+  expect(played.startsWith('That sound couldn’t play. Tap it again. (Details: NotAllowedError:')).toBe(true)
+})
 
 test('wants and hooks: the GM keeps their own, players read only the ones they know', async ({ page, world }) => {
   const borrin = world.page('Borrin Halt')

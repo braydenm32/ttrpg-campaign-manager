@@ -7,6 +7,7 @@ import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import { readRules, rulesOut } from '../src/tokenMoves'
+import { dragWords } from '../src/mapTokens'
 import {
   GM_COLOUR,
   inParts,
@@ -204,9 +205,15 @@ test('a mark’s colour and name are worked out on the device, never taken from 
 
 test('what a ruler says is worked out from its points: squares, a scale, hexes, or nothing', () => {
   const squares = { grid: { size: 70, x: 0, y: 0, lines: true }, height: 700 }
-  expect(rulerWords(squares, [[0, 0], [0, 420]])).toBe('30 ft')
-  expect(rulerChip('Bram', rulerWords(squares, [[0, 0], [0, 420]]))).toBe('Bram · 30 ft')
-  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft')
+  // on squares a ruler counts them as a token's drag does (dragWords): every step to a next square once
+  expect(rulerWords(squares, [[0, 0], [0, 420]])).toBe('30 ft · 6 squares')
+  expect(rulerChip('Bram', rulerWords(squares, [[0, 0], [0, 420]]))).toBe('Bram · 30 ft · 6 squares')
+  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft · 4 squares')
+  // three squares on the slant are three steps, as a drag counts them, with the straight distance after
+  expect(rulerWords(squares, [[665, 35], [455, 245]])).toBe('15 ft · 3 squares · 21.2 ft straight')
+  expect(dragWords({ kind: 'squares', feet: 5 }, [[665, 35], [595, 105], [525, 175], [455, 245]], [455, 245], undefined, 'its')?.text).toBe('15 ft · 3 squares')
+  // a battle map drawn here, with no squares set: 5 ft a square, the same way
+  expect(rulerWords({ drawing: { scene: 'battle', gridSize: 70 } as never, height: 700 }, [[665, 35], [665, 385]])).toBe('25 ft · 5 squares')
   expect(rulerWords({ scale: { pixels: 100, distance: 2, unit: 'miles' }, height: 700 }, [[0, 0], [0, 300]])).toBe('6 miles')
   // Hexes: one hex is 6 miles unless the map says.
   const hexes = { hexes: { size: 50, x: 50, y: 50 }, height: 700 }
@@ -872,8 +879,8 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     await drag(page, PHONE_MAP, [455, 105], [455, 525], true)
     await expect(gmRuler).toHaveCount(1)
     await expect(gmRuler).toHaveAttribute('stroke', WREN_RING)
-    await expect(gmChip).toHaveText('Wren · 30 ft')
-    await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft')
+    await expect(gmChip).toHaveText('Wren · 30 ft · 6 squares')
+    await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft · 6 squares')
     // Only its points went: the words are worked out where it is drawn.
     for (const x of rulers()) expect(Object.keys(x.payload).sort()).toEqual(['mapId', 'points', 'uid'])
     expect((rulers().at(-1)!.payload.points as Point[]).length).toBe(2)
@@ -886,7 +893,7 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
       await drag(page, PHONE_MAP, [595, 175], [385, 315])
       await tools.getByRole('button', { name: 'Ruler' }).click()
       await drag(page, PHONE_MAP, [455, 105], [455, 525], true)
-      await expect(gmChip).toHaveText('Wren · 30 ft')
+      await expect(gmChip).toHaveText('Wren · 30 ft · 6 squares')
       await expect(host.locator('.map-body .leaflet-table-drawings-pane path.table-line')).toHaveCount(2)
       await host.screenshot({ path: `${process.env.SHOTS_DIR}/table-marks-gm-map.png` })
     }
@@ -902,7 +909,7 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     expect(await page.evaluate(() => localStorage.getItem('atlas.rulerShared'))).toBe('0')
     const sent = rulers().length
     await drag(page, PHONE_MAP, [455, 105], [455, 525], true)
-    await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft')
+    await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft · 6 squares')
     await page.mouse.up()
     // (a ping after it: once that has reached the GM's app, any ruler said before it would have too)
     await tools.getByRole('button', { name: 'Ping' }).click()
@@ -922,11 +929,11 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
       const s = await spot(host, GM_MAP, at)
       await host.mouse.click(s.x, s.y)
     }
-    await expect(measure.locator('.measure-total')).toHaveText('30 ft')
+    await expect(measure.locator('.measure-total')).toHaveText('30 ft · 6 squares')
     const phoneRuler = layer.locator('.leaflet-table-drawings-pane path.table-ruler')
     await expect(phoneRuler).toHaveCount(1)
     await expect(phoneRuler).toHaveAttribute('stroke', GOLD)
-    await expect(layer.locator('.ruler-chip')).toHaveText('GM · 30 ft')
+    await expect(layer.locator('.ruler-chip')).toHaveText('GM · 30 ft · 6 squares')
     // (the GM's own map draws its ruler once, as before)
     await expect(gmRuler).toHaveCount(0)
     expect(t.gm.sent.filter((x) => x.event === 'ruler').every((x) => x.topic === `realtime:table:${wid}`)).toBe(true)

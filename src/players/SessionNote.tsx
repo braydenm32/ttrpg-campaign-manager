@@ -16,7 +16,7 @@ export function MySessionNote({ world, sessionId }: { world: World; sessionId: s
       <summary className="small">
         My notes on this session <Help topic="sessionNotes" />
       </summary>
-      <MyNote world={world} entityId={sessionId} placeholder="What you want to remember from this one. Only you can see this." />
+      <MyNote world={world} entityId={sessionId} placeholder="What you want to remember from this one." />
     </details>
   )
 }

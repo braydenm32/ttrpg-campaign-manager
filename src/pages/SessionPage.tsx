@@ -1,4 +1,5 @@
 import { ReadAloud } from '../ai/ReadAloud'
+import { NothingHere } from '../NothingHere'
 import { DeleteSessionButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help, HELP } from '../help'
@@ -35,12 +36,13 @@ import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../se
 import { StartPlayingButton } from '../startPlaying'
 import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
-import { JumpRow, jumpTo, useKeepScroll } from '../jump'
+import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { removeWithUndo, SavedMark, saving, toast } from '../undo'
 import { showDay } from '../text'
 import { PresentLine } from '../attendance'
 import { MySessionNote } from '../players/SessionNote'
 import { liveSessionOf, setLiveSession } from '../cloud/table'
+import { errorText } from '../errorWords'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -60,12 +62,13 @@ export default function SessionPage() {
   const entities = useVisibleEntities(worldId)
   const [params] = useSearchParams()
   const stage = useSessionStage(session)
-  useKeepScroll(!!session && !!world)
+  // Wrap up's own part to arrive at (the checklist for ?end=1), so arriving doesn't put the window back at the top after it.
+  useKeepScroll(!!session && !!world, isGM ? (params.get('end') === '1' ? 'finish' : params.get('tab') === 'recap' ? 'recap' : undefined) : undefined)
 
   if (session === undefined || (session && campaign === undefined)) return <Skeleton />
   // Players get a session only once it's revealed, and never from a campaign the GM keeps hidden.
   if (session === null || !canSeeSession(session, campaign, isGM) || (campaign && campaign.worldId !== worldId))
-    return <Empty>Session not found.</Empty>
+    return <NothingHere what="session" />
   const featured = entities.filter((e) => session.entityIds.includes(e.id))
 
   if (!isGM)
@@ -135,7 +138,7 @@ function SessionStrip({ session, stage, world, view }: ViewProps & { view: 'prep
     counts.scenes.total ? plural(counts.scenes.total, 'scene') : '',
     counts.clues.total ? plural(counts.clues.total, 'clue') : '',
     fights ? plural(fights, 'fight') : '',
-    session.date ? `${stage === 'played' ? 'played' : session.date === localDate() ? 'today,' : 'on'} ${showDay(session.date)}` : 'no date set',
+    session.date ? `${stage === 'played' ? 'played' : session.date === localDate() ? 'today,' : 'on'} ${showDay(session.date)}` : 'no play date set',
   ].filter(Boolean)
   const lectern = `${w}/s/${session.id}/lectern`
 
@@ -583,10 +586,10 @@ export function Recorder({ session }: { session: Session }) {
       setElapsed(0)
       await beginRecording(session, source)
     } catch (err) {
-      setError((err as Error).message || 'Could not start recording.')
+      setError(errorText('Couldn’t start recording. Check the browser may use the microphone (the lock or camera sign by the address), then try again.', err))
     }
   }
-  const stop = () => endRecording().catch((err) => setError((err as Error).message))
+  const stop = () => endRecording().catch((err) => setError(errorText('Couldn’t stop the recording. Try again.', err)))
   const bookmarks = active?.bookmarks ?? []
 
   return (
@@ -702,7 +705,7 @@ function Playback({ sessionId, recording }: { sessionId: string; recording: Reco
   const focus = jumpToTime !== undefined && !Number.isNaN(jumpToTime) ? jumpToTime : undefined
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (focus !== undefined) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (focus !== undefined) box.current?.scrollIntoView({ block: 'start', behavior: glide() })
   }, [focus, onThisDevice])
   // Recordings are big, so they stay on the device that made them; the transcript travels.
   if (onThisDevice === false)

@@ -20,8 +20,10 @@ import { draftFromIndex, draftPieces, finishPiece, makePictures, picturesIn, typ
 import { PackThumb } from '../packs/PackPicker'
 import { addPieces, bytesOnDevice, createPack, packsWaiting, pullPacks, removePack, renamePack, replacePictures, setWorldPack, updatePiece, worldPacks } from '../packs/store'
 import { worldPath } from '../paths'
-import { toast } from '../undo'
+import { outOfRoom, toast } from '../undo'
 import { useViewMode } from '../viewMode'
+import { errorText } from '../errorWords'
+import { glide } from '../jump'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },
@@ -94,7 +96,7 @@ export default function MapPacks() {
             pieces={pieces.filter((p) => p.packId === pack.id)}
             onAddMore={() => {
               setInto(pack.id)
-              uploadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              uploadRef.current?.scrollIntoView({ behavior: glide(), block: 'start' })
             }}
           />
         ))}
@@ -144,7 +146,7 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         if (guess) setName(guess.replace(/[_-]+/g, ' ').trim())
       }
     } catch (e) {
-      setError(e instanceof Error ? `Couldn’t open that: ${e.message}` : 'Couldn’t open that.')
+      setError(`Couldn’t open that pack. ${errorText('Use a .zip of pictures (PNG, JPEG or WebP), then try again.', e)}`)
     } finally {
       setBusy(undefined)
     }
@@ -179,7 +181,7 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
       setName('')
       setInto(pack.id)
     } catch (e) {
-      setError(e instanceof Error ? `Couldn’t save: ${e.message}` : 'Couldn’t save those pictures.')
+      setError(`Couldn’t save those pictures. ${errorText(outOfRoom(e) ? 'This device has run out of room: free some space, then try again.' : 'Try again.', e)}`)
     } finally {
       setBusy(undefined)
     }

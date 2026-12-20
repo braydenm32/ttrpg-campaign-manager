@@ -153,6 +153,8 @@ body.writing-full { overflow: hidden; }
 .form .world-for label.world-choice { padding: .8em 1em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer; font-size: 1.05rem; font-weight: 600; }
 .form .world-for label.world-choice .muted { font-weight: 400; }
 .form .world-for label.world-choice:hover { border-color: var(--accent); }
+/* The New world box keeps its buttons at its foot while it scrolls (FIRSTRUN-2: on a phone Create world was cut by the box's edge). */
+.form .new-world-foot { position: sticky; bottom: -1.25em; z-index: 1; margin: 1em -1.5em -1.25em; padding: .7em 1.5em 1.25em; background: var(--panel); border-top: 1px solid var(--border); }
 .form .world-for label.world-choice:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .form .world-for label.world-choice input { width: 1.15em; height: 1.15em; }
 p.secrets-explained { margin: 0; }
@@ -252,11 +254,20 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .area-subtabs .count.alert { background: var(--accent); color: var(--accent-ink); }
 /* The area you're in lights its open tab; the area's own name lights only when it has no tabs listed. */
 .area-group.on:has(.area-subtabs) .area.on { background: transparent; }
+/* While the menus are still being read the list is laid out unseen, so it doesn't jump as its tabs and stars arrive (POLISH-7). */
+.sidebar[data-settling] .sidebar-scroll { visibility: hidden; }
+.desk-today[data-settling] { visibility: hidden; }
 .sidebar-bookmarks { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; }
 .sidebar-bookmarks h2 { display: flex; align-items: center; gap: .4em; margin: 0 .7em .3em; font: 600 .75rem var(--font-body); letter-spacing: 0; color: var(--chrome-muted, var(--muted)); }
 .sidebar-bookmarks a { display: flex; align-items: center; gap: .5em; padding: .3em .7em; border-radius: 6px; font-size: .88rem; color: var(--chrome-muted, var(--muted)); min-width: 0; }
 .sidebar-bookmarks a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-bookmarks a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
+/* A star or bookmark line with its own small remove, shown on hover or focus (FRAME-14). */
+.sidebar-line { display: flex; align-items: center; min-width: 0; }
+.sidebar-line > a { flex: 1; }
+.sidebar-line-off { flex: none; padding: .2em .35em; margin-right: .3em; color: var(--chrome-muted, var(--muted)); opacity: 0; }
+.sidebar-line:hover .sidebar-line-off, .sidebar-line:focus-within .sidebar-line-off { opacity: 1; }
+@media (hover: none) { .sidebar-line-off { opacity: 1; } }
 /* The world's name opens your worlds and this world's campaigns (a laptop; a phone goes to your worlds). */
 .world-switch { flex: none; }
 .world-caret { margin-left: auto; opacity: .6; flex: none; }
@@ -312,7 +323,12 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .age-span { font: 400 .8em var(--font-body); }
 .age-summary { margin: 0 0 .6em; max-width: 65ch; }
 .ages-list { list-style: none; padding: 0; display: grid; gap: .6em; }
-.ages-list .card { display: grid; gap: .4em; }
+.ages-list .card { display: grid; gap: .4em; min-width: 0; }
+/* Name and years share a line while there is room; every box keeps inside the dialog. */
+.ages-list { min-width: 0; }
+.ages-list .card > .row:first-child { flex-wrap: wrap; }
+.ages-list .card > .row:first-child input { flex: 1 1 12em; min-width: 0; width: auto; }
+.ages-list .card textarea { min-width: 0; max-width: 100%; }
 .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2em; }
 .player-banner { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border-bottom: 1px solid var(--accent); padding: .6em 2em; display: flex; justify-content: space-between; align-items: center; gap: 1em; font-size: .9em; }
 .loading { padding: 3em; text-align: center; color: var(--muted); }
@@ -429,6 +445,10 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .map-toolbar { display: flex; gap: 1em; align-items: center; padding: .6em 1em; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
 .map-toolbar > .row { margin-left: auto; flex-wrap: wrap; }
 .map-body { flex: 1; display: flex; min-height: 0; position: relative; }
+/* Party, Line and Region's clicks and Finish, in a narrow card at the map's left under its zoom buttons (laptop), so the toolbar keeps one row and the map never moves */
+.map-mark-strip { position: absolute; z-index: 1000; top: 5.2em; left: .7em; width: max-content; max-width: 14em; display: flex; flex-wrap: wrap; align-items: center; gap: .45em; padding: .55em .7em; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+.map-mark-strip .mark-how { flex-basis: 100%; }
+.map-mark-strip select { max-width: 100%; }
 .leaflet-map { flex: 1; background: var(--map-bg) !important; }
 .leaflet-map.tool-pin, .leaflet-map.tool-region { cursor: crosshair; }
 .map-panel { width: 340px; flex: none; border-left: 1px solid var(--border); background: var(--panel); padding: 1em; overflow-y: auto; }
@@ -493,7 +513,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   /* On a phone the date is a calendar button: it opens Date and time. */
   a.world-date { display: inline-flex; justify-content: center; width: 44px; height: 44px; padding: 0; flex: none; color: var(--chrome-ink, var(--text)); }
   a.world-date .world-date-text { display: none; }
-  .area-tabs { order: 10; flex: 0 0 calc(100% + 8px); height: 44px; margin: 0 -4px; padding: 0 .5em; border-top: 1px solid var(--chrome-line, var(--border)); }
+  .area-tabs { order: 10; flex: 0 0 calc(100% + 8px); height: 45px; /* 44 px tabs under its 1 px line (FRAME-1: the lit tab’s underline was cut) */  margin: 0 -4px; padding: 0 .5em; border-top: 1px solid var(--chrome-line, var(--border)); }
   .tabs-more { position: absolute; right: 0; bottom: 0; width: 26px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; line-height: 1; color: var(--chrome-ink, var(--text)); pointer-events: none; }
   .app-shell:not(.with-phone-tabs) .area-tabs { display: none; }
   /* Open in Claude / ChatGPT and Copy: a fingertip's size. */
@@ -1121,6 +1141,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
+/* The day and month of today's date are as wide as what they hold, not the whole form. */
+.calendar-editor .cal-input select { width: auto; flex: none; }
 .month-grid-wrap { margin: 1em 0; }
 .month-grid { display: grid; gap: 4px; margin-top: .5em; }
 .month-head { text-align: center; font-size: .75em; color: var(--muted); }
@@ -1417,6 +1439,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .lead-chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 85%, var(--text)); }
 .lead-chip.warn { background: color-mix(in srgb, var(--danger) 16%, transparent); color: color-mix(in srgb, var(--danger) 80%, var(--text)); }
 .lead-text { flex: 1; min-width: 0; }
+.lead-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5em; }
+.lead-head .lead-chip { flex: none; }
 .lead-name { font-weight: 600; display: inline-flex; align-items: center; min-height: 44px; }
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .room-lead-in { margin: -.4em 0 0; }
@@ -1812,18 +1836,28 @@ a.more-item:hover { border-color: var(--accent); }
  */
 .undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
 .undo-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* A failed save: in a warning colour, above the ordinary note, until it is closed. */
+.save-warning { position: fixed; z-index: 2401; left: 50%; bottom: 5.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: #8f1d17; color: #fff; box-shadow: var(--shadow); font-weight: 500; }
+.save-warning > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.save-warning .undo-close { color: #fff; min-width: 44px; min-height: 44px; justify-content: center; }
 .undo-toast .undo-button { background: transparent; border-color: transparent; color: var(--bg); font-weight: 700; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; }
 .undo-toast .undo-close { color: var(--bg); min-width: 44px; min-height: 44px; justify-content: center; opacity: .7; }
 .saved-mark { display: inline-flex; align-items: center; gap: .25em; min-width: 4.5em; font: 500 .8rem var(--font-body); color: var(--muted); opacity: 0; transition: opacity .3s; }
 .saved-mark.on { opacity: 1; }
 @media (max-width: 800px) {
   body:has(.app-shell.with-bottom-bar) .undo-toast { bottom: calc(var(--bottombar-h) + .75em); }
+  body:has(.app-shell.with-bottom-bar) .save-warning { bottom: calc(var(--bottombar-h) + 4.75em); }
+  .save-warning { width: calc(100vw - 2em); }
   .undo-toast { width: calc(100vw - 2em); }
   .undo-toast.long-action { flex-wrap: wrap; row-gap: 0; padding-top: .6em; }
   .undo-toast.long-action > span { flex-basis: 100%; }
   .undo-toast.long-action .undo-button { margin-left: -.6em; }
   .undo-toast.long-action .undo-close { margin-left: auto; }
 }
+/* At the Lectern every part of the middle is in use: the note goes to the bottom right corner (over the foot of
+   the Show players column on a laptop), and on a phone it stays as small as its words. */
+body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; max-width: min(420px, calc(100vw - 2em)); font-size: .92rem; }
+@media (max-width: 800px) { body:has(.lectern-page) .undo-toast { width: auto; right: .5em; max-width: calc(100vw - 1em); padding-left: .7em; gap: .3em; font-size: .85rem; } }
 
 /* A session's stage (src/stage.tsx): Planned, Preparing, Playing, Played. */
 .stage-wrap { display: inline-flex; align-items: center; gap: .2em; }
@@ -2016,7 +2050,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .planned-scenes li.now button { font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .planned-scenes .plan-num { width: 1.4em; flex: none; color: var(--accent); }
 .end-fight { justify-content: flex-end; margin: .3em 0 .5em; }
-.combatant-name { white-space: normal; overflow-wrap: anywhere; }
+.combatant-name { white-space: normal; overflow-wrap: break-word; }
+/* On a laptop a name breaks only between words: the row's buttons go under it before a word is cut. */
+@media (min-width: 801px) { .fighter-name, .fighter-name .combatant-name { min-width: min-content; } }
 .combatant > .row { flex-wrap: wrap; }
 .hp { flex-wrap: wrap; max-width: 100%; }
 .loot-coin .hp-input { width: 4.5em; }
@@ -2386,8 +2422,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .choose-character.one-line { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: .5em .9em; }
 @media (max-width: 800px) { .choose-character.one-line :is(.button, button) { min-height: 44px; min-width: 44px; justify-content: center; } }
 
-/* A fighter stays on one line on a phone too; the details below tidy into rows that fit. */
-.fighter-details .hp { flex-wrap: nowrap; max-width: 100%; }
+/* A fighter stays on one line on a phone too; the details below tidy into rows that fit (Temp goes under the rest when the panel is narrow). */
+.fighter-details .hp { flex-wrap: wrap; max-width: 100%; }
 .fighter-actions { display: inline-flex; align-items: center; gap: .3em; margin-left: auto; }
 @media (max-width: 800px) {
   .fighter-line { flex-wrap: nowrap; gap: .2em .35em; }
@@ -2712,7 +2748,7 @@ span.arms-coming { filter: none; }
 .arms-edge + .arms-edge { border-top: 1px solid var(--border); padding-top: .6em; }
 .arms-edge { display: grid; gap: .6em; }
 .arms-leaving { flex: 1 0 100%; margin: 0; }
-.arms-foot { margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
+.arms-foot { flex-wrap: wrap; margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
 @media (max-width: 720px) {
   /* On a phone the shield stays in sight, small, while the choices scroll under it. */
   .arms-maker { grid-template-columns: minmax(0, 1fr); gap: .7em; justify-items: center; }

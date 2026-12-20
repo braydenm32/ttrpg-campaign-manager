@@ -3,6 +3,9 @@ import { useState } from 'react'
 import { DraftText, Modal } from './components'
 import { db, newId, type MapVersion, type WorldMap } from './db'
 import { Help } from './help'
+import { Ico } from './icons'
+import { removeWithUndo } from './undo'
+import { Trash } from '@phosphor-icons/react'
 import type { Drawing } from './mapDrawing'
 
 /**
@@ -110,8 +113,13 @@ export function MapVersions({ map, drawing, onRestore, onClose }: { map: WorldMa
                   >
                     Restore
                   </button>
-                  <button className="ghost" aria-label="Delete this version" title="Delete this version" onClick={() => db.mapVersions.delete(v.id)}>
-                    ✕
+                  <button
+                    className="ghost map-version-delete"
+                    aria-label="Delete this version"
+                    title="Delete this version"
+                    onClick={() => removeWithUndo(`Version ${v.name ? `“${v.name}”` : `from ${when(v.at)}`} deleted.`, () => db.mapVersions.delete(v.id), () => db.mapVersions.put(v))}
+                  >
+                    <Ico as={Trash} />
                   </button>
                 </span>
               </li>

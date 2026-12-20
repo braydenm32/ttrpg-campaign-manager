@@ -92,6 +92,26 @@ export function renameInText(text: string, from: string, to: string, firstFrom?:
  * players can read keeps its links to the old name, which becomes one of the page's nicknames.
  * Returns a note for the GM about what was left alone or changed, or ''.
  */
+/**
+ * A renamed page's map pins that still carry exactly its old name as their label take the new one.
+ * Never a token (its label is the name players see at the table), never a pin labelled otherwise, and
+ * a GM-only page's new name never goes on a pin players can see. Gives back the pins it changed.
+ */
+export async function renamePins(worldId: string, before: Pick<Entity, 'name'>, after: Pick<Entity, 'id' | 'name' | 'visibility'>) {
+  const from = before.name.trim()
+  const to = after.name.trim()
+  if (!from || !to || from === to) return []
+  const hidden = after.visibility === 'gm'
+  return db.transaction('rw', db.pins, async () => {
+    const pins = await db.pins
+      .where({ entityId: after.id })
+      .filter((p) => p.worldId === worldId && !p.token && (p.label ?? '').trim() === from && !(hidden && (p.visibility !== 'gm' || !!p.revealedTo?.length)))
+      .toArray()
+    for (const p of pins) await db.pins.update(p.id, { label: to })
+    return pins.map((p) => p.id)
+  })
+}
+
 export async function renameLinks(worldId: string, before: Entity, after: Entity) {
   const from = before.name.trim()
   const to = after.name.trim()

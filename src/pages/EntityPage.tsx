@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { NothingHere } from '../NothingHere'
 import { armsBearers } from '../arms/bearer'
 import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
@@ -9,12 +10,12 @@ import { ImagePicker } from '../ImagePicker'
 import { PinOnMapButton } from '../pinOnMap'
 import { StockTable } from '../shopStock'
 import { NpcLines } from '../ai/Flavour'
-import { nameIndex, renameLinks } from '../links'
+import { nameIndex, renameLinks, renamePins } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Empty, Skeleton, TagInput } from '../components'
+import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
 import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
@@ -40,6 +41,7 @@ import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
 import { CalDateInput, formatDate, formatSpan, toDays } from '../calendar'
+import { ageOfDate, justAYear } from '../timelineScale'
 import { RelationsBox } from '../relations'
 import { SessionMentions } from '../sessionMentions'
 import { ClocksBox } from '../clocks'
@@ -57,12 +59,12 @@ import { isChapter } from '../story'
 import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
-import { DuplicateButton, NewPageButton } from '../NewPage'
+import { DuplicateButton, NewPageLines } from '../NewPage'
 import { BookmarkButton } from '../sidebarParts'
 import { CopyToWorldButton } from '../copyPagesDialog'
 import { useNoteOpened } from '../recent'
 import { PagePrompts } from '../prompts'
-import { PageVisibility, SeenMark } from '../reveal'
+import { PageVisibility, pageReveal, SeenMark, useReview } from '../reveal'
 import { RevealOnChip, RevealOnField } from '../timedReveal'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
@@ -107,7 +109,7 @@ export default function EntityPage() {
   if (stored === undefined) return <Skeleton />
   if (held && held.worldId === worldId) return <EntityEditor key={held.id} entity={held} fresh held onDone={done} />
   if (stored === null || stored.worldId !== worldId || stored.template && !isGM || !canSeeEntity(stored))
-    return <Empty>{isGM ? 'This page doesn’t exist.' : 'This page isn’t here, or your GM hasn’t shared it with you yet.'}</Empty>
+    return <NothingHere what="page" />
   // A story or a chapter is a page too, but it opens where stories are written and read.
   if (isStoryPage(stored)) return <Navigate to={isChapter(stored) && stored.parentId ? storyPath(worldId, stored.parentId, stored.id) : storyPath(worldId, isChapter(stored) ? undefined : stored.id)} replace />
   const entity = isGM ? stored : asPlayerSees(stored)
@@ -241,7 +243,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {e.type === 'event' &&
               [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
-              ` · ${e.eventEra === 'campaign' ? 'during the campaign' : (world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign')}`}
+              ` · ${eventPart(e, world)}`}
             {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
@@ -332,7 +334,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
-            {isGM && world && !e.template && e.type !== 'custom' && <NewPageButton world={world} type={e.type} className="ghost new-from-page" />}
+            {isGM && world && !e.template && e.type !== 'custom' && <NewPageLines world={world} type={e.type} />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
             {ownSheet && !e.template && <CopyToWorldButton entity={e} />}
             {isGM && <DeletePageButton entity={e} className="ghost danger" />}
@@ -645,6 +647,12 @@ function changes(from: Entity, to: Entity): Partial<Entity> {
   return out as Partial<Entity>
 }
 
+/** “ Its map pin now reads “Ford Row”.”, for a rename's note (nothing when no pin changed). */
+const pinsNote = (n: number, name: string) => (n ? ` ${n === 1 ? 'Its map pin now reads' : `Its ${n} map pins now read`} “${name.trim()}”.` : '')
+
+/** True when the editor's choice would show a GM-only page to every player (a new page saved as shown counts too). */
+const revealsPage = (opened: Entity, d: Entity) => !d.template && d.visibility === 'players' && opened.visibility !== 'players'
+
 /** An unsaved edit is kept on this device while you type, so leaving the page by mistake doesn't lose it. */
 const draftKey = (id: string) => `codex.draft.${id}`
 function readDraft(id: string): { base: Entity; d: Entity; at: number } | null {
@@ -698,8 +706,14 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   clearDraft(opened.id)
   dropHeldPage(opened.id)
   // Renamed: links to the old name (and :::for passages, for a player character) follow it.
-  const renamed = merged.template ? '' : await renameLinks(opened.worldId, current, merged)
-  return { before, merged, renamed, under }
+  // A page revealed by this same save is renamed as the GM-only page it was: the reveal has an Undo, and
+  // sync sends pins and other pages at once, so its new name must not reach a pin or a link players can
+  // read before the reveal is past taking back (the old name stays one of its nicknames, so links hold).
+  const named = current.visibility === 'gm' && merged.visibility !== 'gm' ? { ...merged, visibility: current.visibility } : merged
+  const renamed = merged.template ? '' : await renameLinks(opened.worldId, current, named)
+  // Its map pins that still read the old name read the new one (never a token: see renamePins).
+  const pins = merged.template ? [] : await renamePins(opened.worldId, current, named)
+  return { before, merged, renamed, under, pins }
 }
 
 /**
@@ -740,6 +754,7 @@ const EDIT_PARTS = [
 function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity; fresh: boolean; held?: boolean; onDone: () => void }) {
   const { worldId, world } = useWorld()
   const words = useWords()
+  const { ask: askReview, dialog: reviewDialog } = useReview()
   const navigate = useNavigate()
   // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form, the
   // shield its coat of arms): go there, and once more when the text boxes above it have settled.
@@ -765,6 +780,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const lent = useMemo(() => (readArms(d.arms) ? undefined : armsBearers(entities, world, false)(d)?.from), [entities, world, d])
   const image = useAssetUrl(d.imageId)
   const set = <K extends keyof Entity>(k: K, v: Entity[K]) => setD((x) => ({ ...x, [k]: v }))
+  // The words the date boxes wrote for a year alone, so they can be changed again as the year is typed.
+  const yearWords = useRef<string | undefined>(undefined)
   const [holderPick, setHolderPick] = useState(false)
   const [pickImage, setPickImage] = useState(false)
   const [findObject, setFindObject] = useState(false)
@@ -817,20 +834,33 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     window.addEventListener('pagehide', keep)
     return () => {
       window.removeEventListener('pagehide', keep)
-      const { d: last, dirty: changed, closed } = leaving.current
+      const { d: typed, dirty: changed, closed } = leaving.current
       if (closed || !changed) return
       // Left without Save or Cancel (a link, Back, another screen): keep what was typed, with Undo.
+      // A page switched to players on the way out is never revealed unasked: there's no review to
+      // show once the editor has gone, so it is kept as it was and the note says so.
+      const unrevealed = revealsPage(opened, typed)
+      const last = unrevealed ? { ...typed, visibility: opened.visibility } : typed
       void writeChanges(opened, last, world).then(
-        ({ before, merged, under }) => {
+        ({ before, merged, under, pins }) => {
           const unsave = async () => {
             if (!before) return db.entities.delete(merged.id)
             await db.entities.put(before)
             // Renamed on the way out: the links that followed the new name go back to the old one too.
-            if (!merged.template && before.name.trim() !== merged.name.trim()) await renameLinks(merged.worldId, merged, before)
+            if (!merged.template && before.name.trim() !== merged.name.trim()) {
+              await renameLinks(merged.worldId, merged, before)
+              await renamePins(merged.worldId, merged, before)
+            }
           }
           // A new kind that moved pages up a level: one note says both, and its Undo takes both back.
           if (under.length) sayMoved(merged, under, world, unsave)
-          else toast(`Saved your changes to “${merged.name}”.`, unsave)
+          else
+            toast(
+              `Saved your changes to “${merged.name}”.${pinsNote(pins.length, merged.name)}${
+                unrevealed ? ` It is still ${words.building ? 'private' : 'GM only'}: use ${words.building ? '“Make public…”' : '“Reveal…”'} on the page to show it.` : ''
+              }`,
+              unsave,
+            )
         },
         // What was typed is kept on this device (the draft), and offered next time the editor opens.
         (err) => {
@@ -844,12 +874,53 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   }, [])
 
   const save = async () => {
+    // Switched from GM only to players: the same review a reveal gets everywhere else (src/reveal.tsx),
+    // then a note with Undo. Cancel goes back to the editor with nothing saved.
+    let toSave = d
+    const reveal = revealsPage(opened, d)
+    if (reveal) {
+      const now = (await db.entities.get(opened.id)) ?? opened
+      const { see, kept, warn } = pageReveal({ ...now, ...changes(opened, d) }, entities)
+      const answer = await askReview({
+        title: words.building ? `Make “${d.name.trim() || 'Untitled'}” public?` : `Reveal “${d.name.trim() || 'Untitled'}” to players?`,
+        note: opened.revealedTo?.length ? 'It was revealed to some players by name. This lets every player read it.' : undefined,
+        see,
+        kept,
+        warn,
+        confirm: words.building ? 'Save and make it public' : 'Save and reveal to players',
+        others: [{ label: words.building ? 'Save, but keep it private' : 'Save, but keep it GM only', value: 'keep' }],
+      })
+      if (!answer) return
+      toSave = answer === 'keep' ? { ...d, visibility: opened.visibility } : { ...d, revealAt: undefined }
+      if (answer === 'keep') setD(toSave)
+    }
+    const revealing = reveal && toSave.visibility === 'players'
     leaving.current.closed = true
     let renamed: string
     try {
-      let merged: Entity, under: { id: string; from?: string }[]
-      ;({ renamed, merged, under } = await writeChanges(opened, d, world))
-      sayMoved(merged, under, world)
+      let merged: Entity, under: { id: string; from?: string }[], before: Entity | null, pins: string[]
+      ;({ renamed, merged, under, before, pins } = await writeChanges(opened, toSave, world))
+      if (revealing) {
+        // One note says both, and its Undo puts the page back as it was before it was revealed.
+        const was = before?.visibility ?? 'gm'
+        const wasAt = before?.revealAt
+        toast(words.building ? `Saved “${merged.name}”. It is public.` : `Saved “${merged.name}” and revealed it to players.`, async () => {
+          await db.entities.update(merged.id, { visibility: was, revealAt: wasAt, updatedAt: Date.now() })
+          if (under.length)
+            await db.transaction('rw', db.entities, async () => {
+              for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })
+            })
+        })
+      } else if (pins.length && !under.length) {
+        // Renamed: say that its map pins follow, with Undo for them (the page's own name stays as saved).
+        const from = opened.name.trim()
+        toast(`Saved “${merged.name}”.${pinsNote(pins.length, merged.name)}`, () =>
+          db.transaction('rw', db.pins, async () => {
+            for (const id of pins) await db.pins.where('id').equals(id).filter((p) => p.label === merged.name.trim()).modify({ label: from })
+          }),
+          pins.length === 1 ? 'Keep the old label' : 'Keep the old labels',
+        )
+      } else sayMoved(merged, under, world)
     } catch (err) {
       // Still open, with what was typed, so Save can be pressed again once there's room.
       leaving.current.closed = false
@@ -1047,7 +1118,32 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   <span>
                     Date on the calendar <Help topic="calendar" />
                   </span>
-                  <CalDateInput calendar={world.calendar} value={d.eventWhen} onChange={(v) => set('eventWhen', v)} />
+                  <CalDateInput
+                    calendar={world.calendar}
+                    value={d.eventWhen}
+                    onChange={(v) =>
+                      setD((x) => {
+                        if (!v) return { ...x, eventWhen: undefined }
+                        // The date picked decides: words that only gave a year give way to it, and it goes in the age it falls in.
+                        const words = x.eventDate && (x.eventDate === yearWords.current || justAYear(x.eventDate)) ? undefined : x.eventDate
+                        const age = ageOfDate({ eventWhen: v, eventEra: x.eventEra }, world.ages, world.calendar)
+                        yearWords.current = undefined
+                        return { ...x, eventWhen: v, eventDate: words, ...(age ? { eventAge: age.id, eventEra: 'pre' as const } : {}) }
+                      })
+                    }
+                    // A year alone (or a month and a year) stays as that, in the words below: no day is made up.
+                    onPart={(p) =>
+                      setD((x) => {
+                        const cal = world.calendar!
+                        const auto = !x.eventDate || x.eventDate === yearWords.current
+                        if (!auto) return x
+                        const words = p.year === undefined ? '' : `${p.month !== undefined && p.day === undefined ? `${cal.months[p.month]?.name ?? ''} ` : ''}${p.year}${cal.era ? ` ${cal.era}` : ''}`
+                        yearWords.current = words || undefined
+                        const age = p.year === undefined ? undefined : ageOfDate({ eventDate: words, eventEra: x.eventEra }, world.ages, cal)
+                        return { ...x, eventDate: words || undefined, ...(age ? { eventAge: age.id, eventEra: 'pre' as const } : {}) }
+                      })
+                    }
+                  />
                 </label>
               )}
               {world?.calendar && d.eventWhen && (
@@ -1415,6 +1511,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           <button className="primary">Save</button>
         </div>
       </form>
+      {reviewDialog}
     </div>
   )
 }
@@ -1487,3 +1584,10 @@ function AddInside({ parent }: { parent: Entity }) {
   )
 }
 
+/** Where an event sits on the timeline, as its page's header says it: the age its date falls in first, as the List and the Line file it. */
+function eventPart(e: Entity, world: World | null | undefined) {
+  const age = ageOfDate(e, world?.ages, world?.calendar)
+  if (age) return age.name
+  if (e.eventEra === 'campaign') return 'during the campaign'
+  return world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign'
+}

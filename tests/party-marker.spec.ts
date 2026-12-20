@@ -61,7 +61,7 @@ test('the GM puts the party on the map and moves it; players see “You are here
   try {
     await open(page, `${w}/maps/${map.id}`)
     await page.locator('.map-tools').getByRole('button', { name: 'Party' }).click()
-    await expect(page.locator('.map-tools')).toContainText('Click the map where the party is.')
+    await expect(page.locator('.map-mark-strip')).toContainText('Click the map where the party is.')
     let spot = await clearSpot(page)
     await page.mouse.click(spot.x, spot.y)
     await expect.poll(async () => (await partyPins(page, map.id)).length).toBe(1)
@@ -72,7 +72,7 @@ test('the GM puts the party on the map and moves it; players see “You are here
 
     // A second click moves the same marker: still one.
     await page.locator('.map-tools').getByRole('button', { name: 'Party' }).click()
-    await expect(page.locator('.map-tools')).toContainText('Click where the party is now.')
+    await expect(page.locator('.map-mark-strip')).toContainText('Click where the party is now.')
     spot = { x: spot.x + 60, y: spot.y + 40 }
     await page.mouse.click(spot.x, spot.y)
     await expect.poll(async () => JSON.stringify((await partyPins(page, map.id))[0]?.position)).not.toBe(JSON.stringify(placed.position))

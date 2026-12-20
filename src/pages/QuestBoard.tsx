@@ -14,6 +14,8 @@ import { LeadsView } from '../players/Leads'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { Graph, Spiral } from '@phosphor-icons/react'
+import { useCampaignFilter } from '../campaignPages'
+import { useWords } from '../building'
 
 const URGENCY_ORDER = { high: 0, normal: 1, low: 2 }
 
@@ -70,7 +72,11 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
   useKeepScroll(entities.length > 0)
 
   const others = entities.filter((e) => e.type !== 'quest')
-  const latest = sessionInHand(campaigns, sessions)
+  // The GM's Campaign box: a new hook is that campaign's, raised in that campaign's session in hand.
+  const { campaignId } = useCampaignFilter(worldId)
+  // A worldbuilding world has no table to play at: the board speaks of neither sessions nor players.
+  const words = useWords()
+  const latest = campaignId ? sessionInHand(campaigns.filter((c) => c.id === campaignId), sessions.filter((s) => s.campaignId === campaignId)) : sessionInHand(campaigns, sessions)
   // The next session's plan: quests touching what's in it are the ones that matter now.
   const coming = nextSessions(campaigns, sessions)[0]?.session
   const upNext = new Set(coming ? quests.filter((t) => inPlan(t, coming, entities)).map((t) => t.id) : [])
@@ -89,7 +95,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
 
   const add = async () => {
     if (!name.trim()) return
-    const t = newQuest(worldId, name.trim(), latest?.id)
+    const t = newQuest(worldId, name.trim(), latest?.id, campaignId)
     t.threadUrgency = urgency
     const target = others.find((e) => e.id === involves)
     if (target?.type === 'location') t.parentId = target.id
@@ -122,7 +128,11 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
         <button className="primary" disabled={!name.trim()}>
           + Add hook
         </button>
-        {latest && <span className="muted small">Will be marked as raised in #{latest.number} {latest.title}. New quests start GM only.</span>}
+        {words.building ? (
+          <span className="muted small">New quests start {words.hidden}.</span>
+        ) : (
+          latest && <span className="muted small">Will be marked as raised in #{latest.number} {latest.title}. New quests start GM only.</span>
+        )}
       </form>
 
       <div className="row wrap thread-filters">
@@ -142,7 +152,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
         )}
       </div>
       <p className="muted small thread-legend">
-        Columns say where a quest stands with the players; <span aria-hidden="true">🔥</span> pressing, <span aria-hidden="true">⏳</span> normal and <span aria-hidden="true">🕯️</span> slow burn say how soon it bites, and order each column.
+        Columns say where a quest stands{words.building ? '' : ' with the players'}; <span aria-hidden="true">🔥</span> pressing, <span aria-hidden="true">⏳</span> normal and <span aria-hidden="true">🕯️</span> slow burn say how soon it bites, and order each column.
         {coming && (
           <>
             {' '}
@@ -152,7 +162,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
       </p>
 
       {quests.length === 0 ? (
-        <Empty>{entities.some((e) => e.type === 'quest') ? 'No quest matches.' : 'No quests yet. Add a hook above, or from the Lectern during a game.'}</Empty>
+        <Empty>{entities.some((e) => e.type === 'quest') ? 'No quest matches.' : words.building ? 'No quests yet. Add one above.' : 'No quests yet. Add a hook above, or from the Lectern during a game.'}</Empty>
       ) : (
         <div className="thread-board" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
           {columns.map((stage) => {
@@ -171,7 +181,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
           })}
         </div>
       )}
-      {quests.length > 0 && <p className="muted small">Open a quest to write more about it, add its steps and rewards, link pages with [[Name]], or reveal it to players.</p>}
+      {quests.length > 0 && <p className="muted small">Open a quest to write more about it, add its steps and rewards, link pages with [[Name]], or {words.building ? 'make it Public' : 'reveal it to players'}.</p>}
     </>
   )
 }

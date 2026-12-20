@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
-import { ENTITY_LABELS, kindLabel, ENTITY_TYPES, typeLabel } from '../db'
+import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, typeLabel, type EntityType } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { TypeIcon } from '../icons'
@@ -36,8 +36,9 @@ export default function Everything() {
     ...(world?.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, to: typePath(worldId, 'custom', c.id), label: c.many, icon: <TypeIcon type="custom" custom={c} size="1.4em" /> })),
     { key: 'other', to: typePath(worldId, 'custom'), label: ENTITY_LABELS.custom.many, icon: <TypeIcon type="custom" size="1.4em" /> },
   ]
-    // A world with no game shows the game's kinds (player characters, quests) only once it has some (the owner's 6a).
-    .filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other' && !(words.building && (k.key === 'pc' || k.key === 'quest'))))
+    // A world with no game shows the game's kinds (player characters, quests, shops, random tables: the
+    // kinds its New doesn't offer) only once it has some (the owner's 6a; PAGES-22 d: “Random tables 0”).
+    .filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other' && !(words.building && (ENTITY_TYPES as readonly string[]).includes(k.key) && !BUILDING_TYPES.includes(k.key as EntityType))))
   const q = query.trim().toLowerCase()
   const found = q
     ? entities

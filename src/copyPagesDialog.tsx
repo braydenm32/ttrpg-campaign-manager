@@ -9,7 +9,8 @@ import { Copy } from '@phosphor-icons/react'
 import { Help } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
-import { toast } from './undo'
+import { outOfRoom, toast } from './undo'
+import { errorText } from './errorWords'
 import './pageTable.css'
 
 /**
@@ -35,7 +36,7 @@ export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: En
       if (r.pages.length) toast(`${r.pages.length} ${r.pages.length === 1 ? 'page' : 'pages'} copied to ${target.name}.`, r.undo)
       onDone?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t copy them.')
+      setError(errorText(outOfRoom(e) ? 'Couldn’t copy them: this device has run out of room. Free some space, then try again.' : 'Couldn’t copy them. Try again.', e))
     } finally {
       setBusy(false)
     }

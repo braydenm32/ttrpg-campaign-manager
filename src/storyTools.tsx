@@ -29,7 +29,20 @@ import { inApp } from './saveFile'
  */
 
 /** About this story: its title, the line under it, who wrote it, who can read it and whether players may send chapters. */
-export function AboutStory({ world, story, pages, onClose }: { world: World; story: Entity; pages: Entity[]; onClose: () => void }) {
+export function AboutStory({
+  world,
+  story,
+  pages,
+  onClose,
+  onCancel = onClose,
+}: {
+  world: World
+  story: Entity
+  pages: Entity[]
+  onClose: () => void
+  /** Closed without Save (Cancel, Escape, a click outside): a story just started that nothing was given takes itself away here. */
+  onCancel?: () => void
+}) {
   const words = useWords()
   const navigate = useNavigate()
   const [name, setName] = useState(story.name)
@@ -63,7 +76,7 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
     }
   }
   return (
-    <Modal title="About this story" onClose={onClose}>
+    <Modal title="About this story" onClose={onCancel}>
       <form
         className="form about-story"
         onSubmit={(e) => {
@@ -164,7 +177,7 @@ export function AboutStory({ world, story, pages, onClose }: { world: World; sto
         </label>
         <div className="row wrap">
           <button className="primary">Save</button>
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onCancel}>
             Cancel
           </button>
           <span className="grow" />
