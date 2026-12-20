@@ -62,7 +62,7 @@ import { BookmarkButton } from '../sidebarParts'
 import { CopyToWorldButton } from '../copyPagesDialog'
 import { useNoteOpened } from '../recent'
 import { PagePrompts } from '../prompts'
-import { PageVisibility, SeenMark } from '../reveal'
+import { PageVisibility, pageReveal, SeenMark, useReview } from '../reveal'
 import { RevealOnChip, RevealOnField } from '../timedReveal'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
@@ -645,6 +645,9 @@ function changes(from: Entity, to: Entity): Partial<Entity> {
   return out as Partial<Entity>
 }
 
+/** True when the editor's choice would show a GM-only page to every player (a new page saved as shown counts too). */
+const revealsPage = (opened: Entity, d: Entity) => !d.template && d.visibility === 'players' && opened.visibility !== 'players'
+
 /** An unsaved edit is kept on this device while you type, so leaving the page by mistake doesn't lose it. */
 const draftKey = (id: string) => `codex.draft.${id}`
 function readDraft(id: string): { base: Entity; d: Entity; at: number } | null {
@@ -740,6 +743,7 @@ const EDIT_PARTS = [
 function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity; fresh: boolean; held?: boolean; onDone: () => void }) {
   const { worldId, world } = useWorld()
   const words = useWords()
+  const { ask: askReview, dialog: reviewDialog } = useReview()
   const navigate = useNavigate()
   // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form, the
   // shield its coat of arms): go there, and once more when the text boxes above it have settled.
@@ -817,9 +821,13 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     window.addEventListener('pagehide', keep)
     return () => {
       window.removeEventListener('pagehide', keep)
-      const { d: last, dirty: changed, closed } = leaving.current
+      const { d: typed, dirty: changed, closed } = leaving.current
       if (closed || !changed) return
       // Left without Save or Cancel (a link, Back, another screen): keep what was typed, with Undo.
+      // A page switched to players on the way out is never revealed unasked: there's no review to
+      // show once the editor has gone, so it is kept as it was and the note says so.
+      const unrevealed = revealsPage(opened, typed)
+      const last = unrevealed ? { ...typed, visibility: opened.visibility } : typed
       void writeChanges(opened, last, world).then(
         ({ before, merged, under }) => {
           const unsave = async () => {
@@ -830,7 +838,13 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           }
           // A new kind that moved pages up a level: one note says both, and its Undo takes both back.
           if (under.length) sayMoved(merged, under, world, unsave)
-          else toast(`Saved your changes to “${merged.name}”.`, unsave)
+          else
+            toast(
+              unrevealed
+                ? `Saved your changes to “${merged.name}”. It is still ${words.building ? 'private' : 'GM only'}: use ${words.building ? '“Make public…”' : '“Reveal…”'} on the page to show it.`
+                : `Saved your changes to “${merged.name}”.`,
+              unsave,
+            )
         },
         // What was typed is kept on this device (the draft), and offered next time the editor opens.
         (err) => {
@@ -844,12 +858,44 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   }, [])
 
   const save = async () => {
+    // Switched from GM only to players: the same review a reveal gets everywhere else (src/reveal.tsx),
+    // then a note with Undo. Cancel goes back to the editor with nothing saved.
+    let toSave = d
+    const reveal = revealsPage(opened, d)
+    if (reveal) {
+      const now = (await db.entities.get(opened.id)) ?? opened
+      const { see, kept, warn } = pageReveal({ ...now, ...changes(opened, d) }, entities)
+      const answer = await askReview({
+        title: words.building ? `Make “${d.name.trim() || 'Untitled'}” public?` : `Reveal “${d.name.trim() || 'Untitled'}” to players?`,
+        note: opened.revealedTo?.length ? 'It was revealed to some players by name. This lets every player read it.' : undefined,
+        see,
+        kept,
+        warn,
+        confirm: words.building ? 'Save and make it public' : 'Save and reveal to players',
+        others: [{ label: words.building ? 'Save, but keep it private' : 'Save, but keep it GM only', value: 'keep' }],
+      })
+      if (!answer) return
+      toSave = answer === 'keep' ? { ...d, visibility: opened.visibility } : { ...d, revealAt: undefined }
+      if (answer === 'keep') setD(toSave)
+    }
+    const revealing = reveal && toSave.visibility === 'players'
     leaving.current.closed = true
     let renamed: string
     try {
-      let merged: Entity, under: { id: string; from?: string }[]
-      ;({ renamed, merged, under } = await writeChanges(opened, d, world))
-      sayMoved(merged, under, world)
+      let merged: Entity, under: { id: string; from?: string }[], before: Entity | null
+      ;({ renamed, merged, under, before } = await writeChanges(opened, toSave, world))
+      if (revealing) {
+        // One note says both, and its Undo puts the page back as it was before it was revealed.
+        const was = before?.visibility ?? 'gm'
+        const wasAt = before?.revealAt
+        toast(words.building ? `Saved “${merged.name}”. It is public.` : `Saved “${merged.name}” and revealed it to players.`, async () => {
+          await db.entities.update(merged.id, { visibility: was, revealAt: wasAt, updatedAt: Date.now() })
+          if (under.length)
+            await db.transaction('rw', db.entities, async () => {
+              for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })
+            })
+        })
+      } else sayMoved(merged, under, world)
     } catch (err) {
       // Still open, with what was typed, so Save can be pressed again once there's room.
       leaving.current.closed = false
@@ -1415,6 +1461,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           <button className="primary">Save</button>
         </div>
       </form>
+      {reviewDialog}
     </div>
   )
 }

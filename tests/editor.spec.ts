@@ -492,3 +492,53 @@ test('“Add a picture” on a page with none opens the editor at its Image part
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.locator('form.editor')).toHaveCount(0)
 })
+
+test('switching a GM-only page to players in the editor asks with the reveal’s review, Cancel saves nothing, and Undo hides it again', async ({ page, world, device }) => {
+  const god = world.page('The Sleeper Below')
+  const address = `/w/${world.slug}/p/${world.pageSlug('The Sleeper Below')}`
+  await open(page, `${address}?edit=1`)
+  const original = await getRecord(page, 'entities', god.id)
+  expect(original?.visibility).toBe('gm')
+  try {
+    const choice = page.getByRole('group', { name: 'Who can read this page' })
+    await press(device, choice.getByRole('button', { name: /Players can see this/ }))
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    const review = page.getByRole('dialog')
+    await expect(review).toContainText('Reveal “The Sleeper Below” to players?')
+    await expect(review).toContainText('Players will see')
+    await expect(review).toContainText('Still kept from them')
+    // Cancel: still editing, and nothing reached players.
+    await press(device, review.getByRole('button', { name: 'Cancel' }))
+    await expect(review).toHaveCount(0)
+    await expect(page).toHaveURL(/edit=1/)
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+
+    // Save again and reveal: the note says so, and its Undo makes it GM only again.
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    await press(device, page.getByRole('dialog').getByRole('button', { name: 'Save and reveal to players' }))
+    const note = page.locator('.undo-toast')
+    await expect(note).toContainText('Saved “The Sleeper Below” and revealed it to players.')
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('players')
+    await press(device, note.getByRole('button', { name: 'Undo' }))
+    await expect.poll(async () => (await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+
+    // “Save, but keep it GM only” saves the rest and leaves it hidden.
+    await open(page, `${address}?edit=1`)
+    await press(device, page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }))
+    await press(device, page.getByRole('button', { name: 'Save', exact: true }))
+    await press(device, page.getByRole('dialog').getByRole('button', { name: 'Save, but keep it GM only' }))
+    await expect(page).not.toHaveURL(/edit=1/)
+    expect((await getRecord(page, 'entities', god.id))?.visibility).toBe('gm')
+    // And players still don't get it.
+    const player = await page.context().newPage()
+    await setView(player, world, 'player')
+    await open(player, address)
+    await expect(player.locator('main')).not.toContainText('The buried god')
+    await player.close()
+  } finally {
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('codex.draft.')) localStorage.removeItem(k)
+    })
+    await putBack(page, 'entities', [[god.id, original]])
+  }
+})
