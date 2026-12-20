@@ -1769,7 +1769,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
           <FocusPin pin={selected ?? selectedToken} />
-          <ResizeWatcher panelOpen={!!selected || showSettings || showLayers || tokensOn || (isGM && !!selectedToken) || (isGM && seeOpen)} bar={showTime} bounds={bounds} />
+          <ResizeWatcher bounds={bounds} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -2500,29 +2500,30 @@ function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void })
 }
 
 /**
- * The side panel changes the map's size; Leaflet needs telling or clicks land in the wrong place. The
- * map stays where it is on the screen as the panel opens or closes (the panel takes the map's edge),
- * so nothing jumps from under the pointer.
+ * The side panel, a tool's bar and the time bar change the map's size; Leaflet needs telling or clicks
+ * land in the wrong place. The map stays where it is on the screen as a panel opens or closes beside
+ * it (the panel takes the map's edge), so nothing jumps from under the pointer. When room is taken
+ * off its height (a tool's bar, the time bar), a map still showing whole as it opened is fitted again
+ * into the room left, so its foot isn't cut off; one that was dragged or zoomed stays put.
  */
-function ResizeWatcher({ panelOpen, bar, bounds }: { panelOpen: boolean; bar: boolean; bounds: L.LatLngBounds }) {
+function ResizeWatcher({ bounds }: { bounds: L.LatLngBounds }) {
   const map = useMap()
+  const dragged = useRef(false)
+  useMapEvents({ dragstart: () => (dragged.current = true) })
   useEffect(() => {
-    map.invalidateSize({ pan: false })
-  }, [panelOpen, map])
-  // The time bar takes a strip off the foot of the map. A map still showing whole (as it opened) is
-  // fitted again into the room left, so its foot isn't cut off; one that was moved or zoomed stays put.
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
+    const told = () => {
+      // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
+      const was = map.getSize()
+      const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
+      map.invalidateSize({ pan: false })
+      if (whole && map.getSize().y !== was.y) map.fitBounds(bounds, { animate: false })
     }
-    // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
-    const whole = Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01 && map.getCenter().distanceTo(bounds.getCenter()) < 2
-    map.invalidateSize({ pan: false })
-    if (whole) map.fitBounds(bounds, { animate: false })
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(told)
+    watch.observe(map.getContainer())
+    return () => watch.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bar, map])
+  }, [map])
   return null
 }
 
