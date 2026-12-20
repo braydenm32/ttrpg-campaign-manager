@@ -7,7 +7,7 @@ import { CalendarBlank, CloudSun, Confetti, DiceFive } from '@phosphor-icons/rea
 import { pagePath, worldPath } from './paths'
 import { DraftText } from './components'
 import { toast } from './undo'
-import { useReview, type Review } from './reveal'
+import { useReview, type Review } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'

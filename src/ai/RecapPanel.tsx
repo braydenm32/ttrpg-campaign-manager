@@ -18,7 +18,7 @@ import { ModelTag } from './ClaudeJob'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { TextArea } from '../stretch'
-import { useReview } from '../reveal'
+import { useReview } from '../review'
 import { toast } from '../undo'
 
 /**
