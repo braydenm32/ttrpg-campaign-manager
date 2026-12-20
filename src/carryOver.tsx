@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ListChecks } from '@phosphor-icons/react'
 import { db, type CheckItem, type Encounter, type PrepScene, type Session, type SessionPrep, type World } from './db'
 import { broughtOf, changeBrought } from './sessions'
@@ -68,13 +68,28 @@ function without(prep: SessionPrep, drop: Set<string>): SessionPrep {
   }
 }
 
-/** Undo: the things taken off back in their places, and the scenes' fights back on them; anything changed since stays. */
+/**
+ * Undo: each thing taken off goes back after the thing that stood before it (the first of the list
+ * when none of those is left), and the scenes' fights back on them. Anything changed, added or put
+ * in another order since stays as it is.
+ */
 function putBack(now: SessionPrep, before: SessionPrep, drop: Set<string>): SessionPrep {
   const merge = <T extends { id: string }>(cur: T[], old: T[], fix: (c: T, o: T) => T = (c) => c) => {
-    const have = new Map(cur.map((x) => [x.id, x]))
-    const back = old.flatMap((o) => (drop.has(o.id) ? [o] : have.has(o.id) ? [fix(have.get(o.id)!, o)] : []))
-    const known = new Set(old.map((x) => x.id))
-    return [...back, ...cur.filter((x) => !known.has(x.id))]
+    const was = new Map(old.map((x) => [x.id, x]))
+    const out = cur.map((c) => (was.has(c.id) ? fix(c, was.get(c.id)!) : c))
+    old.forEach((o, i) => {
+      if (!drop.has(o.id) || out.some((x) => x.id === o.id)) return
+      let at = 0
+      for (let j = i - 1; j >= 0; j--) {
+        const k = out.findIndex((x) => x.id === old[j].id)
+        if (k >= 0) {
+          at = k + 1
+          break
+        }
+      }
+      out.splice(at, 0, o)
+    })
+    return out
   }
   return {
     ...now,
@@ -97,11 +112,17 @@ export function BroughtCard({ session, world }: { session: Session; world: World
   const clues = prep?.clues.filter((x) => brought?.clues.includes(x.id)) ?? []
   const fights = prep?.encounters.filter((x) => brought?.fights.includes(x.id)) ?? []
   const all = [...scenes, ...clues, ...fights].map((x) => x.id)
-  // Everything it named taken off by hand: the note goes too (looked at again as saved, since the
-  // world and the session can come in a moment apart, as on an Undo).
+  // Everything it named taken off by hand: the note goes too. Only once this card has shown some of
+  // it: on another device the note can arrive a moment before the plan it names, and taking it away
+  // then would take the card away everywhere. Looked at again as saved, since the world and the
+  // session can come in a moment apart on this device too, as on an Undo.
+  const shown = useRef('')
+  useEffect(() => {
+    if (all.length) shown.current = session.id
+  })
   const gone = !!brought && !all.length
   useEffect(() => {
-    if (!gone) return
+    if (!gone || shown.current !== session.id) return
     void (async () => {
       const p = (await db.sessions.get(session.id))?.prep
       const ids = new Set([...(p?.scenes ?? []), ...(p?.clues ?? []), ...(p?.encounters ?? [])].map((x) => x.id))
@@ -128,7 +149,7 @@ export function BroughtCard({ session, world }: { session: Session; world: World
   return (
     <section className="card carry-card" aria-label="Brought from the last session">
       <h2>
-        <Ico as={ListChecks} /> Brought from {from} {brought.title}: {sum(scenes.length, clues.length, fights.length)}
+        <Ico as={ListChecks} /> Brought from {from}{brought.title.trim() ? ` ${brought.title.trim()}` : ''}: {sum(scenes.length, clues.length, fights.length)}
       </h2>
       <p className="muted small">
         {from} left these unplayed, so they came with this session, marked “(from {from})”. Untick any you don’t want and press Keep these, or Start clean to take them all off.
@@ -143,10 +164,10 @@ export function BroughtCard({ session, world }: { session: Session; world: World
         setOff={setOff}
       />
       <div className="row wrap carry-buttons">
-        <button className="primary" onClick={() => void answer(new Set(off), kept === all.length ? `Kept everything brought from ${from}.` : `Kept ${kept} of ${all.length} things brought from ${from}.`)}>
+        <button className="primary" onClick={() => void answer(new Set(off), kept === all.length ? `Kept everything brought from ${from}.` : `Kept ${kept} of the ${count(all.length, 'thing')} brought from ${from}.`)}>
           Keep these
         </button>
-        <button onClick={() => void answer(new Set(all), `Took off the ${all.length} things brought from ${from}.`)}>Start clean</button>
+        <button onClick={() => void answer(new Set(all), `Took off the ${count(all.length, 'thing')} brought from ${from}.`)}>Start clean</button>
       </div>
     </section>
   )

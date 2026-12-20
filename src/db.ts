@@ -582,8 +582,8 @@ export interface GmScreen {
   /**
    * What each new session brought from the last one (src/carryOver.tsx), by the new session's id,
    * until the GM answers its card on Prepare (Keep these, Start clean). Kept here because
-   * public.player_view never sends gmScreen; an entry for a session that is gone is dropped the next
-   * time one is written (withBrought).
+   * public.player_view never sends gmScreen; a session that is binned takes its entry with it
+   * (moveToBin, through changeBrought).
    */
   brought?: Record<string, Brought>
   /**

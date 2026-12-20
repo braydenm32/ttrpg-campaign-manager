@@ -32,7 +32,8 @@ async function moveToBin(worldId: string, kind: BinItem['kind'], label: string, 
     for (const r of rows) await (db[r.table] as unknown as Table<unknown, string>).bulkDelete((r.rows as { id: string }[]).map((x) => x.id))
   })
   // A session gone takes the note of what it brought from the last one (its card on Prepare) with it.
-  if (rows.some((r) => r.table === 'sessions' && r.rows.length)) await changeBrought(worldId, '', () => undefined)
+  const sessions = rows.filter((r) => r.table === 'sessions').flatMap((r) => (r.rows as { id: string }[]).map((x) => x.id))
+  if (sessions.length) await changeBrought(worldId, '', () => undefined, sessions)
   return id
 }
 

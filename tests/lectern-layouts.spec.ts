@@ -169,15 +169,13 @@ test('on a phone the turn bar and jump row are one bar, Initiative comes before 
     expect((await jumps()).slice(0, 2)).toEqual(['Initiative', 'Scene'])
     expect(await top('#lectern-scene')).toBeLessThan(await top('.lectern-strip'))
     await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2))
-    await page.waitForTimeout(300)
-    expect(await top('.fight-bar')).toBeLessThan(2)
+    await expect.poll(() => top('.fight-bar')).toBeLessThan(2)
     expect(Math.abs((await top('.lectern-jump')) - (await bottom('.fight-bar')))).toBeLessThan(2)
     expect(await atFoot()).toBe(true)
 
     // From far down the page the note adds a line to What happened, and the app's note stands clear of it.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(300)
-    expect(await atFoot()).toBe(true)
+    await expect.poll(atFoot).toBe(true)
     const note = page.getByRole('textbox', { name: 'Quick note' })
     await note.fill('ZZnote from the foot')
     await note.press('Enter')

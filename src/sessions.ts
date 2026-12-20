@@ -114,29 +114,29 @@ function readBrought(v: unknown): Brought | undefined {
 export const broughtOf = (world: Pick<World, 'gmScreen'> | null | undefined, sessionId: string) => readBrought(world?.gmScreen?.brought?.[sessionId])
 
 /**
- * The GM screen with what a session brought changed (undefined: taken away), and every entry for a
- * session not in `sessionIds` dropped, so a session deleted leaves nothing behind for long.
+ * The GM screen with what a session brought changed (undefined: taken away), and the entries of the
+ * sessions in `gone` (ones just binned) dropped. Never dropped for a session this device merely
+ * doesn't have: on another device the world can arrive a moment before the session it speaks of.
  */
-export function withBrought(world: Pick<World, 'gmScreen'>, sessionId: string, b: Brought | undefined, sessionIds: Set<string>) {
+export function withBrought(world: Pick<World, 'gmScreen'>, sessionId: string, b: Brought | undefined, gone: readonly string[] = []) {
   const gm = { pages: [], rolls: [], ...(world.gmScreen ?? {}) }
   const all: Record<string, Brought> = {}
   for (const [k, v] of Object.entries(gm.brought ?? {})) {
     const kept = readBrought(v)
-    if (kept && k !== sessionId && sessionIds.has(k)) all[k] = kept
+    if (kept && k !== sessionId && !gone.includes(k)) all[k] = kept
   }
   const next = readBrought(b)
-  if (next && sessionIds.has(sessionId)) all[sessionId] = next
+  if (next && sessionId && !gone.includes(sessionId)) all[sessionId] = next
   return { ...gm, brought: Object.keys(all).length ? all : undefined }
 }
 
-/** Changes what a session brought (read fresh, in one go with the world). */
-export async function changeBrought(worldId: string, sessionId: string, change: (now: Brought | undefined) => Brought | undefined) {
-  await db.transaction('rw', db.worlds, db.sessions, async () => {
+/** Changes what a session brought (read fresh, in one go with the world); `gone`: sessions just binned, whose notes go. */
+export async function changeBrought(worldId: string, sessionId: string, change: (now: Brought | undefined) => Brought | undefined, gone: readonly string[] = []) {
+  await db.transaction('rw', db.worlds, async () => {
     const world = await db.worlds.get(worldId)
     if (!world) return
     const next = change(broughtOf(world, sessionId))
-    const ids = new Set(await db.sessions.where({ worldId }).primaryKeys())
-    const gmScreen = withBrought(world, sessionId, next, ids)
+    const gmScreen = withBrought(world, sessionId, next, gone)
     if (JSON.stringify(gmScreen.brought) === JSON.stringify(world.gmScreen?.brought)) return
     await db.worlds.update(worldId, { gmScreen, updatedAt: Date.now() })
   })
@@ -154,8 +154,9 @@ const addBrought = (now: Brought | undefined, from: Pick<Session, 'number' | 'ti
 /**
  * Makes the next session of a campaign. The prep starts with the clues the players haven't found
  * and the scenes they didn't reach last time, and the Lectern starts where the party left off
- * (same place, same people around), but only when that last session was played: one never played
- * hands nothing on. What came is noted (gmScreen.brought) for the card on the new session's Prepare.
+ * (same place, same people around), but only when that last session was played, or at least
+ * started at the table (a GM who skipped "Mark as played" still gets the leftovers): one never
+ * played hands nothing on. What came is noted (gmScreen.brought) for the card on the new session's Prepare.
  * It has no date until one is set or booked.
  */
 export async function createNextSession(worldId: string, campaignId: string, date = '') {
@@ -163,8 +164,8 @@ export async function createNextSession(worldId: string, campaignId: string, dat
   const prev = all.at(-1)
   const number = (prev?.number ?? 0) + 1
   const prep = blankPrep()
-  // Only a session that was played hands anything on (its plan, its place, its people).
-  const bring = !!prev && isPlayed(prev)
+  // Only a session that was played, or started, hands anything on (its plan, its place, its people).
+  const bring = !!prev && (isPlayed(prev) || !!prev.startedAt)
   if (prev?.prep && bring) {
     const { fights, map } = waitingFights(prev)
     prep.clues = carried(prev.prep.clues, prev.number)

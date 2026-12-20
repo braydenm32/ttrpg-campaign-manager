@@ -2137,8 +2137,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .hp-quick button { min-width: 44px; min-height: 44px; }
 }
 /* A short phone window (on its side): the one bar stops sticking, as the jump rows do (POLISH-11), and
-   the quick note goes back into the page before the layouts, so the bars don't take the screen. */
-@media (max-width: 800px) and (max-height: 600px) {
+   the quick note goes back into the page before the layouts, so the bars don't take the screen. Landscape
+   only: where the on-screen keyboard shrinks the page, a phone held upright mustn't move the note being typed in. */
+@media (max-width: 800px) and (max-height: 600px) and (orientation: landscape) {
   .lectern-page > .lectern-stick { position: static; box-shadow: none; }
   .lectern-top > .quick-note { position: static; order: 2; padding: .35em .6em; border-radius: var(--radius); border-width: 1px; box-shadow: none; }
   .lectern-page { padding-bottom: 3em; }

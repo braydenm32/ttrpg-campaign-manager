@@ -991,8 +991,11 @@ test('a new session brings nothing from one never played; from a played one a ca
   const brought = async (id: string) => ((await getRecord(page, 'worlds', world.id))?.gmScreen as { brought?: Record<string, unknown> } | undefined)?.brought?.[id]
   const count = (p: Prep) => p.scenes.length + p.clues.length + p.encounters.length
   try {
-    // Never played: nothing comes (no plan, no place at the Lectern), and no card.
+    // Never played (not marked, not started, no recap, no date gone by): nothing comes (no plan, no
+    // place at the Lectern), and no card.
     expect(last.playedAt ?? null).toBeNull()
+    expect(last.startedAt ?? null).toBeNull()
+    expect(String(last.recap ?? '').trim()).toBe('')
     await newButton.click()
     await page.waitForURL(/tab=prep/)
     let [fresh] = await made()
@@ -1002,8 +1005,17 @@ test('a new session brings nothing from one never played; from a played one a ca
     expect(await brought(fresh.id)).toBeUndefined()
     await tidy()
 
+    // Started at the table but never marked played: what it left still comes.
+    await patchRecord(page, 'sessions', last.id, { startedAt: Date.now() })
+    await open(page, `/w/${world.slug}/c/${campaignId}`)
+    await newButton.click()
+    await page.waitForURL(/tab=prep/)
+    await expect(page.locator('.carry-card')).toContainText(`Brought from #${last.number}`)
+    await tidy()
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
+
     // Played: the card names what came, all ticked, and the note of it is the GM's own (on the world's GM screen).
-    await patchRecord(page, 'sessions', last.id, { playedAt: Date.now() })
+    await patchRecord(page, 'sessions', last.id, { startedAt: undefined, playedAt: Date.now() })
     await open(page, `/w/${world.slug}/c/${campaignId}`)
     await newButton.click()
     await page.waitForURL(/tab=prep/)
@@ -1023,15 +1035,16 @@ test('a new session brings nothing from one never played; from a played one a ca
     await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all - 1)
     await expect.poll(() => brought(fresh.id)).toBeUndefined()
     await toast(page).getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all)
+    // Back in its own place, not at the end.
+    const idsOf = (p: Prep) => [...p.scenes, ...p.clues, ...p.encounters].map((x) => x.id)
+    await expect.poll(async () => idsOf((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toEqual(idsOf(came))
     await expect(card).toBeVisible()
     // Start clean takes everything that came off, and Undo brings it all back in its places.
     await card.getByRole('button', { name: 'Start clean' }).click()
     await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(0)
     await expect(card).toHaveCount(0)
     await toast(page).getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => ((await getRecord(page, 'sessions', fresh.id))!.prep as Prep).scenes.map((x) => x.id)).toEqual(came.scenes.map((x) => x.id))
-    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all)
+    await expect.poll(async () => idsOf((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toEqual(idsOf(came))
     await expect(card).toBeVisible()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
   } finally {
