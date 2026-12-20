@@ -284,7 +284,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
         {done !== undefined ? (
           <div className="small">
             You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}.{' '}
-            {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM (and any co-GM) sees it.' : 'Everyone at the table sees it.'}
+            {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM sees it.' : 'Everyone at the table sees it.'}
           </div>
         ) : (
           asked.map((c) => (
@@ -545,7 +545,7 @@ export function TableDice({ worldId, cloudId, who, system }: { worldId: string; 
           </label>
         )
       }
-      note={cloudId ? (toGM ? 'Only your GM (and any co-GM) sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
+      note={cloudId ? (toGM ? 'Only your GM sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
     />
   )
 }

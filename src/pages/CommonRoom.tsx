@@ -890,7 +890,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         {memberOf && (
           <section className="card room-card">
             <h2 className="room-card-title">My notes</h2>
-            <MyNote world={world} entityId="" placeholder="Anything you want to remember. Only you can see this." />
+            <MyNote world={world} entityId="" placeholder="Anything you want to remember." />
           </section>
         )}
         <MyTableName world={world} />
@@ -1187,11 +1187,11 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
           </h3>
           {memberOf ? (
             <>
-              <AskForm memberOf={memberOf} entityId="" placeholder="Ask your GM anything. Only your GM (and any co-GM) reads it…" />
+              <AskForm memberOf={memberOf} entityId="" placeholder="Ask your GM anything, like “Would my character know who owns the mill?”" />
               <QuestionList questions={questions} memberOf={memberOf} pageName={(q) => pageLink(worldId, q.entityId, entities.find((e) => e.id === q.entityId)?.name)} />
             </>
           ) : (
-            <p className="muted small">Players ask their GM questions here. Only the GM (and any co-GM) reads them.</p>
+            <p className="muted small">Players ask their GM questions here. Only the GM reads them.</p>
           )}
         </section>
         <section className="card room-card" id="suggest">

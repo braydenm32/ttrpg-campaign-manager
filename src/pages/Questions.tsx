@@ -59,7 +59,7 @@ function PlayerQuestions({ world, memberOf }: { world: World; memberOf: string }
           <h1>
             <Ico as={Question} /> Questions for your GM <Help topic="questions" />
           </h1>
-          <p className="lead">Ask anything. Only your GM (and any co-GM) reads it, and only you see the answer.</p>
+          <p className="lead">Ask your GM anything. Only you see the answer.</p>
         </div>
       </header>
       <div className="card ask-card">

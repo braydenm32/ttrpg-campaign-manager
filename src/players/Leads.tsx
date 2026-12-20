@@ -24,18 +24,19 @@ export function LeadChips({ e }: { e: Entity }) {
   )
 }
 
-/** One lead on a line: its marks, its name and (with `full`) its summary and progress. */
+/** One lead on a line: its name with its marks after it, and (with `full`) its summary and progress. */
 export function LeadRow({ e, worldId, full }: { e: Entity; worldId: string; full?: boolean }) {
   const progress = questProgress(e)
   return (
     <li className="lead-row">
-      <div className="lead-chips">
-        <LeadChips e={e} />
-      </div>
+      {/* The marks after the name, so every lead's name starts at the same edge, marked or not. */}
       <div className="lead-text">
-        <Link className="lead-name" to={pagePath(worldId, e.id)}>
-          {e.name}
-        </Link>
+        <div className="lead-head">
+          <Link className="lead-name" to={pagePath(worldId, e.id)}>
+            {e.name}
+          </Link>
+          <LeadChips e={e} />
+        </div>
         {(e.summary || progress) && (
           <div className={`muted small ${full ? '' : 'clamp-2'}`}>
             {e.summary && plainLinks(e.summary)}
