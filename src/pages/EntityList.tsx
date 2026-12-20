@@ -1,6 +1,6 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
 import { armsBearers, type Borne } from '../arms/bearer'
-import { useWords } from '../building'
+import { useNoCampaign, useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { Help } from '../help'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { Empty, Skeleton } from '../components'
 import { NothingHere } from '../NothingHere'
 import { SeenMark } from '../reveal'
 import { StatusBadge } from '../status'
-import { ENTITY_TYPES, isOver, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
+import { ENTITY_TYPES, isOver, PERSON_LABEL, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
@@ -27,6 +27,7 @@ import { sheetFor } from '../sheetSetup'
 import { useGameSystem } from '../gameSystem'
 import { QuestBoard } from './QuestBoard'
 import { useKeepScroll } from '../jump'
+import { PageIcon } from '../icons'
 
 /**
  * Kinds that share one tab, with the switch between them. The heading is the tab's name; the kind sits above it in small type.
@@ -47,6 +48,8 @@ export default function EntityList() {
   const kind = params.kind && resolveCustom(worldId, params.kind)
   const { isGM } = useViewMode()
   const words = useWords()
+  // A player or reader of a world with no campaign reads it as a wiki (PLAYERS-8): People, never NPCs and player characters.
+  const noCampaign = useNoCampaign()
   const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
   const camp = useCampaignFilter(worldId)
@@ -69,7 +72,9 @@ export default function EntityList() {
   const t = type as EntityType
   // The GM's tables live on Generators and tables (one place, not two); players keep this list.
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />
-  const label = typeLabel({ type: t, customType: kind }, world)
+  const wiki = !isGM && noCampaign === true
+  const labelOf = (x: { type: EntityType; customType?: string }) => (wiki && x.type === 'npc' ? PERSON_LABEL : typeLabel(x, world))
+  const label = labelOf({ type: t, customType: kind })
   // With no custom type named, the custom section is "Other pages": custom pages with no type of their own.
   // Narrowed to one campaign (the Campaign box), its pages and the shared world's, in every view.
   const ofKind = pagesIn(all, world, t !== 'custom' ? t : kind ? `custom:${kind}` : 'other')
@@ -102,7 +107,7 @@ export default function EntityList() {
   // The GM always gets the switch; players only when the other kind has something they can read. In a
   // world with no game, player characters only once there are some (the owner's 6a).
   const switchTypes = [
-    ...(group?.types.filter((x) => x === t || all.some((e) => e.type === x) || (x === 'pc' && words.building ? false : group.always || isGM)) ?? []),
+    ...(group?.types.filter((x) => x === t || all.some((e) => e.type === x) || (x === 'pc' && (words.building || wiki) ? false : group.always || isGM)) ?? []),
     ...((!isGM && group?.readers?.filter((x) => x === t || all.some((e) => e.type === x))) || []),
   ]
 
@@ -120,7 +125,7 @@ export default function EntityList() {
         <div>
           {group && label.many !== group.title && <div className="kicker">{label.many}</div>}
           <h1>
-            {label.icon} {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
+            <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
           {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
@@ -138,7 +143,7 @@ export default function EntityList() {
         <nav className="segmented people-switch" aria-label={`Which ${group.title.toLowerCase()}`}>
           {switchTypes.map((p) => (
             <Link key={p} to={typePath(worldId, p)} className={p === t ? 'on' : ''} aria-current={p === t ? 'page' : undefined}>
-              {typeLabel({ type: p }, world).many}
+              {labelOf({ type: p }).many}
             </Link>
           ))}
         </nav>

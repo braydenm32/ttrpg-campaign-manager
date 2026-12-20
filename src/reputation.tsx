@@ -197,6 +197,8 @@ export function RepLine({ rep, levels }: { rep: Reputation | undefined; levels: 
 export function RepStanding({ rep, levels }: { rep: Reputation | undefined; levels: string[] }) {
   const reach = clamp(rep?.reach ?? 0, 0, levels.length)
   const lean = clamp(rep?.lean ?? 0, LEAN_MIN, LEAN_MAX)
+  // Nobody has heard of them yet: nothing is said, rather than “Mixed” (FIRSTRUN-15).
+  const said = reach === 0 && lean === 0 ? 'Nothing yet' : leanLabel(lean)
   return (
     <div className="rep-standing">
       <div className="rep-measure">
@@ -210,7 +212,7 @@ export function RepStanding({ rep, levels }: { rep: Reputation | undefined; leve
         ))}
       </ol>
       <div className="rep-measure">
-        <span className="muted small">What people say</span> <strong className={`rep-lean-word ${lean > 0 ? 'fame' : lean < 0 ? 'infamy' : ''}`}>{leanLabel(lean)}</strong>
+        <span className="muted small">What people say</span> <strong className={`rep-lean-word ${lean > 0 ? 'fame' : lean < 0 ? 'infamy' : ''}`}>{said}</strong>
       </div>
       <div className="rep-scale" role="img" aria-label={`Between infamy and fame: ${leanLabel(lean)}`}>
         <span className="small muted">Infamy</span>

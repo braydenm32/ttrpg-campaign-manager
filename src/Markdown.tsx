@@ -2,7 +2,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import { Marked } from 'marked'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { db, kindLabel, type Entity } from './db'
+import { db, kindLabel, LEAD_LABEL, type Entity } from './db'
 import { useAssetUrl } from './hooks'
 import { StatusBadge } from './status'
 import { plainLinks } from './text'
@@ -316,6 +316,7 @@ export function Markdown({
 
 /** The little card shown when hovering a [[link]]: picture, type, summary and the start of the page. */
 function LinkPeek({ entity: e, left, top, below }: { entity: Entity; left: number; top: number; below: boolean }) {
+  const { isGM } = useViewMode()
   const image = useAssetUrl(e.imageId)
   // Never secrets, even for the GM: the peek is a quick reminder, not the page.
   const text = plainLinks(stripSecrets(e.body))
@@ -327,7 +328,7 @@ function LinkPeek({ entity: e, left, top, below }: { entity: Entity; left: numbe
       {image && <img src={image} alt="" />}
       <div>
         <div className="muted small">
-          <TypeIcon type={e.type} /> {kindLabel(e.type, e.worldId).one}
+          <TypeIcon type={e.type} /> {!isGM && e.type === 'quest' ? LEAD_LABEL.one : kindLabel(e.type, e.worldId).one}
         </div>
         <strong>{e.name}</strong> {e.status && <StatusBadge entity={e} />}
         {e.summary && <p className="small">{plainLinks(e.summary)}</p>}

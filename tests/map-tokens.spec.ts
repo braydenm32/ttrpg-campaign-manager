@@ -816,24 +816,21 @@ test('the party on a map is one marker or their own tokens, and the GM turns one
     // And back the other way: their tokens become one marker, at their middle (the nearest square's), with one Undo.
     await ways.getByRole('button', { name: 'Their own tokens' }).click()
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(size)
-    // The Party tool with their tokens down asks first (MAP-5) rather than putting a flag beside them:
-    // No leaves everything as it was, Yes swaps them for one marker (the panel's own switch, one Undo).
+    // The Party tool with their tokens down asks first (MAP-5), in the app's own dialog, rather than
+    // putting a flag beside them: Cancel leaves everything as it was, the other button swaps them for
+    // one marker (the panel's own switch, one Undo).
     // (the Party tool is on Build, the Tokens panel on Play)
     const partyTool = await mapTool(page, 'Party')
-    const asked: string[] = []
-    page.once('dialog', (d) => {
-      asked.push(d.message())
-      void d.dismiss()
-    })
     await partyTool.click()
-    await expect.poll(() => asked.length).toBe(1)
-    expect(asked[0]).toContain('Swap the tokens for one marker?')
+    const swap = page.getByRole('dialog', { name: 'Swap the party’s tokens for one marker?' })
+    await swap.getByRole('button', { name: 'Cancel' }).click()
+    await expect(swap).toHaveCount(0)
     await page.waitForTimeout(300)
     expect((await onMap()).filter((p) => p.token).length).toBe(size)
     expect((await onMap()).some((p) => p.party)).toBe(false)
     await expect(partyTool).not.toHaveClass(/(^|\s)on(\s|$)/)
-    page.once('dialog', (d) => void d.accept())
     await partyTool.click()
+    await swap.getByRole('button', { name: 'Swap for one marker' }).click()
     const swapped = page.locator('.undo-toast').filter({ hasText: 'The party is one marker now, where their tokens stood.' })
     await expect(swapped).toBeVisible()
     await expect.poll(async () => (await onMap()).filter((p) => p.token).length).toBe(0)

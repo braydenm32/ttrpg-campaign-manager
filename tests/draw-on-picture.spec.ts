@@ -219,7 +219,6 @@ test('an uploaded map is drawn on with the picture underneath; a GM-only label s
     await page.getByRole('link', { name: /Done/ }).or(page.getByRole('button', { name: /Done/ })).first().click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     await page.getByRole('button', { name: 'Map settings' }).click()
-    page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: 'Take the drawing off' }).click()
     await expect.poll(async () => (await mapNamed(page, name))?.drawing).toBeUndefined()
     const off = (await mapNamed(page, name))!

@@ -27,7 +27,7 @@
 
 /* ——— Progress clocks: each clock is a card, the same size as the rest ——— */
 .clocks-page .add-extra, .clocks-page .new-clock { margin-bottom: 1em; }
-.clock-list.clock-grid { grid-auto-rows: 1fr; gap: .75em; }
+.clock-list.clock-grid { grid-auto-rows: 1fr; gap: .8rem; }
 .clock-grid > .clock-row { position: relative; align-items: flex-start; padding: .8em 2.4em .8em .9em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .clock-grid > .clock-row .clock-remove { position: absolute; top: .35em; right: .35em; }
 
@@ -82,3 +82,13 @@
 .coin-lines { gap: .5em; }
 /* A session's plan: the “Add a scene / clue” line clear of the last one. */
 .plan-add { margin-top: .8em; }
+
+/* ——— Small buttons and the gaps between cards, evened out (POLISH-12) ———
+   Two heights of button on a computer: the ordinary 38 px and a small one of 30 px (it used to come
+   in seven heights from 19 to 37), and one gap of 12 px between the cards of every grid (it was 15,
+   11, 9 or 7.5 px). A finger's screen keeps its own bigger sizes (index.css, pointer: coarse). */
+@media (pointer: fine) {
+  :is(button, .button).small:not(.link, .help-button), .row.small > button:not(.link, .help-button) { min-height: 30px; padding-block: .2em; line-height: 1.3; }
+  :where(button.ghost:not(.help-button, .link)) { min-height: 30px; }
+}
+.card-grid, .tiles, .wiki-cards, .more-list, .everything-grid, .toolbox-page .toolbox-cards { gap: .8rem; }

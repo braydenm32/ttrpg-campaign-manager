@@ -44,7 +44,7 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
             id="archivist"
             icon={Books}
             name={building ? 'Readers ask the Archivist' : 'Players ask the Archivist'}
-            pitch={`${building ? 'People who joined' : 'Your players'} ask about the world from their Common Room, answered only from what they can read, on your Claude key, up to a limit you set.`}
+            pitch={building ? 'Once you share this world, the people who join it can ask about it, answered only from what they can read, on your Claude key, up to a limit you set.' : 'Your players ask about the world from their Common Room, answered only from what they can read, on your Claude key, up to a limit you set.'}
             kept="world"
             help="playersAsk"
             status={world.playersAsk ? 'On' : 'Off'}
@@ -128,7 +128,7 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
           id="feature-lookup"
           icon={MagnifyingGlass}
           name="Look it up"
-          pitch="Search the open rules and fan wikis for your game, and keep what you find as a page."
+          pitch={building ? 'Search Wikipedia, Beast lore, two museums and other worldbuilding references, and keep what you find as a page.' : 'Search the open rules and fan wikis for your game, and keep what you find as a page.'}
           help="lookup"
           setUp={{ to: `${w}/lookup`, label: 'Open' }}
         />

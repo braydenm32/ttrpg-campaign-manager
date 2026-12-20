@@ -27,7 +27,7 @@ import { useKept } from '../ai/kept'
 import { Markdown } from '../Markdown'
 import { TableRoller } from '../tableRoller'
 import { Ico } from '../icons'
-import { Coins, DiceFive, DownloadSimple, IdentificationCard, MapTrifold, Table } from '@phosphor-icons/react'
+import { BeerStein, Coins, DiceFive, DownloadSimple, IdentificationCard, MapTrifold, Storefront, Table, User } from '@phosphor-icons/react'
 import { exportMarkdown } from '../importers'
 import { NameGenerator, StarterTables, TreasureGenerator } from '../moreGenerators'
 import { pagePath } from '../paths'
@@ -174,7 +174,7 @@ export default function Generators() {
                   reroll(k)
                 }}
               >
-                {k === 'tavern' ? '🍺 Tavern' : k === 'shop' ? '⚒️ Shop' : `🧙 ${kindLabel('npc', worldId).one}`}
+                {k === 'tavern' ? <><Ico as={BeerStein} /> Tavern</> : k === 'shop' ? <><Ico as={Storefront} /> Shop</> : <><Ico as={User} /> {kindLabel('npc', worldId).one}</>}
               </button>
             ))}
           </div>

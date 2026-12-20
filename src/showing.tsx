@@ -18,7 +18,7 @@ import { masterPath, screenPath, worldPath } from './paths'
 import { useBuilding } from './building'
 import { inApp } from './saveFile'
 import { askToReveal, useReview } from './reveal'
-import { saveFailed, toast } from './undo'
+import { saveFailed, toast, warnUntilClosed } from './undo'
 import { offerGroupPost } from './groupPost'
 import { saveShowBoard, showBoardsOf } from './showBoards'
 import { visibleHandouts } from './counts'
@@ -171,7 +171,7 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
   if (instead?.has(s.assetId!)) {
     const safe = instead.get(s.assetId!)
     if (!safe) {
-      alert('This is the full picture of a fogged map, so players can’t be shown it. Open the map once so the app can make the fogged copy, then show that.')
+      warnUntilClosed('This is the full picture of a fogged map, so players can’t be shown it. Open the map once so the app can make the fogged copy, then show that.')
       return false
     }
     s = { ...s, assetId: safe }
@@ -571,7 +571,7 @@ export async function showSpread(worldId: string, board: ShowBoard, reveal: Enti
     items.push({ what, spot: { x: it.x, y: it.y, w: it.w, h: it.h, ...(it.noTitle ? { noTitle: true } : {}) } })
   }
   if (blocked.length)
-    alert(`${titlesInWords(blocked)} ${blocked.length > 1 ? 'are full pictures of fogged maps' : 'is the full picture of a fogged map'}, so players can’t be shown ${blocked.length > 1 ? 'them' : 'it'}. Open the map once so the app can make the fogged copy, then put that on the spread.`)
+    warnUntilClosed(`${titlesInWords(blocked)} ${blocked.length > 1 ? 'are full pictures of fogged maps' : 'is the full picture of a fogged map'}, so players can’t be shown ${blocked.length > 1 ? 'them' : 'it'}. Open the map once so the app can make the fogged copy, then put that on the spread.`)
   if (!items.length) return undefined
   // Behind the curtain: the spread, its handouts and its reveals wait until it opens.
   if (await curtainDown(worldId)) {

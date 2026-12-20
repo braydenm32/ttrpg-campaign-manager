@@ -50,7 +50,7 @@ test('a rolled shop saves its stock as item pages with prices; a village sells n
   const tableId = 'stock-table-test'
   try {
     await open(page, `/w/${world.slug}/generators`)
-    await page.getByRole('button', { name: '⚒️ Shop' }).click()
+    await page.getByRole('button', { name: 'Shop', exact: true }).click()
     await page.getByRole('combobox', { name: 'Kind of shop' }).selectOption('blacksmith')
     await page.getByRole('combobox', { name: 'Town' }).selectOption({ label: 'In a village' })
     await page.getByRole('combobox', { name: 'Stock' }).selectOption({ label: 'Full shelves' })
@@ -74,7 +74,7 @@ test('a rolled shop saves its stock as item pages with prices; a village sells n
     // A table named "Stock: …" is a kind of shop; its lines are "thing | price".
     await putBack(page, 'entities', [[tableId, { id: tableId, worldId: world.id, type: 'table', name: 'Stock: Spaceport chandler', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], entries: ['Plasma cell | 40 cr', 'Vac suit | 300 cr', '# a note, not a thing'], createdAt: t0, updatedAt: t0 } as Row]])
     await open(page, `/w/${world.slug}/generators`)
-    await page.getByRole('button', { name: '⚒️ Shop' }).click()
+    await page.getByRole('button', { name: 'Shop', exact: true }).click()
     await page.getByRole('combobox', { name: 'Kind of shop' }).selectOption({ label: 'Spaceport chandler' })
     await page.getByRole('combobox', { name: 'Town' }).selectOption({ label: 'In a town' })
     await page.getByRole('combobox', { name: 'Prices' }).selectOption({ label: 'Fair prices' })

@@ -167,11 +167,11 @@ export function TakeDrawingOff({ map }: { map: WorldMap }) {
         type="button"
         disabled={busy}
         onClick={async () => {
-          if (!confirm('Take the drawing off and go back to your picture alone? Pins stay; pieces linked to pages stop being clickable. Undo puts it all back.')) return
+          // No question: the note's Undo puts the drawing back.
           setBusy(true)
           try {
             const undo = await takeDrawingOff(map)
-            if (undo) toast('The drawing is off: the map is your picture again.', undo)
+            if (undo) toast('The drawing is off: the map is your picture again. Pins stay; pieces linked to pages stop being clickable.', undo)
           } catch (err) {
             toast(errorText('Couldn’t take the drawing off. Try again.', err))
           } finally {

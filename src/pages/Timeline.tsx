@@ -5,7 +5,7 @@ import { Empty, Modal, VisibilityBadge } from '../components'
 import { blankEntity, db, newId, type Entity, type TimelineAge, type World } from '../db'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
-import { useBuilding } from '../building'
+import { useBuilding, useNoCampaign } from '../building'
 import { MonthGrid, toDays } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
@@ -23,6 +23,9 @@ export default function Timeline() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
   const building = useBuilding() && isGM
+  // A player or reader of a world with no campaign reads it in readers' words (PLAYERS-8): one history.
+  const noCampaign = useNoCampaign()
+  const oneHistory = building || (!isGM && noCampaign === true)
   const sessions = useWorldSessions(worldId)
   // The view, the month and the place live in the address: Back steps back to the view you had, and a reload keeps it.
   const [params, setParams] = useSearchParams()
@@ -79,11 +82,11 @@ export default function Timeline() {
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter(inCampaign) },
       ]
     : [
-        { key: 'pre', era: 'pre', title: building ? 'History' : 'History (before the campaign)', items: history },
+        { key: 'pre', era: 'pre', title: oneHistory ? 'History' : 'History (before the campaign)', items: history },
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter((e) => e.eventEra === 'campaign') },
       ]
   // A worldbuilding world has one history: "During the campaign" shows only if something is already filed there.
-  const eras = allEras.filter((era) => !building || era.era !== 'campaign' || era.items.length > 0)
+  const eras = allEras.filter((era) => !oneHistory || era.era !== 'campaign' || era.items.length > 0)
 
   const shownEras = eras.filter((era) => isGM || !era.age || era.items.length > 0)
 
@@ -223,6 +226,7 @@ export default function Timeline() {
 
 /** Name the ages of history, oldest first. Each becomes its own section of the timeline. */
 function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
+  const building = useBuilding()
   const [ages, setAges] = useState<TimelineAge[]>(world.ages ?? [])
   const edit = (i: number, changes: Partial<TimelineAge>) => setAges(ages.map((a, j) => (j === i ? { ...a, ...changes } : a)))
   const swap = (i: number, j: number) => {
@@ -252,7 +256,7 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
                 <input aria-label="Name of the age" value={a.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="e.g. The Age of Kings" />
                 <input aria-label="When" value={a.span ?? ''} onChange={(e) => edit(i, { span: e.target.value })} placeholder="e.g. 940 to 1740 AW" />
               </div>
-              <TextArea aria-label="Summary" rows={2} value={a.summary ?? ''} onChange={(e) => edit(i, { summary: e.target.value })} placeholder="A line or two about this age (players see it)" />
+              <TextArea aria-label="Summary" rows={2} value={a.summary ?? ''} onChange={(e) => edit(i, { summary: e.target.value })} placeholder={building ? 'A line or two about this age (readers see it)' : 'A line or two about this age (players see it)'} />
               <div className="row end">
                 <button type="button" className="ghost" onClick={() => swap(i, i - 1)} disabled={i === 0} aria-label="Earlier">↑</button>
                 <button type="button" className="ghost" onClick={() => swap(i, i + 1)} disabled={i === ages.length - 1} aria-label="Later">↓</button>

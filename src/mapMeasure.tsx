@@ -14,6 +14,7 @@ import { toast } from './undo'
 
 import { roundPoints } from './tableMarks'
 import { distanceText, OVERLAND, PACES, pathPixels, scaleOf, squaresText, toDistance, travelDays, UNITS } from './travel'
+import { forDevice } from './onPhone'
 export { distanceText, OVERLAND, PACES, paceIn, pathPixels, scaleOf, toDistance, travelDays, UNITS, type PaceId } from './travel'
 
 
@@ -67,7 +68,7 @@ export function MeasureBar({
     <div className="map-toolbar measure-bar">
       <strong>Ruler</strong> <Help topic="ruler" />
       {points.length < 2 ? (
-        <span className="muted small">Click points along the route. Double-click or press Clear to start again.</span>
+        <span className="muted small">{forDevice('Click points along the route. Double-click or press Clear to start again.')}</span>
       ) : scale ? (
         <>
           {/* on squares, counted as a token's drag counts them (the same words every screen gives the shared ruler) */}

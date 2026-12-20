@@ -95,7 +95,7 @@ export function RevealedToBadge({ entity, world, entities, isGM }: { entity: Ent
   if (entity.visibility !== 'gm' || !entity.revealedTo?.length) return null
   const shown = players.filter((p) => entity.revealedTo!.includes(p.userId))
   return (
-    <span className="badge reveal" title="GM-only, but these players can see it">
+    <span className="badge reveal" title="GM only, but these players can see it">
       <Ico as={EyeClosed} /> Revealed to {shown.length ? shown.map((p) => p.name).join(', ') : `${entity.revealedTo.length} player${entity.revealedTo.length > 1 ? 's' : ''}`}
     </span>
   )

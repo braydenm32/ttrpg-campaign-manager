@@ -1,4 +1,4 @@
-import { DiceFive } from '@phosphor-icons/react'
+import { BowlSteam, DiceFive } from '@phosphor-icons/react'
 import { useKept } from '../ai/kept'
 import { useWords } from '../building'
 import { DraftText } from '../components'
@@ -69,7 +69,7 @@ export function TavernMenu({ world, entities, system, rollTavern }: { world: Wor
   return (
     <section className="gen-section" id="menu">
       <h2>
-        🍲 A tavern’s menu <Help topic="tavernMenu" />
+        <Ico as={BowlSteam} /> A tavern’s menu <Help topic="tavernMenu" />
       </h2>
       <p className="muted small">A new menu for an inn or an alehouse you already have: bread, ale and the pot always, and more the grander the house. Tick a line to keep it when you roll again.</p>
       <div className="row wrap menu-choices">

@@ -15,6 +15,7 @@ import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock } from '@phosphor
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
 import { saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
+import { sure } from '../review'
 
 export default function Assets() {
   const { worldId } = useWorld()
@@ -109,7 +110,12 @@ async function upload(worldId: string, files: File[]) {
   for (const f of files) {
     if (
       f.size > BIG_FILE &&
-      !confirm(`“${f.name}” is ${formatBytes(f.size)}. Files over 50 MB can’t go to the cloud, so they stay on this device only, and big files fill it up quickly. Upload it anyway?`)
+      !(await sure({
+        title: `Upload “${f.name}” anyway?`,
+        note: `“${f.name}” is ${formatBytes(f.size)}. Files over 50 MB can’t go to the cloud, so they stay on this device only, and big files fill it up quickly.`,
+        confirm: 'Upload it',
+        cancel: 'Leave it out',
+      }))
     )
       continue
     try {

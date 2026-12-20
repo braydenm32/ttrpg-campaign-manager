@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Help } from './help'
+import { useWordsHere } from './building'
 import { stripSecrets } from './Markdown'
 import { plainLinks } from './text'
 import { Ico } from './icons'
 import { ChatCircleDots } from '@phosphor-icons/react'
+import { sure } from './review'
 
 /**
  * Posting to the group's Discord channel through a webhook link. The link works like a password
@@ -72,6 +74,7 @@ export async function postToDiscord(worldId: string, title: string, text: string
 
 /** World settings: the webhook link, with a test button. */
 export function DiscordSettings({ worldId }: { worldId: string }) {
+  const { building } = useWordsHere()
   const [url, setUrl] = useState(() => getWebhook(worldId))
   const [state, setState] = useState('')
   const valid = !url || WEBHOOK.test(url.trim())
@@ -80,7 +83,7 @@ export function DiscordSettings({ worldId }: { worldId: string }) {
       <h2>
         <Ico as={ChatCircleDots} /> Discord <Help topic="discord" />
       </h2>
-      <p className="muted">Post recaps and session dates to your group’s channel. The link stays on this device.</p>
+      <p className="muted">{building ? 'Once a campaign is played in this world, post its recaps and session dates to your group’s channel.' : 'Post recaps and session dates to your group’s channel.'} The link stays on this device.</p>
       <div className="row wrap">
         <input
           className="grow"
@@ -125,7 +128,7 @@ export function DiscordButton({ worldId, title, text, label = '💬 Post to Disc
         type="button"
         disabled={state === 'Posting…'}
         onClick={async () => {
-          if (confirmText && !confirm(confirmText)) return
+          if (confirmText && !(await sure({ title: 'Post to Discord?', note: `${confirmText} A post can’t be taken back from here.`, confirm: 'Post to Discord', danger: true }))) return
           setState('Posting…')
           try {
             await postToDiscord(worldId, title, text())

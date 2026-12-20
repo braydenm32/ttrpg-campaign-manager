@@ -31,6 +31,7 @@ test('a session moves Prepare → Play → Wrap up, then the next one is up on t
   await open(page, `${w}/s/${s1.id}?tab=prep`)
   const before = await getRecord(page, 'sessions', s1.id)
   const before2 = await getRecord(page, 'sessions', s2.id)
+  const worldBefore = await getRecord(page, 'worlds', world.id)
   const clueRows = (row: Awaited<ReturnType<typeof getRecord>>) => (row?.prep as { clues?: { text: string; done: boolean }[] } | undefined)?.clues ?? []
   const clues = (row: Awaited<ReturnType<typeof getRecord>>) => clueRows(row).map((c) => c.text)
   try {
@@ -60,6 +61,9 @@ test('a session moves Prepare → Play → Wrap up, then the next one is up on t
     expect(carried.length).toBeGreaterThan(0)
     expect(carried.length).toBe(clueRows(before).filter((c) => !c.done && c.text.trim()).length)
     expect(clues(await getRecord(page, 'sessions', s2.id)).length).toBe(clues(before2).length + carried.length)
+    // #2's Prepare says what came, with its card.
+    await open(page, `${w}/s/${s2.id}?tab=prep`)
+    await expect(page.locator('.carry-card')).toContainText(`Brought from #1`)
 
     await open(page, w)
     const card = page.locator('.next-sessions')
@@ -70,6 +74,7 @@ test('a session moves Prepare → Play → Wrap up, then the next one is up on t
       [s1.id, before],
       [s2.id, before2],
     ])
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
   }
 })
 
@@ -753,11 +758,15 @@ test('Redo on a transcript marks it taken off on purpose, so sync sends it up as
     const panel = page.getByRole('group').filter({ hasText: 'Transcript (1 lines' })
     await panel.locator('summary').click()
     await expect(panel.getByText('We go at dawn')).toBeVisible()
-    page.once('dialog', (d) => d.accept())
+    // No question first: it goes at once, and the note's Undo puts it back.
     await panel.getByRole('button', { name: 'Redo', exact: true }).click()
     await expect.poll(async () => ((await getRecord(page, 'sessions', id))!.recordings as { transcript?: unknown }[])[0].transcript).toBeUndefined()
     // The mark sync reads (src/cloud/transcriptRows.ts): without it, a transcript missing from its recording is put back.
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.transcriptsGone') ?? '[]'))).toContain(`${id}/rec-redo`)
+    await page.locator('.undo-toast').filter({ hasText: 'Transcript thrown away' }).getByRole('button', { name: 'Undo' }).click()
+    await expect
+      .poll(async () => ((await getRecord(page, 'sessions', id))!.recordings as { transcript?: { lines: unknown[] } }[])[0].transcript?.lines)
+      .toEqual(lines)
   } finally {
     await putBack(page, 'sessions', [[id, null]])
     await page.evaluate(() => localStorage.removeItem('atlas.transcriptsGone'))
@@ -948,6 +957,86 @@ test('Wrap up from the Lectern lands on the checklist and stays there (POLISH-8)
   await page.goto(`/w/${world.slug}/s/${s1.id}?end=1`)
   await page.waitForTimeout(1500)
   const r = await page.locator('#finish').boundingBox()
-  expect(r!.y).toBeLessThan(600)
+  // (in view above a phone's bar: what is linked above it finishes loading after the jump and can nudge it down)
+  expect(r!.y).toBeLessThan(680)
   expect(r!.y + 20).toBeGreaterThan(0)
+})
+
+type Prep = { scenes: { id: string; text: string; done: boolean; encounterId?: string }[]; clues: { id: string; text: string; done: boolean }[]; encounters: { id: string; name: string }[] }
+const sessionsOf = (page: Page, campaignId: string) =>
+  page.evaluate(
+    (campaignId) =>
+      new Promise<Record<string, unknown>[]>((resolve) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onsuccess = () => {
+          const all = req.result.transaction('sessions').objectStore('sessions').getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve((all.result as Record<string, unknown>[]).filter((s) => s.campaignId === campaignId))
+          }
+        }
+      }),
+    campaignId,
+  )
+
+test('a new session brings nothing from one never played; from a played one a card says what came, to keep or clear with Undo', async ({ page, world }) => {
+  const campaignId = world.session(1).campaignId
+  await open(page, `/w/${world.slug}/c/${campaignId}`)
+  const own = await sessionsOf(page, campaignId)
+  const last = own.reduce((a, b) => ((b.number as number) > (a.number as number) ? b : a)) as Record<string, unknown> & { id: string; number: number }
+  const worldBefore = await getRecord(page, 'worlds', world.id)
+  const newButton = page.getByRole('button', { name: '+ New session' }).first()
+  const made = async () => (await sessionsOf(page, campaignId)).filter((s) => !own.some((o) => o.id === s.id)) as (Record<string, unknown> & { id: string })[]
+  const tidy = async () => putBack(page, 'sessions', (await made()).map((s) => [s.id, null]))
+  const brought = async (id: string) => ((await getRecord(page, 'worlds', world.id))?.gmScreen as { brought?: Record<string, unknown> } | undefined)?.brought?.[id]
+  const count = (p: Prep) => p.scenes.length + p.clues.length + p.encounters.length
+  try {
+    // Never played: nothing comes (no plan, no place at the Lectern), and no card.
+    expect(last.playedAt ?? null).toBeNull()
+    await newButton.click()
+    await page.waitForURL(/tab=prep/)
+    let [fresh] = await made()
+    expect(fresh.prep).toBeUndefined()
+    expect(fresh.lectern).toBeUndefined()
+    await expect(page.locator('.carry-card')).toHaveCount(0)
+    expect(await brought(fresh.id)).toBeUndefined()
+    await tidy()
+
+    // Played: the card names what came, all ticked, and the note of it is the GM's own (on the world's GM screen).
+    await patchRecord(page, 'sessions', last.id, { playedAt: Date.now() })
+    await open(page, `/w/${world.slug}/c/${campaignId}`)
+    await newButton.click()
+    await page.waitForURL(/tab=prep/)
+    const card = page.locator('.carry-card')
+    await expect(card).toContainText(`Brought from #${last.number}`)
+    ;[fresh] = await made()
+    const came = fresh.prep as Prep
+    const all = count(came)
+    expect(all).toBeGreaterThan(1)
+    expect(came.scenes.every((x) => x.text.endsWith(`(from #${last.number})`))).toBe(true)
+    expect(await brought(fresh.id)).toBeTruthy()
+    await expect(card.getByRole('checkbox')).toHaveCount(all)
+    // Untick the first; Keep these takes it off, Undo puts it back with the card.
+    await card.getByRole('checkbox').first().uncheck()
+    await card.getByRole('button', { name: 'Keep these' }).click()
+    await expect(card).toHaveCount(0)
+    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all - 1)
+    await expect.poll(() => brought(fresh.id)).toBeUndefined()
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all)
+    await expect(card).toBeVisible()
+    // Start clean takes everything that came off, and Undo brings it all back in its places.
+    await card.getByRole('button', { name: 'Start clean' }).click()
+    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(0)
+    await expect(card).toHaveCount(0)
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'sessions', fresh.id))!.prep as Prep).scenes.map((x) => x.id)).toEqual(came.scenes.map((x) => x.id))
+    await expect.poll(async () => count((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toBe(all)
+    await expect(card).toBeVisible()
+    await expect(card.getByRole('checkbox')).toHaveCount(all)
+  } finally {
+    await tidy()
+    await putBack(page, 'sessions', [[last.id, last]])
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
 })

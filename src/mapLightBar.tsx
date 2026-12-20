@@ -15,6 +15,7 @@ import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, 
 import { partyView } from './mapSight'
 import { eyesNow } from './partyEyes'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 
 const LEVELS: { id: MapLight['level']; label: string; note: string }[] = [
   { id: 'day', label: '☀️ Daylight', note: 'No lighting: players see the whole picture (what the fog lets them)' },
@@ -142,7 +143,7 @@ export function LightBar({
           </label>
           <span className="see-row">
             <button className={placing ? 'on' : ''} onClick={() => setPlacing(!placing)}>
-              {placing ? 'Click the map…' : 'Put down a light'}
+              {placing ? forDevice('Click the map…') : 'Put down a light'}
             </button>
             {picked ? (
               <span className="row small">
@@ -172,9 +173,9 @@ export function LightBar({
               )
             )}
           </span>
-          {placing && <span className="muted small">Click where the light is. Drag a light to move it.</span>}
+          {placing && <span className="muted small">{forDevice('Click where the light is. Drag a light to move it.')}</span>}
           {!hasParty && !party && partyTokens ? (
-            <p className="see-row small muted party-own-light">The party are on their own tokens, so each carries its own light: click a token and set Carries on its card.</p>
+            <p className="see-row small muted party-own-light">{forDevice('The party are on their own tokens, so each carries its own light: click a token and set Carries on its card.')}</p>
           ) : (
             <label className="see-row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
               The party carries

@@ -42,8 +42,12 @@ async function deleteAccount(page: Page) {
   await page.goto('/')
   await page.getByRole('button', { name: new RegExp(GM.email) }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
-  page.once('dialog', (d) => void d.accept('DELETE'))
   await page.getByRole('button', { name: 'Delete my account' }).click()
+  // The app's own box: the button waits until DELETE is typed.
+  const ask = page.getByRole('dialog', { name: 'Delete your account?' })
+  await expect(ask.getByRole('button', { name: 'Delete my account' })).toBeDisabled()
+  await ask.getByLabel('Type DELETE to confirm').fill('DELETE')
+  await ask.getByRole('button', { name: 'Delete my account' }).click()
 }
 
 test.beforeEach(async ({ context }) => {

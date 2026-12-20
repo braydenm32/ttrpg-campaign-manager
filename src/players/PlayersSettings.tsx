@@ -27,6 +27,7 @@ import { BookOpen, MaskHappy } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { RenameButton } from './Rename'
 import { ClaimNameClash } from './NewCharacters'
+import { sure } from '../review'
 
 /** World settings: invite players with a link, and see who has joined and which character each plays. */
 export function PlayersSettings({ world }: { world: World }) {
@@ -77,7 +78,7 @@ export function PlayersSettings({ world }: { world: World }) {
         <Ico as={MaskHappy} /> Players <Help topic="players" />
       </h3>
       <p className="muted">
-        Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM-only), kept up
+        Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM only), kept up
         to date as you sync. Each player can claim their player character and keep their own notes on it.
       </p>
       {token ? (
@@ -98,17 +99,23 @@ export function PlayersSettings({ world }: { world: World }) {
           <div className="row wrap">
             <button
               disabled={busy}
-              onClick={() => confirm('Make a new invite link? The old one stops working, but players who already joined stay in.') && run(() => createInviteLink(world.id))}
+              onClick={async () =>
+                (await sure({ title: 'Make a new invite link?', note: 'The old one stops working for good, but players who already joined stay in.', confirm: 'Make a new link', danger: true })) &&
+                run(() => createInviteLink(world.id))
+              }
             >
               New link
             </button>
             <button
               className="danger"
               disabled={busy}
-              onClick={() =>
-                confirm(
-                  'Turn off invites?\n\nNobody new can join with the invite link you sent. Players who already joined stay in. This can’t be undone: creating an invite again makes a new link to send out.',
-                ) && run(() => revokeInviteLink(world.id))
+              onClick={async () =>
+                (await sure({
+                  title: 'Turn off invites?',
+                  note: 'Nobody new can join with the invite link you sent. Players who already joined stay in. This can’t be undone: creating an invite again makes a new link to send out.',
+                  confirm: 'Turn off invites',
+                  danger: true,
+                })) && run(() => revokeInviteLink(world.id))
               }
             >
               Turn off invites
@@ -123,7 +130,7 @@ export function PlayersSettings({ world }: { world: World }) {
 
       {hiddenPcs.length > 0 && (
         <p className="notice small">
-          Players can only claim characters they can see. Still GM-only:{' '}
+          Players can only claim characters they can see. Still GM only:{' '}
           {hiddenPcs.map((e, i) => (
             <span key={e.id}>
               {i > 0 && ', '}
@@ -163,9 +170,12 @@ export function PlayersSettings({ world }: { world: World }) {
                             <button
                               className="link"
                               title="Free this character for someone else"
-                              onClick={() =>
-                                confirm(c.approved ? `Release ${pcName(c.entityId)} from ${m.name}?` : `Turn down ${m.name}’s request to play ${pcName(c.entityId)}?`) &&
-                                run(() => releaseCharacter(world.id, c.entityId, false))
+                              onClick={async () =>
+                                (await sure(
+                                  c.approved
+                                    ? { title: `Release ${pcName(c.entityId)} from ${m.name}?`, note: `${m.name} no longer plays ${pcName(c.entityId)}, and the character is free for someone else.`, confirm: 'Release', danger: true }
+                                    : { title: `Turn down ${m.name}’s request?`, note: `${m.name} asked to play ${pcName(c.entityId)}. The character stays free for someone else.`, confirm: 'Turn it down', danger: true },
+                                )) && run(() => releaseCharacter(world.id, c.entityId, false))
                               }
                             >
                               {c.approved ? '(release)' : '(decline)'}
@@ -180,10 +190,13 @@ export function PlayersSettings({ world }: { world: World }) {
                   <button
                     className="ghost small"
                     disabled={busy}
-                    onClick={() =>
-                      confirm(
-                        `Remove ${m.name} from this world?\n\nThey lose access straight away. Deleted for good: their private notes, their notes on their character, their questions and your answers, their downtime, their date answers and their stars and wishes. Their character is freed.\n\nInviting them again doesn’t bring any of that back.`,
-                      ) && run(() => removePlayer(world.id, m.userId))
+                    onClick={async () =>
+                      (await sure({
+                        title: `Remove ${m.name} from this world?`,
+                        note: 'They lose access straight away. Deleted for good: their private notes, their notes on their character, their questions and your answers, their downtime, their date answers and their stars and wishes. Their character is freed. Inviting them again doesn’t bring any of that back.',
+                        confirm: `Remove ${m.name}`,
+                        danger: true,
+                      })) && run(() => removePlayer(world.id, m.userId))
                     }
                   >
                     Remove
@@ -263,10 +276,13 @@ export function CoGmSettings({ world }: { world: World }) {
             <button
               className="danger"
               disabled={busy}
-              onClick={() =>
-                confirm(
-                  'Turn off the co-GM link?\n\nNobody new can join as a co-GM with it. Co-GMs who already joined stay (remove them below). This can’t be undone: creating a co-GM link again makes a new one.',
-                ) && run(() => revokeGmInviteLink(world.id))
+              onClick={async () =>
+                (await sure({
+                  title: 'Turn off the co-GM link?',
+                  note: 'Nobody new can join as a co-GM with it. Co-GMs who already joined stay (remove them below). This can’t be undone: creating a co-GM link again makes a new one.',
+                  confirm: 'Turn off co-GM link',
+                  danger: true,
+                })) && run(() => revokeGmInviteLink(world.id))
               }
             >
               Turn off co-GM link
@@ -288,9 +304,13 @@ export function CoGmSettings({ world }: { world: World }) {
                 <button
                   className="ghost small"
                   disabled={busy}
-                  onClick={() =>
-                    confirm(`Remove ${m.name} as co-GM? They lose access straight away, though the copy already on their device stays there.`) &&
-                    run(() => removePlayer(world.id, m.userId))
+                  onClick={async () =>
+                    (await sure({
+                      title: `Remove ${m.name} as co-GM?`,
+                      note: 'They lose access straight away, though the copy already on their device stays there.',
+                      confirm: `Remove ${m.name}`,
+                      danger: true,
+                    })) && run(() => removePlayer(world.id, m.userId))
                   }
                 >
                   Remove

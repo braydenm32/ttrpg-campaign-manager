@@ -90,8 +90,8 @@ export default function CampaignPage() {
                 <VisibilityBadge value="gm" />
               </>
             )}
-            {/* A door to the keepsake, which only a Finished campaign offers (the owner's 18a). */}
-            {isGM && campaign.status !== 'finished' && (
+            {/* A door to the keepsake, which only a Finished campaign offers (the owner's 18a); once a session has been played (FIRSTRUN-15). */}
+            {isGM && campaign.status !== 'finished' && sessions.some((s) => sessionStage(s) === 'played') && (
               <>
                 {' · '}
                 <button
@@ -99,7 +99,7 @@ export default function CampaignPage() {
                   className="link small finish-campaign"
                   title={STATUS_WORDS.finished}
                   onClick={async () => {
-                    if (!confirm(`Finish “${campaign.name}”?\n\n${STATUS_WORDS.finished}\n\nYou can put it back on the Desk any time.`)) return
+                    // No question: the note's Undo, or Back on the Desk, puts it back.
                     await setCampaignStatus(campaign, 'finished')
                     // The keepsake appears below once the page has the new status: brought into view when it does.
                     for (let i = 0; i < 20; i++) {
@@ -109,7 +109,7 @@ export default function CampaignPage() {
                     }
                   }}
                 >
-                  Finish this campaign…
+                  Finish this campaign
                 </button>
                 <Help topic="finishCampaign" keep />
               </>
@@ -126,7 +126,7 @@ export default function CampaignPage() {
 
       <section>
         <h2>
-          All sessions <Help topic="session" />
+          All sessions <Help topic="allSessions" />
         </h2>
         {sessions.length === 0 ? (
           <Empty>
@@ -184,7 +184,7 @@ export default function CampaignPage() {
               ))}
             </ul>
           )}
-          <h2>Open quests in this world <Help topic="openQuests" /></h2>
+          <h2>{isGM ? 'Open quests in this world' : 'Open leads in this world'} <Help topic="openQuests" /></h2>
           {quests.length === 0 ? (
             <Empty>None.</Empty>
           ) : (

@@ -238,3 +238,23 @@ test('lists of pages are slim cards: the name, two lines and any status', async 
     await expect(card.locator('.tag:not([class*="status-"])').first()).toBeHidden()
   }
 })
+
+test('a row of jump buttons fades where it is cut, and not at its end (POLISH-10)', async ({ page, world, device }) => {
+  test.skip(device !== 'phone', 'the row only runs off the edge on a phone')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
+  const row = page.locator('nav.page-jumps')
+  await expect(row).toHaveAttribute('data-cut', 'right')
+  await row.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await expect(row).toHaveAttribute('data-cut', 'left')
+})
+
+test('on a short window the jump row stops sticking under the top bar (POLISH-11)', async ({ page, world, device }) => {
+  test.skip(device !== 'phone', 'a phone on its side')
+  await page.setViewportSize({ width: 720, height: 450 })
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
+  const row = page.locator('nav.page-jumps')
+  await expect(row).toBeVisible()
+  expect(await row.evaluate((el) => getComputedStyle(el).position)).toBe('static')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => row.evaluate((el) => getComputedStyle(el).position)).toBe('sticky')
+})

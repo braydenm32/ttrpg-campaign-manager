@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { addBeastKind, BEAST, beastKind } from './beasts'
 import type { World } from './db'
 import { Help } from './help'
+import { Ico } from './icons'
+import { PawPrint } from '@phosphor-icons/react'
 import { typePath } from './paths'
 import { toast } from './undo'
 
@@ -35,7 +37,7 @@ export function BeastKindButton({ world, quiet }: { world: World; quiet?: boolea
           }
         }}
       >
-        {BEAST.icon} Add {BEAST.many} as a kind of page
+        <Ico as={PawPrint} /> Add {BEAST.many} as a kind of page
       </button>
       <Help topic="beastKind" />
     </>

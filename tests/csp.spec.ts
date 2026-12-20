@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { PORT } from './lib/server'
@@ -109,6 +109,29 @@ test("the desktop app's policy matches the web one, plus its own messaging", () 
     desktop,
     'src-tauri/tauri.conf.json (app > security > csp) must say what public/_headers says, plus "ipc:", "http://ipc.localhost" and "https://api.github.com" in connect-src',
   ).toEqual({ ...web, 'connect-src': [...web['connect-src'], ...own].sort() })
+})
+
+test("nothing in the app calls the browser's own grey boxes (confirm, alert, prompt)", () => {
+  // The desktop and phone apps are the device's web view, which may not show these boxes at all, so a
+  // question goes through the app's own dialog (askFirst, sure or useReview in src/review.tsx), a
+  // message through its notes (toast or warnUntilClosed in src/undo.tsx) or a line on the page.
+  const found: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const file = `${dir}/${entry.name}`
+      if (entry.isDirectory()) walk(file)
+      else if (/\.(ts|tsx)$/.test(entry.name))
+        read(file)
+          .split('\n')
+          .forEach((line, i) => {
+            // A call of the global itself (window.confirm(…) too), never a method of something else (the install prompt's prompt()).
+            if (/^\s*(\*|\/\*)/.test(line)) return // a comment's own line
+            if (/(?<![.\w$])(?:(?:window|globalThis|self)\.)?(?:confirm|alert|prompt)\s*\(/.test(line.replace(/\/\/.*$/, ''))) found.push(`${file}:${i + 1}: ${line.trim()}`)
+          })
+    }
+  }
+  walk('src')
+  expect(found, "Ask in the app's own dialog (src/review.tsx) or say it in a note (src/undo.tsx) instead").toEqual([])
 })
 
 test("the speech engine's download folder names the version the app uses", () => {

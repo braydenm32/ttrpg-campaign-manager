@@ -46,3 +46,19 @@ test('a long tip stays inside the window wherever its “?” is on the page', a
     await expect(bubble).toHaveCount(0)
   }
 })
+
+test('a tip says a phone’s places and words on a phone: Story › for History ›, tap for click (WORDS-1, WORDS-6)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/date`)
+  const tip = page.locator('.help[data-topic="dateAndTime"]').first()
+  await tip.getByRole('button', { name: 'What’s this?' }).click()
+  const bubble = tip.getByRole('tooltip')
+  await expect(bubble).toContainText('Story › Date and time')
+  await expect(bubble).not.toContainText('History ›')
+  await page.keyboard.press('Escape')
+  // Hide all tips says where they come back, with Undo.
+  await tip.getByRole('button', { name: 'What’s this?' }).click()
+  await bubble.getByRole('button', { name: 'Hide all tips' }).click()
+  await expect(page.locator('.undo-toast')).toContainText('Tips at the top of More')
+  await page.locator('.undo-toast .undo-button').click()
+  await expect(page.locator('.help[data-topic="dateAndTime"]').first().getByRole('button', { name: 'What’s this?' })).toBeVisible()
+})

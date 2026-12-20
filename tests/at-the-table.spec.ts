@@ -12,7 +12,7 @@ import type { SessionHighlight } from '../src/db'
  *  - the session card (src/sessionCard.ts): a 1080 × 1350 picture from Wrap up, warning about a
  *    GM-only name, and its words without GM-only or just-for-you passages (without a browser); before
  *    there is a recap or a highlight, a quiet line says what it needs;
- *  - “Finish this campaign…” at the top of its page asks, finishes it (with Undo) and shows the keepsake;
+ *  - “Finish this campaign” at the top of its page finishes it with no question (with Undo) and shows the keepsake;
  *  - the campaign keepsake (src/keepsake.ts): on a finished campaign's page the GM writes an
  *    epilogue, the book has it with the sessions and numbers but no GM-only passage, and players get
  *    a link once it's given;
@@ -145,34 +145,32 @@ test('the session card’s words leave out GM-only and just-for-you passages, li
   expect(cardHighlights(lights).map((h) => h.text)).toEqual(['I never sign anything.', 'Bravest Fool', 'A moment'])
 })
 
-test('“Finish this campaign…” near the top of its page asks first, finishes it with Undo and brings the keepsake into view (the owner’s 18a)', async ({ page, world }) => {
+test('“Finish this campaign” near the top of its page finishes it at once with Undo and brings the keepsake into view (the owner’s 18a)', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const campaign = world.dump.campaigns[0]
   await setView(page, world, 'gm')
   await open(page, w)
   const campaignBefore = await patchRecord(page, 'campaigns', campaign.id, { status: 'active' })
+  // (the button is offered once a session of the campaign has been played, FIRSTRUN-15)
+  const s1 = world.session(1)
+  const sessionBefore = await patchRecord(page, 'sessions', s1.id, { playedAt: Date.now() })
   try {
     await open(page, `${w}/c/${campaign.id}`)
     await expect(page.locator('#keepsake')).toHaveCount(0)
-    const finish = page.getByRole('button', { name: 'Finish this campaign…' })
+    const finish = page.getByRole('button', { name: 'Finish this campaign' })
     await expect(finish).toBeInViewport()
-    // Cancelled: nothing changes.
-    page.once('dialog', (d) => void d.dismiss())
-    await finish.click()
-    await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('active')
-    page.once('dialog', (d) => {
-      expect(d.message()).toContain('keepsake')
-      void d.accept()
-    })
+    // No question first: the note says what happened and has Undo.
     await finish.click()
     await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('finished')
     await expect(page.locator('#keepsake')).toBeInViewport()
     await expect(finish).toHaveCount(0)
+    await expect(toast(page).filter({ hasText: 'keepsake' }).first()).toBeVisible()
     await toast(page).filter({ hasText: 'is finished' }).first().getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(page, 'campaigns', campaign.id))?.status).toBe('active')
     await expect(page.locator('#keepsake')).toHaveCount(0)
   } finally {
     await putBack(page, 'campaigns', [[campaign.id, campaignBefore]])
+    await putBack(page, 'sessions', [[s1.id, sessionBefore]])
   }
 })
 

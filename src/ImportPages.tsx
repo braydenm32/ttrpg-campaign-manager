@@ -2,21 +2,22 @@ import { useState } from 'react'
 import { markImported } from './importedMark'
 import { ENTITY_LABELS, type EntityType } from './db'
 import { Help } from './help'
+import { useWords } from './building'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
 import { Ico } from './icons'
-import { ArrowsClockwise, DownloadSimple, Folder } from '@phosphor-icons/react'
+import { ArrowsClockwise, DownloadSimple, Export, Folder, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheet'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
 import { ZipError } from './zipSafe'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
-  { id: 'markdown', label: '📝 Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
-  { id: 'kanka', label: '🐉 Kanka', hint: 'In Kanka: Campaign, Export. Pick the .zip it emails you.', accept: '.zip,.json' },
-  { id: 'worldanvil', label: '🌍 World Anvil', hint: 'In World Anvil: World, Export (needs a Guild plan). Pick the .zip.', accept: '.zip,.json' },
+  { id: 'markdown', label: 'Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
+  { id: 'kanka', label: 'Kanka', hint: 'In Kanka: Campaign, Export. Pick the .zip it emails you.', accept: '.zip,.json' },
+  { id: 'worldanvil', label: 'World Anvil', hint: 'In World Anvil: World, Export (needs a Guild plan). Pick the .zip.', accept: '.zip,.json' },
   {
     id: 'foundry',
-    label: '🎲 Foundry VTT',
+    label: 'Foundry VTT',
     hint: 'Pick your world’s folder (Foundry’s Data folder › worlds), a .zip of it, or files saved with “Export Data”. Journals, scenes with their notes, actors and roll tables.',
     accept: '.zip,.json,.db,.ldb,.log',
     folder: true,
@@ -65,7 +66,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
     <section className={compact ? 'import-compact' : undefined}>
       {!compact && (
         <h2>
-          📥 Import pages <Help topic="importPages" />
+          Import pages <Help topic="importPages" />
         </h2>
       )}
       {!plan ? (
@@ -73,7 +74,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
           {SOURCES.map((s) => (
             <div key={s.id} className="row wrap">
               <label className="button">
-                {s.label}
+                <Ico as={UploadSimple} /> {s.label}
                 <input type="file" hidden multiple accept={s.accept} onChange={(e) => (read(s.id, e.target.files), (e.target.value = ''))} />
               </label>
               {s.folder && (
@@ -166,21 +167,21 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
         <>
       <UpdateFromNotes worldId={worldId} />
       <h3 className="data-heading">
-        ✍️ Hand-written notes <Help topic="importNotes" />
+        <Ico as={NotePencil} /> Hand-written notes <Help topic="importNotes" />
       </h3>
       <div className="row wrap">
         <ImportNotesButton worldId={worldId} />
         <span className="muted small">Photos or scans of your notebook, or notes you typed. Claude turns them into pages for you to look over.</span>
       </div>
       <h3 className="data-heading">
-        🛡️ Character sheets <Help topic="importSheet" />
+        <Ico as={Shield} /> Character sheets <Help topic="importSheet" />
       </h3>
       <div className="row wrap">
         <ImportSheetButton worldId={worldId} system={system} />
         <span className="muted small">From D&D Beyond, Foundry VTT, Pathbuilder, a fillable PDF, or any sheet’s text.</span>
       </div>
       <h3 className="data-heading">
-        📤 Export as Markdown <Help topic="exportMarkdown" />
+        <Ico as={Export} /> Export as Markdown <Help topic="exportMarkdown" />
       </h3>
       <button onClick={() => exportMarkdown(worldId)}>
         <Ico as={DownloadSimple} /> Download pages as Markdown (.zip)
@@ -197,6 +198,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
  * Picking a folder needs a computer (an iPhone can pick a .zip of the vault).
  */
 function UpdateFromNotes({ worldId }: { worldId: string }) {
+  const words = useWords()
   const [u, setU] = useState<NotesUpdate>()
   const [replace, setReplace] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState('')
@@ -260,7 +262,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
             .zip or notes
             {picker(false)}
           </label>
-          <span className="muted small">Changed notes refresh their pages; new notes come in GM only. Nothing is deleted.</span>
+          <span className="muted small">Changed notes refresh their pages; new notes come in {words.hidden}. Nothing is deleted.</span>
         </div>
       ) : (
         <div className="card">

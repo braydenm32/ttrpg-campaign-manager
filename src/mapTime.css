@@ -24,7 +24,7 @@
 .map-time.now .time-date { color: var(--muted); }
 .pin-times { border: 1px solid var(--border); border-radius: 8px; padding: .4em .7em; }
 .pin-times > summary { cursor: pointer; display: flex; align-items: center; gap: .4em; }
-.pin-times > summary .chip { font-size: .75rem; padding: 0 .5em; border-radius: 999px; color: var(--muted); }
+.pin-times > summary .chip { font-size: .8rem; padding: 0 .5em; border-radius: 999px; color: var(--muted); }
 .pin-times-body { display: grid; gap: .7em; padding: .6em 0 .3em; }
 .pin-editor .pin-times div.label { display: grid; gap: .25em; align-items: start; justify-items: start; }
 .pin-times .warn-text { color: var(--danger); margin: 0; }

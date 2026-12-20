@@ -46,7 +46,7 @@
 .screen-clock-corner.look-digital .game-digital { font-size: clamp(2rem, 4cqw, 4.5rem); color: #f3e7cc; }
 .screen-clock-corner.look-digital .game-date { color: #d8ccb3; }
 .screen-clock-corner .game-dial { filter: drop-shadow(0 4px 14px rgb(0 0 0 / .5)); }
-.screen-clock-corner .game-date { font-size: .75em; background: rgb(0 0 0 / .55); color: #f3e7cc; border-radius: 999px; padding: .1em .7em; }
+.screen-clock-corner .game-date { font-size: max(.8rem, .75em); background: rgb(0 0 0 / .55); color: #f3e7cc; border-radius: 999px; padding: .1em .7em; }
 .screen-clock-corner.look-digital .game-date { background: none; padding: 0; }
 .screen-clock-corner.at-tl { top: 1rem; left: 1rem; }
 .screen-clock-corner.at-tr { top: 1rem; right: 1rem; }

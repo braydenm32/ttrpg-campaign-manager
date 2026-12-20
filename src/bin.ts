@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import type { Table } from 'dexie'
 import { toast } from './undo'
 import { sightWrite } from './partySight'
+import { changeBrought } from './sessions'
 import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
@@ -30,6 +31,8 @@ async function moveToBin(worldId: string, kind: BinItem['kind'], label: string, 
     for (const l of links) await linkTable(l).where(':id').anyOf(l.ids).modify({ [l.field]: undefined })
     for (const r of rows) await (db[r.table] as unknown as Table<unknown, string>).bulkDelete((r.rows as { id: string }[]).map((x) => x.id))
   })
+  // A session gone takes the note of what it brought from the last one (its card on Prepare) with it.
+  if (rows.some((r) => r.table === 'sessions' && r.rows.length)) await changeBrought(worldId, '', () => undefined)
   return id
 }
 
@@ -72,7 +75,7 @@ export async function binFile(id: string) {
 
 export async function binBoard(id: string) {
   const b = await db.boards.get(id)
-  if (b) await moveToBin(b.worldId, 'board', b.name, [{ table: 'boards', rows: [b] }])
+  if (b) return moveToBin(b.worldId, 'board', b.name, [{ table: 'boards', rows: [b] }])
 }
 
 /** Removes a soundboard button, and its file when no other button uses it. */
@@ -81,7 +84,7 @@ export async function binSound(id: string) {
   if (!s) return
   const shared = s.assetId ? await db.sounds.where({ worldId: s.worldId }).filter((x) => x.id !== id && x.assetId === s.assetId).count() : 1
   const file = !shared && s.assetId ? await db.assets.get(s.assetId) : undefined
-  await moveToBin(s.worldId, 'sound', s.name, [
+  return moveToBin(s.worldId, 'sound', s.name, [
     { table: 'sounds', rows: [s] },
     { table: 'assets', rows: present([file]) },
   ])

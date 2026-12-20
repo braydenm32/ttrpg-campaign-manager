@@ -646,7 +646,7 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
       </header>
       {writer && (
         <p className="notice small">
-          The story as a book, to read it through: private passages are left out. A chapter with a lock is still {(words.building ? 'private' : 'GM only')}, so only you can read it. To see exactly what {words.them} get, switch “Viewing as” to Player.
+          The story as a book, to read it through: private passages are left out. A chapter with a lock is still {(words.building ? 'private' : 'GM only')}, so only you can read it. To see exactly what {words.them} get, switch “Viewing as” to {words.building ? 'A reader' : 'Player'}.
         </p>
       )}
       {world.shared?.memberOf && <MySuggestions world={world} entities={entities} story={gmStoryId} />}

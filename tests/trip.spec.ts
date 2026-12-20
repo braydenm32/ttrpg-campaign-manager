@@ -153,6 +153,13 @@ test('the journey goes to phones only when ticked, with the place named only if 
     await expect.poll(() => lastTable(rt.sent)?.journey?.day).toBe(2)
     await expect.poll(() => JSON.stringify(rt.sent.filter((m) => m.event === 'table').slice(-1))).not.toContain(hidden.name)
     expect(lastTable(rt.sent)!.journey!.to).toBeUndefined()
+
+    // End journey asks nothing: it goes at once, and the note's Undo puts it back with its log.
+    const journeyNow = async () => ((await getRecord(page, 'sessions', s1.id))!.lectern as Lectern).journey
+    await fold.getByRole('button', { name: 'End journey' }).click()
+    await expect.poll(journeyNow).toBeUndefined()
+    await page.locator('.undo-toast').filter({ hasText: 'Journey ended and its log cleared.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await journeyNow())?.days.length).toBe(2)
   } finally {
     await putBack(page, 'sessions', [[s1.id, session]])
     await putBack(page, 'worlds', [[world.id, was]])

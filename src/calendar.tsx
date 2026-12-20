@@ -751,7 +751,22 @@ export function CalendarEditor({ world }: { world: World }) {
               <button
                 type="button"
                 className="ghost"
-                onClick={() => (!c.seasons?.length || confirm('Replace your seasons with the usual four?')) && change({ seasons: usualSeasons(c) })}
+                onClick={async () => {
+                  // No question: Undo puts back the seasons as they were, leaving the rest of the calendar be.
+                  const was = c.seasons
+                  await change({ seasons: usualSeasons(c) })
+                  if (was?.length)
+                    toast('Your seasons are now the usual four.', () =>
+                      db.worlds
+                        .where('id')
+                        .equals(world.id)
+                        .modify((w) => {
+                          if (!w.calendar) return
+                          w.calendar = { ...w.calendar, seasons: was }
+                          w.updatedAt = Date.now()
+                        }),
+                    )
+                }}
               >
                 Use the usual four
               </button>

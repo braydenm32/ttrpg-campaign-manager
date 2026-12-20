@@ -30,6 +30,7 @@ import { useAuthSession } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
 import { SidebarStarred, starredHere } from './toolbox'
 import { SidebarBookmarks, SidebarNew, WorldSwitcher } from './sidebarParts'
+import { sure } from './review'
 
 /**
  * The world's frame: areas in the sidebar (or the bar along the bottom of a phone), the open
@@ -680,9 +681,12 @@ export function ShellFoot({ world, className = '', toolbox, settingsOn }: { worl
             className="link small leave-world"
             onClick={async () => {
               if (
-                !confirm(
-                  'Leave this world?\n\nIt will be removed from this device. Deleted for good: your private notes, your notes on your character, your questions and your GM’s answers, your downtime, your date answers and your stars and wishes. Your character is freed for someone else.\n\nA new invite lets you back in, but doesn’t bring any of that back.',
-                )
+                !(await sure({
+                  title: 'Leave this world?',
+                  note: 'It will be removed from this device. Deleted for good: your private notes, your notes on your character, your questions and your GM’s answers, your downtime, your date answers and your stars and wishes. Your character is freed for someone else. A new invite lets you back in, but doesn’t bring any of that back.',
+                  confirm: 'Leave the world',
+                  danger: true,
+                }))
               )
                 return
               await leaveWorld(memberOf)
@@ -694,7 +698,7 @@ export function ShellFoot({ world, className = '', toolbox, settingsOn }: { worl
         </div>
       ) : shared ? (
         <div className="mode-switch">
-          <span>A public wiki shared by the GM. Read only, updates automatically.</span>
+          <span>A public wiki. Read only, updates automatically.</span>
         </div>
       ) : (
         <ViewingAs world={world} />

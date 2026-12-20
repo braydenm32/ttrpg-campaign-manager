@@ -6,8 +6,8 @@ import { isOpenQuest } from './counts'
 import { questProgress } from './quests'
 import { plainLinks } from './text'
 import { useViewMode } from './viewMode'
-import { Ico, TypeIcon } from './icons'
-import { Graph } from '@phosphor-icons/react'
+import { Ico, TypeIcon, URGENCY_ICONS } from './icons'
+import { Graph, Play } from '@phosphor-icons/react'
 import { pagePath } from './paths'
 import { toast } from './undo'
 
@@ -55,7 +55,7 @@ export function QuestCard({
       <div className="row spread">
         <Link to={`${pagePath(worldId, t.id)}`} className="thread-name">
           {/* Only pressing and slow burn are marked on a card, so they stand out; the pickers show all three. */}
-          {t.threadUrgency && t.threadUrgency !== 'normal' && <span title={urgency.label}>{urgency.icon} </span>}
+          {t.threadUrgency && t.threadUrgency !== 'normal' && <span className="thread-urgency" title={urgency.label}><Ico as={URGENCY_ICONS[t.threadUrgency]} /><span className="sr-only">{urgency.label}:</span> </span>}
           {t.name}
         </Link>
         {isGM && <VisibilityBadge value={t.visibility} />}
@@ -85,7 +85,7 @@ export function QuestCard({
         <div className="row wrap thread-actions">
           {stage === 'open' && (
             <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint}>
-              ▶ In play
+              <Ico as={Play} /> In play
             </button>
           )}
           {open && (

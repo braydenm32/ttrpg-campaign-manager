@@ -67,7 +67,7 @@ export default function DateTime() {
               <button type="button" className="link" onClick={() => setEditing(true)}>
                 Set up the calendar
               </button>{' '}
-              to keep its date, seasons and weather.
+              to keep its date, seasons and weather.{!building && ' The time of day below works without one.'}
             </>
           ) : (
             'Your GM hasn’t set a date for this world.'

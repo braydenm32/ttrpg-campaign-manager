@@ -9,7 +9,7 @@ import '../more.css'
 import { useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { HandPalm, Shield } from '@phosphor-icons/react'
+import { CloudFog, HandPalm, Prohibit, Shield, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { toast } from '../undo'
 
@@ -63,7 +63,8 @@ export default function SafetyPage() {
       ) : (
         <div className="two-col">
           <SafetyList
-            title="⛔ Lines"
+            title="Lines"
+            icon={Prohibit}
             hint="Never in the game, not even off screen."
             items={safety.lines}
             isGM={isGM}
@@ -72,7 +73,8 @@ export default function SafetyPage() {
             placeholder="e.g. Harm to children"
           />
           <SafetyList
-            title="🌫️ Veils"
+            title="Veils"
+            icon={CloudFog}
             hint="Can happen, but off screen: we fade to black."
             items={safety.veils}
             isGM={isGM}
@@ -125,6 +127,7 @@ export default function SafetyPage() {
 
 function SafetyList({
   title,
+  icon,
   hint,
   items,
   isGM,
@@ -133,6 +136,7 @@ function SafetyList({
   placeholder,
 }: {
   title: string
+  icon: PhosphorIcon
   hint: string
   items: string[]
   isGM: boolean
@@ -143,7 +147,9 @@ function SafetyList({
   const [draft, setDraft] = useState('')
   return (
     <section>
-      <h2>{title}</h2>
+      <h2>
+        <Ico as={icon} /> {title}
+      </h2>
       <p className="muted small">{hint}</p>
       {items.length === 0 && <p className="muted">None yet.</p>}
       <ul className="safety-list">

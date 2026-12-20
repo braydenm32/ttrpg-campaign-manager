@@ -19,7 +19,7 @@ import { lastWorld } from '../install'
 import { toast } from '../undo'
 import { TextArea } from '../stretch'
 import { Ico } from '../icons'
-import { DownloadSimple } from '@phosphor-icons/react'
+import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
 
 export default function Home() {
@@ -31,6 +31,8 @@ export default function Home() {
   const [cloudWorlds, setCloudWorlds] = useState<CloudWorld[]>([])
   const [memberships, setMemberships] = useState<{ cloudId: string; name: string }[]>([])
   const [downloading, setDownloading] = useState('')
+  // What went wrong with the last import or download, said on the page (it has no notes along the bottom).
+  const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' }>()
   const navigate = useNavigate()
   const localIds = new Set(worlds.map((w) => w.id))
   // Your own worlds, worlds you play in (or read from a wiki link), and the ready-made ones, each on a shelf of its own.
@@ -90,7 +92,7 @@ export default function Home() {
     <div className="home">
       <header className="home-header">
         <button className="account-button" onClick={() => setAccount(true)}>
-          {user ? `☁️ ${user.email || user.user_metadata?.full_name || 'Signed in'}` : '☁️ Sign in to sync'}
+          <Ico as={Cloud} /> {user ? user.email || user.user_metadata?.full_name || 'Signed in' : 'Sign in to sync'}
         </button>
         <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
         <p>
@@ -113,18 +115,24 @@ export default function Home() {
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
+              setProblem(undefined)
               try {
                 const made = await importWorld(f)
                 // Never over the top of a world already here: say so, and what the copy is called.
                 toast(made.copyOf ? `Imported as a new world, “${made.name}”. Your existing “${made.copyOf}” is unchanged.` : `Imported “${made.name}” as a new world.`)
                 navigate(`${worldPath(made.id)}`)
               } catch (err) {
-                alert(`Couldn’t import that file. ${errorText('Check it is a Warded Atlas backup (.zip or .json), then try again.', err)}`)
+                setProblem({ text: `Couldn’t import that file. ${errorText('Pick the .zip (or .json) you saved with Download backup, then try again.', err)}`, at: 'import' })
               }
             }}
           />
         </label>
       </div>
+      {problem?.at === 'import' && (
+        <p className="error" role="alert">
+          {problem.text}
+        </p>
+      )}
       {mine.length === 0 ? (
         !empty && <p className="muted shelf-note">No worlds of your own yet. Make one, or open one of the examples below to look around.</p>
       ) : (
@@ -166,6 +174,11 @@ export default function Home() {
       {notHere.length > 0 && (
         <section>
           <h2>In your cloud, not on this device</h2>
+          {problem?.at === 'cloud' && (
+            <p className="error" role="alert">
+              {problem.text}
+            </p>
+          )}
           <div className="card-grid">
             {notHere.map((c) => (
               <div key={c.id} className="card">
@@ -175,11 +188,12 @@ export default function Home() {
                   disabled={!!downloading}
                   onClick={async () => {
                     setDownloading(c.id)
+                    setProblem(undefined)
                     try {
                       await downloadCloudWorld(c)
                       navigate(`${worldPath(c.id)}`)
                     } catch (err) {
-                      alert(`Couldn’t download that world. ${errorText('Try again in a minute.', err)}`)
+                      setProblem({ text: `Couldn’t download “${c.name || 'Untitled world'}”. ${errorText('Try again in a minute.', err)}`, at: 'cloud' })
                     } finally {
                       setDownloading('')
                     }
@@ -199,6 +213,11 @@ export default function Home() {
       {joinedNotHere.length > 0 && (
         <section>
           <h2>Worlds you play in, not on this device</h2>
+          {problem?.at === 'cloud' && (
+            <p className="error" role="alert">
+              {problem.text}
+            </p>
+          )}
           <div className="card-grid">
             {joinedNotHere.map((m) => (
               <div key={m.cloudId} className="card">
@@ -208,10 +227,11 @@ export default function Home() {
                   disabled={!!downloading}
                   onClick={async () => {
                     setDownloading(m.cloudId)
+                    setProblem(undefined)
                     try {
                       navigate(`${worldPath(await loadMemberWorld(m.cloudId))}`)
                     } catch (err) {
-                      alert((err as Error).message)
+                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'cloud' })
                     } finally {
                       setDownloading('')
                     }

@@ -6,7 +6,7 @@ import { schedule } from './cloud/sync'
 import { unshowableImages } from './showing'
 import { Help } from './help'
 import { Ico } from './icons'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 import './speaking.css'
 
 /**
@@ -46,7 +46,7 @@ export async function putUpSceneArt(worldId: string, assetId: string | null, tog
     if (instead.has(id)) {
       const safe = instead.get(id)
       if (!safe) {
-        alert('This is the full picture of a fogged map, so players can’t see it. Open the map once so the app can make the fogged copy, then use that.')
+        warnUntilClosed('This is the full picture of a fogged map, so players can’t see it. Open the map once so the app can make the fogged copy, then use that.')
         return false
       }
       id = safe

@@ -36,6 +36,7 @@ export default function Archivist() {
   const sessions = useLiveQuery(() => db.sessions.where({ worldId }).toArray(), [worldId]) ?? []
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'check' ? 'check' : 'ask'
+  const words = useWords()
   if (!world) return <Skeleton />
   if (!isGM) return <Empty>The Archivist is a GM tool. Switch back to the GM view to use it.</Empty>
   if (aiHidden(world))
@@ -51,7 +52,7 @@ export default function Archivist() {
           <Ico as={Books} /> The Archivist <Help topic="archivist" />
         </h1>
       </header>
-      <p className="muted">Claude, reading your own world. It answers from your pages and sessions (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>
+      <p className="muted">Claude, reading your own world. It answers from your pages{words.building ? '' : ' and sessions'} (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>
       <div className="segmented tabs">
         <button className={tab === 'ask' ? 'on' : ''} onClick={() => tab !== 'ask' && setParams({})}>
           <Ico as={ChatCircleText} /> Ask your world

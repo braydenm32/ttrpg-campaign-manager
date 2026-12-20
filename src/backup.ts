@@ -9,6 +9,8 @@ import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type En
 import { saveFile } from './saveFile'
 import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
+import { warnUntilClosed } from './undo'
+import { errorText } from './errorWords'
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -293,6 +295,8 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
         storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),
         // The GM's own wants and hooks by the character's page, and "Sees in the dark" by the token's pin.
         hooks: byNewIds(b.world.gmScreen.hooks),
+        // What a new session brought from the last one, by the session (the plan's own ids stay).
+        brought: byNewIds(b.world.gmScreen.brought),
         tokenDark: byNewIds(b.world.gmScreen.tokenDark),
         // Who each token is lent to are the old world's players, as with who a page or pin was shown to:
         // a copy starts with no loans.
@@ -427,7 +431,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
   })
   if (b.packs && isZip) await restorePacks(b.packs, (k) => entry(`packs/${k}`)).catch((e) => console.warn('Map pack pieces from the backup', e))
   unpackFiles(worldId, b.assets.filter((a) => !blobs.has(a.id)), id, isZip ? entry : () => undefined, b).catch((e: Error) =>
-    alert(`The world was imported, but unpacking its files stopped: ${e.message}. Import the backup again to get them all.`),
+    warnUntilClosed(`The world was imported, but unpacking its files stopped. ${errorText('Import the backup again to get them all.', e)}`),
   )
   return { id: worldId, name, copyOf: name !== b.world.name ? b.world.name : undefined }
 }
@@ -460,7 +464,7 @@ async function unpackFiles(
     await db.assets.add({ ...a, id: id(a.id), worldId, blob: new Blob([data ?? new Uint8Array()], { type: a.mime }) })
   })
   if (missing.length)
-    alert(
+    warnUntilClosed(
       `The world was imported, but ${missing.length === 1 ? 'one file was' : `${missing.length} files were`} missing from the backup and came in empty: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}. The backup may be damaged; if you have another copy, try that one too.`,
     )
 }

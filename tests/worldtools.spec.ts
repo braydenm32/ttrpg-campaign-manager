@@ -1,5 +1,5 @@
 import { expect, here, open, test, type Page } from './fixtures'
-import { getRecord, putBack } from './lib/records'
+import { getRecord, patchRecord, putBack } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -20,7 +20,7 @@ test('a relationship’s type and “Who?”, and the editor’s “Inside” fi
   try {
     const add = page.getByRole('button', { name: 'Add a relationship' })
     if (await add.count()) await add.click()
-    else await page.locator('.relations').getByRole('button', { name: '+ New link' }).click()
+    else await page.locator('.relations').getByRole('button', { name: '+ Add a relationship' }).click()
     // The Relationship box: the arrow lists the common ones, typing suggests matches, and any words work.
     const kind = page.getByRole('combobox', { name: 'Relationship' })
     await page.getByRole('button', { name: 'Show common relationships' }).click()
@@ -182,6 +182,12 @@ test('Show numbers: pins get numbers and a key, and the players’ copy leaves o
     await page.getByRole('button', { name: 'Key' }).click()
     await expect(page.locator('.map-key-list li')).toHaveCount(pins.length)
     await expect(page.locator('.map-pin .pin-no').first()).toBeVisible()
+    // Number again asks nothing: every pin is numbered again at once, and the note's Undo puts the old numbers back.
+    await patchRecord(page, 'pins', pins[0].id, { number: 99 })
+    await page.getByRole('button', { name: 'Number again' }).click()
+    await expect.poll(async () => (await getRecord(page, 'pins', pins[0].id))?.number).toBeLessThanOrEqual(pins.length)
+    await page.locator('.undo-toast').filter({ hasText: 'Every pin is numbered again' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(page, 'pins', pins[0].id))?.number).toBe(99)
     // The players' copy on paper: the GM-only pin is not in the key.
     await open(page, `${w}/print/m/${map.id}?copy=players`)
     await expect(page.locator('.print-map-key li')).toHaveCount(pins.length - 1)

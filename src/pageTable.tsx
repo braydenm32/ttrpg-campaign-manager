@@ -409,7 +409,7 @@ export function PageTable({
         </div>
       )}
       <p className="muted small">
-        {rows.length === pages.length ? `${rows.length} ${rows.length === 1 ? 'page' : 'pages'}.` : `${rows.length} of ${pages.length}.`} Click a heading to sort by it, and a name to open its page.
+        {rows.length === pages.length ? `${rows.length} ${rows.length === 1 ? 'page' : 'pages'}.` : `${rows.length} of ${pages.length}.`} Press a heading to sort by it, and a name to open its page.
         {isGM && rows.some((p) => shown.some((c) => detailIn(p, c)?.gm)) && (
           <>
             {' '}

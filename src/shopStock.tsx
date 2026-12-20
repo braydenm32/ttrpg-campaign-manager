@@ -33,10 +33,9 @@ const withPrice = (item: Entity, price: string): Entity => {
 /** One of the item goes to the party stash and its price comes out of the purse; Undo puts both back. */
 async function sellToParty(item: Entity, world: World) {
   const price = readPrice(priceOf(item))
-  if (price) {
-    const have = tidyPurse(world.partyCoin).find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0
-    if (have < price.amount && !confirm(`The party’s purse has ${have} ${price.coin}, and “${item.name}” costs ${price.amount} ${price.coin}. Sell it anyway (the purse goes below zero)?`)) return
-  }
+  // Short of coin: no question first, the note says so and its Undo puts the purse back.
+  const have = price ? (tidyPurse(world.partyCoin).find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0) : 0
+  const short = !!price && have < price.amount
   const many = (item.quantity ?? 1) > 1
   const sold: Entity = many
     ? { ...structuredClone(item), id: newId(), quantity: undefined, heldBy: 'party', visibility: 'players', createdAt: Date.now(), updatedAt: Date.now() }
@@ -48,7 +47,7 @@ async function sellToParty(item: Entity, world: World) {
   if (price) await changeCoin(world.id, price.coin, -price.amount)
   const revealed = item.visibility !== 'players'
   toast(
-    `“${item.name}” sold to the party${price ? ` for ${price.amount} ${price.coin}` : ' (no price to take from the purse)'}${revealed ? '; players can see it now' : ''}.`,
+    `“${item.name}” sold to the party${price ? ` for ${price.amount} ${price.coin}` : ' (no price to take from the purse)'}${revealed ? '; players can see it now' : ''}.${short ? ` The purse had only ${have} ${price?.coin}, so it is below zero now.` : ''}`,
     async () => {
       if (many) {
         await db.entities.delete(sold.id)

@@ -4,6 +4,7 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { shareablePageLink } from '../paths'
 import { toast } from '../undo'
+import { askFirst } from '../review'
 
 /**
  * "Copy link for players", in a page's More menu: a link to the page that opens it on the GM's
@@ -24,7 +25,7 @@ export function CopyPlayerLink({ entity, world, isGM }: { entity: Entity; world:
       toast(isGM && entity.visibility !== 'players' ? `Link to “${entity.name}” copied. It opens for the players you revealed it to.` : `Link to “${entity.name}” copied. It opens for everyone who has joined the world.`)
     } catch {
       // No clipboard (an older phone, or the page isn't allowed it): show the link to copy by hand.
-      window.prompt('Copy this link:', link)
+      void askFirst({ title: 'Copy this link', note: 'This device didn’t let the app copy it. Select the link below and copy it yourself.', input: { label: 'The link', value: link }, confirm: 'Done', cancel: false })
     }
   }
   return (

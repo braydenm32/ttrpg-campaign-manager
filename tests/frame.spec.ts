@@ -292,7 +292,8 @@ test('a link from the Toolbox opens the People list at its top, not as far down 
 
 test('the browser tab and the top bar say where you are: a map by its name, a new page, each settings section (FRAME-12)', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
-  const map = world.dump.maps[0]
+  // (a map named as its world is said once: “Vael Ardith · Atlas”, so take one with a name of its own)
+  const map = world.dump.maps.find((m) => m.name !== world.world.name)!
   await open(page, `${w}/maps/${map.id}`)
   await expect(page).toHaveTitle(`${map.name} · Atlas · ${world.world.name}`)
   for (const [tab, name] of [['features', 'Features'], ['data', 'Data and backups'], ['device', 'This device']]) {

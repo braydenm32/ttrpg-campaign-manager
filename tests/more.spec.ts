@@ -103,10 +103,10 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     // A star keeps a tool in the sidebar (a laptop's), and it stays starred.
     await page.getByRole('button', { name: 'Star Hexcrawl' }).click()
     await expect(page.getByRole('button', { name: 'Unstar Hexcrawl' }).first()).toBeVisible()
-    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(1)
+    await expect(page.locator('.toolbox-starred [data-id="hexcrawl"]')).toHaveCount(1)
     if (device !== 'phone') await expect(page.getByRole('navigation', { name: 'Starred tools' }).getByRole('link', { name: 'Hexcrawl' })).toBeVisible()
     await page.getByRole('button', { name: 'Unstar Hexcrawl' }).first().click()
-    await expect(page.locator('.toolbox-starred .more-item[data-id="hexcrawl"]')).toHaveCount(0)
+    await expect(page.locator('.toolbox-starred [data-id="hexcrawl"]')).toHaveCount(0)
     // A screen on the kit has its star too (Generators is starred to begin with).
     await expect(kit.getByRole('button', { name: 'Unstar Generators and tables' })).toBeVisible()
     // A phone has World settings, Viewing as and Tips in one row at the top, above Find a tool (4a); a laptop has them in its sidebar.
@@ -331,7 +331,7 @@ test.describe('Undo on the More area’s quick removes', () => {
 
       await open(page, `/w/${world.slug}/settings?tab=sheets`)
       await page.getByPlaceholder('Name, e.g. Ship').fill('Airship')
-      await page.getByRole('button', { name: '+ New type' }).click()
+      await page.getByRole('button', { name: '+ New kind' }).click()
       const remove = page.getByRole('button', { name: 'Remove the type Airships' })
       await remove.click()
       await expect(remove).toHaveCount(0)
@@ -903,30 +903,28 @@ test('turning off a link or sync first says what stops working (a pretend cloud)
     await open(page, `${w}/settings?tab=players`)
     await expect(page.getByText('Sync is on.')).toBeVisible()
 
-    // Each asks first, saying what stops working; saying no changes nothing.
-    const asked: string[] = []
-    let answer = false
-    page.on('dialog', (d) => {
-      asked.push(d.message())
-      void (answer ? d.accept() : d.dismiss())
-    })
-    for (const [button, words] of [
-      ['Turn off link', 'can’t be undone'],
-      ['Turn off invites', 'Players who already joined stay in'],
-      ['Turn off co-GM link', 'can’t be undone'],
-      ['Stop syncing on this device', 'stop reaching the cloud'],
+    // Each asks first in the app's own box, saying what stops working; Cancel (where the focus starts) changes nothing.
+    const ask = page.locator('.modal[role=dialog]')
+    for (const [button, title, words] of [
+      ['Turn off link', 'Turn off the public wiki link?', 'can’t be undone'],
+      ['Turn off invites', 'Turn off invites?', 'Players who already joined stay in'],
+      ['Turn off co-GM link', 'Turn off the co-GM link?', 'can’t be undone'],
+      ['Stop syncing on this device', 'Stop syncing this world on this device?', 'stop reaching the cloud'],
     ]) {
       await page.getByRole('button', { name: button, exact: true }).click()
-      await expect.poll(() => asked.at(-1) ?? '').toContain(words)
+      await expect(ask).toHaveAccessibleName(title)
+      await expect(ask).toContainText(words)
+      await ask.getByRole('button', { name: 'Cancel' }).click()
+      await expect(ask).toHaveCount(0)
     }
-    expect(asked).toHaveLength(4)
     expect(state.writes.filter((x) => x.startsWith('DELETE gm_invites'))).toEqual([])
     expect(state.links).toMatchObject({ share_token: 'wiki-token', invite_token: 'invite-token' })
     await expect(page.getByText('Sync is on.')).toBeVisible()
 
-    // Yes turns the invite link off.
-    answer = true
+    // Yes turns the invite link off. The focus starts on Cancel, so Enter alone changes nothing.
     await page.getByRole('button', { name: 'Turn off invites', exact: true }).click()
+    await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await ask.getByRole('button', { name: 'Turn off invites' }).click()
     await expect.poll(() => state.links!.invite_token).toBeNull()
     await expect(page.getByRole('button', { name: 'Create invite link' })).toBeVisible()
   } finally {
@@ -1101,4 +1099,26 @@ test('“Show players” names only the panel (23b): the GM’s Handouts screen 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\s*Handouts\s*\??\s*$/)
   await expect(page.locator('#handouts-show')).toHaveCount(0)
   await shot(page, `show-players-names-${device}`)
+})
+
+test('“New” in the Toolbox marks only a tool that came after this device first opened it, for two weeks (WORDS-8)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  // A device opening the Toolbox for the first time: everything is new to it, so nothing says New.
+  await open(page, `${w}/more`)
+  await expect(page.locator('.tool-new')).toHaveCount(0)
+  // A device that began before the tools of December came: they are New on it, for two weeks.
+  await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-11-01'), first: {} })))
+  await page.reload()
+  await expect(page.locator('.tool-new').first()).toBeVisible()
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.toolbox.new')!).first as Record<string, number>)
+  expect(Object.keys(first).length).toBeGreaterThan(0)
+  // Two weeks after this device first listed them, they are just tools.
+  const long = Date.now() - 15 * 24 * 60 * 60 * 1000
+  await page.evaluate((long) => {
+    const v = JSON.parse(localStorage.getItem('atlas.toolbox.new')!)
+    for (const k of Object.keys(v.first)) v.first[k] = long
+    localStorage.setItem('atlas.toolbox.new', JSON.stringify(v))
+  }, long)
+  await page.reload()
+  await expect(page.locator('.tool-new')).toHaveCount(0)
 })

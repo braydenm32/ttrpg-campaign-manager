@@ -21,8 +21,8 @@ import { toast } from './undo'
 export const DEFAULT_STARS = ['m:generators', 'm:lookup', 'm:handouts', 'm:sounds']
 
 /**
- * When a tool arrived, so the Toolbox can mark it "New" for two months. Only tools that came after
- * the menus were first laid out (most of them in December 2026).
+ * When a tool arrived, so the Toolbox can mark it "New". Only tools that came after the menus were
+ * first laid out (most of them in December 2026); a new tool gets its line here.
  */
 const ADDED: Record<string, string> = {
   't:cards': '2026-12-09',
@@ -57,12 +57,44 @@ const ADDED: Record<string, string> = {
   't:familykind': '2026-12-15',
   'm:one-file': '2026-12-09',
 }
-const NEW_FOR = 60 * 24 * 60 * 60 * 1000
+/** How long a tool stays “New” on a device after its Toolbox first lists it. */
+const NEW_FOR = 14 * 24 * 60 * 60 * 1000
+const SEEN_KEY = 'atlas.toolbox.new'
+type Seen = { since: number; first: Record<string, number> }
+/** What this device has noted (a first look starts it now, and says it must be kept). */
+const readSeen = (now: number): [Seen, boolean] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') as Seen | null
+    if (v && typeof v.since === 'number' && v.first && typeof v.first === 'object') return [v, false]
+  } catch {
+    // (no storage, or something unreadable: start again)
+  }
+  return [{ since: now, first: {} }, true]
+}
+const save = (seen: Seen) => {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen))
+  } catch {
+    // (a device with no storage marks nothing)
+  }
+}
+const DAY = 24 * 60 * 60 * 1000
 
-/** Whether a tool is new enough to be marked "New". */
+/**
+ * Whether a tool is marked "New" in the Toolbox (WORDS-8): only one that came in an update after
+ * this device first opened the Toolbox (so a newcomer, to whom everything is new, sees none), and
+ * only for two weeks from the first time this device listed it. Kept on the device (localStorage),
+ * never in the world.
+ */
 export function isNew(key: string, now = Date.now()) {
   const when = ADDED[key] && Date.parse(ADDED[key])
-  return !!when && now - when >= 0 && now - when < NEW_FOR
+  if (!when) return false
+  const [seen, unsaved] = readSeen(now)
+  // A tool already there (the whole day it came) when this device began is nobody's news.
+  const old = when + DAY <= seen.since
+  if (!old && !seen.first[key]) seen.first[key] = now
+  if (unsaved || (!old && seen.first[key] === now)) save(seen)
+  return !old && now - seen.first[key] < NEW_FOR
 }
 
 /** A More item or tool by its key, if the GM has it now (a star can outlive a tool switched off). */

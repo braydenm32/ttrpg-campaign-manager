@@ -27,14 +27,14 @@
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
 .screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: rgb(13 13 18 / .88); color: #f3e7cc; font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px rgb(0 0 0 / .45); }
-.screen-table h2 { margin: 0; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: #d8ccb3; display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
+.screen-table h2 { margin: 0; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: #d8ccb3; display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .screen-table .turn-order > .muted { display: none; }
 .screen-table .turn-order ol { margin: 0; gap: .25em; }
 .screen-table .turn-order li { background: rgb(255 255 255 / .08); color: inherit; padding: .3em .6em; border-left-width: .3em; }
 .screen-table .turn-order li.active { background: #f3e7cc; color: #1b1508; outline: none; font-weight: 700; }
-.screen-table .turn-order li .small { font-size: .7em; text-transform: uppercase; letter-spacing: .06em; }
+.screen-table .turn-order li .small { font-size: max(.8rem, .7em); text-transform: uppercase; letter-spacing: .06em; }
 .screen-table .turn-order li .muted { color: #d8ccb3; }
 .screen-table .timer-list { margin: 0; gap: .25em; }
 .screen-table .timer-list li { background: rgb(255 255 255 / .08); padding: .3em .6em; }
@@ -133,7 +133,7 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-strip-looked button { margin-left: auto; min-height: 44px; min-width: 44px; }
 .play-strip-held { flex: 1 1 100%; order: 3; color: var(--chrome-muted, #a9a092); }
 .play-undo { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .4em; }
-.play-face { flex: none; box-sizing: border-box; width: 2.6em; height: 2.6em; border-radius: 50%; border: 3px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: .85em; font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.play-face { flex: none; box-sizing: border-box; width: 2.6em; height: 2.6em; border-radius: 50%; border: 3px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: max(.8rem, .85em); font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .play-face img { width: 100%; height: 100%; object-fit: cover; }
 
 /* A map put up while the player was typing (or had a box open): it waits here instead of taking them away. */
@@ -182,7 +182,7 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-row .segmented { border-color: var(--chrome-line, #36303f); }
 .play-tool-row .segmented button { color: var(--chrome-ink, #ece6da); }
 .play-tool-row .segmented button.on { background: #e0b354; color: #1b1508; }
-.play-tool-row .segmented small { font-size: .72rem; opacity: .8; }
+.play-tool-row .segmented small { font-size: .8rem; opacity: .8; }
 .play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink, #ece6da); border-color: var(--chrome-line, #36303f); }
 .play-tool-off { color: #ecd49a; font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }

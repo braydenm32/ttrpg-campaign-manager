@@ -151,7 +151,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
   return (
     <div className="site-generators">
       <p className="muted small">
-        <Ico as={MapTrifold} /> One click makes a drawn map you can change in the map builder, with a page for each room or building pinned on it. Everything starts {words.hidden}.
+        <Ico as={MapTrifold} /> One press makes a drawn map you can change in the map builder, with a page for each room or building pinned on it. Everything starts {words.hidden}.
       </p>
       <div className="row wrap">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (or leave it to chance)" aria-label="Name of the dungeon or village" />

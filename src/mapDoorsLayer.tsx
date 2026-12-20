@@ -8,6 +8,7 @@ import { Help } from './help'
 import { doorIconSvg } from './icons'
 import { doorEntry, withDoor, type MapDoor } from './mapDoors'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 
 /**
  * Doors on a map (sums in src/mapDoors.ts): the GM's badges to open and shut them with a click, on the
@@ -120,7 +121,7 @@ export function DoorBadges({ map, doors }: { map: Pick<WorldMap, 'id'>; doors: M
 export function DoorsNote() {
   return (
     <span className="row small doors-note">
-      <strong>Doors</strong> <Help topic="mapDoors" /> <span className="muted">Click one to open or shut it.</span>
+      <strong>Doors</strong> <Help topic="mapDoors" /> <span className="muted">{forDevice('Click one to open or shut it.')}</span>
     </span>
   )
 }

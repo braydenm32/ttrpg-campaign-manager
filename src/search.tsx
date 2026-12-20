@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CampaignFilter, useCampaignFilter } from './campaignPages'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
-import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
+import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, readerLabel, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
 import { kindsFor } from './building'
 import { Help, HELP } from './help'
 import { Ico, TypeIcon } from './icons'
@@ -109,7 +109,7 @@ export function searchWorld(
       }
     }
     if (score)
-      hits.push({ key: e.id, to: `${pagePath(worldId, e.id)}`, icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, kind: typeLabel(e, world).one, snippet: snippet || e.summary, score, gmOnly: isGM && e.visibility === 'gm' })
+      hits.push({ key: e.id, to: `${pagePath(worldId, e.id)}`, icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, kind: readerLabel(e, world, isGM).one, snippet: snippet || e.summary, score, gmOnly: isGM && e.visibility === 'gm' })
   }
   for (const s of sessions) {
     const title = `#${s.number} ${s.title}`

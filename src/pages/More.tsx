@@ -169,7 +169,8 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
       {starred.length > 0 && (
         <section className="more-group toolbox-starred">
           <h2>Starred</h2>
-          <ul className="more-list">{starred.map(tile)}</ul>
+          {/* One row of small links, as the cards' tools are, each with its own star (FRAME-15). */}
+          <ul className="toolbox-links">{starred.map(link)}</ul>
         </section>
       )}
       {shownCards.length > 0 && (

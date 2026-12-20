@@ -7,7 +7,7 @@ import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { familyOf, linksOf, toneOf } from '../relations'
 import { useViewMode } from '../viewMode'
 import { Ico, TypeIcon } from '../icons'
-import { Graph } from '@phosphor-icons/react'
+import { Graph, TreeStructure } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { useCharacterOwners } from '../players/owners'
 
@@ -109,7 +109,7 @@ export default function RelationWeb() {
               Web
             </button>
             <button className={mode === 'family' ? 'on' : ''} onClick={() => setParam('view', 'family')}>
-              🌳 Family tree
+              <Ico as={TreeStructure} /> Family tree
             </button>
           </div>
           <select value={show} onChange={(e) => setParam('show', e.target.value)} aria-label="Which pages to show">
@@ -391,7 +391,7 @@ function WebGraph({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]; 
           return (
             <g key={e.id} className={`web-edge tone-${toneOf(e.kind)}`}>
               <path d={`M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`} markerEnd="url(#web-arrow)" vectorEffect="non-scaling-stroke" />
-              <text x={(mx + cx) / 2} y={(my + cy) / 2 - 4 * ui} textAnchor="middle" style={{ fontSize: `${11 * ui}px`, strokeWidth: `${3 * ui}px` }}>
+              <text x={(mx + cx) / 2} y={(my + cy) / 2 - 4 * ui} textAnchor="middle" style={{ fontSize: `${12 * ui}px`, strokeWidth: `${3 * ui}px` }}>
                 {e.kind}
               </text>
             </g>

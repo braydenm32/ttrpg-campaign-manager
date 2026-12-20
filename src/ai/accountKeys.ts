@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { cloudErrorMessage, supabase } from '../cloud/client'
 import { getAiSettings, onAiSettings, setAiSettings, type AiSettings, type DeviceKeys } from './settings'
+import { sure } from '../review'
 
 /**
  * "Save to my account": the GM's AI keys kept in their own row of `ai_keys`, which no other user can
@@ -139,18 +140,25 @@ export async function startAccountKeys(id: string) {
   const own: DeviceKeys = { anthropicKey: '', assemblyKey: '', ...s.ownKeys }
   if (!s.keysInAccount) {
     // Joining: a key already here that the account doesn't have goes up only if it's this person's.
-    const extra = SLOTS.filter((slot) => s[slot.key].trim() && s[slot.key].trim() !== theirs[slot.key])
-    const unsure = extra.filter((slot) => !theirs[slot.key] && !s[slot.by])
+    const extraOf = (a: AiSettings) => SLOTS.filter((slot) => a[slot.key].trim() && a[slot.key].trim() !== theirs[slot.key])
+    const unsure = extraOf(s).filter((slot) => !theirs[slot.key] && !s[slot.by])
     const two = unsure.length > 1
     const agreed =
       unsure.length > 0 &&
-      confirm(
-        `This device already has ${two ? 'Anthropic and AssemblyAI keys' : `an ${unsure[0].name} key`} that ${two ? 'aren’t' : 'isn’t'} in your account. ${two ? 'Are they' : 'Is it'} yours? Someone else using this browser may have added ${two ? 'them' : 'it'}.\n\nOK adds ${two ? 'them' : 'it'} to your Warded Atlas account, so every device you sign in on gets ${two ? 'them' : 'it'}. Cancel leaves ${two ? 'them' : 'it'} out: set aside while you’re signed in, and back when you sign out.`,
-      )
-    for (const slot of extra) {
-      const mine = s[slot.key].trim()
-      const by = s[slot.by]
-      if (!theirs[slot.key] && (by === id || (!by && agreed))) next[slot.key] = mine
+      (await sure({
+        title: two ? 'Are these keys yours?' : `Is this ${unsure[0].name} key yours?`,
+        note: `This device already has ${two ? 'Anthropic and AssemblyAI keys' : `an ${unsure[0].name} key`} that ${two ? 'aren’t' : 'isn’t'} in your account. Someone else using this browser may have added ${two ? 'them' : 'it'}. Adding ${two ? 'them' : 'it'} to your Warded Atlas account means every device you sign in on gets ${two ? 'them' : 'it'}. Left out, ${two ? 'they are' : 'it is'} set aside while you’re signed in, and back when you sign out.`,
+        confirm: 'Add to my account',
+        cancel: 'Leave out',
+      }))
+    // Signed out or in as someone else while the question was open: theirs to sort out, not this one's.
+    if (userId !== id) return
+    // A key typed in AI settings while the question was open counts: go by the settings as they are now.
+    const now = getAiSettings()
+    for (const slot of extraOf(now)) {
+      const mine = now[slot.key].trim()
+      const by = now[slot.by]
+      if (!theirs[slot.key] && (by === id || (!by && agreed && unsure.includes(slot)))) next[slot.key] = mine
       else if (!own[slot.key]) Object.assign(own, { [slot.key]: mine, [slot.by]: by })
     }
   }
@@ -177,13 +185,18 @@ export async function saveKeysToAccount(on: boolean) {
     // A key someone else typed here, or typed while no one was signed in, goes up only if this person says it's theirs.
     const unsure = SLOTS.filter((slot) => s[slot.key].trim() && s[slot.by] !== userId)
     const two = unsure.length > 1
+    const me = userId
     if (
       unsure.length &&
-      !confirm(
-        `${two ? 'Are the Anthropic and AssemblyAI keys' : `Is the ${unsure[0].name} key`} on this device yours? Someone else using this browser may have added ${two ? 'them' : 'it'}.\n\nOK saves ${two ? 'them' : 'it'} to your account as yours.`,
-      )
+      !(await sure({
+        title: `${two ? 'Are the Anthropic and AssemblyAI keys' : `Is the ${unsure[0].name} key`} on this device yours?`,
+        note: `Someone else using this browser may have added ${two ? 'them' : 'it'}. Saving ${two ? 'them' : 'it'} puts ${two ? 'them' : 'it'} in your account as yours.`,
+        confirm: 'Save to my account',
+      }))
     )
       return
+    // Signed out or in as someone else while the question was open: the answer was about the other account.
+    if (!userId || userId !== me) return
     const id = userId
     setAiSettings({ anthropicBy: id, assemblyBy: id })
     // In step only once the account has them: if that fails (offline, say), the tick stays off and says why.

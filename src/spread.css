@@ -14,7 +14,7 @@
 
 /* A page or a text: a sheet of paper, its title at the top. */
 .spread-item:is(.kind-text, .kind-page) { background: #ede3cf; color: #2b2420; border-radius: .4cqw; padding: .8em 1em; box-shadow: 0 .3cqw 1.2cqw rgba(0, 0, 0, .3); font-family: var(--font-book); }
-.spread-item:is(.kind-text, .kind-page) .spread-name { order: -1; text-align: left; text-transform: uppercase; letter-spacing: .1em; font-size: .8em; color: #6d5d47; margin: 0 0 .4em; }
+.spread-item:is(.kind-text, .kind-page) .spread-name { order: -1; text-align: left; text-transform: uppercase; letter-spacing: .1em; font-size: max(.8rem, .8em); color: #6d5d47; margin: 0 0 .4em; }
 .spread-item:is(.kind-text, .kind-page) .showing-view img { max-width: 100%; max-height: 45%; object-fit: contain; align-self: center; }
 .spread-item .showing-view .markdown,
 .players-screen .spread-item .showing-view .markdown,

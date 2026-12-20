@@ -546,7 +546,7 @@ export function TableDice({ worldId, cloudId, who, system }: { worldId: string; 
           </label>
         )
       }
-      note={cloudId ? (toGM ? 'Only your GM sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while your GM isn’t playing live.'}
+      note={cloudId ? (toGM ? 'Only your GM sees your next rolls.' : 'Everyone at the table sees your rolls.') : 'Just for you: nobody else sees these rolls while no game is being played live.'}
     />
   )
 }
@@ -619,7 +619,7 @@ export function RollableFacts({ facts, system, cloudId, who, name }: { facts: En
         </form>
       )}
       {last && <RollResult r={last} />}
-      {picked && <p className="muted small">{cloudId ? `Everyone at the table sees ${name}’s roll.` : 'Just for you: nobody else sees it while your GM isn’t playing live.'}</p>}
+      {picked && <p className="muted small">{cloudId ? `Everyone at the table sees ${name}’s roll.` : 'Just for you: nobody else sees it while no game is being played live.'}</p>}
       {note && <p className="error small">{note}</p>}
     </>
   )

@@ -7,7 +7,7 @@ import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { ArrowLeft, Backpack, Minus, Plus, X } from '@phosphor-icons/react'
+import { ArrowLeft, Backpack, Coins, Minus, Plus, Shield, X, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { partyLoot, quantityLabel } from '../counts'
 import { changeCoin, editPurse, tidyPurse } from '../purse'
@@ -33,15 +33,15 @@ export default function PartyLoot() {
 
   const loot = partyLoot(entities, world)
   // Player characters always get a section, even with empty pockets.
-  const groups: { id: string; name: string; link?: string; items: Entity[] }[] = [
-    { id: 'party', name: '🎒 Party stash', items: loot.stash },
-    ...loot.members.map(({ holder: h, items }) => ({ id: h.id, name: `🛡️ ${h.name}`, link: pagePath(worldId, h.id), items })),
+  const groups: { id: string; name: string; icon: PhosphorIcon; link?: string; items: Entity[] }[] = [
+    { id: 'party', name: 'Party stash', icon: Backpack, items: loot.stash },
+    ...loot.members.map(({ holder: h, items }) => ({ id: h.id, name: h.name, icon: Shield, link: pagePath(worldId, h.id), items })),
   ]
   // Characters with empty pockets share one line instead of a block each.
   const emptyHanded = loot.members.filter((m) => !m.items.length).map((m) => m.holder)
   // Who else can be picked as a carrier: whoever carries something now.
   const others = [...new Set(loot.elsewhere.map((i) => i.heldBy!))].flatMap((id) => entities.filter((e) => e.id === id))
-  const holders = [...groups, ...others.map((h) => ({ id: h.id, name: `${h.type === 'npc' ? '🧙' : '📍'} ${h.name}` }))]
+  const holders = [...groups, ...others.map((h) => ({ id: h.id, name: h.name }))]
 
   return (
     <div className="page">
@@ -60,7 +60,9 @@ export default function PartyLoot() {
         .filter((g) => g.id === 'party' || g.items.length)
         .map((g) => (
           <section key={g.id}>
-            <h2>{g.link ? <Link to={g.link}>{g.name}</Link> : g.name}</h2>
+            <h2>
+              <Ico as={g.icon} /> {g.link ? <Link to={g.link}>{g.name}</Link> : g.name}
+            </h2>
             {g.items.length === 0 ? (
               <p className="muted small">Nothing in the stash.</p>
             ) : (
@@ -164,7 +166,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
     <section className="card coin-purse">
       <div className="row spread wrap">
         <h2>
-          💰 The party’s purse {editable && <Help topic="lootSteps" />}
+          <Ico as={Coins} /> The party’s purse {editable && <Help topic="lootSteps" />}
         </h2>
         {editable && coin.length > 0 && (
           <div className="row coin-steps" role="group" aria-label="How many coins each tap">

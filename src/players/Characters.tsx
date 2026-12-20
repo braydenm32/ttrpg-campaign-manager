@@ -14,6 +14,7 @@ import { ImportSheet } from '../sheets/ImportSheet'
 import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
 import { TextArea } from '../stretch'
+import { sure } from '../review'
 
 /** On a player character's page: who plays them, their player's notes, and claim / let go buttons. */
 export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: World }) {
@@ -102,9 +103,12 @@ export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: Wo
         <button
           className="ghost small"
           disabled={busy}
-          onClick={() =>
-            confirm(owner.mine ? 'Let go of this character? Your notes on them will be removed.' : `Release ${entity.name} from ${owner.name}? Their notes will be removed.`) &&
-            run(() => releaseCharacter(memberOf ?? world.id, entity.id, !!memberOf))
+          onClick={async () =>
+            (await sure(
+              owner.mine
+                ? { title: 'Let go of this character?', note: 'Your notes on them will be removed for good.', confirm: 'Let go', danger: true }
+                : { title: `Release ${entity.name} from ${owner.name}?`, note: 'Their notes will be removed for good.', confirm: 'Release', danger: true },
+            )) && run(() => releaseCharacter(memberOf ?? world.id, entity.id, !!memberOf))
           }
         >
           {owner.mine ? (owner.pending ? 'Take back my request' : 'Let go of this character') : owner.pending ? 'Decline' : 'Release from this player'}
@@ -189,7 +193,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               </div>
             ))}
             <button type="button" onClick={() => setFields([...fields, { key: '', value: '' }])}>
-              + Field
+              + Detail
             </button>
             <label>
               About {firstName(entity.name)} (your GM and the whole table read this)
@@ -263,7 +267,7 @@ function OlderNotes({ entity, cloudId, notes, onMoved }: { entity: Entity; cloud
         <button className="small" disabled={busy} onClick={() => void run(true)}>
           Move into “About {firstName(entity.name)}”
         </button>
-        <button className="small ghost" disabled={busy} onClick={() => confirm('Clear these notes? Nobody will see them any more.') && void run(false)}>
+        <button className="small ghost" disabled={busy} onClick={async () => (await sure({ title: 'Clear these notes?', note: 'Nobody will see them any more, and they can’t be brought back.', confirm: 'Clear them', danger: true })) && void run(false)}>
           Clear them
         </button>
       </div>

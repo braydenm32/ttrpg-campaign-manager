@@ -48,8 +48,8 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
   const transcribed = session.recordings.filter((r) => r.transcript && !r.transcript.pending).length
   // Either notes box will do: what happened, or (for a session from before there were two) the one box.
   const hasMaterial = transcribed > 0 || session.notes.trim().length > 0 || !!session.happened?.trim()
-  const prompt = () => buildRecapPrompt(world, session, entities, game)
-  const estimate = hasMaterial ? recapCost(estimateTokens(prompt()), 6000) : undefined
+  const recapPrompt = () => buildRecapPrompt(world, session, entities, game)
+  const estimate = hasMaterial ? recapCost(estimateTokens(recapPrompt()), 6000) : undefined
   // Another tab or device writing this recap right now (it says so on the session while it writes).
   const elsewhere = session.recapWriting && session.recapWriting.tab !== THIS_TAB && Date.now() - session.recapWriting.since < STALE ? session.recapWriting : undefined
 
@@ -66,7 +66,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
     setError('')
     setCost('')
     const key = settings.anthropicKey.trim()
-    const text = prompt()
+    const text = recapPrompt()
     const title = `The write-up of session ${session.number}`
     const sessionId = session.id
     startJob(
@@ -124,7 +124,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
         </div>
       ) : (
         <div className="row wrap">
-          <OpenInChat text={prompt} onOpened={onOpened} disabled={!hasMaterial} />
+          <OpenInChat text={recapPrompt} onOpened={onOpened} disabled={!hasMaterial} />
           <button
             className="primary"
             onClick={write}
@@ -148,14 +148,14 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
       )}
       {!settings.anthropicKey.trim() && !writing && (
         <p className="muted small">
-          “Open in Claude” and “Open in ChatGPT” are free with your own account there. For one click, add an Anthropic API key in{' '}
+          “Open in Claude” and “Open in ChatGPT” are free with your own account there. To do it in one press, add an Anthropic API key in{' '}
           <Link to={`${worldPath(world.id)}/settings?tab=device`}>World settings › This device</Link>.
         </p>
       )}
 
       {mode === 'paste' && !writing && (
         <div className="recap-paste">
-          {opened && <OpenedNote opened={opened} onCopyAgain={() => void copyNow(prompt()).then((copied) => setOpened({ ...opened, copied }))} />}
+          {opened && <OpenedNote opened={opened} onCopyAgain={() => void copyNow(recapPrompt()).then((copied) => setOpened({ ...opened, copied }))} />}
           <TextArea rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the reply here" />
           <div className="row">
             <button
@@ -221,10 +221,24 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
 
   const append = (existing: string, text: string) => (existing.trim() ? `${existing.trimEnd()}\n\n${text}` : text)
   const updatesLeft = !!draft.updates?.length && !draft.updatesDone
-  const finish = () => {
-    if (!done.gm && !done.players && !confirm('Throw this draft away?')) return
-    if ((done.gm || done.players) && updatesLeft && !confirm('You haven’t added the suggested world updates yet. Close the draft anyway?')) return
-    db.sessions.update(session.id, { recapDraft: undefined })
+  const finish = async () => {
+    if (
+      (done.gm || done.players) &&
+      updatesLeft &&
+      (await ask({
+        title: 'Close the draft?',
+        note: 'You haven’t added the suggested world updates yet. Closed, the draft and its updates are gone.',
+        confirm: 'Close the draft',
+        cancel: 'Keep it open',
+        danger: true,
+      })) !== 'ok'
+    )
+      return
+    // Nothing of it used yet: no question, the note's Undo puts the draft back with your edits.
+    const unused = !done.gm && !done.players
+    const was: RecapDraft = { ...draft, gm, players }
+    await db.sessions.update(session.id, { recapDraft: undefined })
+    if (unused) toast('Draft thrown away.', () => db.sessions.update(session.id, { recapDraft: was }))
   }
 
   const useGm = async () => {

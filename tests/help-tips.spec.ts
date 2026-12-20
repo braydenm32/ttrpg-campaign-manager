@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { expectations, ROUTES } from './routes'
-import { BUILDING_HELP, HELP, PLAYER_HELP, tipParts } from '../src/help'
+import { BUILDING_HELP, HELP, PLAYER_HELP, SHORT_WORDS, tipParts } from '../src/help'
 
 /**
  * Help tips ("?"), on a laptop. A "?" shows only beside a title (src/help.tsx, TITLE), so a tip put
@@ -46,7 +46,17 @@ test('a tip that names “Players and sharing” has a worldbuilding wording tha
   }
 })
 
-test('a tip is cut after its second sentence, word for word, and one of one or two sentences is whole', () => {
+test('a worldbuilding wording speaks of readers, not of the GM, players, sessions or the party (WORDS-2)', () => {
+  // These few say what starting a campaign would bring, so they name it.
+  const aboutTheGame = new Set(['liveMap', 'gameSystem', 'readAloud', 'discord'])
+  for (const [topic, text] of Object.entries(BUILDING_HELP)) {
+    if (aboutTheGame.has(topic)) continue
+    expect(text, topic).not.toMatch(/\b(GM|GMs|co-GMs?|players?|player’s|players’|sessions?|party|campaigns?|NPCs?)\b/)
+  }
+  expect(Object.keys(BUILDING_HELP).length).toBeGreaterThan(80)
+})
+
+test('a tip is cut after its second sentence (its first alone when the two pass 40 words), word for word, and a short one is whole (WORDS-3)', () => {
   const all = [...Object.values(HELP), ...Object.values(BUILDING_HELP), ...Object.values(PLAYER_HELP)] as string[]
   let cut = 0
   for (const text of all) {
@@ -65,11 +75,20 @@ test('a tip is cut after its second sentence, word for word, and one of one or t
   expect(cut).toBeGreaterThan(50)
   expect(tipParts('One. Two.')).toEqual(['One. Two.', ''])
   expect(tipParts('One sentence only.')).toEqual(['One sentence only.', ''])
-  expect(tipParts('One (e.g. this). Two! Three? Four.')).toEqual(['One (e.g. this). Two!', 'Three? Four.'])
-  expect(tipParts('One… Two. 3 more.')).toEqual(['One… Two.', '3 more.'])
+  // Short tips show whole; a long one opens on two sentences, or one when two would be long.
+  expect(tipParts('One (e.g. this). Two! Three? Four.')).toEqual(['One (e.g. this). Two! Three? Four.', ''])
+  const pad = (n: number) => Array(n).fill('word').join(' ')
+  expect(tipParts(`One ${pad(5)}. Two ${pad(5)}! Three ${pad(50)}.`)).toEqual([`One ${pad(5)}. Two ${pad(5)}!`, `Three ${pad(50)}.`])
+  expect(tipParts(`One… Two. 3 ${pad(60)}.`)).toEqual(['One… Two.', `3 ${pad(60)}.`])
+  expect(tipParts(`One ${pad(30)}. Two ${pad(30)}. Three.`)).toEqual([`One ${pad(30)}.`, `Two ${pad(30)}. Three.`])
+  // Every tip's opening stays within the budget: a first sentence longer than that is split in the tip.
+  for (const text of all) {
+    const [first, rest] = tipParts(text)
+    if (rest) expect(first.split(/\s+/).length, first).toBeLessThanOrEqual(SHORT_WORDS)
+  }
 })
 
-test('a long tip shows two sentences and More; More shows the whole tip in a wider box, and closing it starts short again', async ({ page, world }) => {
+test('a long tip shows two sentences and More; More shows the whole tip in the same box, taller, and closing it starts short again', async ({ page, world }) => {
   await setView(page, world, 'gm')
   await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}?edit=1`)
   const tip = page.locator('.arms-edit .help')
@@ -79,11 +98,17 @@ test('a long tip shows two sentences and More; More shows the whole tip in a wid
   await tip.getByRole('button', { name: 'What’s this?' }).click()
   await expect(bubble).toContainText(first)
   await expect(bubble).not.toContainText(rest.slice(0, 40))
-  const narrow = (await bubble.boundingBox())!.width
+  // Short really is short (WORDS-3): More and Hide all tips share a line, and the whole tip is as wide.
+  const short = (await bubble.boundingBox())!
+  const more = (await bubble.getByRole('button', { name: 'More of this tip' }).boundingBox())!
+  const off = (await bubble.getByRole('button', { name: 'Hide all tips' }).boundingBox())!
+  expect(Math.abs(more.y - off.y)).toBeLessThan(4)
   await bubble.getByRole('button', { name: 'More of this tip' }).click()
   await expect(bubble).toContainText(rest.slice(0, 40))
   await expect(bubble.getByRole('button', { name: 'More of this tip' })).toHaveCount(0)
-  expect((await bubble.boundingBox())!.width).toBeGreaterThan(narrow)
+  const whole = (await bubble.boundingBox())!
+  expect(Math.abs(whole.width - short.width)).toBeLessThan(2)
+  expect(whole.height).toBeGreaterThan(short.height)
   await page.keyboard.press('Escape')
   await expect(bubble).toHaveCount(0)
   await tip.getByRole('button', { name: 'What’s this?' }).click()

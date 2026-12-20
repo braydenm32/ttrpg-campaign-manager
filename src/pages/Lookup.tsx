@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
-import { blankEntity, db, ENTITY_LABELS, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
+import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
@@ -507,11 +507,11 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
               </label>
               {!target && (
                 <label>
-                  Type
+                  Kind
                   <select value={pickedType} onChange={(e) => setType(e.target.value)}>
                     {kindsFor(PICKER_TYPES.filter((t) => t !== 'pc' && t !== 'table'), words.building, pickedType).map((t) => (
                       <option key={t} value={t}>
-                        {ENTITY_LABELS[t].icon} {kindLabel(t, worldId).one}
+                        {kindLabel(t, worldId).one}
                       </option>
                     ))}
                     {(world?.customTypes ?? []).map((c) => (
@@ -521,7 +521,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                     ))}
                     {beast && !beasts && (
                       <option value={NEW_BEAST}>
-                        {BEAST.icon} {BEAST.one} (adds {BEAST.many} as a kind of page)
+                        {BEAST.one} (adds {BEAST.many} as a kind of page)
                       </option>
                     )}
                   </select>

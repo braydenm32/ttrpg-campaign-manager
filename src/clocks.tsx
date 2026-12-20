@@ -85,10 +85,10 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
         </div>
         {isGM && (
           <div className="row small">
-            <button className="small" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
+            <button className="small" aria-label={`Take a segment off “${clock.name}”`} title="Take a segment off" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
               −
             </button>
-            <button className="small" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
+            <button className="small" aria-label={`Fill a segment of “${clock.name}”`} title="Fill a segment" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
               +
             </button>
             <label className="inline-check" title="Players can see this clock (on pages they can see)">

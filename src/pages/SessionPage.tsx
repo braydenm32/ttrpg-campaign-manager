@@ -43,6 +43,8 @@ import { PresentLine } from '../attendance'
 import { MySessionNote } from '../players/SessionNote'
 import { liveSessionOf, setLiveSession } from '../cloud/table'
 import { errorText } from '../errorWords'
+import { sure } from '../review'
+import { BroughtCard } from '../carryOver'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -179,7 +181,7 @@ function SessionStrip({ session, stage, world, view }: ViewProps & { view: 'prep
           <DraftText className="session-num" inputMode="numeric" aria-label="Session number" title={HELP.sessionTitle} saveOn="leave" value={String(session.number)} onCommit={(v) => update({ number: Number(v) || 0 })} />
           <DraftText className="session-name" aria-label="Session title" title={HELP.sessionTitle} value={session.title} onCommit={(title) => update({ title })} />
         </h1>
-        <Help topic="session" />
+        <Help topic="session" keep />
         <SavedMark />
       </div>
       <div className="strip-facts">
@@ -214,6 +216,8 @@ function PrepareView({ session, campaign, world, entities }: ViewProps) {
           { id: 'details', label: 'Details' },
         ]}
       />
+      {/* What this session brought from the last one, to keep or take off (the owner's 14a). */}
+      <BroughtCard key={session.id} session={session} world={world} />
       <LastTime session={session} entities={entities} worldId={world.id} />
       <PrepSheet session={session} entities={entities} worldId={world.id} />
       <NotesCard session={session} entities={entities} worldId={world.id} id="gm-notes" box="plan" />
@@ -620,7 +624,7 @@ export function Recorder({ session }: { session: Session }) {
           >
             {recovering === r.recordingId ? 'Recovering…' : 'Recover it'}
           </button>
-          <button className="small ghost" onClick={() => confirm('Throw this recording away?') && discardRecording(r.recordingId)}>
+          <button className="small ghost" onClick={async () => (await sure({ title: 'Throw this recording away?', note: 'What was recorded is deleted from this device for good.', confirm: 'Discard it', danger: true })) && discardRecording(r.recordingId)}>
             Discard
           </button>
         </div>
@@ -649,8 +653,8 @@ export function Recorder({ session }: { session: Session }) {
               setMark('')
             }}
           >
-            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Bookmark this moment (e.g. 'party meets the lich')" />
-            <button><Ico as={BookmarkSimple} /> Bookmark</button>
+            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Mark this moment (e.g. ‘party meets the lich’)" aria-label="Mark this moment" />
+            <button><Ico as={BookmarkSimple} /> Mark</button>
           </form>
           {bookmarks.length > 0 && (
             <ul className="bookmarks">

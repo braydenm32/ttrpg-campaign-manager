@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { BookmarkSimple, CaretDown, CaretRight, MapTrifold, PenNib, Plus, SlidersHorizontal, Stack, X } from '@phosphor-icons/react'
+import { BookmarkSimple, CaretDown, CaretRight, MapTrifold, PawPrint, PenNib, Plus, ShieldChevron, SlidersHorizontal, Stack, X } from '@phosphor-icons/react'
 import { addBeastKind, BEAST, beastKind } from './beasts'
 import { addFamilyKind, FAMILY, familyKind } from './families'
 import { saveFailed, toast } from './undo'
@@ -152,12 +152,12 @@ export function MoreKinds({ world, close, go }: { world: World; close: () => voi
         <span className="menu-more-kinds" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
           {!beastKind(world) && (
             <button role="menuitem" onClick={() => void add(BEAST, () => addBeastKind(world), 'a kind of page with its own sheet, a template and four tables to roll on.')}>
-              {BEAST.icon} {BEAST.one}
+              <Ico as={PawPrint} /> {BEAST.one}
             </button>
           )}
           {!familyKind(world) && (
             <button role="menuitem" onClick={() => void add(FAMILY, () => addFamilyKind(world), 'a kind of page with its own sheet and a template. A family’s page can have a coat of arms.')}>
-              {FAMILY.icon} {FAMILY.one}
+              <Ico as={ShieldChevron} /> {FAMILY.one}
             </button>
           )}
           <button role="menuitem" onClick={() => go(`${worldPath(world.id)}/settings?tab=sheets&at=kinds`)}>

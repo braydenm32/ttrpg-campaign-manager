@@ -437,9 +437,11 @@ test('an email link for another account asks before switching, and a link of a k
 
     // A link for someone else's account: asked first, and No keeps you as you were.
     await page.goto('/?token_hash=def&type=magiclink')
-    await expect.poll(() => asked.length).toBe(1)
-    expect(asked[0]).toContain('This link signs in as stranger@example.com')
-    expect(asked[0]).toContain('you’re signed in as gm@example.com')
+    // In the app's own box, with Cancel to hand.
+    const ask = page.getByRole('dialog', { name: 'Switch to stranger@example.com?' })
+    await expect(ask).toContainText('This link signs in as stranger@example.com')
+    await expect(ask).toContainText('you’re signed in as gm@example.com')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
     await expect(notice).toContainText('Nothing changed: you’re still signed in as gm@example.com')
     expect(verified).toHaveLength(1)
     expect(await signedInAs()).toBe('gm@example.com')
@@ -471,8 +473,9 @@ test('signed out, a link to someone’s account asks first unless this device as
 
     // A sign-in link nobody here asked for: asked first, and No leaves you signed out.
     await page.goto('/?token_hash=abc&type=magiclink')
-    await expect.poll(() => asked.length).toBe(1)
-    expect(asked[0]).toContain('This link signs you in as stranger@example.com')
+    const ask = page.getByRole('dialog', { name: 'Sign in as stranger@example.com?' })
+    await expect(ask).toContainText('Only go ahead if you asked for this email yourself')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
     await expect(notice).toContainText('Nothing changed: you’re not signed in')
     expect(await token()).toBeNull()
 
@@ -528,7 +531,9 @@ test('signed out, a link to someone’s account asks first unless this device as
     await page.evaluate(() => localStorage.setItem('codex.emailAsked', JSON.stringify({ email: 'stranger@example.com', at: Date.now() })))
     await page.goto('/?token_hash=def&type=signup')
     await expect(notice).toContainText('Your email is confirmed and you’re signed in')
-    expect(asked).toHaveLength(1)
+    // Not asked: no box of the app's, and never the browser's.
+    await expect(page.getByRole('dialog', { name: /^Sign in as/ })).toHaveCount(0)
+    expect(asked).toEqual([])
     await expect.poll(token).toBe(theirs.access_token)
     // The note that this device asked is used up.
     expect(await page.evaluate(() => localStorage.getItem('codex.emailAsked'))).toBeNull()
@@ -558,7 +563,7 @@ test('a new password needs 10 characters with letters and numbers, said under th
     })
     const page = await context.newPage()
     await open(page, '/')
-    await page.getByRole('button', { name: '☁️ Sign in to sync' }).click()
+    await page.getByRole('button', { name: 'Sign in to sync' }).click()
     // Signing in doesn't ask for it, so older, shorter passwords still work.
     const signIn = page.getByRole('dialog', { name: 'Sign in' })
     await expect(signIn.getByLabel('Password')).toHaveAttribute('minlength', '8')

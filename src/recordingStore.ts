@@ -83,7 +83,7 @@ export async function beginRecording(session: Session, source: RecordSource) {
 
 export function addBookmark(text: string) {
   if (!live) return
-  live = { ...live, bookmarks: [...live.bookmarks, { id: newId(), t: (Date.now() - live.rec.startedAt) / 1000, text: text.trim() || 'Bookmark' }] }
+  live = { ...live, bookmarks: [...live.bookmarks, { id: newId(), t: (Date.now() - live.rec.startedAt) / 1000, text: text.trim() || 'Moment' }] }
   emit()
 }
 
