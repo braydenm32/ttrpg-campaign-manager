@@ -90,29 +90,46 @@ test('a long tip shows two sentences and More; More shows the whole tip in a wid
   await expect(bubble.getByRole('button', { name: 'More of this tip' })).toBeVisible()
 })
 
-test('from the keyboard: focus on “?” opens the tip, Tab reaches More and it stays open, Enter shows the rest (19a)', async ({ page, world }) => {
+test('from the keyboard: a “?” is one Tab stop that opens on Enter, Tab then reaches More, and Escape closes it back on the “?” (19a, POLISH-2)', async ({ page, world }) => {
   await setView(page, world, 'gm')
   await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}?edit=1`)
   const tip = page.locator('.arms-edit .help')
   const bubble = tip.getByRole('tooltip')
   const [, rest] = tipParts(HELP[(await tip.getAttribute('data-topic')) as keyof typeof HELP])
-  await tip.getByRole('button', { name: 'What’s this?' }).focus()
+  const button = tip.getByRole('button', { name: 'What’s this?' })
+  // Focus alone doesn't open it, so passing through costs one stop and covers nothing.
+  await button.focus()
+  await page.waitForTimeout(300)
+  await expect(bubble).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(button).not.toBeFocused()
+  await expect(bubble).toHaveCount(0)
+  // Enter opens it; Tab reaches More inside it, and it stays open.
+  await button.focus()
+  await page.keyboard.press('Enter')
   await expect(bubble).toBeVisible()
   await page.keyboard.press('Tab')
   const more = bubble.getByRole('button', { name: 'More of this tip' })
   await expect(more).toBeFocused()
-  // Longer than the tip's 200 ms close: still open with focus inside it.
   await page.waitForTimeout(500)
   await expect(more).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(bubble).toContainText(rest.slice(0, 40))
-  // Focus leaving the tip altogether (unpinned) closes it.
+  // Hide all tips is inside the open tip too.
+  await page.keyboard.press('Tab')
+  await expect(bubble.getByRole('button', { name: 'Hide all tips' })).toBeFocused()
+  // Escape closes it and gives the focus back to its “?”.
   await page.keyboard.press('Escape')
   await expect(bubble).toHaveCount(0)
-  await tip.getByRole('button', { name: 'What’s this?' }).focus()
+  await expect(button).toBeFocused()
+  // Space opens it as well, and Tab out of it closes it.
+  await page.keyboard.press(' ')
   await expect(bubble).toBeVisible()
   await page.keyboard.press('Shift+Tab')
   await expect(bubble).toHaveCount(0)
+  // Hover still opens it.
+  await button.hover()
+  await expect(bubble).toBeVisible()
 })
 
 async function tips(page: Page) {
