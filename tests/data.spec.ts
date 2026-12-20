@@ -334,3 +334,20 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     )
   }
 })
+
+test('a page that crashes offers its history, where an earlier version mends it', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const good = pageRow(world.id, 'Data Test Broken', { body: 'All was well.' })
+  const broken = { ...good, fields: 'not a list', updatedAt: Date.now() + 1 }
+  await open(page, `${w}/locations`)
+  await putBack(page, 'entities', [[good.id, broken]])
+  await putBack(page, 'history', [[`test-v-${good.id}`, { id: `test-v-${good.id}`, entityId: good.id, worldId: world.id, at: Date.now() - 60_000, reason: 'edit', entity: good }]])
+  try {
+    await open(page, `${w}/p/${slugify(String(good.name))}`)
+    await expect(page.locator('.error-screen')).toContainText('Something went wrong with this page')
+    await page.getByRole('button', { name: 'Open this page’s history' }).click()
+    await expect(page.getByRole('dialog', { name: 'History of Data Test Broken' })).toBeVisible()
+  } finally {
+    await forget(page, [good.id])
+  }
+})

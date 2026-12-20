@@ -1,7 +1,11 @@
 import { Component, useState, type MouseEvent, type ReactNode } from 'react'
 import { db } from './db'
 import { exportWorld } from './backup'
-import { hashRouting, hrefFor } from './paths'
+import { hashRouting, hrefFor, resolvePage, resolveWorld } from './paths'
+import { useLocation } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { HistoryModal } from './History'
+import { useViewMode } from './viewMode'
 
 type Props = { children: ReactNode; resetKey?: string; whole?: boolean; quiet?: boolean; fallback?: ReactNode }
 
@@ -72,6 +76,7 @@ function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
         >
           Download a backup of every world
         </button>
+        {!whole && <PageHistoryOffer />}
         <button onClick={() => navigator.clipboard?.writeText(text).catch(() => {})}>Copy the message</button>
         <label className="row small">
           <input type="checkbox" checked={withAudio} onChange={(e) => setWithAudio(e.target.checked)} />
@@ -80,5 +85,35 @@ function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
       </p>
       <pre className="small muted">{text}</pre>
     </div>
+  )
+}
+
+/**
+ * On a page that crashed, for the GM: its history, where an earlier version may mend it. Only where
+ * the page has earlier versions on this device; the history box has an error screen of its own, so a
+ * damaged version can't take this one down too.
+ */
+function PageHistoryOffer() {
+  const { pathname } = useLocation()
+  const { isGM, previewAs } = useViewMode()
+  const [open, setOpen] = useState(false)
+  const m = pathname.match(/^\/w\/([^/]+)\/[pe]\/([^/?#]+)/)
+  const worldId = m ? resolveWorld(decodeURIComponent(m[1])) : ''
+  const pageId = m ? resolvePage(worldId, decodeURIComponent(m[2])) : ''
+  const page = useLiveQuery(async () => {
+    if (!pageId) return null
+    const e = await db.entities.get(pageId)
+    return e && e.worldId === worldId && (await db.history.where({ entityId: e.id }).count()) ? e : null
+  }, [pageId, worldId])
+  if (!page || !isGM || previewAs) return null
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open this page’s history</button>
+      {open && (
+        <ErrorBoundary quiet fallback={<span className="small muted">The history of this page couldn’t be opened either.</span>}>
+          <HistoryModal entity={{ ...page, name: typeof page.name === 'string' ? page.name : 'this page' }} onClose={() => setOpen(false)} />
+        </ErrorBoundary>
+      )}
+    </>
   )
 }

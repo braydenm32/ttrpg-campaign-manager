@@ -78,7 +78,7 @@ async function restoreVersion(entity: Entity, v: PageVersion) {
   }
 }
 
-function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () => void }) {
+export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () => void }) {
   const versions = useLiveQuery(() => db.history.where({ entityId: entity.id }).reverse().sortBy('at'), [entity.id]) ?? []
   const [peek, setPeek] = useState<string>()
   return (
