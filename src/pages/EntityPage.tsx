@@ -40,6 +40,7 @@ import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
 import { CalDateInput, formatDate, formatSpan, toDays } from '../calendar'
+import { ageOfDate, justAYear } from '../timelineScale'
 import { RelationsBox } from '../relations'
 import { SessionMentions } from '../sessionMentions'
 import { ClocksBox } from '../clocks'
@@ -241,7 +242,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {e.type === 'event' &&
               [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
-              ` · ${e.eventEra === 'campaign' ? 'during the campaign' : (world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign')}`}
+              ` · ${eventPart(e, world)}`}
             {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].icon} ${URGENCY[e.threadUrgency].label}`}
@@ -765,6 +766,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const lent = useMemo(() => (readArms(d.arms) ? undefined : armsBearers(entities, world, false)(d)?.from), [entities, world, d])
   const image = useAssetUrl(d.imageId)
   const set = <K extends keyof Entity>(k: K, v: Entity[K]) => setD((x) => ({ ...x, [k]: v }))
+  // The words the date boxes wrote for a year alone, so they can be changed again as the year is typed.
+  const yearWords = useRef<string | undefined>(undefined)
   const [holderPick, setHolderPick] = useState(false)
   const [pickImage, setPickImage] = useState(false)
   const [findObject, setFindObject] = useState(false)
@@ -1047,7 +1050,32 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   <span>
                     Date on the calendar <Help topic="calendar" />
                   </span>
-                  <CalDateInput calendar={world.calendar} value={d.eventWhen} onChange={(v) => set('eventWhen', v)} />
+                  <CalDateInput
+                    calendar={world.calendar}
+                    value={d.eventWhen}
+                    onChange={(v) =>
+                      setD((x) => {
+                        if (!v) return { ...x, eventWhen: undefined }
+                        // The date picked decides: words that only gave a year give way to it, and it goes in the age it falls in.
+                        const words = x.eventDate && (x.eventDate === yearWords.current || justAYear(x.eventDate)) ? undefined : x.eventDate
+                        const age = ageOfDate({ eventWhen: v, eventEra: x.eventEra }, world.ages, world.calendar)
+                        yearWords.current = undefined
+                        return { ...x, eventWhen: v, eventDate: words, ...(age ? { eventAge: age.id, eventEra: 'pre' as const } : {}) }
+                      })
+                    }
+                    // A year alone (or a month and a year) stays as that, in the words below: no day is made up.
+                    onPart={(p) =>
+                      setD((x) => {
+                        const cal = world.calendar!
+                        const auto = !x.eventDate || x.eventDate === yearWords.current
+                        if (!auto) return x
+                        const words = p.year === undefined ? '' : `${p.month !== undefined && p.day === undefined ? `${cal.months[p.month]?.name ?? ''} ` : ''}${p.year}${cal.era ? ` ${cal.era}` : ''}`
+                        yearWords.current = words || undefined
+                        const age = p.year === undefined ? undefined : ageOfDate({ eventDate: words, eventEra: x.eventEra }, world.ages, cal)
+                        return { ...x, eventDate: words || undefined, ...(age ? { eventAge: age.id, eventEra: 'pre' as const } : {}) }
+                      })
+                    }
+                  />
                 </label>
               )}
               {world?.calendar && d.eventWhen && (
@@ -1487,3 +1515,10 @@ function AddInside({ parent }: { parent: Entity }) {
   )
 }
 
+/** Where an event sits on the timeline, as its page's header says it: the age its date falls in first, as the List and the Line file it. */
+function eventPart(e: Entity, world: World | null | undefined) {
+  const age = ageOfDate(e, world?.ages, world?.calendar)
+  if (age) return age.name
+  if (e.eventEra === 'campaign') return 'during the campaign'
+  return world?.ages?.find((a) => a.id === e.eventAge)?.name ?? 'before the campaign'
+}
