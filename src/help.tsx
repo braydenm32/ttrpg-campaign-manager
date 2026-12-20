@@ -534,7 +534,7 @@ export const HELP = {
   gettingStarted: 'Eight first steps for a new world, each with a button to the place where it’s done. Each one ticks itself when it’s done (the two optional ones can be skipped; bringing in notes ticks the first, pages you type yourself don’t; opening the Toolbox ticks the last), and the card stays on the Desk until all eight are ticked or you press Hide. Toolbox › Getting started brings it back, in any world. It’s remembered on this device. The example worlds don’t show it unless you bring it back.',
   inbox:
     'Everything your players sent that waits on you, oldest first: questions, what their characters do between sessions (downtime), asking to play a character, new characters they wrote up, and edits or new pages they suggest. Answer each one right here. Deleting, approving and turning down wait a few seconds with Undo before they reach the player. The number on Desk and Inbox counts what’s still waiting.',
-  comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. A campaign is one group’s story in this world; “+ Campaign” starts another.',
+  comingUp: 'Next sessions: the next few sessions of each running campaign, with their stage. “+ New session” plans the next session of the campaign in hand. A campaign is one group’s story in this world; “+ Another campaign” under the list starts another.',
   openQuests: 'The quests still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   recentChanges: 'The pages you changed or added most recently, newest first, to pick up where you left off.',
   deskParty: 'The player characters in the session’s campaign, with their armour class and hit points when their pages have them.',
@@ -544,7 +544,7 @@ export const HELP = {
   myName: 'The name the GM and the other players see you by: next to your character, in group notes and in the GM’s list of players. Typed it wrong when you joined? Change it here and everyone sees the new name. Your GM can rename you too.',
   joining: 'An invite link from your GM lets you join their world as a player. Paste it here if it opened somewhere else, sign in, type the name the table should call you (your name, not the link), and you’re in. You can change the name later in the Common Room under Me.',
   questions:
-    'Ask your GM something privately: about a page, or anything at all. Only your GM (and any co-GM) sees your question, and only you see the answer.',
+    'Ask your GM something privately: about a page, or anything at all. Only your GM sees your question, and only you see the answer.',
   editCharacter:
     'Keep your character’s details up to date: the one-line summary, stats and anything you want to write about them. Your GM sees your changes and can change them back.',
   character: 'Who plays this character. Players ask to play their character from here, and you approve it (here or in World settings) before it counts, so nobody can take someone else’s character or their secrets. You can release a claim later.',
@@ -680,7 +680,7 @@ export const HELP = {
   rewards:
     'What finishing the quest is worth. A reward is GM only until you click its eye to reveal it. “Give to the party” puts any coins in its text (like “200 gp”) into the party’s purse and its item into the party stash, and reveals it to players.',
   downtime:
-    'Tell your GM what your character does between sessions: training, research, crafting, visiting someone, working a job. Only your GM (and any co-GM) sees it, and their answer appears here, for you alone.',
+    'Tell your GM what your character does between sessions: training, research, crafting, visiting someone, working a job. Only your GM sees it, and their answer appears here, for you alone.',
   askInitiative:
     'While you’re live, “Ask for initiative” puts the characters at the table tonight into the fight and gives each of their players a Roll initiative button on their phone, with the bonus from their sheet filled in, or a box to type in what their real dice showed. Their numbers land in the list as they come in, marked with a phone (rolled in the app) or a hand (real dice, typed in). Type a number yourself for anyone without a phone; you can type over any of them. Starting the fight stops the asking. A phone only fills its own character, and only once: a second answer from it is ignored, while your own rolls and typed numbers always count.',
   youAtTheTable:
@@ -808,6 +808,8 @@ export function useHelpTips() {
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  questList:
+    'Every quest, mystery, promise and grudge, on one board. The columns are the stages: Hook (set up, not taken up yet) and In play, and with “Show finished” also Done, Failed and Dropped. Pressing, normal and slow burn say how soon a quest bites and order each column. Moving a quest offers Undo. Switch to Table for a quest per row, with a column for each detail.',
   syncProblem:
     'Cloud sync stopped, or finished with something to tell you (a file that didn’t upload, say). Nothing is lost: your changes stay on this device and go up once sync works again. “Try again” syncs now; if it keeps failing, check you’re online and signed in (World settings › Readers and sharing).',
   arms:
