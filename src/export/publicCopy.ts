@@ -176,6 +176,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       ...(e.storyBy ? { storyBy: e.storyBy } : {}),
       ...(e.storyAside ? { storyAside: true } : {}),
       ...(e.storyPart ? { storyPart: true } : {}),
+      // A story's cover goes with the story (a chapter has none of its own).
+      ...(isStory(e) && e.imageId ? { imageId: e.imageId } : {}),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
     }))
@@ -330,6 +332,9 @@ export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
   for (const x of [...all.entities, ...(all.stories ?? []), ...all.maps, ...all.pins, ...all.sessions, ...all.campaigns]) if (!kept.has(x.id)) out.add(x.id)
   const pictures = new Set(open.maps.map((m) => m.imageId))
   for (const m of all.maps) for (const id of [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]) if (id && !pictures.has(id)) out.add(id)
+  // The cover of a story left out, unless something the copy keeps shows the same picture.
+  const shown = new Set([...open.entities, ...(open.stories ?? [])].map((e) => e.imageId).concat(open.world.coverId))
+  for (const e of all.stories ?? []) if (e.imageId && !kept.has(e.id) && !shown.has(e.imageId)) out.add(e.imageId)
   out.delete('')
   return out
 }

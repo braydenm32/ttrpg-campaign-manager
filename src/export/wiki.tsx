@@ -944,6 +944,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
       </>
     )
   }
+  /** A story's cover, when it has one the file may hold. */
+  const storyCover = (s: Entity) => picture(s.imageId, PORTRAIT)
   const BooksView = () => (
     <section className="view" id="stories" data-nav="stories" data-title="Stories">
       <h1>Stories</h1>
@@ -1008,6 +1010,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         <h1>
           {s.name} <Private show={s.visibility === 'gm'} />
         </h1>
+        {storyCover(s) && <img className="portrait" src={storyCover(s)} alt="" />}
         <p className="facts">
           <Author s={s} />
         </p>

@@ -246,6 +246,7 @@ function madeWorld(): WorldRows {
   const stories: Entity[] = [
     tale('st-open', `${O} story`, {
       summary: `${O}-story-line`,
+      imageId: 'asset-story-cover',
       storyOpen: true,
       gmNotes: `${S} story notes`,
       fields: [
@@ -253,12 +254,12 @@ function madeWorld(): WorldRows {
         { key: `${S} story detail`, value: `${S}`, gm: true },
       ],
     }),
-    tale('ch-open', `${O} chapter`, { parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n:::gm\n${S} chapter passage\n:::\n${O}-chapter-end with [[Hidden One|${O}-chapter-label]]`, gmNotes: `${S} chapter notes` }),
+    tale('ch-open', `${O} chapter`, { parentId: 'st-open', storyOrder: 1, imageId: 'asset-chapter-picture', body: `${O}-chapter-top\n:::gm\n${S} chapter passage\n:::\n${O}-chapter-end with [[Hidden One|${O}-chapter-label]]`, gmNotes: `${S} chapter notes` }),
     // A part heading the chapters after it.
     tale('pt-open', `${O} part`, { parentId: 'st-open', storyOrder: 1.5, storyPart: true, body: `${O}-part-line` }),
     tale('ch-gm', `${S} private chapter`, { parentId: 'st-open', storyOrder: 2, visibility: 'gm', body: `${S} private chapter text` }),
     tale('ch-aside', `${O} aside`, { parentId: 'st-open', storyOrder: 3, storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` }),
-    tale('st-secret', `${S} private story`, { visibility: 'gm', summary: `${S} private story line` }),
+    tale('st-secret', `${S} private story`, { visibility: 'gm', summary: `${S} private story line`, imageId: 'asset-story-secret' }),
     tale('ch-orphan', `${S} chapter of a private story`, { parentId: 'st-secret', storyOrder: 1, body: `${S} orphan text` }),
   ]
 
@@ -291,7 +292,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
   for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 'p14', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
-  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden']) expect(text).not.toContain(picture)
+  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture']) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // The world's own GM things, and a field this copy has never heard of.
   for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'carried', 'sees', 'light'])
@@ -378,7 +379,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // Stories: the Public one, with the chapters marked for readers (one of them kept beside it), rebuilt from what a book shows.
   expect(rows.stories?.map((e) => e.id).sort()).toEqual(['ch-aside', 'ch-open', 'pt-open', 'st-open'])
   const tale = (id: string) => rows.stories!.find((e) => e.id === id)!
-  expect(tale('st-open')).toMatchObject({ name: `${O} story`, summary: `${O}-story-line`, gmNotes: '', fields: [{ key: 'Author', value: `${O}-author` }] })
+  expect(tale('st-open')).toMatchObject({ name: `${O} story`, summary: `${O}-story-line`, gmNotes: '', fields: [{ key: 'Author', value: `${O}-author` }], imageId: 'asset-story-cover' })
   expect(tale('ch-open')).toMatchObject({ parentId: 'st-open', storyOrder: 1, body: `${O}-chapter-top\n${O}-chapter-end with ${O}-chapter-label`, gmNotes: '' })
   expect(tale('ch-aside')).toMatchObject({ parentId: 'st-open', storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` })
   expect(tale('pt-open')).toMatchObject({ parentId: 'st-open', storyPart: true, body: `${O}-part-line` })
@@ -388,8 +389,8 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map']) expect(secret.has(id), id).toBe(true)
-  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players']) expect(secret.has(id), id).toBe(false)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret']) expect(secret.has(id), id).toBe(true)
+  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players', 'asset-story-cover']) expect(secret.has(id), id).toBe(false)
 })
 
 test('a pin’s dates in the public copy stop at today, to the day', () => {
