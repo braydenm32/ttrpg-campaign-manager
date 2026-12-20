@@ -1121,6 +1121,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
+/* The day and month of today's date are as wide as what they hold, not the whole form. */
+.calendar-editor .cal-input select { width: auto; flex: none; }
 .month-grid-wrap { margin: 1em 0; }
 .month-grid { display: grid; gap: 4px; margin-top: .5em; }
 .month-head { text-align: center; font-size: .75em; color: var(--muted); }

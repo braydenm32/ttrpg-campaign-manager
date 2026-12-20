@@ -343,6 +343,68 @@ test.describe('Undo on the More area’s quick removes', () => {
     }
   })
 
+  test('another calendar, no calendar, and a removed month ask in the app’s dialog and come back whole with Undo', async ({ page, world }) => {
+    const before = await (async () => (await open(page, `/w/${world.slug}/date?calendar=edit`), getRecord(page, 'worlds', world.id)))()
+    const calendarNow = async () => JSON.stringify((await getRecord(page, 'worlds', world.id))!.calendar)
+    const was = JSON.stringify(before!.calendar)
+    const months = (before!.calendar as { months: { name: string }[] }).months
+    const events = world.dump.entities.filter((e) => (e as { worldId?: string }).worldId === world.id && (e as { eventWhen?: unknown }).eventWhen).map((e) => e.id)
+    const eventsBefore = await Promise.all(events.map((id) => getRecord(page, 'entities', id)))
+    const which = page.getByLabel('Which calendar')
+    const dialog = page.getByRole('dialog')
+    try {
+      // One heading called Calendar on the screen, the editor's own is what it does.
+      await expect(page.getByRole('heading', { name: 'Set up the calendar' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(1)
+      // Another calendar: the dialog says what goes; Cancel leaves it all alone.
+      await which.selectOption({ label: 'Golarion (Absalom Reckoning)' })
+      await expect(dialog).toContainText('Switch to Golarion (Absalom Reckoning)?')
+      await expect(dialog).toContainText(`${months.length} months`)
+      await expect(dialog).toContainText('today’s date')
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      expect(await calendarNow()).toBe(was)
+      await expect(which).toHaveValue('custom')
+      // Switched, then Undo: the calendar and today's date exactly as they were.
+      await which.selectOption({ label: 'Golarion (Absalom Reckoning)' })
+      await dialog.getByRole('button', { name: 'Switch calendar' }).click()
+      await expect(toast(page)).toContainText('The calendar is now Golarion')
+      await expect.poll(calendarNow).not.toBe(was)
+      await undo(page).click()
+      await expect.poll(calendarNow).toBe(was)
+      // Switched, then “My own calendar”: the hand-made one comes back, not a blank one.
+      await which.selectOption({ label: 'Real-world months' })
+      await dialog.getByRole('button', { name: 'Switch calendar' }).click()
+      await expect.poll(calendarNow).toContain('January')
+      await which.selectOption({ label: 'My own calendar' })
+      await expect(dialog).toContainText('comes back as you last had it')
+      await dialog.getByRole('button', { name: 'Switch calendar' }).click()
+      await expect.poll(calendarNow).toBe(was)
+      // No calendar, and Undo.
+      await which.selectOption({ label: 'No calendar (dates are free text)' })
+      await expect(dialog).toContainText('Stop using a calendar?')
+      await dialog.getByRole('button', { name: 'Stop using it' }).click()
+      await expect(toast(page)).toContainText('This world has no calendar now.')
+      await undo(page).click()
+      await expect.poll(calendarNow).toBe(was)
+      // A removed month, and Undo: the calendar and every date it moved are back.
+      await page.locator('summary', { hasText: 'Months and festivals' }).click()
+      await page.getByRole('button', { name: 'Remove month 1', exact: true }).click()
+      await expect(dialog).toContainText(`Remove the month “${months[0].name}”?`)
+      await dialog.getByRole('button', { name: 'Remove the month' }).click()
+      await expect(toast(page)).toContainText(`Month “${months[0].name}” removed.`)
+      await expect.poll(calendarNow).not.toBe(was)
+      await undo(page).click()
+      await expect.poll(calendarNow).toBe(was)
+      for (const [i, id] of events.entries()) {
+        const e = await getRecord(page, 'entities', id)
+        expect(JSON.stringify([e?.eventWhen, e?.eventEnd])).toBe(JSON.stringify([eventsBefore[i]?.eventWhen, eventsBefore[i]?.eventEnd]))
+      }
+    } finally {
+      await putBack(page, 'worlds', [[world.id, before]])
+      await putBack(page, 'entities', events.map((id, i) => [id, eventsBefore[i]]))
+    }
+  })
+
   test('a card taken off a corkboard, and a cut string, come back', async ({ page, world }) => {
     const id = world.dump.boards[0].id
     await open(page, `/w/${world.slug}/boards/${id}`)
