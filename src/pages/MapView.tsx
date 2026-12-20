@@ -2325,9 +2325,11 @@ function FogBar({
             <button
               className="ghost small"
               onClick={async () => {
-                if (!confirm('Remove the fog from this map completely? Everything you uncovered is forgotten.')) return
+                const ok = await ask({ title: 'Remove the fog from this map?', note: 'The map has no fog any more, and everything you uncovered is forgotten. Undo puts it all back.', confirm: 'Remove fog' })
+                if (!ok) return
                 setTool('select')
-                await removeFog(map)
+                const undo = await removeFog(map)
+                toast('The fog is off this map.', undo)
               }}
             >
               Remove fog

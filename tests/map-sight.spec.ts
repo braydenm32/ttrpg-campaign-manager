@@ -1197,10 +1197,18 @@ test('in the app: a foe put where no character sees it never reaches players the
     await host.locator('.players-see').getByRole('radio', { name: 'Party’s view' }).click()
     await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('gm')
     expect((await fog())!.unseen).toEqual(['test-t-foe2'])
-    host.once('dialog', (d) => void d.accept())
-    await host.getByRole('button', { name: 'Remove fog' }).click()
+    const beforeRemove = JSON.stringify(await fog())
+    await host.locator('.fog-bar').getByRole('button', { name: 'Remove fog' }).click()
+    await host.getByRole('dialog').getByRole('button', { name: 'Remove fog' }).click()
     await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('players')
     expect([(await fog())?.on ?? false, (await fog())?.unseen, (await pin('test-t-foe')).visibility]).toEqual([false, undefined, 'gm'])
+    // Undo puts back everything Remove fog changed: the fog as it was (Party's view, the list) and the foe out of sight.
+    await host.locator('.undo-toast').filter({ hasText: 'The fog is off this map.' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await pin('test-t-foe2')).visibility).toBe('gm')
+    expect([(await fog())?.on, (await fog())?.uncover, (await fog())?.unseen, (await pin('test-t-foe')).visibility]).toEqual([true, 'party', ['test-t-foe2'], 'gm'])
+    const back = JSON.parse(JSON.stringify(await fog()))
+    const was = JSON.parse(beforeRemove)
+    expect(back.shapes).toEqual(was.shapes)
   } finally {
     await context?.close()
   }

@@ -186,8 +186,8 @@ test('a Dungeondraft file comes in with its squares, and the fog Room tool follo
     expect((await mapNamed(page, NAME))!.fog!.shapes).toHaveLength(shapes.length)
 
     // Remove fog keeps the walls and the door, so Room works again when fog goes back on.
-    page.once('dialog', (d) => void d.accept())
-    await page.getByRole('button', { name: 'Remove fog' }).click()
+    await page.locator('.fog-bar').getByRole('button', { name: 'Remove fog' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove fog' }).click()
     await expect.poll(async () => (await mapNamed(page, NAME))?.fog?.on).toBe(false)
     expect((await mapNamed(page, NAME))!.fog!.walls).toHaveLength(2)
     expect((await mapNamed(page, NAME))!.fog!.portals).toHaveLength(1)
