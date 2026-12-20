@@ -582,3 +582,31 @@ test('a save that fails because the device is full says so until it is closed, a
     await putBack(page, 'entities', [[npc.id, original]])
   }
 })
+
+test('renaming a page renames its map pins that still carry the old name, never a token or a pin labelled otherwise, with Undo for the pins', async ({ page, world }) => {
+  const map = world.dump.maps.find((m) => (m as { worldId?: string }).worldId === world.id)!
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  const place = { id, worldId: world.id, type: 'location', name: 'Test Ford Street', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const pin = (pid: string, label: string, extra: Record<string, unknown> = {}) => ({ id: pid, worldId: world.id, mapId: map.id, label, kind: 'point', position: [10, 10], color: '#c33', visibility: 'players', entityId: id, ...extra })
+  const pins = [pin(`test-rn-a-${id}`, 'Test Ford Street'), pin(`test-rn-b-${id}`, 'The old ford'), pin(`test-rn-t-${id}`, 'Test Ford Street', { token: { side: 'ally' } })]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, place]])
+  await putBack(page, 'pins', pins.map((p) => [p.id, p]))
+  const label = async (pid: string) => (await getRecord(page, 'pins', pid))?.label
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    await page.getByRole('textbox', { name: /^Name of this/ }).fill('Test Ford Row')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Its map pin now reads “Test Ford Row”.')
+    await expect.poll(() => label(pins[0].id)).toBe('Test Ford Row')
+    expect(await label(pins[1].id)).toBe('The old ford')
+    expect(await label(pins[2].id)).toBe('Test Ford Street')
+    await page.locator('.undo-toast').getByRole('button', { name: 'Keep the old label' }).click()
+    await expect.poll(() => label(pins[0].id)).toBe('Test Ford Street')
+    expect((await getRecord(page, 'entities', id))?.name).toBe('Test Ford Row')
+  } finally {
+    await putBack(page, 'pins', pins.map((p) => [p.id, null]))
+    await putBack(page, 'entities', [[id, null]])
+  }
+})

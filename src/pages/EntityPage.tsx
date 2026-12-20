@@ -9,7 +9,7 @@ import { ImagePicker } from '../ImagePicker'
 import { PinOnMapButton } from '../pinOnMap'
 import { StockTable } from '../shopStock'
 import { NpcLines } from '../ai/Flavour'
-import { nameIndex, renameLinks } from '../links'
+import { nameIndex, renameLinks, renamePins } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
@@ -645,6 +645,9 @@ function changes(from: Entity, to: Entity): Partial<Entity> {
   return out as Partial<Entity>
 }
 
+/** “ Its map pin now reads “Ford Row”.”, for a rename's note (nothing when no pin changed). */
+const pinsNote = (n: number, name: string) => (n ? ` ${n === 1 ? 'Its map pin now reads' : `Its ${n} map pins now read`} “${name.trim()}”.` : '')
+
 /** True when the editor's choice would show a GM-only page to every player (a new page saved as shown counts too). */
 const revealsPage = (opened: Entity, d: Entity) => !d.template && d.visibility === 'players' && opened.visibility !== 'players'
 
@@ -702,7 +705,9 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   dropHeldPage(opened.id)
   // Renamed: links to the old name (and :::for passages, for a player character) follow it.
   const renamed = merged.template ? '' : await renameLinks(opened.worldId, current, merged)
-  return { before, merged, renamed, under }
+  // Its map pins that still read the old name read the new one (never a token: see renamePins).
+  const pins = merged.template ? [] : await renamePins(opened.worldId, current, merged)
+  return { before, merged, renamed, under, pins }
 }
 
 /**
@@ -829,20 +834,23 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       const unrevealed = revealsPage(opened, typed)
       const last = unrevealed ? { ...typed, visibility: opened.visibility } : typed
       void writeChanges(opened, last, world).then(
-        ({ before, merged, under }) => {
+        ({ before, merged, under, pins }) => {
           const unsave = async () => {
             if (!before) return db.entities.delete(merged.id)
             await db.entities.put(before)
             // Renamed on the way out: the links that followed the new name go back to the old one too.
-            if (!merged.template && before.name.trim() !== merged.name.trim()) await renameLinks(merged.worldId, merged, before)
+            if (!merged.template && before.name.trim() !== merged.name.trim()) {
+              await renameLinks(merged.worldId, merged, before)
+              await renamePins(merged.worldId, merged, before)
+            }
           }
           // A new kind that moved pages up a level: one note says both, and its Undo takes both back.
           if (under.length) sayMoved(merged, under, world, unsave)
           else
             toast(
-              unrevealed
-                ? `Saved your changes to “${merged.name}”. It is still ${words.building ? 'private' : 'GM only'}: use ${words.building ? '“Make public…”' : '“Reveal…”'} on the page to show it.`
-                : `Saved your changes to “${merged.name}”.`,
+              `Saved your changes to “${merged.name}”.${pinsNote(pins.length, merged.name)}${
+                unrevealed ? ` It is still ${words.building ? 'private' : 'GM only'}: use ${words.building ? '“Make public…”' : '“Reveal…”'} on the page to show it.` : ''
+              }`,
               unsave,
             )
         },
@@ -882,8 +890,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     leaving.current.closed = true
     let renamed: string
     try {
-      let merged: Entity, under: { id: string; from?: string }[], before: Entity | null
-      ;({ renamed, merged, under, before } = await writeChanges(opened, toSave, world))
+      let merged: Entity, under: { id: string; from?: string }[], before: Entity | null, pins: string[]
+      ;({ renamed, merged, under, before, pins } = await writeChanges(opened, toSave, world))
       if (revealing) {
         // One note says both, and its Undo puts the page back as it was before it was revealed.
         const was = before?.visibility ?? 'gm'
@@ -895,6 +903,15 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })
             })
         })
+      } else if (pins.length && !under.length) {
+        // Renamed: say that its map pins follow, with Undo for them (the page's own name stays as saved).
+        const from = opened.name.trim()
+        toast(`Saved “${merged.name}”.${pinsNote(pins.length, merged.name)}`, () =>
+          db.transaction('rw', db.pins, async () => {
+            for (const id of pins) await db.pins.where('id').equals(id).filter((p) => p.label === merged.name.trim()).modify({ label: from })
+          }),
+          pins.length === 1 ? 'Keep the old label' : 'Keep the old labels',
+        )
       } else sayMoved(merged, under, world)
     } catch (err) {
       // Still open, with what was typed, so Save can be pressed again once there's room.
