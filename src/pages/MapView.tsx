@@ -9,7 +9,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Modal, VisibilityBadge } from '../components'
@@ -1769,7 +1769,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
           <FocusPin pin={selected ?? selectedToken} />
-          <ResizeWatcher bounds={bounds} />
+          <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -2504,21 +2504,33 @@ function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void })
  * land in the wrong place. The map stays where it is on the screen as a panel opens or closes beside
  * it (the panel takes the map's edge), so nothing jumps from under the pointer. When room is taken
  * off its height (a tool's bar, the time bar), a map still showing whole as it opened is fitted again
- * into the room left, so its foot isn't cut off; one that was dragged or zoomed stays put.
+ * into the room left, so its foot isn't cut off; one that was dragged or zoomed stays put, and so does
+ * any map while a pin or a token is picked (`picked`: that was a click on the map itself).
  */
-function ResizeWatcher({ bounds }: { bounds: L.LatLngBounds }) {
+function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boolean }) {
   const map = useMap()
   const dragged = useRef(false)
   useMapEvents({ dragstart: () => (dragged.current = true) })
+  // (a layout effect: the pick has to be known before the size change it comes with is seen; and just
+  // after it too, since the bar closing as the pick is let go is the same click on the map)
+  const pickedNow = useRef(picked)
+  const pickedBefore = useRef(picked)
+  useLayoutEffect(() => {
+    pickedBefore.current = pickedNow.current
+    pickedNow.current = picked
+  }, [picked])
   useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
     const told = () => {
       // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
       const was = map.getSize()
       const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
       map.invalidateSize({ pan: false })
-      if (whole && map.getSize().y !== was.y) map.fitBounds(bounds, { animate: false })
+      if (map.getSize().equals(was)) return
+      const onMap = pickedNow.current || pickedBefore.current
+      pickedBefore.current = pickedNow.current
+      if (whole && !onMap && map.getSize().y !== was.y) map.fitBounds(bounds, { animate: false })
     }
-    if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(told)
     watch.observe(map.getContainer())
     return () => watch.disconnect()
