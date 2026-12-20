@@ -159,7 +159,7 @@ test('a Dungeondraft file comes in with its squares, and the fog Room tool follo
     await clickPicture(page, m, [105, 455])
     await clickPicture(page, m, [385, 455])
     await expect(page.locator('.measure-bar')).toContainText('20 ft')
-    await expect(page.locator('.measure-bar')).toContainText('(4 squares)')
+    await expect(page.locator('.measure-bar')).toContainText('20 ft · 4 squares')
     await (await mapTool(page, 'Ruler')).click()
 
     // Fog on: Room uncovers the left room only, up to its walls and the closed door.
@@ -338,6 +338,42 @@ test('spell shapes go to everyone looking at the map, until cleared, and never f
     await putBack(page, 'worlds', [[world.id, wasWorld]])
     await removeMap(page, NAME)
     await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('mapShapes.')).forEach((k) => sessionStorage.removeItem(k)))
+  }
+})
+
+test('a GM-only map shown live and then revealed to players takes its own name and id at once, so it can be drawn on', async ({ page, world }) => {
+  const NAME = 'Test revealed live map'
+  await fakeRealtime(page)
+  await open(page, '/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  try {
+    const png = Buffer.from(await picture(page, 700, 700), 'base64')
+    await uploadMap(page, world, { name: `${NAME}.png`, mimeType: 'image/png', buffer: png })
+    const m = (await mapNamed(page, NAME))!
+    expect(m.visibility).toBe('gm')
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await (await mapTool(page, 'Show this map (live)')).click()
+    const ask = page.getByRole('dialog', { name: 'Show this map?' })
+    await expect(ask.getByRole('textbox')).toHaveValue('A map')
+    await ask.getByRole('button', { name: 'Show this map (live)' }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    const showing = async () => (await getRecord(page, 'worlds', world.id))?.showing as { mapId?: string; title?: string } | undefined
+    // still GM only: no id and no name go out, and Draw waits
+    await page.waitForTimeout(500)
+    expect(await showing()).toMatchObject({ title: 'A map' })
+    expect((await showing())?.mapId).toBeUndefined()
+    await (await mapTool(page, 'Draw')).click()
+    await expect(page.getByText('Drawings are for a map you’re showing players')).toBeVisible()
+    // revealed while it is up: the showing follows at once
+    // (written straight into the database, which the open page doesn't hear: so the page is opened again)
+    await patchRecord(page, 'maps', m.id, { visibility: 'players' })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await expect.poll(showing).toMatchObject({ mapId: m.id, title: NAME })
+    await (await mapTool(page, 'Draw')).click()
+    await expect(page.getByText('Drawings are for a map you’re showing players')).toHaveCount(0)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await removeMap(page, NAME)
   }
 })
 

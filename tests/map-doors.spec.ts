@@ -5,6 +5,7 @@ import type { MapFog, WorldMap } from '../src/db'
 import { lightOn } from '../src/fog'
 import { OPENINGS, TOKENS_PASS } from '../src/mapArt/openings'
 import { readVtt } from '../src/mapArt/vttImport'
+import { cut as cutWall, type Hole } from '../src/mapArt/wallCut'
 import { doorsOf, doorsText, fileWallsOf, wallsDrawing, withDoor } from '../src/mapDoors'
 import { forPlayers, type Drawing } from '../src/mapDrawing'
 import { fogWallSegments, segmentsOf, type Segment } from '../src/mapLight'
@@ -116,6 +117,36 @@ const VTT = JSON.stringify({
   image: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64'),
 })
 const measure = async () => ({ width: 700, height: 700 })
+
+test('an opening cuts only wall that runs across it: mid-wall as before, and at a corner of the wall no sliver is lost and no slit is left', async () => {
+  const hole = (c: Point, hw: number, hd: number): Hole => ({ c, u: [1, 0], n: [0, 1], hw, hd })
+  const cut = (...a: Parameters<typeof cutWall>) => cutWall(...a).map((w) => w.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]))
+  // a door in the middle of a straight wall: the wall is cut across it, as before
+  const mid = hole([175, 210], 33, 21)
+  const used = new Set<Hole>()
+  expect(cut([[0, 210], [700, 210]], false, [mid], used)).toEqual([[[0, 210], [142, 210]], [[208, 210], [700, 210]]])
+  expect(used.has(mid)).toBe(true)
+  // a door where an open wall ends: the end inside it goes, as before
+  expect(cut([[0, 0], [100, 0]], false, [hole([100, 0], 30, 20)], new Set())).toEqual([[[0, 0], [70, 0]]])
+  // a wall line that runs through a door from one side to the other along a room's corner: cut across it
+  const lCorner = hole([200, 100], 47, 21)
+  const across = cut([[0, 100], [220, 100], [220, 300]], false, [lCorner], new Set())
+  expect(across).toEqual([[[0, 100], [153, 100]], [[220, 121], [220, 300]]])
+  // an arch over the mouth of a passage that leaves a street (the Glass Barrow's smugglers' cut): the
+  // street's wall turns down the passage just inside the arch's width, so nothing runs across the
+  // arch; the wall stays whole, corners and all, with no slit beside the arch for light or sight
+  const street: Point[] = [[0, 0], [400, 0], [400, 100], [245, 100], [245, 300], [155, 300], [155, 100], [0, 100]]
+  const arch = hole([200, 85], 47, 21)
+  const usedArch = new Set<Hole>()
+  const left = cut(street, true, [arch], usedArch)
+  expect(left).toHaveLength(1)
+  expect(left[0]).toEqual(expect.arrayContaining([[245, 100], [155, 100]]))
+  expect(usedArch.has(arch)).toBe(false)
+  // the same arch on a plain street wall with no passage below: a hole is cut as before
+  const plain: Point[] = [[0, 0], [400, 0], [400, 100], [0, 100]]
+  const opened = cut(plain, true, [arch], new Set())
+  expect(opened).toEqual([[[153, 100], [0, 100], [0, 0], [400, 0], [400, 100], [247, 100]]])
+})
 
 test('with no door clicked, tokens’ walls are exactly as before, and light’s but for a door drawn open, on a drawn map and on one brought in from a .dd2vtt file', async () => {
   // A drawn map: no fog, a fog with no doors, an empty list of doors, and only an entry for a door that is gone.

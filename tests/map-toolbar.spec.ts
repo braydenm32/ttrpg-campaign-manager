@@ -46,8 +46,13 @@ test('Build | Play: one side’s tools at a time, a tool of the other side put d
   await mapSide(page, 'Build')
   await expect(page.locator('.measure-bar')).toHaveCount(0)
   await expect(page.locator('.map-tools').getByRole('button', { name: 'Select', exact: true })).toHaveClass(/\bon\b/)
+  // Region's clicks and Finish go in a strip over the map, which says how to finish, and the map doesn't move (MAPSBUILD-8)
+  const mapTop = async () => (await page.locator('.leaflet-map').boundingBox())!.y
+  const before = await mapTop()
   await page.locator('.map-tools').getByRole('button', { name: '⬠ Region', exact: true }).click()
-  await expect(page.locator('.mark-bar, .map-tools').getByRole('button', { name: 'Finish region' })).toBeVisible()
+  await expect(page.locator('.map-mark-strip').getByRole('button', { name: 'Finish region' })).toBeVisible()
+  await expect(page.locator('.map-mark-strip')).toContainText('Click each corner, then Finish region.')
+  expect(await mapTop()).toBe(before)
   await mapSide(page, 'Play')
   await expect(page.getByRole('button', { name: 'Finish region' })).toHaveCount(0)
   // What players see is on both sides, and stays open across the switch.
@@ -173,4 +178,49 @@ test('What players see: Fog, How it lifts and Light in one panel, the fog tools 
   } finally {
     await putBack(page, 'maps', [[map.id, was]])
   }
+})
+
+test('the map stays where it is when a pin’s panel opens or a token is clicked, a token’s card opens with Hidden in reach, and Layers is lit only while its panel shows', async ({ page, world }) => {
+  const picture = async () => (await page.locator('.leaflet-image-layer').first().boundingBox())!
+  // A pin put down (MAPSBUILD-2): its panel takes the map's edge, and the map doesn't move under the pointer.
+  const ash = world.map('The Ashenreach')
+  await open(page, `/w/${world.slug}/maps/${ash.id}`)
+  await page.waitForTimeout(500)
+  const before = await picture()
+  await mapSide(page, 'Build')
+  await page.locator('.map-tools').getByRole('button', { name: 'Pin', exact: true }).click()
+  const box = (await page.locator('.leaflet-map').boundingBox())!
+  await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.5)
+  await page.getByRole('dialog', { name: 'What is here?' }).getByRole('button', { name: 'Close' }).click()
+  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await page.waitForTimeout(400)
+  const after = await picture()
+  expect(Math.abs(after.x - before.x)).toBeLessThan(2)
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2)
+
+  // Layers, then Map settings: Layers goes out; pressed again it brings its panel back (MAPSBUILD-11).
+  const layers = page.locator('button.layers-toggle')
+  await layers.click()
+  await expect(layers).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await expect(layers).toHaveAttribute('aria-pressed', 'false')
+  await layers.click()
+  await expect(layers).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.map-panel')).not.toHaveClass(/settings/)
+
+  // A token clicked on the map (MAPSPLAY-7): the map stays put, and its card opens with Hidden on screen (MAPSPLAY-6).
+  const barrow = world.map('The Glass Barrow')
+  await open(page, `/w/${world.slug}/maps/${barrow.id}`)
+  await mapSide(page, 'Play')
+  await page.locator('.map-tools').getByRole('button', { name: 'Tokens', exact: true }).click()
+  await page.waitForTimeout(500)
+  const open1 = await picture()
+  await page.locator('.map-token').filter({ hasText: 'Borrin' }).first().click()
+  await expect(page.locator('.token-card')).toBeVisible()
+  await page.waitForTimeout(500)
+  const open2 = await picture()
+  expect(Math.abs(open2.x - open1.x)).toBeLessThan(2)
+  expect(Math.abs(open2.y - open1.y)).toBeLessThan(2)
+  const hidden = (await page.locator('.token-card').getByLabel('Hidden from players').boundingBox())!
+  expect(hidden.y + hidden.height).toBeLessThan(page.viewportSize()!.height)
 })

@@ -29,6 +29,40 @@ function scaleBarOf(map: Pick<WorldMap, 'drawing'>): MapScale | undefined {
   return undefined
 }
 
+/**
+ * On a map with squares (its own, or a battle map drawn here, 5 ft a square: as a token's drag goes by
+ * them, dragWayOf in src/mapTokens.ts), a ruler counts squares as the drag does (dragWords): every step
+ * to a next square counts once, straight or diagonal, from the square each point is in. Undefined on any
+ * other map. Points are [y, x], like pins.
+ */
+export function squaresAlong(map: Pick<WorldMap, 'grid' | 'drawing' | 'height'>, points: readonly [number, number][]): { squares: number; feet: number; straight: number } | undefined {
+  const d = map.drawing
+  const g = map.grid && map.grid.size > 0 ? map.grid : d?.scene === 'battle' && d.gridSize > 0 ? { size: d.gridSize, x: 0, y: 0, feet: 5 } : undefined
+  if (!g) return undefined
+  const feet = typeof g.feet === 'number' && g.feet > 0 ? g.feet : 5
+  const cell = ([lat, lng]: [number, number]) => [Math.floor((lng - (g.x || 0)) / g.size), Math.floor((map.height - lat - (g.y || 0)) / g.size)]
+  let squares = 0
+  for (let i = 1; i < points.length; i++) {
+    const [a0, a1] = cell(points[i - 1])
+    const [b0, b1] = cell(points[i])
+    squares += Math.max(Math.abs(a0 - b0), Math.abs(a1 - b1))
+  }
+  return { squares, feet: Math.round(squares * feet * 100) / 100, straight: (pathPixels([...points]) / g.size) * feet }
+}
+
+/**
+ * What a ruler says on a map with squares: "15 ft · 3 squares", as a token's drag says it, with the
+ * straight distance after it when that differs ("15 ft · 3 squares · 21.2 ft straight"). Undefined on a
+ * map with no squares.
+ */
+export function squaresText(map: Pick<WorldMap, 'grid' | 'drawing' | 'height'>, points: readonly [number, number][]): string | undefined {
+  const by = squaresAlong(map, points)
+  if (!by) return undefined
+  const words = `${distanceText(by.feet, 'ft')} · ${by.squares} ${by.squares === 1 ? 'square' : 'squares'}`
+  const straight = distanceText(by.straight, 'ft')
+  return straight === distanceText(by.feet, 'ft') ? words : `${words} · ${straight} straight`
+}
+
 /** Length of a path in image pixels. Points are [y, x], like pins. */
 export function pathPixels(points: [number, number][]) {
   let total = 0

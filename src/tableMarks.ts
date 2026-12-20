@@ -1,7 +1,7 @@
 import type { WorldMap } from './db'
 import { hexAt, hexDistance, readHexes } from './hexGrid'
 import { ringOf, sideOf } from './mapTokens.ts'
-import { distanceText, pathPixels, scaleOf, toDistance } from './travel'
+import { distanceText, pathPixels, scaleOf, squaresText, toDistance } from './travel'
 
 /**
  * Drawing on the map being shown, and the ruler everyone sees (round 3 of "shared maps players can
@@ -375,12 +375,16 @@ type Measured = Pick<WorldMap, 'grid' | 'scale' | 'drawing' | 'hexes' | 'height'
 
 /**
  * What a ruler says, from its points alone: the same sum as the GM's ruler (src/mapMeasure.tsx), by the
- * map's squares or scale (scaleOf), else by its hexes ("3 hexes · 18 miles"); nothing on a map with
+ * map's squares counted as a token's drag counts them (squaresText: "15 ft · 3 squares", the straight
+ * distance after it when it differs), else its scale (scaleOf), else by its hexes ("3 hexes · 18 miles"); nothing on a map with
  * none of them (only the line is drawn).
  */
 export function rulerWords(map: Measured, points: readonly Point[]): string | undefined {
   if (points.length < 2) return undefined
   const s = scaleOf(map)
+  // on squares, counted as a token's drag counts them, with the straight distance after it
+  const sq = squaresText(map, [...points])
+  if (sq) return sq
   if (s) return distanceText(toDistance(pathPixels([...points]), s), s.unit)
   const h = readHexes(map.hexes)
   if (!h) return undefined

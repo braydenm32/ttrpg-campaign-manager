@@ -390,7 +390,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       ) : pictureOnly ? (
         <p className="muted small print-map-note">This map is GM only, so the player copy is its picture alone{fog ? ', under the fog' : ''}: no name, no pins and no key. (This note isn’t printed.)</p>
       ) : (
-        isGM && <p className="muted small">No numbered key: switch on “Show numbers” in the map’s settings to add one.</p>
+        isGM && <p className="muted small">No numbered key: switch on “Number the pins, with a key” in the map’s settings to add one.</p>
       )}
     </article>
   )

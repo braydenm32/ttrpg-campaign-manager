@@ -1468,12 +1468,12 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
     made.hub.say(`members:${wid}`, 'draw', { id: 'test-sam-line', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
     await expect(lines(master)).toHaveCount(2)
     made.hub.say(`members:${wid}`, 'ruler', { mapId, points: [[105, 105], [105, 385]], uid: 'u-sam' })
-    await expect(master.locator('.master-map .ruler-chip').filter({ hasText: 'Wren' })).toHaveText('Wren · 20 ft')
+    await expect(master.locator('.master-map .ruler-chip').filter({ hasText: 'Wren' })).toHaveText('Wren · 20 ft · 4 squares')
 
     // Its own ruler: everyone sees it, under "Table".
     await dock(master, 'Ruler').click()
     await dragOn(master, [595, 525], [385, 525], [], false)
-    await expect(master.locator('.master-map .ruler-chip').filter({ hasText: 'Table' })).toHaveText('Table · 15 ft')
+    await expect(master.locator('.master-map .ruler-chip').filter({ hasText: 'Table' })).toHaveText('Table · 15 ft · 3 squares')
     await expect.poll(() => sent('ruler').find((x) => Array.isArray(x.payload.points))?.payload).toMatchObject({ mapId, table: true })
     await master.mouse.up()
 
@@ -1685,7 +1685,7 @@ test('a phone, a device of its own, sees a move, a line, a ruler and a ping made
     await dragOn(master, [595, 525], [385, 525], [], false)
     await expect
       .poll(async () => (await phone.locator('.live-map-layer .ruler-chip').allInnerTexts()).join('|'))
-      .toBe('Table · 15 ft')
+      .toBe('Table · 15 ft · 3 squares')
     await expect(phone.locator('.live-map-layer path.table-ruler')).toHaveAttribute('stroke', TABLE_COLOUR)
     await master.mouse.up()
 

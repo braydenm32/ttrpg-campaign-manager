@@ -248,7 +248,7 @@ export function HexesSetting({ map, crawl, onExplore }: { map: WorldMap; /** The
             <input type="checkbox" checked={h.lines} onChange={(e) => change({ lines: e.target.checked })} /> Show the lines ({words.them} see them too)
           </label>
           <label className="inline-check small">
-            <input type="checkbox" checked={h.numbers} onChange={(e) => change({ numbers: e.target.checked })} /> Show the numbers
+            <input type="checkbox" checked={h.numbers} onChange={(e) => change({ numbers: e.target.checked })} /> Show the hex numbers (0304)
           </label>
           <span className="row wrap">
             <span className="small">Each hex is</span>

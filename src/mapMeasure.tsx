@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { db, type WorldMap } from './db'
 import { Help } from './help'
+import { acrossFor, readHexes } from './hexGrid'
 import { toast } from './undo'
 
 /**
@@ -11,7 +12,7 @@ import { toast } from './undo'
  * screens, so the shared ruler's words can be worked out anywhere: src/tableMarks.ts.)
  */
 
-import { distanceText, OVERLAND, PACES, pathPixels, scaleOf, toDistance, travelDays, UNITS } from './travel'
+import { distanceText, OVERLAND, PACES, pathPixels, scaleOf, squaresText, toDistance, travelDays, UNITS } from './travel'
 export { distanceText, OVERLAND, PACES, paceIn, pathPixels, scaleOf, toDistance, travelDays, UNITS, type PaceId } from './travel'
 
 
@@ -68,8 +69,8 @@ export function MeasureBar({
         <span className="muted small">Click points along the route. Double-click or press Clear to start again.</span>
       ) : scale ? (
         <>
-          <span className="measure-total">{distanceText(d, scale.unit)}</span>
-          {scale.unit === 'ft' && (map.drawing?.scene === 'battle' || !!map.grid) && <span className="muted small">({Math.round(px / scale.pixels)} squares)</span>}
+          {/* on squares, counted as a token's drag counts them (the same words every screen gives the shared ruler) */}
+          <span className="measure-total">{squaresText(map, points) ?? distanceText(d, scale.unit)}</span>
           {overland && (
             <span className="measure-paces small">
               {PACES.map((p) => (
@@ -135,6 +136,9 @@ export function ScaleSetting({ map }: { map: WorldMap }) {
   const across = scale ? toDistance(map.width, scale) : 0
   const [value, setValue] = useState(scale ? String(Math.round(across * 100) / 100) : '')
   const [unit, setUnit] = useState<string>(scale?.unit ?? 'miles')
+  // A hex map counts its own miles by its hexes (Map settings › Hexes): said beside the scale, so the two can't be mistaken for one.
+  const hexes = readHexes(map.hexes)
+  const hexMiles = hexes ? Math.round(Math.max(0, acrossFor(hexes.size, map.width, !!hexes.pointy)) * (hexes.miles ?? 6) * 10) / 10 : undefined
   const save = (v: string, u: string) => {
     const n = Number(v)
     if (n > 0) void db.maps.update(map.id, { scale: { pixels: map.width, distance: n, unit: u } })
@@ -171,6 +175,26 @@ export function ScaleSetting({ map }: { map: WorldMap }) {
         </select>
         <span className="small">across</span>
       </span>
+      {hexMiles !== undefined && hexMiles > 0 && (
+        <small className="muted hex-scale-note">
+          By its hexes (each {distanceText(hexes!.miles ?? 6, 'miles')} across) the map is about {distanceText(hexMiles, 'miles')} from left to right. This scale is the ruler’s and Trip’s.{' '}
+          {!(scale && scale.unit === 'miles' && Math.abs(across - hexMiles) < 0.05 * hexMiles) && (
+            <button
+              type="button"
+              className="link small"
+              onClick={async () => {
+                const was = map.scale
+                await db.maps.update(map.id, { scale: { pixels: map.width, distance: hexMiles, unit: 'miles' } })
+                setValue(String(hexMiles))
+                setUnit('miles')
+                toast(`The scale follows the hexes: ${distanceText(hexMiles, 'miles')} across.`, () => db.maps.update(map.id, { scale: was }))
+              }}
+            >
+              Use the hexes’ {distanceText(hexMiles, 'miles')}
+            </button>
+          )}
+        </small>
+      )}
       {map.scale && (
         <button
           type="button"
