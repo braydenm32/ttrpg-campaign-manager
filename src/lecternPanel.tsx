@@ -145,28 +145,82 @@ const write = (key: string, value: string) => {
 }
 
 /**
- * The layout in use on this device (Talk to start with), panels brought out from "More panels" for
- * now, and whether a fight switches to Fight by itself (and back again when it ends).
+ * What this device keeps for the session at the Lectern now (only one session at a time): the panels
+ * brought out from "More panels", and the layout to go back to when a fight that switched to Fight
+ * ends. Kept on the device, so leaving the Lectern, a reload or a fight starting loses neither.
  */
-export function useLayout() {
+const TONIGHT_KEY = 'lectern.tonight'
+interface Tonight {
+  session: string
+  extra: string[]
+  before?: LayoutId
+}
+function readTonight(session: string): Tonight {
+  try {
+    const saved = JSON.parse(read(TONIGHT_KEY) ?? 'null') as Partial<Tonight> | null
+    if (saved && saved.session === session) {
+      return {
+        session,
+        extra: Array.isArray(saved.extra) ? saved.extra.filter((x): x is string => typeof x === 'string') : [],
+        before: LAYOUTS.some((l) => l.id === saved.before) ? saved.before : undefined,
+      }
+    }
+  } catch {
+    // Nothing saved, or not readable: start afresh.
+  }
+  return { session, extra: [] }
+}
+const writeTonight = (t: Tonight) => write(TONIGHT_KEY, JSON.stringify(t))
+
+/**
+ * The layout in use on this device (Talk to start with), panels brought out from "More panels" for
+ * this session, and whether a fight switches to Fight by itself (and back again when it ends).
+ */
+export function useLayout(session = '') {
   const saved = read(LAYOUT_KEY)
   const [id, setId] = useState<LayoutId>(() => (LAYOUTS.some((l) => l.id === saved) ? (saved as LayoutId) : 'talk'))
-  const [extra, setExtra] = useState<Set<string>>(() => new Set())
+  const [tonight, setTonight] = useState<Tonight>(() => readTonight(session))
+  // Another session opened in the same screen: its own panels.
+  const now = tonight.session === session ? tonight : readTonight(session)
+  if (now !== tonight) setTonight(now)
+  const extra = useMemo(() => new Set(now.extra), [now])
   const [auto, setAutoState] = useState(() => read(AUTO_KEY) !== 'off')
   const layout = LAYOUTS.find((l) => l.id === id)!
-  const choose = useCallback((next: LayoutId) => {
-    setId(next)
-    setExtra(new Set())
-    write(LAYOUT_KEY, next)
-  }, [])
-  /** Brings one panel out (from "More panels", search's "Go to" or the jump row) while this layout is up. */
-  const reveal = useCallback((panel: string) => setExtra((now) => (now.has(panel) ? now : new Set([...now, panel]))), [])
+  const keep = useCallback(
+    (change: (t: Tonight) => Tonight) =>
+      setTonight((t) => {
+        const next = change(t.session === session ? t : readTonight(session))
+        writeTonight(next)
+        return next
+      }),
+    [session],
+  )
+  /** The GM picks a layout: it starts with its own panels. */
+  const choose = useCallback(
+    (next: LayoutId) => {
+      setId(next)
+      keep((t) => ({ session: t.session, extra: [] }))
+      write(LAYOUT_KEY, next)
+    },
+    [keep],
+  )
+  /** A fight starts (from `from`) or ends: the panels brought out stay, and the layout to go back to is kept. */
+  const switchFor = useCallback(
+    (next: LayoutId, from?: LayoutId) => {
+      setId(next)
+      keep((t) => ({ ...t, before: from }))
+      write(LAYOUT_KEY, next)
+    },
+    [keep],
+  )
+  /** Brings one panel out (from "More panels", search's "Go to" or the jump row) for this session. */
+  const reveal = useCallback((panel: string) => keep((t) => (t.extra.includes(panel) ? t : { ...t, extra: [...t.extra, panel] })), [keep])
   const shown = useCallback((panel: string) => !layout.panels || layout.panels.includes(panel) || extra.has(panel), [layout, extra])
   const setAuto = (on: boolean) => {
     setAutoState(on)
     write(AUTO_KEY, on ? 'on' : 'off')
   }
-  return { id, layout, choose, reveal, shown, auto, setAuto }
+  return { id, layout, choose, switchFor, before: now.before, reveal, shown, auto, setAuto }
 }
 
 export function LecternPanel({

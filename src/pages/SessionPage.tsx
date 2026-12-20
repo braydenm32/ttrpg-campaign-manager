@@ -60,7 +60,8 @@ export default function SessionPage() {
   const entities = useVisibleEntities(worldId)
   const [params] = useSearchParams()
   const stage = useSessionStage(session)
-  useKeepScroll(!!session && !!world)
+  // Wrap up's own part to arrive at (the checklist for ?end=1), so arriving doesn't put the window back at the top after it.
+  useKeepScroll(!!session && !!world, isGM ? (params.get('end') === '1' ? 'finish' : params.get('tab') === 'recap' ? 'recap' : undefined) : undefined)
 
   if (session === undefined || (session && campaign === undefined)) return <Skeleton />
   // Players get a session only once it's revealed, and never from a campaign the GM keeps hidden.
@@ -135,7 +136,7 @@ function SessionStrip({ session, stage, world, view }: ViewProps & { view: 'prep
     counts.scenes.total ? plural(counts.scenes.total, 'scene') : '',
     counts.clues.total ? plural(counts.clues.total, 'clue') : '',
     fights ? plural(fights, 'fight') : '',
-    session.date ? `${stage === 'played' ? 'played' : session.date === localDate() ? 'today,' : 'on'} ${showDay(session.date)}` : 'no date set',
+    session.date ? `${stage === 'played' ? 'played' : session.date === localDate() ? 'today,' : 'on'} ${showDay(session.date)}` : 'no play date set',
   ].filter(Boolean)
   const lectern = `${w}/s/${session.id}/lectern`
 

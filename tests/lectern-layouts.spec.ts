@@ -1,5 +1,5 @@
 import { expect, open, test, type Page } from './fixtures'
-import { getRecord, putBack } from './lib/records'
+import { getRecord, patchRecord, putBack } from './lib/records'
 
 /**
  * The Lectern's layouts (src/lecternPanel.tsx LAYOUTS), on a laptop and a phone: Talk to start
@@ -73,6 +73,7 @@ test('Talk, Fight, Travel and All show their own panels, the rest wait under Mor
     await open(page, `${lectern}?at=lectern-clocks`)
     await expect(shown(page, 'clocks')).toBeVisible()
   } finally {
+    await page.evaluate(() => localStorage.removeItem('lectern.tonight'))
     await useLayout(page, 'all')
   }
 })
@@ -95,17 +96,30 @@ test('a fight switches the Lectern to Fight, and back when it ends', async ({ pa
     await shown(page, 'initiative').getByRole('button', { name: 'End fight' }).click()
     await expect(chips.getByRole('button', { name: 'Talk' })).toHaveAttribute('aria-pressed', 'true')
     await expect(shown(page, 'callroll')).toBeVisible()
+    // The panel brought out stays out for this session (SESSION-3, JOURNEYS-2), through the fight and a reload.
+    await expect(shown(page, 'initiative')).toBeVisible()
+    await open(page, lectern)
+    await expect(shown(page, 'initiative')).toBeVisible()
+
+    // Leaving the Lectern in the middle of a fight, and the fight ending while away: back on Talk on return.
+    await shown(page, 'initiative').getByRole('textbox', { name: /Add combatants/ }).fill('ZZbandit hp 5')
+    await shown(page, 'initiative').getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(chips.getByRole('button', { name: 'Fight' })).toHaveAttribute('aria-pressed', 'true')
+    await open(page, `/w/${world.slug}`)
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...((await getRecord(page, 'sessions', s1.id)) as { lectern: object }).lectern, combat: { round: 0, combatants: [] } } })
+    await open(page, lectern)
+    await expect(page.getByRole('group', { name: 'Lectern layout' }).getByRole('button', { name: 'Talk' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(shown(page, 'initiative')).toBeVisible()
 
     // Switched off at the foot, a fight leaves the layout alone.
     await page.getByRole('region', { name: 'More panels' }).getByRole('checkbox', { name: /Switch to Fight/ }).click()
     await expect(page.getByRole('region', { name: 'More panels' }).getByRole('checkbox', { name: /Switch to Fight/ })).not.toBeChecked()
-    await page.getByRole('region', { name: 'More panels' }).getByRole('button', { name: '+ Initiative' }).click()
     await shown(page, 'initiative').getByRole('textbox', { name: /Add combatants/ }).fill('ZZogre hp 30')
     await shown(page, 'initiative').getByRole('button', { name: 'Add', exact: true }).click()
     await expect(shown(page, 'initiative').getByText('ZZogre')).toBeVisible()
     await expect(chips.getByRole('button', { name: 'Talk' })).toHaveAttribute('aria-pressed', 'true')
   } finally {
-    await page.evaluate(() => localStorage.removeItem('lectern.layout.auto'))
+    await page.evaluate(() => (localStorage.removeItem('lectern.layout.auto'), localStorage.removeItem('lectern.tonight')))
     await useLayout(page, 'all')
     await putBack(page, 'sessions', [[s1.id, before!]])
   }

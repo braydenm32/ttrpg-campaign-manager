@@ -63,19 +63,20 @@ const scrollKey = (key: string) => `scroll.${key}`
 /**
  * Remembers how far down this step of history was scrolled, and puts it back when you come back to
  * it (Back, or a reload). `ready` says the screen has drawn its content, so there's somewhere to
- * scroll to. Without a remembered place, an `at=` in the address jumps to that part instead.
+ * scroll to. Without a remembered place, an `at=` in the address (or the screen's own `part`) jumps to that part instead.
  *
  * Arriving by a link is a new step, with no place of its own to remember: the window is still as
  * far down as the screen just left (a tile low on the Toolbox), and that gets written down as this
  * step's place while the new screen is drawn. So on arriving, the part named in the address comes
  * first; a remembered place only counts on coming back.
  */
-export function useKeepScroll(ready: boolean) {
+export function useKeepScroll(ready: boolean, part?: string) {
   const { key } = useLocation()
   const how = useNavigationType()
   const back = how === 'POP'
   const [params] = useSearchParams()
-  const at = params.get('at')
+  // `part`: the screen's own part to arrive at (Wrap up's checklist for ?end=1), as an `at=` would.
+  const at = params.get('at') ?? part ?? null
   const done = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!ready || done.current === key) return
