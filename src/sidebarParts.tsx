@@ -1,19 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { BookmarkSimple, CaretDown, CaretRight, MapTrifold, PenNib, Plus, SlidersHorizontal, Stack } from '@phosphor-icons/react'
+import { BookmarkSimple, CaretDown, CaretRight, MapTrifold, PenNib, Plus, SlidersHorizontal, Stack, X } from '@phosphor-icons/react'
 import { addBeastKind, BEAST, beastKind } from './beasts'
 import { addFamilyKind, FAMILY, familyKind } from './families'
-import { toast } from './undo'
+import { saveFailed, toast } from './undo'
+import { createNextSession } from './sessions'
 import logo from './assets/logo.svg'
-import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type World } from './db'
+import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type Entity, type World } from './db'
 import { useMenu } from './components'
 import { BUILDING_HELP, Help, HELP } from './help'
 import { Ico, TypeIcon } from './icons'
 import { useCreatePage } from './NewPage'
+import { useTemplates } from './hooks'
 import { Link } from 'react-router-dom'
 import type { NavFacts } from './nav'
-import { pagePath, worldPath } from './paths'
+import { pagePath, storyPath, worldPath } from './paths'
 
 /**
  * The parts of the laptop's sidebar and top corner that came with the open sidebar (December 2026,
@@ -26,10 +28,19 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
   const create = useCreatePage(world)
   const navigate = useNavigate()
   const menu = useMenu()
+  const templates = useTemplates(world.id)
   const w = worldPath(world.id)
   const go = (to: string) => {
     menu.setOpen(false)
     navigate(to)
+  }
+  const act = async (what: string, make: () => Promise<string>) => {
+    menu.setOpen(false)
+    try {
+      navigate(await make())
+    } catch (err) {
+      saveFailed(what, err)
+    }
   }
   return (
     <span className="menu-wrap sidebar-new" {...menu.wrapProps}>
@@ -39,31 +50,80 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
       {menu.open && (
         <span className="menu" {...menu.menuProps}>
           {(facts.building ? BUILDING_TYPES : PICKER_TYPES).map((t) => (
-            <button key={t} role="menuitem" onClick={() => (menu.setOpen(false), create(t))}>
+            <KindLine key={t} templates={templates.filter((x) => x.type === t)} close={() => menu.setOpen(false)} create={(from) => create(t, undefined, from)}>
               <TypeIcon type={t} /> {typeLabel({ type: t }, world).one}
-            </button>
+            </KindLine>
           ))}
           {world.customTypes?.map((c) => (
-            <button key={c.id} role="menuitem" onClick={() => (menu.setOpen(false), create('custom', c.id))}>
+            <KindLine key={c.id} templates={templates.filter((x) => x.type === 'custom' && x.customType === c.id)} close={() => menu.setOpen(false)} create={(from) => create('custom', c.id, from)}>
               <TypeIcon type="custom" custom={c} /> {c.one}
-            </button>
+            </KindLine>
           ))}
           <hr />
-          <button role="menuitem" onClick={() => go(`${w}/maps`)}>
+          {/* Each takes the step its own list's New takes (FRAME-10): Maps with “Draw a new map” open,
+              the campaign's next session made and opened at Prepare, a story started in the writer. */}
+          <button role="menuitem" onClick={() => go(`${w}/maps?new=draw`)}>
             <Ico as={MapTrifold} /> Map…
           </button>
           {!facts.building && (
-            <button role="menuitem" onClick={() => go(facts.campaignId ? `${w}/c/${facts.campaignId}` : `${w}/session`)}>
+            <button role="menuitem" onClick={() => (facts.campaignId ? void act('the new session', async () => `${w}/s/${(await createNextSession(world.id, facts.campaignId!)).id}?tab=prep`) : go(`${w}/session`))}>
               <Ico as={Stack} /> Session…
             </button>
           )}
-          <button role="menuitem" onClick={() => go(`${w}/stories`)}>
+          <button
+            role="menuitem"
+            onClick={() =>
+              void act('the new story', async () => {
+                const { createStory } = await import('./storyActions')
+                const { story, first } = await createStory(world.id)
+                return `${storyPath(world.id, story.id, first.id)}&new=1`
+              })
+            }
+          >
             <Ico as={PenNib} /> Story…
           </button>
           <MoreKinds world={world} close={() => menu.setOpen(false)} go={go} />
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * One kind of page in New. With templates of its kind it opens, in the menu itself, the same choice
+ * as the list's own “+ New … ▾”: Blank page or From template (WORLDBUILDING-5: New never used a
+ * kind's template). With none it makes the page at once.
+ */
+function KindLine({ templates, close, create, children }: { templates: Entity[]; close: () => void; create: (from?: Entity) => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const make = (from?: Entity) => {
+    close()
+    create(from)
+  }
+  if (!templates.length)
+    return (
+      <button role="menuitem" onClick={() => make()}>
+        {children}
+      </button>
+    )
+  return (
+    <>
+      <button role="menuitem" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {children} <Ico as={open ? CaretDown : CaretRight} size=".8em" />
+      </button>
+      {open && (
+        <span className="menu-more-kinds" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+          <button role="menuitem" onClick={() => make()}>
+            Blank page
+          </button>
+          {templates.map((t) => (
+            <button key={t.id} role="menuitem" onClick={() => make(t)}>
+              From template: {t.name}
+            </button>
+          ))}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -88,7 +148,8 @@ export function MoreKinds({ world, close, go }: { world: World; close: () => voi
         <Ico as={open ? CaretDown : CaretRight} /> More kinds of page…
       </button>
       {open && (
-        <span className="menu-more-kinds">
+        // Brought into view in the menu as it opens (FRAME-9: on a short window it opened below the menu's foot).
+        <span className="menu-more-kinds" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
           {!beastKind(world) && (
             <button role="menuitem" onClick={() => void add(BEAST, () => addBeastKind(world), 'a kind of page with its own sheet, a template and four tables to roll on.')}>
               {BEAST.icon} {BEAST.one}
@@ -112,6 +173,21 @@ export function MoreKinds({ world, close, go }: { world: World; close: () => voi
 export function SidebarBookmarks({ world }: { world: World }) {
   const ids = world.gmScreen?.pages ?? []
   const pages = useLiveQuery(async () => (ids.length ? (await db.entities.bulkGet(ids)).filter((e) => !!e) : []), [ids.join(',')]) ?? []
+  const setPages = (next: (now: string[]) => string[]) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        const g = { pages: [], rolls: [], ...w.gmScreen }
+        g.pages = next(g.pages)
+        w.gmScreen = g
+        w.updatedAt = Date.now()
+      })
+  const unmark = async (id: string, name: string) => {
+    let at = -1
+    await setPages((now) => ((at = now.indexOf(id)), now.filter((x) => x !== id)))
+    toast(`Took “${name}” off Bookmarks.`, () => setPages((now) => (now.includes(id) ? now : [...now.slice(0, Math.max(0, at)), id, ...now.slice(Math.max(0, at))])))
+  }
   if (!pages.length) return null
   return (
     <nav className="sidebar-bookmarks" aria-label="Bookmarks">
@@ -119,9 +195,15 @@ export function SidebarBookmarks({ world }: { world: World }) {
         <Ico as={BookmarkSimple} /> Bookmarks <Help topic="sidebarBookmarks" keep />
       </h2>
       {pages.map((e) => (
-        <Link key={e!.id} to={pagePath(world.id, e!.id)}>
-          <TypeIcon type={e!.type} /> <span>{e!.name}</span>
-        </Link>
+        <div key={e!.id} className="sidebar-line">
+          <Link to={pagePath(world.id, e!.id)}>
+            <TypeIcon type={e!.type} /> <span>{e!.name}</span>
+          </Link>
+          {/* Taken off where it is seen (FRAME-14), with Undo putting it back in its place. */}
+          <button type="button" className="ghost sidebar-line-off" aria-label={`Remove the bookmark to ${e!.name}`} title="Take it off Bookmarks" onClick={() => void unmark(e!.id, e!.name)}>
+            <Ico as={X} size=".85em" />
+          </button>
+        </div>
       ))}
     </nav>
   )

@@ -1,6 +1,6 @@
 import { Help } from '../help'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty } from '../components'
 import { SeenMark } from '../reveal'
 import { db, newId, type WorldMap } from '../db'
@@ -14,14 +14,30 @@ import { worldPath } from '../paths'
 import { playersImageId } from '../fog'
 import { useVisibleMaps } from '../counts'
 import { isVttFile, readVtt } from '../mapArt/vttImport'
+import { TOOLS, whereFor } from '../nav'
+import { onPhone } from '../onPhone'
+import { useWords } from '../building'
 
 export default function MapList() {
   const { worldId } = useWorld()
   const { isGM } = useViewMode()
+  const { building } = useWords()
   const navigate = useNavigate()
   const maps = useVisibleMaps(worldId)
   const [busy, setBusy] = useState(false)
+  // New › Map… in the sidebar arrives with ?new=draw: the same box as “Draw a new map” (FRAME-10).
+  const [params, setParams] = useSearchParams()
   const [drawing, setDrawing] = useState(false)
+  const asked = isGM && params.get('new') === 'draw'
+  // A map's tool picked in the Toolbox, search or a star arrives with ?for=<tool>: say it lives on a map, and where (FRAME-17).
+  const toolFor = mapToolAsked(params.get('for'), building)
+  useEffect(() => {
+    if (!asked) return
+    // The address asked for the box: it opens once, and the address forgets it so a reload doesn't open it again.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDrawing(true)
+    setParams((p) => (p.delete('new'), p), { replace: true })
+  }, [asked, setParams])
   useRedrawOldMaps(isGM ? maps : [])
 
   const upload = async (file: File) => {
@@ -70,6 +86,11 @@ export default function MapList() {
           </div>
         )}
       </header>
+      {toolFor && (
+        <p className="calm-note card map-tool-asked" role="status">
+          {maps.length ? `Open a map to use ${toolFor.label}: it is in ${toolFor.way}.` : `${toolFor.label} is on a map: draw or upload one first, then it is in ${toolFor.way}.`}
+        </p>
+      )}
       {maps.length === 0 ? (
         <Empty>
           {isGM
@@ -86,6 +107,14 @@ export default function MapList() {
       {drawing && <NewDrawnMap worldId={worldId} onClose={() => setDrawing(false)} onCreated={(id) => navigate(`${worldPath(worldId)}/maps/${id}/draw`)} />}
     </div>
   )
+}
+
+/** A map's own tool by its id in TOOLS (src/nav.ts), with where it sits on an open map in this device's words. */
+function mapToolAsked(id: string | null, building: boolean) {
+  const tool = id ? TOOLS.find((t) => t.id === id && t.where?.startsWith('Maps (open a map')) : undefined
+  if (!tool) return undefined
+  const where = (onPhone() && tool.wherePhone) || whereFor(tool.where!, { building })
+  return { label: tool.label, way: where.replace(/^Maps \(open a map › /, '').replace(/\)$/, '') }
 }
 
 /**
