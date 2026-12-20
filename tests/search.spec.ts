@@ -97,7 +97,7 @@ test.describe('GM view', () => {
 
   // December 2026: search knows the tools inside screens and every setting, each saying where it lives.
   const INSIDE: [string, string, string | RegExp][] = [
-    ['hexcrawl', 'Hexcrawl', '/maps'],
+    ['hexcrawl', 'Hexcrawl', '/maps?for=hexcrawl'], // the Maps list then says to open a map (FRAME-17)
     ['scene art', 'Scene art', /^\/s\/[^/]+\/lectern\?at=lectern-show$/],
     ['dungeon', 'Dungeon and village generator', '/generators?at=sites'],
     ['dark', 'Dark or light look', '/settings?tab=device&at=theme'],
@@ -155,7 +155,7 @@ test.describe('GM view', () => {
     await expect(results.first().locator('strong')).toHaveText('Map layers')
     await expect(result(page, 'Player view')).toHaveCount(0)
     await box.press('Enter')
-    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps`)
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps?for=layers`)
     await expect(page.getByText('Back to GM view')).toHaveCount(0)
   })
 
@@ -311,4 +311,18 @@ test.describe('player view', () => {
     await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
     await expect(result(page, 'New NPC')).toHaveCount(0)
   })
+})
+
+test('the arrow keys keep the lit result in view, and Escape after Ctrl K gives the keyboard its place back (FRAME-11, POLISH-14)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'a keyboard’s')
+  await open(page, `/w/${world.slug}/maps`)
+  await page.keyboard.press('Control+k')
+  const box = page.getByRole('dialog', { name: 'Search' })
+  await box.getByRole('textbox', { name: 'Search' }).fill('map')
+  for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown')
+  await expect(box.locator('li.active')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  // Nothing had the focus before: it goes to the search button, not the page itself.
+  await expect(page.locator('.search-button')).toBeFocused()
 })

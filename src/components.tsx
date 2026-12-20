@@ -142,6 +142,21 @@ export function useDialog(onClose: () => void) {
 }
 
 /**
+ * Nudges a menu that would open past the left or right edge of the window back inside it, 8 px
+ * from the edge (PAGES-2: a list's “+ New person ▾” opened off a phone's left edge). Narrower than
+ * the window always; it keeps its own top.
+ */
+export function keepOnScreen(el: HTMLElement | null) {
+  if (!el) return
+  el.style.transform = ''
+  const vw = document.documentElement.clientWidth
+  el.style.maxWidth = `${vw - 16}px`
+  const r = el.getBoundingClientRect()
+  const dx = r.left < 8 ? 8 - r.left : r.right > vw - 8 ? Math.max(8 - r.left, vw - 8 - r.right) : 0
+  if (dx) el.style.transform = `translateX(${Math.round(dx)}px)`
+}
+
+/**
  * A small pop-down menu (New page…): it closes on Escape (focus goes back to its button), when you
  * tap or click elsewhere, and when Tab leaves it; the arrow keys step through its items.
  * Spread `wrapProps` on the wrapper, `buttonProps` on the button and `menuProps` on the list.
@@ -183,7 +198,7 @@ export function useMenu() {
     },
   }
   const buttonProps = { 'aria-haspopup': 'menu' as const, 'aria-expanded': open, onClick: () => setOpen(!open) }
-  const menuProps = { role: 'menu', onMouseLeave: () => setOpen(false) }
+  const menuProps = { role: 'menu', onMouseLeave: () => setOpen(false), ref: keepOnScreen }
   return { open, setOpen, wrapProps, buttonProps, menuProps }
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { NothingHere } from '../NothingHere'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
 import { useWords } from '../building'
@@ -43,7 +44,7 @@ export default function StoryScreen() {
   const pages = useStoryPages(worldId)
   if (stored === undefined || pages === undefined || !world) return <Skeleton />
   const story = pages.find((p) => p.id === stored?.id && isStory(p))
-  if (!story) return <Empty>{isGM ? 'This story doesn’t exist. It may have been deleted (see Recently deleted in World settings › Data and backups).' : 'This story isn’t here, or it hasn’t been shared with you yet.'}</Empty>
+  if (!story) return <NothingHere what="story" />
   const writer = isGM && !world.shared
   return writer && params.get('read') !== '1' ? <Writer world={world} story={story} pages={pages} /> : <Reader world={world} story={story} pages={pages} writer={writer} />
 }

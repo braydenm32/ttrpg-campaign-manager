@@ -153,6 +153,8 @@ body.writing-full { overflow: hidden; }
 .form .world-for label.world-choice { padding: .8em 1em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer; font-size: 1.05rem; font-weight: 600; }
 .form .world-for label.world-choice .muted { font-weight: 400; }
 .form .world-for label.world-choice:hover { border-color: var(--accent); }
+/* The New world box keeps its buttons at its foot while it scrolls (FIRSTRUN-2: on a phone Create world was cut by the box's edge). */
+.form .new-world-foot { position: sticky; bottom: -1.25em; z-index: 1; margin: 1em -1.5em -1.25em; padding: .7em 1.5em 1.25em; background: var(--panel); border-top: 1px solid var(--border); }
 .form .world-for label.world-choice:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .form .world-for label.world-choice input { width: 1.15em; height: 1.15em; }
 p.secrets-explained { margin: 0; }
@@ -252,11 +254,20 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .area-subtabs .count.alert { background: var(--accent); color: var(--accent-ink); }
 /* The area you're in lights its open tab; the area's own name lights only when it has no tabs listed. */
 .area-group.on:has(.area-subtabs) .area.on { background: transparent; }
+/* While the menus are still being read the list is laid out unseen, so it doesn't jump as its tabs and stars arrive (POLISH-7). */
+.sidebar[data-settling] .sidebar-scroll { visibility: hidden; }
+.desk-today[data-settling] { visibility: hidden; }
 .sidebar-bookmarks { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; }
 .sidebar-bookmarks h2 { display: flex; align-items: center; gap: .4em; margin: 0 .7em .3em; font: 600 .75rem var(--font-body); letter-spacing: 0; color: var(--chrome-muted, var(--muted)); }
 .sidebar-bookmarks a { display: flex; align-items: center; gap: .5em; padding: .3em .7em; border-radius: 6px; font-size: .88rem; color: var(--chrome-muted, var(--muted)); min-width: 0; }
 .sidebar-bookmarks a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-bookmarks a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
+/* A star or bookmark line with its own small remove, shown on hover or focus (FRAME-14). */
+.sidebar-line { display: flex; align-items: center; min-width: 0; }
+.sidebar-line > a { flex: 1; }
+.sidebar-line-off { flex: none; padding: .2em .35em; margin-right: .3em; color: var(--chrome-muted, var(--muted)); opacity: 0; }
+.sidebar-line:hover .sidebar-line-off, .sidebar-line:focus-within .sidebar-line-off { opacity: 1; }
+@media (hover: none) { .sidebar-line-off { opacity: 1; } }
 /* The world's name opens your worlds and this world's campaigns (a laptop; a phone goes to your worlds). */
 .world-switch { flex: none; }
 .world-caret { margin-left: auto; opacity: .6; flex: none; }
@@ -502,7 +513,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   /* On a phone the date is a calendar button: it opens Date and time. */
   a.world-date { display: inline-flex; justify-content: center; width: 44px; height: 44px; padding: 0; flex: none; color: var(--chrome-ink, var(--text)); }
   a.world-date .world-date-text { display: none; }
-  .area-tabs { order: 10; flex: 0 0 calc(100% + 8px); height: 44px; margin: 0 -4px; padding: 0 .5em; border-top: 1px solid var(--chrome-line, var(--border)); }
+  .area-tabs { order: 10; flex: 0 0 calc(100% + 8px); height: 45px; /* 44 px tabs under its 1 px line (FRAME-1: the lit tab’s underline was cut) */  margin: 0 -4px; padding: 0 .5em; border-top: 1px solid var(--chrome-line, var(--border)); }
   .tabs-more { position: absolute; right: 0; bottom: 0; width: 26px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; line-height: 1; color: var(--chrome-ink, var(--text)); pointer-events: none; }
   .app-shell:not(.with-phone-tabs) .area-tabs { display: none; }
   /* Open in Claude / ChatGPT and Copy: a fingertip's size. */
@@ -2737,7 +2748,7 @@ span.arms-coming { filter: none; }
 .arms-edge + .arms-edge { border-top: 1px solid var(--border); padding-top: .6em; }
 .arms-edge { display: grid; gap: .6em; }
 .arms-leaving { flex: 1 0 100%; margin: 0; }
-.arms-foot { margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
+.arms-foot { flex-wrap: wrap; margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
 @media (max-width: 720px) {
   /* On a phone the shield stays in sight, small, while the choices scroll under it. */
   .arms-maker { grid-template-columns: minmax(0, 1fr); gap: .7em; justify-items: center; }

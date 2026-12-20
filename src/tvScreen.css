@@ -113,3 +113,7 @@
 .tv-piece .screen-box .timer-time { font-size: 1.2em; }
 .tv-piece:is(.piece-turns, .piece-timers, .piece-dice) { justify-content: flex-start; }
 .tv-arrange-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); display: flex; gap: .4em; align-items: baseline; }
+/* The device asked for less motion: the TV and table screen come up without fading in (POLISH-15). */
+@media (prefers-reduced-motion: reduce) {
+  .screen-show > *, .players-screen.curtain .title-card, .screen-rolls li { animation: none; }
+}

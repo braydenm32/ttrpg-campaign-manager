@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
-import { Star } from '@phosphor-icons/react'
+import { Star, X } from '@phosphor-icons/react'
 import { db, type World } from './db'
 import { HELP } from './help'
 import { Ico } from './icons'
 import { allowed, MORE_GROUPS, TOOLS, type NavFacts, type NavTab } from './nav'
 import { insideEntry, type ToolEntry } from './toolScreens'
 import { sameLetters } from './text'
+import { toast } from './undo'
 
 /**
  * The Toolbox (the GM's More page, December 2026): every tool in the app, the ones with a screen of
@@ -131,6 +132,21 @@ export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
 /** The starred tools in the laptop's sidebar, under the areas (2a). The one open is lit. */
 export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
   const { stars } = useToolStars(world)
+  const setStars = (next: (now: string[]) => string[]) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        const g = { pages: [], rolls: [], ...w.gmScreen }
+        g.tools = next(g.tools ?? DEFAULT_STARS)
+        w.gmScreen = g
+        w.updatedAt = Date.now()
+      })
+  const unstar = async (key: string, label: string) => {
+    let at = -1
+    await setStars((now) => ((at = now.indexOf(key)), now.filter((x) => x !== key)))
+    toast(`Took “${label}” off Starred tools.`, () => setStars((now) => (now.includes(key) ? now : [...now.slice(0, Math.max(0, at)), key, ...now.slice(Math.max(0, at))])))
+  }
   const list = stars.map((k) => toolByKey(facts, k)).filter((e): e is ToolEntry => !!e?.to && !e.planFirst)
   if (!list.length) return null
   return (
@@ -141,16 +157,15 @@ export function SidebarStarred({ world, facts, here, open }: { world: World; fac
       {list.map((e) => {
         const lit = !!open && e.key === `m:${open.id}`
         return (
-          <Link
-            key={e.key}
-            to={e.to!}
-            replace={e.to === here}
-            className={lit ? 'on' : undefined}
-            aria-current={lit ? 'page' : undefined}
-            {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}
-          >
-            <Ico as={Star} weight="fill" size=".9em" /> <span>{e.item.label}</span>
-          </Link>
+          <div key={e.key} className="sidebar-line">
+            <Link to={e.to!} replace={e.to === here} className={lit ? 'on' : undefined} aria-current={lit ? 'page' : undefined} {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}>
+              <Ico as={Star} weight="fill" size=".9em" /> <span>{e.item.label}</span>
+            </Link>
+            {/* Taken off where it is seen (FRAME-14), with Undo putting it back in its place. */}
+            <button type="button" className="ghost sidebar-line-off" aria-label={`Unstar ${e.item.label}`} title="Take it off Starred tools" onClick={() => void unstar(e.key, e.item.label)}>
+              <Ico as={X} size=".85em" />
+            </button>
+          </div>
         )
       })}
     </nav>

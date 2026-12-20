@@ -1,4 +1,5 @@
 import { ReadAloud } from '../ai/ReadAloud'
+import { NothingHere } from '../NothingHere'
 import { DeleteSessionButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help, HELP } from '../help'
@@ -35,7 +36,7 @@ import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../se
 import { StartPlayingButton } from '../startPlaying'
 import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
-import { JumpRow, jumpTo, useKeepScroll } from '../jump'
+import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { removeWithUndo, SavedMark, saving, toast } from '../undo'
 import { showDay } from '../text'
 import { PresentLine } from '../attendance'
@@ -67,7 +68,7 @@ export default function SessionPage() {
   if (session === undefined || (session && campaign === undefined)) return <Skeleton />
   // Players get a session only once it's revealed, and never from a campaign the GM keeps hidden.
   if (session === null || !canSeeSession(session, campaign, isGM) || (campaign && campaign.worldId !== worldId))
-    return <Empty>Session not found.</Empty>
+    return <NothingHere what="session" />
   const featured = entities.filter((e) => session.entityIds.includes(e.id))
 
   if (!isGM)
@@ -704,7 +705,7 @@ function Playback({ sessionId, recording }: { sessionId: string; recording: Reco
   const focus = jumpToTime !== undefined && !Number.isNaN(jumpToTime) ? jumpToTime : undefined
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (focus !== undefined) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (focus !== undefined) box.current?.scrollIntoView({ block: 'start', behavior: glide() })
   }, [focus, onThisDevice])
   // Recordings are big, so they stay on the device that made them; the transcript travels.
   if (onThisDevice === false)

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CampaignFilter, useCampaignFilter } from './campaignPages'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
 import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
 import { kindsFor } from './building'
@@ -217,7 +217,7 @@ export function useSearchable(worldId: string) {
 }
 
 /** The search box: a pop-up with results as you type. Enter opens the first one. */
-export function QuickSearch({ worldId, world, onClose }: { worldId: string; world?: World | null; onClose: () => void }) {
+export function QuickSearch({ worldId, world, onClose }: { worldId: string; world?: World | null; onClose: (opened?: boolean) => void }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const navigate = useGuardedNavigate()
@@ -235,13 +235,17 @@ export function QuickSearch({ worldId, world, onClose }: { worldId: string; worl
   const hits = typed ? [...commandHits(query, world, data.isGM, places, create, () => setMode('player'), onPhone()), ...found].sort((a, b) => b.score - a.score) : recentHits
   const open = (h: Hit | undefined) => {
     if (!h) return
-    onClose()
+    onClose(true)
     if (h.run) h.run()
     else if (h.external) window.open(hrefFor(h.to), '_blank', 'noopener')
     else navigate(h.to)
   }
   const dialog = useDialog(onClose)
   const listed = hits.length > 0
+  // The lit line is kept in view as the arrows move it (FRAME-11: it went below the list's foot).
+  useEffect(() => {
+    dialog.current?.querySelector(`#search-hit-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, dialog])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal quick-search" role="dialog" aria-modal="true" aria-label="Search" ref={dialog} tabIndex={-1}>
@@ -312,12 +316,23 @@ export function SearchButton({ worldId, world }: { worldId: string; world?: Worl
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  const button = useRef<HTMLButtonElement>(null)
+  // Closed with nowhere to give the focus back to (opened by Ctrl K with nothing focused): it goes to
+  // the search button, so the keyboard keeps its place (POLISH-14). Opening a result moves on as before.
+  const close = (opened?: boolean) => {
+    setOpen(false)
+    if (opened) return
+    requestAnimationFrame(() => {
+      const at = document.activeElement
+      if ((!at || at === document.body) && button.current?.isConnected) button.current.focus()
+    })
+  }
   return (
     <>
-      <button className="search-button" onClick={() => setOpen(true)} aria-label="Search" title={HELP.search}>
+      <button ref={button} className="search-button" onClick={() => setOpen(true)} aria-label="Search" title={HELP.search}>
         <Ico as={MagnifyingGlass} /> <span className="search-label">Search or jump to…</span> <kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      {open && <QuickSearch worldId={worldId} world={world} onClose={() => setOpen(false)} />}
+      {open && <QuickSearch worldId={worldId} world={world} onClose={close} />}
     </>
   )
 }

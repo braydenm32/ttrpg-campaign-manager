@@ -1031,7 +1031,14 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
         setOpen(false)
       }
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (setPinned(false), setOpen(false))
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Focus inside the tip goes back to its “?”, so the keyboard keeps its place.
+      const inside = !!ref.current?.contains(document.activeElement)
+      setPinned(false)
+      setOpen(false)
+      if (inside) ref.current?.querySelector<HTMLElement>('.help-button')?.focus()
+    }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', esc)
     return () => {
@@ -1057,10 +1064,18 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
       data-pinned={pinned || undefined}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => !pinned && closeSoon()}
-      // Focus on the “?” opens it, and stays open while focus is anywhere inside (Tab to More or Hide all
-      // tips); it closes only once focus leaves the tip altogether.
-      onFocus={() => setOpen(true)}
-      onBlur={(e) => !pinned && !e.currentTarget.contains(e.relatedTarget as Node | null) && closeSoon()}
+      // From the keyboard the “?” is one stop: focus alone doesn't open it (POLISH-2), Enter or Space
+      // does (the click below), and then Tab reaches More and Hide all tips inside it. It closes on
+      // Escape, or once focus leaves the tip altogether.
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null
+        if (e.currentTarget.contains(to)) return
+        if (!pinned) closeSoon()
+        else if (to) {
+          setPinned(false)
+          setOpen(false)
+        }
+      }}
     >
       <button
         type="button"
@@ -1093,6 +1108,8 @@ export function Help({ topic, text, keep }: { topic?: HelpTopic; text?: string; 
                 setPinned(true)
                 setOpen(true)
                 setWhole(true)
+                // More goes once pressed: the focus goes back to the “?”, the next Tab is Hide all tips.
+                if (e.currentTarget === document.activeElement) requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('.help-button')?.focus())
               }}
             >
               More

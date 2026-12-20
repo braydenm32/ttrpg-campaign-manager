@@ -132,7 +132,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     expect(hrefs.length).toBeGreaterThan(40)
     for (const href of hrefs) {
       await go(page, href)
-      await expect(page.locator('main'), href).not.toContainText(/nothing at this address|doesn’t exist|Something went wrong/)
+      await expect(page.locator('main'), href).not.toContainText(/nothing at this address|doesn’t exist|isn’t here|Something went wrong/)
     }
   })
 

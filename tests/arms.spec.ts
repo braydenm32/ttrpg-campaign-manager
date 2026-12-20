@@ -384,6 +384,14 @@ test('a faction gets a coat of arms: made in the editor, kept as words, shown by
     // Escape asks once before the work is thrown away.
     await page.keyboard.press('Escape')
     await expect(maker.getByRole('alert')).toContainText('aren’t on the page yet')
+    // Its three answers sit inside the box and the window (PAGES-1: they were off the right edge).
+    const box = (await maker.boundingBox())!
+    const width = page.viewportSize()!.width
+    for (const name of ['Use these arms', 'Throw them away', 'Keep working']) {
+      const b = (await maker.getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.x, name).toBeGreaterThanOrEqual(box.x - 1)
+      expect(b.x + b.width, name).toBeLessThanOrEqual(Math.min(box.x + box.width, width) + 1)
+    }
     await maker.getByRole('button', { name: 'Keep working' }).click()
     await expect(maker.getByRole('alert')).toHaveCount(0)
 

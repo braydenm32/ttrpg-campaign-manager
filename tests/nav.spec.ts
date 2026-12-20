@@ -4,6 +4,7 @@ import { ROUTES } from './routes'
 import { AREAS, CONTEXTUAL, labelOf, locate, MORE_GROUPS, navPatterns, navPlaces, PHONE_BAR, phoneTopTabs, PLAN_FIRST, PLAYER_MORE_GROUPS, TOOLS, toolPlace, whereFor, type LocateHelp, type NavFacts, type Viewer } from '../src/nav'
 import { sectionType } from '../src/paths'
 import { screenCards, screenOf, screensFor, toolEntries } from '../src/toolScreens'
+import { findSettings } from '../src/settingsIndex'
 
 /**
  * The menus in src/nav.ts, checked without a browser: every address in App.tsx has a home in them
@@ -442,4 +443,23 @@ test('in a world with no game, search’s “Go to” calls World settings’ sh
   // A world with a game keeps “Players and sharing”.
   const game = navPlaces({ worldId: 'w', viewer: 'gm' }).filter((p) => p.to === to && !p.where)
   expect(game.map((p) => p.title)).toEqual(['Players and sharing'])
+})
+
+test('Find a setting matches from the start of words, and offers the example’s reset only in an example (FRAME-7, FIRSTRUN-14)', () => {
+  const ids = (q: string, opts?: { building?: boolean; example?: boolean }) => findSettings(q, opts).map((e) => e.id)
+  // Letters inside a word don't count: “layers” is not Players, “ale” not Calendar, “gm” not the PIN's “pin”.
+  expect(ids('layers')).toEqual([])
+  expect(ids('ale')).not.toContain('calendar')
+  expect(ids('date')).not.toContain('update-notes')
+  // The start of a word does, every word typed.
+  expect(ids('play')).toContain('invites')
+  expect(ids('cal')).toContain('calendar')
+  expect(ids('dark')).toContain('theme')
+  expect(ids('game sys')).toEqual(['game-system'])
+  // “Reset the example world” is on the page only in a copy of an example (never the small sample).
+  expect(ids('reset')).not.toContain('example')
+  expect(ids('reset', { example: true })).toContain('example')
+  const sample: NavFacts = { worldId: 'w', viewer: 'gm', sessionHome: '/w/w/session' }
+  expect(navPlaces(sample).map((p) => p.title)).not.toContain('Reset the example world')
+  expect(navPlaces({ ...sample, example: true }).map((p) => p.title)).toContain('Reset the example world')
 })

@@ -1,4 +1,5 @@
 import { DeleteCampaignButton } from '../deleteAsk'
+import { NothingHere } from '../NothingHere'
 import { setCampaignStatus, STATUS_WORDS } from '../campaignStatus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -21,7 +22,7 @@ import { Compass, FlagCheckered, ListChecks, Microphone, Play, Shield } from '@p
 import { pagePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
-import { useKeepScroll } from '../jump'
+import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
@@ -46,7 +47,7 @@ export default function CampaignPage() {
   useKeepScroll(campaign !== undefined)
 
   if (campaign === undefined) return <Skeleton />
-  if (campaign === null || campaign.worldId !== worldId || (!isGM && campaign.visibility === 'gm')) return <Empty>Campaign not found.</Empty>
+  if (campaign === null || campaign.worldId !== worldId || (!isGM && campaign.visibility === 'gm')) return <NothingHere what="campaign" />
   const update = (patch: Partial<Campaign>) => db.campaigns.update(campaign.id, patch)
   const w = worldPath(worldId)
   // The same "next session" the Desk shows (a finished campaign still has one here).
@@ -103,7 +104,7 @@ export default function CampaignPage() {
                     // The keepsake appears below once the page has the new status: brought into view when it does.
                     for (let i = 0; i < 20; i++) {
                       const at = document.getElementById('keepsake')
-                      if (at) return at.scrollIntoView({ block: 'start', behavior: 'smooth' })
+                      if (at) return at.scrollIntoView({ block: 'start', behavior: glide() })
                       await new Promise((r) => setTimeout(r, 100))
                     }
                   }}

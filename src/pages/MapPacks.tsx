@@ -23,6 +23,7 @@ import { worldPath } from '../paths'
 import { outOfRoom, toast } from '../undo'
 import { useViewMode } from '../viewMode'
 import { errorText } from '../errorWords'
+import { glide } from '../jump'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },
@@ -95,7 +96,7 @@ export default function MapPacks() {
             pieces={pieces.filter((p) => p.packId === pack.id)}
             onAddMore={() => {
               setInto(pack.id)
-              uploadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              uploadRef.current?.scrollIntoView({ behavior: glide(), block: 'start' })
             }}
           />
         ))}

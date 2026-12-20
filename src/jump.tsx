@@ -16,6 +16,9 @@ export interface JumpTarget {
   open?: () => void
 }
 
+/** How a scroll written in code moves: a glide, or at once where the device asks for less motion (POLISH-15). */
+export const glide = (): ScrollBehavior => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+
 /** Scrolls to a part of the screen, leaving room for the top bar and the jump row. */
 export function jumpTo(id: string) {
   const el = document.getElementById(id)

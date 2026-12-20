@@ -63,6 +63,13 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
     await expect(page.locator('form.editor')).not.toContainText('GM notes')
     await expect(page.locator('form.editor')).toContainText('Private notes')
     await expect(page.locator('form.editor')).not.toContainText('Secret for')
+    // Everything has no empty tiles for the game's kinds (PAGES-22 d: “Random tables 0”).
+    await open(page, `${w}/everything`)
+    await expect(page.locator('main')).not.toContainText(/Random tables|Shops|Player characters/)
+    // With no campaign, World settings says the game tools are off, with the way to bring them in (WORLDBUILDING-10).
+    await open(page, `${w}/settings?tab=features`)
+    await expect(page.locator('#settings-game .feature-status')).toHaveText('Off')
+    await expect(page.locator('#settings-game').getByRole('link', { name: /Start a campaign/ })).toHaveAttribute('href', `${w}?campaign=start`)
     // The timeline is one history.
     await open(page, `${w}/timeline`)
     await expect(page.locator('main')).not.toContainText('campaign')
@@ -95,6 +102,8 @@ test('a world with no campaign is a worldbuilding world; a campaign brings the g
     await expect(areas(page, device).getByRole('link', { name: /Session/ })).toHaveCount(0)
     await open(page, w)
     await expect(page.locator('.world-so-far')).toBeVisible()
+    // Under the world's name, nothing of the campaign while its tools are hidden (JOURNEYS-18).
+    if (device !== 'phone') await expect(page.locator('.world-tile')).not.toContainText('The Long Road')
     await page.getByRole('button', { name: 'Show game tools' }).click()
     await expect(areas(page, device).getByRole('link', { name: 'Session', exact: true })).toBeVisible()
   } finally {
