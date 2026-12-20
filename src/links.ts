@@ -121,7 +121,11 @@ export async function renamePins(worldId: string, before: Pick<Entity, 'name'>, 
   })
 }
 
-export async function renameLinks(worldId: string, before: Entity, after: Entity) {
+/**
+ * `oldIsSecret` (a merge, src/mergePages.ts): the OLD name is the one players must not tie to this
+ * page, so words they can read keep it as it is, and it is not added as another name of the page.
+ */
+export async function renameLinks(worldId: string, before: Entity, after: Entity, opts: { oldIsSecret?: boolean } = {}) {
   const from = before.name.trim()
   const to = after.name.trim()
   if (!from || from.toLowerCase() === to.toLowerCase()) return ''
@@ -132,7 +136,7 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
     .filter((e) => !e.template && e.id !== after.id && namesOf(e).includes(from.toLowerCase()))
     .first()
   if (twin) return `Links to “${from}” were left as they are: “${twin.name}” is ${twin.name.trim().toLowerCase() === from.toLowerCase() ? 'also called that' : 'also known by that name'}, so they may mean that page. Change any that meant this one to [[${to}]].`
-  const hidden = after.visibility === 'gm'
+  const hidden = after.visibility === 'gm' || !!opts.oldIsSecret
   const pc = after.type === 'pc'
   const first = (n: string) => n.split(/\s+/)[0]
   let firstFrom: string | undefined
@@ -189,11 +193,15 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
       if (note !== p.note) await db.pins.update(p.id, { note })
     }
     // The links left alone still find the page, by its old name.
-    const me = kept ? await db.entities.get(after.id) : undefined
+    const me = kept && !opts.oldIsSecret ? await db.entities.get(after.id) : undefined
     if (me && !namesOf(me).includes(from.toLowerCase())) await db.entities.update(me.id, { aliases: [...(me.aliases ?? []), from], updatedAt: Date.now() })
   })
   const notes: string[] = []
-  if (kept)
+  if (kept && opts.oldIsSecret)
+    notes.push(
+      `${kept === 1 ? 'One place your players can read still says' : `${kept} places your players can read still say`} “${from}”. Those words were left as they are, so nothing tells players that “${from}” and “${to}” are one. Change them by hand if players may know.`,
+    )
+  else if (kept)
     notes.push(
       `This page is GM only, so its new name stays secret: ${kept === 1 ? 'one place your players can read still says' : `${kept} places your players can read still say`} “${from}”. “${from}” is now one of this page’s other names, so those links still work.`,
     )

@@ -362,7 +362,8 @@ test('names: no hidden characters, nothing that reads as the GM, and joining sug
     await box.fill('GM Brayden')
     await expect(page.getByRole('alert')).toContainText('reads like the GM’s name')
     await page.getByRole('button', { name: 'Join the world' }).click()
-    expect(state.writes).toEqual([])
+    // (The invite screen asks the server only which world and who sent it, `invite_preview`, a read: nothing else went out.)
+    expect(state.writes.filter((w) => w !== 'RPC invite_preview')).toEqual([])
     // A plain name joins as before.
     await box.fill('Sam')
     await page.getByRole('button', { name: 'Join the world' }).click()

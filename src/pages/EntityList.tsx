@@ -161,7 +161,7 @@ export default function EntityList() {
       )}
       {/* Readers' Relationships (who knows whom) is here, not on a More tab of its own (18h). */}
       {!isGM && group?.title === 'People' && all.some((e) => e.relations?.some((r) => all.some((x) => x.id === r.to))) && (
-        <p className="muted small">
+        <p className="muted small people-also">
           Also: <Link to={`${worldPath(worldId)}/web`}>Relationships</Link>
         </p>
       )}

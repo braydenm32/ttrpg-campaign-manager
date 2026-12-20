@@ -13,6 +13,7 @@ import { useReview } from './reveal'
 import { toast } from './undo'
 import { hideHiddenTables, rerollable, rerollPart, rolledText, rollTable, type Rolled, type UsedLines } from './tables'
 import { showWithUndo } from './showing'
+import { stillReading } from './hooks'
 import './tables.css'
 
 /*
@@ -90,6 +91,8 @@ export function TableRoller({
   const table = fixed ?? pickable.find((t) => t.id === chosen) ?? pickable[0]
   if (!table) return null
   const usedNow = world?.gmScreen?.usedLines ?? {}
+  // Not before the world's pages (another table's "{Name}" would stay unrolled) and, for the GM, the lines already used are read.
+  const reading = stillReading(entities) || (showSecrets && world === undefined)
   // The GM's rolls use lines up; a player's never do (they can't see which are used).
   const once = (t: Entity) => showSecrets && !!t.tableOnce
   const go = async () => {
@@ -147,7 +150,7 @@ export function TableRoller({
             ))}
           </select>
         )}
-        <button className="primary roll-table-go" onClick={() => void go()}>
+        <button className="primary roll-table-go" disabled={reading} aria-busy={reading} onClick={() => void go()}>
           <Ico as={DiceFive} /> Roll{fixed ? ` on ${table.name}` : ''}
         </button>
         {!fixed && !onRolled && (

@@ -71,6 +71,8 @@ export interface PageLink {
   back?: boolean
   /** The same tie is written on the other page too, and shown once here. */
   alsoOn?: Entity
+  /** That other page's own line for it: ticking or removing the one shown does the same to it, or players would still get the tie from there. */
+  alsoRel?: Relation
 }
 
 /**
@@ -98,6 +100,7 @@ export function linksOf(e: Entity, entities: Entity[]): PageLink[] {
         const same = turned && own.get(`${x.id}|${norm(turned)}`)
         if (same) {
           same.alsoOn = x
+          same.alsoRel = r
           continue
         }
         out.push(turned ? { rel: r, owner: x, other: x, label: turned } : { rel: r, owner: x, other: x, label: r.kind, back: true })
@@ -175,6 +178,8 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                         onChange={(e) => {
                           const known = e.target.checked
                           changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
+                          const twin = l.alsoOn && l.alsoRel
+                          if (twin) changeRelations(l.alsoOn!.id, (list) => list.map((r) => (r.id === twin.id ? { ...r, known: known || undefined } : r)))
                         }}
                       />{' '}
                       {words.building ? 'Public' : 'Players know'}
@@ -184,8 +189,13 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                       title="Remove this link"
                       aria-label={`Remove “${said}”`}
                       onClick={async () => {
-                        await changeRelations(owner.id, (l) => l.filter((r) => r.id !== rel.id))
-                        toast(`Removed “${said}”.`, () => changeRelations(owner.id, (l) => (l.some((r) => r.id === rel.id) ? l : [...l, rel])))
+                        const twin = l.alsoOn && l.alsoRel ? { on: l.alsoOn.id, rel: l.alsoRel } : undefined
+                        await changeRelations(owner.id, (list) => list.filter((r) => r.id !== rel.id))
+                        if (twin) await changeRelations(twin.on, (list) => list.filter((r) => r.id !== twin.rel.id))
+                        toast(`Removed “${said}”.`, async () => {
+                          await changeRelations(owner.id, (list) => (list.some((r) => r.id === rel.id) ? list : [...list, rel]))
+                          if (twin) await changeRelations(twin.on, (list) => (list.some((r) => r.id === twin.rel.id) ? list : [...list, twin.rel]))
+                        })
                       }}
                     >
                       ×

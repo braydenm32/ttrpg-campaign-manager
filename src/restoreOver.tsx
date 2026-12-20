@@ -6,7 +6,7 @@ import { type BackupOf, type RestoreAs } from './backup'
 import { askFirst } from './review'
 import { Help } from './help'
 import { worldPath } from './paths'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 
 /**
  * Putting a backup back (SAFETY-12, the owner's answer 20a). A backup of a world still on the shelf
@@ -168,6 +168,12 @@ export function RestoredNote({ world }: { world: World }) {
             if (ok !== 'ok') return
             const now = await db.worlds.get(old.id)
             if (!now) return done()
+            // Read again: the world put back may have been shared or synced while the question was up, and players may be in it by now.
+            const mine = await db.worlds.get(world.id)
+            if (mine && (mine.shared || mine.cloud?.enabled)) {
+              warnUntilClosed(`“${mine.name}” is shared or synced now, so it can’t be deleted from here. Stop sharing it first (World settings), or keep both worlds.`)
+              return
+            }
             const name = world.name
             await deleteWorld(world.id)
             await db.worlds.update(old.id, { name })

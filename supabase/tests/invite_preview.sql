@@ -80,25 +80,25 @@ select t.check('the functions players are served by are untouched', t.v('before'
 select t.check('no table changes', t.v('before', 'table rights') is not distinct from t.v('after', 'table rights'));
 
 -- ============ a link that works ============
--- Test Realm is the GM's (a1), who has no name at its table: the first word of their account's name.
+-- Test Realm is the GM's (a1), who has no name at its table: the world alone, never the account's name.
 update auth.users set raw_user_meta_data = '{"full_name": "Brayden Marsh"}' where id = t.who('gm');
-select t.is('a player link names its world and who sent it',
-  t.preview('w1-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": "Brayden"}');
+select t.is('a player link names its world',
+  t.preview('w1-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": null}');
 select t.is('so does a co-GM link',
-  t.preview('w1-cogm-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": "Brayden"}');
+  t.preview('w1-cogm-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": null}');
 select t.is('the same for someone already in the world',
-  t.preview('w1-invite-token-0123456789abcdef', t.who('alice')), '{"world": "Test Realm", "from": "Brayden"}');
+  t.preview('w1-invite-token-0123456789abcdef', t.who('alice')), '{"world": "Test Realm", "from": null}');
 select t.check('and that is all it says', (select array_agg(k order by k) from jsonb_object_keys(t.preview('va-invite-token-0123456789abcdef', t.who('stranger'))) k) = array['from', 'world']);
--- The name the owner goes by at the table comes first, when they have one there.
+select t.check('never the name on the account', not (t.preview('w1-invite-token-0123456789abcdef', t.who('stranger'))::text ilike '%Brayden%'));
+-- The name the owner goes by at the table, when they have one there.
 insert into public.world_members (world_id, user_id, role, display_name) values ('20000000-0000-4000-8000-000000000002', t.who('gm'), 'gm', 'Bray');
-select t.is('the name they go by at that table first',
+select t.is('the name they go by at that table',
   t.preview('va-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Vael Ardith", "from": "Bray"}');
+select t.is('and only at that table', t.preview('w1-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": null}');
+-- A table name no table could use: no name at all.
+update public.world_members set display_name = 'https://example.com/join/x' where world_id = '20000000-0000-4000-8000-000000000002' and user_id = t.who('gm');
+select t.is('a name that is a link: none', t.preview('va-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Vael Ardith", "from": null}');
 delete from public.world_members where world_id = '20000000-0000-4000-8000-000000000002' and user_id = t.who('gm');
--- No name on the account, or one no table could use: no name at all, never the email.
-update auth.users set raw_user_meta_data = '{}' where id = t.who('gm');
-select t.is('no name: the world alone', t.preview('w1-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": null}');
-update auth.users set raw_user_meta_data = '{"full_name": "https://example.com/join/x"}' where id = t.who('gm');
-select t.is('a name that is a link: none', t.preview('w1-invite-token-0123456789abcdef', t.who('stranger')), '{"world": "Test Realm", "from": null}');
 select t.check('never the email', not (t.preview('w1-invite-token-0123456789abcdef', t.who('stranger'))::text ilike '%example.com%'));
 
 -- ============ the same empty answer whatever went wrong ============

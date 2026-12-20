@@ -9,32 +9,49 @@
  * The kept page's visibility never widens: when the merged page was GM only and the kept one isn't,
  * its words go into the kept page's GM notes, its details are locked, its tags become GM-only tags,
  * its relationships stay unknown to players, its name isn't added as another name players would
- * read, and a detail or a relationship on another page that pointed at it is locked or kept from
- * players, so nothing players couldn't see before reaches them through the merge.
+ * read, a detail or a relationship on another page that pointed at it is locked or kept from
+ * players, and a pin, page, map, session or sentence players can read is never pointed at the kept
+ * page (see mergeInto), so nothing players couldn't see before reaches them through the merge. The
+ * same holds for a page of one campaign folded into a page other campaigns' players read (mergeWhy).
  */
-import { db, deleteEntity, type Entity, type Pin, type Session, type WorldMap } from './db'
+import { db, deleteEntity, keepVersion, type Entity, type Pin, type Session, type WorldMap } from './db'
 import { renameLinks } from './links'
 import type { Table } from 'dexie'
 
+type Reach = Pick<Entity, 'visibility' | 'revealedTo' | 'campaignId' | 'type'>
+
 /**
- * Whether merging `gone` into `keep` must keep `gone`'s things from players: someone who can read the
- * kept page could not read the merged one. That is a GM-only page folded into one players see, and
- * also into a GM-only page shown by name to a player the merged page was not shown to.
+ * Why merging `gone` into `keep` must keep `gone`'s things from players, or undefined when it needn't:
+ * someone who can read the kept page could not read the merged one.
+ * - `hidden`: a GM-only page folded into one players see, or into a GM-only page shown by name to a
+ *   player the merged page was not shown to.
+ * - `campaign`: a page of one campaign (which only that campaign's players may get: src/campaignRule.ts)
+ *   folded into a page of another campaign, of none, or a player character, which others read too.
  */
-export const mergeHides = (gone: Pick<Entity, 'visibility' | 'revealedTo'>, keep: Pick<Entity, 'visibility' | 'revealedTo'>) => {
-  if (gone.visibility !== 'gm') return false
-  if (keep.visibility !== 'gm') return true
-  const could = new Set(gone.revealedTo ?? [])
-  return (keep.revealedTo ?? []).some((u) => !could.has(u))
+export function mergeWhy(gone: Reach, keep: Reach): 'hidden' | 'campaign' | undefined {
+  if (gone.visibility === 'gm') {
+    if (keep.visibility !== 'gm') return 'hidden'
+    const could = new Set(gone.revealedTo ?? [])
+    return (keep.revealedTo ?? []).some((u) => !could.has(u)) ? 'hidden' : undefined
+  }
+  const narrower = !!gone.campaignId && gone.type !== 'pc' && (keep.type === 'pc' || keep.campaignId !== gone.campaignId)
+  return narrower && (keep.visibility !== 'gm' || !!keep.revealedTo?.length) ? 'campaign' : undefined
 }
+
+/** Whether merging `gone` into `keep` must keep `gone`'s things from players (see mergeWhy). */
+export const mergeHides = (gone: Reach, keep: Reach) => !!mergeWhy(gone, keep)
 
 const append = (text: string | undefined, heading: string, more: string) => {
   const t = (text ?? '').replace(/\s+$/, '')
   return `${t ? `${t}\n\n` : ''}### ${heading}\n\n${more.trim()}\n`
 }
 
-/** The kept page with the merged one folded in (a plain sum, so it can be checked without a database). */
-export function mergedPage(keep: Entity, gone: Entity): Entity {
+/**
+ * The kept page with the merged one folded in (a plain sum, so it can be checked without a database).
+ * `below`: the kept page sits somewhere under the merged one, so it takes the merged page's place
+ * (else the pages between them would end up inside each other).
+ */
+export function mergedPage(keep: Entity, gone: Entity, below = false): Entity {
   const hide = mergeHides(gone, keep)
   const heading = `From “${gone.name.trim() || 'the merged page'}”`
   const words = [gone.summary?.trim(), gone.body?.trim()].filter(Boolean).join('\n\n')
@@ -83,28 +100,48 @@ export function mergedPage(keep: Entity, gone: Entity): Entity {
     gmTags: gmTags.length ? gmTags : undefined,
     relations: relations.length ? relations : undefined,
     aliases: aliases.length ? aliases : undefined,
-    parentId: keep.parentId === gone.id ? gone.parentId : keep.parentId,
+    parentId: below || keep.parentId === gone.id ? gone.parentId : keep.parentId,
     updatedAt: Date.now(),
   }
 }
 
-/** Puts back each row that differs from how it was, as a new change (so sync sends it). */
-async function putBack<T extends { id: string }>(table: Table<T, string, any>, rows: T[], worldId: string) {
-  const now = new Map((await table.where('worldId').equals(worldId).toArray()).map((r) => [r.id, JSON.stringify(r)]))
-  const back = rows.filter((r) => now.get(r.id) !== JSON.stringify(r)).map((r) => ('updatedAt' in r ? ({ ...r, updatedAt: Date.now() } as T) : r))
-  if (back.length) await table.bulkPut(back)
-}
-
-interface Before {
+interface Rows {
   entities: Entity[]
   sessions: Session[]
   pins: Pin[]
   maps: WorldMap[]
 }
 
+const rowsOf = async (worldId: string): Promise<Rows> => ({
+  entities: await db.entities.where({ worldId }).toArray(),
+  sessions: await db.sessions.where({ worldId }).toArray(),
+  pins: await db.pins.where({ worldId }).toArray(),
+  maps: await db.maps.where({ worldId }).toArray(),
+})
+
+/** The rows of `before` that the merge changed or took away: the only ones its Undo touches. */
+function changedIn<T extends { id: string }>(before: T[], after: T[]) {
+  const now = new Map(after.map((r) => [r.id, JSON.stringify(r)]))
+  return before.filter((r) => now.get(r.id) !== JSON.stringify(r))
+}
+
+/** Puts rows back as they were, as a new change (so sync sends it). */
+async function putBack<T extends { id: string }>(table: Table<T, string, any>, rows: T[]) {
+  if (rows.length) await table.bulkPut(rows.map((r) => ('updatedAt' in r ? ({ ...r, updatedAt: Date.now() } as T) : r)))
+}
+
+/** A row players can read (or one player can, by name). */
+const open = (x: { visibility?: Entity['visibility']; revealedTo?: string[] }) => x.visibility !== 'gm' || !!x.revealedTo?.length
+
 /**
- * Merges `goneId` into `keepId`. Gives back the Undo (every row as it was before), or a reason it
- * couldn't: the note renaming links may have, in `note`.
+ * Merges `goneId` into `keepId`. Gives back the Undo (every row the merge changed as it was before,
+ * and no other), or a reason it couldn't: the note renaming links may have, in `note`.
+ *
+ * When the merged page's things must stay from players (mergeHides), nothing players can read is
+ * pointed at the kept page: a pin, a page filed inside it, a thing it carried, a map or a session
+ * they can see would tell them the two are one. Those lose their link as they would if the page were
+ * deleted (`deleteEntity` clears it and remembers it, should the page be brought back), and words
+ * players read keep the old name; only GM-only rows follow to the kept page.
  */
 export async function mergeInto(goneId: string, keepId: string): Promise<{ undo: () => Promise<void>; note: string } | { why: string }> {
   const gone = await db.entities.get(goneId)
@@ -112,26 +149,26 @@ export async function mergeInto(goneId: string, keepId: string): Promise<{ undo:
   if (!gone || !keep || gone.id === keep.id || gone.worldId !== keep.worldId) return { why: 'One of the two pages is gone.' }
   const worldId = keep.worldId
   const hide = mergeHides(gone, keep)
-  const before: Before = {
-    entities: await db.entities.where({ worldId }).toArray(),
-    sessions: await db.sessions.where({ worldId }).toArray(),
-    pins: await db.pins.where({ worldId }).toArray(),
-    maps: await db.maps.where({ worldId }).toArray(),
-  }
+  const follows = (x: { visibility?: Entity['visibility']; revealedTo?: string[] }) => !hide || !open(x)
+  const before = await rowsOf(worldId)
+  const byId = new Map(before.entities.map((e) => [e.id, e]))
+  let below = false
+  for (let p = keep.parentId, n = 0; p && n < 200 && !below; p = byId.get(p)?.parentId, n++) below = p === gone.id
   await db.transaction('rw', [db.entities, db.pins, db.maps, db.sessions, db.history], async () => {
     const now = Date.now()
-    const kept = mergedPage(keep, gone)
+    const kept = mergedPage(keep, gone, below)
+    await keepVersion(keep, 'edit')
     await db.entities.put(kept)
     // Everything that pointed at the merged page points at the kept one.
     for (const e of await db.entities.where({ worldId }).toArray()) {
       if (e.id === gone.id || e.id === keep.id) continue
       let changed = false
       const next: Entity = { ...e }
-      if (e.parentId === gone.id) {
+      if (e.parentId === gone.id && follows(e)) {
         next.parentId = keep.id
         changed = true
       }
-      if (e.heldBy === gone.id) {
+      if (e.heldBy === gone.id && follows(e)) {
         next.heldBy = keep.id
         changed = true
       }
@@ -148,24 +185,36 @@ export async function mergeInto(goneId: string, keepId: string): Promise<{ undo:
         }
         next.relations = out
       }
-      if (changed) await db.entities.put({ ...next, updatedAt: now })
+      if (changed) {
+        await keepVersion(e, 'edit')
+        await db.entities.put({ ...next, updatedAt: now })
+      }
     }
-    await db.pins.where({ entityId: gone.id }).modify({ entityId: keep.id })
-    await db.maps.where({ locationId: gone.id }).modify({ locationId: keep.id })
+    await db.pins.where({ entityId: gone.id }).filter(follows).modify({ entityId: keep.id })
+    await db.maps.where({ locationId: gone.id }).filter(follows).modify({ locationId: keep.id })
     for (const s of await db.sessions.where({ worldId }).toArray())
-      if (s.entityIds?.includes(gone.id)) await db.sessions.update(s.id, { entityIds: [...new Set(s.entityIds.map((id) => (id === gone.id ? keep.id : id)))] })
+      if (s.entityIds?.includes(gone.id) && follows(s)) await db.sessions.update(s.id, { entityIds: [...new Set(s.entityIds.map((id) => (id === gone.id ? keep.id : id)))] })
   })
-  // Nothing points at it now, so deleting it only puts it in Recently deleted.
-  await deleteEntity(gone.id)
-  // [[Links]] that named the merged page name the kept one.
+  // What still points at it is what players can read: deleting it clears those links and puts it in Recently deleted.
+  const deleted = await deleteEntity(gone.id)
+  // [[Links]] that named the merged page name the kept one (never in words players read, when its name is a secret).
   const kept = (await db.entities.get(keep.id)) ?? keep
-  const note = await renameLinks(worldId, gone, kept)
+  const note = await renameLinks(worldId, gone, kept, { oldIsSecret: hide })
+  const after = await rowsOf(worldId)
+  const back: Rows = {
+    entities: changedIn(before.entities, after.entities),
+    sessions: changedIn(before.sessions, after.sessions),
+    pins: changedIn(before.pins, after.pins),
+    maps: changedIn(before.maps, after.maps),
+  }
   const undo = async () => {
-    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps], async () => {
-      await putBack(db.entities, before.entities, worldId)
-      await putBack(db.sessions, before.sessions, worldId)
-      await putBack(db.pins, before.pins, worldId)
-      await putBack(db.maps, before.maps, worldId)
+    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps, db.history], async () => {
+      await putBack(db.entities, back.entities)
+      await putBack(db.sessions, back.sessions)
+      await putBack(db.pins, back.pins)
+      await putBack(db.maps, back.maps)
+      // The page is back, so it no longer waits in Recently deleted.
+      if (deleted) await db.history.delete(deleted.id)
     })
   }
   return { undo, note }

@@ -79,8 +79,8 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   `src/campaignRule.ts` (`tests/campaign-pages.spec.ts`).
 - `invite_preview.sql` checks `20261220000000_invite_preview.sql` (written December 2026, applied by the
   owner after a separate yes): an invite link that works (a player's or a co-GM's) gives a signed-in
-  holder its world's name and who sent it (the owner's name at that table, else the first word of their
-  account's name, never the email, nothing when it isn't a name a table could use) and nothing else; a
+  holder its world's name and who sent it (only the name the owner chose to go by at that table, never
+  the name on their account or the email, nothing when it isn't a name a table could use) and nothing else; a
   wrong, short, turned off, replaced or used-up link and a share link get the same empty answer; the
   signed out may not call it; and nothing players receive changes.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks

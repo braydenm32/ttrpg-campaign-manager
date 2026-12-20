@@ -129,7 +129,7 @@ export const HELP = {
     'Other names this page goes by, like “the Harbourmaster” for Corvin Vane. A [[link]] to any of them finds this page. Nicknames are for you: players don’t see them. Renaming a page updates every link to it. For a GM-only page, text your players can read keeps the old name (so the new one stays secret), and the old name is added here.',
   gmTags: 'GM-only tags, like “traitor” or “recurring”. Players get the ordinary tags of a revealed page, never these.',
   mergePages:
-    'Fold a duplicate into the page you keep. The kept page takes this one’s words under a heading, its details, relationships, tags and other names; its pins, the pages filed inside it and every link to it point at the kept page. This page waits in Recently deleted, and Undo puts everything back. A GM-only page merged into one players can see puts its words in the GM notes and keeps its details, tags and relationships from players.',
+    'Fold a duplicate into the page you keep. The kept page takes this one’s words under a heading, its details, relationships, tags and other names; its pins, the pages filed inside it and every link to it point at the kept page. This page waits in Recently deleted, and Undo puts everything back. A GM-only page merged into one players can see puts its words in the GM notes and keeps its details, tags and relationships from players; pins, pages and sentences players can read are not pointed at the kept page, so nothing tells them the two are one. The same goes for a page of one campaign merged into a page other campaigns read.',
   familyMembers:
     'Everyone the app can tell belongs to this family: people with a detail that links here, a tie like “member of” or “heir of”, or filed inside it. Then their children, brothers and sisters, as their relationships say. Nothing is kept for it: write the ties and the list follows. Someone whose detail or relationship says they stand apart (“Enemy”, “Formerly of”) is left out.',
   history:
@@ -829,7 +829,7 @@ export function useHelpTips() {
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
   mergePages:
-    'Fold a duplicate into the page you keep. The kept page takes this one’s words under a heading, its details, relationships, tags and other names; its pins, the pages filed inside it and every link to it point at the kept page. This page waits in Recently deleted, and Undo puts everything back. A Private page merged into a Public one puts its words in the Private notes and keeps its details, tags and relationships out of the wiki.',
+    'Fold a duplicate into the page you keep. The kept page takes this one’s words under a heading, its details, relationships, tags and other names; its pins, the pages filed inside it and every link to it point at the kept page. This page waits in Recently deleted, and Undo puts everything back. A Private page merged into a Public one puts its words in the Private notes and keeps its details, tags and relationships out of the wiki; pins, pages and sentences readers can see are not pointed at the kept page, so nothing tells them the two are one.',
   roomNumbers:
     'For a dungeon: pick Pin, tick “Number rooms”, then click each room in turn. Each click puts down the next number of the map’s key (Room 1, Room 2…) with no box to answer, and the first one switches the map’s numbers and key on. Each pin starts Private, like any pin; rename it or link its page from its editor later. Undo takes the last one back.',
   gettingStarted:

@@ -342,7 +342,6 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
-/** Entities whose page links to the given entity, for "mentioned in" backlinks. Links in hidden passages only count for the GM. */
 /** For each list of pages, which pages link to each name (as the GM reads them, or as a player does), with each page's place in the list. */
 const linkedFrom = new WeakMap<Entity[], { length: number; gm?: Map<string, Entity[]>; players?: Map<string, Entity[]>; at: Map<string, number> }>()
 
@@ -368,6 +367,7 @@ function linksTo(entities: Entity[], isGM: boolean) {
 /**
  * The pages whose text links to this one, by any of its names, in the order of the list. Which page
  * links to which name is worked out once per list of pages (SPEED-7), not again on every page opened.
+ * Links in hidden passages only count for the GM.
  */
 export function findBacklinks(target: Entity, entities: Entity[], isGM = true) {
   const needles = namesOf(target)

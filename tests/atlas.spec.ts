@@ -229,7 +229,10 @@ test('Places, People and Legends each switch between their two kinds, and headin
   // The second kind opens its own list.
   await open(page, `${w}/locations`)
   await page.locator('.people-switch').getByRole('link', { name: 'Shops' }).click()
-  await expect(page.locator('.kicker').first()).toContainText('Shops')
+  // The switch names the kind it is on, so no line over the heading repeats it (FIRSTRUN-11).
+  await expect(page.locator('.people-switch').getByRole('link', { name: 'Shops' })).toHaveClass(/\bon\b/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Places')
+  await expect(page.locator('.kicker')).toHaveCount(0)
   // Loose threads are quests now: the old board's address opens the Quests board, with what it was searching for.
   await open(page, `${w}/threads?q=shadow`)
   await expect.poll(() => here(page)).toBe(`${w}/quests?q=shadow`)
@@ -252,8 +255,9 @@ test('for players, People also switches to Factions; the GM keeps a Factions tab
   await page.locator('.people-switch').getByRole('link', { name: 'Factions' }).click()
   await expect.poll(() => here(page)).toBe(`${w}/factions`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('People')
-  await expect(page.locator('.kicker').first()).toContainText('Factions')
+  // The switch names the kind it is on, so no line over the heading repeats it (FIRSTRUN-11).
   await expect(page.locator('.people-switch').getByRole('link', { name: 'Factions' })).toHaveClass(/\bon\b/)
+  await expect(page.locator('.kicker')).toHaveCount(0)
   await expect(page.locator('.entity-cards > *').first()).toBeVisible()
 })
 

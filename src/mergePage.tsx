@@ -8,13 +8,15 @@ import { useVisibleEntities } from './hooks'
 import { Ico } from './icons'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
-import { mergeHides, mergeInto } from './mergePages'
+import { mergeInto, mergeWhy } from './mergePages'
 import { toast, warnUntilClosed } from './undo'
 import { useWordsHere } from './building'
 
 /** “Merge into another page…” on a page's More menu (the owner's 15f, JOURNEYS-16). */
 export function MergeButton({ entity }: { entity: Entity }) {
   const [open, setOpen] = useState(false)
+  // A player character is never merged away: a player's claim, their notes and its wants are filed under it.
+  if (entity.type === 'pc') return null
   return (
     <>
       <button type="button" className="ghost" onClick={() => setOpen(true)}>
@@ -32,7 +34,7 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
   const keep = pages.find((e) => e.id === to)
-  const hide = keep && mergeHides(entity, keep)
+  const why = keep && mergeWhy(entity, keep)
   return (
     <Modal title={`Merge “${entity.name}” into another page`} onClose={onClose}>
       <p className="muted small">
@@ -41,10 +43,13 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
         one Undo puts everything back as it was. <Help topic="mergePages" />
       </p>
       <PagePicker entities={pages} value={to} onPick={setTo} placeholder="The page to keep…" label="The page to keep" recent make={false} />
-      {hide && (
+      {why && keep && (
         <p className="notice small merge-hide">
-          This page is {words.hidden} and “{keep.name}” isn’t, so its words go into the kept page’s {words.notes}, and its details, tags and relationships
-          stay hidden from {words.them}.
+          {why === 'hidden'
+            ? `This page is ${words.hidden} and ${words.them} can read “${keep.name}”`
+            : `This page belongs to one campaign, and players of others can read “${keep.name}”`}
+          , so its words go into the kept page’s {words.notes}, its details, tags and relationships stay hidden from {words.them}, and pins, pages and sentences
+          they can read are not pointed at “{keep.name}”, so nothing tells them the two are one.
         </p>
       )}
       <div className="row">

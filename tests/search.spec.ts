@@ -381,7 +381,9 @@ test.describe('the full pass (the owner’s 6a)', () => {
     await box.fill('new map')
     await expect(first(page).locator('strong')).toHaveText(/Draw a new map/)
     await box.press('Enter')
-    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps?new=draw`)
+    // Maps opens with its Draw a new map box up, and the address forgets ?new=draw so a reload doesn't open it again.
+    await expect(page.getByRole('radiogroup', { name: 'Kind of map' })).toBeVisible()
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}/maps`)
   })
 
   test('“start session” says it starts the session in hand, and Enter asks first in the Start playing box', async ({ page, world, device }) => {

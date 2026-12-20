@@ -3077,8 +3077,9 @@ function PinEditor({
           onPick={(id, made?: Entity) => {
             // (a page just made in the picker isn't in the list yet: it comes as `made`)
             const picked = made ?? entities.find((e) => e.id === id)
-            // (a plain “New …” label gives way to the page's name, as What is here? does)
-            void update({ entityId: id || undefined, ...(picked && (!pin.label || pin.label.startsWith('New ')) ? { label: picked.name } : {}) })
+            // (a plain “New …” label gives way to the page's name, as What is here? does; never a GM-only page's name on a pin players can read)
+            const safe = !!picked && (picked.visibility === 'players' || (pin.visibility === 'gm' && !pin.revealedTo?.length))
+            void update({ entityId: id || undefined, ...(picked && safe && (!pin.label || pin.label.startsWith('New ')) ? { label: picked.name } : {}) })
           }}
         />
         {!asking && !pin.pieceId && (

@@ -64,8 +64,20 @@ test('the turn bar stays put through a fight, the page never scrolls by itself, 
     // (The first turn can change the strip above once, the session's stage say; from then on nothing moves.)
     await next.click()
     await expect(bar).toContainText('ZZFighter 1')
+    // (That one change lands a moment after the turn, so the places are read once they have held still.)
+    let panelAt = -1
+    await expect
+      .poll(
+        async () => {
+          const y = (await panelNext.boundingBox())!.y
+          const still = y === panelAt
+          panelAt = y
+          return still
+        },
+        { intervals: [300] },
+      )
+      .toBe(true)
     const barAt = (await next.boundingBox())!.y
-    const panelAt = (await panelNext.boundingBox())!.y
     const scroll = await page.evaluate(() => scrollY)
     for (let i = 2; i <= 13; i++) {
       await (i % 2 ? next : panelNext).click()

@@ -948,7 +948,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         // a move let go of half way goes back where it was
         if (gesture.current?.kind === 'move') setDrawing(gesture.current.before)
         gesture.current = undefined
-                dropDrag()
+        dropDrag()
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !gesture.current) {
         const next = TOOLS.find((t) => TOOL_KEYS[t.id] === e.key.toUpperCase())
         if (next) setTool(next.id)
@@ -1300,7 +1300,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const abandonGesture = () => {
     const g = gesture.current
     gesture.current = undefined
-        dropDrag()
+    dropDrag()
     window.clearInterval(scatterTimer.current)
     setDraft([])
     setRoomDraft(undefined)
@@ -2901,7 +2901,12 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
               value={pin.entityId ?? ''}
               label="Linked page"
               placeholder="Find a page, or type a new name"
-              onPick={(id, made?: Entity) => void db.pins.update(pin.id, { entityId: id || undefined, label: (made ?? entities.find((x) => x.id === id))?.name ?? pin.label })}
+              onPick={(id, made?: Entity) => {
+                const picked = made ?? entities.find((x) => x.id === id)
+                // (never a GM-only page's name on a pin players can read: "Name on the map" below is theirs to set)
+                const safe = !!picked && (picked.visibility === 'players' || (pin.visibility === 'gm' && !pin.revealedTo?.length))
+                void db.pins.update(pin.id, { entityId: id || undefined, label: picked && safe ? picked.name : pin.label })
+              }}
             />
           </div>
           <label>

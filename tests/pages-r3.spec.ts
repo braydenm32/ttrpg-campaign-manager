@@ -3,7 +3,7 @@ import { getRecord, putBack, type Row } from './lib/records'
 import type { Entity } from '../src/db'
 import { whatChanged, plainWords } from '../src/historyDiff'
 import { kindsToMake } from '../src/pickerMake'
-import { mergedPage, mergeHides } from '../src/mergePages'
+import { mergedPage, mergeHides, mergeWhy } from '../src/mergePages'
 import { pagesNamedIn } from '../src/story'
 
 /**
@@ -80,6 +80,23 @@ sums('merging folds a page in, and never widens what players see (15f)', () => {
   expect(hid.aliases).toBeUndefined()
   expect(hid.relations?.[0].known).toBeUndefined()
   expect(hid.visibility).toBe('players')
+
+  // A GM-only page shown by name to one player takes in only what that player was shown too.
+  const forSam = { ...keep, visibility: 'gm' as const, revealedTo: ['sam'] }
+  expect(mergeWhy(secret, forSam)).toBe('hidden')
+  expect(mergeWhy({ ...secret, revealedTo: ['sam', 'kit'] }, forSam)).toBeUndefined()
+  expect(mergeWhy(secret, { ...keep, visibility: 'gm' as const })).toBeUndefined()
+  // A page of one campaign goes only to that campaign's players: folded into a page others read, it is kept from them.
+  const ofA = { ...twin, campaignId: 'a' }
+  expect(mergeWhy(ofA, keep)).toBe('campaign')
+  expect(mergeWhy(ofA, { ...keep, campaignId: 'b' })).toBe('campaign')
+  expect(mergeWhy(ofA, { ...keep, campaignId: 'a' })).toBeUndefined()
+  expect(mergeWhy(ofA, { ...keep, campaignId: 'a', type: 'pc' as const })).toBe('campaign')
+  expect(mergeWhy(ofA, { ...keep, visibility: 'gm' as const })).toBeUndefined()
+  expect(mergeWhy(twin, { ...keep, campaignId: 'b' })).toBeUndefined()
+  expect(mergedPage(keep, ofA).body).toBe(keep.body)
+  // The kept page sat somewhere under the merged one: it takes its place, so nothing ends up inside itself.
+  expect(mergedPage({ ...keep, parentId: 'district' }, { ...twin, parentId: 'realm' }, true).parentId).toBe('realm')
 })
 
 sums('the story writer knows a person by their first name and a page without its “The” (15j)', () => {
@@ -177,9 +194,12 @@ laptop.describe('on a laptop', () => {
   laptop('merging a GM-only page into a visible one keeps its words in the GM notes and its ties from players, and Undo puts it all back (15f)', async ({ page, world }) => {
     const keep = blank(world.id, { name: 'ZZ Maren Keep', visibility: 'players', body: 'The one we keep.' })
     const gone = blank(world.id, { name: 'ZZ Maren Twin', body: 'She hides a key.', fields: [{ key: 'Age', value: '30' }] })
-    const other = blank(world.id, { name: 'ZZ Other', visibility: 'players', relations: [{ id: 'zz-o', to: gone.id, kind: 'fears', known: true }] })
+    const other = blank(world.id, { name: 'ZZ Other', visibility: 'players', body: 'They say [[ZZ Maren Twin]] walks at night.', relations: [{ id: 'zz-o', to: gone.id, kind: 'fears', known: true }] })
+    // Filed inside the secret page: one players can read, one they can't.
+    const seen = blank(world.id, { name: 'ZZ Seen Child', visibility: 'players', parentId: gone.id })
+    const unseen = blank(world.id, { name: 'ZZ Unseen Child', parentId: gone.id, body: 'Ask [[ZZ Maren Twin]].' })
     await open(page, `/w/${world.slug}`)
-    await putBack(page, 'entities', [[keep.id, keep], [gone.id, gone], [other.id, other]])
+    await putBack(page, 'entities', [[keep.id, keep], [gone.id, gone], [other.id, other], [seen.id, seen], [unseen.id, unseen]])
     try {
       await open(page, `/w/${world.slug}/p/${gone.id}`)
       await page.getByRole('button', { name: 'More' }).click()
@@ -198,13 +218,21 @@ laptop.describe('on a laptop', () => {
       const tie = ((await getRecord(page, 'entities', other.id))!.relations as { to: string; known?: boolean }[])[0]
       expect(tie.to).toBe(keep.id)
       expect(tie.known).toBeUndefined()
+      // Nothing players can read is pointed at the kept page: the secret name stays as plain words, is not
+      // another name of the kept page, and a page they can see is not filed inside it. What only the GM reads follows.
+      expect((await getRecord(page, 'entities', other.id))!.body).toBe('They say [[ZZ Maren Twin]] walks at night.')
+      expect(kept.aliases ?? []).not.toContain('ZZ Maren Twin')
+      expect((await getRecord(page, 'entities', seen.id))!.parentId).not.toBe(keep.id)
+      expect((await getRecord(page, 'entities', unseen.id))!).toMatchObject({ parentId: keep.id, body: 'Ask [[ZZ Maren Keep]].' })
       // One Undo: the twin is back and the other page points at it again.
       await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
       await expect.poll(async () => (await getRecord(page, 'entities', gone.id))?.name).toBe('ZZ Maren Twin')
       expect(((await getRecord(page, 'entities', other.id))!.relations as { to: string; known?: boolean }[])[0]).toMatchObject({ to: gone.id, known: true })
       expect((await getRecord(page, 'entities', keep.id))!.gmNotes).toBe('')
+      expect((await getRecord(page, 'entities', seen.id))!.parentId).toBe(gone.id)
+      expect((await getRecord(page, 'entities', unseen.id))!).toMatchObject({ parentId: gone.id, body: 'Ask [[ZZ Maren Twin]].' })
     } finally {
-      await forget(page, [keep.id, gone.id, other.id])
+      await forget(page, [keep.id, gone.id, other.id, seen.id, unseen.id])
     }
   })
 

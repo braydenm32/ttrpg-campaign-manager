@@ -3006,6 +3006,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .app-shell.builder-wide .layout-body { grid-template-columns: minmax(0, 1fr); }
   .app-shell.builder-wide .layout-body > .sidebar { display: none; }
   .app-shell.builder-wide .playing-dock { left: 0; }
+}
 /* maps inside maps (17b): the way up beside a map's name, and a map's card listed after the map it is inside */
 .map-up { display: inline-flex; align-items: center; gap: .25em; font-size: .85rem; white-space: nowrap; }
 .map-card-inside { border-left: 3px solid var(--accent); }
@@ -3072,6 +3073,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .room-foot button.link { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
 .room-leave { text-align: center; margin: .4em 0 1em; }
 .room-leave .leave-world { min-height: 44px; }
+/* Readers' “Also: Relationships” under People (18h): a fingertip's height on a touch screen. */
+@media (pointer: coarse) { .people-also a { display: inline-flex; align-items: center; min-height: 44px; } }
 .buy-count { display: inline-flex; align-items: center; gap: .4em; }
 .buy-count input { width: 4.5em; }
 @media (max-width: 800px) { .stock-table td > .muted.small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
