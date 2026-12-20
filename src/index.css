@@ -3009,6 +3009,9 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 }
 /* maps inside maps (17b): the way up beside a map's name, and a map's card listed after the map it is inside */
 .map-up { display: inline-flex; align-items: center; gap: .25em; font-size: .85rem; white-space: nowrap; }
+@media (pointer: coarse) {
+  .map-up { min-height: 44px; }
+}
 .map-card-inside { border-left: 3px solid var(--accent); }
 .map-inside { margin: .2em 0 0; }
 /* print: the names on a printed map, and the choice between names and a key (17a), never on paper */

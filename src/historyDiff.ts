@@ -93,9 +93,36 @@ function textChanges(label: string, was: string | undefined, now: string | undef
   return out
 }
 
-/** Everything that differs from the old version to the page now, in reading order. */
+/**
+ * Everything that differs from the old version to the page now, in reading order. History is where a
+ * page that can't be read any more is mended, so this never throws: a page or a version whose parts
+ * aren't what they should be gets one line saying so, and Look and Restore still work.
+ */
 export function whatChanged(old: Entity, now: Entity | undefined): Change[] {
   if (!now) return []
+  try {
+    return changesOf(mended(old), mended(now))
+  } catch {
+    return [{ where: 'This page', note: 'can’t be read as it is now, so what changed can’t be listed' }]
+  }
+}
+
+const listOf = <T,>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : [])
+const textOf = (x: unknown) => (typeof x === 'string' ? x : '')
+/** A page with every part this sum reads in the shape it expects (a broken list reads as empty, broken words as none). */
+const mended = (e: Entity): Entity => ({
+  ...e,
+  name: textOf(e.name),
+  summary: textOf(e.summary),
+  body: textOf(e.body),
+  gmNotes: textOf(e.gmNotes),
+  fields: listOf(e.fields).filter((f) => f && typeof f.key === 'string').map((f) => ({ ...f, value: textOf(f.value) })),
+  tags: listOf(e.tags).filter((t) => typeof t === 'string'),
+  revealedTo: e.revealedTo === undefined ? undefined : listOf(e.revealedTo),
+  entries: e.entries === undefined ? undefined : listOf(e.entries),
+})
+
+function changesOf(old: Entity, now: Entity): Change[] {
   const out: Change[] = []
   if (old.name !== now.name) out.push({ where: 'Name', was: old.name, now: now.name })
   if ((old.summary ?? '') !== (now.summary ?? '')) out.push({ where: 'Summary', ...wordChange(old.summary ?? '', now.summary ?? '') })

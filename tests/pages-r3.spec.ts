@@ -245,7 +245,8 @@ laptop.describe('on a laptop', () => {
     try {
       await open(page, `/w/${world.slug}/p/${p.id}`)
       await page.getByRole('button', { name: 'More' }).click()
-      await page.getByRole('button', { name: 'History' }).click()
+      // (exact: on a short window the sidebar's folded History area has a button named for it too)
+      await page.getByRole('button', { name: 'History', exact: true }).click()
       const box = page.getByRole('dialog', { name: 'History of ZZ History Page' })
       await expect(box.locator('.history-changes')).toContainText('Description, under “Habits”')
       await expect(box.locator('.history-changes del')).toHaveText('ale.')
