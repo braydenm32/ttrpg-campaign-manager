@@ -369,7 +369,7 @@ export default function WorldSettings() {
   if (wide)
     return (
       <div className="page more-screen settings-split">
-        <SettingsList worldId={worldId} tab={screen.id} at={at} find={find} setFind={setFind} building={building} />
+        <SettingsList worldId={worldId} tab={screen.id} at={at} find={find} setFind={setFind} building={building} example={!!world.example} />
         <div className="settings-main" data-section={screen.id}>
           <header className="page-header">
             <div>{heading}</div>
@@ -399,10 +399,10 @@ export default function WorldSettings() {
  * list to the sections that have it, and the settings that match are listed under it, each opening its
  * section at that setting (src/settingsIndex.ts).
  */
-function SettingsList({ worldId, tab, at, find, setFind, building }: { worldId: string; tab: Tab; at: string | null; find: string; setFind: (q: string) => void; building: boolean }) {
+function SettingsList({ worldId, tab, at, find, setFind, building, example }: { worldId: string; tab: Tab; at: string | null; find: string; setFind: (q: string) => void; building: boolean; example: boolean }) {
   const w = worldPath(worldId)
-  const found = findSettings(find, { building })
-  const shows = (id: Tab | 'calendar') => sectionMatches(id, find, { building })
+  const found = findSettings(find, { building, example })
+  const shows = (id: Tab | 'calendar') => sectionMatches(id, find, { building, example })
   const item = (id: string, label: string, icon: PhosphorIcon, to: string, on: boolean, sub?: boolean) => (
     <li key={id}>
       <Link className={`settings-nav-item${on ? ' on' : ''}${sub ? ' sub' : ''}`} data-id={id} aria-current={on ? 'page' : undefined} to={to}>
@@ -519,7 +519,9 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
       {types.length > 0 && (
         <ul className="custom-types">
           {types.map((c, i) => {
-            const n = counts.filter((e) => e.customType === c.id).length
+            // Pages of the kind, never its templates (PAGES-18: a new Family kind said “1 page”); a template still keeps the kind.
+            const all = counts.filter((e) => e.customType === c.id)
+            const n = all.filter((e) => !e.template).length
             const change = (patch: Partial<CustomType>) => set(types.map((x, j) => (j === i ? { ...x, ...patch } : x)))
             return (
               <li key={c.id} className="row">
@@ -531,9 +533,9 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                 </Link>
                 <button
                   className="ghost small"
-                  title={n ? 'Move or delete its pages first' : 'Remove this type'}
+                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this type'}
                   aria-label={`Remove the type ${c.many}`}
-                  disabled={n > 0}
+                  disabled={all.length > 0}
                   onClick={async () => {
                     await set(types.filter((x) => x.id !== c.id))
                     toast(`Page type “${c.many}” removed`, () =>

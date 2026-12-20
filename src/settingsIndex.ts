@@ -56,6 +56,8 @@ export interface SettingEntry {
   to: string
   /** Only in a world with game tools (left out of a worldbuilding world). */
   game?: boolean
+  /** Only in a copy of an example world, where it is on the page (FIRSTRUN-14: the small sample has no reset). */
+  example?: boolean
 }
 
 const entry = (id: string, label: string, words: string, tab: SettingsTab | undefined, at?: string, game?: boolean): SettingEntry => ({
@@ -108,7 +110,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
   entry('update-notes', 'Update from Obsidian', 'obsidian vault markdown notes update re-import', 'data', 'update-notes'),
   entry('deleted', 'Recently deleted', 'recently deleted bin trash restore undelete', 'data', 'deleted'),
-  entry('example', 'Reset the example world', 'example world reset new', 'data', 'example'),
+  { ...entry('example', 'Reset the example world', 'example world reset new', 'data', 'example'), example: true },
   entry('delete-world', 'Delete this world', 'delete world remove danger zone', 'data', 'delete-world'),
   // Advanced
   entry('oneshot', 'One-shot reset', 'one-shot oneshot reset starting point run again convention', 'advanced', 'oneshot', true),
@@ -120,23 +122,27 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 /** Which section holds each part an ?at= address points at (anything else is on The world). */
 export const AT_TAB: Record<string, SettingsTab> = Object.fromEntries(SETTINGS_INDEX.flatMap((e) => (e.tab && e.at ? [[e.at, e.tab]] : [])))
 
-/** The words typed, each of which must be somewhere in the text (either apostrophe, a hyphen or a space: `sameLetters`). */
+/**
+ * The words typed, each of which must begin a word of the text (either apostrophe, a hyphen or a
+ * space: `sameLetters`), never letters inside one (FRAME-7: “layers” found Players, “ale” Calendar).
+ */
 const words = (q: string) => sameLetters(q).split(/\s+/).filter(Boolean)
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const has = (text: string, q: string[]) => {
   const t = sameLetters(text)
-  return q.every((w) => t.includes(w))
+  return q.every((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(w)}`, 'u').test(t))
 }
 
 /** The settings that match what was typed (nothing for nothing typed). */
-export function findSettings(query: string, opts: { building?: boolean } = {}): SettingEntry[] {
+export function findSettings(query: string, opts: { building?: boolean; example?: boolean } = {}): SettingEntry[] {
   const q = words(query)
   if (!q.length) return []
   // Its own name and words only: "backup" shouldn't list everything in Data and backups.
-  return SETTINGS_INDEX.filter((e) => !(opts.building && e.game) && has(`${e.label} ${e.words}`, q))
+  return SETTINGS_INDEX.filter((e) => !(opts.building && e.game) && !(e.example && !opts.example) && has(`${e.label} ${e.words}`, q))
 }
 
 /** Whether a section has what was typed, in its name, its line or one of its settings. */
-export function sectionMatches(id: SettingsTab | 'calendar', query: string, opts: { building?: boolean } = {}) {
+export function sectionMatches(id: SettingsTab | 'calendar', query: string, opts: { building?: boolean; example?: boolean } = {}) {
   const q = words(query)
   if (!q.length) return true
   const s = SETTINGS_SECTIONS.find((x) => x.id === id)
