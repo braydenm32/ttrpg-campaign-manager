@@ -33,11 +33,14 @@ async function consequences(e: Entity) {
   const names = namesOf(e)
   if (names.length) {
     const re = new RegExp(`\\[\\[\\s*(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s*(\\||\\]\\])`, 'i')
-    const linking = await db.entities
+    const linkers = await db.entities
       .where({ worldId: e.worldId })
       .filter((x) => x.id !== e.id && !x.template && [x.body, x.gmNotes, x.summary, x.playerBody].some((t) => !!t && re.test(t)))
-      .count()
-    if (linking) out.push(`${plural(linking, 'other page')} link${linking === 1 ? 's' : ''} to it; ${linking === 1 ? 'that link stops' : 'those links stop'} working.`)
+      .toArray()
+    const linking = linkers.length
+    const which = linkers.slice(0, 3).map((x) => x.name || 'Untitled').join(', ') + (linking > 3 ? ` and ${linking - 3} more` : '')
+    if (linking)
+      out.push(`${plural(linking, 'other page')} link${linking === 1 ? 's' : ''} to it (${which}). ${linking === 1 ? 'The link waits' : 'The links wait'} as a plain name and ${linking === 1 ? 'works' : 'work'} again if it comes back.`)
   }
   return out
 }
@@ -86,7 +89,7 @@ export function DeletePageButton({ entity, className = 'danger', beforeDelete }:
               </ul>
             )}
             <p className="small">
-              {ask.length > 0 ? 'Restore puts them back. ' : ''}You can bring it back with Undo, or later from Recently deleted in World settings › Data and backups (on this device).
+              You can bring it back{ask.length > 0 ? ' as it was, with all of this,' : ''} with Undo, or later from Recently deleted in World settings › Data and backups (on this device).
             </p>
             <div className="row end wrap review-step-buttons">
               <button type="button" onClick={() => setAsk(null)}>
