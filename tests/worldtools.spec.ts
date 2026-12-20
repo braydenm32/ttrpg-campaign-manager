@@ -176,8 +176,8 @@ test('Show numbers: pins get numbers and a key, and the players’ copy leaves o
     await open(page, `${w}/maps/${map.id}`)
     await page.getByRole('button', { name: /Map settings/ }).click()
     // The box follows the saved map, a moment after the click.
-    await page.getByLabel(/Show numbers/).click()
-    await expect(page.getByLabel(/Show numbers/)).toBeChecked()
+    await page.getByLabel(/Number the pins/).click()
+    await expect(page.getByLabel(/Number the pins/)).toBeChecked()
     await page.locator('.map-panel').getByRole('button', { name: 'Close' }).click()
     await page.getByRole('button', { name: 'Key' }).click()
     await expect(page.locator('.map-key-list li')).toHaveCount(pins.length)
