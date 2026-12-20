@@ -187,17 +187,61 @@ export function useMenu() {
   return { open, setOpen, wrapProps, buttonProps, menuProps }
 }
 
+/** Words typed into a form (a text box, a long text, the formatted editor): what the dialog asks about before it throws them away. A tick or a pick isn't asked about. */
+function typedInForm(el: HTMLElement) {
+  if (!el.closest?.('form')) return false
+  if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true
+  return el instanceof HTMLInputElement && ['text', 'search', 'email', 'url', 'number', 'tel', ''].includes(el.type)
+}
+
+/**
+ * The shared dialog. Escape, its × and a click outside close it, except once words were typed into a
+ * form inside it (one with its own Save) and not sent: then it asks once, “Keep editing”
+ * or “Throw it away”, as the coat-of-arms maker does. The form's own Cancel and Save are their own
+ * answer (they call the caller's onClose themselves). A form sent clears it.
+ */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useDialog(onClose)
+  const typed = useRef(false)
+  const [asking, setAsking] = useState(false)
+  const leave = () => {
+    if (typed.current && !asking) setAsking(true)
+    else onClose()
+  }
+  const ref = useDialog(leave)
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && leave()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={ref}
+        tabIndex={-1}
+        onInput={(e) => {
+          if (typedInForm(e.target as HTMLElement)) typed.current = true
+        }}
+        onSubmit={() => {
+          typed.current = false
+          setAsking(false)
+        }}
+      >
         <header>
           <h2>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">
+          <button className="ghost" onClick={leave} aria-label="Close">
             ×
           </button>
         </header>
+        {asking && (
+          <div className="modal-leaving notice row wrap" role="alert">
+            <span className="grow">What you changed here isn’t saved yet. Throw it away?</span>
+            <button type="button" className="primary" autoFocus onClick={() => setAsking(false)}>
+              Keep editing
+            </button>
+            <button type="button" onClick={onClose}>
+              Throw it away
+            </button>
+          </div>
+        )}
         {children}
       </div>
     </div>

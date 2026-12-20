@@ -322,6 +322,48 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
   }
 })
 
+test('a new story left at once leaves nothing behind, typed words ask before they go, and a chapter keeps the last words typed before a reload', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone')
+  await page.goto('/')
+  try {
+    await open(page, `/w/${world.slug}/stories`)
+    // Escape on the About box of a story just started, with nothing given: no “Untitled story” is left.
+    await page.getByRole('button', { name: '+ New story' }).click()
+    const about = page.getByRole('dialog', { name: 'About this story' })
+    await expect(about).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(about).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`/w/${world.slug}/stories$`))
+    await expect.poll(async () => (await madeHere(page)).length).toBe(0)
+
+    // A title typed, then a click beside the box: it asks once, and Keep editing keeps the words.
+    await page.getByRole('button', { name: '+ New story' }).click()
+    await about.getByLabel('Title', { exact: true }).fill('The Lantern Year')
+    await page.mouse.click(5, 5)
+    await expect(about).toContainText('What you changed here isn’t saved yet. Throw it away?')
+    await about.getByRole('button', { name: 'Keep editing' }).click()
+    await expect(about.getByLabel('Title', { exact: true })).toHaveValue('The Lantern Year')
+    await about.getByRole('button', { name: 'Save' }).click()
+    await expect(page.locator('main h1')).toContainText('The Lantern Year')
+
+    // The last words typed into a chapter survive a reload straight after.
+    const text = page.locator('.story-desk .ProseMirror')
+    await text.click()
+    await page.keyboard.type('The last line before the lid came down.')
+    await page.reload()
+    await expect(page.locator('.story-desk .ProseMirror')).toContainText('The last line before the lid came down.')
+    const chapterId = (await madeHere(page)).find((e) => e.customType === 'chapter')!.id
+    await expect.poll(async () => ((await getRecord(page, 'entities', chapterId)) as unknown as Entity).body).toContain('The last line before the lid came down.')
+  } finally {
+    await page.goto('/')
+    const made = await madeHere(page)
+    await putBack(page, 'entities', made.map((e) => [e.id, null] as [string, null]))
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('codex.chapterDraft.')) localStorage.removeItem(k)
+    })
+  }
+})
+
 test('a story and its chapters stay out of the world’s lists and search, and open on the Stories screen', async ({ page, world }) => {
   test.skip(test.info().project.name !== 'laptop', 'nothing here depends on the size of the screen')
   await open(page, `/w/${world.slug}/everything`)
