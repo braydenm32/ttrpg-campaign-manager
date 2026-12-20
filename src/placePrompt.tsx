@@ -37,6 +37,7 @@ export function PlacePrompt({
   plain,
   onDone,
   onClose,
+  onCancel,
 }: {
   worldId: string
   /** The map the pin stands on. */
@@ -58,8 +59,10 @@ export function PlacePrompt({
   /** What the way out is called: "Just a pin" or "Leave it unlinked". */
   plain: string
   onDone: (choice: PlaceChoice) => void
-  /** Closed without choosing. */
+  /** The way out ("Just a pin", "Leave it unlinked"): closed without choosing. */
   onClose: () => void
+  /** × or Escape: never mind. Without it, the same as the way out. */
+  onCancel?: () => void
 }) {
   const words = useWords()
   const [text, setText] = useState(startText)
@@ -124,7 +127,7 @@ export function PlacePrompt({
     )
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onCancel ?? onClose}>
       <form
         className="form place-prompt"
         onSubmit={(e) => {

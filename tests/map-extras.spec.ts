@@ -173,7 +173,7 @@ const snapshot = async (page: Page, tables: string[]) => Object.fromEntries(awai
 /** Clicks the map at a spot given as fractions of its size; if a pin was in the way, tries again a little lower. */
 async function clickMap(page: Page, fx: number, fy: number) {
   const box = (await page.locator('.leaflet-map').boundingBox())!
-  const count = page.locator('.map-tools .muted', { hasText: /^\d+ points$/ })
+  const count = page.locator('.map-mark-strip .muted', { hasText: /^\d+ points$/ })
   const had = Number.parseInt((await count.textContent()) ?? '0')
   for (let i = 0; i < 6; i++) {
     await page.mouse.click(box.x + box.width * fx, box.y + box.height * (fy + i * 0.025))
@@ -256,7 +256,7 @@ test('a click by a pin joins the line to it, unless “Join to pins” is untick
       // just below and beside the pin's spot: close enough to join, and clear of the marker itself
       await page.mouse.click(at.x + 7, at.y + 8)
       await page.mouse.click(at.x + 160, at.y + 60)
-      await expect(page.locator('.map-tools .muted', { hasText: '2 points' })).toBeVisible()
+      await expect(page.locator('.map-mark-strip .muted', { hasText: '2 points' })).toBeVisible()
       const had = new Set((await pinsOf(page, map.id)).map((p) => p.id))
       await page.getByRole('button', { name: 'Finish line' }).click()
       await asked(page).getByRole('button', { name: 'Leave it unlinked' }).click()
@@ -270,7 +270,7 @@ test('a click by a pin joins the line to it, unless “Join to pins” is untick
     await page.getByRole('button', { name: 'Line', exact: true }).click()
     const tip = await spot()
     await page.mouse.click(tip.x, tip.y - 20)
-    await expect(page.locator('.map-tools .muted', { hasText: '1 points' })).toBeVisible()
+    await expect(page.locator('.map-mark-strip .muted', { hasText: '1 points' })).toBeVisible()
     await page.mouse.click(tip.x + 140, tip.y + 90)
     const had = new Set((await pinsOf(page, map.id)).map((p) => p.id))
     await page.getByRole('button', { name: 'Finish line' }).click()

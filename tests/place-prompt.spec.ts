@@ -249,6 +249,45 @@ test('“Just a pin” leaves it plain; unticked, the box stays away until the e
   }
 })
 
+test('× on “What is here?” takes the pin just put down off again, and so does Escape; a pin put down off the picture is refused', async ({ page, world }) => {
+  const map = world.map('The Ashenreach')
+  await open(page, `/w/${world.slug}/maps/${map.id}`)
+  const before = await snapshot(page, ['pins', 'entities'])
+  try {
+    await putPin(page)
+    await expect(box(page)).toBeVisible()
+    expect((await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id))).toHaveLength(1)
+    await box(page).getByRole('button', { name: 'Close' }).click()
+    await expect(box(page)).toHaveCount(0)
+    await expect(page.locator('.pin-editor')).toHaveCount(0)
+    await expect.poll(async () => (await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id)).length).toBe(0)
+    await putPin(page, 0.52, 0.14)
+    await expect(box(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(box(page)).toHaveCount(0)
+    await expect.poll(async () => (await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id)).length).toBe(0)
+    // the dark margin round the picture takes no pin
+    await page.getByRole('button', { name: 'Pin', exact: true }).click()
+    // (zoomed out a step, so there is margin round the picture to click)
+    await page.locator('.leaflet-control-zoom-out').click()
+    await page.locator('.leaflet-control-zoom-out').click()
+    await page.waitForTimeout(400)
+    const pic = (await page.locator('.leaflet-image-layer').first().boundingBox())!
+    const room = (await page.locator('.leaflet-map').boundingBox())!
+    const at = { x: pic.x + pic.width / 2, y: pic.y + pic.height / 2 }
+    if (pic.y + pic.height + 20 < room.y + room.height) at.y = pic.y + pic.height + 12
+    else if (pic.x > room.x + 60) at.x = pic.x - 12
+    else at.x = pic.x + pic.width + 12
+    expect(at.x < pic.x || at.x > pic.x + pic.width || at.y > pic.y + pic.height).toBe(true)
+    await page.mouse.click(at.x, at.y)
+    await expect(page.getByText('A pin goes on the map itself')).toBeVisible()
+    await expect(box(page)).toHaveCount(0)
+    expect((await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id))).toHaveLength(0)
+  } finally {
+    await tidy(page, before)
+  }
+})
+
 test('in the map builder a town clicked onto a world map asks what it is and becomes something to click; a mountain does not ask', async ({ page, world }) => {
   test.setTimeout(120_000)
   const place = world.page('Cinderford')

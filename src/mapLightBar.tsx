@@ -87,6 +87,7 @@ export function LightBar({
   selected,
   setSelected,
   hasParty,
+  partyTokens = false,
 }: {
   map: WorldMap
   placing: boolean
@@ -96,6 +97,8 @@ export function LightBar({
   selected?: string
   setSelected: (id?: string) => void
   hasParty: boolean
+  /** The party stands on the map as the characters' own tokens (no marker): each token carries its own light. */
+  partyTokens?: boolean
 }) {
   const light = map.fog?.light
   const level = lit(map.fog) ? map.fog.light.level : 'day'
@@ -170,29 +173,33 @@ export function LightBar({
             )}
           </span>
           {placing && <span className="muted small">Click where the light is. Drag a light to move it.</span>}
-          <label className="see-row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
-            The party carries
-            <select
-              value={party}
-              disabled={!hasParty && !party}
-              onChange={async (e) => {
-                const k = e.target.value
-                const undo = await setLight(map, (x) => {
-                  if (!isLightKind(k)) return { ...x, party: undefined }
-                  const l = lightOf(k, [0, 0], map, 'party')
-                  return { ...x, party: { kind: k, bright: l.bright, dim: l.dim } }
-                })
-                toast(isLightKind(k) ? `The party carries a ${LIGHT_KINDS[k].label.toLowerCase()}: its light goes where the marker goes.` : 'The party carries no light.', undo)
-              }}
-            >
-              <option value="">No light</option>
-              {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
-                <option key={k} value={k}>
-                  {LIGHT_KINDS[k].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!hasParty && !party && partyTokens ? (
+            <p className="see-row small muted party-own-light">The party are on their own tokens, so each carries its own light: click a token and set Carries on its card.</p>
+          ) : (
+            <label className="see-row small" title={hasParty ? undefined : 'Put the party on the map first (the Party button)'}>
+              The party carries
+              <select
+                value={party}
+                disabled={!hasParty && !party}
+                onChange={async (e) => {
+                  const k = e.target.value
+                  const undo = await setLight(map, (x) => {
+                    if (!isLightKind(k)) return { ...x, party: undefined }
+                    const l = lightOf(k, [0, 0], map, 'party')
+                    return { ...x, party: { kind: k, bright: l.bright, dim: l.dim } }
+                  })
+                  toast(isLightKind(k) ? `The party carries a ${LIGHT_KINDS[k].label.toLowerCase()}: its light goes where the marker goes.` : 'The party carries no light.', undo)
+                }}
+              >
+                <option value="">No light</option>
+                {(Object.keys(LIGHT_KINDS) as LightKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {LIGHT_KINDS[k].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
     </section>

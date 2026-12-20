@@ -83,7 +83,7 @@ export default function MapList() {
           ))}
         </div>
       )}
-      {drawing && <NewDrawnMap worldId={worldId} onClose={() => setDrawing(false)} onCreated={(id) => navigate(`${worldPath(worldId)}/maps/${id}/draw`)} />}
+      {drawing && <NewDrawnMap worldId={worldId} onClose={() => setDrawing(false)} onCreated={(id) => navigate(`${worldPath(worldId)}/maps/${id}/draw`, { state: { fresh: true } })} />}
     </div>
   )
 }

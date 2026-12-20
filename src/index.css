@@ -429,6 +429,10 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .map-toolbar { display: flex; gap: 1em; align-items: center; padding: .6em 1em; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
 .map-toolbar > .row { margin-left: auto; flex-wrap: wrap; }
 .map-body { flex: 1; display: flex; min-height: 0; position: relative; }
+/* Party, Line and Region's clicks and Finish, in a narrow card at the map's left under its zoom buttons (laptop), so the toolbar keeps one row and the map never moves */
+.map-mark-strip { position: absolute; z-index: 1000; top: 5.2em; left: .7em; width: max-content; max-width: 14em; display: flex; flex-wrap: wrap; align-items: center; gap: .45em; padding: .55em .7em; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+.map-mark-strip .mark-how { flex-basis: 100%; }
+.map-mark-strip select { max-width: 100%; }
 .leaflet-map { flex: 1; background: var(--map-bg) !important; }
 .leaflet-map.tool-pin, .leaflet-map.tool-region { cursor: crosshair; }
 .map-panel { width: 340px; flex: none; border-left: 1px solid var(--border); background: var(--panel); padding: 1em; overflow-y: auto; }

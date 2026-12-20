@@ -1,5 +1,5 @@
 import { EyeSlash, Plus, UsersThree } from '@phosphor-icons/react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { binPin, deletedNote } from './bin'
 import { DraftText } from './components'
@@ -297,13 +297,31 @@ export function TokensPanel({
   return (
     <div className="tokens-panel">
       {showList && (
+        <header>
+          <h2>Tokens</h2>
+          <button className="ghost" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </header>
+      )}
+      {/* the picked token's card comes first, so its Hidden box is in reach without scrolling past the lists */}
+      {selected && (
+        <TokenCard
+          key={selected.id}
+          token={selected}
+          map={map}
+          name={nameOf(selected)}
+          page={selected.entityId ? pages.get(selected.entityId) : undefined}
+          fighter={fighterOf(selected, fighters)}
+          hitBox={hitBox}
+          health={liveHealth(selected, seenFight, false).health}
+          seen={seenFight?.length ? fighterOf(selected, seenFight) : undefined}
+          movers={movers}
+          onClose={() => select()}
+        />
+      )}
+      {showList && (
         <>
-          <header>
-            <h2>Tokens</h2>
-            <button className="ghost" onClick={onClose} aria-label="Close">
-              ×
-            </button>
-          </header>
           <h3>The party</h3>
           {party.length > 0 && way && onPartyWay && (
             <div className="party-way">
@@ -464,21 +482,6 @@ export function TokensPanel({
           )}
         </>
       )}
-      {selected && (
-        <TokenCard
-          key={selected.id}
-          token={selected}
-          map={map}
-          name={nameOf(selected)}
-          page={selected.entityId ? pages.get(selected.entityId) : undefined}
-          fighter={fighterOf(selected, fighters)}
-          hitBox={hitBox}
-          health={liveHealth(selected, seenFight, false).health}
-          seen={seenFight?.length ? fighterOf(selected, seenFight) : undefined}
-          movers={movers}
-          onClose={() => select()}
-        />
-      )}
     </div>
   )
 }
@@ -558,8 +561,13 @@ function TokenCard({
     await sightWrite(map.id, () => db.pins.update(token.id, { token: cleanToken({ ...rest, ...(to ? { size: to } : {}) }), ...(token.position ? { position: resizedSpot(map, token.position, size, to) } : {}) }))
     toast(to ? `“${name}” is ${TOKEN_SIZES[to].label} now.` : `“${name}” takes one square again.`, () => sightWrite(map.id, () => db.pins.update(token.id, was)))
   }
+  // opened from the map or the list, the card is brought into view inside its panel or the phone's sheet
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
   return (
-    <section className="token-card" aria-label={`Token: ${name}`}>
+    <section ref={card} className="token-card" aria-label={`Token: ${name}`}>
       <header>
         <TokenDot name={name} colour={token.color} side={side} page={page} hidden={hidden} />
         <h3>{name}</h3>
@@ -567,6 +575,22 @@ function TokenCard({
           ×
         </button>
       </header>
+      <label className="inline-check">
+        <input
+          type="checkbox"
+          checked={hidden && !unseen}
+          onChange={async (e) => {
+            const on = e.target.checked
+            // In Party's view a foe's Hidden is the GM's own choice; unticked, the rule decides again at once (setTokenHidden).
+            const foe = partyView(map) && sideOf(side) === 'foe'
+            const undo = await setTokenHidden(map, token, on)
+            toast(on ? `“${name}” is hidden from players.` : foe ? `Players see “${token.label}” when a character does.` : `Players see “${token.label}” now.`, undo)
+          }}
+        />{' '}
+        Hidden from players
+      </label>
+      {unseen && <p className="muted small token-out-of-sight">Out of sight: players see it when a character does.</p>}
+      {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
       {side !== 'pc' && (
         <label>
           Players see
@@ -586,22 +610,6 @@ function TokenCard({
         </select>
       </label>
       <TokenCarries map={map} token={token} name={name} />
-      <label className="inline-check">
-        <input
-          type="checkbox"
-          checked={hidden && !unseen}
-          onChange={async (e) => {
-            const on = e.target.checked
-            // In Party's view a foe's Hidden is the GM's own choice; unticked, the rule decides again at once (setTokenHidden).
-            const foe = partyView(map) && sideOf(side) === 'foe'
-            const undo = await setTokenHidden(map, token, on)
-            toast(on ? `“${name}” is hidden from players.` : foe ? `Players see “${token.label}” when a character does.` : `Players see “${token.label}” now.`, undo)
-          }}
-        />{' '}
-        Hidden from players
-      </label>
-      {unseen && <p className="muted small token-out-of-sight">Out of sight: players see it when a character does.</p>}
-      {!hidden && map.fog?.on && !pinRevealed(map.fog, token) && <p className="muted small">It stands under the fog, so players won’t see it until you uncover that spot.</p>}
       {/* (a player character's token, or one lent to a player: both are the party's eyes in Party's view) */}
       {(sideOf(side) === 'pc' || lentTo(movers?.loans, token.id).length > 0) && <SeesInTheDark map={map} token={token} page={page} />}
       {health && !hidden && (

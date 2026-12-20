@@ -114,7 +114,7 @@ export function DrawOnPicture({ map, onClose }: { map: WorldMap; onClose: () => 
           setError('')
           try {
             await startDrawingOn(map, scene)
-            navigate(`${worldPath(map.worldId)}/maps/${map.id}/draw`)
+            navigate(`${worldPath(map.worldId)}/maps/${map.id}/draw`, { state: { fresh: true } })
           } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not start drawing. Try again.')
             setBusy(false)
