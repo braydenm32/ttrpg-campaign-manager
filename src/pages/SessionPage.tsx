@@ -41,6 +41,7 @@ import { showDay } from '../text'
 import { PresentLine } from '../attendance'
 import { MySessionNote } from '../players/SessionNote'
 import { liveSessionOf, setLiveSession } from '../cloud/table'
+import { errorText } from '../errorWords'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -583,10 +584,10 @@ export function Recorder({ session }: { session: Session }) {
       setElapsed(0)
       await beginRecording(session, source)
     } catch (err) {
-      setError((err as Error).message || 'Could not start recording.')
+      setError(errorText('Couldn’t start recording. Check the browser may use the microphone (the lock or camera sign by the address), then try again.', err))
     }
   }
-  const stop = () => endRecording().catch((err) => setError((err as Error).message))
+  const stop = () => endRecording().catch((err) => setError(errorText('Couldn’t stop the recording. Try again.', err)))
   const bookmarks = active?.bookmarks ?? []
 
   return (

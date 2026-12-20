@@ -149,7 +149,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
       {!settings.anthropicKey.trim() && !writing && (
         <p className="muted small">
           “Open in Claude” and “Open in ChatGPT” are free with your own account there. For one click, add an Anthropic API key in{' '}
-          <Link to={`${worldPath(world.id)}/settings?tab=device`}>World settings → This device</Link>.
+          <Link to={`${worldPath(world.id)}/settings?tab=device`}>World settings › This device</Link>.
         </p>
       )}
 

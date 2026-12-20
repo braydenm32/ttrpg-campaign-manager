@@ -10,6 +10,7 @@ import { MusicNotes } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { SyrinscapeSets } from './SyrinscapeSets'
 import { useSyrinscapeToken } from './syrinscape'
+import { errorText } from '../errorWords'
 
 export const soundGroups = (sounds: Sound[]) => {
   const groups = new Map<string, Sound[]>()
@@ -29,7 +30,7 @@ export function Soundboard({ worldId, compact }: { worldId: string; compact?: bo
   const [error, setError] = useState('')
   const run = (p: Promise<unknown>) => {
     setError('')
-    p.catch((e: Error) => setError(e.message || 'That sound couldn’t play.'))
+    p.catch((e: Error) => setError(errorText('That sound couldn’t play. Tap it again; if it still won’t, check the file plays on this device.', e)))
   }
   const body = (
     <>

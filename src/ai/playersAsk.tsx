@@ -10,6 +10,7 @@ import { cloudErrorMessage, supabase, SUPABASE_URL } from '../cloud/client'
 import { aiHidden } from './hidden'
 import { useKept } from './kept'
 import { MODELS, type ClaudeModel } from './claude'
+import { errorText } from '../errorWords'
 
 /**
  * Players ask the Archivist (supabase/functions/ask-archivist, 20261214000000_players_archivist.sql).
@@ -216,7 +217,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
       setTurns((was) => [...was, { q, a: body.answer!, note }].slice(-20))
       setQuestion('')
     } catch (err) {
-      setError(err instanceof TypeError ? 'Could not reach the Archivist. Check your internet connection.' : (err as Error).message)
+      setError(err instanceof TypeError ? 'Couldn’t reach the Archivist. Check your internet connection, then try again.' : errorText('The Archivist couldn’t answer that. Try again in a minute.', err))
     } finally {
       setBusy(false)
     }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ClaudeModel } from './claude'
+import { errorText } from '../errorWords'
 
 /**
  * Claude jobs that keep going when the GM leaves the page they started on. Each job has a fixed id
@@ -113,7 +114,7 @@ export function startJob(
       if ((err as Error).name === 'AbortError' || abort.signal.aborted) {
         jobs.delete(meta.id)
         changed()
-      } else patch(meta.id, { status: 'failed', error: (err as Error).message || 'Something went wrong.', text: '', step: '' })
+      } else patch(meta.id, { status: 'failed', error: errorText('Claude’s answer didn’t come through. Try again in a minute.', err), text: '', step: '' })
     }
   })()
 }

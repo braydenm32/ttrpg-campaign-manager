@@ -172,7 +172,7 @@ function ClaudeJobWithAi({
         <div className="row wrap">
           {extra}
           <OpenInChat text={whole} onOpened={onOpened} disabled={disabled} />
-          <button className="primary" onClick={run} disabled={disabled || !key} title={key ? 'Uses your Anthropic API key' : 'Add an Anthropic API key in World settings → This device first'}>
+          <button className="primary" onClick={run} disabled={disabled || !key} title={key ? 'Uses your Anthropic API key' : 'Add an Anthropic API key in World settings › This device first'}>
             <Ico as={Sparkle} /> {label}
             {price ? ` (about ${dollarRange(price.usd)})` : ''}
           </button>
@@ -186,7 +186,7 @@ function ClaudeJobWithAi({
       )}
       {!key && !writing && (
         <p className="muted small">
-          “Open in Claude” and “Open in ChatGPT” are free with your own account there. For one click, add an Anthropic API key in <Link to={`${worldPath(worldId)}/settings?tab=device`}>World settings → This device</Link>.
+          “Open in Claude” and “Open in ChatGPT” are free with your own account there. For one click, add an Anthropic API key in <Link to={`${worldPath(worldId)}/settings?tab=device`}>World settings › This device</Link>.
         </p>
       )}
       {paste !== 'closed' && !writing && (

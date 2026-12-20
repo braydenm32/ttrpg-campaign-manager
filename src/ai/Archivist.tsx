@@ -258,7 +258,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
           )}
         </div>
       </form>
-      {!key && <p className="muted small">“Open in Claude” and “Open in ChatGPT” are free with your own account there: a new chat opens with your question and the pages most likely to matter. For answers right here, add an Anthropic API key in <Link to={`${worldPath(world.id)}/settings?tab=device`}>World settings → This device</Link>.</p>}
+      {!key && <p className="muted small">“Open in Claude” and “Open in ChatGPT” are free with your own account there: a new chat opens with your question and the pages most likely to matter. For answers right here, add an Anthropic API key in <Link to={`${worldPath(world.id)}/settings?tab=device`}>World settings › This device</Link>.</p>}
       {copied && (
         <div className="recap-paste">
           <OpenedNote

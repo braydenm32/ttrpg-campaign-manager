@@ -6,6 +6,7 @@ import { useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { HistoryModal } from './History'
 import { useViewMode } from './viewMode'
+import { errorText } from './errorWords'
 
 type Props = { children: ReactNode; resetKey?: string; whole?: boolean; quiet?: boolean; fallback?: ReactNode }
 
@@ -70,7 +71,7 @@ function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
             try {
               for (const w of await db.worlds.toArray()) if (!w.shared) await exportWorld(w.id, undefined, { recordings: withAudio })
             } catch (e) {
-              alert(`Couldn’t make a backup: ${e instanceof Error ? e.message : String(e)}`)
+              alert(`Couldn’t make a backup. ${errorText('Try again; if it keeps failing, untick the recordings, or free some space on this device.', e)}`)
             }
           }}
         >

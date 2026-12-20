@@ -5,7 +5,8 @@ import { saveFileAsAsset, useAssetUrl } from './hooks'
 import { ImagePicker } from './ImagePicker'
 import { agesOf, cleanWhen, endOf, whenText } from './mapTime'
 import { WhenInput } from './mapTimeBar'
-import { toast } from './undo'
+import { outOfRoom, toast } from './undo'
+import { errorText } from './errorWords'
 
 /**
  * Earlier pictures of a map: the land itself as it was up to a date (before the sea came in, before
@@ -107,7 +108,7 @@ export function AgesSetting({ world, map, entities }: { world: World; map: World
             try {
               await add(await saveFileAsAsset(world.id, f, `${map.name} (earlier): ${f.name}`, ['map']))
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'That picture could not be saved.')
+              setError(errorText(outOfRoom(err) ? 'Couldn’t keep that picture: this device has run out of room. Free some space, then try again.' : 'Couldn’t keep that picture. Use a JPEG, PNG or WebP, then try again.', err))
             }
           }}
         />

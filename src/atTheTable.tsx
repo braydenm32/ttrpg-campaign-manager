@@ -38,6 +38,7 @@ import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast } from './undo'
+import { errorText } from './errorWords'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -457,7 +458,7 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
       toast(`You bought “${got.name}” for ${got.amount} ${got.coin}. It’s in the party’s stash; the purse has ${got.left} ${got.coin} left.`)
       setState('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t reach the server. Try again.')
+      setError(errorText('Couldn’t buy it. Try again in a moment.', e, 'No connection, so nothing was bought. Try again in a moment.'))
       setState('')
     }
   }

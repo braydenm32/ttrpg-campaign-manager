@@ -20,6 +20,7 @@ import { toast } from '../undo'
 import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { DownloadSimple } from '@phosphor-icons/react'
+import { errorText } from '../errorWords'
 
 export default function Home() {
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
@@ -118,7 +119,7 @@ export default function Home() {
                 toast(made.copyOf ? `Imported as a new world, “${made.name}”. Your existing “${made.copyOf}” is unchanged.` : `Imported “${made.name}” as a new world.`)
                 navigate(`${worldPath(made.id)}`)
               } catch (err) {
-                alert(`Import failed: ${(err as Error).message}`)
+                alert(`Couldn’t import that file. ${errorText('Check it is a Warded Atlas backup (.zip or .json), then try again.', err)}`)
               }
             }}
           />
@@ -178,7 +179,7 @@ export default function Home() {
                       await downloadCloudWorld(c)
                       navigate(`${worldPath(c.id)}`)
                     } catch (err) {
-                      alert(`Download failed: ${(err as Error).message}`)
+                      alert(`Couldn’t download that world. ${errorText('Try again in a minute.', err)}`)
                     } finally {
                       setDownloading('')
                     }

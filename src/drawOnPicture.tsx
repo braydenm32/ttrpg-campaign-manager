@@ -15,6 +15,7 @@ import { drawingOn, likelyScene, underlayOf, type Drawing, type Scene } from './
 import { keepMapVersion } from './mapVersions'
 import { worldPath } from './paths'
 import { toast } from './undo'
+import { errorText } from './errorWords'
 
 /** Pictures bigger than this many pixels are too big to draw on in a browser (Safari stops at about 16.7 million per canvas). */
 export const MOST_PIXELS = 16_000_000
@@ -116,7 +117,7 @@ export function DrawOnPicture({ map, onClose }: { map: WorldMap; onClose: () => 
             await startDrawingOn(map, scene)
             navigate(`${worldPath(map.worldId)}/maps/${map.id}/draw`)
           } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not start drawing. Try again.')
+            setError(errorText('Couldn’t start drawing on this map. Try again.', err))
             setBusy(false)
           }
         }}
@@ -172,7 +173,7 @@ export function TakeDrawingOff({ map }: { map: WorldMap }) {
             const undo = await takeDrawingOff(map)
             if (undo) toast('The drawing is off: the map is your picture again.', undo)
           } catch (err) {
-            toast(err instanceof Error ? err.message : 'Could not take the drawing off.')
+            toast(errorText('Couldn’t take the drawing off. Try again.', err))
           } finally {
             setBusy(false)
           }

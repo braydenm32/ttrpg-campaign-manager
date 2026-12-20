@@ -6,6 +6,7 @@ import { worldPath } from '../paths'
 import { toast } from '../undo'
 import { toggle, usePlaying } from './player'
 import { listMoods, listSoundsets, useChosenSoundset, useSyrinscapeToken, type SyrinscapeMood, type SyrinscapeSoundset } from './syrinscape'
+import { errorText } from '../errorWords'
 
 const CATEGORIES: Record<string, string> = { fantasy: 'Fantasy', 'sci-fi': 'Sci-fi', boardgame: 'Board game' }
 const categoryName = (c: string) => CATEGORIES[c] ?? (c ? c[0].toUpperCase() + c.slice(1) : 'Other')
@@ -45,7 +46,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
     setError('')
     listSoundsets(refresh > 0)
       .then((list) => live && setSets(list))
-      .catch((e: Error) => live && (setSets(null), setError(e.message)))
+      .catch((e: Error) => live && (setSets(null), setError(errorText('Couldn’t read your Syrinscape library. Try again in a minute.', e, 'Couldn’t reach Syrinscape. Check you’re online and try again.'))))
     return () => {
       live = false
     }
@@ -58,7 +59,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
     setMoodError('')
     listMoods(uuid)
       .then((list) => live && setMoods({ uuid, list }))
-      .catch((e: Error) => live && setMoodError(e.message))
+      .catch((e: Error) => live && setMoodError(errorText('Couldn’t read that soundset’s moods. Try again in a minute.', e, 'Couldn’t reach Syrinscape. Check you’re online and try again.')))
     return () => {
       live = false
     }
@@ -76,7 +77,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
   const missing = chosen && sets && !sets.some((s) => s.uuid === chosen.uuid)
   const run = (p: Promise<unknown>) => {
     setMoodError('')
-    p.catch((e: Error) => setMoodError(e.message || 'That mood couldn’t play.'))
+    p.catch((e: Error) => setMoodError(errorText('That mood couldn’t play. Check Syrinscape is open and signed in, then try again.', e, 'Couldn’t reach Syrinscape. Check you’re online and try again.')))
   }
   const savedIds = new Set(saved.filter((s) => s.syrinscape?.kind === 'mood').map((s) => s.syrinscape?.id))
   const unsaved = (list ?? []).filter((m) => !savedIds.has(m.id))

@@ -9,9 +9,9 @@ async function call<T>(url: string, key: string, init: RequestInit = {}, signal?
     res = await fetch(url, { ...init, signal, headers: { authorization: key, ...init.headers } })
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
-    throw new Error('Could not reach AssemblyAI. Check your internet connection and try again.')
+    throw new Error('Couldn’t reach AssemblyAI. Check your internet connection and try again.')
   }
-  if (res.status === 401) throw new Error('AssemblyAI didn’t accept the API key. Check it in World settings → This device.')
+  if (res.status === 401) throw new Error('AssemblyAI didn’t accept the API key. Check it in World settings › This device.')
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new Error(`AssemblyAI said: ${body.error ?? res.statusText}`)
@@ -80,7 +80,7 @@ export async function waitForCloudJob(id: string, key: string, signal: AbortSign
     if (job.status === 'completed') {
       return (job.utterances ?? []).map((u) => ({ start: u.start / 1000, end: u.end / 1000, text: u.text, speaker: u.speaker }))
     }
-    if (job.status === 'error') throw new Error(`AssemblyAI couldn’t transcribe this recording: ${job.error ?? 'unknown error'}`)
+    if (job.status === 'error') throw new Error(`AssemblyAI couldn’t transcribe this recording. Try again; if it fails again, check the recording plays, or use the transcriber on this device.${job.error ? ` (Details: ${String(job.error).slice(0, 160)})` : ''}`)
     await wait(5000, signal)
   }
 }
