@@ -838,3 +838,36 @@ test('a short ask, like lines in character, opens ChatGPT with it already typed 
     await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('codex.kept.npcLines:')).forEach((k) => sessionStorage.removeItem(k)))
   }
 })
+
+test('Claude’s player recap over one already written: Replace, Add underneath or Cancel, each doing what it says, with Undo', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the same box on a phone')
+  const s1 = world.session(1)
+  await open(page, `/w/${world.slug}/s/${s1.id}?tab=recap`)
+  const before = await patchRecord(page, 'sessions', s1.id, {
+    recap: 'What the GM wrote.',
+    recapDraft: { gm: 'A summary.', players: 'What Claude wrote.', source: 'pasted', createdAt: Date.now() },
+  })
+  try {
+    await open(page, `/w/${world.slug}/s/${s1.id}?tab=recap`)
+    const use = page.getByRole('button', { name: 'Use as the player recap' })
+    const dialog = page.getByRole('dialog', { name: 'This session already has a player recap' })
+    const recap = async () => (await getRecord(page, 'sessions', s1.id))?.recap
+    // Cancel changes nothing at all.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await recap()).toBe('What the GM wrote.')
+    // Add underneath, and Undo.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Add underneath' }).click()
+    await expect.poll(recap).toBe('What the GM wrote.\n\nWhat Claude wrote.')
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(recap).toBe('What the GM wrote.')
+    // Replace.
+    await use.click()
+    await dialog.getByRole('button', { name: 'Replace it' }).click()
+    await expect.poll(recap).toBe('What Claude wrote.')
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, before]])
+  }
+})

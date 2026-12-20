@@ -18,6 +18,8 @@ import { ModelTag } from './ClaudeJob'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { TextArea } from '../stretch'
+import { useReview } from '../reveal'
+import { toast } from '../undo'
 
 /**
  * Turns a session's transcript (and the GM's notes: Plan and What happened) into a GM summary and a player recap.
@@ -230,15 +232,31 @@ function RecapDraftReview({ world, session, entities, note }: { world: World; se
     await db.sessions.update(session.id, { happened: append(session.happened ?? '', `## Summary\n\n${gm.trim()}`) })
     setDone((d) => ({ ...d, gm: true }))
   }
+  const { ask, dialog } = useReview()
   const usePlayers = async () => {
-    if (session.recap.trim() && !confirm('Replace the player recap you already have? (Cancel adds this underneath instead.)'))
-      await db.sessions.update(session.id, { recap: append(session.recap, players.trim()) })
-    else await db.sessions.update(session.id, { recap: players.trim() })
+    // A recap already written: three honest answers, and Cancel changes nothing.
+    const answer = session.recap.trim()
+      ? await ask({
+          title: 'This session already has a player recap',
+          note: 'Replace it with Claude’s draft, or add the draft underneath what is there?',
+          confirm: 'Replace it',
+          others: [{ label: 'Add underneath', value: 'add' }],
+        })
+      : 'ok'
+    if (!answer) return
+    const was = session.recap
+    await db.sessions.update(session.id, { recap: answer === 'add' ? append(session.recap, players.trim()) : players.trim() })
     setDone((d) => ({ ...d, players: true }))
+    if (was.trim())
+      toast(answer === 'add' ? 'Added underneath the player recap.' : 'The player recap is replaced.', async () => {
+        await db.sessions.update(session.id, { recap: was })
+        setDone((d) => ({ ...d, players: false }))
+      })
   }
 
   return (
     <section className="recap-panel recap-review">
+      {dialog}
       <div className="row spread">
         <h2><Ico as={Sparkle} /> Claude’s draft</h2>
         <label className="row small">
