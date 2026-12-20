@@ -456,7 +456,13 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
       for (const p of was.pins) await db.pins.update(p.id, { since: p.since, until: p.until, stages: p.stages })
       for (const e of was.events) await db.entities.update(e.id, { eventWhen: e.eventWhen, eventEnd: e.eventEnd, updatedAt: now })
       for (const x of was.sessions) await db.sessions.update(x.id, { worldDate: x.worldDate })
-      if (was.world) await db.worlds.update(world.id, { calendar: was.world.calendar, gmScreen: was.world.gmScreen, updatedAt: now })
+      // Of the GM's own settings only the dates this moved go back: anything else changed meanwhile (a star, a loan) stays.
+      const cur = await db.worlds.get(world.id)
+      if (was.world && cur) {
+        const g = was.world.gmScreen
+        const gmScreen = cur.gmScreen || g ? { pages: [], rolls: [], ...cur.gmScreen, revealOn: g?.revealOn, clockFills: g?.clockFills, weatherDays: g?.weatherDays } : cur.gmScreen
+        await db.worlds.update(world.id, { calendar: was.world.calendar, gmScreen, updatedAt: now })
+      }
     }),
   )
 }
@@ -505,9 +511,13 @@ export function CalendarEditor({ world }: { world: World }) {
       updatedAt: Date.now(),
     })
     if (c)
-      toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', () =>
-        db.worlds.update(world.id, { calendar: before.calendar, gmScreen: before.gmScreen, updatedAt: Date.now() }),
-      )
+      toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', async () => {
+        // Only the kept calendar goes back in the GM's own settings: anything else changed there meanwhile stays.
+        const cur = await db.worlds.get(world.id)
+        if (!cur) return
+        const gmScreen = keep && cur.gmScreen ? { ...cur.gmScreen, ownCalendar: before.gmScreen?.ownCalendar } : cur.gmScreen
+        await db.worlds.update(world.id, { calendar: before.calendar, gmScreen, updatedAt: Date.now() })
+      })
   }
   const change = (patch: Partial<WorldCalendar>) => c && set({ ...c, ...patch })
   /** Removes a holiday, season or moon at once, with Undo putting it back in its place. */

@@ -536,6 +536,7 @@ try {
 <Modal title={mode === 'signup' ? 'Create an account' : mode === 'reset' ? 'Reset password' : 'Sign in'} onClose={onClose}>
   <form
     className="form"
+    data-no-ask
     onSubmit={(e) => {
       e.preventDefault()
       submit()

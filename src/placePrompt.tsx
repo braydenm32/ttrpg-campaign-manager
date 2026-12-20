@@ -130,6 +130,7 @@ export function PlacePrompt({
     <Modal title={title} onClose={onCancel ?? onClose}>
       <form
         className="form place-prompt"
+        data-no-ask
         onSubmit={(e) => {
           e.preventDefault()
           // Enter takes the best fit; a name nothing fits is a new place

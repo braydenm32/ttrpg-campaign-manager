@@ -202,11 +202,17 @@ export function useMenu() {
   return { open, setOpen, wrapProps, buttonProps, menuProps }
 }
 
-/** Words typed into a form (a text box, a long text, the formatted editor): what the dialog asks about before it throws them away. A tick or a pick isn't asked about. */
+/**
+ * Words typed into a form (a text box, a long text, the formatted editor): what the dialog asks about
+ * before it throws them away. A tick or a pick isn't asked about, nor a search or an email address
+ * (nothing there is writing to lose), nor a form that says so itself with `data-no-ask` (one that is
+ * a quick question, like “What is here?”, where closing is an answer).
+ */
 function typedInForm(el: HTMLElement) {
-  if (!el.closest?.('form')) return false
+  const form = el.closest?.('form')
+  if (!form || form.getAttribute('role') === 'search' || form.hasAttribute('data-no-ask')) return false
   if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true
-  return el instanceof HTMLInputElement && ['text', 'search', 'email', 'url', 'number', 'tel', ''].includes(el.type)
+  return el instanceof HTMLInputElement && ['text', 'url', 'number', 'tel', ''].includes(el.type)
 }
 
 /**

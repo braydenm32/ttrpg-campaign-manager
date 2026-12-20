@@ -12,6 +12,7 @@ import { toast } from './undo'
  * screens, so the shared ruler's words can be worked out anywhere: src/tableMarks.ts.)
  */
 
+import { roundPoints } from './tableMarks'
 import { distanceText, OVERLAND, PACES, pathPixels, scaleOf, squaresText, toDistance, travelDays, UNITS } from './travel'
 export { distanceText, OVERLAND, PACES, paceIn, pathPixels, scaleOf, toDistance, travelDays, UNITS, type PaceId } from './travel'
 
@@ -70,7 +71,7 @@ export function MeasureBar({
       ) : scale ? (
         <>
           {/* on squares, counted as a token's drag counts them (the same words every screen gives the shared ruler) */}
-          <span className="measure-total">{squaresText(map, points) ?? distanceText(d, scale.unit)}</span>
+          <span className="measure-total">{squaresText(map, roundPoints(points)) ?? distanceText(d, scale.unit)}</span>
           {overland && (
             <span className="measure-paces small">
               {PACES.map((p) => (

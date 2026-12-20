@@ -610,3 +610,33 @@ test('renaming a page renames its map pins that still carry the old name, never 
     await putBack(page, 'entities', [[id, null]])
   }
 })
+
+test('a GM-only page renamed and revealed in one Save: a pin players can see keeps the old name, so Undo of the reveal leaves no secret behind', async ({ page, world }) => {
+  const map = world.dump.maps.find((m) => (m as { worldId?: string }).worldId === world.id)!
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  const stranger = { id, worldId: world.id, type: 'npc', name: 'Test Hooded Stranger', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const pin = (pid: string, visibility: string) => ({ id: pid, worldId: world.id, mapId: map.id, label: 'Test Hooded Stranger', kind: 'point', position: [12, 12], color: '#c33', visibility, entityId: id })
+  const pins = [pin(`test-rv-open-${id}`, 'players'), pin(`test-rv-own-${id}`, 'gm')]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, stranger]])
+  await putBack(page, 'pins', pins.map((p) => [p.id, p]))
+  const label = async (pid: string) => (await getRecord(page, 'pins', pid))?.label
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    await page.getByRole('textbox', { name: /^Name of this/ }).fill('Test Duke Vexis')
+    await page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Save and reveal to players' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.visibility).toBe('players')
+    // The GM's own pin follows the name; the one players already see does not.
+    await expect.poll(() => label(pins[1].id)).toBe('Test Duke Vexis')
+    expect(await label(pins[0].id)).toBe('Test Hooded Stranger')
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.visibility).toBe('gm')
+    expect(await label(pins[0].id)).toBe('Test Hooded Stranger')
+  } finally {
+    await putBack(page, 'pins', pins.map((p) => [p.id, null]))
+    await putBack(page, 'entities', [[id, null]])
+  }
+})

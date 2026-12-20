@@ -706,9 +706,13 @@ async function writeChanges(opened: Entity, d: Entity, world: World | null | und
   clearDraft(opened.id)
   dropHeldPage(opened.id)
   // Renamed: links to the old name (and :::for passages, for a player character) follow it.
-  const renamed = merged.template ? '' : await renameLinks(opened.worldId, current, merged)
+  // A page revealed by this same save is renamed as the GM-only page it was: the reveal has an Undo, and
+  // sync sends pins and other pages at once, so its new name must not reach a pin or a link players can
+  // read before the reveal is past taking back (the old name stays one of its nicknames, so links hold).
+  const named = current.visibility === 'gm' && merged.visibility !== 'gm' ? { ...merged, visibility: current.visibility } : merged
+  const renamed = merged.template ? '' : await renameLinks(opened.worldId, current, named)
   // Its map pins that still read the old name read the new one (never a token: see renamePins).
-  const pins = merged.template ? [] : await renamePins(opened.worldId, current, merged)
+  const pins = merged.template ? [] : await renamePins(opened.worldId, current, named)
   return { before, merged, renamed, under, pins }
 }
 
