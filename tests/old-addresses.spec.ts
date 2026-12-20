@@ -21,6 +21,8 @@ const cases: { name: string; from: (w: World) => string; to: (w: World) => strin
   { name: 'page by long ids throughout', from: (w) => `/w/${w.id}/p/${w.page('Tharos').id}`, to: (w) => `/w/${w.slug}/p/${w.pageSlug('Tharos')}`, shows: () => 'Tharos' },
   { name: '/type/npc', from: (w) => `/w/${w.slug}/type/npc`, to: (w) => `/w/${w.slug}/npcs`, shows: () => 'Sabe Hallows' },
   { name: '/type/location', from: (w) => `/w/${w.id}/type/location`, to: (w) => `/w/${w.slug}/locations`, shows: () => 'Ford Street' },
+  { name: 'the tab’s own name /people', from: (w) => `/w/${w.slug}/people`, to: (w) => `/w/${w.slug}/npcs`, shows: () => 'Sabe Hallows' },
+  { name: 'the tab’s own name /places', from: (w) => `/w/${w.slug}/places`, to: (w) => `/w/${w.slug}/locations`, shows: () => 'Ford Street' },
   { name: 'bare old type word /npc (kept as it is)', from: (w) => `/w/${w.slug}/npc`, to: (w) => `/w/${w.slug}/npc`, shows: () => 'Sabe Hallows' },
   { name: '/type/custom/<id>', from: (w) => `/w/${w.slug}/type/custom/${TEST_CUSTOM_TYPE.id}`, to: (w) => `/w/${w.slug}/other/ward-notes`, shows: () => TEST_CUSTOM_TYPE.many },
   { name: '/other/<id>', from: (w) => `/w/${w.slug}/other/${TEST_CUSTOM_TYPE.id}`, to: (w) => `/w/${w.slug}/other/ward-notes`, shows: () => TEST_CUSTOM_TYPE.many },
@@ -34,7 +36,7 @@ for (const c of cases)
     await open(page, c.from(world))
     await expect.poll(() => here(page)).toBe(c.to(world))
     await expect(page.getByText(c.shows(world)).first()).toBeVisible()
-    await expect(page.getByText(/Something went wrong|There’s nothing at this address|Unknown category|This page isn’t here, or your GM hasn’t shared it|This page doesn’t exist\./)).toHaveCount(0)
+    await expect(page.getByText(/Something went wrong|There’s nothing at this address|Unknown category|This page isn’t here, or your GM hasn’t shared it|This page doesn’t exist\.|This (page|map|session|campaign|story) isn’t here/)).toHaveCount(0)
     expect(pageErrors).toEqual([])
   })
 

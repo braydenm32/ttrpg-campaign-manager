@@ -1,4 +1,5 @@
 import { MapHitBox } from '../fighters'
+import { NothingHere } from '../NothingHere'
 import { gameOf, thresholdsOf } from '../sheetSetup'
 import { pageHp, writePageHp } from '../oneHp'
 import { useGameSystem } from '../gameSystem'
@@ -11,7 +12,7 @@ import 'leaflet/dist/leaflet.css'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { DraftText, Empty, Modal, VisibilityBadge } from '../components'
+import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { SeenMark, useReview, VisibilityControl } from '../reveal'
@@ -174,7 +175,7 @@ export default function MapView() {
   const url = useAssetUrl(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
 
   if (map === undefined) return null
-  if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <Empty>Map not found.</Empty>
+  if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <NothingHere what="map" />
   if (!url) return <div className="loading">Loading map…</div>
   return <MapEditor key={map.id} map={map} url={url} />
 }

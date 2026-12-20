@@ -1,4 +1,5 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
+import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -37,7 +38,7 @@ import { clockText, GoLive, timeLeft, useNow } from '../atTheTable'
 import { DiceRoller, RollLog } from '../diceRoller'
 import { useLiveSession, useTable } from '../cloud/table'
 import { StageChip, useSessionStage } from '../stage'
-import { JumpRow, jumpTo, useKeepScroll } from '../jump'
+import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
@@ -117,7 +118,7 @@ export default function Lectern() {
 
   if (session === undefined) return <Skeleton />
   if (!isGM) return <Empty>The Lectern is a GM tool. Switch back to the GM view to use it.</Empty>
-  if (session === null || session.worldId !== worldId) return <Empty>Session not found.</Empty>
+  if (session === null || session.worldId !== worldId) return <NothingHere what="session" />
 
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
   const edit = editLectern(session.id)
@@ -1485,7 +1486,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   if (!turn) return null
   const jump = () => {
     const row = document.querySelector('#lectern-initiative .combatant.active') ?? document.getElementById('lectern-initiative')
-    row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    row?.scrollIntoView({ behavior: glide(), block: 'center' })
   }
   return (
     <div className="fight-bar" role="toolbar" aria-label="Combat">

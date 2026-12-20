@@ -51,6 +51,9 @@ const TYPE_SLUGS: Record<EntityType, string> = {
 const SLUG_TYPES = new Map(Object.entries(TYPE_SLUGS).map(([t, s]) => [s, t as EntityType]))
 // Loose threads became quests: their old list (and an old address naming the type itself) opens the quests.
 SLUG_TYPES.set('loose-threads', 'quest').set('thread', 'quest')
+// The tabs' own names typed as an address (PAGES-22 a): /people opens People, tidied to /npcs.
+const TAB_WORDS: Record<string, EntityType> = { people: 'npc', places: 'location' }
+for (const [word, type] of Object.entries(TAB_WORDS)) SLUG_TYPES.set(word, type)
 
 /** The page type a section word stands for (old addresses used the type itself, so that works too). */
 export function sectionType(section: string): EntityType | undefined {
@@ -271,6 +274,7 @@ export function tidyPath(pathname: string): string | undefined {
   else if (type?.[1] === 'custom' && type[2]) rest = `/other/${custom(type[2])}`
   else if (type && sectionType(type[1])) rest = `/${TYPE_SLUGS[sectionType(type[1])!]}`
   else if (rest.startsWith('/other/')) rest = `/other/${custom(rest.slice(7).replace(/\/$/, ''))}`
+  else if (Object.hasOwn(TAB_WORDS, rest.replace(/^\/|\/$/g, ''))) rest = `/${TYPE_SLUGS[TAB_WORDS[rest.replace(/^\/|\/$/g, '')]]}`
   const tidy = `/w/${world}${rest}`
   return tidy !== pathname ? tidy : undefined
 }

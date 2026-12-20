@@ -387,15 +387,13 @@ function WorldShell() {
 
   if (world === undefined) return <Skeleton />
   if (world === null)
-    return (
+    return worldId.startsWith('member-') ? (
       <div className="loading">
-        <p>
-          {worldId.startsWith('member-')
-            ? 'You’re no longer a player in this world. Ask your GM for a new invite if that’s a mistake.'
-            : 'World not found.'}
-        </p>
+        <p>You’re no longer a player in this world. Ask your GM for a new invite if that’s a mistake.</p>
         <button onClick={() => navigate('/')}>Go to your worlds</button>
       </div>
+    ) : (
+      <NothingHere what="world" />
     )
 
   const ownWorld = !shared

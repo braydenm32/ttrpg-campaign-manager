@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { NothingHere } from '../NothingHere'
 import { armsBearers } from '../arms/bearer'
 import { readArms } from '../arms/model'
 import { PagePicker } from '../PagePicker'
@@ -14,7 +15,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Empty, Skeleton, TagInput } from '../components'
+import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
 import { blankEntity, db, isStoryPage, kindLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
@@ -57,7 +58,7 @@ import { isChapter } from '../story'
 import { canSeeMap, quantityLabel } from '../counts'
 import { pinRevealed } from '../fog'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
-import { DuplicateButton, NewPageButton } from '../NewPage'
+import { DuplicateButton, NewPageLines } from '../NewPage'
 import { BookmarkButton } from '../sidebarParts'
 import { CopyToWorldButton } from '../copyPagesDialog'
 import { useNoteOpened } from '../recent'
@@ -107,7 +108,7 @@ export default function EntityPage() {
   if (stored === undefined) return <Skeleton />
   if (held && held.worldId === worldId) return <EntityEditor key={held.id} entity={held} fresh held onDone={done} />
   if (stored === null || stored.worldId !== worldId || stored.template && !isGM || !canSeeEntity(stored))
-    return <Empty>{isGM ? 'This page doesn’t exist.' : 'This page isn’t here, or your GM hasn’t shared it with you yet.'}</Empty>
+    return <NothingHere what="page" />
   // A story or a chapter is a page too, but it opens where stories are written and read.
   if (isStoryPage(stored)) return <Navigate to={isChapter(stored) && stored.parentId ? storyPath(worldId, stored.parentId, stored.id) : storyPath(worldId, isChapter(stored) ? undefined : stored.id)} replace />
   const entity = isGM ? stored : asPlayerSees(stored)
@@ -332,7 +333,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
-            {isGM && world && !e.template && e.type !== 'custom' && <NewPageButton world={world} type={e.type} className="ghost new-from-page" />}
+            {isGM && world && !e.template && e.type !== 'custom' && <NewPageLines world={world} type={e.type} />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
             {ownSheet && !e.template && <CopyToWorldButton entity={e} />}
             {isGM && <DeletePageButton entity={e} className="ghost danger" />}

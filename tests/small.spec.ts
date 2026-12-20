@@ -54,6 +54,34 @@ test.describe('Not found', () => {
     })
 })
 
+test.describe('Not found, for a thing that isn’t there (FRAME-6)', () => {
+  test('a missing page, map, session, campaign or story gets the one card: what, a way home, Recently deleted and search', async ({ page, world, device }) => {
+    await setView(page, world, 'gm')
+    const w = `/w/${world.slug}`
+    for (const [address, heading] of [
+      [`${w}/p/no-such-page`, 'This page isn’t here'],
+      [`${w}/maps/nope`, 'This map isn’t here'],
+      [`${w}/s/nope`, 'This session isn’t here'],
+      [`${w}/c/nope`, 'This campaign isn’t here'],
+      [`${w}/stories/nope`, 'This story isn’t here'],
+    ]) {
+      await open(page, address)
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+      await expect(page).toHaveTitle(`Not found · ${world.world.name}`)
+      await expect(page.locator('.nothing-here').getByRole('link', { name: 'Recently deleted' })).toHaveAttribute('href', `${w}/settings?tab=data&at=deleted`)
+      await expect(page.locator('.nothing-here').getByRole('link', { name: 'Back to the Desk' })).toBeVisible()
+      await tidy(page, device, true)
+    }
+    await page.locator('.nothing-here').getByRole('button', { name: 'Search' }).click()
+    await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    // A world that isn't on this device.
+    await open(page, '/w/no-such-world')
+    await expect(page.getByRole('heading', { name: 'This world isn’t here' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Go to your worlds' })).toHaveAttribute('href', '/')
+  })
+})
+
 test.describe('Print', () => {
   test('the controls are fingertip-sized, the paper has no links, and Back from a fresh tab opens the page', async ({ page, world, device }) => {
     const ford = world.page('Ford Street')
@@ -297,7 +325,8 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
       await expect(page.getByRole('heading', { name: shown.name, level: 1 })).toBeVisible()
       const secret = world.dump.entities.find((e) => e.visibility === 'gm' && e.type === 'npc' && !e.template)!
       await open(page, `/w/${copy.id}/p/${secret.id}`)
-      await expect(page.getByText('This page isn’t here, or your GM hasn’t shared it with you yet.')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'This page isn’t here' })).toBeVisible()
+      await expect(page.getByText('your GM hasn’t shared it with you yet')).toBeVisible()
       await expect(page.locator('body')).not.toContainText(secret.name)
     } finally {
       await copy.remove()

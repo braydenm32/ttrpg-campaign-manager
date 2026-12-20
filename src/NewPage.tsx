@@ -4,7 +4,7 @@ import { useMenu } from './components'
 import { Ico } from './icons'
 import { useWords } from './building'
 import { BUILDING_HELP, HELP } from './help'
-import { Copy } from '@phosphor-icons/react'
+import { Copy, Plus } from '@phosphor-icons/react'
 import { useTemplates } from './hooks'
 import { openNewPage } from './pendingPages'
 
@@ -50,6 +50,28 @@ export function NewPageButton({ world, type, customType, className = 'primary' }
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * “New place” as ordinary lines of a page's More menu (FRAME-18: it was the list's “+ New place ▾”
+ * button squeezed in): one for a blank page and one for each template of the kind.
+ */
+export function NewPageLines({ world, type, customType }: { world: World; type: EntityType; customType?: string }) {
+  const create = useCreatePage(world)
+  const templates = useTemplates(world.id).filter((t) => t.type === type && (type !== 'custom' || t.customType === customType))
+  const word = newWord(typeLabel({ type, customType }, world).one, type)
+  return (
+    <>
+      <button type="button" className="ghost" onClick={() => create(type, customType)}>
+        <Ico as={Plus} /> New {word}
+      </button>
+      {templates.map((t) => (
+        <button key={t.id} type="button" className="ghost" onClick={() => create(type, customType, t)}>
+          <Ico as={Plus} /> New {word} from {t.name}
+        </button>
+      ))}
+    </>
   )
 }
 
