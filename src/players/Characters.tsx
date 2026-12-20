@@ -318,13 +318,27 @@ export function ChooseCharacterBanner({ world }: { world: World }) {
  * character asked for by someone who already plays one).
  */
 export function ChooseCharacter({ world, banner, onLater }: { world: World; banner?: boolean; onLater?: () => void }) {
-  const { owners, memberOf } = useCharacterOwners(world)
+  const { owners, memberOf, reload } = useCharacterOwners(world)
   const pcs = useLiveQuery(() => db.entities.where({ worldId: world.id }).filter((e) => e.type === 'pc' && !e.template).toArray(), [world.id])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   if (!memberOf || !pcs) return null
   const mine = [...owners.values()].filter((o) => o.mine)
-  const waiting = pcs.filter((e) => owners.get(e.id)?.mine && owners.get(e.id)?.pending).map((e) => e.name)
+  const asked = pcs.filter((e) => owners.get(e.id)?.mine && owners.get(e.id)?.pending)
+  const waiting = asked.map((e) => e.name)
+  // Picked the wrong one: the request can be taken back here, as on the character's own page.
+  const takeBack = async (e: Entity) => {
+    setBusy(e.id)
+    setError('')
+    try {
+      await releaseCharacter(memberOf, e.id, true)
+      await reload()
+    } catch (err) {
+      setError(cloudErrorMessage(err))
+    } finally {
+      setBusy('')
+    }
+  }
   if (mine.some((o) => o.pending))
     return (
       <div className={banner ? 'choose-character' : 'choose-character inline'}>
@@ -332,6 +346,14 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
         <p className="muted small">
           You’ve asked to play {waiting.join(' and ') || 'a character'}. Your GM approves it, and then {waiting.length > 1 ? 'they’re' : 'it’s'} yours.
         </p>
+        <div className="row wrap">
+          {asked.map((e) => (
+            <button key={e.id} className="ghost small" disabled={!!busy} onClick={() => void takeBack(e)}>
+              {busy === e.id ? 'Taking it back…' : asked.length > 1 ? `Take back my request for ${e.name}` : 'Take back my request'}
+            </button>
+          ))}
+        </div>
+        {error && <p className="error small">{error}</p>}
       </div>
     )
   if (mine.length) return null

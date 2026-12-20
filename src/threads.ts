@@ -151,9 +151,9 @@ export function sessionsSinceTouched(thread: Entity, sessions: Session[]) {
 /** Open quests untouched for this many sessions get a "going cold" warning. */
 export const COLD_AFTER = 3
 
-/** A new quest, a hook to start with, raised in the session given (the one in hand, usually). */
-export function newQuest(worldId: string, name: string, raisedIn?: string): Entity {
-  return { ...blankEntity(worldId, 'quest', name), raisedIn }
+/** A new quest, a hook to start with, raised in the session given (the one in hand, usually), of the campaign given (none: the shared world's). */
+export function newQuest(worldId: string, name: string, raisedIn?: string, campaignId?: string): Entity {
+  return { ...blankEntity(worldId, 'quest', name), raisedIn, ...(campaignId ? { campaignId } : {}) }
 }
 
 export const URGENCY = {

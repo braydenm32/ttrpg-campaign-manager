@@ -289,23 +289,35 @@ export function formatSpan(c: WorldCalendar | undefined, from: CalDate | undefin
   return `${from.year === to.year && start.endsWith(tail) ? start.slice(0, -tail.length) : start} to ${end}`
 }
 
-/** Pick a year, month and day on the world's calendar. */
+/**
+ * Pick a year, month and day on the world's calendar. An empty one with `from` (an event's end starts
+ * from its start) fills the rest from that date; with none, nothing is made up: the date is given only
+ * once the day, the month and the year are all picked, and until then `onPart` hears what is (a year
+ * alone, say, which an event keeps in its words).
+ */
 export function CalDateInput({
   calendar,
   value,
   from,
   onChange,
+  onPart,
   sayYear,
 }: {
   calendar: WorldCalendar
   value?: CalDate
-  /** Where an empty one starts from when a part is picked (today, unless said). */
+  /** Where an empty one starts from when a part is picked. */
   from?: CalDate
   onChange: (d: CalDate | undefined) => void
+  /** The parts picked so far while the date isn't whole (nothing once it is). */
+  onPart?: (p: Partial<CalDate>) => void
   /** Writes “year” before the year's box, where nothing else says what the number is. */
   sayYear?: boolean
 }) {
-  const d = value ?? from ?? calendar.today ?? { year: 1, month: 0, day: 1 }
+  const [draft, setDraft] = useState<Partial<CalDate>>({})
+  const base = value ?? from
+  // What the boxes show, and the month and year the lists of days and months are drawn for.
+  const shown: Partial<CalDate> = value ?? draft
+  const d: CalDate = base ?? { year: draft.year ?? calendar.today?.year ?? 1, month: draft.month ?? 0, day: draft.day ?? 1 }
   // A leap-year-only festival in an ordinary year moves on to the next month.
   const fit = (x: CalDate): CalDate => {
     for (let i = 0; i < calendar.months.length; i++) {
@@ -315,9 +327,27 @@ export function CalDateInput({
     }
     return x
   }
+  const pick = (part: Partial<CalDate>, refit: boolean) => {
+    if (base) return onChange(refit ? fit({ ...base, ...part }) : { ...base, ...part })
+    const next = { ...draft, ...part }
+    if (next.day !== undefined && next.month !== undefined && next.year !== undefined) {
+      setDraft({})
+      onPart?.({})
+      return onChange(fit(next as CalDate))
+    }
+    setDraft(next)
+    onPart?.(next)
+  }
+  const clear = (part: keyof CalDate) => {
+    if (value) return onChange(undefined)
+    const next = { ...draft }
+    delete next[part]
+    setDraft(next)
+    onPart?.(next)
+  }
   return (
     <span className="row cal-input">
-      <select value={value ? d.day : ''} onChange={(e) => onChange(e.target.value ? { ...d, day: Number(e.target.value) } : undefined)} aria-label="Day">
+      <select value={shown.day ?? ''} onChange={(e) => (e.target.value ? pick({ day: Number(e.target.value) }, false) : clear('day'))} aria-label="Day">
         <option value="">Day</option>
         {Array.from({ length: Math.max(1, monthDays(calendar, d.month, d.year)) }, (_, i) => (
           <option key={i} value={i + 1}>
@@ -325,14 +355,7 @@ export function CalDateInput({
           </option>
         ))}
       </select>
-      <select
-        value={value ? d.month : ''}
-        onChange={(e) => {
-          if (e.target.value === '') return onChange(undefined)
-          onChange(fit({ ...d, month: Number(e.target.value) }))
-        }}
-        aria-label="Month"
-      >
+      <select value={shown.month ?? ''} onChange={(e) => (e.target.value === '' ? clear('month') : pick({ month: Number(e.target.value) }, true))} aria-label="Month">
         <option value="">Month</option>
         {calendar.months.map((m, i) =>
           monthDays(calendar, i, d.year) > 0 || i === d.month ? (
@@ -346,12 +369,13 @@ export function CalDateInput({
       <input
         type="number"
         className="year-input"
-        value={value ? d.year : ''}
+        value={shown.year ?? ''}
         placeholder="Year"
-        onChange={(e) => onChange(e.target.value === '' ? undefined : fit({ ...d, year: Math.round(Number(e.target.value)) }))}
+        onChange={(e) => (e.target.value === '' ? clear('year') : pick({ year: Math.round(Number(e.target.value)) }, true))}
         aria-label="Year"
       />
       {calendar.era && <span className="muted">{calendar.era}</span>}
+      {!value && !onPart && Object.keys(draft).length > 0 && <span className="muted small">Pick the day, the month and the year.</span>}
     </span>
   )
 }

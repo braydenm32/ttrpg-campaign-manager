@@ -147,7 +147,10 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
               <li key={h.id}>
                 <span className="wants-text">
                   <b>{pc.name.split(/\s+/)[0]}</b>: {h.text}
-                  <span className="muted small"> · {waited === 0 ? 'came up lately' : waited === 1 ? 'untouched for 1 session' : `untouched for ${waited} sessions`}</span>
+                  {/* “Came up lately” only once the GM said it came up; a want no session has passed since says nothing. */}
+                  {(waited > 0 || !!h.touched) && (
+                    <span className="muted small"> · {waited === 0 ? 'came up lately' : waited === 1 ? 'untouched for 1 session' : `untouched for ${waited} sessions`}</span>
+                  )}
                 </span>
                 <button
                   className="small"

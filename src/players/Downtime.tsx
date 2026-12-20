@@ -123,7 +123,7 @@ export function PlayerDowntime({ world, mine }: { world: World; mine: Entity[] }
         <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
       </h3>
       <p className="muted small">What your character does between sessions</p>
-      <p className="muted small">Train, research, craft, look someone up… Only your GM (and any co-GM) sees this.</p>
+      <p className="muted small">Train, research, craft, look someone up… Only your GM sees this.</p>
       <form
         className="form"
         onSubmit={async (e) => {

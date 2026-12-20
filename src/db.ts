@@ -1656,6 +1656,8 @@ export interface ReputationChange {
   reason: string
   /** The session it happened in. */
   sessionId?: string
+  /** The world's date when it was written (a world with a calendar and a today), shown in place of the real day. GM only: player_view sends only the fields it names. */
+  when?: CalDate
   /** Players can see why. */
   known?: boolean
 }

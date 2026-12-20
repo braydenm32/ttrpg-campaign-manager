@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { blankEntity, fromTemplate, newId, newWord, typeLabel, type Entity, type EntityType, type World } from './db'
 import { useMenu } from './components'
 import { Ico } from './icons'
-import { useWords } from './building'
+import { useBuilding, useWords } from './building'
+import { eventToday } from './timelineScale'
 import { BUILDING_HELP, HELP } from './help'
 import { Copy } from '@phosphor-icons/react'
 import { useTemplates } from './hooks'
@@ -11,10 +12,13 @@ import { openNewPage } from './pendingPages'
 /** Opens the editor on a new page (blank, or from a template). It's only added to the world once saved. */
 export function useCreatePage(world: World | null | undefined) {
   const navigate = useNavigate()
+  const building = useBuilding(world)
   return async (type: EntityType, customType?: string, template?: Entity) => {
     if (!world) return
     const label = typeLabel({ type, customType }, world)
     const e = template ? fromTemplate(template) : { ...blankEntity(world.id, type, `New ${label.one}`), ...(customType ? { customType } : {}) }
+    // A new event starts on the world's today, in the part of the timeline today is in.
+    if (type === 'event' && !template) Object.assign(e, eventToday(world, building))
     openNewPage(navigate, e)
   }
 }

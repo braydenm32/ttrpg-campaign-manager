@@ -25,6 +25,7 @@ import { useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
+import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
   const { worldId, world } = useWorld()
@@ -51,6 +52,8 @@ export default function CampaignPage() {
   // The same "next session" the Desk shows (a finished campaign still has one here).
   const next = nextSessions([{ ...campaign, status: 'active' }], sessions, playing)[0]?.session
 
+  // A finished campaign offers no next session (“Back on the Desk” at the top opens it again).
+  const playOn = isGM && campaign.status !== 'finished'
   const newSession = async (date?: string) => {
     const s = await createNextSession(worldId, campaignId, date)
     navigate(`${w}/s/${s.id}?tab=prep`)
@@ -112,7 +115,7 @@ export default function CampaignPage() {
             )}
           </div>
         </div>
-        {isGM && (
+        {playOn && sessions.length > 0 && (
           <button onClick={() => newSession()}>
             + New session
           </button>
@@ -125,7 +128,17 @@ export default function CampaignPage() {
           All sessions <Help topic="session" />
         </h2>
         {sessions.length === 0 ? (
-          <Empty>{isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}</Empty>
+          <Empty>
+            {isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}
+            {playOn && (
+              <>
+                {' '}
+                <button className="primary" onClick={() => newSession()}>
+                  <Ico as={ListChecks} /> Plan session #1
+                </button>
+              </>
+            )}
+          </Empty>
         ) : (
           <ul className="session-rows">
             {[...sessions].reverse().map((s) => {
@@ -135,7 +148,11 @@ export default function CampaignPage() {
                   <Link to={`${w}/s/${s.id}${isGM ? `?tab=${sessionFirstTab(s)}` : ''}`}>
                     <span className="session-num">#{s.number}</span>
                     <span className="session-name">{s.title}</span>
-                    <span className="muted small session-date">{s.date ? showDay(s.date) : isGM ? 'no date' : ''}</span>
+                    <span className="muted small session-date">
+                      {s.date ? showDay(s.date) : isGM ? 'no play date' : ''}
+                      {/* The other date a session has: when it happens in the world. */}
+                      {isGM && s.worldDate && world?.calendar && ` · in the world ${formatDate(world.calendar, s.worldDate, false)}`}
+                    </span>
                   </Link>
                   {isGM && <StageChip stage={stage} />}
                   {isGM && s.visibility === 'gm' && <VisibilityBadge value={s.visibility} />}
@@ -147,7 +164,7 @@ export default function CampaignPage() {
         )}
       </section>
 
-      {isGM && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
+      {playOn && sessions.length > 0 && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
 
       <div className="two-col">
         <section>
@@ -185,7 +202,7 @@ export default function CampaignPage() {
       {world && <KeepsakePanel world={world} campaign={campaign} party={pcs} isGM={isGM} />}
       {world && <StorySoFar world={world} campaign={campaign} sessions={sessions} entities={entities} isGM={isGM} />}
 
-      {world && (
+      {world && (!isGM || playOn) && (
         <SessionScheduler
           world={world}
           campaign={campaign}
@@ -276,7 +293,7 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
         </Link>
       </div>
       <p className="muted small">
-        {[next.date || 'No date yet', scenes.total ? `${scenes.total} scene${scenes.total === 1 ? '' : 's'}, ${clues.total} clue${clues.total === 1 ? '' : 's'} planned` : 'Nothing planned yet'].join(' · ')}
+        {[next.date ? showDay(next.date) : 'No play date yet', scenes.total ? `${scenes.total} scene${scenes.total === 1 ? '' : 's'}, ${clues.total} clue${clues.total === 1 ? '' : 's'} planned` : 'Nothing planned yet'].join(' · ')}
       </p>
       <div className="row wrap">
         {stage === 'playing' ? (

@@ -430,8 +430,21 @@ const JUMPS = [
 export const jumpClock = (worldId: string, secs: number) =>
   editClock(worldId, (x) => ({ ...x, secs: x.secs + secs, until: x.until !== undefined && x.secs + secs >= x.until ? undefined : x.until }), { undo: true })
 
-/** To 08:00 tomorrow (or this morning, before 8): the night's rest. */
-export const nextMorning = (worldId: string) => editClock(worldId, (x) => ({ ...x, secs: nextAt(x.secs, 8, 0), until: undefined }), { undo: true })
+/**
+ * To 08:00 tomorrow (or this morning, before 8): the night's rest. With no calendar (or no today on
+ * it) there is no date to move, so a note says what happened, with Undo.
+ */
+export async function nextMorning(worldId: string) {
+  const w = await db.worlds.get(worldId)
+  if (cleanCalendar(w?.calendar)?.today) return editClock(worldId, (x) => ({ ...x, secs: nextAt(x.secs, 8, 0), until: undefined }), { undo: true })
+  const was = fromNow(readClock(w?.gmScreen?.gameClock) ?? fresh(), Date.now())
+  const n = await editClock(worldId, (x) => ({ ...x, secs: nextAt(x.secs, 8, 0), until: undefined }))
+  toast(
+    `Next morning: 08:00. With no calendar set up, the day isn’t counted; set one up on Date and time to keep the date too.`,
+    () => editClock(worldId, (x) => ({ ...was, at: Date.now(), shown: x.shown, look: x.look, place: x.place })),
+  )
+  return n
+}
 
 function Jumps({ worldId, few }: { worldId: string; few?: boolean }) {
   return (

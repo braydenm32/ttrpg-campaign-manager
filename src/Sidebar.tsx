@@ -131,6 +131,7 @@ export function useFrame(world: World | null | undefined): Frame {
   }
   const help: LocateHelp = {
     viewer,
+    building: facts.building,
     pageType: (param) => entities.find((e) => e.id === resolvePage(worldId, param))?.type,
     sessionTab: (id) => {
       const s = sessions.find((x) => x.id === id)

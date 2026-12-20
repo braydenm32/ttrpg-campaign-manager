@@ -448,7 +448,7 @@ export const AREAS: NavArea[] = [
         paths: ['?tab=journal', '?tab=leads', '?tab=notes', 'threads', 'clocks', 'questions', 'scratchpad', 'handouts'],
         types: ['quest'],
         who: players,
-        count: (f) => f.leads || undefined,
+        // No number beside it: a count of every open lead never goes away, so it read as twelve new things (PLAYERS-10).
         keywords: 'leads loose threads quests rumours clocks notes scratchpad group notes my notes handouts questions for the gm ask your gm downtime',
       },
     ],
@@ -803,6 +803,8 @@ export interface NavSpot {
 /** What locate() needs besides the address: the type of a page, and which part of a session opens by default. */
 export interface LocateHelp {
   viewer: Viewer
+  /** A worldbuilding world: its game tabs light nothing, as its menus have none (an old bookmark to Quests). */
+  building?: boolean
   /** The type of the page a /p/ address names. */
   pageType?: (param: string) => EntityType | undefined
   /** The tab a session opens on when the address names none (prep before it's played, notes after). */
@@ -859,6 +861,7 @@ export function locate(pathname: string, search: string, help: LocateHelp): NavS
   let best: NavSpot | undefined
   let bestScore = 0
   for (const spot of candidates(help.viewer)) {
+    if (spot.tab!.game && help.building && help.viewer === 'gm') continue
     let score = 0
     for (const p of spot.tab!.paths ?? []) score = Math.max(score, fit(p, parts, query) ?? 0)
     if (type && spot.tab!.types?.includes(type)) score = Math.max(score, 9)

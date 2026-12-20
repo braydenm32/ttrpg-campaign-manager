@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { VisibilityBadge } from './components'
-import { blankEntity, db, type Entity, type Pin, type Session, type World } from './db'
+import { blankEntity, db, type CalDate, type Entity, type Pin, type Session, type World } from './db'
 import { toDays } from './calendar'
 import { canSeeMap } from './counts'
 import { pinRevealed } from './fog'
@@ -423,13 +423,13 @@ export function TimelineLine({
   const scale = (b: Band) => (b.t0 === undefined || b.t1 === undefined ? 0 : ((b.u1 - b.u0) * z * W) / (b.t1 - b.t0))
   const uAt = (sx: number) => Math.min(Math.max(o + sx / (z * W), 0), 0.999999)
 
-  const add = (sx: number) => {
+  const add = (sx: number, day?: CalDate) => {
     const u = uAt(sx)
     const b = bandAt(line, u)
     const e = blankEntity(world.id, 'event', 'New event')
     e.eventEra = b.era
     if (b.age) e.eventAge = b.age.id
-    Object.assign(e, dateForNew(b, c, u, scale(b)))
+    Object.assign(e, day ? { eventWhen: { ...day } } : dateForNew(b, c, u, scale(b)))
     e.eventOrder = c && e.eventWhen ? toDays(c, e.eventWhen) : orderForNew(b, u)
     if (place) e.parentId = place
     openNewPage(navigate, e)
@@ -533,7 +533,11 @@ export function TimelineLine({
     <div className="tl">
       <div className="tl-tools row wrap">
         {canAdd && (
-          <button onClick={() => add(W / 2)} title="Adds an event in the middle of what’s on screen">
+          <button
+            // On today's date in the world, where the line reaches it; else in the middle of what's on screen.
+            onClick={() => (line.today && c?.today ? add((line.today.u - o) * z * W, c.today) : add(W / 2))}
+            title={line.today && c?.today ? 'Adds an event on today’s date in the world' : 'Adds an event in the middle of what’s on screen'}
+          >
             + New event
           </button>
         )}

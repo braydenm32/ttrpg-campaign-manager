@@ -82,6 +82,42 @@ export function withYears(text: string | undefined, c: WorldCalendar | undefined
   return to !== undefined && to > from ? `${from} to ${to}${era}` : one
 }
 
+/**
+ * The age an event's own date falls in, by the years written on each age ("1740 to 2981 AW",
+ * "2981 AW to now", "before 1 AH"), or undefined when its date names no year or no age holds it.
+ * A year where one age ends and the next begins is the next one's, unless the event was filed under
+ * the one ending. An event of the campaign is
+ * moved only into an age that has ended (one still running, "to now", is the campaign's time).
+ * The List and the Line both file a dated event by this, so its date decides where it sits.
+ */
+export function ageOfDate(e: Pick<Entity, 'eventWhen' | 'eventDate' | 'eventEra'> & Partial<Pick<Entity, 'eventAge'>>, ages: TimelineAge[] | undefined, c: WorldCalendar | undefined): TimelineAge | undefined {
+  if (!ages?.length) return undefined
+  const written = e.eventWhen ? undefined : yearsIn(e.eventDate, c)
+  const year = e.eventWhen?.year ?? written?.from ?? written?.to
+  if (year === undefined) return undefined
+  const spans = ages.map((a) => ({ a, ...yearsIn(a.span, c) })).filter((x) => x.from !== undefined || x.to !== undefined)
+  const holds = (x: { from?: number; to?: number }, closed: boolean) => (x.from === undefined || year >= x.from) && (x.to === undefined || (closed ? year <= x.to : year < x.to))
+  // On the year one age ends and the next begins, the age it was filed under, if it is one of the two.
+  const own = spans.find((x) => x.a.id === e.eventAge && holds(x, true))
+  const hit = own ?? spans.find((x) => holds(x, false)) ?? spans.find((x) => holds(x, true))
+  if (!hit || (e.eventEra === 'campaign' && hit.to === undefined)) return undefined
+  return hit.a
+}
+
+/**
+ * Where a new event starts: on the world's today, in the part of the timeline today is in (the
+ * campaign's in a world with a game, else the age today falls in). Nothing without a today.
+ */
+export function eventToday(world: Pick<World, 'calendar' | 'ages'>, building: boolean): Pick<Entity, 'eventWhen' | 'eventEra' | 'eventAge' | 'eventOrder'> | undefined {
+  const c = world.calendar
+  if (!c?.today) return undefined
+  const age = ageOfDate({ eventWhen: c.today, eventEra: building ? 'pre' : 'campaign' }, world.ages, c)
+  return { eventWhen: { ...c.today }, eventEra: age || building ? 'pre' : 'campaign', eventAge: age?.id, eventOrder: toDays(c, c.today) }
+}
+
+/** Words that give only a year ("2720 AW", "Leafrot 3011", "About 31 AW"), which a date picked on the calendar replaces. */
+export const justAYear = (text: string) => /^[^\d]{0,12}-?\d[\d,]*(\s+[\p{L}.]+)?\s*$/u.test(text.trim())
+
 /** One part of the timeline as the list has it: an age, the rest of history, or the campaign. */
 export interface Era {
   key: string

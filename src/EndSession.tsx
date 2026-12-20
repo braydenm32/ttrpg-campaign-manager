@@ -64,8 +64,8 @@ export function useFinish(session: Session) {
       // The table is over: the last handout and the clock come off players' screens (Undo puts them back).
       // Not when the GM is only answering about a day gone by: what's up now belongs to another night.
       const unclear = sure ? undefined : await clearPlayersScreens(session.worldId)
-      const n = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
-      const parts = [carried.clues ? n(carried.clues, 'unfound clue') : '', carried.scenes ? n(carried.scenes, 'unplayed scene') : '', carried.fights ? n(carried.fights, 'fight not yet fought') : '', carried.fightGoing ? 'the fight still going' : ''].filter(Boolean)
+      const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+      const parts = [carried.clues ? n(carried.clues, 'unfound clue') : '', carried.scenes ? n(carried.scenes, 'unplayed scene') : '', carried.fights ? n(carried.fights, 'fight not yet fought', 'fights not yet fought') : '', carried.fightGoing ? 'the fight still going' : ''].filter(Boolean)
       const brought = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? ''
       toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}`, async () => {
         await undo()
