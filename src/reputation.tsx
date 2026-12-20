@@ -194,7 +194,7 @@ export function RepLine({ rep, levels }: { rep: Reputation | undefined; levels: 
 }
 
 /** The ladder (lit up to how far word has spread) and the lean, from infamy to fame. */
-export function RepStanding({ rep, levels }: { rep: Reputation | undefined; levels: string[] }) {
+export function RepStanding({ rep, levels, onPick }: { rep: Reputation | undefined; levels: string[]; /** The GM's: a tap on a level jumps there (the owner's answer 16i). */ onPick?: (reach: number) => void }) {
   const reach = clamp(rep?.reach ?? 0, 0, levels.length)
   const lean = clamp(rep?.lean ?? 0, LEAN_MIN, LEAN_MAX)
   // Nobody has heard of them yet: nothing is said, rather than “Mixed” (FIRSTRUN-15).
@@ -207,7 +207,13 @@ export function RepStanding({ rep, levels }: { rep: Reputation | undefined; leve
       <ol className="rep-ladder" aria-label={`How far word has spread: ${reach} of ${levels.length}`}>
         {levels.map((l, i) => (
           <li key={i} className={i < reach ? 'lit' : ''} aria-current={i === reach - 1 ? 'step' : undefined}>
-            {l}
+            {onPick ? (
+              <button type="button" className="rep-level" disabled={i === reach - 1} title={i === reach - 1 ? `Known as far as ${l} now` : `Jump to ${l}`} onClick={() => onPick(i + 1)}>
+                {l}
+              </button>
+            ) : (
+              l
+            )}
           </li>
         ))}
       </ol>
@@ -227,9 +233,12 @@ export function RepStanding({ rep, levels }: { rep: Reputation | undefined; leve
   )
 }
 
+type RepMove = { reach?: number; lean?: number }
+
 /** The four ways the GM moves a reputation, each asking what happened. */
-function RepMoves({ worldId, of, rep, levels, sessions, compact }: { worldId: string; of: string; rep: Reputation | undefined; levels: string[]; sessions: Session[]; compact?: boolean }) {
-  const [move, setMove] = useState<{ reach?: number; lean?: number }>()
+function RepMoves({ worldId, of, rep, levels, sessions, compact, moving }: { worldId: string; of: string; rep: Reputation | undefined; levels: string[]; sessions: Session[]; compact?: boolean; /** The move in hand, when the page keeps it (so a level tapped on the ladder opens the same form). */ moving?: [RepMove | undefined, (m: RepMove | undefined) => void] }) {
+  const own = useState<RepMove>()
+  const [move, setMove] = moving ?? own
   const reach = rep?.reach ?? 0
   const lean = rep?.lean ?? 0
   const buttons: { label: string; icon: typeof ArrowUp; m: { reach?: number; lean?: number }; off: boolean }[] = [
@@ -291,7 +300,7 @@ function ChangeForm({
       className="card rep-change"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!reason.trim()) return
+        // The reason is welcome, not needed: at the table one hand is often all there is (16i).
         const before = await moveReputation(worldId, of, { ...move, reason, sessionId, known })
         onDone()
         toast(`${preview}.`, () => putBack(worldId, of, before))
@@ -299,7 +308,7 @@ function ChangeForm({
     >
       <p className="rep-preview">{preview}</p>
       <label className="stack">
-        What happened?
+        What happened? <span className="muted small">(you can leave it empty)</span>
         <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Saved the mayor’s daughter" />
       </label>
       <div className="row wrap rep-change-more">
@@ -319,9 +328,7 @@ function ChangeForm({
         </label>
       </div>
       <div className="row wrap">
-        <button className="primary" disabled={!reason.trim()}>
-          Save
-        </button>
+        <button className="primary">Save</button>
         <button type="button" onClick={onDone}>
           Cancel
         </button>
@@ -479,9 +486,9 @@ function AddNote({ entities, onAdd }: { entities: Entity[]; onAdd: (n: Reputatio
             entities={places}
             value={entityId}
             placeholder="Find a place, shop or faction…"
-            onPick={(id) => {
+            onPick={(id, made) => {
               setEntityId(id)
-              const page = entities.find((x) => x.id === id)
+              const page = made ?? entities.find((x) => x.id === id)
               if (page && !place.trim()) setPlace(page.name)
             }}
           />
@@ -565,6 +572,7 @@ export default function ReputationPage() {
   const sessions = useWorldSessions(worldId)
   const rows = useReputations(worldId, entities, sessions)
   const [editLevels, setEditLevels] = useState(false)
+  const [move, setMove] = useState<RepMove>()
   if (!world || !rows) return null
   const party = partyRep(rows)
   const levels = levelsOf(party)
@@ -593,8 +601,8 @@ export default function ReputationPage() {
       </header>
 
       <section className="card rep-card" aria-label="The party’s reputation">
-        <RepStanding rep={party} levels={levels} />
-        {isGM && <RepMoves worldId={worldId} of={PARTY} rep={party} levels={levels} sessions={sessions} />}
+        <RepStanding rep={party} levels={levels} onPick={isGM ? (n) => setMove({ reach: n - (party?.reach ?? 0) }) : undefined} />
+        {isGM && <RepMoves worldId={worldId} of={PARTY} rep={party} levels={levels} sessions={sessions} moving={[move, setMove]} />}
         {isGM && (
           <div className="rep-levels-fold">
             <button type="button" className="link small" aria-expanded={editLevels} onClick={() => setEditLevels(!editLevels)}>
@@ -659,7 +667,7 @@ export function CharacterFame({ entity, worldId }: { entity: Entity; worldId: st
     <section className="rep-char" aria-label={`${entity.name}’s fame`}>
       <div className="row wrap rep-char-line">
         <span className="rep-char-label">
-          <Ico as={MegaphoneSimple} /> Fame <Help topic="characterFame" />
+          <Ico as={MegaphoneSimple} /> Fame <Help topic="characterFame" keep />
         </span>
         <span>
           <RepLine rep={rep} levels={levels} />

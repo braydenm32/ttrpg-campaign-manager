@@ -10,6 +10,7 @@ import { useWords } from '../building'
 import { pagePath, typePath } from '../paths'
 import { SeenMark } from '../reveal'
 import { Empty, Skeleton } from '../components'
+import { hasTag } from '../tagLinks'
 
 /**
  * Everything: every kind of page in the world, with how many there are, including the GM's own
@@ -27,6 +28,8 @@ export default function Everything() {
   const entities = stillReading(every) ? every : camp.pick(every)
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
+  // A tag clicked anywhere opens here with every page of any kind that has it (PAGES-5).
+  const tag = params.get('tag')?.trim() ?? ''
   const counts = countByType(entities, world)
   const n = (key: string) => counts.get(key) ?? 0
   // How many of each kind players can read, for the GM.
@@ -40,12 +43,18 @@ export default function Everything() {
     // kinds its New doesn't offer) only once it has some (the owner's 6a; PAGES-22 d: “Random tables 0”).
     .filter((k) => n(k.key) > 0 || (isGM && k.key !== 'other' && !(words.building && (ENTITY_TYPES as readonly string[]).includes(k.key) && !BUILDING_TYPES.includes(k.key as EntityType))))
   const q = query.trim().toLowerCase()
-  const found = q
-    ? entities
-        .filter((e) => !e.template && (e.name.toLowerCase().includes(q) || e.aliases?.some((a) => a.toLowerCase().includes(q)) || e.summary.toLowerCase().includes(q)))
-        .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
-        .slice(0, 60)
-    : []
+  const found =
+    q || tag
+      ? entities
+          .filter((e) => !e.template && (!tag || hasTag(e, tag, isGM)) && (!q || e.name.toLowerCase().includes(q) || e.aliases?.some((a) => a.toLowerCase().includes(q)) || e.summary.toLowerCase().includes(q)))
+          .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
+          .slice(0, tag ? 500 : 60)
+      : []
+  const without = (key: string) => {
+    const next = new URLSearchParams(params)
+    next.delete(key)
+    setParams(next, { replace: true })
+  }
   return (
     <div className="page everything-page">
       <header className="page-header">
@@ -74,7 +83,16 @@ export default function Everything() {
           setParams(next, { replace: true })
         }}
       />
-      {q ? (
+      {tag && (
+        <p className="everything-tag">
+          Pages tagged <span className="tag">{tag}</span>{' '}
+          <span className="muted small">{stillReading(entities) ? '' : `${found.length} ${found.length === 1 ? 'page' : 'pages'} of every kind`}</span>{' '}
+          <button type="button" className="link small" onClick={() => without('tag')}>
+            Show every kind
+          </button>
+        </p>
+      )}
+      {q || tag ? (
         found.length ? (
           <ul className="entity-list everything-found">
             {found.map((e) => (
@@ -87,7 +105,7 @@ export default function Everything() {
             ))}
           </ul>
         ) : (
-          <Empty>No page’s name has “{query.trim()}” in it.</Empty>
+          <Empty>{q ? `No page’s name has “${query.trim()}” in it${tag ? ' among the pages with this tag' : ''}.` : `No page you can see has the tag “${tag}”.`}</Empty>
         )
       ) : stillReading(entities) ? (
         <Skeleton />

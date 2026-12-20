@@ -298,7 +298,7 @@ test('the Files page says when the device is full, carries on with the rest, and
     )
     await expect.poll(async () => (await ours()).map((a) => a.name).sort()).toEqual(['import-test-1.png', 'import-test-2.png'])
     // Pictures in the grid load as they scroll into view.
-    await expect(page.locator('.asset-card img').first()).toHaveAttribute('loading', 'lazy')
+    await expect(page.locator('.asset-tile img').first()).toHaveAttribute('loading', 'lazy')
 
     // Over 50 MB, the GM is asked first; saying no leaves it out.
     const big = testInfo.outputPath('import-test-big.bin')

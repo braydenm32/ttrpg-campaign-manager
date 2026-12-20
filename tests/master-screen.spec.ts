@@ -33,7 +33,7 @@ import type { MapFog, Pin } from '../src/db'
  * see can be dragged, Undo walks it back, and a phone hears the move; by touch too (one finger pans, a
  * second finger on another token changes nothing). The GM corner: no PIN, a wrong one, five wrong and
  * the wait, the right one; open, a drag goes through a wall (not after Lock); Uncover a room or a circle,
- * Cover again, Reveal what's here (near things only, each with Undo; in Party's view a foe no character
+ * Cover again, Reveal tokens here and Reveal pins here (near things only, each its own kind, each with Undo; in Party's view a foe no character
  * sees stays out of sight), Hold still, Next turn, Leave. Its marks go out as the table's; a player's
  * move, line and ruler show on it. The dock goes to every edge and is remembered; nothing overlaps or
  * is cut off at four screen sizes. A player's device at its address gets one line; a worldbuilding world
@@ -431,6 +431,7 @@ async function gmShowing(browser: Browser, o: { name: string; drawing: object; f
   if (o.session) await putRows(page, 'sessions', [o.session(wid)])
   await page.goto(`${w}/maps`)
   await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${o.name}.png`, mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+  await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await page.waitForURL(/\/maps\/[^/]+$/)
   const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === o.name)!
   await patchRecord(page, 'maps', map.id, { visibility: 'players', drawing: o.drawing, ...(o.fog ? { fog: o.fog } : {}) })
@@ -519,7 +520,7 @@ test('locked, the master screen shows only what players get, and a drag there is
     const { master, rt } = await openMaster(made)
     // The map as players get it: Wren, Enemy 1 (with how hurt it looks) and Ally 1; the card says whose turn.
     await expect(master.locator('.map-token')).toHaveCount(3)
-    expect((await master.locator('.map-token-name').allInnerTexts()).sort()).toEqual(['Ally 1', 'Enemy 1', 'Wren'])
+    expect((await master.locator('.map-token-name').allTextContents()).sort()).toEqual(['Ally 1', 'Enemy 1', 'Wren'])
     await expect(master.locator('.map-token').filter({ hasText: 'Enemy 1' })).toContainText('Bloodied')
     await expect(master.locator('.master-card')).toContainText('Test table')
     await expect(master.locator('.master-card')).toContainText('Wren’s turn · then Enemy 1')
@@ -879,7 +880,7 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
   }
 })
 
-test('the GM corner open: a drag goes through walls (not after Lock); Uncover a room or a circle, Cover again and Reveal what’s here, each with Undo; Hold still, Next turn and Leave', async ({ browser }) => {
+test('the GM corner open: a drag goes through walls (not after Lock); Uncover a room or a circle, Cover again and Reveal tokens here, each with Undo; Hold still, Next turn and Leave', async ({ browser }) => {
   test.setTimeout(240_000)
   let made: Made | undefined
   try {
@@ -954,24 +955,56 @@ test('the GM corner open: a drag goes through walls (not after Lock); Uncover a 
     await expect.poll(async () => (await pinRow(page, 'test-t-wren')).position).toEqual([175, 105])
     await expect(note(master)).toHaveCount(0)
 
-    // Reveal what's here: a tap by the lich brings out it and the trapdoor, not the far one; Undo hides them again.
+    // Reveal tokens here: a tap by the lich brings out the lich alone (never the trapdoor pin beside it, nor
+    // the far one), named as players now get it; its Undo stays past the usual 8 seconds, until the next tap.
     await master.locator('.gm-corner-button').click()
-    await row(master, 'Reveal what’s here').click()
+    await row(master, 'Reveal tokens here').click()
     p = await onMaster(master, [525, 245])
     await master.mouse.click(p.x, p.y)
-    await expect(toast(master)).toHaveText(/^2 things appeared\.\s*Undo$/)
+    await expect(toast(master)).toHaveText(/^Secret Lich appeared\.\s*Undo$/)
     expect((await pinRow(page, 'test-t-lich')).visibility).toBe('players')
-    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('players')
+    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
     expect((await pinRow(page, 'test-t-far')).visibility).toBe('gm')
     await expect(master.locator('.map-token')).toHaveCount(2)
+    await master.waitForTimeout(9000)
+    await expect(toast(master).getByRole('button', { name: 'Undo' })).toBeVisible()
     await toast(master).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await pinRow(page, 'test-t-lich')).visibility).toBe('gm')
-    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
     await expect(master.locator('.map-token')).toHaveCount(1)
+    // (taken back from the note: the dock's Undo is back to Wren's move)
+    await expect(dock(master, 'Undo')).toHaveAttribute('title', 'Take back the last move made at this screen')
     // Nothing hidden by an empty spot.
     p = await onMaster(master, [595, 315])
     await master.mouse.click(p.x, p.y)
     await expect(toast(master)).toHaveText('Nothing hidden here.')
+    await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
+
+    // Reveal pins here: the same tap brings out the trapdoor alone; the next tap on the map lets the note go,
+    // and the dock's Undo still takes it back while the corner is open.
+    await row(master, 'Reveal pins here').click()
+    p = await onMaster(master, [525, 245])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText(/^Trapdoor Secret appeared\.\s*Undo$/)
+    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('players')
+    expect((await pinRow(page, 'test-t-lich')).visibility).toBe('gm')
+    await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
+    // (the panel folded away, so the tap is on the map)
+    await master.locator('.gm-corner-button').click()
+    p = await onMaster(master, [595, 315])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveCount(0)
+    await expect(dock(master, 'Undo')).toHaveAttribute('title', 'Take back the last reveal')
+    await dock(master, 'Undo').click()
+    await expect.poll(async () => (await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
+    await expect(dock(master, 'Undo')).toHaveAttribute('title', 'Take back the last move made at this screen')
+    expect((await pinRow(page, 'test-t-wren')).position).toEqual([175, 105])
+    // An empty spot says the same for pins.
+    await master.locator('.gm-corner-button').click()
+    await row(master, 'Reveal pins here').click()
+    p = await onMaster(master, [595, 315])
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText('Nothing hidden here.')
+    await expect(toast(master).getByRole('button')).toHaveCount(0)
     await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
 
     // Hold still: the GM's own switch, with a note.
@@ -1117,13 +1150,20 @@ test('at the table: no browser menu on a long press or right click, no pinch of 
     await expect(master.getByRole('heading', { name: /Test minors/i }).first()).toBeVisible()
     await master.waitForTimeout(1000)
     expect(await master.locator('.undo-toast').count()).toBe(0)
-    expect(await master.locator('body').evaluate((b) => b.textContent ?? '')).not.toMatch(/run out|Vex/)
+    // (Getting started's reveal step keeps its “Open <newest page>” button once done, and the newest page
+    // here is the foe's own: that is the GM's Desk naming a page, not a note, so it is left out.)
+    const text = await master.locator('body').evaluate((b) => {
+      const copy = b.cloneNode(true) as HTMLElement
+      copy.querySelector('#getting-started')?.remove()
+      return copy.textContent ?? ''
+    })
+    expect(text).not.toMatch(/run out|Vex/)
   } finally {
     await made?.context.close()
   }
 })
 
-test('in Party’s view an out-of-sight foe is never on the master screen, and Reveal what’s here leaves it as it was and says what an empty spot says', async ({ browser }) => {
+test('in Party’s view an out-of-sight foe is never on the master screen, and Reveal tokens here leaves it as it was and says what an empty spot says', async ({ browser }) => {
   test.setTimeout(240_000)
   let made: Made | undefined
   try {
@@ -1148,7 +1188,7 @@ test('in Party’s view an out-of-sight foe is never on the master screen, and R
     await nothingSecret(master, rt.sent)
     await master.locator('.gm-corner-button').click()
     await typePin(master, '2468')
-    await row(master, 'Reveal what’s here').click()
+    await row(master, 'Reveal tokens here').click()
     const p = await onMaster(master, [245, 105])
     const asked = Date.now()
     await master.mouse.click(p.x, p.y)
@@ -1303,7 +1343,7 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
   }
 })
 
-test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal what’s here on the master screen and unticking Hidden on the laptop give the same answer (seen by the eyes’ clear line alone: in line, out; behind a wall, stays hidden)', async ({ browser }) => {
+test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal tokens here on the master screen and unticking Hidden on the laptop give the same answer (seen by the eyes’ clear line alone: in line, out; behind a wall, stays hidden)', async ({ browser }) => {
   test.setTimeout(240_000)
   let made: Made | undefined
   try {
@@ -1328,17 +1368,16 @@ test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal 
     await expect(master.locator('.map-token')).toHaveCount(1)
     await master.locator('.gm-corner-button').click()
     await typePin(master, '2468')
-    await row(master, 'Reveal what’s here').click()
+    await row(master, 'Reveal tokens here').click()
 
     // The master screen: Enemy 1 comes out (in a clear line from Wren, lit by its own torch) ...
     let p = await onMaster(master, [595, 455])
     await master.mouse.click(p.x, p.y)
-    await expect(toast(master)).toHaveText(/^1 thing appeared\.\s*Undo$/)
+    await expect(toast(master)).toHaveText(/^Enemy 1 appeared\.\s*Undo$/)
     expect((await pinRow(page, 'test-t-a')).visibility).toBe('players')
     expect((await fogNow()).unseen ?? []).toEqual([])
     await expect(master.locator('.map-token')).toHaveCount(2)
     // ... and Enemy 2, behind the wall, is left exactly as it was, with the words of an empty spot.
-    await expect(toast(master)).toHaveCount(0, { timeout: 12_000 })
     p = await onMaster(master, [245, 105])
     await master.mouse.click(p.x, p.y)
     await expect(toast(master)).toHaveText('Nothing hidden here.')
@@ -1379,7 +1418,7 @@ test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal 
   }
 })
 
-test('Reveal what’s here brings out hidden tokens and point pins near the spot only: never a region, a road, a realm, a Hex key note, a pin shown to one player or the party marker; one under the fog stays as it was', async ({ browser }) => {
+test('Reveal tokens here and Reveal pins here bring out hidden tokens and point pins near the spot only, each its own kind: never a region, a road, a realm, a Hex key note, a pin shown to one player or the party marker; one under the fog stays as it was', async ({ browser }) => {
   test.setTimeout(180_000)
   let made: Made | undefined
   try {
@@ -1413,19 +1452,28 @@ test('Reveal what’s here brings out hidden tokens and point pins near the spot
     await expect(master.locator('.map-token')).toHaveCount(1)
     await master.locator('.gm-corner-button').click()
     await typePin(master, '2468')
-    await row(master, 'Reveal what’s here').click()
+    await row(master, 'Reveal tokens here').click()
     let p = await onMaster(master, [455, 245])
     await master.mouse.click(p.x, p.y)
-    // The hidden token and the hidden point pin, nothing else.
-    await expect(toast(master)).toHaveText(/^2 things appeared\.\s*Undo$/)
+    // The hidden token alone; then, with Reveal pins here, the hidden point pin alone; nothing else.
+    await expect(toast(master)).toHaveText(/^Secret Lich appeared\.\s*Undo$/)
     expect((await pinRow(page, 'test-t-lich')).visibility).toBe('players')
+    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
+    await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
+    await row(master, 'Reveal pins here').click()
+    await master.mouse.click(p.x, p.y)
+    await expect(toast(master)).toHaveText(/^Trapdoor Secret appeared\.\s*Undo$/)
     expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('players')
     for (const id of ['test-region', 'test-road', 'test-realm', 'test-hexkey', 'test-for-sam', 'test-party']) expect((await pinRow(page, id)).visibility, id).toBe('gm')
     expect((await pinRow(page, 'test-for-sam')).revealedTo).toEqual(['u-sam'])
     expect(await allText(master)).not.toMatch(/Hidden Region|Hidden Road|Hidden Realm|For Sam Only|0304/)
     await toast(master).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
+    // (the lich's reveal is still on the dock's Undo)
+    await dock(master, 'Undo').click()
     await expect.poll(async () => (await pinRow(page, 'test-t-lich')).visibility).toBe('gm')
-    expect((await pinRow(page, 'test-trapdoor')).visibility).toBe('gm')
+    await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
+    await row(master, 'Reveal tokens here').click()
     // A hidden token under the fog: it would stay hidden, so nothing changes and it reads as an empty spot.
     await expect(toast(master)).toHaveCount(0, { timeout: 12_000 })
     p = await onMaster(master, [455, 595])
@@ -1539,6 +1587,7 @@ test('a world with no cloud: the master screen keeps its own lines when the GM d
     await putRows(page, 'campaigns', [{ id: 'test-campaign', worldId: wid, name: 'Test road', description: '', system: '', status: 'active', createdAt: Date.now() }])
     await page.goto(`${w}/maps`)
     await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: 'Test local.png', mimeType: 'image/png', buffer: Buffer.from(await picture(page, 700, 700), 'base64') })
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
     await page.waitForURL(/\/maps\/[^/]+$/)
     const map = (await readAll<Row>(page, 'maps'))[0]
     await patchRecord(page, 'maps', map.id, { visibility: 'players' })
@@ -2125,7 +2174,7 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
         expect(await wordsOutside(master, '.gm-corner-panel', '.gm-corner-row, header'), `${width}×${height}, dock ${edge}: words past the edge of their tile in the open corner`).toEqual([])
       }
       // A corner tool in use: its bar in place of the panel.
-      await row(master, 'Reveal what’s here').click()
+      await row(master, 'Reveal tokens here').click()
       for (const edge of ['bottom', 'right', 'top', 'left']) {
         while (!(await master.locator('.master-dock-wrap').getAttribute('class'))!.includes(`edge-${edge}`)) await master.locator('.master-dock-grip').click()
         await drawn(master)

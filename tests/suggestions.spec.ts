@@ -5,6 +5,8 @@ import { getRecord } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { PORT } from './lib/server'
 import { mergeSuggestion, withoutNewPictures } from '../src/suggestions'
+import { addToPart, partsOf, partWords } from '../src/players/suggestParts'
+import { readKind, withKind } from '../src/players/suggestKind'
 
 /**
  * Players suggest an edit, or a new page (the server's side, page_suggestions and its functions in
@@ -59,6 +61,32 @@ test('a suggestion never brings in a picture the page didn’t already have (a G
   expect(withoutNewPictures(`![x](asset:${had})Hi`)).toBe('Hi')
 })
 
+test('plain words go in at the end of the part picked, never inside a passage; a new page’s kind rides on its first line (18b)', () => {
+  const body = ['A gate town.', '', '## Look and voice', 'Tall, **grey**. Knows [[Ada|the widow]].', '', ':::foryou', '## Not a part', 'Only you.', ':::', '', '## Wants', 'Coin.', ''].join('\n')
+  const parts = partsOf(body)
+  expect(parts.map((p) => p.title)).toEqual(['', 'Look and voice', 'Wants'])
+  expect(partWords(body, parts[1])).toBe('Tall, grey. Knows the widow.\n\nNot a part\nOnly you.')
+  // At the end of “Look and voice”: after the passage that closes it, with a blank line either side.
+  const added = addToPart(body, 'Ada said her husband kept a second tin.', parts[1])
+  expect(added).toBe(['A gate town.', '', '## Look and voice', 'Tall, **grey**. Knows [[Ada|the widow]].', '', ':::foryou', '## Not a part', 'Only you.', ':::', '', 'Ada said her husband kept a second tin.', '', '## Wants', 'Coin.', ''].join('\n'))
+  // The GM's review reads it as one line put in, and the merge puts it in the GM's page at that spot.
+  const gm = body.replace(':::foryou', ':::for Wren').replace('A gate town.', 'A gate town.\n:::gm\nA spy runs it.\n:::')
+  const merged = mergeSuggestion(gm, body, added)
+  expect(merged.missed).toEqual([])
+  expect(merged.text).toContain(':::\n\nAda said her husband kept a second tin.\n\n## Wants')
+  // No part: the end of the page. A page with no headings is one part.
+  expect(addToPart('Short.', 'More.')).toBe('Short.\n\nMore.')
+  expect(partsOf('Just words.').map((p) => p.title)).toEqual([''])
+  // A passage never closed: the words go at the very end rather than inside it.
+  const unclosed = ['## A', ':::foryou', 'Secret', '## B', 'b'].join('\n')
+  expect(addToPart(unclosed, 'x', partsOf(unclosed)[0])).toBe(`${unclosed}\n\nx`)
+  // The kind of a new page.
+  expect(withKind('Person', 'Sells bells.')).toBe('Kind of page: Person\nSells bells.')
+  expect(withKind('', 'Sells bells.')).toBe('Sells bells.')
+  expect(readKind('Kind of page: Place\nA bell.')).toEqual({ type: 'location', body: 'A bell.' })
+  expect(readKind('Kind of page: Dragon\nA bell.')).toEqual({ body: 'Kind of page: Dragon\nA bell.' })
+})
+
 test('a joined player suggests an edit from a page, and a new page from the Journal', async ({ page, world }) => {
   test.skip(test.info().project.name !== 'laptop', 'the same on a phone (the screens test opens these on a phone)')
   await offline(page)
@@ -79,6 +107,20 @@ test('a joined player suggests an edit from a page, and a new page from the Jour
     await open(page, `/w/${copy.id}/p/${theirs}`)
     await page.getByRole('button', { name: 'Suggest an edit' }).click()
     const dialog = page.getByRole('dialog', { name: `Suggest an edit to ${npc.name}` })
+    // It opens on a plain box, not the page's text (18b, PLAYERS-2).
+    const words = dialog.getByLabel('What should change or be added?')
+    await expect(words).toBeVisible()
+    await expect(dialog.getByLabel('The page')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Send to my GM' })).toBeDisabled()
+    await words.fill('Ada said her husband kept a second tin.')
+    await dialog.getByRole('button', { name: 'Send to my GM' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent[0]).toMatchObject({ wid: 'testcopy', eid: theirs, suggestion: { name: npc.name, body: addToPart(npc.body, 'Ada said her husband kept a second tin.'), base: { name: npc.name, body: npc.body } } })
+    sent.length = 0
+    rows.length = 0
+    // “Edit the page’s text itself” is the whole text, as before.
+    await page.getByRole('button', { name: 'Suggest an edit' }).click()
+    await dialog.getByRole('button', { name: 'Edit the page’s text itself' }).click()
     const text = dialog.getByLabel('The page')
     await expect(text).toHaveValue(npc.body)
     // Nothing changed yet: nothing to send.
@@ -95,11 +137,12 @@ test('a joined player suggests an edit from a page, and a new page from the Jour
     await expect(box.locator('.my-suggestions')).toContainText(npc.name)
     await box.getByRole('button', { name: 'Suggest a new page' }).click()
     const form = page.getByRole('dialog', { name: 'Suggest a new page' })
+    await form.getByLabel('What is it?').selectOption('Thing')
     await form.getByLabel('Name').fill('The Drowned Bell')
     await form.getByLabel('About it').fill('A bell you can hear from the docks at low tide.')
     await form.getByRole('button', { name: 'Send to my GM' }).click()
     await expect(form).toHaveCount(0)
-    expect(sent[1]).toMatchObject({ wid: 'testcopy', eid: '', suggestion: { name: 'The Drowned Bell', body: 'A bell you can hear from the docks at low tide.' } })
+    expect(sent[1]).toMatchObject({ wid: 'testcopy', eid: '', suggestion: { name: 'The Drowned Bell', body: 'Kind of page: Thing\nA bell you can hear from the docks at low tide.' } })
     expect(sent[1].suggestion.base).toBeUndefined()
     await expect(box.locator('.my-suggestions')).toContainText('Your new page, The Drowned Bell, waiting for your GM.')
   } finally {
@@ -158,7 +201,7 @@ test.describe('the GM (a pretend cloud)', () => {
     const seen = ['The inn is old.', '', '', 'It has three rooms.'].join('\n')
     const rows: Record<string, unknown>[] = [
       { id: 's1', world_id: wid, user_id: sam, entity_id: 'inn', status: 'pending', gm_note: '', created_at: '2026-10-20T19:00:00Z', updated_at: '2026-10-20T19:00:00Z', suggestion: { name: 'The Gull', summary: 'A harbour inn', body: seen.replace('three rooms', 'four rooms'), base: { name: 'The Gull', summary: 'A harbour inn', body: seen } } },
-      { id: 's2', world_id: wid, user_id: sam, entity_id: '', status: 'pending', gm_note: '', created_at: '2026-10-21T19:00:00Z', updated_at: '2026-10-21T19:00:00Z', suggestion: { name: 'The Drowned Bell', summary: 'Heard at low tide', body: 'A bell under the harbour.' } },
+      { id: 's2', world_id: wid, user_id: sam, entity_id: '', status: 'pending', gm_note: '', created_at: '2026-10-21T19:00:00Z', updated_at: '2026-10-21T19:00:00Z', suggestion: { name: 'The Drowned Bell', summary: 'Heard at low tide', body: 'Kind of page: Thing\nA bell under the harbour.' } },
       { id: 's3', world_id: wid, user_id: sam, entity_id: 'inn', status: 'pending', gm_note: '', created_at: '2026-10-22T19:00:00Z', updated_at: '2026-10-22T19:00:00Z', suggestion: { name: 'The Gull', summary: 'A pirate den', body: seen, base: { name: 'The Gull', summary: 'A harbour inn', body: seen } } },
     ]
     const answers: Record<string, unknown>[] = []
@@ -214,6 +257,9 @@ test.describe('the GM (a pretend cloud)', () => {
     // A new page, as the kind the GM picks.
     await items.first().getByRole('button', { name: 'Read it' }).click()
     const made = page.getByRole('dialog', { name: 'Sam’s new page' })
+    // The kind the player said comes picked (18b, PLAYERS-16), and its line isn't part of the page.
+    await expect(made.getByLabel('Kind of page')).toHaveValue('item')
+    await expect(made).not.toContainText('Kind of page: Thing')
     await made.getByLabel('Kind of page').selectOption({ label: 'Place' })
     await made.getByRole('button', { name: 'Take it and make the page' }).click()
     await toast(page).getByRole('button', { name: 'Close' }).click()

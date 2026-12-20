@@ -129,7 +129,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await expect(results.locator('strong', { hasText: /Backups|Import pages/ }).first()).toBeVisible()
   await page.keyboard.press('Escape')
   results = await open_('player view')
-  await results.locator('button', { has: page.locator('strong', { hasText: /^\s*Player view\s*$/ }) }).first().click()
+  await results.locator('button', { has: page.locator('strong', { hasText: /^\s*Switch to Player view\s*$/ }) }).first().click()
   await expect(page.getByText(/Player view: you're seeing only|Player view as/)).toBeVisible()
 })
 

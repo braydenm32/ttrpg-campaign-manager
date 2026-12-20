@@ -28,7 +28,7 @@ import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
 import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
-import { askQuestion, buyItem, claimedCharacters } from './cloud/players'
+import { askQuestion, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
 import { fightTokens } from './mapTokens.ts'
@@ -38,7 +38,6 @@ import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast } from './undo'
-import { errorText } from './errorWords'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -434,51 +433,6 @@ export function WantThis({ world, item, shop }: { world: World; item: Entity; sh
         <Ico as={ShoppingBag} /> I’d like this
       </button>
       {state === 'failed' && <span className="error small"> Couldn’t reach your GM. Try again, or tell them.</span>}
-    </>
-  )
-}
-
-/**
- * Buy, in a shop the GM opened for buying: asks once ("Buy for 2 gp?"), then the server takes the
- * price from the party's purse and puts the item in the party's stash, and the GM gets a word of it.
- */
-export function BuyThis({ world, item }: { world: World; item: Entity }) {
-  const { who } = useMe(world)
-  const cloudId = world.shared?.memberOf
-  const [state, setState] = useState<'' | 'asking' | 'buying'>('')
-  const [error, setError] = useState('')
-  const price = priceOf(item, false)
-  if (!cloudId || !price) return null
-  const go = async () => {
-    setState('buying')
-    setError('')
-    try {
-      const got = await buyItem(cloudId, item.id, price)
-      void sendSignal(cloudId, 'bought', who, got.id)
-      toast(`You bought “${got.name}” for ${got.amount} ${got.coin}. It’s in the party’s stash; the purse has ${got.left} ${got.coin} left.`)
-      setState('')
-    } catch (e) {
-      setError(errorText('Couldn’t buy it. Try again in a moment.', e, 'No connection, so nothing was bought. Try again in a moment.'))
-      setState('')
-    }
-  }
-  return (
-    <>
-      {state === 'asking' ? (
-        <span className="row wrap buy-ask">
-          <button className="small primary" onClick={() => void go()}>
-            Buy for {price}
-          </button>
-          <button className="small" onClick={() => setState('')}>
-            Not now
-          </button>
-        </span>
-      ) : (
-        <button className="small" disabled={state === 'buying'} onClick={() => setState('asking')} aria-label={`Buy ${item.name}`} title="From the party’s purse, into the party’s stash">
-          <Ico as={ShoppingBag} /> {state === 'buying' ? 'Buying…' : 'Buy'}
-        </button>
-      )}
-      {error && <div className="error small">{error}</div>}
     </>
   )
 }

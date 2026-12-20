@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
-import { Play } from '@phosphor-icons/react'
+import { Eye, Play } from '@phosphor-icons/react'
 import { goLiveWith, liveSessionOf, setLiveSession, useLiveSession } from './cloud/table'
 import { Modal } from './components'
-import { db, type Session, type World } from './db'
+import { db, type Campaign, type Session, type World } from './db'
 import { HELP, Help } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
@@ -139,6 +139,55 @@ export function StartPlayingButton({
   )
 }
 
+/**
+ * The same box on its own, for search's “Start playing #4 …” (FRAME-3): it asks exactly what the
+ * button asks, and opens the Lectern once started.
+ */
+export function StartPlayingBox({ session, onClose }: { session: Session; onClose: () => void }) {
+  const navigate = useNavigate()
+  const world = useLiveQuery(() => db.worlds.get(session.worldId), [session.worldId])
+  const lectern = `${worldPath(session.worldId)}/s/${session.id}/lectern`
+  if (!world) return null
+  return (
+    <StartBox
+      session={session}
+      world={world}
+      onClose={onClose}
+      here={false}
+      onStart={async (choice) => {
+        onClose()
+        if (!(await startWith(session, world, choice))) return
+        navigate(choice.record ? `${lectern}?at=lectern-recording` : lectern)
+      }}
+    />
+  )
+}
+
+/**
+ * Under "Go live to players" (JOURNEYS-1): a session or campaign still GM only goes out as just
+ * "Session N", so the box says so, and offers to reveal the campaign there.
+ */
+function HiddenNote({ session, campaign }: { session: Session; campaign: Campaign | undefined }) {
+  if (campaign?.visibility === 'gm')
+    return (
+      <span className="small notice start-hidden">
+        The campaign “{campaign.name}” is still GM only, so players see this only as “Session {session.number}”, and nothing of the campaign.{' '}
+        <button
+          type="button"
+          className="small"
+          onClick={async () => {
+            await db.campaigns.update(campaign.id, { visibility: 'players' })
+            toast(`Players can see “${campaign.name}” and the sessions you’ve revealed.`, () => db.campaigns.update(campaign.id, { visibility: 'gm' }))
+          }}
+        >
+          <Ico as={Eye} /> Reveal the campaign
+        </button>
+      </span>
+    )
+  if (session.visibility !== 'players') return <span className="small muted start-hidden">Players see it as “Session {session.number}” until you reveal the session (in Wrap up, with its recap).</span>
+  return null
+}
+
 /** The box itself: the two ticks, each with what it does, then Start playing. */
 function StartBox({ session, world, here, onClose, onStart }: { session: Session; world: World; here: boolean; onClose: () => void; onStart: (choice: StartChoice) => void }) {
   const [choice, setChoice] = useState(lastChoice)
@@ -146,6 +195,7 @@ function StartBox({ session, world, here, onClose, onStart }: { session: Session
   const recording = useLiveRecording()
   const other = useLiveQuery(async () => (liveNow && liveNow !== session.id ? ((await db.sessions.get(liveNow)) ?? null) : null), [liveNow, session.id])
   const canGoLive = !!world.cloud?.enabled
+  const campaign = useLiveQuery(() => db.campaigns.get(session.campaignId), [session.campaignId])
   const canRecord = recordingSupported()
   const set = (patch: Partial<StartChoice>) => setChoice((c) => ({ ...c, ...patch }))
   const start = () => {
@@ -177,6 +227,7 @@ function StartBox({ session, world, here, onClose, onStart }: { session: Session
                 Their Common Room shows this session as being played: the scene’s name, music, timers and whose turn it is. Never your notes.
                 {other && ` #${other.number} ${other.title} is live now; this one takes its place.`}
               </span>
+              {choice.live && <HiddenNote session={session} campaign={campaign} />}
             </span>
           </label>
         )}

@@ -13,7 +13,8 @@ import { cleanDrawing, hexColour, mapColours } from '../src/mapDrawing'
  * turned, copied, saved as a group and deleted together, and the saved group is dropped back on the
  * map; a map's own colours change its picture and a label takes a colour of its own; and on a
  * bird's-eye town the harbour and farm pieces stand up (every version, at every turn, with no
- * error, taller than it lies flat).
+ * error, taller than it lies flat); and a dragged piece is drawn alone on a small canvas while it moves,
+ * the drawing changing only once it is let go (SPEED-2).
  *
  * Each test makes its own map and deletes it afterwards (straight in the database), and puts the
  * world's saved groups back as they were.
@@ -304,6 +305,62 @@ test('several things are picked, moved, turned, copied, saved as a group and del
   } finally {
     await removeMap(page, name)
     await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
+})
+
+test('the builder folds the sidebar away, and one button brings it back (17d)', async ({ page, world }) => {
+  const map = world.map('Cinderford')
+  await open(page, `/w/${world.slug}/maps/${map.id}/draw`)
+  await expect(page.locator('svg.builder-canvas')).toBeVisible()
+  const side = page.locator('aside.sidebar')
+  await expect(side).toBeHidden()
+  const stage = await page.locator('.builder-stage').boundingBox()
+  await page.getByRole('button', { name: 'Show the menu' }).click()
+  await expect(side).toBeVisible()
+  expect((await page.locator('.builder-stage').boundingBox())!.width).toBeLessThan(stage!.width - 150)
+  // the device remembers it; leaving the builder always shows the sidebar
+  await page.reload()
+  await expect(side).toBeVisible()
+  await page.getByRole('button', { name: 'Hide the menu' }).click()
+  await expect(side).toBeHidden()
+  await page.getByRole('link', { name: '← Done' }).click()
+  await expect(side).toBeVisible()
+})
+
+test('a dragged piece is drawn alone as it moves, and the map is drawn whole once it is let go (SPEED-2)', async ({ page, world, pageErrors }) => {
+  const name = 'Test Hall (drag)'
+  try {
+    await newMap(page, world, name, /Battle map or dungeon/)
+    await dragMap(page, [140, 140], [1260, 910])
+    await tool(page, 'Place').click()
+    await panel(page).getByLabel('Find a piece').fill('barrel')
+    await panel(page).locator('.stamp-grid button').first().click()
+    await clickMap(page, [350, 350])
+    await saved(page)
+    const [one] = await pieces(page, name)
+    await tool(page, 'Select').click()
+    const from = await onScreen(page, one.at!)
+    const to = await onScreen(page, [700, 600])
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 5 })
+    await page.mouse.move(to.x, to.y, { steps: 5 })
+    // while it moves: only a small canvas with the piece on it changes, and nothing is saved
+    const over = page.locator('.builder-stage div.builder-art canvas')
+    await expect.poll(() => over.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0)
+    expect(await over.evaluate((c: HTMLCanvasElement) => c.width)).toBeLessThan(400)
+    expect((await pieces(page, name))[0].at).toEqual(one.at)
+    await page.mouse.up()
+    await saved(page)
+    await expect.poll(async () => near((await pieces(page, name))[0].at!, [700, 600], 40)).toBe(true)
+    await expect.poll(() => over.evaluate((c: HTMLCanvasElement) => c.width)).toBe(0)
+    // Undo puts it back
+    await page.keyboard.press('Control+z')
+    await saved(page)
+    await expect.poll(async () => near((await pieces(page, name))[0].at!, one.at!)).toBe(true)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await removeMap(page, name)
   }
 })
 

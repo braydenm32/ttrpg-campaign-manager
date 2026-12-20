@@ -8,6 +8,7 @@ import { formatBytes } from '../hooks'
 import { inApp } from '../saveFile'
 import { toast } from '../undo'
 import type { OneFile } from './oneFile'
+import { ReadyToPublish } from '../readyToPublish'
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
@@ -51,6 +52,7 @@ export function OneFilePanel({ world }: { world: World }) {
         One file that opens in any browser, on any device, with no account and no internet: every page with its links, a list for each kind of page, the timeline, the maps with their pins, layers and past, your stories, and a search box. Email it, keep it on a memory stick, or put it on any
         website.
       </p>
+      {words.building && <ReadyToPublish world={world} anchor />}
       <div className="one-file-which" role="radiogroup" aria-label="Which copy">
         <label className="check">
           <input type="radio" name="one-file-copy" checked={!whole} disabled={!!busy} onChange={() => setWhole(false)} />

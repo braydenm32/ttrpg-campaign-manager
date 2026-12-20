@@ -75,6 +75,9 @@ import { StarsAndWishesCard } from '../players/StarsWishes'
 import { MySessionNote } from '../players/SessionNote'
 import { PartyReputationCard, useCharacterFame } from '../reputation'
 import { MyStory } from '../players/myStory'
+import { journalPart, JournalTabs, usePhoneLayout } from '../players/journalTabs'
+import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
+import { LeaveWorld } from '../players/leaveWorld'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
@@ -289,8 +292,16 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         <span className="room-sub muted small">
           {campaign?.name}
         </span>
+        {/* On a phone between sessions the X-card is at the top of Now (18e); live, it is in Tell your GM; a laptop's sidebar has one. */}
+        {memberOf && world.safety?.xcard && stage !== 'during' && (
+          <span className="room-head-xcard">
+            <XCardButton cloudId={memberOf} small />
+          </span>
+        )}
       </TabHead>
       <SignedOutCard world={world} />
+      {/* A first word on what the room and its tabs are, once per world on this device (18d). */}
+      {memberOf && <RoomWelcome worldId={worldId} worldName={world.name} noCharacter={!ctx.mine.length} />}
       <ApprovedCharacterNotes world={world} />
       <TodayInWorld world={world} />
       <GameTimeBar world={world} />
@@ -768,13 +779,7 @@ function RoomFoot({ ctx }: { ctx: RoomContext }) {
           <Ico as={Scroll} /> All sessions
         </Link>
       )}
-      {/* Live, the X-card is in the session's own card. */}
-      {/* On a laptop the sidebar already has one. */}
-      {ctx.memberOf && world.safety?.xcard && ctx.stage !== 'during' && (
-        <span className="room-foot-xcard">
-          <XCardButton cloudId={ctx.memberOf} small />
-        </span>
-      )}
+      {ctx.memberOf && <WelcomeAgain worldId={worldId} label="What’s in the Common Room?" />}
     </nav>
   )
 }
@@ -897,6 +902,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
           </section>
         )}
         <MyTableName world={world} />
+        <LeaveWorld world={world} />
         <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       </>
     )
@@ -991,6 +997,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         </section>
       )}
       <MyTableName world={world} />
+      <LeaveWorld world={world} />
       <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       <p className="room-foot-note muted small">
         My notes, Group notes, questions for your GM and downtime are in the <Link to={roomLink(worldId, 'journal', 'notes')}>Journal</Link>.
@@ -1136,6 +1143,11 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
     ...(handouts.length ? [{ id: 'handouts', label: 'Handouts' }] : []),
     { id: 'ask', label: 'Ask your GM' },
   ]
+  // On a phone the parts are tabs, one at a time (18a); on a laptop one page with a row to jump between them.
+  const phone = usePhoneLayout()
+  const [jparams] = useSearchParams()
+  const showing = phone ? journalPart(jparams.get('at'), parts) : undefined
+  const shows = (id: string) => !showing || showing === id
   // A world with no game (the owner's preview as a reader): leads, notes and questions are a table's,
   // so the Journal says so once instead of four empty parts in a game's words (WORLDBUILDING-1, 7b).
   if (ctx.noGame)
@@ -1148,8 +1160,9 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
   return (
     <>
       <TabHead title="Journal" help="journal" />
-      <JumpRow targets={parts} label="Parts of the Journal" className="journal-jumps" />
+      {phone ? <JournalTabs parts={parts} current={showing} /> : <JumpRow targets={parts} label="Parts of the Journal" className="journal-jumps" />}
       <SignedOutCard world={world} />
+      {shows('leads') && (
       <section className="journal-part" id="leads" aria-labelledby="journal-leads">
         <h2 className="journal-title" id="journal-leads">
           <Ico as={Spiral} /> Leads <Help topic="leads" />
@@ -1157,6 +1170,8 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
         <p className="muted small room-lead-in">What the party knows about and is working on.</p>
         <LeadsView worldId={worldId} entities={entities} />
       </section>
+      )}
+      {shows('notes') && (
       <section className="journal-part" id="notes" aria-labelledby="journal-notes">
         <h2 className="journal-title" id="journal-notes">
           <Ico as={Notepad} /> Notes <Help topic="scratchpad" />
@@ -1169,7 +1184,8 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
           )}
         </div>
       </section>
-      {handouts.length > 0 && (
+      )}
+      {handouts.length > 0 && shows('handouts') && (
         <section className="journal-part" id="handouts" aria-labelledby="journal-handouts">
           <h2 className="journal-title" id="journal-handouts">
             <Ico as={Newspaper} /> Handouts <Help topic="handouts" />
@@ -1188,6 +1204,7 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
           </div>
         </section>
       )}
+      {shows('ask') && (
       <section className="journal-part" id="ask" aria-labelledby="journal-ask">
         <h2 className="journal-title" id="journal-ask">
           <Ico as={Question} /> Ask your GM
@@ -1240,6 +1257,7 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
           )}
         </div>
       </section>
+      )}
     </>
   )
 }

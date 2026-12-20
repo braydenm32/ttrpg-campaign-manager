@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { CastleTurret, House, MapTrifold } from '@phosphor-icons/react'
-import { blankEntity, db, newId, type Entity, type Pin, type World } from './db'
+import { blankEntity, db, isStoryPage, newId, type Entity, type Pin, type World } from './db'
 import { saveFileAsAsset } from './hooks'
 import { Ico } from './icons'
 import { rulesFor } from './lookup/fetch'
@@ -64,8 +65,12 @@ const SRD: Foe[] = [
 const CULT: Foe[] = ['Cultist', 'Cult leader', 'Ghoul', 'Deep One hybrid', 'Feral dog', 'Mi-Go', 'Rat-thing'].map((name) => ({ name }))
 const STREET: Foe[] = ['Thug', 'Guard', 'Gang boss', 'Feral dog', 'Hired killer', 'Watchman'].map((name) => ({ name }))
 
-/** Saves a site: its picture (and players' picture without the secret parts), the map, the pages and their pins. */
-export async function saveSite(world: World, site: Site, as: 'dungeon' | 'village') {
+/**
+ * Saves a site: its picture (and players' picture without the secret parts), the map, the pages and
+ * their pins. Placed `inside` a place (WORLDBUILDING-14), its page is filed under that place and, when
+ * the place has a map of its own, a Private pin in the middle of that map opens the new one.
+ */
+export async function saveSite(world: World, site: Site, as: 'dungeon' | 'village', inside?: Entity) {
   const worldId = world.id
   const { renderClassic, classicBlob, loadMapFonts, playersCopy } = await import('./mapArt/classic')
   await loadMapFonts()
@@ -82,6 +87,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
   home.summary = site.summary
   home.body = site.body
   home.tags = ['generated', as]
+  if (inside) home.parentId = inside.id
   const made = new Map<string, Entity>()
   const pages = site.pages.map((p) => {
     const e = blankEntity(worldId, p.type, p.name)
@@ -106,6 +112,12 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
       ? [{ id: newId(), worldId, mapId, label: p.number ? p.name.replace(/^.* (\d+): /, '') : p.name, kind: 'point' as const, position: [Math.round(H - p.at[1]), Math.round(p.at[0])] as [number, number], color: PIN_COLOURS[as === 'dungeon' ? 1 : 0], visibility: 'gm' as const, note: '', entityId: pages[i].id, ...(p.number ? { number: p.number } : {}) }]
       : [],
   )
+  // The place's own map, if it has one: the new site gets a pin in its middle, to be dragged where it belongs.
+  const outer = inside ? (await db.maps.where({ worldId }).toArray()).find((m) => m.locationId === inside.id) : undefined
+  const outerPin: Pin | undefined = outer
+    ? { id: newId(), worldId, mapId: outer.id, label: site.name, kind: 'point', position: [Math.round(outer.height / 2), Math.round(outer.width / 2)], color: PIN_COLOURS[as === 'dungeon' ? 1 : 0], visibility: 'gm', note: '', entityId: home.id, childMapId: mapId }
+    : undefined
+  if (outerPin) pins.push(outerPin)
   await db.transaction('rw', [db.entities, db.maps, db.pins], async () => {
     await db.entities.bulkAdd([home, ...pages])
     await db.maps.add({ id: mapId, worldId, name: site.name, imageId, width: W, height: H, visibility: 'gm', locationId: home.id, drawing: site.drawing, createdAt: now, ...(playerImageId ? { playerImageId } : {}), ...(as === 'dungeon' ? { numbers: true } : {}) })
@@ -119,7 +131,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
       await db.assets.bulkDelete([imageId, ...(playerImageId ? [playerImageId] : [])])
     })
   }
-  return { mapId, pageId: home.id, pages: pages.length + 1, undo }
+  return { mapId, pageId: home.id, pages: pages.length + 1, undo, outer }
 }
 
 /** The two buttons and their choices. */
@@ -130,6 +142,8 @@ export function SiteGenerators({ world, system }: { world: World; system: string
   const [name, setName] = useState('')
   const [busy, setBusy] = useState<'dungeon' | 'village' | ''>('')
   const [error, setError] = useState('')
+  const [insideId, setInsideId] = useState('')
+  const places = useLiveQuery(() => db.entities.where({ worldId: world.id }).filter((e) => e.type === 'location' && !e.template && !isStoryPage(e)).toArray(), [world.id]) ?? []
   const make = async (as: 'dungeon' | 'village') => {
     setBusy(as)
     setError('')
@@ -137,9 +151,11 @@ export function SiteGenerators({ world, system }: { world: World; system: string
     await new Promise((r) => setTimeout(r, 30))
     try {
       const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name, menuCoinsOf(world, system))
-      const { mapId, pages, undo } = await saveSite(world, site, as)
+      const inside = places.find((p) => p.id === insideId)
+      const { mapId, pages, undo, outer } = await saveSite(world, site, as, inside)
       setName('')
-      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.`, undo)
+      const where = inside ? (outer ? ` It is filed inside ${inside.name}, with a pin in the middle of the map “${outer.name}” to drag where it belongs.` : ` It is filed inside ${inside.name}, which has no map of its own to pin it on.`) : ''
+      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.${where}`, undo)
       navigate(`${worldPath(world.id)}/maps/${mapId}`)
     } catch (err) {
       console.warn('Could not make it', err)
@@ -155,6 +171,16 @@ export function SiteGenerators({ world, system }: { world: World; system: string
       </p>
       <div className="row wrap">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (or leave it to chance)" aria-label="Name of the dungeon or village" />
+        <select value={insideId} onChange={(e) => setInsideId(e.target.value)} aria-label="Place the dungeon or village in">
+          <option value="">Place it in… (optional)</option>
+          {[...places]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+        </select>
         <div className="segmented" role="group" aria-label="Size">
           {(['small', 'medium', 'large'] as const).map((s) => (
             <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>

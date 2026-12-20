@@ -77,6 +77,12 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   in all the others; a public wiki link and co-GMs hold nothing back; `member_world` leaves out group
   notes on another campaign's pages and sessions. The app's own sum for the GM's view as one player is
   `src/campaignRule.ts` (`tests/campaign-pages.spec.ts`).
+- `invite_preview.sql` checks `20261220000000_invite_preview.sql` (written December 2026, applied by the
+  owner after a separate yes): an invite link that works (a player's or a co-GM's) gives a signed-in
+  holder its world's name and who sent it (the owner's name at that table, else the first word of their
+  account's name, never the email, nothing when it isn't a name a table could use) and nothing else; a
+  wrong, short, turned off, replaced or used-up link and a share link get the same empty answer; the
+  signed out may not call it; and nothing players receive changes.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

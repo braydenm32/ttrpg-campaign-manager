@@ -16,6 +16,8 @@ import { Ico, URGENCY_ICONS } from '../icons'
 import { Graph, Spiral } from '@phosphor-icons/react'
 import { useCampaignFilter } from '../campaignPages'
 import { useWords } from '../building'
+import { FoldedCards } from '../questColumn'
+import { fold } from '../text'
 
 const URGENCY_ORDER = { high: 0, normal: 1, low: 2 }
 
@@ -50,17 +52,20 @@ function PlayerLeads() {
 /**
  * The GM's quests on one board, a column for each stage: hooks, in play, and (with "Show finished")
  * done, failed and dropped. Loose threads used to have this board to themselves; they are quests now.
- * `quests` are the ones the list's own filter and tag leave; `entities` are all the pages.
+ * `quests` are the ones the list's tag leaves; `entities` are all the pages.
+ * `query` is the list's "Filter…" box (folded): it matches a quest's name, its summary or the name of
+ * a page it involves.
  */
-export function QuestBoard({ worldId, quests, entities }: { worldId: string; quests: Entity[]; entities: Entity[] }) {
+export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { worldId: string; quests: Entity[]; entities: Entity[]; query?: string }) {
   const sessions = useWorldSessions(worldId)
   const campaigns = useCampaigns(worldId)
   const [name, setName] = useState('')
   const [involves, setInvolves] = useState('')
+  // The hook just added from the quick form: first in its column, lit, even when the column is folded.
+  const [justAdded, setJustAdded] = useState<string>()
   const [urgency, setUrgency] = useState<NonNullable<Entity['threadUrgency']>>('normal')
   // The filter and the switches live in the address, so Back from a quest comes back to the same board.
   const [params, setParams] = useSearchParams()
-  const filter = params.get('involves') ?? ''
   const showClosed = params.get('closed') === '1'
   const onlyNext = params.get('next') === '1'
   const setParam = (k: string, v: string) => {
@@ -72,6 +77,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
   useKeepScroll(entities.length > 0)
 
   const others = entities.filter((e) => e.type !== 'quest')
+  const quests = query ? tagged.filter((t) => fold(t.name).includes(query) || fold(t.summary).includes(query) || questLinks(t, entities, true).some((e) => fold(e.name).includes(query))) : tagged
   // The GM's Campaign box: a new hook is that campaign's, raised in that campaign's session in hand.
   const { campaignId } = useCampaignFilter(worldId)
   // A worldbuilding world has no table to play at: the board speaks of neither sessions nor players.
@@ -80,7 +86,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
   // The next session's plan: quests touching what's in it are the ones that matter now.
   const coming = nextSessions(campaigns, sessions)[0]?.session
   const upNext = new Set(coming ? quests.filter((t) => inPlan(t, coming, entities)).map((t) => t.id) : [])
-  const shown = quests.filter((t) => (!filter || questLinks(t, entities, true).some((e) => e.id === filter)) && (!onlyNext || upNext.has(t.id)))
+  const shown = quests.filter((t) => !onlyNext || upNext.has(t.id))
   const cold = quests.filter((t) => isOpenQuest(t) && sessionsSinceTouched(t, sessions) >= COLD_AFTER).length
   const columns = showClosed ? QUEST_STAGES : QUEST_STAGES.slice(0, 2)
   const sorted = (stage: QuestStage) =>
@@ -103,6 +109,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
     else if (target?.visibility === 'players') t.summary = `Involves [[${target.name}]].`
     else if (target) t.body = gmBlock(`Involves [[${target.name.replace(/\s+/g, ' ')}]].`)
     await db.entities.add(t)
+    setJustAdded(t.id)
     setName('')
   }
 
@@ -116,7 +123,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
           add()
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What’s left hanging? e.g. Who sent the assassin?" aria-label="New quest" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What’s left hanging? e.g. Who sent the assassin?" aria-label="Quick hook" />
         <PagePicker entities={others} value={involves} onPick={setInvolves} placeholder="Involves… (optional)" />
         <select value={urgency} onChange={(e) => setUrgency(e.target.value as typeof urgency)} title="How pressing it is" aria-label="How pressing it is">
           {(['high', 'normal', 'low'] as const).map((u) => (
@@ -126,7 +133,7 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
           ))}
         </select>
         <button className="primary" disabled={!name.trim()}>
-          + Add hook
+          + Quick hook
         </button>
         {words.building ? (
           <span className="muted small">New quests start {words.hidden}.</span>
@@ -136,7 +143,6 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
       </form>
 
       <div className="row wrap thread-filters">
-        <PagePicker entities={others} value={filter} onPick={(id) => setParam('involves', id)} placeholder="Involving anyone or anywhere" />
         {coming && (
           <label className="row small thread-switch" title={`Quests that touch a place, person or page in the plan for #${coming.number} ${coming.title}`}>
             <input type="checkbox" checked={onlyNext} onChange={(e) => setParam('next', e.target.checked ? '1' : '')} /> Only ones for next session ({upNext.size})
@@ -173,9 +179,13 @@ export function QuestBoard({ worldId, quests, entities }: { worldId: string; que
                   {QUEST_STAGE[stage].label} <span className="count">{list.length}</span>
                 </h2>
                 <p className="muted small">{QUEST_STAGE[stage].hint}</p>
-                {list.map((t) => (
-                  <QuestCard key={t.id} quest={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={latest?.id} highlight={upNext.has(t.id) ? 'Next session' : undefined} />
-                ))}
+                <FoldedCards
+                  worldId={worldId}
+                  stage={stage}
+                  list={list}
+                  justAdded={justAdded}
+                  card={(t, isNew) => <QuestCard quest={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={latest?.id} highlight={isNew ? 'Just added' : upNext.has(t.id) ? 'Next session' : undefined} />}
+                />
               </section>
             )
           })}

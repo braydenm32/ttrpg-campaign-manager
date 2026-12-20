@@ -8,6 +8,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { cleanTag, tagChanges, tagCounts, withoutTag, withRenamed, type TagList } from './tags'
 import { toast } from './undo'
+import { TagLink } from './tagLinks'
 import './pageTable.css'
 
 const count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
@@ -106,7 +107,7 @@ function TagManager({ worldId, onClose }: { worldId: string; onClose: () => void
                     </form>
                   ) : (
                     <>
-                      <span className="tag">{t.tag}</span>
+                      <TagLink worldId={worldId} tag={t.tag} onClick={onClose} />
                       <span className="muted small">{count(t.n)}</span>
                       <span className="tag-manager-tools">
                         <button type="button" className="link small" disabled={busy} onClick={() => setEditing({ list, tag: t.tag, to: t.tag })} aria-label={`Rename the tag ${t.tag}`}>

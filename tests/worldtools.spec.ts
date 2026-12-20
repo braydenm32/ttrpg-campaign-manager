@@ -18,9 +18,8 @@ test('a relationship’s type and “Who?”, and the editor’s “Inside” fi
   await open(page, `${w}/p/${world.pageSlug('Gerda Hollin')}`)
   const before = await getRecord(page, 'entities', gerda.id)
   try {
-    const add = page.getByRole('button', { name: 'Add a relationship' })
-    if (await add.count()) await add.click()
-    else await page.locator('.relations').getByRole('button', { name: '+ Add a relationship' }).click()
+    // One name for the button everywhere (CAMPAIGN-15), with links or without.
+    await page.getByRole('button', { name: '+ Relationship' }).first().click()
     // The Relationship box: the arrow lists the common ones, typing suggests matches, and any words work.
     const kind = page.getByRole('combobox', { name: 'Relationship' })
     await page.getByRole('button', { name: 'Show common relationships' }).click()
@@ -311,13 +310,17 @@ test('a shop’s Stock lists its items with prices, and “Sold to the party” 
 
 test('Files: the example’s pictures have real names, each file says what uses it, and “Not used anywhere” filters', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/assets`)
-  const names = await page.getByLabel('File name').evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value))
+  // Files are small tiles (PAGES-13): the name on the tile, where it is used in its tip, the rest on its card.
+  const names = await page.locator('.asset-tile-name').allTextContents()
   expect(names.length).toBeGreaterThan(0)
   expect(names.filter((n) => /^[a-z]+:[a-z0-9-]+$/.test(n))).toEqual([])
-  await expect(page.locator('.asset-card').first()).toContainText(/Used by|Not used anywhere/)
-  const all = await page.locator('.asset-card').count()
+  await expect(page.locator('.asset-tile-open').first()).toHaveAttribute('title', /Used by|Not used anywhere/)
+  await page.locator('.asset-tile-open').first().click()
+  await expect(page.locator('.asset-card')).toContainText(/Used by|Not used anywhere/)
+  await page.keyboard.press('Escape')
+  const all = await page.locator('.asset-tile').count()
   await page.getByLabel(/Not used anywhere/).check()
-  expect(await page.locator('.asset-card').count()).toBeLessThan(all)
+  expect(await page.locator('.asset-tile').count()).toBeLessThan(all)
 })
 
 test('the relationship web opens showing all of it, and Fit changes nothing', async ({ page, world }) => {
@@ -450,5 +453,29 @@ test('hand-written notes: Claude’s pasted reply becomes pages to look over, pl
         }),
       cinderford.id,
     )
+  }
+})
+
+test('the web’s side panel adds a relationship for the page in focus, and “Around…” finds someone by typing (CAMPAIGN-8, CAMPAIGN-15)', async ({ page, world }) => {
+  // Someone already in the web, and someone they aren't tied to yet.
+  const gerda = world.dump.entities.find((e) => e.type === 'npc' && !e.template && (e.relations ?? []).length > 1 && !e.name.includes('Fennick'))!
+  await open(page, `/w/${world.slug}/web`)
+  const before = await getRecord(page, 'entities', gerda.id)
+  try {
+    const around = page.getByRole('combobox', { name: 'Who’s in the middle' })
+    await around.fill(gerda.name)
+    await page.locator('.page-picker-list button', { hasText: gerda.name }).first().click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('focus')).toBe(gerda.id)
+    const side = page.locator('.web-side')
+    await expect(side.getByRole('heading', { name: gerda.name })).toBeVisible()
+    await side.getByRole('button', { name: '+ Relationship' }).click()
+    await side.getByRole('combobox', { name: 'Relationship' }).fill('keeps bees for')
+    const who = side.getByRole('combobox', { name: 'Who' })
+    await who.fill('fennick bott')
+    await page.locator('.page-picker-list button', { hasText: 'Fennick Bottlebrook' }).click()
+    await side.locator('.add-relation').getByRole('button', { name: 'Add' }).click()
+    await expect(side.locator('.relation-list')).toContainText('keeps bees for Fennick Bottlebrook')
+  } finally {
+    await putBack(page, 'entities', [[gerda.id, before]])
   }
 })

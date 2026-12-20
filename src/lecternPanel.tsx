@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { CaretDown } from '@phosphor-icons/react'
+import { matches as findMatches } from './finder'
 import { Ico } from './icons'
 
 /**
@@ -264,7 +265,7 @@ export function LecternPanel({
     )
   }
   const { folded, toggle, query, shown } = folding
-  const matches = query ? `${name} ${keywords}`.toLowerCase().includes(query) : !shown || shown(id)
+  const matches = query ? findMatches(query, name, keywords) : !shown || shown(id)
   if (!matches) return null
   const open = query ? true : !folded.has(id)
   return (

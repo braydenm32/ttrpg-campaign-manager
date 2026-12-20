@@ -8,10 +8,13 @@ import { CaretDown, Graph } from '@phosphor-icons/react'
 import { toast } from './undo'
 import { useWordsHere } from './building'
 import { pagePath, worldPath } from './paths'
+import { familyOtherSide, familyTie } from './familyWords'
 
 /**
  * Relationships between pages: family, friends and foes, who serves whom. Each link is stored once,
- * on the page it was added from, and shown on both pages (read backwards on the other one).
+ * on the page it was added from, and shown on both pages: turned round on the other one when the
+ * words can be (“parent of” is “child of” there), else said the plain way round with the other page
+ * first (“Kettle answers to Posy”). Nothing is stored for the other side (PAGES-3, CAMPAIGN-15).
  */
 
 /** The common relationships, most used first: the list under the Relationship box's arrow. Any other words work too. */
@@ -42,8 +45,13 @@ const byKind = new Map(RELATION_KINDS.map((k) => [k.kind, k]))
 /** "employs" typed by hand reads back as "works for" on the other page, too. */
 const byInverse = new Map(RELATION_KINDS.filter((k) => !byKind.has(k.inverse)).map((k) => [k.inverse, k.kind]))
 const norm = (kind: string) => kind.trim().toLowerCase()
-export const inverseOf = (kind: string) => byKind.get(norm(kind))?.inverse ?? byInverse.get(norm(kind)) ?? `${kind} (from the other side)`
-export const familyOf = (kind: string) => byKind.get(norm(kind))?.family
+/** How a relationship's words read from the other page, when they can be turned round. */
+export const inverseOf = (kind: string): string | undefined => byKind.get(norm(kind))?.inverse ?? byInverse.get(norm(kind)) ?? familyOtherSide(kind)
+/** The family tree's reading of a relationship, in everyday words too (“mother of”, “Wife of”). */
+export const familyOf = (kind: string) => {
+  const tie = familyTie(kind)
+  return tie === 'child' ? 'parent' : tie
+}
 /** Friendly, hostile or neither, for colouring lines. */
 export function toneOf(kind: string) {
   if (/enemy|rival|hate|owes|secret/.test(kind)) return 'hostile'
@@ -51,18 +59,54 @@ export function toneOf(kind: string) {
   return 'neutral'
 }
 
-/** Every link involving a page, read from its side: "parent of Mira", "served by the Iron Guard". */
-export function linksOf(e: Entity, entities: Entity[]) {
+export interface PageLink {
+  rel: Relation
+  /** The page the link is written on. */
+  owner: Entity
+  /** The page at the other end, seen from this one. */
+  other: Entity
+  /** The words, read from this page's side; with `back`, the words as written on the other page. */
+  label: string
+  /** Words nobody can turn round: read “{other} {label} {this page}”. */
+  back?: boolean
+  /** The same tie is written on the other page too, and shown once here. */
+  alsoOn?: Entity
+}
+
+/**
+ * Every link involving a page, read from its side: "parent of Mira", "served by the Iron Guard".
+ * A tie written on both pages (“parent of” here, “child of” there; “cousin of” on each) shows once:
+ * the line written on this page stays. It only ever drops a line the reader has another of, so a
+ * reader learns nothing new from it.
+ */
+export function linksOf(e: Entity, entities: Entity[]): PageLink[] {
   const byId = new Map(entities.map((x) => [x.id, x]))
-  const out: { rel: Relation; owner: Entity; other: Entity; label: string }[] = []
+  const out: PageLink[] = []
+  const own = new Map<string, PageLink>()
   for (const r of e.relations ?? []) {
     const other = byId.get(r.to)
-    if (other) out.push({ rel: r, owner: e, other, label: r.kind })
+    if (!other) continue
+    const link: PageLink = { rel: r, owner: e, other, label: r.kind }
+    out.push(link)
+    own.set(`${other.id}|${norm(r.kind)}`, link)
   }
   for (const x of entities)
-    if (x.id !== e.id) for (const r of x.relations ?? []) if (r.to === e.id) out.push({ rel: r, owner: x, other: x, label: inverseOf(r.kind) })
+    if (x.id !== e.id)
+      for (const r of x.relations ?? []) {
+        if (r.to !== e.id) continue
+        const turned = inverseOf(r.kind)
+        const same = turned && own.get(`${x.id}|${norm(turned)}`)
+        if (same) {
+          same.alsoOn = x
+          continue
+        }
+        out.push(turned ? { rel: r, owner: x, other: x, label: turned } : { rel: r, owner: x, other: x, label: r.kind, back: true })
+      }
   return out
 }
+
+/** A link as one sentence, for notes and screen readers: “parent of Mira”, “Kettle answers to Posy”. */
+export const linkWords = (l: PageLink, here: Entity) => (l.back ? `${l.other.name} ${l.label} ${here.name}` : `${l.label} ${l.other.name}`)
 
 async function changeRelations(entityId: string, fn: (list: Relation[]) => Relation[]) {
   await db.entities
@@ -83,7 +127,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
   if (!links.length && !adding)
     return (
       <button className="add-extra" onClick={() => setAdding(true)}>
-        <Ico as={Graph} /> Add a relationship
+        <Ico as={Graph} /> + Relationship
       </button>
     )
   return (
@@ -96,46 +140,61 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
           <Link className="small" to={`${worldPath(worldId)}/web?focus=${entity.id}`}>
             See the web
           </Link>
-          {isGM && !adding && <button onClick={() => setAdding(true)}>+ Add a relationship</button>}
+          {isGM && !adding && <button onClick={() => setAdding(true)}>+ Relationship</button>}
         </div>
       </div>
       {links.length > 0 && (
         <ul className="entity-list relation-list">
-          {links.map(({ rel, owner, other, label }) => (
-            <li key={rel.id} className={`tone-${toneOf(rel.kind)}`}>
-              <span className="muted">{label}</span>{' '}
+          {links.map((l) => {
+            const { rel, owner, other, label } = l
+            const said = linkWords(l, entity)
+            const to = (
               <Link to={`${pagePath(worldId, other.id)}`}>
                 <TypeIcon type={other.type} /> {other.name}
               </Link>
-              {rel.note && <span className="muted small"> · {rel.note}</span>}
-              {isGM && (
-                <span className="row relation-tools">
-                  <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>
-                    <input
-                      type="checkbox"
-                      checked={!!rel.known}
-                      onChange={(e) => {
-                        const known = e.target.checked
-                        changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
+            )
+            return (
+              <li key={rel.id} className={`tone-${toneOf(rel.kind)}`}>
+                {l.back ? (
+                  <>
+                    {to} <span className="muted">{label} {entity.name}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="muted">{label}</span> {to}
+                  </>
+                )}
+                {rel.note && <span className="muted small"> · {rel.note}</span>}
+                {isGM && l.alsoOn && <span className="muted small"> · written on both pages</span>}
+                {isGM && (
+                  <span className="row relation-tools">
+                    <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>
+                      <input
+                        type="checkbox"
+                        checked={!!rel.known}
+                        onChange={(e) => {
+                          const known = e.target.checked
+                          changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
+                        }}
+                      />{' '}
+                      {words.building ? 'Public' : 'Players know'}
+                    </label>
+                    <button
+                      className="ghost small"
+                      title="Remove this link"
+                      aria-label={`Remove “${said}”`}
+                      onClick={async () => {
+                        await changeRelations(owner.id, (l) => l.filter((r) => r.id !== rel.id))
+                        toast(`Removed “${said}”.`, () => changeRelations(owner.id, (l) => (l.some((r) => r.id === rel.id) ? l : [...l, rel])))
                       }}
-                    />{' '}
-                    {words.building ? 'Public' : 'Players know'}
-                  </label>
-                  <button
-                    className="ghost small"
-                    title="Remove this link"
-                    aria-label={`Remove “${label} ${other.name}”`}
-                    onClick={async () => {
-                      await changeRelations(owner.id, (l) => l.filter((r) => r.id !== rel.id))
-                      toast(`Removed “${label} ${other.name}”.`, () => changeRelations(owner.id, (l) => (l.some((r) => r.id === rel.id) ? l : [...l, rel])))
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              )}
-            </li>
-          ))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       {isGM && adding && <AddRelation entity={entity} entities={entities} onDone={() => setAdding(false)} />}
@@ -145,7 +204,8 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
 
 const KNOWN_KEY = 'codex.relationKnown'
 
-function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: Entity[]; onDone: () => void }) {
+/** The add form, for a page's Relationships box and the web's side panel. */
+export function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: Entity[]; onDone: () => void }) {
   const words = useWordsHere()
   const [kind, setKind] = useState('')
   const [to, setTo] = useState('')

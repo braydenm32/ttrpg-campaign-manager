@@ -8,6 +8,7 @@ import { DraftText, Empty, Skeleton, VisibilityBadge, VisibilityToggle } from '.
 import { db, GAME_SYSTEMS, type Campaign, type Session } from '../db'
 import { useLiveRecording } from '../recordingStore'
 import { PartyGlance } from '../partyGlance'
+import { AddPartyBox } from '../addParty'
 import { StorySoFar } from '../highlights'
 import { KeepsakePanel } from '../keepsakePanel'
 import { questProgress } from '../quests'
@@ -170,8 +171,10 @@ export default function CampaignPage() {
       <div className="two-col">
         <section>
           <h2>The party <Help topic="partyCampaign" /></h2>
-          {pcs.length === 0 ? (
-            <Empty>{isGM ? 'Add player characters in the Atlas, under People.' : 'Nobody’s in the party yet. Once your GM adds your characters, they show here.'}</Empty>
+          {pcs.length === 0 && isGM ? (
+            <AddPartyBox worldId={worldId} campaignId={campaign.id} />
+          ) : pcs.length === 0 ? (
+            <Empty>Nobody’s in the party yet. Once your GM adds your characters, they show here.</Empty>
           ) : isGM && world ? (
             <PartyGlance world={world} party={pcs} />
           ) : (

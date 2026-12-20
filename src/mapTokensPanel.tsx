@@ -1,4 +1,4 @@
-import { EyeSlash, Plus, UsersThree } from '@phosphor-icons/react'
+import { EyeSlash, Plus, Sword, UsersThree } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { binPin, deletedNote } from './bin'
@@ -37,6 +37,8 @@ import { PagePicker } from './PagePicker'
 import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
 import { SeesInTheDark, UncoverLine } from './partyView'
 import { pagePath } from './paths'
+import { forDevice } from './onPhone'
+import { loneTokens } from './tokensFight'
 import { toast } from './undo'
 
 /**
@@ -52,37 +54,72 @@ export type Armed =
   | { kind: 'party' }
 
 /**
- * The bar while the Tokens tool is on: one line of help, the tip, the device's "New tokens start
- * hidden", then `players` (what players may do with their tokens: TokenRulesSwitches), one line on
- * how the map is uncovered (the choice itself is in What players see, which `onUncover` opens) and
- * `fight` (the turn buttons, when the session in hand has a fight).
+ * The bar while the Tokens tool is on: one row, so the map keeps its room in a fight (the owner's 11a):
+ * the name and its tip, what the next click does while something is about to go down, and `fight` (the
+ * turn buttons, when the session in hand has a fight). Everything else that used to sit here is under
+ * More in the panel beside the map (TokensMore).
  */
-export function TokensBar({
+export function TokensBar({ hint, fight }: { hint?: string; fight?: ReactNode }) {
+  return (
+    <div className="map-toolbar measure-bar tokens-bar">
+      <strong>Tokens</strong> <Help topic="mapTokens" />
+      {hint && <span className="muted small tokens-bar-hint">{hint}</span>}
+      {fight}
+    </div>
+  )
+}
+
+/** Whether the Tokens panel's More is open, kept on this device. */
+const MORE_KEY = 'atlas.tokensMore'
+function useMoreOpen() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(MORE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const set = (on: boolean) => {
+    setOpen(on)
+    try {
+      if (on) localStorage.setItem(MORE_KEY, '1')
+      else localStorage.removeItem(MORE_KEY)
+    } catch {
+      // (not kept this time)
+    }
+  }
+  return [open, set] as const
+}
+
+/**
+ * What the Tokens tool offers beyond the bar, under More in its panel: how to use it, the device's "New
+ * tokens start hidden", `players` (what players may do with their tokens: TokenRulesSwitches), one line
+ * on how the map is uncovered (the choice itself is in What players see, which `onUncover` opens) and,
+ * on a map with doors, how they open.
+ */
+export function TokensMore({
   map,
-  hint,
   startHidden,
   setStartHidden,
   players,
-  fight,
   doors,
   onUncover,
 }: {
   map: WorldMap
-  hint: string
   startHidden: boolean
   setStartHidden: (on: boolean) => void
   /** Switches for what players may do with their tokens. */
   players?: ReactNode
-  fight?: ReactNode
   /** The map's doors open and shut with a click (src/mapDoorsLayer.tsx): a word on how, on a map with doors. */
   doors?: ReactNode
   /** Opens What players see, where Uncovering is chosen. */
   onUncover: () => void
 }) {
+  const [open, setOpen] = useMoreOpen()
   return (
-    <div className="map-toolbar measure-bar tokens-bar">
-      <strong>Tokens</strong> <Help topic="mapTokens" />
-      <span className="muted small">{hint}</span>
+    <details className="tokens-more" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>More</summary>
+      <p className="muted small">{forDevice('Drag a token to move it, or click one to open its card.')}</p>
       <label className="inline-check small" title="Tokens you put down that aren’t player characters start hidden from players, until you show them">
         <input type="checkbox" checked={startHidden} onChange={(e) => setStartHidden(e.target.checked)} /> New tokens start hidden
       </label>
@@ -92,10 +129,8 @@ export function TokensBar({
         </span>
       )}
       <UncoverLine map={map} onOpen={onUncover} />
-      {fight}
       {doors}
-      {map.visibility !== 'players' && <span className="muted small">This map is GM only: players see its tokens once you reveal the map.</span>}
-    </div>
+    </details>
   )
 }
 
@@ -125,7 +160,7 @@ export function setTokenRules(worldId: string, patch: TokenRules) {
     })
 }
 
-/** "Can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting in the Tokens bar and the Draw bar. */
+/** "Can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting under More in the Tokens panel and the Draw bar. */
 export function CanDrawSwitch({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
   return (
     <RuleSwitch
@@ -249,9 +284,18 @@ export function TokensPanel({
   movers,
   marker,
   onPartyWay,
+  more,
+  onFightFromTokens,
+  sessionHome,
   onClose,
 }: {
   map: WorldMap
+  /** What the Tokens bar leaves out (TokensMore), at the top of the lists. */
+  more?: ReactNode
+  /** The tokens here that stand for no combatant become the fight's, in the session in hand (src/tokensFight.ts). */
+  onFightFromTokens?: () => void
+  /** With no session in hand: where to find one, for a fight of the tokens here. */
+  sessionHome?: string
   /** The tokens on this map. */
   tokens: Pin[]
   /** Every page, by id (the GM's). */
@@ -288,6 +332,7 @@ export function TokensPanel({
   const others = tokens.filter((t) => !t.entityId || !inParty.has(t.entityId))
   const partyLeft = party.filter((pc) => !tokens.some((t) => t.entityId === pc.id))
   const notDown = fighters.filter((c) => !c.defeated && !tokenFor(c, tokens, fighters))
+  const lone = loneTokens(tokens, fighters).length
   const nameOf = (t: Pin) => realName(t, pages, fighters)
   // One marker, or their own tokens: offered once the map has one or the other (a map with neither starts either way, as before).
   const way = marker ? 'marker' : partyTokensOf(tokens).length ? 'tokens' : undefined
@@ -304,6 +349,8 @@ export function TokensPanel({
           </button>
         </header>
       )}
+      {showList && more}
+      {showList && map.visibility !== 'players' && <p className="muted small tokens-gm-map">This map is GM only: players see its tokens once you reveal the map.</p>}
       {/* the picked token's card comes first, so its Hidden box is in reach without scrolling past the lists */}
       {selected && (
         <TokenCard
@@ -407,6 +454,18 @@ export function TokensPanel({
           ) : (
             <p className="muted small">No one else on this map yet.</p>
           )}
+          {lone > 0 &&
+            (onFightFromTokens ? (
+              <button type="button" className="token-fight-start" onClick={onFightFromTokens} title="Each token here that isn’t in the fight yet becomes one of its combatants, in the session in hand">
+                <Ico as={Sword} /> {fighters.length ? `Put the tokens here into the fight (${lone})` : 'Start a fight with the tokens here'}
+              </button>
+            ) : (
+              sessionHome && (
+                <p className="muted small token-fight-none">
+                  A fight goes in a session. <Link to={sessionHome}>Open the Session area</Link> and start or prepare one, then come back to start the fight with the tokens here.
+                </p>
+              )
+            ))}
           {!adding ? (
             <button type="button" className="token-add-open" onClick={() => setAdding(true)}>
               <Ico as={Plus} /> Add a token
@@ -455,8 +514,8 @@ export function TokensPanel({
                 entities={entities}
                 label="A page to put on the map"
                 placeholder="A page: find it by name…"
-                onPick={(id) => {
-                  const page = pages.get(id)
+                onPick={(id, made) => {
+                  const page = made ?? pages.get(id)
                   if (page) setArmed({ kind: 'page', id, side: page.type === 'pc' ? 'pc' : side })
                 }}
               />

@@ -56,6 +56,8 @@ export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
  * holdReveals in cloud/sync.ts), so Undo really takes the reveal back before players get it.
  */
 export const undoShowing = () => !!current?.undo
+/** Whether the note toast() gave this id to is still the one on screen. */
+export const toastShowing = (id: number) => !!id && current?.id === id
 /** Hears every change of note (one shown, replaced or gone). Returns the way to stop listening. */
 export const onToastChange = subscribe
 

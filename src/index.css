@@ -2121,7 +2121,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .lectern-page > .lectern-search-note { order: 92; }
   /* A part jumped to lands under the one bar. */
   .lectern-page [id^='lectern-'] { scroll-margin-top: calc(var(--stick-top, var(--topbar-h)) + 4.5em); }
-  .lectern-page:has(.fight-bar) [id^='lectern-'] { scroll-margin-top: calc(var(--stick-top, var(--topbar-h)) + 8.5em); }
+  .lectern-page:has(.fight-bar:not(.fight-bar-waiting)) [id^='lectern-'] { scroll-margin-top: calc(var(--stick-top, var(--topbar-h)) + 8.5em); }
   /* The quick note: fixed at the foot above the tabs, or just above the on-screen keyboard while it
      is up (--keyboard-h, useKeyboardLift), with the page's foot and the app's notes kept clear of it. */
   .lectern-top > .quick-note { position: fixed; z-index: 850; left: 0; right: 0; bottom: var(--keyboard-h, var(--bottombar-h, 0px)); margin: 0; padding: .3em max(.8em, env(safe-area-inset-right)) .3em max(.8em, env(safe-area-inset-left)); border-radius: 0; border-width: 1px 0 0; background: var(--panel); box-shadow: 0 -4px 10px rgb(0 0 0 / .25); }
@@ -2832,3 +2832,247 @@ span.arms-coming { filter: none; }
   .arms-swatch { width: 38px; height: 38px; }
   .arms-row > span { flex-basis: 6em; }
 }
+
+/* ——— Frame, round 3 (src/sidebarRail.tsx): the sidebar's kept part (the owner's 7) and its rail of icons (8a) ——— */
+.rail-toggle { display: none; }
+/* It gives way first on a short window (scrolling inside itself), so the areas above keep room for a line each. */
+.sidebar-scroll:has(+ .sidebar-kept) { min-height: min(18em, 50%); }
+.sidebar-kept { flex: 0 1 auto; display: flex; flex-direction: column; gap: .3em; max-height: 40%; min-height: 2.4em; border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .4em; }
+.sidebar-kept[data-folded] { padding-top: .3em; }
+.sidebar-kept-head { display: flex; align-items: center; gap: .2em; padding-right: .3em; }
+.sidebar-kept-head .help-button { color: var(--chrome-muted, var(--muted)); }
+.sidebar-kept-fold { flex: 1; min-width: 0; min-height: 0; justify-content: flex-start; gap: .45em; padding: .25em .7em; background: none; border: none; font: 600 .8rem var(--font-body); color: var(--chrome-muted, var(--muted)); }
+.sidebar-kept-fold:hover { background: none; border: none; color: var(--chrome-ink, var(--text)); }
+.sidebar-kept-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .6em; margin: 0 -.65em; padding: 0 .65em .2em; scrollbar-width: thin; }
+.sidebar-kept-body > .sidebar-bookmarks:first-child { border-top: none; padding-top: 0; }
+/* The part's own line already says Starred; Bookmarks keeps its heading to set the two apart. */
+.sidebar-kept-body > .sidebar-starred > h2 { display: none; }
+@media (min-width: 801px) and (max-width: 1100px) {
+  .layout-body { --side-w: 60px; }
+  /* The playing bar is outside .layout-body: it starts where the rail ends too. */
+  .app-shell .playing-dock { left: 60px; }
+  .rail-toggle { display: flex; align-items: center; justify-content: center; gap: .5em; width: 100%; min-height: 36px; padding: .35em; color: var(--chrome-muted, var(--muted)); border-color: var(--chrome-line, var(--border)); }
+  .rail-toggle:hover { color: var(--chrome-ink, var(--text)); }
+  .sidebar[data-open] { width: 260px; z-index: 960; box-shadow: 6px 0 28px rgb(0 0 0 / .4); }
+  .sidebar[data-open] .rail-toggle { justify-content: flex-start; }
+  .sidebar:not([data-open]) { padding-left: .4em; padding-right: .4em; }
+  .sidebar:not([data-open]) .sidebar-scroll { margin: 0 -.4em; padding: 0 .4em; }
+  .sidebar:not([data-open]) .side-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .sidebar:not([data-open]) :is(.area-subtabs, .area-fold, .sidebar-kept, .areas-help, .mode-switch, .sync-badge, .foot-subtabs) { display: none; }
+  .sidebar:not([data-open]) .sidebar-new > button { padding-left: 0; padding-right: 0; gap: 0; }
+  .sidebar:not([data-open]) .sidebar-new > button .icon + .icon { display: none; }
+  .sidebar:not([data-open]) .areas .area { justify-content: center; padding: .5em 0; position: relative; }
+  .sidebar:not([data-open]) .areas .area .count { position: absolute; top: -.1em; right: -.1em; margin: 0; font-size: .8rem; padding: 0 .35em; }
+  .sidebar:not([data-open]) .areas .area-group.on .area { background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); }
+  .sidebar:not([data-open]) .sidebar-foot .nav-foot-link { justify-content: center; padding-left: 0; padding-right: 0; }
+}
+/* Round 3, the lectern group: the Lectern on a laptop (the owner's answer 9a). A phone is left as it was. */
+@media (max-width: 800px) {
+  .fight-bar.fight-bar-waiting { display: none; }
+  .init-box { display: none; }
+  .show-curtain-stop { display: none; }
+}
+@media (min-width: 801px) {
+  /* SESSION-1: the turn bar sticks under the top bar from the first combatant on, so Next stays put. */
+  .lectern-page .fight-bar { display: flex; align-items: center; gap: .6em; position: sticky; top: var(--topbar-h); z-index: 800; margin: 0 0 .8em; padding: .35em .5em .35em .9em; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 4px 10px rgb(0 0 0 / .2); }
+  .lectern-page .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lectern-page .fight-bar .primary { flex: none; min-width: 7.5em; justify-content: center; }
+  .lectern-page .combatant { scroll-margin-top: calc(var(--topbar-h) + 4.5em); }
+  /* SESSION-2: on the Lectern the Show players panel says what is up and has Stop, so while that panel is open the banner above the page (which pushed it all down) is left out. Folded, or not in the layout, the banner is the only Stop in reach and stays. */
+  body:has(.lectern-page #lectern-show:not(.folded)) .showing-banner { display: none; }
+  /* SESSION-11: a roll from the keyboard goes to the corner too, above the app's note, not over the middle. */
+  body:has(.lectern-page) .lectern-toast { left: auto; right: 1em; transform: none; bottom: 5em; }
+  /* SESSION-6: initiative typed straight into the row; the chip and the box in the details make way for it. */
+  .fighter-name .init-chip, .fighter-details .init-in-details { display: none; }
+  .init-box { width: 3em; padding: .2em; }
+  .combatant.held-down { border-left-color: var(--muted); }
+  .held-down-tag { flex: none; text-decoration: none; }
+}
+/* Giving loot (src/lootGive.tsx), on the Lectern and the Party loot page. */
+.loot-give { display: flex; flex-direction: column; gap: .3em; margin-top: .4em; }
+.loot-give form input:not([type=checkbox]) { flex: 1 1 12em; min-width: 0; }
+.loot-to { gap: .4em; align-items: center; flex: none; }
+.loot-to select { width: auto; max-width: 16em; }
+.loot-glance { margin: 0 0 .4em; }
+.show-curtain-stop { gap: .6em; align-items: center; margin: .3em 0; }
+/* Round 3, campaign group: the quest board */
+.quest-fold { align-self: flex-start; margin-top: .3em; }
+.quest-just-added > .thread-card { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 900px) {
+  /* Stacked on a phone, what is running tonight comes before the hooks waiting. */
+  .thread-column.status-active { order: -1; }
+}
+.add-party { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; }
+.add-party label { width: 100%; }
+/* Round 3, campaign group: the Month's day list */
+button.month-num { background: none; border: none; padding: 0; min-height: 0; min-width: 0; text-align: left; align-self: flex-start; cursor: pointer; font: inherit; font-size: max(.8rem, .75em); color: var(--muted); }
+.month-day { position: relative; }
+button.month-num::after { content: ''; position: absolute; inset: 0; }
+.month-day .month-item { position: relative; z-index: 1; }
+.month-day.picked { border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); }
+.month-day-list { margin-top: .75em; }
+.month-day-list ul { margin: .4em 0 0; padding-left: 1.2em; }
+.month-day-list li { margin: .2em 0; }
+@media (max-width: 600px) {
+  /* A phone cuts the names short: a tap anywhere on a day lists it in full below. */
+  .month-day .month-item { pointer-events: none; }
+}
+/* Round 3, campaign group: the short date on a phone's top bar */
+.world-date-short { display: none; }
+@media (max-width: 800px) {
+  a.world-date:has(.world-date-short) { width: auto; max-width: 6.5em; flex-direction: column; gap: 0; padding: 0 .25em; line-height: 1.1; }
+  /* Drawn from data-short, so the link's own words (its text for tests and readers) stay the full date. */
+  a.world-date .world-date-short { display: block; font-size: .8rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.world-date .world-date-short::after { content: attr(data-short); }
+}
+/* Round 3, campaign group: Before that, under Last time on Prepare */
+.last-before { margin: -.4em 0 1em; padding-block: .5em; }
+.last-before > summary { cursor: pointer; font-weight: 600; }
+.last-before ul { list-style: none; margin: .4em 0; padding: 0; display: flex; flex-direction: column; gap: .5em; }
+.last-before li p { margin: .15em 0 0; max-width: 75ch; }
+@media (pointer: coarse) {
+  .last-before > summary { min-height: 44px; display: flex; align-items: center; }
+  .last-before :is(li, p) > a { min-height: 44px; display: inline-flex; align-items: center; }
+}
+/* ---------- Round 3, table group: the GM's map screen at the table ---------- */
+/* On a laptop the window never scrolls while a map is up: the content is the window's height, a banner
+   above the map (Showing players · Stop showing) keeps its place, and the map takes what is left. */
+@media (min-width: 801px) {
+  .layout-body > .content:has(> .map-page) { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h)); box-sizing: border-box; overflow: hidden; }
+  .layout-body > .content:has(> .map-page) > * { flex: none; }
+  .layout-body > .content:has(> .map-page) > .map-page { flex: 1 1 auto; height: auto; min-height: 0; }
+  .player-mode .layout-body > .content:has(> .map-page) { height: calc(100vh - var(--topbar-h) - 42px); }
+  /* With the playing bar up nothing more comes off: .content already keeps the bar's height as its bottom padding, inside this height. */
+}
+/* "As players see it" (src/asPlayers.tsx): the players' map over the GM's own, in a coloured frame, the panel beside it left free. */
+.as-players-pick > p { flex: 1 0 100%; margin: 0; }
+.map-body > .as-players { position: absolute; inset: 0; z-index: 1100; display: flex; flex-direction: column; background: #0d0c10; border: 3px solid #4fc3f7; box-sizing: border-box; }
+.map-body:has(> .map-panel) > .as-players { right: 341px; }
+.as-players-bar { display: flex; align-items: center; gap: .6em; padding: .4em .8em; background: color-mix(in srgb, #4fc3f7 18%, var(--panel)); border-bottom: 1px solid #4fc3f7; font-size: .9rem; }
+.as-players-bar > span { flex: 1; min-width: 0; }
+.as-players-map { position: relative; flex: 1; min-height: 0; display: flex; }
+.as-players-map > .live-map-wrap { flex: 1; min-width: 0; min-height: 0; gap: 0; }
+
+/* Round 3, the pages group: a page picker that makes a page, tags as links, Files' tiles, merging */
+.page-picker-make { padding: .35em .5em; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: .25em; }
+.page-picker-make-kinds { display: flex; flex-wrap: wrap; gap: .25em; }
+a.tag-link { color: inherit; text-decoration: none; }
+a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
+.everything-tag { margin: .5em 0; }
+.family-sibling { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.history-look { white-space: normal; max-height: 360px; }
+.history-look h3 { margin: 0 0 .3em; }
+.history-changes { list-style: none; margin: .2em 0 0; padding: 0; }
+.history-changes li { margin: .1em 0; }
+.history-changes del { color: var(--danger, #c0392b); text-decoration: line-through; }
+.history-changes ins { text-decoration: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; padding: 0 .15em; }
+.asset-tiles { list-style: none; margin: .75em 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6em; }
+.asset-tile { display: flex; flex-direction: column; gap: .25em; min-width: 0; }
+.asset-tile-open { display: flex; flex-direction: column; align-items: stretch; gap: .2em; padding: .35em; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.asset-tile-open:hover, .asset-tile-open:focus-visible { border-color: var(--accent); }
+.asset-thumb { display: grid; place-items: center; aspect-ratio: 4/3; background: var(--panel-2); border-radius: 6px; overflow: hidden; font-size: 2rem; color: var(--muted); }
+.asset-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.asset-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.asset-tile > .button { align-self: flex-start; }
+/* On a laptop the list's tools are all in one row: the phone's fold button isn't needed. */
+.list-tools-toggle { display: none; }
+@media (max-width: 800px) {
+  /* PAGES-9: a list's first screen is the list. The filter box stays; tags, Manage tags, the campaign box,
+     Cards | Table and the table's own tools wait behind one button (a tag picked keeps them open). */
+  .list-tools-toggle { display: inline-flex; min-height: 44px; flex: none; }
+  .list-tools:not(.open) > :not(.search, .list-tools-toggle) { display: none; }
+  .list-tools:not(.open) ~ .page-table .page-table-tools { display: none; }
+  /* A page's Edit, Show this page and More in one row (More's own buttons wrap under it when open). */
+  .page-actions { flex-wrap: nowrap; }
+  .page-actions:has(.page-more.open) { flex-wrap: wrap; }
+  .page-actions > .primary { flex: 1 1 auto; }
+  .page-actions > :not(.page-more, .menu-wrap) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* PAGES-6: writing on a phone. The editor's jump row scrolls away with the page, the formatting
+     buttons are one row that scrolls sideways (the secret passages first after Undo and Redo), and while
+     the text has the keyboard the Save bar stops sticking to the foot and waits at the end of the form. */
+  .edit-jumps { position: static; }
+  .pm-editor .pm-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; min-width: 0; position: relative; }
+  /* (relative: a hidden label inside, placed absolutely, is clipped by the row instead of widening the page.) */
+  .pm-editor .pm-toolbar::-webkit-scrollbar { display: none; }
+  .pm-editor .pm-toolbar > * { flex: none; }
+  .pm-editor .pm-toolbar > :nth-child(-n + 2) { order: -2; }
+  .pm-editor .pm-toolbar > .pm-tool.wide { order: -1; }
+  .content:has(.pm-page:focus-within, textarea:focus) .editor-bar { position: static; }
+}
+/* the mapsbuild group (round 3): the builder takes the whole window on a laptop (17d) */
+.builder-menu-toggle { display: none; }
+@media (min-width: 801px) {
+  .builder-menu-toggle { display: inline-flex; align-items: center; gap: .35em; }
+  .app-shell.builder-wide .layout-body { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.builder-wide .layout-body > .sidebar { display: none; }
+  .app-shell.builder-wide .playing-dock { left: 0; }
+/* maps inside maps (17b): the way up beside a map's name, and a map's card listed after the map it is inside */
+.map-up { display: inline-flex; align-items: center; gap: .25em; font-size: .85rem; white-space: nowrap; }
+.map-card-inside { border-left: 3px solid var(--accent); }
+.map-inside { margin: .2em 0 0; }
+/* print: the names on a printed map, and the choice between names and a key (17a), never on paper */
+.print-map-names { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.print-map-show { margin: 0 0 .6em; }
+@media print { .print-map-show { display: none; } }
+/* phone maps (17j): the layers row waits behind the Layers tool while every layer shows, and the pin editor's colours are big enough to tap */
+@media (max-width: 800px) { .map-legend.map-legend-fold { display: none; } }
+@media (pointer: coarse) { .pin-editor .swatches { gap: 6px; } .pin-editor .swatch { width: 44px; height: 44px; } }
+/* ---------- the publish group (round 3: Ready to publish?, a map's Private chip, arms in the picture box, lists drawn as they scroll) ---------- */
+.ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
+.ready-to-publish .ready-gaps { margin: 0; padding-left: 1.2em; }
+.ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
+.ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
+.map-toolbar .vis-control { flex-shrink: 0; }
+@media (max-width: 800px) {
+  .map-toolbar .vis-control .vis-change { display: none; }
+}
+.arms-portrait { gap: .5em; }
+.arms-portrait .arms-badge-button { padding: 0; border: none; background: none; min-height: 0; }
+.arms-portrait .arms-picture { display: block; max-height: 150px; width: auto; }
+@media (max-width: 800px) {
+  .arms-portrait { gap: .2em; }
+  .arms-portrait .arms-picture { max-height: 80px; }
+}
+.draw-more { justify-content: center; align-items: center; gap: .6em; margin: 1em 0; flex-wrap: wrap; }
+/* ---------- Round 3, start group: the first minutes and keeping work safe ---------- */
+/* Getting started leads with one step (FIRSTRUN-16); the rest fold under "All the steps". */
+.getting-started-next { border: 1px solid var(--accent); border-radius: var(--radius); padding: .7em .9em; margin: .2em 0 .7em; background: color-mix(in srgb, var(--accent) 7%, transparent); display: flex; flex-direction: column; gap: .4em; }
+.getting-started-next p { margin: 0; }
+.getting-started-next-title strong { font-size: 1.05rem; }
+.getting-started-all > summary { cursor: pointer; margin-bottom: .4em; }
+/* Empty lists: what the kind is for, and its first page (FIRSTRUN-11). */
+.empty .empty-list-what { margin: 0 auto .8em; max-width: 60ch; }
+.session-holds { max-width: 70ch; }
+/* The front page: a player's way to the invite box, and each book's dates (FIRSTRUN-13, SAFETY-12). */
+.home-header .invite-jump { margin: .2em 0 0; }
+.book small.book-dates { margin-top: .1em; }
+/* Keeping a world safe from day one (SAFETY-3), and a world put back from a backup (SAFETY-12). */
+.keep-safe, .restored-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
+.keep-safe { border-color: var(--warn, #d9a441); }
+.keep-safe p, .restored-note p { margin: 0; flex: 1 1 30ch; }
+/* "How the menus work": the words are the button (FIRSTRUN-12). */
+.help-button.help-words { width: auto; height: auto; min-width: 0; border: 0; border-radius: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+@media (pointer: coarse) {
+  .getting-started-next :is(button, .button), .keep-safe :is(button, .button), .restored-note :is(button, .button), .home-header .invite-jump button { min-height: 44px; }
+}
+/* ——— The players group (round 3, the owner's 18): the Journal's tabs on a phone, Suggest an edit in plain words, buying several, the welcome, the X-card at the top of Now, Leave on Me ——— */
+.journal-tabs { display: flex; flex-wrap: wrap; gap: .4em; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))); z-index: 700; margin: 0 -1em 1em; padding: .4em 1em; background: var(--bg); }
+.journal-tabs button { min-height: 44px; border-radius: 999px; padding: 0 1em; background: var(--panel-2); border-color: transparent; font-weight: 500; }
+.journal-tabs button.on { background: var(--accent); color: var(--accent-ink); }
+.suggest-quote { margin: 0; padding: .5em .8em; border-left: 3px solid var(--border); background: var(--panel-2); max-height: 12em; overflow: auto; }
+.room-welcome { position: relative; }
+.room-welcome h2 { margin: 0 2.4em .4em 0; display: flex; align-items: center; gap: .4em; font-size: 1.15rem; }
+.room-welcome p { margin: .3em 0; }
+.room-welcome-tabs { margin: .3em 0 .7em; padding-left: 1.2em; display: flex; flex-direction: column; gap: .25em; }
+.room-welcome-close { position: absolute; top: .4em; right: .4em; min-width: 44px; min-height: 44px; justify-content: center; }
+.room-head-xcard { flex-basis: 100%; }
+.room-head-xcard .xcard { margin: .3em 0 0; }
+.room-head-xcard .xcard-button { min-height: 44px; }
+@media (min-width: 801px) { .room-head-xcard { display: none; } }
+.room-foot button.link { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
+.room-leave { text-align: center; margin: .4em 0 1em; }
+.room-leave .leave-world { min-height: 44px; }
+.buy-count { display: inline-flex; align-items: center; gap: .4em; }
+.buy-count input { width: 4.5em; }
+@media (max-width: 800px) { .stock-table td > .muted.small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
+.wiki-footer button.link { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }

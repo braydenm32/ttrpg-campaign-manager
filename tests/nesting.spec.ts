@@ -1,5 +1,6 @@
 import { expect, open, setView, test, type Page } from './fixtures'
 import { getRecord, putBack, type Row } from './lib/records'
+import { nestedOrder, parentsOf } from '../src/mapNesting'
 
 /**
  * Pages under pages of their own kind, on a laptop: a faction made "under" another sits under it in
@@ -7,6 +8,9 @@ import { getRecord, putBack, type Row } from './lib/records'
  * child, moves up a level when its parent is deleted and goes back with Undo; restoring a deleted
  * page never makes a circle of pages. In the player view a
  * GM-only parent of a page players can see is never named: not on the page, nor in the list.
+ *
+ * Maps inside maps (17b): a map a pin opens is listed after that map with “Inside …” and has “Up to:”
+ * beside its name, worked out from the reader's pins; a parent map kept from players is never named.
  *
  * Each test puts back what it changed.
  */
@@ -186,5 +190,61 @@ test('restoring a deleted page leaves alone a page that it now sits under, so no
         }),
       b.id,
     )
+  }
+})
+
+test('maps inside maps: a map a pin opens has its parent, never itself or a circle (17b)', () => {
+  const maps = [
+    { id: 'world', name: 'Vael' },
+    { id: 'reach', name: 'The Reach', locationId: 'place-reach' },
+    { id: 'town', name: 'Cinderford' },
+    { id: 'crypt', name: 'Crypt' },
+  ]
+  const pin = (mapId: string, more: Record<string, string>) => ({ mapId, ...more })
+  const parents = parentsOf(maps, [
+    pin('world', { entityId: 'place-reach' }),
+    pin('reach', { childMapId: 'town' }),
+    pin('town', { childMapId: 'town' }),
+    pin('crypt', { childMapId: 'world' }),
+    pin('world', { childMapId: 'crypt' }),
+  ])
+  expect(parents.get('reach')).toBe('world')
+  expect(parents.get('town')).toBe('reach')
+  // world and crypt open each other: the circle is cut, and both are still listed
+  expect(parents.has('world') && parents.has('crypt')).toBe(false)
+  expect(nestedOrder(maps, parents).map(({ map, depth }) => `${map.id}:${depth}`)).toHaveLength(4)
+  // each map comes after the one it is inside, a step deeper
+  const order = nestedOrder(maps, parents).map(({ map, depth }) => `${map.id}:${depth}`)
+  const at = (id: string) => order.findIndex((x) => x.startsWith(`${id}:`))
+  expect(at('town')).toBe(at('reach') + 1)
+  expect(Number(order[at('town')].split(':')[1])).toBe(Number(order[at('reach')].split(':')[1]) + 1)
+})
+
+test('the Maps list nests a map under the map that opens it, the map has a way up, and players never get a GM-only parent named (17b)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const reach = world.map('The Ashenreach')
+  const town = world.map('Cinderford')
+  await open(page, `${w}/maps`)
+  const card = (name: string) => page.locator('.map-card').filter({ has: page.locator('h2', { hasText: new RegExp(`^${name}`) }) })
+  await expect(card('Cinderford').locator('.map-inside')).toHaveText('Inside The Ashenreach')
+  await expect(card('The Glass Barrow').locator('.map-inside')).toHaveText('Inside Cinderford')
+  await open(page, `${w}/maps/${town.id}`)
+  await page.getByRole('link', { name: 'Up to: The Ashenreach' }).click()
+  await page.waitForURL(new RegExp(`/maps/${reach.id}`))
+  // the Ashenreach kept from players: Cinderford is listed and opened with no word of it
+  const before = (await getRecord(page, 'maps', reach.id))!
+  await putBack(page, 'maps', [[reach.id, { ...before, visibility: 'gm' }]])
+  try {
+    await setView(page, world, 'player')
+    await open(page, `${w}/maps`)
+    await expect(page.locator('.map-card').filter({ has: page.locator('h2', { hasText: /^Cinderford/ }) })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('Ashenreach')
+    await open(page, `${w}/maps/${town.id}`)
+    await expect(page.locator('.map-title')).toHaveText('Cinderford')
+    // (it may be inside another map they can see; never the hidden one)
+    await expect(page.locator('body')).not.toContainText('Ashenreach')
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'maps', [[reach.id, before]])
   }
 })

@@ -428,3 +428,40 @@ test('the Month draws an event that lasted across every day it ran', async ({ pa
   await expect(grid.locator('.month-day').nth(1).locator(bars)).toHaveCount(0)
   await expect(grid.locator('.month-day').nth(2).locator(`${bars}.from`)).toHaveText(WAR)
 })
+
+test('a day tapped on the Month lists what is on it under the grid, kept in the address; players get only what they can see (CAMPAIGN-10)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  // Two events on 14 Frostcall 3002 (the war is still going on then): one players know, one GM only.
+  const shown = { id: crypto.randomUUID(), worldId: world.id, type: 'event', name: 'ZZ Day list, players know', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], eventEra: 'campaign', eventWhen: { year: 3002, month: 10, day: 14 }, createdAt: Date.now(), updatedAt: Date.now() }
+  const secret = { ...shown, id: crypto.randomUUID(), name: 'ZZ Day list, GM only', visibility: 'gm' }
+  await open(page, w)
+  await putBack(page, 'entities', [[shown.id, shown], [secret.id, secret]])
+  try {
+    await open(page, `${w}/timeline?view=month&month=3002-11`)
+    const list = page.locator('.month-day-list')
+    await expect(list).toHaveCount(0)
+    await page.getByRole('button', { name: 'What’s on 14 Frostcall' }).click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('day')).toBe('14')
+    await expect(list).toContainText('14 Frostcall 3002')
+    await expect(list.getByRole('link', { name: shown.name })).toBeVisible()
+    await expect(list).toContainText(`${secret.name} (GM only)`)
+    await expect(list.getByRole('link', { name: WAR })).toBeVisible()
+    // Back from an event comes back to the same day.
+    await list.getByRole('link', { name: shown.name }).click()
+    await expect.poll(() => new URL(page.url()).pathname).toContain('/p/')
+    await page.goBack()
+    await expect(list.getByRole('link', { name: shown.name })).toBeVisible()
+    // Another month lets the day go.
+    await page.getByRole('button', { name: 'Next month' }).click()
+    await expect(list).toHaveCount(0)
+    expect(new URL(page.url()).searchParams.get('day')).toBeNull()
+
+    await setView(page, world, 'player')
+    await open(page, `${w}/timeline?view=month&month=3002-11&day=14`)
+    await expect(list.getByRole('link', { name: shown.name })).toBeVisible()
+    await expect(list).not.toContainText(secret.name)
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'entities', [[shown.id, null], [secret.id, null]])
+  }
+})

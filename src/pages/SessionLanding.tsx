@@ -62,6 +62,12 @@ export default function SessionLanding() {
                   ? 'No campaign is being run just now: they’re all paused or finished. Pick one up again below, or make a new one.'
                   : 'No campaign yet. A campaign is one group’s story in this world; its sessions are planned, played and wrapped up here.'}
           </p>
+          {/* What a session holds, while there is none yet (FIRSTRUN-11). */}
+          {!next && campaign && (
+            <p className="muted session-holds">
+              Each session has three parts: <strong>Prepare</strong> (the scenes, clues and fights you plan), <strong>Play</strong> (the Lectern, your screen at the table) and <strong>Wrap up</strong> (what happened, the recording and the recap).
+            </p>
+          )}
         </div>
       </header>
       <div className="row wrap">

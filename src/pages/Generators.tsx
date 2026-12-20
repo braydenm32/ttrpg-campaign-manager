@@ -21,7 +21,7 @@ import {
   type ShopPick,
 } from '../generators'
 import { ShopChoices } from '../shopStock'
-import { useVisibleEntities, useWorld } from '../hooks'
+import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { GeneratorFlavour, keepSecretsSecret } from '../ai/Flavour'
 import { useKept } from '../ai/kept'
 import { Markdown } from '../Markdown'
@@ -51,7 +51,9 @@ export default function Generators() {
   // A tavern's menu is priced beside what a mug of ale costs in this world.
   const coins = menuCoinsOf(world, system)
   // “Tavern menus”, the dungeon generator, names and treasure (the Toolbox, search) land on their own part of this long page.
-  useKeepScroll(!!world)
+  // The page waits for the world's pages before it draws its parts, so nothing moves down as your tables arrive (POLISH-7).
+  const reading = stillReading(entities)
+  useKeepScroll(!!world && !reading)
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
@@ -88,16 +90,26 @@ export default function Generators() {
 
   if (!isGM) return <Empty>Generators are a GM tool. Switch back to the GM view to use them.</Empty>
   const tables = entities.filter((e) => e.type === 'table')
+  const head = (
+    <header className="page-header">
+      <div>
+        <h1>
+          <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
+        </h1>
+        <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
+      </div>
+    </header>
+  )
+  if (reading)
+    return (
+      <div className="page more-screen">
+        {head}
+        <p className="muted">Reading your tables…</p>
+      </div>
+    )
   return (
     <div className="page more-screen">
-      <header className="page-header">
-        <div>
-          <h1>
-            <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
-          </h1>
-          <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
-        </div>
-      </header>
+      {head}
       {/* A long page (four screens on a laptop, eight on a phone): a row to jump to each maker (the owner's 9a). */}
       {world && (
         <JumpRow

@@ -958,7 +958,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         {books.map((s) => {
           const book = inBook(chaptersOf(s.id, tales))
           return (
-            <li key={s.id}>
+            <li key={s.id} className={storyCover(s) ? 'with-cover' : undefined}>
+              {storyCover(s) && <img className="book-cover" src={storyCover(s)} alt="" loading="lazy" />}
               <a href={`#b-${bookSlug.get(s.id)}`}>{s.name}</a>
               <Private show={s.visibility === 'gm'} />
               <span className="sum">
@@ -1126,8 +1127,13 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   )
 
   // ---------- the frame ----------
-  const cover = picture(world.coverId, COVER)
   const description = prose(world.description)
+  // A world with no cover of its own opens on its widest map, the one no page owns (WORLDBUILDING-8), as a way in.
+  const mainMap = world.coverId
+    ? undefined
+    : [...rows.maps].filter((m) => !!m.imageId && !(m.locationId && byId.has(m.locationId))).sort((a, b) => b.width * b.height - a.width * a.height || nameOrder.compare(a.name, b.name))[0]
+  const cover = picture(world.coverId, COVER) ?? (mainMap ? picture(mainMap.imageId, COVER) : undefined)
+  const readCount = [pages.length && (pages.length === 1 ? '1 page' : `${pages.length} pages`), rows.maps.length && (rows.maps.length === 1 ? '1 map' : `${rows.maps.length} maps`), books.length && (books.length === 1 ? '1 story' : `${books.length} stories`)].filter(Boolean) as string[]
   const Home = () => (
     <section className="view" id="home" data-nav="home" data-title="">
       {whole && (
@@ -1135,9 +1141,25 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           This is the owner’s own copy: it holds everything, {words.building ? 'private' : 'GM-only'} pages, notes and passages included (each is marked). Don’t pass it on. For a copy to share, save the {words.building ? 'public' : 'players’'} one instead.
         </p>
       )}
-      {cover && <img className="cover" src={cover} alt="" />}
+      {cover &&
+        (mainMap ? (
+          <a className="cover-link" href={`#m-${mapSlug.get(mainMap.id)}`} title={`Open the map: ${mainMap.name}`}>
+            <img className="cover" src={cover} alt={mainMap.name} />
+          </a>
+        ) : (
+          <img className="cover" src={cover} alt="" />
+        ))}
       <h1 className="world-name">{world.name}</h1>
-      {description && <div className="prose" dangerouslySetInnerHTML={{ __html: description }} />}
+      {description ? (
+        <div className="prose" dangerouslySetInnerHTML={{ __html: description }} />
+      ) : (
+        readCount.length > 0 && (
+          <p className="lede">
+            {readCount.length === 1 ? readCount[0] : `${readCount.slice(0, -1).join(', ')} and ${readCount[readCount.length - 1]}`} to read.
+            {mainMap ? <> Start with <a href={`#m-${mapSlug.get(mainMap.id)}`}>the map of {mainMap.name}</a>, or pick a list below.</> : ' Pick a list below, or search.'}
+          </p>
+        )
+      )}
       <ul className="tiles kinds">
         {kinds.map((k) => (
           <li key={k.key}>

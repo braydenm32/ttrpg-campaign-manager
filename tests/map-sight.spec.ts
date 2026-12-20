@@ -654,6 +654,7 @@ async function gmMap(browser: Browser, name: string, pages: Row[], tokens: Row[]
   state.character_claims.push({ world_id: wid, entity_id: 'test-wren', user_id: 'u-sam', player_notes: '', approved: true, claimed_at: '2026-12-01T10:00:00Z' })
   await open(page, `${w}/maps`)
   await page.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(await plainPicture(page, 700, 700), 'base64') })
+  await page.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await page.waitForURL(/\/maps\/[^/]+$/)
   const map = (await readAll<Row & { name: string }>(page, 'maps')).find((m) => m.name === name)!
   await patchRecord(page, 'maps', map.id, { visibility: 'players', drawing: ROOMS })

@@ -9,11 +9,20 @@ import { db, keepVersion, type Entity } from './db'
 export const namesOf = (e: Pick<Entity, 'name' | 'aliases'>) =>
   [e.name, ...(e.aliases ?? [])].map((n) => n.trim().toLowerCase()).filter(Boolean)
 
-/** Looks pages up by any of their names (an exact name wins over a nickname). */
-export function nameIndex(entities: Entity[]) {
+const indexed = new WeakMap<Entity[], { length: number; byName: Map<string, Entity> }>()
+
+/**
+ * Looks pages up by any of their names (an exact name wins over a nickname). Worked out once per list
+ * of pages (SPEED-7: every Markdown box on a page asked again, and a page grew slower as the world
+ * did), so the map it gives back is shared: never change it.
+ */
+export function nameIndex(entities: Entity[]): Map<string, Entity> {
+  const kept = indexed.get(entities)
+  if (kept && kept.length === entities.length) return kept.byName
   const byName = new Map<string, Entity>()
   for (const e of entities) for (const n of (e.aliases ?? []).map((a) => a.trim().toLowerCase())) if (n && !byName.has(n)) byName.set(n, e)
   for (const e of entities) byName.set(e.name.trim().toLowerCase(), e)
+  indexed.set(entities, { length: entities.length, byName })
   return byName
 }
 

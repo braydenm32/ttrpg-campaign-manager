@@ -5,7 +5,7 @@
  * "Find a setting" on World settings searches it; the app's Ctrl K search can list it too.
  * Plain data, no React, so anything can read it.
  */
-import { sameLetters } from './text'
+import { folded, matches, rankOf, readQuery } from './finder'
 
 export type SettingsTab = 'features' | 'world' | 'sheets' | 'players' | 'account' | 'device' | 'data' | 'advanced' | 'about'
 
@@ -56,8 +56,12 @@ export interface SettingEntry {
   to: string
   /** Only in a world with game tools (left out of a worldbuilding world). */
   game?: boolean
+  /** Only in a worldbuilding world (left out of a world with game tools). */
+  building?: boolean
   /** Only in a copy of an example world, where it is on the page (FIRSTRUN-14: the small sample has no reset). */
   example?: boolean
+  /** Where a setting kept outside World settings lives, in words (FRAME-7: the ale price is on Generators). */
+  where?: string
 }
 
 const entry = (id: string, label: string, words: string, tab: SettingsTab | undefined, at?: string, game?: boolean): SettingEntry => ({
@@ -91,14 +95,15 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Players and sharing
   entry('sync', 'Cloud sync', 'cloud sync devices backup online sign in', 'players', 'sync'),
   entry('invites', 'Invite players', 'invite players link join claims who plays whom characters', 'players', 'invites'),
+  entry('players-see', 'What players will see', 'what players see get revealed hidden gm only starter set reveal first night ready', 'players', 'players-see', true),
   entry('wiki-link', 'Public wiki link', 'wiki link public share read-only readers', 'players', 'wiki-link'),
   entry('co-gm', 'Co-GMs', 'co-gm cogm second gm another gm share edit', 'players', 'co-gm'),
   // Account
-  entry('account', 'Your account', 'account sign in sign out log out email password delete my account', 'account', 'account'),
+  entry('account', 'Your account', 'account sign in sign out log in login log out logout email password delete my account', 'account', 'account'),
   entry('cloud-space', 'Cloud space', 'cloud space storage used files full megabytes', 'account', 'account'),
   entry('keys-in-account', 'Save my keys to my account', 'ai keys account save keys every device', 'device', 'ai-keys'),
   // This device
-  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment colours appearance', 'device', 'theme'),
+  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
   entry('help-tips', 'Help tips', 'help tips ? question marks hints', 'device', 'theme'),
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),
@@ -106,6 +111,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('voice', 'Voice for reading aloud', 'voice read aloud speech speak', 'device', 'voice'),
   // Data and backups
   entry('backup', 'Backups', 'backup download export save copy json', 'data', 'backup'),
+  { ...entry('ready-to-publish', 'Ready to publish?', 'ready to publish public private readers pins relationships ties chapters make public all at once', 'data', 'ready-to-publish'), building: true },
   entry('one-file', 'Save the world as one web page', 'one web page html wiki file export offline publish', 'data', 'one-file'),
   entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
   entry('update-notes', 'Update from Obsidian', 'obsidian vault markdown notes update re-import', 'data', 'update-notes'),
@@ -115,6 +121,13 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Advanced
   entry('oneshot', 'One-shot reset', 'one-shot oneshot reset starting point run again convention', 'advanced', 'oneshot', true),
   entry('packs', 'Map pieces for this world', 'map pieces packs your own pictures tokens', 'advanced', 'packs'),
+  // Kept outside World settings, where they are used (FRAME-7): each opens where it lives.
+  { id: 'menu-coins', label: 'Price of a mug of ale (every menu price)', words: 'coins coin currency money price prices cost ale mug menu tavern gold silver copper', to: 'generators?at=menu', where: 'Generators › A tavern’s menu' },
+  { id: 'token-rules', label: 'Hold still, own turn only and Can draw', words: 'table rules token rules hold still freeze own turn their turn can draw drawing players move tokens', to: 'maps?for=tokens', where: 'a map › Tokens', game: true },
+  { id: 'fog', label: 'Fog of war on a map', words: 'fog fog of war cover uncover hide reveal', to: 'maps?for=fog', where: 'a map › What players see', game: true },
+  { id: 'place-prompt', label: 'Ask “What is here?” each time', words: 'ask this each time what is here pin place prompt new pin', to: 'maps', where: 'a map, as you put a pin down' },
+  { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything', where: 'any list of pages › Manage tags' },
+  { id: 'date-time', label: 'The world’s date, time of day and weather', words: 'date time time of day weather today clock hour season', to: 'date', where: 'History › Date and time' },
   // About
   entry('about', 'About, privacy and terms', 'about privacy policy terms version guide', 'about'),
 ]
@@ -124,28 +137,27 @@ export const AT_TAB: Record<string, SettingsTab> = Object.fromEntries(SETTINGS_I
 
 /**
  * The words typed, each of which must begin a word of the text (either apostrophe, a hyphen or a
- * space: `sameLetters`), never letters inside one (FRAME-7: “layers” found Players, “ale” Calendar).
+ * space: `sameLetters`), never letters inside one (FRAME-7: “layers” found Players, “ale” Calendar),
+ * with one slip forgiven in a longer word: the app's one matcher (src/finder.ts).
  */
-const words = (q: string) => sameLetters(q).split(/\s+/).filter(Boolean)
-const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const has = (text: string, q: string[]) => {
-  const t = sameLetters(text)
-  return q.every((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(w)}`, 'u').test(t))
-}
+const has = (text: string, query: string) => matches(query, text)
 
-/** The settings that match what was typed (nothing for nothing typed). */
+/** The settings that match what was typed (nothing for nothing typed), the one named so first. */
 export function findSettings(query: string, opts: { building?: boolean; example?: boolean } = {}): SettingEntry[] {
-  const q = words(query)
-  if (!q.length) return []
+  const q = readQuery(query)
+  if (!q.q) return []
   // Its own name and words only: "backup" shouldn't list everything in Data and backups.
-  return SETTINGS_INDEX.filter((e) => !(opts.building && e.game) && !(e.example && !opts.example) && has(`${e.label} ${e.words}`, q))
+  return SETTINGS_INDEX.filter((e) => !(opts.building && e.game) && !(e.building && !opts.building) && !(e.example && !opts.example))
+    .map((e, i) => ({ e, i, rank: rankOf(q, [folded(e.label)], folded(e.words)) }))
+    .filter((x) => x.rank > 0)
+    .sort((a, b) => b.rank - a.rank || a.i - b.i)
+    .map((x) => x.e)
 }
 
 /** Whether a section has what was typed, in its name, its line or one of its settings. */
 export function sectionMatches(id: SettingsTab | 'calendar', query: string, opts: { building?: boolean; example?: boolean } = {}) {
-  const q = words(query)
-  if (!q.length) return true
+  if (!readQuery(query).q) return true
   const s = SETTINGS_SECTIONS.find((x) => x.id === id)
-  if (s && has(`${s.label} ${s.blurb}`, q)) return true
+  if (s && has(`${s.label} ${s.blurb}`, query)) return true
   return findSettings(query, opts).some((e) => (id === 'calendar' ? e.id === 'calendar' : e.tab === id))
 }

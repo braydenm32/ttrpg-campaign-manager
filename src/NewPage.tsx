@@ -19,6 +19,9 @@ export function useCreatePage(world: World | null | undefined) {
     const e = template ? fromTemplate(template) : { ...blankEntity(world.id, type, `New ${label.one}`), ...(customType ? { customType } : {}) }
     // A new event starts on the world's today, in the part of the timeline today is in.
     if (type === 'event' && !template) Object.assign(e, eventToday(world, building))
+    // A player character's page is its player's own, so in a game world it starts visible to players
+    // (the owner's answer 12b); its GM notes and secret passages stay hidden as on every page.
+    if (type === 'pc' && !building) e.visibility = 'players'
     openNewPage(navigate, e)
   }
 }

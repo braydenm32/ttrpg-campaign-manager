@@ -148,7 +148,7 @@ function LinkSlot({ x, detail, onChange, pages }: Omit<SlotProps, 'calendar'>) {
   const written = detail && !page ? detail.value.trim() : ''
   return (
     <span className="link-slot">
-      <PagePicker entities={offered} value={page?.id ?? ''} onPick={(id) => onChange(byId.get(id)?.name ?? '', { to: id || undefined })} placeholder="Find a page…" label={x.name} />
+      <PagePicker entities={offered} value={page?.id ?? ''} onPick={(id, made) => onChange((made ?? byId.get(id))?.name ?? '', { to: id || undefined })} placeholder="Find a page…" label={x.name} />
       {written && <span className="muted small">Written as “{written}”, which isn’t a page here. Pick a page to link it.</span>}
       {page && page.visibility === 'gm' && !detail?.gm && <span className="muted small">{page.name} is hidden, so this detail stays hidden too until that page is shown.</span>}
     </span>

@@ -282,3 +282,38 @@ test('the public wiki of a world with no game reads as a setting', async ({ page
     await copy.remove()
   }
 })
+
+test('a progress clock that fills stays where it is until the page is opened again, and a page picker puts an exact name first (CAMPAIGN-7, CAMPAIGN-14)', async ({ page, world }) => {
+  const now = Date.now()
+  const blank = { worldId: world.id, summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const pages = [
+    { ...blank, id: crypto.randomUUID(), type: 'faction', name: 'ZZ Lantern of the Ninth', clocks: [{ id: 'zz-c1', name: 'ZZ The flood', segments: 4, filled: 3 }] },
+    { ...blank, id: crypto.randomUUID(), type: 'item', name: 'Old ZZ Lantern' },
+    { ...blank, id: crypto.randomUUID(), type: 'faction', name: 'ZZ Lantern' },
+  ]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', pages.map((p) => [p.id, p as Row]))
+  try {
+    await open(page, `/w/${world.slug}/clocks`)
+    const grids = page.locator('.clock-grid')
+    const flood = page.locator('.clock-row', { hasText: 'ZZ The flood' })
+    await expect(grids.first().locator('.clock-row', { hasText: 'ZZ The flood' })).toBeVisible()
+    const at = (await flood.boundingBox())!
+    await page.getByRole('button', { name: 'Fill a segment of “ZZ The flood”' }).click()
+    await expect.poll(async () => ((await getRecord(page, 'entities', pages[0].id))?.clocks as { filled: number }[])[0].filled).toBe(4)
+    // Full now, and still under the finger: not moved down to Run out while the page is open.
+    await expect(grids.first().locator('.clock-row', { hasText: 'ZZ The flood' })).toBeVisible()
+    const still = (await flood.boundingBox())!
+    expect(Math.abs(still.y - at.y)).toBeLessThan(2)
+    await open(page, `/w/${world.slug}/clocks`)
+    await expect(page.locator('h2', { hasText: 'Run out' })).toBeVisible()
+    await expect(grids.last().locator('.clock-row', { hasText: 'ZZ The flood' })).toBeVisible()
+
+    // The picker: the exact name first, then names that start with it, then the rest.
+    await page.getByRole('button', { name: '+ New clock' }).click()
+    await page.getByRole('combobox', { name: /On which page/ }).fill('zz lantern')
+    await expect(page.locator('.page-picker-list button')).toHaveText([/ZZ Lantern$/, /ZZ Lantern of the Ninth/, /Old ZZ Lantern/])
+  } finally {
+    await putBack(page, 'entities', pages.map((p) => [p.id, null]))
+  }
+})

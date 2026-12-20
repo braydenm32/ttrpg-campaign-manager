@@ -496,8 +496,8 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
       <PagePicker
         entities={entities.filter((e) => ['npc', 'pc', 'faction', 'deity', 'custom'].includes(e.type))}
         placeholder="+ Add from a page (reads HP and AC from its details)…"
-        onPick={(id) => {
-          const page = byId.get(id)
+        onPick={(id, made) => {
+          const page = made ?? byId.get(id)
           if (page) onChange((x) => void x.foes.push(foeFromEntity(page)))
         }}
       />

@@ -1,4 +1,4 @@
-import { CaretRight, Door, Eye, LockSimple, LockSimpleOpen, Pause, SelectionSlash, SignOut, X } from '@phosphor-icons/react'
+import { CaretRight, Door, Eye, LockSimple, LockSimpleOpen, MapPin, Pause, SelectionSlash, SignOut, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { pinsForPlayers } from './cloud/liveMap'
 import { useDialog } from './components'
@@ -18,10 +18,10 @@ import { sightNow } from './sightNow'
 /**
  * The GM corner of the master screen (src/masterScreen.tsx): a round "GM" button in a corner that asks
  * for the PIN (src/masterPin.ts) on a big number pad, and, with the right PIN, a panel that stays open
- * until Lock: Uncover, Cover again, Reveal what's here, Hold still, Next turn, Leave the master screen.
+ * until Lock: Uncover, Cover again, Reveal tokens here, Reveal pins here, Hold still, Next turn, Leave.
  * Everything here writes as the GM's own app does (the fog's shapes, a pin's or token's visibility, the
  * GM's switches, the fight on the Lectern), and nothing GM-only is ever drawn: no list of hidden things,
- * no names but the ones players are told, only counts. Its notes are its own (MasterToast): the app's
+ * no names but the ones players are told (a reveal names what came out, as players now get it). Its notes are its own (MasterToast): the app's
  * usual note isn't on this page, so nothing written for the GM's own screen (a condition running out on
  * a foe's real name) shows up here.
  */
@@ -29,13 +29,18 @@ import { sightNow } from './sightNow'
 type Point = [number, number]
 
 /** What a tap or drag on the map does while the corner is open (none: tokens move, freely). */
-export type CornerTool = 'uncover' | 'cover' | 'reveal'
+export type CornerTool = 'uncover' | 'cover' | 'reveal' | 'pins'
 
 export const CORNER_TOOLS: Record<CornerTool, { label: string; hint: string; icon: typeof Eye }> = {
   uncover: { label: 'Uncover', hint: 'Tap a room, or drag a circle', icon: Door },
   cover: { label: 'Cover again', hint: 'Tap a room to hide it', icon: SelectionSlash },
-  reveal: { label: 'Reveal what’s here', hint: 'Tap a spot: anything hidden there appears', icon: Eye },
+  // (tokens and pins apart, so a tap for a hidden foe never brings out a key note standing by it)
+  reveal: { label: 'Reveal tokens here', hint: 'Tap a spot: a hidden token there appears', icon: Eye },
+  pins: { label: 'Reveal pins here', hint: 'Tap a spot: a hidden pin there appears', icon: MapPin },
 }
+
+/** What a reveal tool brings out: tokens only, or pins only. */
+export type RevealWhat = 'tokens' | 'pins'
 
 // ---------- the screen's own note, with Undo ----------
 
@@ -43,6 +48,8 @@ export interface MasterNote {
   id: number
   text: string
   undo?: () => unknown
+  /** Stays up (its Undo with it) until the next tap on the map, not for NOTE_FOR. */
+  stay?: boolean
 }
 
 let noteIds = 1
@@ -50,9 +57,11 @@ let noteIds = 1
 /** The master screen's own note (never the app's: see above), with Undo when given. */
 export function useMasterToast() {
   const [note, setNote] = useState<MasterNote>()
-  const say = useCallback((text: string, undo?: () => unknown) => setNote({ id: noteIds++, text, undo }), [])
+  const say = useCallback((text: string, undo?: () => unknown, stay?: boolean) => setNote({ id: noteIds++, text, undo, stay }), [])
   const clear = useCallback(() => setNote(undefined), [])
-  return { note, say, clear }
+  /** A tap on the map: a note that stays until then goes. */
+  const tapped = useCallback(() => setNote((n) => (n?.stay ? undefined : n)), [])
+  return { note, say, clear, tapped }
 }
 
 /** How long a note stays: long enough to reach for Undo across the table. */
@@ -61,7 +70,7 @@ const NOTE_FOR = 8000
 export function MasterToastView({ note, clear }: { note: MasterNote | undefined; clear: () => void }) {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (!note) return
+    if (!note || note.stay) return
     const t = setTimeout(clear, NOTE_FOR)
     return () => clearTimeout(t)
   }, [note, clear])
@@ -112,7 +121,7 @@ export async function fogHere(map: WorldMap, mode: FogShape['mode'], at: Point, 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 /**
- * What Reveal what's here may bring out: a hidden token or a hidden point pin, and nothing else. Never a
+ * What the two reveal tools may bring out: a hidden token or a hidden point pin, and nothing else. Never a
  * region, a road or other line, a realm, a key note on the layer "Hex key", the party marker, a piece of
  * a drawn map, or a pin revealed to one player (`revealedTo`: left wholly alone, that list is the GM's).
  */
@@ -147,19 +156,19 @@ async function wouldShow(map: WorldMap, hidden: Pin[]) {
 }
 
 /**
- * Reveal what's here: hidden tokens and hidden point pins of the map within `r` of the spot (revealable)
- * come out, but only those players would see there and then. Anything that would stay hidden anyway (under
+ * Reveal tokens here (`what` 'tokens') or Reveal pins here ('pins'): hidden tokens, or hidden point
+ * pins, of the map within `r` of the spot (revealable) come out, but only those players would see there and then. Anything that would stay hidden anyway (under
  * the fog, a foe no character sees in Party's view, a pin whose day hasn't come) is left exactly as it was,
  * so a tap on it changes nothing and reads as a tap on an empty spot: the table can't tell a hidden thing
  * is there. A token goes through the token card's own Hidden box (setTokenHidden), a pin by "Players can
  * see this" (as its own editor does); a pin's page is never revealed by this. Each one written is looked at
  * again as players get the map, and one that didn't come out after all is put back at once. Returns how
- * many appeared and what puts them back.
+ * many appeared, their names as players now get them, and what puts them back.
  */
-export async function revealNear(mapId: string, at: Point, r: number) {
+export async function revealNear(mapId: string, at: Point, r: number, what: RevealWhat = 'tokens') {
   const map = await db.maps.get(mapId)
-  if (!map) return { appeared: 0, undo: async () => {} }
-  const near = (await db.pins.where({ mapId }).toArray()).filter((p) => revealable(p) && dist(p.position!, at) <= r)
+  if (!map) return { appeared: 0, names: [] as string[], undo: async () => {} }
+  const near = (await db.pins.where({ mapId }).toArray()).filter((p) => revealable(p) && !!p.token === (what === 'tokens') && dist(p.position!, at) <= r)
   const coming = await wouldShow(map, near)
   const backs = new Map<string, () => Promise<unknown>>()
   for (const p of coming) {
@@ -171,7 +180,8 @@ export async function revealNear(mapId: string, at: Point, r: number) {
     await db.pins.update(p.id, { visibility: 'players' })
     backs.set(p.id, () => db.pins.update(p.id, { visibility: was }))
   }
-  const out = backs.size ? new Set((await pinsForPlayers(await db.maps.get(mapId))).map((p) => p.id)) : new Set<string>()
+  // (what players now get, by the names they get: never a hidden page's name)
+  const out = backs.size ? new Map((await pinsForPlayers(await db.maps.get(mapId))).map((p) => [p.id, p.label])) : new Map<string, string | undefined>()
   // (one that didn't come out after all, the map having changed meanwhile: back as it was, at once)
   for (const [id, back] of [...backs]) {
     if (out.has(id)) continue
@@ -181,19 +191,26 @@ export async function revealNear(mapId: string, at: Point, r: number) {
   const kept = [...backs.values()]
   return {
     appeared: kept.length,
+    names: [...backs.keys()].map((id) => out.get(id)?.trim() || (what === 'tokens' ? 'A token' : 'A pin')),
     undo: async () => {
       for (const b of kept.reverse()) await b()
     },
   }
 }
 
-/** The note after Reveal what's here: how many appeared, never what; with none, the very words of an empty spot. */
-export function revealWords(appeared: number) {
-  if (!appeared) return 'Nothing hidden here.'
-  return appeared === 1 ? '1 thing appeared.' : `${appeared} things appeared.`
+/**
+ * The note after a reveal: what appeared, by the names players now get on the map (the table sees them
+ * anyway); with none, the very words of an empty spot, whichever button it was.
+ */
+export function revealWords(names: readonly string[]) {
+  if (!names.length) return 'Nothing hidden here.'
+  const most = 3
+  const named = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names
+  const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`
+  return `${list} appeared.`
 }
 
-/** Reveal what's here answers no sooner than this after the tap, whatever it found, so how long it took says nothing. */
+/** Either reveal answers no sooner than this after the tap, whatever it found, so how long it took says nothing. */
 export const REVEAL_ANSWER_AFTER = 700
 
 // ---------- the PIN pad ----------
@@ -385,8 +402,8 @@ export function GmCorner({
           </header>
           {map && (
             <>
-              {(['uncover', 'cover', 'reveal'] as const).map((t) => {
-                const off = t !== 'reveal' && !fogOn
+              {(['uncover', 'cover'] as const).map((t) => {
+                const off = !fogOn
                 return (
                   <button key={t} type="button" className="gm-corner-row" disabled={off} title={off ? fogWhy : undefined} onClick={() => setTool(t)}>
                     <Ico as={CORNER_TOOLS[t].icon} />
@@ -397,6 +414,17 @@ export function GmCorner({
                   </button>
                 )
               })}
+              {/* (the two reveals side by side, their hints in the bar once picked, so the panel is no taller) */}
+              <div className="gm-corner-pair">
+                {(['reveal', 'pins'] as const).map((t) => (
+                  <button key={t} type="button" className="gm-corner-row" title={CORNER_TOOLS[t].hint} onClick={() => setTool(t)}>
+                    <Ico as={CORNER_TOOLS[t].icon} />
+                    <span>
+                      <strong>{CORNER_TOOLS[t].label}</strong>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </>
           )}
           <button type="button" role="switch" aria-checked={hold} className={`gm-corner-row gm-corner-switch ${hold ? 'on' : ''}`} onClick={() => onHold(!hold)}>

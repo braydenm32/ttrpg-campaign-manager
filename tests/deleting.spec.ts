@@ -195,6 +195,8 @@ test('a file asks first, then goes with Undo, and comes back', async ({ page, wo
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   await page.locator('input[type=file]').first().setInputFiles({ name: 'deleting-test.png', mimeType: 'image/png', buffer: png })
   const card = page.locator('.asset-card', { has: page.getByRole('button', { name: 'Delete deleting-test.png' }) })
+  // Files are tiles (PAGES-13): a tile opens its card.
+  await page.locator('.asset-tile-open', { hasText: 'deleting-test.png' }).click()
   await expect(card).toBeVisible()
   try {
     const dialog = page.getByRole('dialog', { name: 'Delete the file “deleting-test.png”?' })

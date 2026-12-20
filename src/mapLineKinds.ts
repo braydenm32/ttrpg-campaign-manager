@@ -146,7 +146,7 @@ function middleOf(outline: [number, number][]): [number, number] {
  * map ([y up, x] and the name each shows); `unit` is how many map units a screen pixel covers when
  * the whole map is in view (names are written at a fixed size on screen, so that is when they crowd).
  */
-export function realmNameSpot(points: [number, number][], label: string, others: { at: [number, number]; name: string }[], unit: number): [number, number] | undefined {
+export function realmNameSpot(points: [number, number][], label: string, others: { at: [number, number]; name: string; box?: { x0: number; x1: number; y0: number; y1: number } }[], unit: number): [number, number] | undefined {
   const outline = smooth(points, true, 4)
   if (outline.length < 3) return undefined
   const mid = middleOf(outline)
@@ -154,7 +154,9 @@ export function realmNameSpot(points: [number, number][], label: string, others:
   // the name is spaced capitals about 17 px a letter; a pin is its marker and the name above it
   const halfW = Math.max(4, label.length) * 8.5 * unit
   const halfH = 13 * unit
+  // (a name the picture writes itself comes with its own box: `paintedSpots` in src/paintedNames.ts)
   const boxes = others.map((o) => {
+    if (o.box) return o.box
     const w = Math.max(18, o.name.length * 3.8) * unit
     return { x0: o.at[1] - w, x1: o.at[1] + w, y0: o.at[0] - 6 * unit, y1: o.at[0] + 62 * unit }
   })

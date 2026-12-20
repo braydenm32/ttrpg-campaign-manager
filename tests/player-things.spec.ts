@@ -264,6 +264,24 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
     await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
     await stock.getByRole('button', { name: 'Buy for 5 gp' }).click()
     await expect(stock).toContainText('Not here in this test')
+    // An open shop shows a player its stock first (18c); several at once is the server's buy made once for
+    // each, stopping at the first refusal and saying how many were bought.
+    await expect(page.locator('.entity-main > :first-child')).toHaveId('page-stock')
+    await patchRecord(page, 'entities', item, { quantity: 3 })
+    let bought = 0
+    await page.route('**/rest/v1/rpc/buy_item', (route) =>
+      ++bought <= 2
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'buy-test-lantern', name: 'Test Lantern', amount: 5, coin: 'gp', left: 12 - 5 * bought }) })
+        : route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The party’s purse is too light for that.', code: 'P0001' }) }),
+    )
+    await open(page, `/w/${copy.id}/p/${shopHere}`)
+    await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+    await stock.getByLabel('How many').fill('3')
+    await stock.getByRole('button', { name: 'Buy 3 for 15 gp' }).click()
+    await expect(page.getByText('You bought 2 of “Test Lantern” for 10 gp.')).toBeVisible()
+    await expect(stock).toContainText('Bought 2 of 3, then: The party’s purse is too light for that.')
+    expect(bought).toBe(3)
+    await page.unroute('**/rest/v1/rpc/buy_item')
 
     // The player adds a want of their own to the character they play.
     const w = (await getRecord(page, 'worlds', copy.id)) as Row & {

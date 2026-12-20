@@ -150,19 +150,35 @@ test('the Journal holds Leads, Notes, Handouts and Ask your GM, with a row to ju
   try {
     await open(page, `${w}?tab=journal`)
     await expect(page.getByRole('heading', { level: 1, name: /Journal/ })).toBeVisible()
-    for (const part of ['Leads', 'Notes', 'Handouts', 'Ask your GM']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
-    await expect(page.locator('#leads .lead-name').first()).toBeVisible()
+    const parts = page.getByRole('navigation', { name: 'Parts of the Journal' })
+    if (device === 'phone') {
+      // On a phone the parts are tabs, one at a time, all four in view at once (18a, PLAYERS-6).
+      await expect(parts.getByRole('button')).toHaveText(['Leads', 'Notes', 'Handouts', 'Ask your GM'])
+      for (const b of await parts.getByRole('button').all()) await expect(b).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('heading', { level: 2, name: /^Leads/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: /^Ask your GM/ })).toHaveCount(0)
+      for (const part of ['Notes', 'Handouts', 'Ask your GM', 'Leads']) {
+        await parts.getByRole('button', { name: part }).click()
+        await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
+        await expect(page.locator('.journal-part')).toHaveCount(1)
+      }
+      await parts.getByRole('button', { name: 'Handouts' }).click()
+    } else for (const part of ['Leads', 'Notes', 'Handouts', 'Ask your GM']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${part}`) })).toBeVisible()
+    if (device !== 'phone') await expect(page.locator('#leads .lead-name').first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'ZZA letter from the harbourmaster' })).toHaveAttribute('href', `${w}/handouts`)
-    await expect(page.locator('#ask').getByRole('heading', { name: /Questions for your GM/ })).toBeVisible()
-    await expect(page.locator('#ask').getByRole('heading', { name: /Downtime/ })).toBeVisible()
     if (process.env.SHOTS_DIR) {
       await page.evaluate(() => window.scrollTo(0, 0))
       await page.screenshot({ path: `${process.env.SHOTS_DIR}/journal-${device}.png` })
     }
-    // The row at the top jumps to a part, and the address keeps it.
-    await page.getByRole('navigation', { name: 'Parts of the Journal' }).getByRole('button', { name: 'Ask your GM' }).click()
+    // The row at the top jumps to a part (on a phone, opens it), and the address keeps it.
+    await parts.getByRole('button', { name: 'Ask your GM' }).click()
     await expect.poll(() => here(page)).toBe(`${w}?tab=journal&at=ask`)
     await expect(page.locator('#ask')).toBeInViewport()
+    await expect(page.locator('#ask').getByRole('heading', { name: /Questions for your GM/ })).toBeVisible()
+    await expect(page.locator('#ask').getByRole('heading', { name: /Downtime/ })).toBeVisible()
+    // A link to a place inside a part (Downtime, from Now) opens that part on a phone too.
+    await open(page, `${w}?tab=journal&at=downtime`)
+    await expect(page.locator('#ask').getByRole('heading', { name: /Downtime/ })).toBeVisible()
     // On a phone it's on the bar, in place of Leads (Notes isn't under Me any more).
     if (device === 'phone') {
       const bar = page.getByRole('navigation', { name: 'Areas' })
@@ -185,11 +201,10 @@ test('Table rules: from the foot of Now and from the frame', async ({ page, worl
   await expect.poll(() => here(page)).toBe(w)
   const areas = page.getByRole('navigation', { name: 'Areas' })
   if (device === 'phone') {
-    // On a phone the foot of Now is the way in; The World › More no longer repeats it (34a; "Go to" search still finds it).
+    // On a phone the foot of Now is the way in; The World has no More tab for a player now (34a, 18h; "Go to" search still finds it).
     await areas.getByRole('link', { name: /World/ }).click()
-    await page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'More' }).click()
-    await expect(page.locator('main .more-item').first()).toBeVisible()
-    await expect(page.locator('main').getByRole('link', { name: /Table rules/ })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'Maps' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'More' })).toHaveCount(0)
   } else {
     await areas.getByRole('link', { name: 'Table rules' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/safety`)
@@ -197,7 +212,8 @@ test('Table rules: from the foot of Now and from the frame', async ({ page, worl
 })
 
 test('Notes: the downtime card is called Downtime, whether or not you have a character', async ({ page, world }) => {
-  await open(page, `/w/${world.slug}?tab=notes`)
+  // (On a phone the Journal shows one part at a time: Downtime is in Ask your GM.)
+  await open(page, `/w/${world.slug}?tab=journal&at=downtime`)
   const card = page.locator('#downtime')
   await expect(card.getByRole('heading')).toContainText('Downtime')
   await expect(card).not.toContainText('Between sessions')
@@ -269,6 +285,40 @@ test('a joined player whose copy has no campaign in it keeps the whole room: the
     await expect(answers(page)).toContainText('Next session')
     await expect(answers(page)).toContainText('Recap')
     await expect(page.locator('.room-dice-foot')).toBeVisible()
+  } finally {
+    await copy.remove()
+  }
+})
+
+test('a joined player: a welcome once (and back on asking), the X-card in reach, Leave this world on Me away from it (18d, 18e)', async ({ page, world, device }) => {
+  await offline(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  try {
+    await patchRecord(page, 'worlds', copy.id, { safety: { ...((world.dump.worlds[0] as Row & { safety?: object }).safety ?? {}), xcard: true } })
+    await open(page, `/w/${copy.id}`)
+    const welcome = page.getByRole('region', { name: /Welcome to/ })
+    await expect(welcome).toContainText('Journal: leads, notes, handouts and questions for your GM.')
+    await welcome.getByRole('button', { name: 'Got it' }).click()
+    await expect(welcome).toHaveCount(0)
+    await open(page, `/w/${copy.id}`)
+    await expect(page.getByRole('heading', { level: 1, name: /Before next session/ })).toBeVisible()
+    await expect(welcome).toHaveCount(0)
+    await page.getByRole('button', { name: 'What’s in the Common Room?' }).click()
+    await expect(welcome).toBeVisible()
+    await welcome.getByRole('button', { name: 'Close the welcome' }).click()
+    // The X-card: on a phone at the top of Now, on a laptop in the sidebar, with no Leave beside it.
+    const xcard = page.getByRole('button', { name: 'X-card' })
+    if (device === 'phone') {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await expect(page.locator('.room-head').getByRole('button', { name: 'X-card' })).toBeInViewport()
+    } else {
+      await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'X-card' })).toBeVisible()
+      await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'Leave this world' })).toHaveCount(0)
+    }
+    await expect(xcard.first()).toBeVisible()
+    await open(page, `/w/${copy.id}?tab=me`)
+    await expect(page.getByRole('button', { name: 'Leave this world' })).toBeVisible()
   } finally {
     await copy.remove()
   }

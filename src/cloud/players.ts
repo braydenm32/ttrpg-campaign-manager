@@ -222,6 +222,25 @@ export async function renameMe(cloudId: string, me: string, name: string) {
   tellOtherPlayers(cloudId)
 }
 
+/**
+ * What an invite link says before joining (the owner's 18g): its world's name and who sent it, for a
+ * signed-in holder of a link that works (`invite_preview`, 20261220000000_invite_preview.sql). Nothing
+ * for a link that doesn't work, and nothing while that function isn't on the server yet (or offline):
+ * the join screen then reads as it always did.
+ */
+export async function invitePreview(token: string): Promise<{ world: string; from?: string } | undefined> {
+  try {
+    const { data, error } = await supabase.rpc('invite_preview', { token })
+    if (error || !data || typeof data !== 'object') return undefined
+    const d = data as Record<string, unknown>
+    const world = typeof d.world === 'string' ? d.world.trim().slice(0, 120) : ''
+    const from = typeof d.from === 'string' ? d.from.trim().slice(0, 60) : ''
+    return world ? { world, from: from || undefined } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Joins with an invite link. Returns the cloud world id, and whether you're one of its GMs (its owner, or a co-GM link). */
 export async function joinWorld(token: string, name: string) {
   const { data, error } = await supabase.rpc('join_world', { token, name })

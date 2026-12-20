@@ -13,6 +13,7 @@ import { BookOpen, Cloud, Scroll } from '@phosphor-icons/react'
 import { DeleteCloudCopyButton } from '../worldDelete'
 import { sure } from '../review'
 import { useBuilding } from '../building'
+import { ReadyToPublish } from '../readyToPublish'
 
 /** World settings section: turn on sync, and manage the player share link. */
 export default function CloudSettings({ world }: { world: World }) {
@@ -238,6 +239,7 @@ export default function CloudSettings({ world }: { world: World }) {
               Create wiki link
             </button>
           )}
+          {building && <ReadyToPublish world={world} />}
 
           <PlayersSettings world={world} />
           <CoGmSettings world={world} />

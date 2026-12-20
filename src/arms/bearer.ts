@@ -26,13 +26,13 @@ export interface Borne {
 }
 
 /** Words that say a person stands apart from the page named: they don't wear its arms. */
-const APART =
+export const APART =
   /\b(?:enem(?:y|ies)|rivals?|foes?|nemes[ie]s|hunted|hunting|wanted|hates?|hated|fears?|feared|kill(?:ed|er|s)?|slain|slew|murder\w*|victims?|targets?|oppos\w*|against|betray\w*|former(?:ly)?|once|left|exiled?|banished|outcast|disowned|cast out|sp(?:y|ies) on|owes?|owed|debt|prisoner|captive|fled|deserter|ex)\b/i
 /** A relationship, read from the person's side, that makes them one of a family or a faction. */
-const BELONGS =
+export const BELONGS =
   /\b(?:members? of|serves|serving|in the service of|sworn to|works for|leads|heads|head of|leader of|belongs to|heir (?:of|to)|vassal of|scion of|born (?:in)?to|of the (?:house|family|clan|line|blood)|(?:son|daughter|child|kin) of|(?:knight|soldier|officer|captain|agent|retainer|ruler|lord|lady|king|queen|chief|master|founder) of|rules|founded)\b/i
 /** The same, written on the family's or faction's page. */
-const HOLDS = /\b(?:has members?|counts among|led by|headed by|ruled by|employs|served by|founded by)\b/i
+export const HOLDS = /\b(?:has members?|counts among|led by|headed by|ruled by|employs|served by|founded by)\b/i
 
 const isPerson = (e: Pick<Entity, 'type' | 'template'>) => (e.type === 'npc' || e.type === 'pc') && !e.template
 

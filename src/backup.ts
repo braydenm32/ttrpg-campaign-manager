@@ -197,7 +197,26 @@ async function freeName(name: string) {
  * anything. If a world here already has its name, the copy is named “Name (2)” so the two can be
  * told apart on the shelf; `copyOf` is then the name it came with.
  */
-export async function importWorld(file: File): Promise<{ id: string; name: string; copyOf?: string }> {
+/**
+ * What a backup is of, for the question before it comes in (src/restoreOver.tsx): the id and name its
+ * world had, and when the backup was made. `decide` answers 'over' (take the place of the world with
+ * that id here: the copy takes its name and the world as it was is renamed, never deleted), 'both' (a
+ * new world beside it, as always) or null (stop, nothing written).
+ */
+export interface BackupOf {
+  worldId: string
+  name: string
+  exportedAt: string
+}
+export type RestoreAs = 'over' | 'both'
+
+/** The name the world as it was takes when a backup is put back over it: “Name (before restoring)”, made free. */
+export const beforeRestoring = (name: string) => freeName(`${name.replace(/\s*\(\d+\)$/, '')} (before restoring)`)
+
+export async function importWorld(
+  file: File,
+  decide?: (of: BackupOf) => Promise<RestoreAs | null>,
+): Promise<{ id: string; name: string; copyOf?: string; over?: { id: string; name: string; keptAs: string }; exportedAt?: string } | null> {
   let bytes: Uint8Array<ArrayBuffer>
   try {
     bytes = new Uint8Array(await file.arrayBuffer())
@@ -225,6 +244,11 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
     )
   }
   if (b.format !== 'campaign-codex-world') throw new Error('This file is not a Warded Atlas world backup.')
+  // Asked before anything is written: over the world it came from, beside it, or not at all.
+  const how = decide ? await decide({ worldId: b.world?.id, name: b.world?.name ?? '', exportedAt: b.exportedAt }) : 'both'
+  if (!how) return null
+  const before = how === 'over' ? await db.worlds.get(b.world?.id) : undefined
+  if (how === 'over' && (!before || before.shared || before.cloud?.enabled)) throw new Error('That world can’t be put back over: it is shared or synced now. Import it as a second world instead.')
   // A backup can come from anyone: its world and its maps' drawings are made safe to open first.
   b.world = cleanWorld(b.world)
   b.maps = b.maps.map(cleanMap)
@@ -249,10 +273,14 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
   for (const a of b.assets) id(a.id)
   const worldId = id(b.world.id)
   const now = Date.now()
-  const name = await freeName(b.world.name)
+  // Put back over a world here: the world as it was gives up its name first (renamed, never deleted).
+  const keptAs = before ? await beforeRestoring(before.name) : ''
+  const name = before ? before.name : await freeName(b.world.name)
 
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.boards, db.sounds, db.reputation], async () => {
     const showing = b.world.showing
+    // In the same write as the copy, so a failed import leaves the world as it was under its own name.
+    if (before) await db.worlds.update(before.id, { name: keptAs })
     await db.worlds.add({
       ...b.world,
       id: worldId,
@@ -433,7 +461,7 @@ export async function importWorld(file: File): Promise<{ id: string; name: strin
   unpackFiles(worldId, b.assets.filter((a) => !blobs.has(a.id)), id, isZip ? entry : () => undefined, b).catch((e: Error) =>
     warnUntilClosed(`The world was imported, but unpacking its files stopped. ${errorText('Import the backup again to get them all.', e)}`),
   )
-  return { id: worldId, name, copyOf: name !== b.world.name ? b.world.name : undefined }
+  return { id: worldId, name, copyOf: !before && name !== b.world.name ? b.world.name : undefined, over: before && { id: before.id, name: before.name, keptAs }, exportedAt: b.exportedAt }
 }
 
 /**

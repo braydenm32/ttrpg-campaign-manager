@@ -21,6 +21,8 @@ import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
+import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
+import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
 export default function Home() {
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
@@ -54,17 +56,6 @@ export default function Home() {
       setOpening('')
     }
   }
-  const [sampling, setSampling] = useState(false)
-  const openSample = async () => {
-    setSampling(true)
-    try {
-      navigate(worldPath(await loadSampleWorld()))
-    } catch (err) {
-      tellExampleFailed(err, 'the small sample')
-      setSampling(false)
-    }
-  }
-
   // The installed app's shortcuts (vite.config.ts): straight on to the world used last.
   const [params] = useSearchParams()
   const shortcut = params.get('open')
@@ -96,16 +87,38 @@ export default function Home() {
         </button>
         <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
         <p>
-          Your worlds, maps, people and sessions, all in one place. Everything is saved on this device. <Help topic="home" />
+          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in, to keep it safe.`} <Help topic="home" />
         </p>
+        {/* A player whose link opened the front page: the box for them is a tap away (FIRSTRUN-13). */}
+        {joined.length === 0 && (
+          <p className="small invite-jump">
+            Playing in someone’s game?{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                const box = document.getElementById('invite-link')
+                box?.scrollIntoView({ block: 'center' })
+                box?.focus({ preventScroll: true })
+              }}
+            >
+              Paste your invite link
+            </button>
+          </p>
+        )}
       </header>
-      {empty && <Welcome opening={opening} onExample={() => openExample()} onBuilderExample={() => openExample(true)} onSetting={() => openExample(false, true)} sampling={sampling} onSample={openSample} onStart={() => setCreating(true)} />}
+      {empty && <Welcome opening={opening} onExample={() => openExample()} onStart={() => setCreating(true)} />}
       <div className="shelf-head">
         <h2>
           Your worlds <Help topic="yourWorlds" />
         </h2>
         <span className="grow" />
-        <button className={empty ? undefined : 'primary'} onClick={() => setCreating(true)}>+ New world</button>
+        {/* On an empty shelf the welcome has the one New world button (FIRSTRUN-9). */}
+        {!empty && (
+          <button className="primary" onClick={() => setCreating(true)}>
+            + New world
+          </button>
+        )}
         <label className="button">
           Import backup…
           <input
@@ -116,10 +129,21 @@ export default function Home() {
               const f = e.target.files?.[0]
               if (!f) return
               setProblem(undefined)
+              // The same file can be picked again after a Cancel.
+              e.target.value = ''
               try {
-                const made = await importWorld(f)
-                // Never over the top of a world already here: say so, and what the copy is called.
-                toast(made.copyOf ? `Imported as a new world, “${made.name}”. Your existing “${made.copyOf}” is unchanged.` : `Imported “${made.name}” as a new world.`)
+                // A backup of a world still here asks first: put it back over that world, or keep both (SAFETY-12).
+                const made = await importWorld(f, askHowToRestore)
+                if (!made) return
+                if (made.over) noteRestored(made.id, { kind: 'over', old: made.over.id, oldName: made.over.name, keptAs: made.over.keptAs, from: made.exportedAt })
+                else if (made.copyOf) noteRestored(made.id, { kind: 'copy', copyOf: made.copyOf, from: made.exportedAt })
+                toast(
+                  made.over
+                    ? `Put back “${made.name}” from the backup${made.exportedAt ? ` of ${dayOf(made.exportedAt)}` : ''}. The world as it was is kept as “${made.over.keptAs}”.`
+                    : made.copyOf
+                      ? `Imported as a new world, “${made.name}”. Your existing “${made.copyOf}” is unchanged.`
+                      : `Imported “${made.name}” as a new world.`,
+                )
                 navigate(`${worldPath(made.id)}`)
               } catch (err) {
                 setProblem({ text: `Couldn’t import that file. ${errorText('Pick the .zip (or .json) you saved with Download backup, then try again.', err)}`, at: 'import' })
@@ -158,17 +182,24 @@ export default function Home() {
         <h2>Examples to explore</h2>
       </div>
       <div className="shelf examples">
-        {!worlds.some((w) => exampleOf(w) === 'vael-ardith') && (
-          <ExampleBook name="Vael Ardith" blurb="The full example, with a Start here tour" help={HELP.exampleWorld} open={(onStep) => openExampleGuide(navigate, onStep)} />
+        {/* Each example keeps its place and its line once it is on the device (FIRSTRUN-9). */}
+        {!examples.some((w) => exampleOf(w) === 'vael-ardith') && (
+          <ExampleBook name="Vael Ardith" blurb={BLURB.vael} help={HELP.exampleWorld} open={(onStep) => openExampleGuide(navigate, onStep)} />
         )}
+        {examples.filter((w) => exampleOf(w) === 'vael-ardith').map((w) => (
+          <WorldBook key={w.id} world={w} blurb={BLURB.vael} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        ))}
         {!worlds.some(isSample) && (
-          <ExampleBook name="The Shattered Coast" blurb="The small sample · opens at once" help={HELP.sampleWorld} sample open={async () => navigate(worldPath(await loadSampleWorld()))} />
+          <ExampleBook name="The Shattered Coast" blurb={BLURB.sample} help={HELP.sampleWorld} sample open={async () => navigate(worldPath(await loadSampleWorld()))} />
         )}
-        {!worlds.some((w) => exampleOf(w) === 'meridew') && (
-          <ExampleBook name="Meridew" blurb="A small setting · no game, just a world" help={HELP.settingWorld} open={(onStep) => openExampleGuide(navigate, onStep, false, 'meridew')} />
+        {examples.filter(isSample).map((w) => (
+          <WorldBook key={w.id} world={w} blurb={BLURB.sample} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        ))}
+        {!examples.some((w) => exampleOf(w) === 'meridew') && (
+          <ExampleBook name="Meridew" blurb={BLURB.meridew} help={HELP.settingWorld} open={(onStep) => openExampleGuide(navigate, onStep, false, 'meridew')} />
         )}
-        {examples.map((w) => (
-          <WorldBook key={w.id} world={w} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        {examples.filter((w) => !isSample(w) && exampleOf(w) !== 'vael-ardith').map((w) => (
+          <WorldBook key={w.id} world={w} blurb={exampleOf(w) === 'meridew' ? BLURB.meridew : undefined} onOpen={() => navigate(`${worldPath(w.id)}`)} />
         ))}
       </div>
       {notHere.length > 0 && (
@@ -270,24 +301,8 @@ export default function Home() {
  * it say how far the load has got); under it, Meridew (the small setting with no game in it) for
  * someone building a world, and the small sample, the Shattered Coast, for a quick look.
  */
-function Welcome({
-  opening,
-  onExample,
-  onBuilderExample,
-  onSetting,
-  sampling,
-  onSample,
-  onStart,
-}: {
-  opening: string
-  onExample: () => void
-  onBuilderExample: () => void
-  onSetting: () => void
-  sampling: boolean
-  onSample: () => void
-  onStart: () => void
-}) {
-  const busy = !!opening || sampling
+function Welcome({ opening, onExample, onStart }: { opening: string; onExample: () => void; onStart: () => void }) {
+  const busy = !!opening
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-text">
@@ -307,26 +322,9 @@ function Welcome({
               </>
             )}
           </button>
-          <button disabled={busy} onClick={onStart}>Start my world</button>
+          <button disabled={busy} onClick={onStart}>+ New world</button>
         </div>
-        <p className="small muted welcome-sample">
-          Building a world, not running a game?{' '}
-          <button className="link" disabled={busy} onClick={onSetting}>
-            Open Meridew, a small setting
-          </button>{' '}
-          (no game in it), or{' '}
-          <button className="link" disabled={busy} onClick={onBuilderExample}>
-            Open Vael Ardith as a world only
-          </button>{' '}
-          (its campaign tucked away).
-        </p>
-        <p className="small muted welcome-sample">
-          Just a quick look?{' '}
-          <button className="link" disabled={busy} onClick={onSample}>
-            {sampling ? 'Opening the small sample…' : 'Open the small sample, The Shattered Coast'}
-          </button>{' '}
-          (opens at once, no tour).
-        </p>
+        <p className="small muted welcome-sample">Under Examples to explore: Meridew, a small setting with no game in it, and The Shattered Coast, a small sample that opens at once.</p>
       </div>
       <img
         className="welcome-picture"
@@ -390,7 +388,7 @@ function InviteBox() {
         <span>
           Got an invite link? <Help topic="joining" />
         </span>
-        <input value={link} onChange={(e) => (setLink(e.target.value), setError(''))} placeholder="Paste the link your GM sent you" />
+        <input id="invite-link" value={link} onChange={(e) => (setLink(e.target.value), setError(''))} placeholder="Paste the link your GM sent you" />
       </label>
       <button disabled={!link.trim()}>Open</button>
       {error && <p className="error small">{error}</p>}
@@ -505,17 +503,27 @@ function ExampleBook({ name, blurb, help, sample, open }: { name: string; blurb:
 }
 
 /** A world on the shelf: a cloth-bound book in the world's colour, with its cover picture if it has one. */
-function WorldBook({ world: w, onOpen }: { world: World; onOpen: () => void }) {
+/** What each example is, on its book before and after it is opened. */
+const BLURB = {
+  vael: 'The full example, with a Start here tour',
+  sample: 'The small sample · opens at once',
+  meridew: 'A small setting · no game, just a world',
+}
+
+function WorldBook({ world: w, onOpen, blurb }: { world: World; onOpen: () => void; blurb?: string }) {
   const cover = useAssetUrl(w.coverId)
+  const changed = useLastChanged(w)
   return (
     <button className={`book ${cover ? 'has-picture' : ''}`} style={{ '--world': worldColor(w), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
       <img className="book-sigil" src={logo} alt="" />
       <b>{w.name}</b>
       <small>
-        {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : w.example ? 'Example world' : isSample(w) ? 'Sample world' : w.system}
+        {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : blurb ?? (w.example ? 'Example world' : isSample(w) ? 'Sample world' : w.system)}
         {exampleUpdated(w) && ' · update in World settings'}
         {w.cloud?.enabled && ' · synced'}
       </small>
+      {/* Made and last changed, so “Meridew” and “Meridew (2)” can be told apart (SAFETY-12). */}
+      <small className="book-dates">{bookDates(w.createdAt, changed)}</small>
     </button>
   )
 }

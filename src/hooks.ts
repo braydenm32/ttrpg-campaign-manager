@@ -223,7 +223,8 @@ export function treeRoots(entities: Entity[]): Set<string> {
 
 /** The world's page templates (GM only). */
 export function useTemplates(worldId: string) {
-  return useLiveQuery(() => db.entities.where({ worldId }).filter((e) => !!e.template).toArray().then(byName), [worldId]) ?? []
+  // Read once for every screen that asks (the sidebar holds it), not again on each page opened (SPEED-7).
+  return useSharedLiveQuery(`templates/${worldId}`, () => db.entities.where({ worldId }).filter((e) => !!e.template).toArray().then(byName)) ?? READING
 }
 
 /** Files bigger than this can't go to the cloud (the free plan's limit per file), so they stay on this device only. The Files page checks first. */

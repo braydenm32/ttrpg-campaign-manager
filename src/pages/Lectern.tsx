@@ -8,20 +8,21 @@ import { BookmarksPanel, useWorldRolls } from '../gmScreen'
 import { askForInitiative, CallForRoll, useTakeAnswers } from '../rollCallPanel'
 import { JourneyBody } from '../journey'
 import { FoldingProvider, LAYOUTS, LECTERN_PANELS, LecternPanel, PANEL_NAMES, useFolding, useLayout, type LayoutId } from '../lecternPanel'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Empty, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
-import { ENTITY_LABELS, LIFE_STATUS, blankEntity, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
+import { ENTITY_LABELS, LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
 import { roll } from '../dice'
 import { addCombatants, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
 import { GeneratorsPanel } from '../lecternGenerators'
 import { QuestCard } from '../QuestCard'
-import { newQuest, questLinks, useWorldSessions } from '../threads'
+import { newQuest, questLinks, useCampaigns, useWorldSessions } from '../threads'
+import { LootGive, LootGlance } from '../lootGive'
 import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
@@ -44,7 +45,6 @@ import { forDevice, onPhone } from '../onPhone'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
-import { secretNamesInPlain } from '../links'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
 import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
@@ -52,9 +52,11 @@ import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { useOneHp } from '../oneHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
+import { endFight, useSteadyRows } from '../lecternFight'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
 import { AddFromRules, StatBlock } from '../statBlocks'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
+import { pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
 
 /**
@@ -277,7 +279,7 @@ export default function Lectern() {
                 faces={<SceneFaces people={lectern.presentIds.map((id) => entities.find((e) => e.id === id)).filter((e): e is Entity => !!e)} lectern={lectern} edit={edit} worldId={worldId} />}
               />
             )}
-            {world && <LootPanel world={world} sessionId={session.id} />}
+            {world && <LootPanel world={world} sessionId={session.id} entities={entities} campaignId={session.campaignId} />}
             {world && <Dice lectern={lectern} edit={edit} shareTo={shareTo} world={world} campaignId={session.campaignId} />}
             <Soundboard worldId={worldId} compact />
             {world?.cloud?.enabled && <CommonRoomPanel world={world} lectern={lectern} edit={edit} live={live} />}
@@ -469,22 +471,17 @@ function QuickNote({ session }: { session: Session }) {
 }
 
 /**
- * What the party found, as it happens: coins into the purse, or an item handed to them (a new item
- * page, carried by the party). Players see the item in their Party loot straight away, unless "Keep
- * it secret" is ticked for that one (then it's GM only until revealed). A name that has a GM-only
- * page's name in it, or any page's nickname (GM only too), asks first, as any reveal does. Nothing
- * random; Undo takes it back (and sync holds a new page back while the Undo note is up, so it never
- * reaches a player first).
+ * What the party found, as it happens: coins into the purse, or an item handed to the party or one
+ * character (src/lootGive.tsx, the same form as on the Party loot page), and one line of what the
+ * party has now.
  */
-function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
+function LootPanel({ world, sessionId, entities, campaignId }: { world: World; sessionId: string; entities: Entity[]; campaignId: string }) {
   const coins = (world.partyCoin ?? []).map((c) => c.name)
   const names = coins.length ? coins : ['gp']
   const [amount, setAmount] = useState('')
   const [coin, setCoin] = useState(names[0])
-  const [item, setItem] = useState('')
-  // "Keep it secret" counts for the one item being given: it's unticked again afterwards.
-  const [secret, setSecret] = useState(false)
-  const { ask, dialog } = useReview()
+  // A new item follows this session's campaign, as other new pages do, where there's more than one.
+  const several = useCampaigns(world.id).length > 1
   const w = worldPath(world.id)
   const addCoin = async () => {
     const n = Math.round(Number(amount))
@@ -493,34 +490,6 @@ function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
     await changeCoin(world.id, name, n)
     setAmount('')
     toast(`${n > 0 ? '+' : ''}${n} ${name} ${n > 0 ? 'into' : 'out of'} the party’s purse.`, () => changeCoin(world.id, name, -n))
-  }
-  const giveItem = async () => {
-    const name = item.trim()
-    if (!name) return
-    let keep = secret
-    if (!keep) {
-      // The new page is only its name, so the name is all there is to check before players read it.
-      const pages = await db.entities.where({ worldId: world.id }).toArray()
-      const named = secretNamesInPlain(name, pages)
-      if (named.length) {
-        const answer = await ask({
-          title: `Give “${name}” to the party?`,
-          note: 'Players see what the party is given straight away, in their Party loot.',
-          see: [`a new item, “${name}”, in the party stash`],
-          // A GM-only page's name, or a nickname (nicknames are GM only on every page).
-          warn: `Its name has ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in it, so players would read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.`,
-          confirm: 'Keep it secret',
-          others: [{ label: 'Give it, players can see it', value: 'show' }],
-        })
-        if (!answer) return
-        keep = answer === 'ok'
-      }
-    }
-    const e: Entity = { ...blankEntity(world.id, 'item', name), heldBy: 'party', visibility: keep ? 'gm' : 'players' }
-    await db.entities.add(e)
-    setItem('')
-    setSecret(false)
-    toast(keep ? `“${name}” given to the party, kept secret (GM only until you reveal it).` : `“${name}” given to the party. Players can see it in Party loot now.`, () => db.entities.delete(e.id))
   }
   return (
     <LecternPanel
@@ -535,6 +504,7 @@ function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
         </Link>
       }
     >
+      <LootGlance world={world} entities={entities} />
       <form
         className="row loot-coin"
         onSubmit={(e) => {
@@ -550,23 +520,7 @@ function LootPanel({ world, sessionId }: { world: World; sessionId: string }) {
         </select>
         <button disabled={!Math.round(Number(amount))}>Add coins</button>
       </form>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void giveItem()
-        }}
-      >
-        <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="An item, e.g. Silver locket" aria-label="Item the party found" />
-        <button disabled={!item.trim()}>Give to the party</button>
-      </form>
-      <label className="row small loot-secret">
-        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
-        <span>
-          Keep it secret <span className="muted">(otherwise players see the item in Party loot at once)</span>
-        </span>
-      </label>
-      {dialog}
+      <LootGive world={world} entities={entities} campaignId={several ? campaignId : undefined} />
     </LecternPanel>
   )
 }
@@ -578,11 +532,8 @@ interface PanelProps {
 
 /** Pages matching the Lectern's search: their notes at a glance, and quick ways to bring them into the scene. */
 function FoundPages({ query, entities, worldId, lectern, edit }: PanelProps & { query: string; entities: Entity[]; worldId: string }) {
-  const q = query.trim().toLowerCase()
-  const found = entities
-    .filter((e) => !e.template && [e.name, ...(e.aliases ?? [])].some((n) => n.toLowerCase().includes(q)))
-    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
-    .slice(0, 6)
+  // The app's one matcher (src/finder.ts): the page named so first, then names that start with it, a slip forgiven.
+  const found = pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
   if (!found.length) return null
   const isPlace = (e: Entity) => e.type === 'location' || e.type === 'shop'
   return (
@@ -850,16 +801,7 @@ function Present({ lectern, edit, entities, worldId }: PanelProps & { entities: 
 
 /** Open quests, with the ones touching this scene first, and a quick way to note a new hook. */
 function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: LecternState; entities: Entity[]; worldId: string; sessionId: string }) {
-  const sessions = useWorldSessions(worldId)
   const [name, setName] = useState('')
-  const inScene = new Set([lectern.sceneId, ...lectern.presentIds].filter(Boolean))
-  const open = openQuests(entities)
-  const touching = (t: Entity) => questLinks(t, entities, true).filter((e) => inScene.has(e.id))
-  const here = open.filter((t) => touching(t).length > 0)
-  const rest = open.filter((t) => touching(t).length === 0)
-  const card = (t: Entity, highlight?: string) => (
-    <QuestCard key={t.id} quest={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={sessionId} highlight={highlight} />
-  )
   return (
     <LecternPanel
       id="threads"
@@ -884,7 +826,25 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Something left hanging… (Enter to add)" />
         <button disabled={!name.trim()}>Add</button>
       </form>
-      {here.map((t) => card(t, `Here: ${touching(t).map((e) => e.name).join(', ')}`))}
+      {/* Worked out only while the panel is open and shown (SPEED-1): a folded or hidden panel costs nothing on a turn or a hit. */}
+      <LecternQuestList lectern={lectern} entities={entities} worldId={worldId} sessionId={sessionId} />
+    </LecternPanel>
+  )
+}
+
+function LecternQuestList({ lectern, entities, worldId, sessionId }: { lectern: LecternState; entities: Entity[]; worldId: string; sessionId: string }) {
+  const sessions = useWorldSessions(worldId)
+  const inScene = new Set([lectern.sceneId, ...lectern.presentIds].filter(Boolean))
+  const open = openQuests(entities)
+  const touching = new Map(open.map((t) => [t.id, questLinks(t, entities, true).filter((e) => inScene.has(e.id))]))
+  const here = open.filter((t) => touching.get(t.id)!.length > 0)
+  const rest = open.filter((t) => touching.get(t.id)!.length === 0)
+  const card = (t: Entity, highlight?: string) => (
+    <QuestCard key={t.id} quest={t} entities={entities} sessions={sessions} worldId={worldId} currentSessionId={sessionId} highlight={highlight} />
+  )
+  return (
+    <>
+      {here.map((t) => card(t, `Here: ${touching.get(t.id)!.map((e) => e.name).join(', ')}`))}
       {open.length === 0 && <p className="muted small">No open quests. Add a hook when the players leave something unresolved.</p>}
       {rest.length > 0 && (
         <details open={here.length === 0}>
@@ -894,7 +854,7 @@ function LecternThreads({ lectern, entities, worldId, sessionId }: { lectern: Le
           {rest.map((t) => card(t))}
         </details>
       )}
-    </LecternPanel>
+    </>
   )
 }
 
@@ -923,8 +883,10 @@ function Initiative({
   // The game's conditions (or the GM's own list), and what the sheet puts on each fighter's line.
   const system = useGameSystem(world, campaignId)
   const conditions = conditionsFor(world, system)
+  // Every page by its id, made once when the pages change, so a turn or a hit costs nothing that grows with the world (SPEED-1).
+  const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
   const lineOf = (c: Combatant) => {
-    const e = c.entityId ? entities.find((x) => x.id === c.entityId) : undefined
+    const e = c.entityId ? byId.get(c.entityId) : undefined
     if (!e || !world) return []
     return sheetFor(world, sheetKindOf(e), system)
       .filter((x) => x.turn && !isField(x, 'AC') && !isField(x, 'HP'))
@@ -933,7 +895,7 @@ function Initiative({
         return v && v.length <= 24 ? [{ name: x.name, value: v }] : []
       })
   }
-  const thresholdsFor = (c?: Combatant) => (gameOf(system) === 'daggerheart' && c?.entityId ? thresholdsOf(entities.find((x) => x.id === c.entityId)) : undefined)
+  const thresholdsFor = (c?: Combatant) => (gameOf(system) === 'daggerheart' && c?.entityId ? thresholdsOf(byId.get(c.entityId)) : undefined)
   const { round, activeId } = lectern.combat
   // How this fight's turn order works: the game's own way, or the one the GM switched it to.
   const rule = fightRule(lectern.combat, system)
@@ -941,7 +903,9 @@ function Initiative({
   const up = list.filter((c) => !c.defeated)
   const withNumbers = numbered(rule)
 
-  const down = list.filter((c) => c.defeated)
+  // On a laptop a foe just brought down keeps its row while the GM works in the list (SESSION-9).
+  const steady = useSteadyRows(list, activeId)
+  const down = list.filter((c) => c.defeated && !steady.held.has(c.id))
   // Which fighters have their details open; the rest stay on one line.
   const [opened, setOpened] = useState<Set<string>>(new Set())
   // "Hit several": who's ticked (null while it's off).
@@ -952,6 +916,8 @@ function Initiative({
   useEffect(() => {
     if (lastTurn.current === activeId) return
     lastTurn.current = activeId
+    // On a laptop the page holds still (SESSION-1): the turn bar at the top says whose turn it is, and its name brings them into view.
+    if (!onPhone()) return
     const row = listRef.current?.querySelector<HTMLElement>('.combatant.active')
     const panel = listRef.current?.closest('section')?.getBoundingClientRect()
     if (!row || !panel || panel.bottom < 0 || panel.top > window.innerHeight) return
@@ -971,7 +937,7 @@ function Initiative({
   const parsed = parseFighters(line)
   // Tonight's party (the "At the table tonight" ticks), not yet in the fight.
   const pcs = tonight.filter((e) => !lectern.combat.combatants.some((c) => c.entityId === e.id))
-  const pageOf = (c: Combatant) => (c.entityId ? entities.find((x) => x.id === c.entityId) : undefined)
+  const pageOf = (c: Combatant) => (c.entityId ? byId.get(c.entityId) : undefined)
   const initMod = (c: Combatant) => (rule.how === 'roll' ? initFrom(rule, pageOf(c)) ?? 0 : 0)
   // Starting the fight keeps its way on it, so the players' phones and the battle map order it the same.
   const step = (dir: 1 | -1) => stepTurn(edit, dir, system)
@@ -1116,11 +1082,12 @@ function Initiative({
             <Help topic="damageHelper" keep />
           </div>
         ))}
-      <ol className="initiative" ref={listRef}>
-        {up.map((c) => (
+      <ol className="initiative" ref={listRef} {...steady.listProps}>
+        {steady.rows.map((c) => (
           <Fighter
             key={c.id}
             c={c}
+            heldDown={steady.held.has(c.id)}
             active={c.id === activeId}
             open={opened.has(c.id)}
             onToggle={() => setOpened((o) => (o.has(c.id) ? new Set([...o].filter((x) => x !== c.id)) : new Set([...o, c.id])))}
@@ -1147,6 +1114,8 @@ function Initiative({
             onClick={() => {
               const before = lectern.combat
               ending.current = true
+              // A fight that ran writes one line about itself into What happened (JOURNEYS-4); Undo takes both back.
+              if (session) return void endFight(session.id)
               removeWithUndo(
                 `Fight ended (${list.length} cleared).`,
                 () => edit((l) => void (l.combat = { round: 0, combatants: [] })),
@@ -1510,10 +1479,29 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
 /** Asks the shortcut list to open (from the keyboard button). */
 const SHOW_KEYS = 'lectern-show-keys'
 
-/** Shown to the GM on phones while a fight is on: the round, whose turn, and the buttons, always in reach. */
+/**
+ * The turn bar while a fight is on: the round, whose turn, and the buttons, always in reach. On a phone
+ * it sticks at the top with the jump row (10b); on a laptop it sticks under the top bar from the first
+ * combatant on, so Next stays in one place under the pointer through the whole fight (SESSION-1).
+ */
 function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   const { round, activeId } = lectern.combat
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
+  const fighters = lectern.combat.combatants
+  // Not started yet: on a laptop only (a phone's bar waits for the first turn, as before), so the bar
+  // is already there when Start combat is pressed and nothing moves down under the pointer then.
+  if (!turn && fighters.length)
+    return (
+      <div className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
+        <span className="fight-bar-turn">
+          <span className="muted">Fight · </span>
+          {fighters.length} in it, not started
+        </span>
+        <button className="primary" onClick={() => stepTurn(edit, 1, system)} disabled={!fighters.some((c) => !c.defeated)}>
+          Start combat ▶
+        </button>
+      </div>
+    )
   if (!turn) return null
   const jump = () => {
     const row = document.querySelector('#lectern-initiative .combatant.active') ?? document.getElementById('lectern-initiative')
@@ -1531,7 +1519,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
         </span>
       </button>
       <Help topic="fightBar" />
-      <button className="primary" onClick={() => stepTurn(edit, 1, system)}>
+      <button className="primary" onClick={() => stepTurn(edit, 1, system)} title="Next turn (N)">
         Next ▶
       </button>
     </div>

@@ -58,6 +58,9 @@ import { toast } from '../undo'
 import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
+import { gamesInOrder, suggestedCampaignName } from '../firstRun'
+import { KeepItSafe } from '../keepSafe'
+import { RestoredNote } from '../restoreOver'
 import { useBuilding } from '../building'
 import { openNewPage } from '../pendingPages'
 import { typePath } from '../paths'
@@ -127,6 +130,7 @@ function Today({ world }: { world: World }) {
         <NewPageMenu world={world} />
       </WorldCover>
       <ExampleStartHere world={world} entities={entities} />
+      <RestoredNote world={world} />
       <CampaignFilter worldId={worldId} />
       <SessionStrip world={world} inHand={inHand} stage={stage} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
       {/* With nothing on the Desk, the finished ones are offered too, so there's always a way back. */}
@@ -138,6 +142,8 @@ function Today({ world }: { world: World }) {
         <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
         <DeskClocks world={world} entities={entities} />
       </div>
+      {/* Kept only here, with no backup yet: said from the first day (SAFETY-3). */}
+      <KeepItSafe world={world} />
       {/* After what's waiting: a new world can already have players writing in. */}
       <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
       <div className="desk-cols">
@@ -250,7 +256,9 @@ function BuildingDesk({ world }: { world: World }) {
         </section>
       )}
       <ExampleStartHere world={world} entities={entities} />
+      <RestoredNote world={world} />
       <RecentlyOpenedRow world={world} entities={entities} />
+      <KeepItSafe world={world} />
       {/* People who joined a world with no campaign can still write in: what they sent is never out of sight. */}
       {inbox.total > 0 && <NeedsYou world={world} entities={entities} sessions={sessions} />}
       <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} building />
@@ -1189,8 +1197,14 @@ export function NewCampaign({
   onClose: () => void
   onCreated: (id: string) => void
 }) {
-  const [name, setName] = useState('')
-  const [system, setSystem] = useState(defaultSystem)
+  // A name to start from, picked when the box opens so typing replaces it (FIRSTRUN-10).
+  const count = useLiveQuery(() => db.campaigns.where({ worldId }).count(), [worldId])
+  // The campaign players already see, if any: a second one starts GM only (see the note where it is made).
+  const seen = useLiveQuery(async () => (await db.campaigns.where({ worldId }).toArray()).find((c) => c.visibility !== 'gm')?.name ?? '', [worldId])
+  const [typed, setName] = useState<string>()
+  const name = typed ?? (count === undefined ? '' : suggestedCampaignName(count))
+  // A world nobody has picked a game for yet asks which one, with none picked; leaving it means no rules in particular.
+  const [system, setSystem] = useState(defaultSystem === GAME_SYSTEMS[0] ? '' : defaultSystem)
   return (
     <Modal title="New campaign" onClose={onClose}>
       <form
@@ -1199,35 +1213,42 @@ export function NewCampaign({
           e.preventDefault()
           if (!name.trim()) return
           const id = newId()
+          const othersSee = (await db.campaigns.where({ worldId }).toArray()).some((c) => c.visibility !== 'gm')
           await db.campaigns.add({
             id,
             worldId,
             name: name.trim(),
-            system,
+            system: system || GAME_SYSTEMS[0],
             description: '',
             status: 'planning',
-            // Like pages, a new campaign starts GM only: players see it once it's revealed.
-            visibility: 'gm',
+            // A world's first campaign players can see starts visible (the owner's answer 12b): its sessions
+            // and pages still start GM only and are revealed one by one. With one already visible a new
+            // campaign starts GM only: two visible campaigns split the world by campaign (src/campaignRule.ts),
+            // and a player with no character in either would lose the first one's sessions without a word.
+            visibility: othersSee ? 'gm' : 'players',
             createdAt: Date.now(),
           })
           // The game system is asked here, once: the world's first campaign sets the world's too (New world doesn't ask).
-          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system, updatedAt: Date.now() })
+          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system: system || GAME_SYSTEMS[0], updatedAt: Date.now() })
           onCreated(id)
         }}
       >
+        <p className="muted small">A campaign is one group’s story in this world: its sessions, its party and its quests. The world can hold more than one.</p>
+        {seen && <p className="muted small">Players already see “{seen}”, so this one starts GM only. Reveal it from its own page when it’s ready: from then on each player gets the campaign their character plays in.</p>}
         <label>
           Name
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          <input autoFocus key={count === undefined ? 'wait' : 'ready'} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} placeholder="e.g. The Lantern Gutters" />
         </label>
         <label>
-          Game system
+          Which game?
           <select value={system} onChange={(e) => setSystem(e.target.value)}>
-            {GAME_SYSTEMS.map((s) => (
+            {!system && <option value="">Not picked yet (no rules in particular)</option>}
+            {gamesInOrder(GAME_SYSTEMS).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
         </label>
-        <p className="muted small">It starts 🔒 GM only, like a new page. Reveal it to players on its page when you’re ready.</p>
+        <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>
         <div className="row end">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!name.trim()}>Create</button>

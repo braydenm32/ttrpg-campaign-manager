@@ -6,6 +6,8 @@ import { inside, lineDash, lineLook, lineWeight, realmNameSpot, realmWeight, smo
 import { ageAt, agesOf, timeRange, withAges } from '../src/mapTime'
 import { isNewName, placePicks } from '../src/placeLink'
 import type { Entity, Pin, WorldCalendar, WorldMap } from '../src/db'
+import type { Drawing } from '../src/mapDrawing'
+import { nameKey, paintedNames, paintedSpots, writesRealm } from '../src/paintedNames'
 
 /**
  * The later extras for roads, realms and maps through time, on a laptop.
@@ -81,6 +83,25 @@ test('a realm’s name sits in its middle, moves off a pin that stands there, an
   // a realm crowded with pins still gets a spot inside it (inside its outline as drawn, which flows round the corners)
   const many = Array.from({ length: 30 }, (_, i) => ({ at: [(i % 6) * 70 + 20, Math.floor(i / 6) * 80 + 20] as [number, number], name: 'A long town name' }))
   expect(inside(realmNameSpot(square, 'The Reach', many, 1)!, smooth(square, true))).toBe(true)
+})
+
+test('a realm’s name keeps clear of the picture’s own names, and isn’t written when the picture writes it (17h)', () => {
+  const square: [number, number][] = [[0, 0], [0, 400], [400, 400], [400, 0]]
+  const mid = realmNameSpot(square, 'The Reach', [], 1)!
+  // the picture writes a big name right across the middle (y down in the drawing, so 400 - 200 is the middle)
+  const drawing = { shapes: [{ id: 'l1', kind: 'label', text: 'THE OLD MARCH', at: [200, 200], size: 20, color: '#000', italic: false, font: 'region' }] } as unknown as Drawing
+  const moved = realmNameSpot(square, 'The Reach', paintedSpots(drawing, 400), 1)!
+  expect(Math.abs(moved[0] - mid[0])).toBeGreaterThan(14)
+  // a realm whose name the picture writes, or begins with a big label of it, isn't written again
+  expect(writesRealm(drawing, 'The Old March')).toBe(true)
+  expect(writesRealm(drawing, 'The Old March of Ardith')).toBe(true)
+  expect(writesRealm(drawing, 'The Old Marches')).toBe(false)
+  expect(writesRealm(drawing, 'Elsewhere')).toBe(false)
+  // a GM-only label is the GM's picture only
+  const secret = { shapes: [{ ...(drawing.shapes[0] as object), gm: true }] } as unknown as Drawing
+  expect(writesRealm(secret, 'The Old March', false)).toBe(false)
+  expect(paintedNames(secret, false).size).toBe(0)
+  expect(paintedNames(drawing).has(nameKey('the old march'))).toBe(true)
 })
 
 test('the layers of the world’s other maps are offered here, most used first, and never this map’s own', () => {
@@ -290,7 +311,7 @@ test('a click by a pin joins the line to it, unless “Join to pins” is untick
   }
 })
 
-test('a region asks what it is, and a realm’s “Find or make its place” makes a faction', async ({ page, world }) => {
+test('a region asks what it is, a new name makes a faction, and its editor links a page with the one page picker', async ({ page, world }) => {
   const map = world.map('The Ashenreach')
   await open(page, `/w/${world.slug}/maps/${map.id}`)
   const before = await snapshot(page, ['pins', 'entities'])
@@ -313,8 +334,9 @@ test('a region asks what it is, and a realm’s “Find or make its place” mak
     expect(wardens).toMatchObject({ name: 'The Ash Wardens', type: 'faction', visibility: 'gm' })
     expect(await getRecord(page, 'pins', drawn.id)).toMatchObject({ kind: 'region', line: 'border', category: 'Realms', label: 'The Ash Wardens', entityId: wardens.id, visibility: 'gm' })
     await expect(editor.getByLabel('Draw it as a realm')).toBeChecked()
-    // unlinked again, its editor asks for a page (not a place), and a new name makes a faction
-    await editor.getByRole('combobox', { name: 'Linked page' }).selectOption('')
+    // unlinked in the one page picker (17f)
+    await editor.getByRole('combobox', { name: 'Linked page' }).click()
+    await editor.getByRole('button', { name: 'Clear' }).click()
     // its outline takes a width too
     await editor.getByRole('group', { name: 'Width' }).getByRole('button', { name: 'Thick' }).click()
     const made = (await pinsOf(page, map.id)).find((p) => !before.pins.has(p.id))!
@@ -322,16 +344,11 @@ test('a region asks what it is, and a realm’s “Find or make its place” mak
     // the name is written at a spot of its own, inside the realm
     await expect(page.locator('.leaflet-tooltip.realm-name')).toContainText('The Ash Wardens')
 
-    await editor.getByRole('button', { name: 'Find or make its page…' }).click()
-    await expect(asked(page)).toContainText('The page or map this realm stands for')
-    await asked(page).getByRole('textbox').fill('The Cinder Compact')
-    await expect(asked(page).getByRole('button', { name: /and draw its map/ })).toHaveCount(0)
-    await asked(page).getByRole('button', { name: '+ New faction “The Cinder Compact”' }).click()
-    await expect(asked(page)).toHaveCount(0)
-    const faction = (await rows(page, 'entities')).find((e) => !before.entities.has(e.id) && e.id !== wardens.id)!
-    expect(faction).toMatchObject({ name: 'The Cinder Compact', type: 'faction', visibility: 'gm' })
-    expect(faction.parentId).toBeUndefined()
-    await expect.poll(async () => (await getRecord(page, 'pins', made.id))?.entityId).toBe(faction.id)
+    await expect.poll(async () => (await getRecord(page, 'pins', made.id))?.entityId).toBeUndefined()
+    // and linked again by typing a name: the pick links the page
+    await editor.getByRole('combobox', { name: 'Linked page' }).fill('Ash Wardens')
+    await editor.getByRole('listbox').getByRole('button', { name: /The Ash Wardens/ }).click()
+    await expect.poll(async () => (await getRecord(page, 'pins', made.id))?.entityId).toBe(wardens.id)
     // (the name it was given stays: only a “New …” name gives way to the page's)
     await expect(page.locator('.leaflet-tooltip.realm-name')).toContainText('The Ash Wardens')
   } finally {
@@ -408,7 +425,7 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
     await expect(tick).toBeChecked()
     // the example's own road and the realm are the players'; the smugglers' run is not
     await expect(dialog).toContainText('2 of 3: only what players can see')
-    await dialog.getByRole('button', { name: 'Yours, with the secrets' }).click()
+    await dialog.getByRole('button', { name: 'Your copy' }).click()
     await expect(dialog).toContainText('3, as the map shows them now')
 
     const save = async () => {
@@ -442,7 +459,7 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
 
     // unticked, nothing is drawn over the picture, on your copy either
     await page.getByRole('button', { name: /Export/ }).first().click()
-    await dialog.getByRole('button', { name: 'Yours, with the secrets' }).click()
+    await dialog.getByRole('button', { name: 'Your copy' }).click()
     await tick.click()
     expect(await magenta(await save())).toBe(0)
   } finally {
@@ -532,5 +549,46 @@ test('pins glide while Play runs; a player gets today’s picture at every date'
     expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('picture changes')
   } finally {
     await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
+})
+
+test('the layers row waits behind the Layers tool on a phone, and comes back while a layer is hidden (17j)', async ({ page, world }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, `/w/${world.slug}/maps/${world.map('Vael Ardith').id}`)
+  const row = page.getByRole('navigation', { name: 'Layers' })
+  await expect(page.locator('.leaflet-container')).toBeVisible()
+  await expect(row).toBeHidden()
+  await page.locator('.layers-toggle').click()
+  await expect(page.locator('.map-layers h2', { hasText: 'Layers' })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Show “Realms”' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Show “Realms”' })).not.toBeChecked()
+  await expect(row).toBeVisible()
+})
+
+test('Number rooms: with Pin picked, click after click puts down the next number of the key, and the first one switches the key on (17c)', async ({ page, world }) => {
+  const map = world.map('The Ashenreach')
+  await open(page, `/w/${world.slug}/maps/${map.id}`)
+  const before = await snapshot(page, ['pins'])
+  const mapBefore = (await getRecord(page, 'maps', map.id)) as Row
+  try {
+    expect(mapBefore.numbers).toBeFalsy()
+    await page.locator('.map-tools').getByRole('button', { name: 'Pin', exact: true }).click()
+    await page.getByLabel('Number rooms').check()
+    const b = (await page.locator('.leaflet-map').boundingBox())!
+    await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.75)
+    await expect(page.getByText(/Room \d+ is on the map, and the map is numbered with a key/)).toBeVisible()
+    await page.mouse.click(b.x + b.width * 0.6, b.y + b.height * 0.75)
+    await expect.poll(async () => (await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id)).length).toBe(2)
+    const made = (await pinsOf(page, map.id)).filter((p) => !before.pins.has(p.id)) as (PinRow & { number?: number })[]
+    const nos = made.map((p) => p.number!).sort((a, b) => a - b)
+    expect(nos[1]).toBe(nos[0] + 1)
+    for (const p of made) expect(p).toMatchObject({ label: `Room ${p.number}`, visibility: 'gm', kind: 'point' })
+    expect(((await getRecord(page, 'maps', map.id)) as Row).numbers).toBe(true)
+    // no box asked what each one is, and the Pin tool is still picked
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.map-tools').getByRole('button', { name: 'Pin', exact: true })).toHaveClass(/on/)
+  } finally {
+    await tidy(page, before)
+    await putBack(page, 'maps', [[map.id, mapBefore]])
   }
 })

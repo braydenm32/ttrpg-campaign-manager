@@ -301,8 +301,13 @@ export default function ClocksPage() {
   const { isGM } = useViewMode()
   const entities = useVisibleEntities(worldId)
   const all = allClocks(entities)
-  const ticking = tickingClocks(entities)
-  const done = all.filter(({ clock }) => !isTicking(clock))
+  // A clock that fills while this page is open stays where it was, under the finger pressing it, until the
+  // page is opened again (the owner's answer 16i): every clock seen ticking here is kept in the first grid.
+  const [seen, setSeen] = useState<string[]>([])
+  const fresh = tickingClocks(entities).map(({ clock }) => clock.id).filter((id) => !seen.includes(id))
+  if (fresh.length) setSeen([...seen, ...fresh])
+  const ticking = all.filter(({ clock }) => isTicking(clock) || seen.includes(clock.id))
+  const done = all.filter(({ clock }) => !isTicking(clock) && !seen.includes(clock.id))
   // The party's clocks are the table's business, not a public wiki link's.
   if (world?.shared?.token) return <Empty>Clocks are for the players at the table.</Empty>
   return (

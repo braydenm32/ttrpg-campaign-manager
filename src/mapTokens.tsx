@@ -91,7 +91,20 @@ function tokenHtml(t: TokenView, size: number, picture: string | undefined, pick
   // (on the GM's own map: "hidden" under a token players can't see, where a foe's health word would go;
   // "out of sight" for a foe Party's view hid because no character sees it)
   const word = health ? `<span class="map-token-health health-${health}">${HEALTH_WORDS[health]}</span>` : t.hidden ? `<span class="map-token-health health-hidden">${t.outOfSight ? 'out of sight' : 'hidden'}</span>` : ''
-  return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}${health ? ` (${HEALTH_WORDS[health]})` : ''}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.36))}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span>${word}</div>`
+  return `<div class="${cls}" title="${escape(t.name.slice(0, 60))}${health ? ` (${HEALTH_WORDS[health]})` : ''}" style="--c:${ring};width:${size}px;height:${size}px;font-size:${fontOf(size)}px"><div class="map-token-face">${face}</div>${t.hidden ? `<b class="map-token-hidden">${EYE_SLASH}</b>` : ''}<span class="map-token-name">${escape(nameOnMap(t))}</span>${word}</div>`
+}
+
+const fontOf = (size: number) => Math.max(10, Math.round(size * 0.36))
+
+/**
+ * A token's name (and the word under it) as drawn on screen: in a pane of their own over every token
+ * (MAPSPLAY-9), so the token standing below never covers the name of the one above. The same words stay
+ * inside the token itself, unseen, for its title and for anything that finds a token by its name.
+ */
+function labelHtml(t: TokenView, size: number) {
+  const health = healthIn(t.health)
+  const word = health ? `<span class="token-label-word health-${health}">${HEALTH_WORDS[health]}</span>` : t.hidden ? `<span class="token-label-word health-hidden">${t.outOfSight ? 'out of sight' : 'hidden'}</span>` : ''
+  return `<div class="token-label${t.hidden ? ' hidden' : ''}${t.down ? ' down' : ''}" style="width:${size}px;height:${size}px;font-size:${fontOf(size)}px"><span class="token-label-name">${escape(nameOnMap(t))}</span>${word}</div>`
 }
 
 /**
@@ -240,8 +253,16 @@ export function TokensLayer({
       return viaOf(follow(t, d.path, at))
     },
   }
+  // The names' markers, by token, so a dragged token's name goes with it.
+  const labels = useRef(new Map<string, L.Marker>())
+  const labelAt = (id: string, at: L.LatLngExpression) => labels.current.get(id)?.setLatLng(at)
   return (
     <>
+      <Pane name="token-names" style={{ zIndex: 640, pointerEvents: 'none' }}>
+        {tokens.map((t) => (
+          <TokenLabel key={t.id} t={t} at={fanned.get(t.id) ?? t.at} size={pxOf(t)} labels={labels} />
+        ))}
+      </Pane>
       {tokens.map((t) => (
         <TokenMarker
           // (Leaflet takes "interactive" only when a marker is made, so a token is made again when that changes)
@@ -259,6 +280,7 @@ export function TokensLayer({
           snap={(at) => (ground ? ground.snap(at, t.size) : at)}
           free={free}
           drag={drag}
+          labelAt={labelAt}
         />
       ))}
       {onMove && <DragPath shown={shown} />}
@@ -302,6 +324,7 @@ function TokenMarker({
   snap,
   free,
   drag,
+  labelAt,
 }: {
   t: TokenView
   /** Where it is drawn: its own spot, or a little off it when it shares the spot with others. */
@@ -319,6 +342,8 @@ function TokenMarker({
   /** Nothing snaps on this map: a drop is taken as a move of the token's own spot (unfanned). */
   free: boolean
   drag: { start: (t: TokenView) => void; move: (t: TokenView, at: Point) => void; end: (t: TokenView, at: Point) => Point[] }
+  /** Moves its name with it (TokenLabel). */
+  labelAt: (id: string, at: L.LatLngExpression) => void
 }) {
   const html = tokenHtml(t, size, picture, picked)
   // (made again only when it looks different, so a drag isn't broken by a redraw)
@@ -348,6 +373,7 @@ function TokenMarker({
         dragstart: () => drag.start(t),
         drag: (e) => {
           const ll = (e as L.LeafletMouseEvent).latlng ?? (e.target as L.Marker).getLatLng()
+          labelAt(t.id, (e.target as L.Marker).getLatLng())
           drag.move(t, free ? unfanned([ll.lat, ll.lng], drawnAt, home) : [ll.lat, ll.lng])
         },
         dragend: (e) => {
@@ -360,9 +386,27 @@ function TokenMarker({
           // was drawn, when it was put down on its own spot)
           const still = Math.abs(at[0] - home[0]) < 1e-6 && Math.abs(at[1] - home[1]) < 1e-6
           marker.setLatLng(still ? drawnAt : at)
+          labelAt(t.id, still ? drawnAt : at)
           onMove?.(t.id, at, via)
         },
       }}
     />
   )
+}
+
+/** A token's name over every token (labelHtml), never taking a click: the token under it does. */
+function TokenLabel({ t, at, size, labels }: { t: TokenView; at: Point; size: number; labels: { current: Map<string, L.Marker> } }) {
+  const html = labelHtml(t, size)
+  const icon = useMemo(() => L.divIcon({ className: 'token-label-icon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), [html, size])
+  const ref = useRef<L.Marker>(null)
+  useEffect(() => {
+    const m = ref.current
+    if (!m) return
+    const all = labels.current
+    all.set(t.id, m)
+    return () => {
+      if (all.get(t.id) === m) all.delete(t.id)
+    }
+  }, [labels, t.id])
+  return <Marker ref={ref} position={at} icon={icon} interactive={false} keyboard={false} pane="token-names" />
 }

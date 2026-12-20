@@ -23,14 +23,13 @@ import { useHasReputation } from './reputation'
 import { pagePath, resolvePage, worldPath } from './paths'
 import { heldPage } from './pendingPages'
 import { AT_TAB, sectionAs, SETTINGS_SECTIONS } from './settingsIndex'
-import { cleanCalendar, formatDate } from './calendar'
+import { cleanCalendar, formatDate, shortDate } from './calendar'
 import { syncNow, syncStore, type SyncState } from './cloud/sync'
-import { leaveWorld } from './cloud/players'
 import { useAuthSession } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
 import { SidebarStarred, starredHere } from './toolbox'
 import { SidebarBookmarks, SidebarNew, WorldSwitcher } from './sidebarParts'
-import { sure } from './review'
+import { RailToggle, SidebarKept, useRail, useRailOpen } from './sidebarRail'
 
 /**
  * The world's frame: areas in the sidebar (or the bar along the bottom of a phone), the open
@@ -231,7 +230,12 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
   const [openedIn, setOpenedIn] = useState<{ id: string; in?: string }>()
   const opened = openedIn && openedIn.in === spot?.area.id ? openedIn.id : undefined
   const setOpened = (id?: string) => setOpenedIn(id ? { id, in: spot?.area.id } : undefined)
-  useLitInView(scroll, `${here} ${short} ${opened ?? ''}`)
+  // Between 801 and 1,100 px wide the sidebar is a rail of icons, opened over the page by its button (8a).
+  const side = useRef<HTMLElement>(null)
+  const rail = useRail()
+  const railOpen = useRailOpen(rail, side, here)
+  const tip = rail && !railOpen.open
+  useLitInView(scroll, `${here} ${short} ${opened ?? ''} ${railOpen.open}`)
 
   const inToolbox = !!toolbox && spot?.area.id === toolbox.id
   const open = inToolbox ? spot?.tab : undefined
@@ -252,7 +256,8 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
   })
   const hidden = rows.filter((r) => r.shut)
   return (
-    <aside className="sidebar" data-settling={frame.ready ? undefined : ''}>
+    <aside className="sidebar" ref={side} data-settling={frame.ready ? undefined : ''} data-open={railOpen.open || undefined}>
+      <RailToggle open={railOpen.open} onToggle={railOpen.toggle} />
       {own && <SidebarNew world={world} facts={facts} />}
       <div className="sidebar-scroll" ref={scroll}>
         <nav className="areas" aria-label="Areas" ref={list}>
@@ -263,8 +268,8 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
               <div key={a.id} className={`area-group ${on ? 'on' : ''} ${a.id === 'rules' ? 'apart' : ''}`}>
                 <div className="area-row">
                   {/* An area of one tab (Stories) is that tab, so its own line says it is where you are. */}
-                  <Link className={`area ${on ? 'on' : ''}`} aria-current={on && (!spot?.tab || !list.length) ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)}>
-                    <Ico as={a.icon} size="1.2em" /> <span>{label}</span>
+                  <Link className={`area ${on ? 'on' : ''}`} aria-current={on && (!spot?.tab || !list.length) ? 'page' : undefined} to={links.areaHref(a) ?? worldPath(facts.worldId)} title={tip ? label : undefined}>
+                    <Ico as={a.icon} size="1.2em" /> <span className="side-label">{label}</span>
                     {n ? <span className="count alert">{n}</span> : null}
                   </Link>
                   {list.length > 0 && !on && (
@@ -286,20 +291,25 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
         </nav>
         {/* What is folded away, for working out whether every tab would fit (useShortSidebar). */}
         <span hidden data-hidden-tabs={hidden.reduce((n, r) => n + r.list.length, 0)} data-hidden-lists={hidden.length} />
-        {own && <SidebarStarred world={world} facts={facts} here={here} open={settingsOn ? undefined : open} />}
-        {own && <SidebarBookmarks world={world} />}
-        <p className="areas-help small muted">
-          How the menus work <Help topic="areas" keep />
-        </p>
+        {!own && <MenusHelp />}
       </div>
+      {/* Stars and bookmarks fixed above the foot, always in view, folded to one line by their arrow (the owner's 7). */}
+      {own && (
+        <SidebarKept>
+          <SidebarStarred world={world} facts={facts} here={here} open={settingsOn ? undefined : open} />
+          <SidebarBookmarks world={world} />
+          <MenusHelp />
+        </SidebarKept>
+      )}
       <ShellFoot
         world={world}
         settingsOn={settingsOn}
+        railTip={tip}
         toolbox={
           toolbox && (
             <>
-              <Link className={`nav-foot-link ${inToolbox && !openItem && !starredOpen && !settingsOn ? 'on' : ''}`} aria-current={toolboxPage ? 'page' : undefined} to={links.areaHref(toolbox) ?? worldPath(facts.worldId)}>
-                <Ico as={toolbox.icon} /> {labelOf(toolbox, facts)}
+              <Link className={`nav-foot-link ${inToolbox && !openItem && !starredOpen && !settingsOn ? 'on' : ''}`} aria-current={toolboxPage ? 'page' : undefined} to={links.areaHref(toolbox) ?? worldPath(facts.worldId)} title={tip ? labelOf(toolbox, facts) : undefined}>
+                <Ico as={toolbox.icon} /> <span className="side-label">{labelOf(toolbox, facts)}</span>
               </Link>
               {openItem && (
                 <nav className="area-subtabs foot-subtabs" aria-label={labelOf(toolbox, facts)}>
@@ -311,6 +321,15 @@ export function AreaSidebar({ world, frame, links }: { world: World; frame: Fram
         }
       />
     </aside>
+  )
+}
+
+/** The sidebar's own tip, “How the menus work”. */
+function MenusHelp() {
+  return (
+    <p className="areas-help small muted">
+      <Help topic="areas" words="How the menus work" keep />
+    </p>
   )
 }
 
@@ -607,6 +626,8 @@ export function WorldDate({ world }: { world: World }) {
   return (
     <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and time of day" aria-label={`Date and time: ${date}`}>
       <Ico as={CalendarBlank} /> <span className="world-date-text">{date}</span>
+      {/* On a phone the button says the day too (the owner's answer 16h). */}
+      <span className="world-date-short" aria-hidden="true" data-short={shortDate(cal!, cal!.today!)} />
     </Link>
   )
 }
@@ -654,9 +675,8 @@ export function SyncBadge({ world, building }: { world: World; building: boolean
  * player who joined, their character, the X-card and leaving. On a phone the GM has these at the top
  * of More (4a) and a player at its foot.
  */
-export function ShellFoot({ world, className = '', toolbox, settingsOn }: { world: World; className?: string; toolbox?: React.ReactNode; settingsOn?: boolean }) {
+export function ShellFoot({ world, className = '', toolbox, settingsOn, railTip }: { world: World; className?: string; toolbox?: React.ReactNode; settingsOn?: boolean; railTip?: boolean }) {
   const { isGM } = useViewMode()
-  const navigate = useNavigate()
   const { owners } = useCharacterOwners(world)
   const shared = world.shared
   const memberOf = shared?.memberOf
@@ -666,7 +686,7 @@ export function ShellFoot({ world, className = '', toolbox, settingsOn }: { worl
   return (
     <div className={`sidebar-foot ${className}`}>
       {!shared && isGM && toolbox}
-      {!shared && isGM && <SettingsLink world={world} on={settingsOn} />}
+      {!shared && isGM && <SettingsLink world={world} on={settingsOn} tip={!!toolbox && !!railTip} />}
       {world.cloud?.enabled && <SyncBadge world={world} building={building} />}
       {memberOf ? (
         <div className="mode-switch">
@@ -677,24 +697,6 @@ export function ShellFoot({ world, className = '', toolbox, settingsOn }: { worl
           ))}
           {world.safety?.xcard && <XCardButton cloudId={memberOf} small />}
           <span>You’re a player in this world. It updates as your GM adds to it.</span>
-          <button
-            className="link small leave-world"
-            onClick={async () => {
-              if (
-                !(await sure({
-                  title: 'Leave this world?',
-                  note: 'It will be removed from this device. Deleted for good: your private notes, your notes on your character, your questions and your GM’s answers, your downtime, your date answers and your stars and wishes. Your character is freed for someone else. A new invite lets you back in, but doesn’t bring any of that back.',
-                  confirm: 'Leave the world',
-                  danger: true,
-                }))
-              )
-                return
-              await leaveWorld(memberOf)
-              navigate('/')
-            }}
-          >
-            Leave this world
-          </button>
         </div>
       ) : shared ? (
         <div className="mode-switch">
@@ -708,10 +710,10 @@ export function ShellFoot({ world, className = '', toolbox, settingsOn }: { worl
 }
 
 /** World settings, as a line of the sidebar's foot (lit while it is open) or a button at the top of a phone's More. */
-export function SettingsLink({ world, on, className = 'nav-foot-link' }: { world: World; on?: boolean; className?: string }) {
+export function SettingsLink({ world, on, className = 'nav-foot-link', tip }: { world: World; on?: boolean; className?: string; tip?: boolean }) {
   return (
-    <Link className={`${className} ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined} to={`${worldPath(world.id)}/settings`}>
-      <Ico as={SlidersHorizontal} /> World settings
+    <Link className={`${className} ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined} to={`${worldPath(world.id)}/settings`} title={tip ? 'World settings' : undefined}>
+      <Ico as={SlidersHorizontal} /> <span className="side-label">World settings</span>
     </Link>
   )
 }

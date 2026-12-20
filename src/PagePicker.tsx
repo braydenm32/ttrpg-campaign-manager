@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Entity } from './db'
 import { TypeIcon } from './icons'
 import { fold } from './text'
+import { MakeInPicker, type MakeKind } from './pickerMake'
 
 /**
  * Find a page by typing, instead of scrolling a list of every page. Without `value` it is an "add" box:
@@ -19,10 +20,12 @@ export function PagePicker({
   recent = false,
   className,
   label,
+  make,
 }: {
   entities: Entity[]
   value?: string
-  onPick: (id: string) => void
+  /** The page picked; a page just made here comes as `made` too, since it isn't in `entities` yet. */
+  onPick: (id: string, made?: Entity) => void
   placeholder?: string
   suggested?: string[]
   /** Empty box: most recently changed pages first. */
@@ -30,6 +33,11 @@ export function PagePicker({
   className?: string
   /** The box's name for screen readers and tests, when it isn't the placeholder. */
   label?: string
+  /**
+   * A name nothing answers to can be made into a page right here (the GM's only, PAGES-4): by default
+   * as the kinds the list holds; give the kinds to offer, or false for a box that only finds pages.
+   */
+  make?: false | MakeKind[]
 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -37,16 +45,21 @@ export function PagePicker({
   const picked = value ? entities.find((e) => e.id === value) : undefined
   const needle = fold(q.trim())
   const names = (e: Entity) => [e.name, ...(e.aliases ?? [])].map(fold)
-  const starts = (e: Entity) => Number(names(e).some((n) => n.startsWith(needle)))
+  // An exact name first (its own name, then another name), then names that start with what was typed (CAMPAIGN-7).
+  const rank = (e: Entity) => {
+    const all = names(e)
+    return all[0] === needle ? 3 : all.includes(needle) ? 2 : all.some((n) => n.startsWith(needle)) ? 1 : 0
+  }
   const found = needle
-    ? entities.filter((e) => names(e).some((n) => n.includes(needle))).sort((a, b) => starts(b) - starts(a))
+    ? entities.filter((e) => names(e).some((n) => n.includes(needle))).sort((a, b) => rank(b) - rank(a))
     : [
         ...entities.filter((e) => suggested.includes(e.id)),
-        ...(recent ? [...entities].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) : entities).filter((e) => !suggested.includes(e.id)),
+        // Random tables last until something is typed: a world's tables (the Beast ones, say) shouldn't fill the first look (WORLDBUILDING-14).
+        ...(recent ? [...entities].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) : entities).filter((e) => !suggested.includes(e.id)).sort((a, b) => Number(a.type === 'table') - Number(b.type === 'table')),
       ]
   const shown = found.slice(0, 12)
-  const choose = (id: string) => {
-    onPick(id)
+  const choose = (id: string, made?: Entity) => {
+    onPick(id, made)
     setQ('')
     setOpen(false)
   }
@@ -98,6 +111,9 @@ export function PagePicker({
             </li>
           ))}
           {shown.length === 0 && <li className="muted small">Nothing matches.</li>}
+          {make !== false && needle && !entities.some((e) => names(e).includes(needle)) && (
+            <MakeInPicker name={q.trim()} entities={entities} kinds={make} onMade={(e) => choose(e.id, e)} />
+          )}
           {found.length > shown.length && <li className="muted small">{found.length - shown.length} more. Keep typing to narrow it down.</li>}
         </ul>
       )}

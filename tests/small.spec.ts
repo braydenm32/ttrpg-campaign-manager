@@ -90,10 +90,10 @@ test.describe('Print', () => {
     // Page names in the text are words on paper, not links into the app.
     await expect(page.locator('.print-sheet a')).toHaveCount(0)
     await expect(page.locator('.print-sheet .wikilink').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'GM copy' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Your copy' })).toHaveAttribute('aria-pressed', 'true')
     await tidy(page, device)
     await shot(page, `print-page-gm-${device}`)
-    await page.getByRole('button', { name: 'Player copy' }).click()
+    await page.getByRole('button', { name: 'Players’ copy' }).click()
     await expect(page.locator('.print-note')).toContainText('GM-only passages, GM notes and GM-only pages are left out')
     await shot(page, `print-page-players-${device}`)
     // Opened straight from its address, there's no step to go back to: Back opens the page itself.
@@ -103,7 +103,7 @@ test.describe('Print', () => {
 
   test('a GM-only session’s player copy says why it’s empty, with the way back', async ({ page, world, device }) => {
     await open(page, `/w/${world.id}/print/s/${world.session(1).id}?copy=players`)
-    await expect(page.getByText('This session is GM only, so a player copy would be empty')).toBeVisible()
+    await expect(page.getByText('This session is GM only, so a players’ copy would be empty')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to the world' })).toBeVisible()
     await tidy(page, device, true)
     await shot(page, `print-session-players-${device}`)
@@ -166,11 +166,36 @@ test.describe('invite and wiki links', () => {
       await box.fill('https://wardedatlas.com/join/test-token')
       await expect(page.getByRole('alert')).toContainText('looks like the invite link')
       await page.getByRole('button', { name: 'Join the world' }).click()
-      expect(state.writes).toEqual([])
+      // (Asking which world the link is for only reads: 18g.)
+      expect(state.writes.filter((w) => w !== 'RPC invite_preview')).toEqual([])
       await box.fill('Sam')
       await expect(page.getByText('Others in the world will see you as “Sam”')).toBeVisible()
       await page.getByRole('button', { name: 'Join the world' }).click()
       await expect.poll(() => state.writes).toContain('RPC join_world')
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('an invite link signed in names its world and who sent it, and reads as before while the server can’t say (18g)', async ({ browser, device }) => {
+    const context = await freshContext(browser, device)
+    try {
+      const state = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] as string[] }
+      await fakeCloud(context, state)
+      const page = await context.newPage()
+      // The server before 20261220000000_invite_preview.sql: no such function. The screen is as it was.
+      await page.route('**/rest/v1/rpc/invite_preview', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) }))
+      await page.goto('/join/test-token-0123456789abcdef')
+      await expect(page.getByLabel('What should the table call you?')).toBeVisible()
+      await expect(page.getByRole('heading', { name: /You’re invited to a world/ })).toBeVisible()
+      await expect(page.getByText('Your GM has invited you to play.')).toBeVisible()
+      // With it: the world's name and who sent the link, before joining.
+      await page.unroute('**/rest/v1/rpc/invite_preview')
+      await page.route('**/rest/v1/rpc/invite_preview', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ world: 'Vael Ardith', from: 'Brayden' }) }))
+      await page.reload()
+      await expect(page.getByRole('heading', { name: /You’re invited to Vael Ardith/ })).toBeVisible()
+      await expect(page.getByText('Brayden, your GM, has invited you to play.')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Join the world' })).toBeVisible()
     } finally {
       await context.close()
     }

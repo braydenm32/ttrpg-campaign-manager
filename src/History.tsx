@@ -10,6 +10,9 @@ import { toast, warnUntilClosed } from './undo'
 import { sure } from './review'
 import { formatBytes, useWorld } from './hooks'
 import { Ico, PageIcon } from './icons'
+import { whatChanged, type Change } from './historyDiff'
+import { Markdown } from './Markdown'
+import { useWordsHere } from './building'
 import { ArrowsSplit, BookOpen, ClockCounterClockwise, Cloud, DiceFive, Folder, MapPin, MapTrifold, MusicNote, PushPin, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 
 /**
@@ -24,23 +27,50 @@ const REASON: Record<PageVersion['reason'], string> = {
   conflict: 'Another device’s version, when both changed the same part',
 }
 
-const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (t: number, seconds = false) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' })
 
-/** What changed between an old version and the page now, in a few words. */
-function changes(old: Entity, now: Entity | undefined) {
-  if (!now) return ''
-  const out: string[] = []
-  if (old.name !== now.name) out.push(`name was “${old.name}”`)
-  if (old.summary !== now.summary) out.push('summary')
-  if (old.body !== now.body) out.push(`description (${old.body.length} → ${now.body.length} letters)`)
-  if (old.gmNotes !== now.gmNotes) out.push('GM notes')
-  if (old.visibility !== now.visibility) out.push(old.visibility === 'gm' ? 'was GM only' : 'was revealed')
-  const shownTo = (e: Entity) => [...(e.revealedTo ?? [])].sort().join()
-  if (shownTo(old) !== shownTo(now)) out.push(old.revealedTo?.length ? `was shown to ${old.revealedTo.length} player${old.revealedTo.length === 1 ? '' : 's'}` : 'was shown to no one in particular')
-  if (JSON.stringify(old.fields) !== JSON.stringify(now.fields)) out.push('details')
-  if (JSON.stringify(old.entries) !== JSON.stringify(now.entries)) out.push('table entries')
-  if (JSON.stringify(old.tags) !== JSON.stringify(now.tags)) out.push('tags')
-  return out.length ? `Different: ${out.join(', ')}` : 'Same text as now'
+/** How many changes a version's line shows before “and N more” (PAGES-8). */
+const FEW = 4
+
+/** What changed between an old version and the page now: which part, and the words either side (15e, PAGES-8). */
+function Changes({ old, now }: { old: Entity; now: Entity | undefined }) {
+  const [all, setAll] = useState(false)
+  const list = whatChanged(old, now)
+  if (!now) return null
+  if (!list.length) return <div className="muted small">Same as now.</div>
+  const shown = all ? list : list.slice(0, FEW)
+  return (
+    <ul className="history-changes small">
+      {shown.map((c, i) => (
+        <li key={i}>
+          <ChangeLine c={c} />
+        </li>
+      ))}
+      {list.length > FEW && (
+        <li>
+          <button type="button" className="link small" onClick={() => setAll(!all)}>
+            {all ? 'Fewer' : `and ${list.length - FEW} more`}
+          </button>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+/** One change: its place, then the words before, what it was (struck), what it is now (lit) and the words after. */
+function ChangeLine({ c }: { c: Change }) {
+  return (
+    <>
+      <b>{c.where}</b>
+      {c.note && <span className="muted">: {c.note}</span>}
+      {(c.was || c.now || c.before || c.after) && ': '}
+      {c.before && <span className="muted">{c.before} </span>}
+      {c.was && <del title="Then">{c.was}</del>}
+      {c.was && c.now && ' '}
+      {c.now && <ins title="Now">{c.now}</ins>}
+      {c.after && <span className="muted"> {c.after}</span>}
+    </>
+  )
 }
 
 export function HistoryButton({ entity }: { entity: Entity }) {
@@ -79,9 +109,14 @@ async function restoreVersion(entity: Entity, v: PageVersion) {
   }
 }
 
-export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () => void }) {
+export function HistoryModal({ entity, onClose, plain }: { entity: Entity; onClose: () => void; /** Look shows the old text as it is written (a page that would not open). */ plain?: boolean }) {
   const versions = useLiveQuery(() => db.history.where({ entityId: entity.id }).reverse().sortBy('at'), [entity.id]) ?? []
+  const pages = useLiveQuery(() => (plain ? [] : db.entities.where({ worldId: entity.worldId }).toArray()), [entity.worldId, plain]) ?? []
+  const words = useWordsHere()
   const [peek, setPeek] = useState<string>()
+  // Two versions in the same minute say their seconds too.
+  const minute = (t: number) => Math.floor(t / 60000)
+  const shared = new Set(versions.map((v) => minute(v.at)).filter((m, i, all) => all.indexOf(m) !== i))
   return (
     <Modal title={`History of ${entity.name}`} onClose={onClose}>
       <p className="muted small">
@@ -93,8 +128,8 @@ export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () 
           <li key={v.id}>
             <div className="row spread">
               <div>
-                <strong>{when(v.at)}</strong> <span className="muted small">· {REASON[v.reason]}</span>
-                <div className="muted small">{changes(v.entity, entity)}</div>
+                <strong>{when(v.at, shared.has(minute(v.at)))}</strong> <span className="muted small">· {REASON[v.reason]}</span>
+                <Changes old={v.entity} now={entity} />
               </div>
               <div className="row">
                 <button className="ghost small" onClick={() => setPeek(peek === v.id ? undefined : v.id)}>
@@ -120,7 +155,21 @@ export function HistoryModal({ entity, onClose }: { entity: Entity; onClose: () 
                 </button>
               </div>
             </div>
-            {peek === v.id && (
+            {peek === v.id && !plain && (
+              <div className="history-peek history-look">
+                <h3>{v.entity.name}</h3>
+                {v.entity.summary && <p className="muted">{v.entity.summary}</p>}
+                {v.entity.body ? <Markdown text={v.entity.body} entities={pages} worldId={entity.worldId} showSecrets /> : <p className="muted">(no description)</p>}
+                {v.entity.entries?.length ? <pre>{v.entity.entries.join('\n')}</pre> : null}
+                {v.entity.gmNotes && (
+                  <div className="secret">
+                    <strong>{words.notes}</strong>
+                    <Markdown text={v.entity.gmNotes} entities={pages} worldId={entity.worldId} showSecrets />
+                  </div>
+                )}
+              </div>
+            )}
+            {peek === v.id && plain && (
               <pre className="history-peek">
                 {v.entity.name}
                 {v.entity.summary && `\n${v.entity.summary}`}

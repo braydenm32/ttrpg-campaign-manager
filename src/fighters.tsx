@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DraftText } from './components'
 import { Ico } from './icons'
 import { rollDie } from './dice'
-import { removeWithUndo, toast } from './undo'
+import { removeWithUndo, toast, toastShowing } from './undo'
+import { keepHpRun, lastHpRun, type HpRun } from './lecternFight'
 import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing, Flashlight } from '@phosphor-icons/react'
 import type { Combatant, LecternState } from './db'
 import { marksFor } from './sheetSetup'
@@ -251,6 +252,21 @@ export function giveTurnBack(l: LecternState, id: string, before: TurnBefore | u
   l.combat.round = before.round
 }
 
+/** Tab, Shift+Tab and Enter in a row's initiative box go to the next (or the one before) down the list. */
+function initBoxKeys(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key !== 'Tab' && e.key !== 'Enter') return
+  const boxes = [...(e.currentTarget.closest('ol')?.querySelectorAll<HTMLInputElement>('input.init-box') ?? [])]
+  const at = boxes.indexOf(e.currentTarget)
+  const to = boxes[at + (e.shiftKey ? -1 : 1)]
+  if (!to) {
+    if (e.key === 'Enter') e.currentTarget.blur()
+    return
+  }
+  e.preventDefault()
+  to.focus()
+  to.select()
+}
+
 export function Fighter({
   c,
   active,
@@ -267,6 +283,7 @@ export function Fighter({
   pick,
   line,
   thresholds,
+  heldDown,
 }: {
   c: Combatant
   active: boolean
@@ -290,6 +307,8 @@ export function Fighter({
   line?: { name: string; value: string }[]
   /** Daggerheart damage thresholds from their page (see HpControl). */
   thresholds?: { major: number; severe: number }
+  /** A foe just brought down, kept in its row for now (src/lecternFight.ts): marked Down, its quick buttons off. */
+  heldDown?: boolean
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -297,38 +316,67 @@ export function Fighter({
    * Changes HP. A foe brought down to 0 leaves the turn order for the Down list at once, with Undo;
    * a player character or ally at 0 keeps their turn (they're down, not out: death saves, a healer).
    */
-  const changeHp = async (fn: (x: Combatant) => void) => {
+  const changeHp = async (fn: (x: Combatant) => void, quick = false) => {
     let was: { hp: Combatant['hp']; activeId?: string; round: number } | undefined
+    let start: { hp: Combatant['hp']; tempHp?: number } | undefined
+    let now: Combatant['hp']
     await edit((l) => {
       const x = l.combat.combatants.find((y) => y.id === c.id)
       if (!x) return
       const before = { hp: x.hp, activeId: l.combat.activeId, round: l.combat.round }
+      start = { hp: x.hp, tempHp: x.tempHp }
       fn(x)
+      now = x.hp
       if (x.side === 'foe' && x.hp === 0 && before.hp !== 0 && !x.defeated) {
         was = before
         removeFighter(l, x.id, 'down')
       }
     })
-    if (!was) return
-    const back = was
-    toast(`${c.name} is at 0 HP and down.`, () =>
+    if (!start || (!was && !quick)) return
+    // −5, −1 and +1 pressed again and again on one fighter are one change: Undo goes back to before the first (SESSION-9).
+    const last = lastHpRun()
+    const run: HpRun = quick && last?.id === c.id && toastShowing(last.toast) ? last : { id: c.id, hp: start.hp, tempHp: start.tempHp, toast: 0 }
+    const down = was ?? run.down
+    const back = { hp: quick ? run.hp : start.hp, tempHp: quick ? run.tempHp : start.tempHp }
+    const undo = () =>
       edit((l) => {
         const x = l.combat.combatants.find((y) => y.id === c.id)
         if (!x) return
-        x.defeated = false
         x.hp = back.hp
+        if (quick) x.tempHp = back.tempHp
+        if (!down) return
+        x.defeated = false
         // It was their turn: it comes back to them.
-        if (back.activeId === c.id) {
-          l.combat.activeId = back.activeId
-          l.combat.round = back.round
+        if (down.activeId === c.id) {
+          l.combat.activeId = down.activeId
+          l.combat.round = down.round
         }
-      }),
-    )
+      })
+    const id = toast(was ? `${c.name} is at 0 HP and down.` : `${c.name}: ${back.hp ?? '?'} → ${now ?? '?'} HP.`, undo)
+    keepHpRun(quick ? { ...run, toast: id, down } : undefined)
   }
-  const nudge = (d: number) => changeHp((x) => (d < 0 ? hurt(x, -d) : heal(x, d)))
+  const nudge = (d: number) => changeHp((x) => (d < 0 ? hurt(x, -d) : heal(x, d)), true)
   return (
-    <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 ? 'down' : ''}`}>
+    <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 || heldDown ? 'down' : ''} ${heldDown ? 'held-down' : ''}`}>
       <div className="fighter-line">
+        {/* On a laptop the initiative is a box at the start of the row, typed straight into, Tab to the next (SESSION-6). */}
+        {numbered && (
+          <DraftText
+            className="init-input init-box"
+            inputMode="numeric"
+            value={c.init?.toString() ?? ''}
+            placeholder="–"
+            title="Initiative: type it here, Tab for the next one"
+            aria-label={`Initiative of ${c.name}`}
+            onKeyDown={initBoxKeys}
+            onCommit={(v) =>
+              change(c.id, (x) => {
+                x.init = toNumber(v)
+                x.initFrom = undefined
+              })
+            }
+          />
+        )}
         {pick && (
           <label className="fighter-pick" title={`Tick to hit ${c.name} with the others`}>
             <input type="checkbox" checked={pick.on} onChange={pick.toggle} aria-label={`Hit ${c.name} too`} />
@@ -340,6 +388,7 @@ export function Fighter({
             {c.initFrom && <Ico as={c.initFrom === 'phone' ? DeviceMobile : HandPointing} />}
           </span>}
           <strong className="combatant-name">{c.name}</strong>
+          {heldDown && <span className="tag held-down-tag">Down</span>}
           <Ico as={CaretDown} />
         </button>
         {onSpotlight && !active && (
@@ -371,7 +420,7 @@ export function Fighter({
             </span>
             <span className="hp-quick">
               {[-5, -1, 1].map((d) => (
-                <button key={d} className="ghost small" aria-label={`${d < 0 ? 'Damage' : 'Heal'} ${c.name} by ${Math.abs(d)}`} onClick={() => nudge(d)}>
+                <button key={d} className="ghost small" aria-label={`${d < 0 ? 'Damage' : 'Heal'} ${c.name} by ${Math.abs(d)}`} disabled={heldDown} onClick={() => nudge(d)}>
                   {d > 0 ? `+${d}` : `−${-d}`}
                 </button>
               ))}
@@ -396,7 +445,7 @@ export function Fighter({
             </span>
           )}
           <div className="row wrap">
-            {numbered && <label className="row small muted">
+            {numbered && <label className="row small muted init-in-details">
               Initiative
               <DraftText
                 className="init-input"

@@ -16,6 +16,8 @@ import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } 
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
 import { TextArea } from '../stretch'
+import { addToPart, partsOf, partWords } from './suggestParts'
+import { readKind, SUGGEST_KINDS, withKind } from './suggestKind'
 
 /**
  * Players suggesting changes to the world: an edit to a page they can see, or a page that isn't
@@ -53,14 +55,27 @@ export function SuggestNewPageButton({ world }: { world: World }) {
   )
 }
 
-/** The form: a page's name, line and text as the player sees them, to change and send. */
+/**
+ * The form. A new page: what it is, its name, a line and what the player knows. An edit (PLAYERS-2):
+ * a plain box for what should change or be added, under a part of the page the player picks (its words
+ * quoted), which goes in at the end of that part (src/players/suggestParts.ts); “Edit the page's text
+ * itself” opens the page's name, line and whole text as before. Either way what travels is the text the
+ * player saw and the text they want, so the GM's review reads it as it always has.
+ */
 function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity; onClose: () => void }) {
   const base = entity ? { name: entity.name, summary: entity.summary ?? '', body: entity.body ?? '' } : undefined
   const [page, setPage] = useState({ name: base?.name ?? '', summary: base?.summary ?? '', body: base?.body ?? '' })
+  const [whole, setWhole] = useState(false)
+  const [words, setWords] = useState('')
+  const parts = base ? partsOf(base.body) : []
+  const [at, setAt] = useState('')
+  const part = at === '' ? undefined : parts[Number(at)]
+  const [kind, setKind] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (patch: Partial<typeof page>) => setPage((p) => ({ ...p, ...patch }))
-  const changed = !base || page.name !== base.name || page.summary !== base.summary || page.body !== base.body
+  const plain = !!base && !whole
+  const changed = !base || (plain ? !!words.trim() : page.name !== base.name || page.summary !== base.summary || page.body !== base.body)
   const cloudId = world.shared!.memberOf!
   return (
     <Modal title={entity ? `Suggest an edit to ${entity.name}` : 'Suggest a new page'} onClose={onClose}>
@@ -71,7 +86,11 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
           setBusy(true)
           setError('')
           try {
-            const s: SuggestedPage = { ...page, name: page.name.trim(), ...(base ? { base } : {}) }
+            const s: SuggestedPage = base
+              ? plain
+                ? { ...base, body: addToPart(base.body, words, part), base }
+                : { ...page, name: page.name.trim(), base }
+              : { ...page, name: page.name.trim(), body: withKind(kind, page.body) }
             await suggestPage(cloudId, entity?.id ?? '', s)
             tellMine()
             toast(entity ? 'Sent to your GM. The page changes if they take it.' : 'Sent to your GM. The page appears if they take it.')
@@ -89,18 +108,65 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
             : 'A place, a person or anything else your character has come across that the world doesn’t have a page for yet. Only your GM sees this until they take it.'}{' '}
           <Help topic="suggestEdit" keep />
         </p>
-        <label>
-          Name
-          <input value={page.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} required={!entity} autoFocus={!entity} />
-        </label>
-        <label>
-          In one line
-          <input value={page.summary} onChange={(e) => set({ summary: e.target.value })} maxLength={300} />
-        </label>
-        <label>
-          {entity ? 'The page' : 'About it'}
-          <TextArea rows={10} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} autoFocus={!!entity} />
-        </label>
+        {!base && (
+          <label>
+            What is it?
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Not sure</option>
+              {SUGGEST_KINDS.map((k) => (
+                <option key={k.label} value={k.label}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {plain ? (
+          <>
+            {parts.length > 1 && (
+              <label>
+                Where on the page
+                <select value={at} onChange={(e) => setAt(e.target.value)}>
+                  <option value="">At the end of the page</option>
+                  {parts.map((p, i) => (
+                    <option key={i} value={i}>
+                      {p.title ? `Under “${p.title}”` : 'At the top'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {part && partWords(base!.body, part) && <blockquote className="suggest-quote small pre-wrap">{partWords(base!.body, part)}</blockquote>}
+            <label>
+              What should change or be added?
+              <TextArea rows={4} value={words} onChange={(e) => setWords(e.target.value)} maxLength={5000} autoFocus placeholder="Write it as the page would say it, like “Ada said her husband kept a second tin.” Or say what’s wrong." />
+            </label>
+            <p className="muted small">If your GM takes it, these words go into the page {part ? 'at the end of that part' : 'at its end'}. They can change them first, or just fix the page themselves.</p>
+            <button type="button" className="link small" onClick={() => setWhole(true)}>
+              Edit the page’s text itself
+            </button>
+          </>
+        ) : (
+          <>
+            <label>
+              Name
+              <input value={page.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} required={!entity} autoFocus={!entity} />
+            </label>
+            <label>
+              In one line
+              <input value={page.summary} onChange={(e) => set({ summary: e.target.value })} maxLength={300} />
+            </label>
+            <label>
+              {entity ? 'The page' : 'About it'}
+              <TextArea rows={10} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} autoFocus={!!entity} />
+            </label>
+            {base && (
+              <button type="button" className="link small" onClick={() => setWhole(false)}>
+                Just say what should change
+              </button>
+            )}
+          </>
+        )}
         {error && <p className="error small">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy || !changed || (!entity && !page.name.trim())}>
@@ -232,7 +298,9 @@ const NEW_PAGE_TYPES = ['location', 'npc', 'faction', 'item', 'event', 'quest', 
 export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }: { world: World; suggestion: PageSuggestion; player: string; onClose: () => void; onDone: () => Promise<unknown> | void }) {
   const sent = suggestion.suggestion
   const base = sent.base
-  const s = { ...sent, body: withoutNewPictures(sent.body, base?.body), summary: withoutNewPictures(sent.summary, base?.summary) }
+  // A new page names its kind on its first line (src/players/suggestKind.ts): picked here, and left out of the page.
+  const asked = base ? { body: sent.body } : readKind(sent.body)
+  const s = { ...sent, body: withoutNewPictures(asked.body, base?.body), summary: withoutNewPictures(sent.summary, base?.summary) }
   const [page, setPage] = useState<Entity | null>()
   useEffect(() => {
     if (!base) return
@@ -248,7 +316,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
   const chapterFor = story && isStory(story) && story.worldId === world.id ? story : undefined
   const [intoStory, setIntoStory] = useState(false)
   const [note, setNote] = useState('')
-  const [type, setType] = useState<EntityType>('lore')
+  const [type, setType] = useState<EntityType>(asked.type ?? 'lore')
   const [forPlayers, setForPlayers] = useState(true)
   const merged = base && page ? mergeSuggestion(page.body ?? '', base.body, s.body) : undefined
   const nameChanged = !!base && s.name.trim() !== base.name.trim() && !!s.name.trim()

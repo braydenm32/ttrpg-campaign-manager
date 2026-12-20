@@ -79,9 +79,12 @@ export function PlayersSeePanel({
   lifts,
   light,
   more,
+  look,
 }: {
   title: string
   onClose: () => void
+  /** "As players see it" (src/asPlayers.tsx), first under the heading. */
+  look?: ReactNode
   fog: ReactNode
   /** UncoverChoice and TheySeeBox. */
   lifts?: ReactNode
@@ -99,6 +102,7 @@ export function PlayersSeePanel({
           ×
         </button>
       </header>
+      {look}
       {fog}
       {lifts && (
         <section className="see-part see-lifts">

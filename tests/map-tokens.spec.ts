@@ -555,6 +555,7 @@ async function newMap(p: Page, world: World, name: string, w = 1050, h = 700) {
   )
   await open(p, `/w/${world.slug}/maps`)
   await p.locator('input[type=file][accept*="dd2vtt"]').setInputFiles({ name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await p.getByRole('dialog').getByRole('button', { name: 'Add the map' }).click()
   await p.waitForURL(/\/maps\/[^/]+$/)
   const m = (await mapNamed(p, name))!
   await patchRecord(p, 'maps', m.id, { visibility: 'players', grid: { size: 70, x: 0, y: 0, lines: true } })
@@ -605,7 +606,10 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     await tokensTool(page)
     const bar = page.locator('.tokens-bar')
     const panel = page.locator('.tokens-panel')
-    await expect(bar.getByRole('checkbox', { name: 'New tokens start hidden' })).toBeChecked()
+    // (the bar is one row; “New tokens start hidden” is under More in the panel)
+    const more = panel.locator('.tokens-more')
+    if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
+    await expect(more.getByRole('checkbox', { name: 'New tokens start hidden' })).toBeChecked()
 
     // A player character and a GM-only page, found by name.
     await panel.getByRole('button', { name: 'Add a token' }).click()
@@ -627,9 +631,9 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
       await clickPicture(page, m, at)
     }
     await quick('Lurker', [380, 100])
-    await bar.getByRole('checkbox', { name: 'New tokens start hidden' }).uncheck()
+    await more.getByRole('checkbox', { name: 'New tokens start hidden' }).uncheck()
     await quick('Sneak', [600, 400])
-    await bar.getByRole('checkbox', { name: 'New tokens start hidden' }).check()
+    await more.getByRole('checkbox', { name: 'New tokens start hidden' }).check()
     await expect(page.locator('.map-token')).toHaveCount(4)
 
     // What each one is: in the middle of its square; the GM-only page as "Enemy 1", hidden.
@@ -680,7 +684,7 @@ test('the GM puts tokens down; players get only the ones they may see, by the na
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .map-token')).toHaveCount(2)
     expect((await tv.locator('.live-map .map-token-name').allTextContents()).sort()).toEqual([first, 'Enemy 1'].sort())
-    await expect(tv.locator('.live-map .leaflet-marker-icon:not(.map-token-icon)')).toHaveCount(0)
+    await expect(tv.locator('.live-map .leaflet-marker-icon:not(.map-token-icon):not(.token-label-icon)')).toHaveCount(0)
     const onTv = await tv.locator('.players-screen').innerHTML()
     for (const never of [secret.name, 'Lurker', 'Sneak']) expect(onTv, `“${never}”`).not.toContain(never)
 
@@ -904,6 +908,69 @@ test('combatants that stood on a map the old way become tokens, once, when the G
     await expect(page.locator('.map-token')).toHaveCount(3)
     await page.waitForTimeout(500)
     expect(await tokensOn(page, m.id)).toHaveLength(3)
+  } finally {
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await putBack(page, 'sessions', [[session.id, was]])
+    await removeMap(page, NAME)
+  }
+})
+
+test('“Start a fight with the tokens here”: the tokens on the map become the fight’s combatants in the session in hand, each standing for its own, with one Undo; two put down by one name are numbered; names sit over every token; the bar is one row', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const NAME = 'Test fight from tokens map'
+  const pc = world.dump.entities.find((e) => e.type === 'pc' && e.visibility === 'players' && real(e))!
+  const sessions = world.dump.sessions as unknown as (Row & { number: number; playedAt?: number; lectern?: object })[]
+  const session = [...sessions].sort((a, b) => b.number - a.number).find((s) => !s.playedAt) ?? sessions[0]
+  await open(page, '/')
+  const was = (await getRecord(page, 'sessions', session.id))!
+  try {
+    const m = await newMap(page, world, NAME)
+    const lectern = { sceneText: '', presentIds: [], rolls: [], timers: [], ...(was.lectern as object | undefined) }
+    await patchRecord(page, 'sessions', session.id, { playedAt: undefined, startedAt: Date.now(), lectern: { ...lectern, combat: { round: 0, combatants: [] } } })
+    await page.evaluate(({ w, s }) => sessionStorage.setItem(`codex.liveSession.${w}`, s), { w: world.id, s: session.id })
+    await open(page, `/w/${world.slug}/maps/${m.id}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+    await tokensTool(page)
+    const panel = page.locator('.tokens-panel')
+    // The character, and two put down by one name: the second is numbered, as the Lectern numbers it.
+    await panel.getByRole('button', { name: 'Add a token' }).click()
+    await panel.getByRole('combobox', { name: 'A page to put on the map' }).fill(pc.name)
+    await panel.locator('.page-picker-list button').filter({ hasText: pc.name }).first().click()
+    await clickPicture(page, m, [100, 100])
+    for (const at of [
+      [240, 100],
+      [380, 100],
+    ] as Point[]) {
+      await panel.getByRole('textbox', { name: 'A name for a token with no page' }).fill('Cutthroat')
+      await panel.getByRole('button', { name: 'Put down' }).click()
+      await clickPicture(page, m, at)
+    }
+    await expect.poll(async () => (await tokensOn(page, m.id)).map((t) => t.label).sort()).toEqual([pc.name, 'Cutthroat', 'Cutthroat 2'].sort())
+    // Every name is drawn in a pane over all the tokens, so the token below never covers it.
+    await expect(page.locator('.leaflet-token-names-pane .token-label-name')).toHaveCount(3)
+    const z = await page.evaluate(() => [getComputedStyle(document.querySelector('.leaflet-token-names-pane')!).zIndex, getComputedStyle(document.querySelector('.leaflet-marker-pane')!).zIndex].map(Number))
+    expect(z[0]).toBeGreaterThan(z[1])
+
+    // One press: three combatants, each token standing for its own.
+    await panel.getByRole('button', { name: 'Start a fight with the tokens here' }).click()
+    const fighters = async () => ((await getRecord(page, 'sessions', session.id)) as unknown as { lectern: { combat: { combatants: Combatant[] } } }).lectern.combat.combatants
+    await expect.poll(async () => (await fighters()).map((c) => c.name).sort()).toEqual([pc.name, 'Cutthroat', 'Cutthroat 2'].sort())
+    const cs = await fighters()
+    const tokens = await tokensOn(page, m.id)
+    for (const t of tokens) expect(cs.find((c) => c.id === t.token.fighter)?.name, t.label).toBe(t.label)
+    expect(cs.find((c) => c.name === pc.name)!.side).toBe('pc')
+    // Nothing more to add, so the button goes; Add a token offers no one twice.
+    await expect(panel.getByRole('button', { name: /Start a fight with the tokens here|into the fight/ })).toHaveCount(0)
+    await expect(panel.getByRole('group', { name: 'Combatants not on the map' })).toHaveCount(0)
+    // The bar above the map is one row, even with the fight's buttons in it.
+    const bar = page.locator('.tokens-bar')
+    await expect(bar.getByRole('button', { name: 'Start the fight' })).toBeVisible()
+    expect((await bar.boundingBox())!.height).toBeLessThan(60)
+    // One Undo: the combatants go and each token is as it was.
+    await expect(page.locator('.undo-toast').last()).toContainText('in the fight now')
+    await page.locator('.undo-toast').last().getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await fighters()).length).toBe(0)
+    await expect.poll(async () => (await tokensOn(page, m.id)).filter((t) => t.token.fighter).length).toBe(0)
   } finally {
     await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
     await putBack(page, 'sessions', [[session.id, was]])

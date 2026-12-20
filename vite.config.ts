@@ -161,6 +161,8 @@ export default defineConfig({
         // too: each is kept for offline the first time it's used (runtimeCaching below).
         globIgnores: [
           '**/whisper.worker-*.js',
+          // "Tell voices apart" needs the internet for its model too, so it isn't kept for offline either (SPEED-5).
+          '**/voices.worker-*.js',
           'social.png',
           'screenshot-*.png',
           'assets/content-*.js',

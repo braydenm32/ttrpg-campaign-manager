@@ -135,9 +135,9 @@ test('What players see: Fog, How it lifts and Light in one panel, the fog tools 
     await expect(tools.getByRole('button', { name: 'What players see', exact: true })).toHaveAttribute('aria-pressed', 'true')
     const panel = page.locator('.players-see')
     await expect(panel.locator('h2')).toContainText('What players see')
-    await expect(panel.locator('.see-part > h3')).toHaveText([/^Fog/, /^How it lifts/, /^Light/])
+    await expect(panel.locator('.see-part > h3')).toHaveText([/^As players see it/, /^Fog/, /^How it lifts/, /^Light/])
     // Each part with its own help tip.
-    await expect(panel.locator('.see-part > h3 .help')).toHaveCount(3)
+    await expect(panel.locator('.see-part > h3 .help')).toHaveCount(4)
     await expect(panel.getByRole('radiogroup', { name: 'Uncovering' }).getByRole('radio')).toHaveText(['By hand', 'Party’s view', 'Each their own'])
     await expect(panel.getByRole('radiogroup', { name: 'How dark it is' }).getByRole('radio')).toHaveCount(3)
     // The long notes wait behind More.
@@ -165,9 +165,12 @@ test('What players see: Fog, How it lifts and Light in one panel, the fog tools 
     // The Tokens bar: one line saying which is on, its link opening the panel.
     await mapSide(page, 'Play')
     await tools.getByRole('button', { name: 'Tokens', exact: true }).click()
-    const line = page.locator('.tokens-bar .tokens-uncovering')
+    // (under More in the Tokens panel: the bar above the map is one row)
+    const tokensMore = page.locator('.tokens-panel .tokens-more')
+    if ((await tokensMore.getAttribute('open')) === null) await tokensMore.locator('summary').click()
+    const line = tokensMore.locator('.tokens-uncovering')
     await expect(line).toContainText('Uncovering By hand')
-    await expect(page.locator('.tokens-bar').getByRole('radiogroup', { name: 'Uncovering' })).toHaveCount(0)
+    await expect(tokensMore.getByRole('radiogroup', { name: 'Uncovering' })).toHaveCount(0)
     await expect(panel).toHaveCount(0)
     await line.getByRole('button', { name: 'Change it in What players see' }).click()
     await expect(panel.getByRole('radiogroup', { name: 'Uncovering' })).toBeVisible()
@@ -223,4 +226,57 @@ test('the map stays where it is when a pin’s panel opens or a token is clicked
   expect(Math.abs(open2.y - open1.y)).toBeLessThan(2)
   const hidden = (await page.locator('.token-card').getByLabel('Hidden from players').boundingBox())!
   expect(hidden.y + hidden.height).toBeLessThan(page.viewportSize()!.height)
+})
+
+test('a map shown live: the window never scrolls and the banner keeps its place; As players see it draws the players’ map with nothing sent, and a GM-only map has nothing to show', async ({ page, world }) => {
+  const barrow = world.map('The Glass Barrow')
+  const url = `/w/${world.slug}/maps/${barrow.id}`
+  await open(page, url)
+  const was = await getRecord(page, 'worlds', world.id)
+  // (The Glass Barrow starts GM only: revealed for this part, put back after.)
+  const mapWas = await patchRecord(page, 'maps', barrow.id, { visibility: 'players' })
+  try {
+    await open(page, url)
+    await mapSide(page, 'Play')
+    await page.locator('.map-tools').getByRole('button', { name: 'Show this map (live)', exact: true }).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    const banner = page.locator('.showing-banner')
+    await expect(banner).toBeVisible()
+    // Tokens open, a token's card open: the window itself doesn't scroll (MAPSPLAY-11), the banner stays on screen.
+    await page.locator('.map-tools').getByRole('button', { name: 'Tokens', exact: true }).click()
+    await page.locator('.map-token').filter({ hasText: 'Borrin' }).first().click()
+    await expect(page.locator('.token-card')).toBeVisible()
+    await page.mouse.wheel(0, 2000)
+    await page.waitForTimeout(300)
+    const scroll = await page.evaluate(() => ({ y: window.scrollY, h: document.scrollingElement!.scrollHeight, inner: window.innerHeight }))
+    expect(scroll.y).toBe(0)
+    expect(scroll.h).toBeLessThanOrEqual(scroll.inner + 1)
+    const b = (await banner.boundingBox())!
+    expect(b.y).toBeGreaterThanOrEqual(0)
+    const map = (await page.locator('.map-body').boundingBox())!
+    expect(map.y + map.height).toBeLessThanOrEqual(scroll.inner + 1)
+
+    // As players see it (MAPSPLAY-10): the players' map over the GM's own, then back.
+    await page.locator('.map-tools').getByRole('button', { name: 'What players see', exact: true }).click()
+    const sw = page.locator('.players-see').getByRole('switch', { name: 'As players see it' })
+    await expect(sw).toBeEnabled()
+    await sw.click()
+    const look = page.locator('.as-players')
+    await expect(look).toBeVisible()
+    await expect(look.locator('.live-map-wrap')).toBeVisible()
+    await expect(look).toContainText('Nothing is sent.')
+    await look.getByRole('button', { name: 'Back to your map' }).click()
+    await expect(look).toHaveCount(0)
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+    await putBack(page, 'maps', [[barrow.id, mapWas]])
+  }
+
+  // A GM-only map: the switch can't be turned on, and says why.
+  await open(page, url)
+  await mapSide(page, 'Play')
+  await page.locator('.map-tools').getByRole('button', { name: 'What players see', exact: true }).click()
+  await expect(page.locator('.players-see').getByRole('switch', { name: 'As players see it' })).toBeDisabled()
+  await expect(page.locator('.players-see')).toContainText('This map is GM only')
 })

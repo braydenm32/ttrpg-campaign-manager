@@ -6,7 +6,7 @@ import { PORT } from './lib/server'
 /**
  * The first run and the things that follow the campaign, on a laptop and a phone: the front page's
  * big button opens Vael Ardith at its Start here tour (the small sample is the second choice);
- * Getting started stays after the first campaign and goes when hidden or when all eight steps are
+ * Getting started stays after the first campaign and goes when hidden or when all its steps are
  * done (the last ticks once the Toolbox has been opened; More brings it back, or says they're done), and never starts by itself in the example; Look
  * it up follows the game of the campaign on the Desk; a paused campaign is off the Desk, the Session
  * area and the players' next session until Carry on, except while a session of it is being played;
@@ -31,7 +31,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 
 /** Forgets what Getting started remembers about a world on this device (tests in one worker share the profile). */
 const forgetFirstSteps = (page: Page, worldId: string) =>
-  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox', 'toolboxLooked'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
+  page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox', 'toolboxLooked', 'grand'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
 
 test('the big button on an empty shelf opens Vael Ardith at its Start here tour; the small sample is the second choice', async ({ browser, device }) => {
   test.setTimeout(150_000)
@@ -41,7 +41,10 @@ test('the big button on an empty shelf opens Vael Ardith at its Start here tour;
     await page.goto('/')
     const big = page.locator('.welcome-actions .primary')
     await expect(big).toContainText('Open the example, Vael Ardith')
-    await expect(page.locator('.welcome-sample').getByRole('button', { name: /small sample, The Shattered Coast/ })).toBeVisible()
+    // One way to make a world on an empty shelf, and the other examples left to their books (FIRSTRUN-9).
+    await expect(page.getByRole('button', { name: /New world/ })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /as a world only/ })).toHaveCount(0)
+    await expect(page.locator('.welcome-sample')).toContainText('The Shattered Coast')
     // On the shelf too, Vael Ardith comes first and the Shattered Coast says it is the small sample.
     const books = page.locator('.shelf.examples .book-example')
     await expect(books.first()).toContainText('Vael Ardith')
@@ -51,10 +54,17 @@ test('the big button on an empty shelf opens Vael Ardith at its Start here tour;
     await expect(page.getByRole('heading', { name: 'Start Here', level: 1 })).toBeVisible()
     // Its maps and pictures carry on arriving, counted in the top bar.
     await expect(page.locator('.topbar .loading-chip')).toBeVisible({ timeout: 30_000 })
+    // Maps meanwhile says they are on their way, never that the example has none (SPEED-4).
+    await open(page, `${here(page).replace(/\/p\/.*$/, '')}/maps`)
+    if (await page.locator('.topbar .loading-chip').isVisible()) await expect(page.locator('.still-arriving')).toContainText('still being drawn')
+    await expect(page.locator('main .empty')).toHaveCount(0)
     // Back on the shelf, the example is there once: its book opens the copy already on this device.
     await page.goto('/')
     await expect(page.locator('.welcome')).toHaveCount(0)
     await expect(page.locator('.shelf.examples').getByRole('button', { name: /Vael Ardith/ })).toHaveCount(1)
+    // Opened, it keeps its place first and its line, and says when it was made (FIRSTRUN-9, SAFETY-12).
+    await expect(page.locator('.shelf.examples .book').first()).toContainText('The full example, with a Start here tour')
+    await expect(page.locator('.shelf.examples .book').first()).toContainText('Made today')
     const count = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -86,6 +96,9 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     const start = page.locator('.getting-started')
     await expect(start).toBeVisible()
     await expect(start).toContainText('0 of 8 done')
+    // It leads with one step, people and places in a worldbuilding world; bringing notes in waits at the foot (FIRSTRUN-16).
+    await expect(start.locator('.getting-started-next')).toHaveAttribute('data-step', 'pages')
+    await expect(start.locator('li[data-step]').last()).toHaveAttribute('data-step', 'import')
     // A world with no campaign is a worldbuilding world: no Session area, and the first steps are about the world.
     await expect(start.locator('[data-step="campaign"]')).toHaveCount(0)
     await expect(page.locator(device === 'phone' ? '.bottom-bar' : '.areas').getByRole('link', { name: /Session/ })).toHaveCount(0)
@@ -101,7 +114,21 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     // Still there, with the campaign ticked.
     await expect(start).toBeVisible()
     await expect(start.locator('[data-step="campaign"]')).toHaveAttribute('data-done', 'yes')
-    await expect(start).toContainText('1 of 8 done')
+    // A game world now: the party is the step to do next, then the first session (FIRSTRUN-6).
+    await expect(start).toContainText('1 of 9 done')
+    await expect(start.locator('.getting-started-next')).toHaveAttribute('data-step', 'party')
+    await start.locator('.getting-started-next').getByRole('button', { name: 'Add player characters' }).click()
+    await start.locator('form.add-party textarea').fill('Brannoc\nIsolde')
+    await start.locator('form.add-party').getByRole('button', { name: /Add player characters/ }).click()
+    await expect(start.locator('.getting-started-next')).toHaveAttribute('data-step', 'session')
+    await expect(start.locator('[data-step="party"]')).toHaveAttribute('data-done', 'yes')
+    await start.locator('.getting-started-next').getByRole('button', { name: 'Plan session #1' }).click()
+    await page.waitForURL(/\/s\/[^/?]+\?tab=prep/)
+    await open(page, w)
+    await expect(start.locator('[data-step="session"]')).toHaveAttribute('data-done', 'yes')
+    // (The party starts visible to players, so the reveal step is ticked too.)
+    await expect(start).toContainText('4 of 9 done')
+    await start.getByText('All the steps').click()
     // An optional step can be skipped.
     await start.locator('[data-step="invite"]').getByRole('button', { name: 'Skip' }).click()
     await expect(start.locator('[data-step="invite"]')).toHaveAttribute('data-done', 'yes')
@@ -112,7 +139,7 @@ test('Getting started stays after the first campaign, goes when hidden, and More
     await expect(page).toHaveURL(/\/more$/)
     await open(page, w)
     await expect(toolbox).toHaveAttribute('data-done', 'yes')
-    await expect(start).toContainText('3 of 8 done')
+    await expect(start).toContainText('6 of 9 done')
     await start.getByRole('button', { name: 'Hide' }).click()
     await expect(start).toHaveCount(0)
     await open(page, w)
@@ -148,7 +175,7 @@ test('the example world doesn’t show Getting started on its Desk, however ofte
   }
 })
 
-test('Getting started, brought back in a world that is under way: hand-made pages don’t tick “Bring them in”, and it goes when all eight are done', async ({ page, world }) => {
+test('Getting started, brought back in a world that is under way: hand-made pages don’t tick “Bring them in”, and it goes when all nine are done', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, w)
   await forgetFirstSteps(page, world.id)
@@ -157,8 +184,8 @@ test('Getting started, brought back in a world that is under way: hand-made page
     await open(page, `${w}?start=1`)
     await expect(start).toBeVisible()
     await expect(start).toBeInViewport()
-    // The example has a campaign, people and places, maps, revealed pages and is the example itself: five done.
-    await expect(start).toContainText('5 of 8 done')
+    // The example has a campaign, a party, sessions, people and places, maps and revealed pages: six done.
+    await expect(start).toContainText('6 of 9 done')
     const bringIn = start.locator('[data-step="import"]')
     // Its pages were never imported, so that step is still open, and says so honestly.
     await expect(bringIn).toHaveAttribute('data-done', 'no')
@@ -167,7 +194,7 @@ test('Getting started, brought back in a world that is under way: hand-made page
     // The importer is still one press away after the step is ticked.
     await expect(bringIn.getByRole('button', { name: 'Import notes' })).toBeVisible()
     await start.locator('[data-step="invite"]').getByRole('button', { name: 'Skip' }).click()
-    await expect(start).toContainText('7 of 8 done')
+    await expect(start).toContainText('8 of 9 done')
     // The last one ticks once the Toolbox has been opened, from the step or from anywhere else.
     await open(page, `${w}/more`)
     await open(page, w)
@@ -179,14 +206,14 @@ test('Getting started, brought back in a world that is under way: hand-made page
     await expect(start).toHaveCount(0)
     // Asked for again, there's nothing to show, and it says so.
     await open(page, `${w}?start=1`)
-    await expect(toast(page)).toContainText('All eight first steps are done')
+    await expect(toast(page)).toContainText('All nine first steps are done')
     await expect(start).toHaveCount(0)
   } finally {
     await forgetFirstSteps(page, world.id)
   }
 })
 
-test('Getting started doesn’t come back for the Toolbox step in a world that had finished the other seven', async ({ page, world }) => {
+test('Getting started doesn’t come back for the Toolbox step in a world that had finished the other steps', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, w)
   await forgetFirstSteps(page, world.id)
@@ -433,10 +460,130 @@ test('Getting started in a worldbuilding world points to Meridew, the example wi
     await page.getByLabel(/Just building it for now/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await page.waitForURL(/\/w\/[^/]+/)
+    await page.locator('.getting-started').getByText('All the steps').click()
     const step = page.locator('.getting-started [data-step="example"]')
     await expect(step).toContainText('Meridew')
     await expect(step).not.toContainText('Vael Ardith')
     await expect(step.getByRole('button', { name: 'Open Meridew' })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('the first minutes: the invite box from the first screen, a campaign box with a name and the games in order, lists that explain themselves, and a day-one word on keeping it safe (FIRSTRUN-10, 11, 13, SAFETY-3)', async ({ browser, device }) => {
+  test.setTimeout(90_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    // The front page says where the work lives, and a player's way in is on the first screen (on a phone too).
+    await expect(page.locator('.home-header')).toContainText('Saved in this browser on this device only')
+    const jump = page.getByRole('button', { name: 'Paste your invite link' })
+    await expect(jump).toBeInViewport()
+    await jump.click()
+    await expect(page.locator('#invite-link')).toBeFocused()
+    await expect(page.locator('#invite-link')).toBeInViewport()
+
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Testhold')
+    await page.getByLabel(/Running a game in it/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    const box = page.getByRole('dialog', { name: 'New campaign' })
+    // A name to start from, one line on what a campaign is, and the game asked with none picked, the most played first.
+    await expect(box.getByLabel('Name')).toHaveValue('The first campaign')
+    await expect(box).toContainText('one group’s story in this world')
+    const games = box.getByLabel('Which game?')
+    await expect(games).toHaveValue('')
+    const options = await games.locator('option').allTextContents()
+    expect(options[1]).toBe('D&D 5e (2024)')
+    expect(options.at(-1)).toBe('Other')
+    await expect(box.getByRole('button', { name: 'Create' })).toBeEnabled()
+    await box.getByRole('button', { name: 'Create' }).click()
+    await page.waitForURL(/\/c\//)
+    const w = here(page).replace(/\/c\/.*$/, '')
+
+    // An empty list says what it holds, in its own words, with its first page inside the box.
+    await open(page, `${w}/npcs`)
+    const empty = page.locator('main .empty')
+    await expect(empty).toContainText('No NPCs yet. Anyone the party may meet')
+    await expect(empty.getByRole('button', { name: /New NPC/ })).toBeVisible()
+    await expect(page.locator('main .page-header').getByRole('button', { name: /New NPC/ })).toHaveCount(0)
+
+    // The Desk says on day one that the world lives only here, and Later puts it off until ten more pages.
+    await open(page, w)
+    const safe = page.locator('.keep-safe')
+    await expect(safe).toContainText('This world is kept only in this browser, on this device.')
+    await expect(safe.getByRole('button', { name: /Download a backup/ })).toBeVisible()
+    await safe.getByRole('button', { name: 'Later' }).click()
+    await expect(safe).toHaveCount(0)
+    await open(page, w)
+    await expect(page.locator('.getting-started')).toBeVisible()
+    await expect(safe).toHaveCount(0)
+    const worldId = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('atlas.keepSafe.'))!.slice('atlas.keepSafe.'.length))
+    await page.evaluate(
+      (id) =>
+        new Promise<void>((resolve) => {
+          const r = indexedDB.open('ttrpg-campaign-manager')
+          r.onsuccess = () => {
+            const tx = r.result.transaction('entities', 'readwrite')
+            for (let i = 0; i < 10; i++) tx.objectStore('entities').put({ id: `safe-${i}`, worldId: id, type: 'location', name: `Safe ${i}`, summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: Date.now(), updatedAt: Date.now() })
+            tx.oncomplete = () => (r.result.close(), resolve())
+          }
+        }),
+      worldId,
+    )
+    await open(page, w)
+    await expect(safe).toContainText('10 pages so far, kept only in this browser')
+    // A backup downloaded here and it says no more.
+    await Promise.all([page.waitForEvent('download'), safe.getByRole('button', { name: /Download a backup/ }).click()])
+    await expect(safe).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a backup of a world still on the shelf can be put back over it, the world as it was kept until the GM is sure (SAFETY-12)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'The same on a phone; once is enough')
+  test.setTimeout(90_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Restorehold')
+    await page.getByLabel(/Just building it for now/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const w = here(page).split('?')[0]
+    await open(page, `${w}/settings?tab=data`)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download backup/ }).first().click()])
+    const file = await download.path()
+    await open(page, '/')
+    const shelf = page.locator('.shelf').first()
+    await expect(shelf.locator('.book', { hasText: 'Restorehold' })).toContainText('Made today')
+    // Cancel writes nothing.
+    await page.locator('input[type=file]').first().setInputFiles(file)
+    const ask = page.getByRole('dialog', { name: 'Put it back over “Restorehold”, or keep both?' })
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(shelf.locator('.book')).toHaveCount(1)
+    // Over: the backup takes the name, the world as it was is kept beside it.
+    await page.locator('input[type=file]').first().setInputFiles(file)
+    await ask.getByRole('button', { name: 'Put it back over' }).click()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const note = page.locator('.restored-note')
+    await expect(note).toContainText('The world as it was is still on your shelf as “Restorehold (before restoring)”')
+    await open(page, '/')
+    await expect(shelf.locator('.book')).toHaveCount(2)
+    await expect(shelf.locator('.book', { hasText: 'Restorehold (before restoring)' })).toHaveCount(1)
+    // Going back deletes the restored copy and gives the old one its name again.
+    await shelf.locator('.book').filter({ hasNotText: 'before restoring' }).click()
+    await note.getByRole('button', { name: 'Go back to the old one' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Go back to it' }).click()
+    await expect(toast(page)).toContainText('Back to “Restorehold” as it was before the backup.')
+    await open(page, '/')
+    await expect(shelf.locator('.book')).toHaveCount(1)
+    await expect(shelf.locator('.book')).toContainText('Restorehold')
+    await expect(shelf.locator('.book')).not.toContainText('before restoring')
   } finally {
     await context.close()
   }
