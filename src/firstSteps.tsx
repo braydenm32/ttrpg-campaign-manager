@@ -63,8 +63,8 @@ export async function openExampleGuide(navigate: NavigateFunction, onStep?: (wor
   navigate(guide ? pagePath(worldId, guide.id) : worldPath(worldId))
 }
 
-/** Getting started's last step: a button that opens (or loads) the example at its guide. */
-export function SeeTheExampleButton() {
+/** Getting started's last step: a button that opens (or loads) the example at its guide (Meridew in a worldbuilding world). */
+export function SeeTheExampleButton({ example = 'vael-ardith' }: { example?: ExampleKey }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   return (
@@ -74,14 +74,14 @@ export function SeeTheExampleButton() {
       onClick={async () => {
         setBusy(true)
         try {
-          await openExampleGuide(navigate)
+          await openExampleGuide(navigate, undefined, false, example)
         } catch (err) {
           tellExampleFailed(err)
           setBusy(false)
         }
       }}
     >
-      {busy ? 'Opening…' : 'Open Vael Ardith'}
+      {busy ? 'Opening…' : `Open ${EXAMPLES[example].name}`}
     </button>
   )
 }

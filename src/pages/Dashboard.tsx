@@ -22,7 +22,7 @@ import { approveClaimLater } from '../players/inboxActions'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
 import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
-import { syncProblem, useInbox } from '../Sidebar'
+import { syncProblem, useFrameContext, useInbox } from '../Sidebar'
 import { MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
@@ -86,6 +86,17 @@ export default function Dashboard() {
   return building ? <BuildingDesk world={world} /> : <Today world={world} />
 }
 
+/**
+ * Whether the Desk has what its cards are drawn from: its pages, campaigns and sessions, and the
+ * menus' own reading. Until then it is laid out unseen (`data-settling`), so its cards don't jump
+ * down as the lists above them arrive and “Start playing” doesn't move under the pointer (POLISH-7).
+ */
+function useDeskSettled(worldId: string, every: Entity[]) {
+  const read = useLiveQuery(() => Promise.all([db.campaigns.where({ worldId }).count(), db.sessions.where({ worldId }).count()]).then(() => true), [worldId])
+  const frame = useFrameContext()
+  return !!read && !stillReading(every) && frame?.ready !== false
+}
+
 /** The session in hand and its campaign, as the Desk and the Session area pick it (see nextSessions). */
 type InHand = ReturnType<typeof nextSessions>[number]
 
@@ -107,9 +118,10 @@ function Today({ world }: { world: World }) {
   const cards = nextSessions(campaigns, sessions, playing)
   const inHand = cards[0]
   const stage = inHand && sessionStage(inHand.session, playing.includes(inHand.session.id))
+  const settled = useDeskSettled(worldId, every)
 
   return (
-    <div className="page home-page desk-today">
+    <div className="page home-page desk-today" data-settling={settled ? undefined : ''}>
       {/* The game named on the cover is the one being played: the campaign in hand's, else the world's. */}
       <WorldCover world={world} compact system={gameSystemOf(world, campaigns, sessions, playing)}>
         <NewPageMenu world={world} />
@@ -193,7 +205,8 @@ function BuildingDesk({ world }: { world: World }) {
   // "Running a game in it" on the new-world form arrives here with ?campaign=1: the first campaign is asked for straight away.
   const [params, setParams] = useSearchParams()
   const inbox = useInbox()
-  const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1')
+  // (?campaign=start, from World settings' “Start a campaign”, opens it too, without counting as put off when cancelled.)
+  const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1' || params.get('campaign') === 'start')
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
   // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
   // in a world made “Just building it for now” and cancelled leaves that world as it was.
@@ -300,7 +313,15 @@ function BuildingDesk({ world }: { world: World }) {
           </>
         )}
       </p>}
-      {newCampaign && <NewCampaign worldId={worldId} defaultSystem={world.system} onClose={cancelCampaign} onCreated={(id) => navigate(`${worldPath(worldId)}/c/${id}`)} />}
+      {/* Made with "Start from an export…" (?import=1): once the campaign is made, the Desk opens again with the importer. */}
+      {newCampaign && (
+        <NewCampaign
+          worldId={worldId}
+          defaultSystem={world.system}
+          onClose={cancelCampaign}
+          onCreated={(id) => navigate(params.get('import') === '1' ? `${worldPath(worldId)}?import=1` : `${worldPath(worldId)}/c/${id}`)}
+        />
+      )}
     </div>
   )
 }
