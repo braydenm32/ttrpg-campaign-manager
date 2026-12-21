@@ -1,6 +1,4 @@
-import { Link } from 'react-router-dom'
-import { HAS_STATUS, LIFE_STATUS, type Entity, type Session } from './db'
-import { worldPath } from './paths'
+import { LIFE_STATUS, type Entity, type Session } from './db'
 import { bySessionOrder } from './threads'
 import { useViewMode } from './viewMode'
 import { useWordsHere } from './building'
@@ -33,17 +31,3 @@ export function lastSeenIn(e: Entity, sessions: Session[], isGM: boolean) {
   return [...seen].sort(bySessionOrder).at(-1)
 }
 
-export function LastSeen({ entity, sessions, worldId }: { entity: Entity; sessions: Session[]; worldId: string }) {
-  const { isGM } = useViewMode()
-  if (!HAS_STATUS.includes(entity.type)) return null
-  const s = lastSeenIn(entity, sessions, isGM)
-  if (!s) return null
-  return (
-    <>
-      {' · last seen in '}
-      <Link to={`${worldPath(worldId)}/s/${s.id}`}>
-        #{s.number} {s.title}
-      </Link>
-    </>
-  )
-}

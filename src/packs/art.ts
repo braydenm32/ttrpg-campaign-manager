@@ -175,8 +175,6 @@ export async function loadPicture(piece: PackPiece, rev: number, version: number
   return true
 }
 
-/** Whether a picture is in memory, ready to draw. */
-export const hasPicture = (pieceId: string, rev: number, version: number, kind: 'full' | 'thumb' = 'full') => pictures.has(fileKey(pieceId, rev, version, kind))
 
 /** Lets go of a piece's pictures in memory (its pictures changed). */
 export function forgetPictures(pieceId: string) {
@@ -237,13 +235,6 @@ export async function ensurePackArt(d: Drawing | undefined): Promise<string[]> {
   return missing
 }
 
-/** Registers every piece of these packs (their newest pictures) so the picker can offer them. */
-export async function registerPacks(packIds: string[]) {
-  if (!packIds.length) return [] as PackPiece[]
-  const pieces = await db.packPieces.where('packId').anyOf(packIds).toArray()
-  for (const p of pieces) registerPackPiece(p)
-  return pieces
-}
 
 /** Loads every design of a placed-or-chosen pack piece in a map's look and a condition. */
 export async function loadLook(asset: string, d: Pick<Drawing, 'look' | 'biome'>, state?: string) {

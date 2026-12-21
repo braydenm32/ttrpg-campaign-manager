@@ -59,7 +59,6 @@ for (const [word, type] of Object.entries(TAB_WORDS)) SLUG_TYPES.set(word, type)
 export function sectionType(section: string): EntityType | undefined {
   return SLUG_TYPES.get(section) ?? (section in TYPE_SLUGS ? (section as EntityType) : undefined)
 }
-export const SECTION_WORDS = Object.values(TYPE_SLUGS)
 
 // What's known right now. Old names stay in the "back to id" maps so a link made before a rename
 // still opens the page.

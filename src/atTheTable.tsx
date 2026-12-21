@@ -676,19 +676,3 @@ export function TimerList({ timers }: { timers: NonNullable<TableState['timers']
   )
 }
 
-/** Timers in a line, for the strip at the top of the Common Room. */
-export function TimerInline({ timers }: { timers: NonNullable<TableState['timers']> }) {
-  const now = useNow(1000, timers.some((t) => t.endsAt !== undefined))
-  return (
-    <>
-      {timers.map((t) => {
-        const left = timeLeft(t, now)
-        return (
-          <span key={t.id} className={left === 0 ? 'timer-done' : ''}>
-            <Ico as={Timer} /> {t.label || 'Timer'}: {left === 0 ? 'time’s up' : clockText(left)}
-          </span>
-        )
-      })}
-    </>
-  )
-}

@@ -27,8 +27,6 @@ export async function packUser(): Promise<string | undefined> {
 const key = (pieceId: string, rev: number, version: number, kind: 'full' | 'thumb') => `${pieceId}@${rev}/${version}/${kind}`
 const pathOf = (owner: string, pieceId: string, rev: number, version: number, kind: 'full' | 'thumb', ext: string) => `${owner}/${pieceId}/${rev}-${version}-${kind}.${ext}`
 
-/** Live list for screens: the packs on this device that aren't deleted, newest first. */
-export const listPacks = async () => (await db.packs.toArray()).filter((p) => !p.deleted).sort((a, b) => b.createdAt - a.createdAt)
 
 /** Makes a new, empty pack. */
 export async function createPack(name: string, owner?: string): Promise<MapPack> {
@@ -346,11 +344,6 @@ export async function fetchPackFile(piece: PackPiece, rev: number, version: numb
   return data
 }
 
-/** Whether a piece's newest full pictures are all on this device. */
-export async function isOnDevice(piece: PackPiece) {
-  const keys = piece.versions.map((_, v) => key(piece.id, piece.rev, v, 'full'))
-  return (await db.packFiles.bulkGet(keys)).every(Boolean)
-}
 
 
 /**

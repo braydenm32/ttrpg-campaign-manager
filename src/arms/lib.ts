@@ -22,8 +22,6 @@ export function loadArms(): Promise<ArmsLib> {
   return wait
 }
 
-/** The drawing code if it is here already. */
-export const armsLib = (): ArmsLib | undefined => lib
 
 /** The drawing code, once it has come: nothing until then. */
 export function useArmsLib(): ArmsLib | undefined {
