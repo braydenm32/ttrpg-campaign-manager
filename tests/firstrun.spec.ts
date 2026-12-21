@@ -2,6 +2,7 @@ import type { Browser } from '@playwright/test'
 import { expect, here, open, setView, test, type Device, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack } from './lib/records'
 import { PORT } from './lib/server'
+import { leaveFirstGame } from './lib/firstGame'
 
 /**
  * The first run and the things that follow the campaign, on a laptop and a phone: the front page's
@@ -488,6 +489,7 @@ test('the first minutes: the invite box from the first screen, a campaign box wi
     await page.getByLabel('Name').fill('Testhold')
     await page.getByLabel(/Running a game in it/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
+    await leaveFirstGame(page)
     const box = page.getByRole('dialog', { name: 'New campaign' })
     // A name to start from, one line on what a campaign is, and the game asked with none picked, the most played first.
     await expect(box.getByLabel('Name')).toHaveValue('The first campaign')

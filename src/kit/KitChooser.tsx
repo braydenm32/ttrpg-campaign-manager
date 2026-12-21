@@ -1,0 +1,87 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Modal } from '../components'
+import { Help } from '../help'
+import { worldPath } from '../paths'
+import { toast } from '../undo'
+import { errorText } from '../errorWords'
+import { KITS, type KitKey } from './kits'
+import { openKitCard } from './cardOpen'
+import { loadKitWorld } from '../example/load'
+
+/** “Start from a kit”'s chooser (src/kit/StartKit.tsx opens it): the three kits that come with the app and a kit file. */
+export default function KitChooser({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState<{ key: string; words: string }>()
+  const [problem, setProblem] = useState('')
+  const start = async (key: KitKey) => {
+    setProblem('')
+    setBusy({ key, words: 'Fetching its pages…' })
+    try {
+      const { kitContent } = await import('./content')
+      const id = await loadKitWorld(kitContent(key), (words) => setBusy({ key, words }))
+      openKitCard(id)
+      navigate(worldPath(id))
+    } catch (err) {
+      setProblem(errorText('Couldn’t make the world from that kit. Try again in a minute.', err))
+      setBusy(undefined)
+    }
+  }
+  const fromFile = async (file: File) => {
+    setProblem('')
+    setBusy({ key: 'file', words: 'Reading the kit file…' })
+    try {
+      const { importWorld } = await import('../backup')
+      const made = await importWorld(file, undefined, { kit: true })
+      if (!made) return setBusy(undefined)
+      openKitCard(made.id)
+      toast(`Started “${made.name}” from the kit file. Everything in it is GM only.`)
+      navigate(worldPath(made.id))
+    } catch (err) {
+      setProblem(`Couldn’t start a world from that file. ${errorText('Pick a file saved with “Make a kit from this world” (it ends in .warded-kit.json).', err)}`)
+      setBusy(undefined)
+    }
+  }
+  return (
+    <Modal title="Start from a kit" onClose={() => !busy && onClose()}>
+      <div className="kit-chooser">
+        <p className="muted">
+          A small world ready to run on the first night: a place, a handful of people, a hook and session #1 with its scenes, clues and a fight. Pick one, then make its names your own. <Help topic="startKit" />
+        </p>
+        <ul className="kit-choices">
+          {KITS.map((k) => (
+            <li key={k.key}>
+              <button className="kit-choice" disabled={!!busy} aria-busy={busy?.key === k.key} onClick={() => void start(k.key)}>
+                <b>{k.name}</b>
+                <span>{k.line}</span>
+                <small className="muted" role={busy?.key === k.key ? 'status' : undefined}>
+                  {busy?.key === k.key ? busy.words : `In it: ${k.holds}.`}
+                </small>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <label className={`button kit-file${busy ? ' disabled' : ''}`}>
+          {busy?.key === 'file' ? <span role="status">{busy.words}</span> : 'A kit file…'}
+          <input
+            type="file"
+            accept="application/json,.json"
+            hidden
+            disabled={!!busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) void fromFile(f)
+            }}
+          />
+        </label>
+        <span className="muted small"> One you or a friend saved with “Make a kit from this world”.</span>
+        {problem && (
+          <p className="error" role="alert">
+            {problem}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}

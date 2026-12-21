@@ -17,7 +17,7 @@ import { errorText } from './errorWords'
  * world.json plus every uploaded file as it is (fast, and fine for hours of recordings). Version 1,
  * still read, was a single .json with files written out as text (base64), which large worlds outgrew.
  */
-interface WorldBackup {
+export interface WorldBackup {
   format: 'campaign-codex-world'
   version: 1 | 2
   exportedAt: string
@@ -216,6 +216,8 @@ export const beforeRestoring = (name: string) => freeName(`${name.replace(/\s*\(
 export async function importWorld(
   file: File,
   decide?: (of: BackupOf) => Promise<RestoreAs | null>,
+  /** A kit file (src/kit/kitFile.ts): made into exactly what a kit keeps before anything is written, always as a new world. */
+  opts: { kit?: boolean } = {},
 ): Promise<{ id: string; name: string; copyOf?: string; over?: { id: string; name: string; keptAs: string }; exportedAt?: string } | null> {
   let bytes: Uint8Array<ArrayBuffer>
   try {
@@ -243,10 +245,17 @@ export async function importWorld(
         : 'This file is not a Warded Atlas world backup.',
     )
   }
-  if (b.format !== 'campaign-codex-world') throw new Error('This file is not a Warded Atlas world backup.')
+  if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a kit file.' : 'This file is not a Warded Atlas world backup.')
+  if (opts.kit) {
+    const { cleanKitBackup } = await import('./kit/kitFile')
+    b = cleanKitBackup(b)
+    decide = undefined
+  }
   // Asked before anything is written: over the world it came from, beside it, or not at all.
   const how = decide ? await decide({ worldId: b.world?.id, name: b.world?.name ?? '', exportedAt: b.exportedAt }) : 'both'
   if (!how) return null
+  // Read only for a restore, so the first page (which imports backup.ts for its reminders) doesn't carry them.
+  const [{ moveHappened }, { kitNamesTo }] = await Promise.all([import('./happened/sums'), import('./kit/kitNames')])
   const before = how === 'over' ? await db.worlds.get(b.world?.id) : undefined
   if (how === 'over' && (!before || before.shared || before.cloud?.enabled)) throw new Error('That world can’t be put back over: it is shared or synced now. Import it as a second world instead.')
   // A backup can come from anyone: its world and its maps' drawings are made safe to open first.
@@ -325,7 +334,11 @@ export async function importWorld(
         hooks: byNewIds(b.world.gmScreen.hooks),
         // What a new session brought from the last one, by the session (the plan's own ids stay).
         brought: byNewIds(b.world.gmScreen.brought),
+        // What happened to a page (“Still says…”), by the page, with the event, the holder and the pages its lines are on.
+        happened: moveHappened(b.world.gmScreen.happened, id),
         tokenDark: byNewIds(b.world.gmScreen.tokenDark),
+        // A kit's card (src/kit/): its names by their pages' new ids, read as plain words.
+        kit: kitNamesTo(b.world.gmScreen.kit, id),
         // Who each token is lent to are the old world's players, as with who a page or pin was shown to:
         // a copy starts with no loans.
         tokenLoans: undefined,
@@ -350,6 +363,8 @@ export async function importWorld(
         tiedOffIn: opt(e.tiedOffIn),
         heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy),
         relations: e.relations?.map((r) => ({ ...r, to: id(r.to) })),
+        // A detail that links to a page follows the page's new id.
+        fields: e.fields.map((f) => (typeof f.to === 'string' ? { ...f, to: id(f.to) } : f)),
         // A quest reward's item page.
         rewards: e.rewards?.map((r) => ({ ...r, itemId: opt(r.itemId) })),
       })),

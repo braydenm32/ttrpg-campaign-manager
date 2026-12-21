@@ -121,7 +121,7 @@ test.describe('GM view', () => {
     try {
       const box = await openSearch(page, device)
       await box.fill("who's speaking")
-      const hit = result(page, 'Who’s speaking', 'Go to the Lectern \\(Show players: tap a face of the scene\\)')
+      const hit = result(page, 'Who’s speaking', 'Go to the Lectern › Show players \\(tap a face of the scene\\)')
       await expect(hit).toBeVisible()
       await hit.click()
       await expect.poll(() => here(page)).toMatch(new RegExp(`^/w/${world.slug}/s/[^/]+/lectern\\?at=lectern-show$`))

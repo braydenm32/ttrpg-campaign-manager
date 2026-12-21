@@ -3,6 +3,7 @@ import { expect, open, test, type Device, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack } from './lib/records'
 import { readDatabase } from './lib/world'
 import { PORT } from './lib/server'
+import { leaveFirstGame } from './lib/firstGame'
 
 /**
  * The first night (the owner's answer 12b, JOURNEYS-1, -10 and -15; 16d), on a laptop. Pages and maps
@@ -40,6 +41,7 @@ test('a new game world: the campaign and the player characters start visible, th
     await page.getByLabel('Name').fill('First Night World')
     await page.getByLabel(/Running a game in it/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
+    await leaveFirstGame(page)
     // The campaign box says plainly what players get of it.
     const box = page.getByRole('dialog', { name: 'New campaign' })
     await expect(box).toContainText('Players can see the campaign’s name straight away. Its sessions and pages start GM only')

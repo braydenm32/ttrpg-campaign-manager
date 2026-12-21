@@ -3,7 +3,7 @@ import { roll, type Roll } from './dice'
 import { tickConditions } from './fighters'
 import { initiativeOrder } from './encounters'
 import { fightRule, foesWinTies } from './initiativeRules'
-import { addHappened } from './sessions'
+import { addHappened, timedLine } from './sessions'
 import { shareRoll } from './cloud/table'
 import { toast } from './undo'
 
@@ -107,11 +107,11 @@ export const noteDraftKey = (sessionId: string) => `lectern.note.${sessionId}`
 
 /** Adds a line with the time at the end of the session's "What happened" notes. */
 export const addNoteLine = (sessionId: string, line: string) => {
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const timed = timedLine(line)
   return db.sessions
     .where('id')
     .equals(sessionId)
-    .modify((s) => addHappened(s, `- ${time} ${line}`))
+    .modify((s) => addHappened(s, timed))
 }
 
 /** The last lines of “What happened” that the quick note added (or any last lines), newest first. */

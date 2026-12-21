@@ -9,6 +9,10 @@ import { describeProblems, parseExampleFiles } from '../src/example/parse.ts'
 const WORLDS = [
   { folder: 'worlds/vael-ardith', maps: '../src/example/maps/index.ts', list: 'MAPS' },
   { folder: 'worlds/meridew', maps: '../src/example/meridew/maps/index.ts', list: 'MERIDEW_MAPS' },
+  // The starter kits (src/kit/): the same format, with a "kit:" block in world.md and no maps.
+  { folder: 'worlds/kit-town' },
+  { folder: 'worlds/kit-dungeon' },
+  { folder: 'worlds/kit-ship' },
 ]
 let errors = 0
 let warnings = 0
@@ -21,8 +25,12 @@ for (const world of WORLDS) {
       .map((p) => [p, readFileSync(join(root, p), 'utf8')]),
   )
   // The maps are code, so Vite loads them, as the app does.
-  const { module: maps } = await runnerImport(join(import.meta.dirname, world.maps), { configFile: false, logLevel: 'silent' })
-  const { content, problems } = parseExampleFiles(files, maps[world.list])
+  const maps = world.maps ? (await runnerImport(join(import.meta.dirname, world.maps), { configFile: false, logLevel: 'silent' })).module[world.list] : []
+  const { content, problems } = parseExampleFiles(files, maps)
+  if (world.folder.includes('/kit-') && !content.world.kit) {
+    console.log(`ERROR  ${world.folder}/world.md: a starter kit needs a "kit:" block (see docs/EDITING.md).`)
+    errors++
+  }
   const bad = problems.filter((p) => p.level === 'error').length
   errors += bad
   warnings += problems.length - bad

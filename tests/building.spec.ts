@@ -1,6 +1,7 @@
 import type { Browser } from '@playwright/test'
 import { expect, here, open, test, type Device, type Page } from './fixtures'
 import { PORT } from './lib/server'
+import { leaveFirstGame } from './lib/firstGame'
 
 /**
  * Worldbuilding worlds, on a laptop and a phone: a world with no campaign shows no game tools
@@ -31,6 +32,8 @@ async function newWorld(page: Page, name: string, game = false) {
   await page.getByLabel(game ? /Running a game in it/ : /Just building it for now/).check()
   await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/)
+  // A game world opens on Your first game (tests/first-game.spec.ts): left for the ordinary way, the New campaign box.
+  if (game) await leaveFirstGame(page)
   return here(page).split('?')[0]
 }
 

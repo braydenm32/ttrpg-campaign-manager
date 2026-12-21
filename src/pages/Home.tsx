@@ -1,4 +1,5 @@
 import logo from '../assets/logo.svg'
+import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,6 +10,7 @@ import { Help, HELP } from '../help'
 import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
+import { StartFromKit } from '../kit/StartKit'
 import { openExampleGuide, tellExampleFailed } from '../firstSteps'
 import { loadSampleWorld } from '../sample'
 import { AccountModal, useAuthSession } from '../cloud/auth'
@@ -119,6 +121,8 @@ export default function Home() {
             + New world
           </button>
         )}
+        {/* A small world ready for the first night, made your own by one card (the owner's 23b). */}
+        {!empty && <StartFromKit />}
         <label className="button">
           Import backup…
           <input
@@ -289,7 +293,15 @@ export default function Home() {
         </a>
       </footer>
       {account && <AccountModal onClose={() => setAccount(false)} />}
-      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => navigate(`${worldPath(id)}${importing ? (game ? '?import=1&campaign=1' : '?import=1') : game ? '?campaign=1' : ''}`)} />}
+      {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => {
+        // A new game world opens Your first game (src/firstGame/), whose first step makes the campaign.
+        if (game && !importing) {
+          startWalk(id)
+          navigate(worldPath(id))
+          return
+        }
+        navigate(`${worldPath(id)}${importing ? (game ? '?import=1&campaign=1' : '?import=1') : game ? '?campaign=1' : ''}`)
+      }} />}
     </div>
   )
 }
@@ -323,6 +335,7 @@ function Welcome({ opening, onExample, onStart }: { opening: string; onExample: 
             )}
           </button>
           <button disabled={busy} onClick={onStart}>+ New world</button>
+          <StartFromKit />
         </div>
         <p className="small muted welcome-sample">Under Examples to explore: Meridew, a small setting with no game in it, and The Shattered Coast, a small sample that opens at once.</p>
       </div>

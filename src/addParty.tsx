@@ -14,6 +14,23 @@ export function partyNames(text: string) {
     .filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()))
 }
 
+/** The player characters for those names, in that campaign, visible to players as one made by hand is (12b). */
+export const partyPages = (worldId: string, campaignId: string, names: string[]) => names.map((name) => ({ ...blankEntity(worldId, 'pc', name), campaignId, visibility: 'players' as const }))
+
+/**
+ * Makes the player characters in a campaign as the box below does (visible to players, the owner's
+ * 12b), with its Undo note. Your first game's party step (src/firstGame/) makes them through it too.
+ */
+export async function makeParty(worldId: string, campaignId: string, names: string[], undone?: () => void) {
+  const pages = partyPages(worldId, campaignId, names)
+  await db.entities.bulkAdd(pages)
+  toast(names.length === 1 ? `Added ${names[0]} to the party.` : `Added ${names.length} player characters to the party.`, async () => {
+    await db.entities.bulkDelete(pages.map((p) => p.id))
+    undone?.()
+  })
+  return pages
+}
+
 /**
  * The campaign page's empty "The party" (the owner's answer 16d): one name a line makes the player
  * characters in this campaign in one go, with Undo. Like New › Player character they start visible to
@@ -30,10 +47,8 @@ export function AddPartyBox({ worldId, campaignId }: { worldId: string; campaign
   const names = partyNames(text)
   const add = async () => {
     if (!names.length) return
-    const pages = names.map((name) => ({ ...blankEntity(worldId, 'pc', name), campaignId, visibility: 'players' as const }))
-    await db.entities.bulkAdd(pages)
+    await makeParty(worldId, campaignId, names)
     setText('')
-    toast(names.length === 1 ? `Added ${names[0]} to the party.` : `Added ${names.length} player characters to the party.`, () => db.entities.bulkDelete(pages.map((p) => p.id)))
   }
   if (party !== 0) return null
   return (

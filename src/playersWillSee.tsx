@@ -4,7 +4,7 @@ import { Eye } from '@phosphor-icons/react'
 import { db, isStoryPage, saveEntity, typeLabel, type Campaign, type Entity, type World, type WorldMap } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
-import { pagesReveal, useReview } from './reveal'
+import { pagesReveal, useReview, type Review } from './reveal'
 import { toast } from './undo'
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -67,48 +67,9 @@ export function PlayersWillSee({ world }: { world: World }) {
   const total = pickPages.length + pickMaps.length + pickCampaigns.length
 
   const reveal = async () => {
-    const r = pagesReveal(pickPages, data.pages)
-    const see: ReactNode[] = [
-      ...pickCampaigns.map((c) => <><strong>{c.name}</strong> (campaign): its name, and the sessions you’ve revealed</>),
-      ...(pickPages.length === 1 ? [<><strong>{pickPages[0].name}</strong>: {r.see.join('; ')}</>] : r.see),
-      ...pickMaps.map((m) => <><strong>{m.name}</strong> (map): its picture as players may see it{m.fog?.on ? ', under the fog' : ''}, and its revealed pins</>),
-    ]
-    const ok = await ask({ title: `Reveal ${count(total, 'thing')} to players?`, see, kept: pickPages.length === 1 ? r.kept.map((k) => <><strong>{pickPages[0].name}</strong>: {k}</>) : r.kept, warn: r.warn, confirm: 'Reveal to players' })
-    if (ok !== 'ok') return
-    const before: Entity[] = []
-    for (const e of pickPages) {
-      const fresh = await db.entities.get(e.id)
-      if (!fresh || fresh.visibility === 'players') continue
-      before.push(fresh)
-      await saveEntity({ ...fresh, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
-    }
-    // Only what is still hidden now is revealed, and only that is hidden again by Undo: one revealed
-    // somewhere else since this list was drawn stays as it is.
-    const mapsDone: string[] = []
-    const campaignsDone: string[] = []
-    await db.transaction('rw', db.maps, db.campaigns, async () => {
-      for (const m of pickMaps) {
-        const fresh = await db.maps.get(m.id)
-        if (!fresh || fresh.visibility === 'players') continue
-        await db.maps.update(m.id, { visibility: 'players' })
-        mapsDone.push(m.id)
-      }
-      for (const c of pickCampaigns) {
-        const fresh = await db.campaigns.get(c.id)
-        if (!fresh || fresh.visibility !== 'gm') continue
-        await db.campaigns.update(c.id, { visibility: 'players' })
-        campaignsDone.push(c.id)
-      }
-    })
+    if (!(await revealPicked(ask, { pages: pickPages, maps: pickMaps, campaigns: pickCampaigns, all: data.pages }))) return
     setPicked(undefined)
     setOpen(false)
-    toast(`Revealed ${count(total, 'thing')} to players.`, async () => {
-      for (const b of before) await db.entities.update(b.id, { visibility: b.visibility, revealAt: b.revealAt, updatedAt: Date.now() })
-      await db.transaction('rw', db.maps, db.campaigns, async () => {
-        for (const id of mapsDone) await db.maps.update(id, { visibility: 'gm' })
-        for (const id of campaignsDone) await db.campaigns.update(id, { visibility: 'gm' })
-      })
-    })
   }
 
   const box = (id: string, name: ReactNode) => <TickBox key={id} id={id} name={name} ticks={ticks} flip={flip} />
@@ -154,6 +115,63 @@ export function PlayersWillSee({ world }: { world: World }) {
       {dialog}
     </div>
   )
+}
+
+/**
+ * The review and the writes of “What players will see”, for any list of things picked: what players
+ * get of each (with the secret-name check), then only what is still hidden is revealed, with one Undo
+ * that hides again only that. Your first game's step 5 (src/firstGame/) reveals through it too.
+ * Gives back false when the GM cancelled. `after` hears the reveal and its Undo.
+ */
+export async function revealPicked(
+  ask: (r: Review) => Promise<string | null>,
+  { pages: pickPages, maps: pickMaps = [], campaigns: pickCampaigns = [], all }: { pages: Entity[]; maps?: WorldMap[]; campaigns?: Campaign[]; all: Entity[] },
+  after?: { done?: () => void; undone?: () => void },
+) {
+  const total = pickPages.length + pickMaps.length + pickCampaigns.length
+  const r = pagesReveal(pickPages, all)
+  const see: ReactNode[] = [
+    ...pickCampaigns.map((c) => <><strong>{c.name}</strong> (campaign): its name, and the sessions you’ve revealed</>),
+    ...(pickPages.length === 1 ? [<><strong>{pickPages[0].name}</strong>: {r.see.join('; ')}</>] : r.see),
+    ...pickMaps.map((m) => <><strong>{m.name}</strong> (map): its picture as players may see it{m.fog?.on ? ', under the fog' : ''}, and its revealed pins</>),
+  ]
+  const ok = await ask({ title: `Reveal ${count(total, 'thing')} to players?`, see, kept: pickPages.length === 1 ? r.kept.map((k) => <><strong>{pickPages[0].name}</strong>: {k}</>) : r.kept, warn: r.warn, confirm: 'Reveal to players' })
+  if (ok !== 'ok') return false
+  const before: Entity[] = []
+  for (const e of pickPages) {
+    const fresh = await db.entities.get(e.id)
+    if (!fresh || fresh.visibility === 'players') continue
+    before.push(fresh)
+    await saveEntity({ ...fresh, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
+  }
+  // Only what is still hidden now is revealed, and only that is hidden again by Undo: one revealed
+  // somewhere else since this list was drawn stays as it is.
+  const mapsDone: string[] = []
+  const campaignsDone: string[] = []
+  await db.transaction('rw', db.maps, db.campaigns, async () => {
+    for (const m of pickMaps) {
+      const fresh = await db.maps.get(m.id)
+      if (!fresh || fresh.visibility === 'players') continue
+      await db.maps.update(m.id, { visibility: 'players' })
+      mapsDone.push(m.id)
+    }
+    for (const c of pickCampaigns) {
+      const fresh = await db.campaigns.get(c.id)
+      if (!fresh || fresh.visibility !== 'gm') continue
+      await db.campaigns.update(c.id, { visibility: 'players' })
+      campaignsDone.push(c.id)
+    }
+  })
+  after?.done?.()
+  toast(`Revealed ${count(total, 'thing')} to players.`, async () => {
+    for (const b of before) await db.entities.update(b.id, { visibility: b.visibility, revealAt: b.revealAt, updatedAt: Date.now() })
+    await db.transaction('rw', db.maps, db.campaigns, async () => {
+      for (const id of mapsDone) await db.maps.update(id, { visibility: 'gm' })
+      for (const id of campaignsDone) await db.campaigns.update(id, { visibility: 'gm' })
+    })
+    after?.undone?.()
+  })
+  return true
 }
 
 /** One tick in a picker of things to show (What players will see, Ready to publish?). */

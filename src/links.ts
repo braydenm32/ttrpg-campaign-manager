@@ -41,9 +41,12 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * from the Masked Duke". Whole names only, of three letters or more, by any of a page's names, in
  * any capitals. Nicknames are GM only on every page, so a page players can see counts too when one
  * of its longer nicknames is there ("The Hollow King" for Lord Varric): then the nickname is named.
+ * `known`: words players already read where the new text goes (the line it replaces); a name
+ * already in them is no news, so only the names the new words bring are given back.
  */
-export function secretNamesInPlain(text: string, pages: Entity[]) {
+export function secretNamesInPlain(text: string, pages: Entity[], known?: string) {
   const t = text.toLowerCase()
+  const k = known?.toLowerCase()
   const found = new Map<string, string>()
   for (const p of pages) {
     if (p.template || found.has(p.id)) continue
@@ -58,7 +61,7 @@ export function secretNamesInPlain(text: string, pages: Entity[]) {
       if (!hidden && (name === own || name.length < 12 || name.split(/\s+/).length < 2)) continue
       // Not \b: it only knows plain English letters, so "Élodie" would never match.
       const whole = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'u')
-      if (whole.test(t)) {
+      if (whole.test(t) && !(k && whole.test(k))) {
         found.set(p.id, hidden ? p.name : `${n.trim()} (a nickname of ${p.name})`)
         break
       }

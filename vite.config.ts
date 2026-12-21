@@ -18,6 +18,10 @@ function checkExampleWorld(): Plugin {
   const worlds = [
     { folder: 'worlds/vael-ardith', maps: MAPS },
     { folder: 'worlds/meridew', maps: MERIDEW_MAPS },
+    // The starter kits (src/kit/) have no maps.
+    { folder: 'worlds/kit-town', maps: [] },
+    { folder: 'worlds/kit-dungeon', maps: [] },
+    { folder: 'worlds/kit-ship', maps: [] },
   ]
   const check = () => {
     const found = worlds.map(({ folder, maps }) => {

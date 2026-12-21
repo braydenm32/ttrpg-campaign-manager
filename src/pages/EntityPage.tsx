@@ -85,6 +85,7 @@ import { TextArea } from '../stretch'
 import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
+import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
 const ArmsMaker = lazy(() => import('../arms/ArmsMaker').then((m) => ({ default: m.ArmsMaker })))
@@ -328,6 +329,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             <Ico as={DotsThreeOutline} /> More
           </button>
           <span className={`page-more ${moreOpen ? 'open' : ''}`} ref={moreMenu}>
+            {isGM && !e.template && world && <HappenedMenuLine entity={e} world={world} menuOpen={moreOpen} onOpen={() => setMoreOpen(false)} />}
             {onMap && (
               <Link className="button" to={onMap}>
                 <Ico as={MapPin} /> On the map
@@ -373,6 +375,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
         </p>
       )}
 
+      {isGM && !e.template && world && <StillSaysLater page={e} world={world} />}
       <div className="entity-layout">
         <div className="entity-main">
           {stockFirst && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}

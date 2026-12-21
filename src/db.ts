@@ -587,6 +587,13 @@ export interface GmScreen {
    */
   brought?: Record<string, Brought>
   /**
+   * “Something happened…” (src/happened/): for each page something happened to, by its id, what it
+   * was and the ids the “Still says…” cards need (the timeline event, the new holder or place, the
+   * lines dealt with by page id and a fingerprint of their words). Never a quote: the lines are found
+   * again from the pages each time. The GM's own (player_view never sends gmScreen); a backup moves it.
+   */
+  happened?: Record<string, HappenedNote>
+  /**
    * What players may do with their own tokens on a map shown to them (src/tokenMoves.ts): "Hold still"
    * (hold, off unless set) and "In a fight, only on their own turn" (on unless anyTurn is set). The GM's
    * own: players' apps hear them on the live link, never with the world.
@@ -626,6 +633,18 @@ export interface GmScreen {
    * player_view never sends gmScreen.
    */
   ownCalendar?: WorldCalendar
+  /**
+   * A world started from a starter kit or a kit file (src/kit/): the names its “Make it yours” card
+   * offers to change, each a page by id with what it is and one line on its role (the kit's own words,
+   * never a quote from a page), until the card is used or put away for good. The GM's own: player_view
+   * never sends gmScreen; a backup moves it to the new page ids (src/backup.ts).
+   */
+  kit?: KitCardNames
+}
+
+/** The names a kit's card offers to change (gmScreen.kit). `surprise` says which names Surprise me deals (src/kit/names.ts). */
+export interface KitCardNames {
+  names: { id: string; what: string; role: string; surprise?: string }[]
 }
 
 /** A PIN as it is kept: a random salt and the SHA-256 of the salt and the digits, both in hex, and how many digits it has (so the pad knows when it is typed in full). */
@@ -674,6 +693,40 @@ export interface Brought {
   scenes: string[]
   clues: string[]
   fights: string[]
+}
+
+/** What happened to one page (gmScreen.happened, src/happened/keep.ts). */
+export interface HappenedNote {
+  kind: 'died' | 'captured' | 'destroyed' | 'hands' | 'renamed' | 'moved'
+  /** When it was recorded (ms since 1970). */
+  at: number
+  /** The event on the timeline (its date is read from it). */
+  event?: string
+  /** The new holder ('party' for the party) or place, or where they are held. */
+  to?: string
+  /** Renamed: the name before, which the lines are looked for by. */
+  from?: string
+  /** Renamed while players read the page and weren't told: the new name, waiting. */
+  name?: string
+  /** Players were told (the page's change, the event, and lines changed since). */
+  told?: boolean
+  /** The page's own change waits until players are told (they read the page): set whenever `pending` is. */
+  waits?: boolean
+  /**
+   * What waits until players are told, this happening's and any earlier one's on the same page not yet
+   * told (a newer one that sets the same thing wins): the status, the holder, the place, the new name.
+   */
+  pending?: { status?: 'dead' | 'captured'; heldBy?: string; parentId?: string; name?: string }
+  /** The details this note locked itself ('held at', 'destroyed'): the only ones telling players unlocks. */
+  locked?: string[]
+  /** Earlier events on the same page that players weren't told of, shown with this one's. */
+  events?: string[]
+  /** Lines dealt with (used or left), by page id: `<part>:<fingerprint>`. */
+  dealt?: Record<string, string[]>
+  /** New wordings waiting in a GM-only passage beside a line players read, by page id: their fingerprints. */
+  asides?: Record<string, string[]>
+  /** Pages whose card was put away whole (“Leave the rest”). */
+  closed?: string[]
 }
 
 /** What the story writer remembers about one chapter (gmScreen.storyNotes). */

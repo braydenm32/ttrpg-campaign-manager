@@ -117,6 +117,9 @@ export async function setView(page: Page, world: World, view: View) {
         // The Lectern opens on the Talk layout; most tests look at every panel, so they start from All
         // (tests/lectern-layouts.spec.ts checks the layouts themselves).
         if (localStorage.getItem('lectern.layout') === null) localStorage.setItem('lectern.layout', 'all')
+        // The Lectern opens on Tonight (src/tonight/); the tests written for its panels look at Every panel,
+        // where they all are (tests/tonight.spec.ts checks Tonight, and sets this itself).
+        if (localStorage.getItem('lectern.view') === null) localStorage.setItem('lectern.view', 'panels')
       } catch {
         /* about:blank */
       }

@@ -26,6 +26,8 @@ export function ParentFields({ d, opened, entities, onPick }: { d: Entity; opene
   // Old pages (and hand-written ones) may sit somewhere else; that page is still offered, so it shows.
   const keep = (xs: Entity[]) => (current && !xs.includes(current) ? [current, ...xs] : xs)
   const places = entities.filter((x) => x.type === 'location' && !below.has(x.id))
+  // Anything else may be located in any place-like page, a shop or an inn included (a person who keeps the inn).
+  const spots = entities.filter((x) => isPlace(x) && !below.has(x.id))
   if (d.type === 'location')
     return (
       <label>
@@ -60,7 +62,7 @@ export function ParentFields({ d, opened, entities, onPick }: { d: Entity; opene
       ) : (
         <label>
           {where}
-          <PagePicker entities={keep(places)} value={d.parentId ?? ''} onPick={(id) => onPick(id || undefined)} placeholder="(none): type a place…" label={where} recent />
+          <PagePicker entities={keep(spots)} value={d.parentId ?? ''} onPick={(id) => onPick(id || undefined)} placeholder="(none): type a place…" label={where} recent />
         </label>
       )}
     </>

@@ -90,7 +90,7 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await find.fill('who\'s speaking')
     await expect(links).toHaveCount(1)
     await expect(links).toContainText('Who’s speaking')
-    await expect(links).toHaveAttribute('title', /Show players: tap a face/)
+    await expect(links).toHaveAttribute('title', /Show players \(tap a face/)
     await find.fill('coat of arms maker')
     await expect(page.locator('main a[data-id="arms"]')).toHaveCount(1)
     // A screen on its own is found as a tile.

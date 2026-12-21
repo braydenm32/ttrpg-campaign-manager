@@ -114,7 +114,22 @@ export async function resetExampleWorld(worldId: string): Promise<string> {
   return fresh
 }
 
-async function addExample(key: ExampleKey, content: ExampleContent, drawArt: DrawArt): Promise<string> {
+/**
+ * A starter kit (src/kit/) as a new world of the GM's own: made as an example is, but never marked as
+ * one (no reset, no tour, no update offered), with the names its card offers to change kept in the
+ * owner's own settings (`gmScreen.kit`) by the new pages' ids. Its pictures are drawn before it opens
+ * (a kit has a handful and no maps), since an ordinary world doesn't pick up an unfinished drawing.
+ */
+export async function loadKitWorld(content: ExampleContent, onStep?: (words: string) => void): Promise<string> {
+  const { drawArt } = await import('./art')
+  onStep?.('Saving it on this device…')
+  const worldId = await addExample(undefined, content, drawArt)
+  onStep?.('Drawing its pictures…')
+  await drawn.get(worldId)
+  return worldId
+}
+
+async function addExample(key: ExampleKey | undefined, content: ExampleContent, drawArt: DrawArt): Promise<string> {
   const worldId = newId()
   const now = Date.now()
   const ids = new Map<string, string>()
@@ -246,7 +261,12 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
   const w = content.world
   // The owner's own things, which players are never sent: the sheets, and the GM's own wants and hooks for each character.
   const gmHooks = Object.fromEntries(content.pages.flatMap((p) => (p.gmHooks?.length ? [[id(p.key), p.gmHooks.map((text) => ({ id: newId(), text, at: now }))]] : [])))
-  const gmScreen = w.sheets || Object.keys(gmHooks).length ? { pages: [], rolls: [], ...(w.sheets ? { sheets: w.sheets } : {}), ...(Object.keys(gmHooks).length ? { hooks: gmHooks } : {}) } : undefined
+  // A kit's card: the names it offers to change, by the pages' new ids (src/kit/KitCard.tsx).
+  const kit = w.kit && { names: w.kit.names.map((n) => ({ id: id(n.page), what: n.what, role: n.role, ...(n.surprise ? { surprise: n.surprise } : {}) })) }
+  const gmScreen =
+    w.sheets || kit || Object.keys(gmHooks).length
+      ? { pages: [], rolls: [], ...(w.sheets ? { sheets: w.sheets } : {}), ...(Object.keys(gmHooks).length ? { hooks: gmHooks } : {}), ...(kit ? { kit } : {}) }
+      : undefined
   const world: World = {
     id: worldId,
     name: w.name,
@@ -261,8 +281,9 @@ async function addExample(key: ExampleKey, content: ExampleContent, drawArt: Dra
     // Sheets live with the owner's own things, which players are never sent; what players get of them (headings, names) is beside the world.
     ...(gmScreen ? { gmScreen } : {}),
     ...(w.sheets ? { playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets: w.sheets } }, entities) } : {}),
-    example: EXAMPLES[key].version,
-    ...(key === 'vael-ardith' ? {} : { exampleOf: key }),
+    // A kit is the GM's own world from the first moment: no example mark.
+    ...(key ? { example: EXAMPLES[key].version } : {}),
+    ...(!key || key === 'vael-ardith' ? {} : { exampleOf: key }),
     createdAt: now,
     updatedAt: now,
   }
@@ -295,15 +316,19 @@ async function drawRest(worldId: string, content: ExampleContent, drawArt: DrawA
   // Claimed before anything is awaited, so opening the world meanwhile doesn't start a second drawing.
   if (!plan || drawing.has(worldId)) return
   drawing.add(worldId)
+  const done = drawPlan(worldId, content, drawArt, plan)
+  drawn.set(worldId, done)
   try {
-    await drawPlan(worldId, content, drawArt, plan)
+    await done
   } finally {
     drawing.delete(worldId)
+    drawn.delete(worldId)
   }
 }
 
-/** Worlds whose pictures and maps this tab is drawing now. */
+/** Worlds whose pictures and maps this tab is drawing now, and the drawing itself (a kit waits for it). */
 const drawing = new Set<string>()
+const drawn = new Map<string, Promise<void>>()
 
 async function drawPlan(worldId: string, content: ExampleContent, drawArt: DrawArt, plan: Plan) {
   const gone = async () => {

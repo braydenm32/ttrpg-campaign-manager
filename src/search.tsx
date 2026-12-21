@@ -23,6 +23,8 @@ import { navPlaces, PLAN_FIRST, type NavPlace } from './nav'
 import { onPhone } from './onPhone'
 import { useFrameContext } from './Sidebar'
 import { useRecentPages } from './recent'
+import { useAnswers } from './answers/useAnswers'
+import type { Answer } from './answers/answers'
 
 /**
  * Search everything: page names, nicknames, summaries, details, tags and the text itself, plus
@@ -48,6 +50,8 @@ export interface Hit {
   run?: () => void
   /** Opens in a new tab (the players' screen). */
   external?: boolean
+  /** An answer or an act of search's own (src/answers): drawn as its row, and Enter runs it. */
+  answer?: Answer
 }
 
 /** The words around the first match, for showing under a result. */
@@ -254,6 +258,8 @@ export function useSearchable(worldId: string) {
 export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: string; world?: World | null; onClose: (opened?: boolean) => void; onStart?: (session: Session) => void }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
+  /** The box itself: words an answer puts in it (an example) leave the typing there. */
+  const box = useRef<HTMLInputElement>(null)
   const navigate = useGuardedNavigate()
   const data = useSearchable(worldId)
   const create = useCreatePage(world)
@@ -271,17 +277,21 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const recent = useRecentPages(worldId, data.entities, 8)
   const recentHits: Hit[] = recent.map((e) => ({ key: e.id, to: pagePath(worldId, e.id), icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, snippet: e.summary, score: 0, gmOnly: data.isGM && e.visibility === 'gm' }))
   const phone = onPhone()
+  // Answers as you type, and acts after a “>” (src/answers, the owner's 23b): the GM's alone, but for a plain dice roll.
+  const answers = useAnswers({ world, entities: data.entities, maps: data.maps, isGM: data.isGM, onText: (t) => (setQuery(t), setActive(0), box.current?.focus()) })
+  const answerHits = (text: string): Hit[] => answers.list(text).map((a) => ({ key: a.key, to: '', icon: '', title: a.title, snippet: a.sub ?? '', score: a.score, answer: a }))
+  const acts = (q: ReturnType<typeof readQuery>) => (facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => setMode('player'), startBox: onStart }) : [])
+  /** A “>” first: only what search can do (and an answer the words still give), never pages. */
+  const doing = (text: string) => answers.gm && text.trim().startsWith('>')
   const listFor = (text: string, pages: Hit[]) => {
+    if (doing(text)) return [...answerHits(text), ...acts(readQuery(text.trim().slice(1)))].sort((a, b) => b.score - a.score)
     if (!text.trim()) return recentHits
     const q = readQuery(text)
-    const list = [
-      ...commandHits(text, world, data.isGM, places, create, phone),
-      ...(facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => setMode('player'), startBox: onStart }) : []),
-    ]
+    const list = [...commandHits(text, world, data.isGM, places, create, phone), ...acts(q)]
     // A worldbuilding world: a game word says why nothing matches and what to do (FRAME-16).
     const hint = !list.length && facts ? gameToolHint(q, facts, placeList) : undefined
     // At most 40 pages, but every matching place and action stays: a big world never pushes them off the list.
-    return [...list, ...(hint ? [hint] : []), ...pages].sort((a, b) => b.score - a.score)
+    return [...answerHits(text), ...list, ...(hint ? [hint] : []), ...pages].sort((a, b) => b.score - a.score)
   }
   const typed = !!typing.trim()
   const hits = listFor(typing, found)
@@ -290,6 +300,11 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const hitNow = () => (typing === query ? hits[active] : listFor(query, searchReady(query, ready, { worldId, world }))[0])
   const open = (h: Hit | undefined) => {
     if (!h) return
+    if (h.answer) {
+      // A roll made again, or words put in the box, keep it open; anything else closes it first.
+      if (!answers.staysOpen(h.answer)) onClose(true)
+      return void answers.run(h.answer, navigate)
+    }
     onClose(true)
     if (h.run) h.run()
     else if (h.external) window.open(hrefFor(h.to), '_blank', 'noopener')
@@ -306,13 +321,14 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
       <div className="modal quick-search" role="dialog" aria-modal="true" aria-label="Search" ref={dialog} tabIndex={-1}>
         <div className="row">
           <input
+            ref={box}
             autoFocus
             className="search"
             aria-label="Search"
             aria-controls="search-results"
             aria-autocomplete="list"
             aria-activedescendant={listed && hits[active] ? `search-hit-${active}` : undefined}
-            placeholder="Search, or type “new npc”, “clocks”…"
+            placeholder={answers.gm ? (phone ? 'Search, roll, ask, or > to do…' : 'Search, roll “2d6+3”, ask “today”, or type > to do…') : 'Search, or type “new npc”, “clocks”…'}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -329,12 +345,19 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
           <Help topic="search" keep />
         </div>
         <CampaignFilter worldId={worldId} help={false} />
+        {answers.gm && !query.trim() && (
+          <p className="answer-hint">
+            It answers as you type: <code>2d6+3</code> <code>today</code>
+            {!answers.building && <> <code>purse</code></>}. Type <code>&gt;</code> to see what it can do.
+          </p>
+        )}
         {!typed && hits.length > 0 && <h3 className="search-recent-head small muted">Recently opened</h3>}
         {(typed || hits.length > 0) && (
           <ul className="search-results" id="search-results" role="listbox" aria-label={typed ? 'Results' : 'Recently opened'}>
             {hits.map((h, i) => (
               <li key={h.key} id={`search-hit-${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}>
                 <button className="link" tabIndex={-1} onMouseEnter={() => setActive(i)} onClick={() => open(h)}>
+                  {h.answer ? answers.Row && <answers.Row answer={h.answer} active={i === active} phone={phone} /> : (<>
                   <strong className="row">
                     {h.node ?? h.icon} {h.title}
                     {h.gmOnly && <span title="GM only" aria-label="GM only"><Ico as={Lock} /></span>}
@@ -346,10 +369,11 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                       {h.snippet}
                     </span>
                   )}
+                  </>)}
                 </button>
               </li>
             ))}
-            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">Nothing matches.</li>}
+            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">{doing(query) ? (answers.building ? 'Nothing to answer or do for that. Try >2d6, >today or >+1 day.' : 'Nothing to answer or do for that. Try >2d6, >+1 day, >give …, >show ….') : 'Nothing matches.'}</li>}
           </ul>
         )}
       </div>

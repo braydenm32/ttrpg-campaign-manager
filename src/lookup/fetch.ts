@@ -715,6 +715,9 @@ export function rulesFor(source: LookupSource) {
   return p
 }
 
+/** A rules file already asked for on this device (Look it up opened it), without asking for it: search answers from it only then. */
+export const rulesIfLoaded = (source: LookupSource) => bundled.get(source.id)
+
 /** Words as they're compared: lower case, without accents or punctuation. */
 const fold = (s: string) =>
   s

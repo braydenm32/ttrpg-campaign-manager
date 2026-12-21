@@ -146,6 +146,21 @@ export interface ExWorld {
   sheets?: Record<string, SheetField[]>
   /** The campaign its sessions belong to. A world without one is a setting only: a worldbuilding world, with no game tools. */
   campaign?: { name: string; description: string }
+  /** A starter kit (worlds/kit-*): its line and what is in it for the chooser, and the names its “Make it yours” card offers to change. */
+  kit?: ExKit
+}
+
+/** What surprise names a kit's name is dealt from (src/kit/kitNames.ts). */
+export type KitSurprise = 'person' | 'place' | 'inn' | 'ship' | 'faction' | 'ruin'
+export const KIT_SURPRISES: KitSurprise[] = ['person', 'place', 'inn', 'ship', 'faction', 'ruin']
+
+export interface ExKit {
+  /** One line on the chooser's card. */
+  line: string
+  /** What is in it, in a few words, on the chooser's card. */
+  holds: string
+  /** The names the card offers to change, in order: the page (by key), what it is, and one line on its role. */
+  names: { page: string; what: string; role: string; surprise?: KitSurprise }[]
 }
 
 /** A pin on an example map. */

@@ -12,7 +12,7 @@ import { liveEndedHere, liveSessionOf, setLiveSession, useLiveSession } from './
 import { useLiveRecording } from './recordingStore'
 import { prepCounts } from './counts'
 import { stripSecrets } from './Markdown'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 import { showDay } from './text'
 import { jumpTo } from './jump'
 import { WhoWasThere } from './attendance'
@@ -49,29 +49,52 @@ export function useFinish(session: Session) {
   const recording = useLiveRecording()
   const [busy, setBusy] = useState(false)
   const blocked = recording?.sessionId === session.id ? 'Stop the recording first' : undefined
-  /** `sure`: the GM has just said they played it (the Desk's "Did you play it?"), so players' screens stay as they are. */
-  const finish = async ({ sure = false } = {}) => {
-    if (blocked || busy) return
+  /**
+   * `sure`: the GM has just said they played it (the Desk's "Did you play it?"), so players' screens stay as they are.
+   * `also`: more to do once it is marked played (Tonight's two-minute box: its lines, awards and the next session's opening),
+   * whose Undo runs first inside the same one Undo, and whose words end the note. If `also` fails, the session is still
+   * marked played with its Undo, and `lost` (what was not saved, in the GM's words) is told plainly.
+   * Gives back whether the session was marked played; it never rejects.
+   */
+  const finish = async ({ sure = false, also, lost }: { sure?: boolean; also?: (next: Session) => Promise<{ undo: () => Promise<void>; words?: string } | undefined>; lost?: () => string } = {}) => {
+    if (blocked || busy) return false
     // Not started yet: no question first, since the note's Undo puts it all back.
     setBusy(true)
+    // Players' Common Room stops showing this session as being played.
+    const wasLive = live === session.id
     try {
-      // Players' Common Room stops showing this session as being played.
-      const wasLive = live === session.id
       if (wasLive) setLiveSession(session.worldId, undefined)
-      const { next, undo, carried } = await markPlayed(session)
+      let marked: Awaited<ReturnType<typeof markPlayed>>
+      try {
+        marked = await markPlayed(session)
+      } catch (err) {
+        if (wasLive) setLiveSession(session.worldId, session.id)
+        warnUntilClosed(`#${session.number} couldn’t be marked played, so nothing changed. Try again. (${err instanceof Error ? err.message : String(err)})`)
+        return false
+      }
+      // From here on it is played: whatever else fails, the note and its Undo still come.
+      const { next, undo, carried } = marked
+      let more: Awaited<ReturnType<NonNullable<typeof also>>> | undefined
+      try {
+        more = await also?.(next)
+      } catch (err) {
+        warnUntilClosed(`#${session.number} is marked played, but ${lost?.() || 'the rest'} wasn’t saved. (${err instanceof Error ? err.message : String(err)})`)
+      }
       // The in-game clock stops with the session, so it hasn't run on for days by next time.
-      const paused = await pauseGameClock(session.worldId)
+      const paused = await pauseGameClock(session.worldId).catch(() => undefined)
       // The table is over: the last handout and the clock come off players' screens (Undo puts them back).
       // Not when the GM is only answering about a day gone by: what's up now belongs to another night.
-      const unclear = sure ? undefined : await clearPlayersScreens(session.worldId)
+      const unclear = sure ? undefined : await clearPlayersScreens(session.worldId).catch(() => undefined)
       const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
       const parts = [carried.clues ? n(carried.clues, 'unfound clue') : '', carried.scenes ? n(carried.scenes, 'unplayed scene') : '', carried.fights ? n(carried.fights, 'fight not yet fought', 'fights not yet fought') : '', carried.fightGoing ? 'the fight still going' : ''].filter(Boolean)
       const brought = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? ''
-      toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}`, async () => {
+      toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}${more?.words ? ` ${more.words}` : ''}`, async () => {
+        await more?.undo()
         await undo()
         await unclear?.()
         if (wasLive) setLiveSession(session.worldId, session.id)
       })
+      return true
     } finally {
       setBusy(false)
     }

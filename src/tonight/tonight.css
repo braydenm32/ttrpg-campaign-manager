@@ -1,0 +1,170 @@
+/* Tonight (src/tonight/Tonight.tsx, the owner's 23a): one screen for the night at the Lectern. Loaded with the Lectern, after src/index.css. */
+.tonight-page { display: flex; flex-direction: column; gap: .8em; }
+.tonight-page > * { margin-top: 0; margin-bottom: 0; }
+.tonight-head { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+.tonight-head h1 { margin: 0; font-size: 1.6rem; }
+.tonight-head .grow { flex: 1; }
+
+/* The bar: find, roll or ask. */
+.tonight-answer-wrap { position: relative; z-index: 60; }
+.tonight-answer { display: flex; align-items: center; gap: .6em; padding: .45em .8em; background: var(--panel); border: 1px solid var(--control-line, var(--border)); border-radius: var(--radius); }
+.tonight-answer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.tonight-answer input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.tonight-answer input { flex: 1; min-width: 0; border: none; background: none; box-shadow: none; margin: 0; font-size: 1.05rem; }
+.tonight-answer input:focus, .tonight-answer input:focus-visible { outline: none; box-shadow: none; border: none; }
+.tonight-enter { flex: none; white-space: nowrap; }
+.tonight-answers { position: absolute; left: 0; right: 0; top: calc(100% + .3em); display: flex; flex-direction: column; gap: .3em; padding: .5em; max-height: min(65vh, 40em); overflow-y: auto; box-shadow: 0 10px 24px rgb(0 0 0 / .35); margin: 0; }
+.tonight-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
+.tonight-lines > li > button { display: block; width: 100%; text-align: left; color: inherit; text-decoration: none; padding: 0; border-radius: var(--radius); }
+.tonight-lines > li.active > button { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.tonight-answer-line { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; padding: .5em .6em; }
+.tonight-answer-line .muted { margin-left: auto; }
+.tonight-none { margin: .3em .6em; }
+.tonight-answers > .lectern-found { margin: .2em 0; border: none; padding: .2em .4em; box-shadow: none; }
+.tonight-answers .field-chip { white-space: normal; overflow-wrap: anywhere; }
+.tonight-answers .lectern-found-list { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+
+/* The note box: always there (on a phone, the Lectern's bar fixed at the foot). */
+.tonight-note .quick-note { margin: 0; }
+
+/* The seven buttons. */
+.tonight-panels { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.tonight-panels > button, .tonight-more > summary { display: inline-flex; align-items: center; gap: .35em; }
+.tonight-panels > button.on, .tonight-more > summary.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.tonight-more { position: relative; }
+.tonight-more > summary { list-style: none; cursor: pointer; }
+.tonight-more > summary::-webkit-details-marker { display: none; }
+.tonight-more-list { position: absolute; z-index: 70; top: calc(100% + .3em); left: 0; display: flex; flex-direction: column; min-width: 16em; padding: .3em; margin: 0; box-shadow: 0 10px 24px rgb(0 0 0 / .35); }
+.tonight-more-list button { justify-content: flex-start; text-align: left; }
+.tonight-more-list button.on { color: var(--accent); }
+.tonight-more-list hr { width: 100%; margin: .3em 0; border: none; border-top: 1px solid var(--border); }
+.tonight-more-list > .help-button, .tonight-more-list > .help-wrap { align-self: flex-start; margin-left: .6em; }
+
+/* The scene and, beside it, the night so far or the fight. */
+.tonight-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1em; align-items: start; }
+.tonight-main > * { min-width: 0; }
+.tonight-side > .lectern-panel { margin: 0; }
+.tonight-scene { display: flex; flex-direction: column; gap: .6em; margin: 0; }
+.tonight-scene > *, .tonight-sofar > * { min-width: 0; max-width: 100%; }
+.tonight-scene-head { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+.tonight-scene-head h2 { margin: 0; flex: 1; font-size: 1.2rem; }
+.tonight-where { display: flex; align-items: center; gap: .4em; }
+.tonight-where select { width: auto; max-width: 14em; margin: 0; }
+.tonight-scene-name { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.tonight-place { margin: 0; }
+.tonight-read-label { margin-bottom: -.4em; letter-spacing: .04em; text-transform: uppercase; }
+.tonight-scene .scene-text { min-height: 8em; font-size: 1.12rem; }
+.tonight-here { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+.tonight-here .scene-faces, .tonight-here > div { margin: 0; }
+.tonight-steps { display: flex; flex-wrap: wrap; gap: .3em; list-style: none; margin: 0; padding: 0; }
+.tonight-steps button { border: 1px solid var(--border); border-radius: 999px; padding: .2em .7em .2em .3em; }
+.tonight-steps .now button { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--text); }
+.tonight-steps .done button { opacity: .75; }
+.tonight-step-n { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 999px; background: var(--bg); font-size: .8rem; font-weight: 700; }
+.tonight-next { display: flex; align-items: center; gap: .7em; flex-wrap: wrap; }
+.tonight-sofar { margin: 0; display: flex; flex-direction: column; gap: .4em; align-items: flex-start; }
+.tonight-sofar h2 { margin: .3em 0 0; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, inherit); }
+.tonight-extras:empty { display: none; }
+.tonight-notes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: .2em; }
+.tonight-fights { display: flex; flex-wrap: wrap; gap: .4em; }
+.tonight-clue { gap: .5em; align-items: center; }
+
+/* The drawer: one panel at a time, at the side on a laptop, the scene still in view beside it. */
+.tonight-drawer { position: fixed; z-index: 850; top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(500px, 44vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgb(0 0 0 / .35); }
+.tonight-drawer:focus { outline: none; }
+.tonight-drawer[hidden], .tonight-drawer-panel[hidden] { display: none; }
+/* A dialog a panel opens (Show players' reveal review, “Show this map?”, Loot's review) is drawn inside the
+   drawer, whose own layer would keep it under the top bar and the phone's tabs: while it is open the drawer
+   rises above every bar of the app (sidebar 960, help bubbles 1000, showing 1500), still under the app's own
+   questions, notes and warnings (AskHost's dialog at 2000, notes at 2350 and up). */
+.tonight-drawer:has(.modal-backdrop) { z-index: 1999; }
+.tonight-drawer-close { position: absolute; z-index: 1; top: .45em; right: .45em; min-width: 40px; min-height: 40px; }
+.tonight-drawer-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: .8em 1em 1.2em; }
+.tonight-drawer-panel > .card, .tonight-drawer-panel > section { margin: 0 0 1em; padding: 0; border: none; background: none; box-shadow: none; }
+/* Clear of the ×: the panel's own heading (its name, help and buttons) is the drawer's title. */
+.tonight-drawer-panel > :first-child > :first-child, .tonight-drawer-panel > :first-child:not(section) { margin-right: 2.8em; }
+.tonight-drawer-panel > .card > h2:first-child, .tonight-drawer-panel > .card > .row.spread:first-child h2 { margin-top: .1em; }
+.tonight-drawer-body .loot-coin .hp-input { width: 5em; flex: none; }
+
+/* The two-minute wrap-up. */
+.modal:has(.tonight-wrap) { width: min(640px, 100%); }
+.tonight-wrap { display: flex; flex-direction: column; gap: .9em; margin-top: .4em; }
+.tonight-wrap > p { margin: 0; }
+.tonight-wrap section { display: flex; flex-direction: column; gap: .45em; }
+.tonight-wrap h3 { margin: 0; display: flex; align-items: center; gap: .5em; font-size: 1.05rem; }
+.tonight-wrap-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: .85rem; }
+.tonight-wrap .tonight-notes { color: var(--muted, inherit); }
+.tonight-awards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: .2em 1em; }
+.tonight-awards li { display: flex; align-items: center; gap: .3em; }
+.tonight-awards .grow { flex: 1; min-width: 0; }
+.tonight-award-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
+.tonight-award-list li { display: flex; align-items: center; gap: .4em; }
+.tonight-award-add { gap: .4em; }
+.tonight-award-add input { flex: 1 1 14em; min-width: 0; margin: 0; }
+.tonight-award-add select { flex: 0 1 12em; width: auto; margin: 0; }
+.tonight-wrap-foot { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; }
+
+/* Every panel's way back. */
+.lectern-to-tonight { margin-left: .4em; }
+
+@media (min-width: 801px) {
+  .tonight-page .wrap-up-foot { display: none; }
+  /* In a fight the turn order takes the wider side: the scene stays in view beside it. */
+  .tonight-fighting .tonight-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+}
+/* The drawer never covers the page (the owner's 4b: the scene still readable beside it): the page ends where the
+   drawer begins, and on a window too narrow for two columns beside it the scene and the night so far stack, the
+   turn order first in a fight. */
+@media (min-width: 801px) {
+  .tonight-page.tonight-drawer-open { margin-right: min(500px, 44vw); }
+}
+@media (min-width: 801px) and (max-width: 1699px) {
+  .tonight-page.tonight-drawer-open .tonight-main { grid-template-columns: minmax(0, 1fr); }
+  .tonight-page.tonight-fighting.tonight-drawer-open .tonight-main > .tonight-side { order: -1; }
+}
+@media (max-width: 800px) {
+  .tonight-page { gap: .8em; }
+  .tonight-page > .tonight-head { order: 2; }
+  .tonight-page > .tonight-answer-wrap { order: 3; }
+  .tonight-page > .tonight-panels { order: 4; }
+  .tonight-page > .tonight-main { order: 5; }
+  .tonight-head h1 { font-size: 1.3rem; }
+  .tonight-head .grow { display: none; }
+  .tonight-head .play-status { margin-left: auto; }
+  /* The answers come in the page's flow, under the bar. */
+  .tonight-answers { position: static; max-height: none; box-shadow: none; margin-top: .4em; }
+  .tonight-answer { padding: .2em .7em; }
+  .tonight-answer input { min-height: 44px; }
+  .tonight-answer button { min-width: 44px; min-height: 44px; }
+  .tonight-enter { display: none; }
+  .tonight-answer-line { min-height: 44px; }
+  /* The buttons: one row to slide along, every button a thumb's width. */
+  .tonight-panels { flex-wrap: nowrap; overflow-x: auto; margin: 0 -1em; padding: 0 1em .2em; scrollbar-width: none; }
+  .tonight-panels > button, .tonight-more > summary { flex: none; min-height: 44px; white-space: nowrap; }
+  .tonight-more { position: static; }
+  .tonight-more-list { position: fixed; left: 1em; right: 1em; top: auto; bottom: calc(var(--keyboard-h, var(--bottombar-h, 0px)) + 4.5em); z-index: 900; max-height: 60dvh; overflow-y: auto; }
+  .tonight-more-list button { min-height: 44px; }
+  .tonight-main { display: flex; flex-direction: column; align-items: stretch; gap: .8em; }
+  /* In a fight the turn order comes first, as in the Fight layout (the owner's 10b). */
+  .tonight-page .tonight-main > .tonight-side { order: 6; }
+  .tonight-page.tonight-fighting .tonight-main > .tonight-side { order: 1; }
+  .tonight-steps { flex-wrap: nowrap; overflow-x: auto; }
+  .tonight-steps button { flex: none; white-space: nowrap; min-height: 44px; }
+  .tonight-where select { min-height: 44px; }
+  .tonight-awards li button, .tonight-award-list button { min-width: 44px; min-height: 44px; }
+  /* The drawer comes up from the foot, standing on the quick note's bar, the scene above it. */
+  .tonight-drawer { top: auto; left: 0; width: auto; bottom: calc(var(--keyboard-h, var(--bottombar-h, 0px)) + var(--tonight-note-h, 3.4em)); max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--bottombar-h, 0px) - 8em)); border-left: none; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35); }
+  .tonight-drawer-close { min-width: 44px; min-height: 44px; }
+  .lectern-to-tonight { min-height: 44px; }
+  /* The two-minute box comes up from the foot too. */
+  .modal-backdrop:has(.tonight-wrap) { padding: 0; place-items: end stretch; }
+  .modal:has(.tonight-wrap) { width: 100%; border-radius: 14px 14px 0 0; max-height: 92dvh; padding: 1em 1em calc(1em + env(safe-area-inset-bottom, 0px)); }
+}
+/* A touch screen of any width: the ×, More… and the box's small buttons are a thumb's size. */
+@media (pointer: coarse) {
+  .tonight-drawer-close, .tonight-more > summary { min-width: 44px; min-height: 44px; }
+}
+/* A short phone window on its side: the note is back in the page, so the drawer stands on the tabs. */
+@media (max-width: 800px) and (max-height: 600px) and (orientation: landscape) {
+  .tonight-drawer { bottom: var(--bottombar-h, 0px); max-height: 70dvh; }
+}
