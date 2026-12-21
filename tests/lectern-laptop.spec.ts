@@ -17,7 +17,10 @@ type Combatant = { id: string; name: string; init: number | null; hp?: number | 
 type Sess = Row & { lectern: { combat: { round: number; activeId?: string; combatants: Combatant[] } }; happened?: string }
 const sessionOf = async (page: Page, id: string) => (await getRecord(page, 'sessions', id)) as Sess
 const fighter = (id: string, name: string, side: string, init: number | null, hp = 10): Combatant => ({ id, name, init, hp, maxHp: hp, side, conditions: [] })
-const panel = (page: Page) => page.locator('#lectern-initiative')
+/** The turn order: on Tonight the one beside the scene. */
+const panel = (page: Page, view: 'panels' | 'tonight' = 'panels') => page.locator(view === 'tonight' ? '.tonight-side #lectern-initiative' : '#lectern-initiative')
+/** A click on the page's own title, away from the list. */
+const away = (page: Page, view: 'panels' | 'tonight') => page.locator(view === 'tonight' ? '.tonight-head h1' : '.lectern-title').click()
 
 async function withFight(page: Page, sessionId: string, combat: Sess['lectern']['combat']) {
   const s = await sessionOf(page, sessionId)
@@ -43,138 +46,154 @@ test('End fight’s line: who fought, how many rounds and who went down (no brow
   expect(fightLine({ round: 0, combatants: [fighter('a', 'Wolf', 'foe', 1)] })).toBe('')
 })
 
-test('the turn bar stays put through a fight, the page never scrolls by itself, and nothing showing pushes it down', async ({ page, world }) => {
-  const s1 = world.session(1)
-  const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
-  await page.setViewportSize({ width: 1366, height: 657 })
-  await open(page, lectern)
-  await page.evaluate(() => localStorage.setItem('lectern.layout', 'fight'))
-  const ten = Array.from({ length: 10 }, (_, i) => fighter(`tb-${i}`, `ZZFighter ${i}`, i % 2 ? 'pc' : 'foe', 20 - i))
-  const before = await withFight(page, s1.id, { round: 0, combatants: ten })
-  const w0 = (await getRecord(page, 'worlds', world.id))!
-  try {
+// Every case here runs on Every panel and on Tonight, whose fight shows the same turn bar and Initiative beside the scene (T9a).
+for (const view of ['panels', 'tonight'] as const) {
+  test(`the turn bar stays put through a fight, the page never scrolls by itself, and nothing showing pushes it down (${view})`, async ({ page, world }) => {
+    const s1 = world.session(1)
+    const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
+    await page.setViewportSize({ width: 1366, height: 657 })
     await open(page, lectern)
-    // Before the start the bar is already there, so Start combat doesn't move anything down.
-    const bar = page.getByRole('toolbar', { name: 'Combat' })
-    await expect(bar).toContainText('10 in it, not started')
-    await bar.getByRole('button', { name: 'Start combat ▶' }).click()
-    await expect(bar).toContainText('ZZFighter 0')
-    const next = bar.getByRole('button', { name: 'Next ▶' })
-    const panelNext = panel(page).getByRole('button', { name: 'Next turn ▶' })
-    // (The first turn can change the strip above once, the session's stage say; from then on nothing moves.)
-    await next.click()
-    await expect(bar).toContainText('ZZFighter 1')
-    // (That one change lands a moment after the turn, so the places are read once they have held still.)
-    let panelAt = -1
-    await expect
-      .poll(
-        async () => {
-          const y = (await panelNext.boundingBox())!.y
-          const still = y === panelAt
-          panelAt = y
-          return still
-        },
-        { intervals: [300] },
-      )
-      .toBe(true)
-    const barAt = (await next.boundingBox())!.y
-    const scroll = await page.evaluate(() => scrollY)
-    for (let i = 2; i <= 13; i++) {
-      await (i % 2 ? next : panelNext).click()
-      await expect(bar).toContainText(`ZZFighter ${i % 10}`)
-      expect((await next.boundingBox())!.y).toBe(barAt)
-      expect((await panelNext.boundingBox())!.y).toBe(panelAt)
+    await page.evaluate((view) => {
+      localStorage.setItem('lectern.layout', 'fight')
+      localStorage.setItem('lectern.view', view)
+    }, view)
+    const ten = Array.from({ length: 10 }, (_, i) => fighter(`tb-${i}`, `ZZFighter ${i}`, i % 2 ? 'pc' : 'foe', 20 - i))
+    const before = await withFight(page, s1.id, { round: 0, combatants: ten })
+    const w0 = (await getRecord(page, 'worlds', world.id))!
+    try {
+      await open(page, lectern)
+      // Before the start the bar is already there, so Start combat doesn't move anything down.
+      const bar = page.getByRole('toolbar', { name: 'Combat' })
+      await expect(bar).toContainText('10 in it, not started')
+      await bar.getByRole('button', { name: 'Start combat ▶' }).click()
+      await expect(bar).toContainText('ZZFighter 0')
+      const next = bar.getByRole('button', { name: 'Next ▶' })
+      const panelNext = panel(page, view).getByRole('button', { name: 'Next turn ▶' })
+      // (The first turn can change the strip above once, the session's stage say; from then on nothing moves.)
+      await next.click()
+      await expect(bar).toContainText('ZZFighter 1')
+      // (That one change lands a moment after the turn, so the places are read once they have held still.)
+      let panelAt = -1
+      await expect
+        .poll(
+          async () => {
+            const y = (await panelNext.boundingBox())!.y
+            const still = y === panelAt
+            panelAt = y
+            return still
+          },
+          { intervals: [300] },
+        )
+        .toBe(true)
+      const barAt = (await next.boundingBox())!.y
+      const scroll = await page.evaluate(() => scrollY)
+      for (let i = 2; i <= 13; i++) {
+        await (i % 2 ? next : panelNext).click()
+        await expect(bar).toContainText(`ZZFighter ${i % 10}`)
+        expect((await next.boundingBox())!.y).toBe(barAt)
+        expect((await panelNext.boundingBox())!.y).toBe(panelAt)
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(scroll)
+      // Far down the page the bar is still at the top, under the top bar, and its Next still works.
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+      await expect.poll(async () => Math.round((await next.boundingBox())!.y)).toBeLessThan(120)
+      await next.click()
+      await expect(bar).toContainText('ZZFighter 4')
+
+      // Something on players' screens: the banner above the page stays off the Lectern (the panel says it), and on another screen it is there.
+      await patchRecord(page, 'worlds', world.id, { showing: { kind: 'text', title: 'ZZA letter', text: 'Hello' } })
+      await page.evaluate(() => scrollTo(0, 0))
+      await open(page, lectern)
+      if (view === 'tonight') await page.getByRole('navigation', { name: 'Open a panel beside the scene' }).getByRole('button', { name: 'Show players', exact: true }).click()
+      await expect(page.locator('#lectern-show .show-live')).toHaveText('On screen')
+      await expect(page.locator('.showing-banner')).toBeHidden()
+      await open(page, `/w/${world.slug}/maps`)
+      await expect(page.locator('.showing-banner')).toBeVisible()
+    } finally {
+      await putBack(page, 'worlds', [[world.id, w0]])
+      await page.evaluate(() => {
+        localStorage.setItem('lectern.layout', 'all')
+        localStorage.setItem('lectern.view', 'panels')
+      })
+      await putBack(page, 'sessions', [[s1.id, before]])
     }
-    expect(await page.evaluate(() => scrollY)).toBe(scroll)
-    // Far down the page the bar is still at the top, under the top bar, and its Next still works.
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-    await expect.poll(async () => Math.round((await next.boundingBox())!.y)).toBeLessThan(120)
-    await next.click()
-    await expect(bar).toContainText('ZZFighter 4')
-
-    // Something on players' screens: the banner above the page stays off the Lectern (the panel says it), and on another screen it is there.
-    await patchRecord(page, 'worlds', world.id, { showing: { kind: 'text', title: 'ZZA letter', text: 'Hello' } })
-    await page.evaluate(() => scrollTo(0, 0))
-    await open(page, lectern)
-    await expect(page.locator('#lectern-show .show-live')).toHaveText('On screen')
-    await expect(page.locator('.showing-banner')).toBeHidden()
-    await open(page, `/w/${world.slug}/maps`)
-    await expect(page.locator('.showing-banner')).toBeVisible()
-  } finally {
-    await putBack(page, 'worlds', [[world.id, w0]])
-    await page.evaluate(() => localStorage.setItem('lectern.layout', 'all'))
-    await putBack(page, 'sessions', [[s1.id, before]])
-  }
-})
-
-test('initiative typed down one column with Tab, a foe at 0 keeps its row until the pointer leaves, damage has Undo, and End fight writes a line', async ({ page, world }) => {
-  const s1 = world.session(1)
-  const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
-  await open(page, lectern)
-  await page.evaluate(() => localStorage.setItem('lectern.layout', 'fight'))
-  const before = await withFight(page, s1.id, {
-    round: 0,
-    combatants: [fighter('it-g', 'ZZGoblin', 'foe', 12, 6), fighter('it-a', 'ZZAlder', 'pc', null), fighter('it-b', 'ZZBryn', 'pc', null), fighter('it-c', 'ZZCass', 'pc', null)],
   })
-  const names = () => panel(page).locator('.combatant .combatant-name').allTextContents()
-  try {
+
+  test(`initiative typed down one column with Tab, a foe at 0 keeps its row until the pointer leaves, damage has Undo, and End fight writes a line (${view})`, async ({ page, world }) => {
+    const s1 = world.session(1)
+    const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
     await open(page, lectern)
-    // Initiative: the box at the start of each row; Tab goes down the column and the order holds until the boxes are left.
-    const box = (name: string) => panel(page).getByRole('textbox', { name: `Initiative of ${name}` })
-    await box('ZZAlder').click()
-    await page.keyboard.type('15')
-    await page.keyboard.press('Tab')
-    await expect(box('ZZBryn')).toBeFocused()
-    await page.keyboard.type('3')
-    await page.keyboard.press('Tab')
-    await expect(box('ZZCass')).toBeFocused()
-    await page.keyboard.type('18')
-    expect((await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZGoblin', 'ZZAlder', 'ZZBryn', 'ZZCass'])
-    await page.keyboard.press('Enter')
-    await page.locator('.lectern-title').click()
-    await expect.poll(async () => (await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZCass', 'ZZAlder', 'ZZGoblin', 'ZZBryn'])
-    const inits = Object.fromEntries((await sessionOf(page, s1.id)).lectern.combat.combatants.map((c) => [c.name, c.init]))
-    expect(inits).toEqual({ ZZGoblin: 12, ZZAlder: 15, ZZBryn: 3, ZZCass: 18 })
+    await page.evaluate((view) => {
+      localStorage.setItem('lectern.layout', 'fight')
+      localStorage.setItem('lectern.view', view)
+    }, view)
+    const before = await withFight(page, s1.id, {
+      round: 0,
+      combatants: [fighter('it-g', 'ZZGoblin', 'foe', 12, 6), fighter('it-a', 'ZZAlder', 'pc', null), fighter('it-b', 'ZZBryn', 'pc', null), fighter('it-c', 'ZZCass', 'pc', null)],
+    })
+    const names = () => panel(page, view).locator('.combatant .combatant-name').allTextContents()
+    try {
+      await open(page, lectern)
+      // Initiative: the box at the start of each row; Tab goes down the column and the order holds until the boxes are left.
+      const box = (name: string) => panel(page, view).getByRole('textbox', { name: `Initiative of ${name}` })
+      await box('ZZAlder').click()
+      await page.keyboard.type('15')
+      await page.keyboard.press('Tab')
+      await expect(box('ZZBryn')).toBeFocused()
+      await page.keyboard.type('3')
+      await page.keyboard.press('Tab')
+      await expect(box('ZZCass')).toBeFocused()
+      await page.keyboard.type('18')
+      expect((await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZGoblin', 'ZZAlder', 'ZZBryn', 'ZZCass'])
+      await page.keyboard.press('Enter')
+      await away(page, view)
+      await expect.poll(async () => (await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZCass', 'ZZAlder', 'ZZGoblin', 'ZZBryn'])
+      const inits = Object.fromEntries((await sessionOf(page, s1.id)).lectern.combat.combatants.map((c) => [c.name, c.init]))
+      expect(inits).toEqual({ ZZGoblin: 12, ZZAlder: 15, ZZBryn: 3, ZZCass: 18 })
 
-    // Damage: a run of presses on one combatant is one note, and its Undo puts it all back.
-    await panel(page).getByRole('button', { name: 'Start combat ▶' }).click()
-    const hit = (name: string, n: number) => panel(page).getByRole('button', { name: `Damage ${name} by ${n}`, exact: true })
-    await hit('ZZAlder', 1).click()
-    await hit('ZZAlder', 1).click()
-    await expect(page.locator('.undo-toast')).toContainText('ZZAlder: 10 → 8 HP.')
-    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => (await sessionOf(page, s1.id)).lectern.combat.combatants.find((c) => c.id === 'it-a')!.hp).toBe(10)
+      // Damage: a run of presses on one combatant is one note, and its Undo puts it all back.
+      await panel(page, view).getByRole('button', { name: 'Start combat ▶' }).click()
+      const hit = (name: string, n: number) => panel(page, view).getByRole('button', { name: `Damage ${name} by ${n}`, exact: true })
+      await hit('ZZAlder', 1).click()
+      await hit('ZZAlder', 1).click()
+      await expect(page.locator('.undo-toast')).toContainText('ZZAlder: 10 → 8 HP.')
+      await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+      await expect.poll(async () => (await sessionOf(page, s1.id)).lectern.combat.combatants.find((c) => c.id === 'it-a')!.hp).toBe(10)
 
-    // A foe at 0 stays in its row, marked Down, while the pointer is on the list; the row below doesn't slide up under it.
-    await hit('ZZGoblin', 5).click()
-    await hit('ZZGoblin', 1).click()
-    await expect(page.locator('.undo-toast')).toContainText('ZZGoblin is at 0 HP and down.')
-    const goblin = panel(page).locator('.combatant', { hasText: 'ZZGoblin' })
-    await expect(goblin).toHaveClass(/held-down/)
-    await expect(goblin.getByText('Down', { exact: true })).toBeVisible()
-    await expect(hit('ZZGoblin', 5)).toBeDisabled()
-    expect((await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZCass', 'ZZAlder', 'ZZGoblin', 'ZZBryn'])
-    expect((await sessionOf(page, s1.id)).lectern.combat.combatants.find((c) => c.id === 'it-g')!.defeated).toBe(true)
-    // The pointer leaves the list (and nothing in it has the focus): into the Down list it goes.
-    await page.locator('.lectern-title').click()
-    await page.mouse.move(5, 5)
-    await expect(goblin).toHaveCount(0)
-    await expect(panel(page).locator('.down-list summary')).toHaveText('Down (1)')
+      // A foe at 0 stays in its row, marked Down, while the pointer is on the list; the row below doesn't slide up under it.
+      await hit('ZZGoblin', 5).click()
+      await hit('ZZGoblin', 1).click()
+      await expect(page.locator('.undo-toast')).toContainText('ZZGoblin is at 0 HP and down.')
+      const goblin = panel(page, view).locator('.combatant', { hasText: 'ZZGoblin' })
+      await expect(goblin).toHaveClass(/held-down/)
+      await expect(goblin.getByText('Down', { exact: true })).toBeVisible()
+      await expect(hit('ZZGoblin', 5)).toBeDisabled()
+      expect((await names()).map((n) => n.replace(/^▶\s*/, ''))).toEqual(['ZZCass', 'ZZAlder', 'ZZGoblin', 'ZZBryn'])
+      expect((await sessionOf(page, s1.id)).lectern.combat.combatants.find((c) => c.id === 'it-g')!.defeated).toBe(true)
+      // The pointer leaves the list (and nothing in it has the focus): into the Down list it goes.
+      await away(page, view)
+      await page.mouse.move(5, 5)
+      await expect(goblin).toHaveCount(0)
+      await expect(panel(page, view).locator('.down-list summary')).toHaveText('Down (1)')
 
-    // End fight: one line in What happened, the page left where it was, and Undo takes both back.
-    const was = (await sessionOf(page, s1.id)).happened ?? ''
-    await panel(page).getByRole('button', { name: 'End fight' }).click()
-    await expect(page.locator('.undo-toast')).toContainText('A line about it is in What happened')
-    await expect.poll(async () => (await sessionOf(page, s1.id)).happened ?? '').toContain('Fight, 1 round: ZZAlder, ZZBryn and ZZCass against ZZGoblin. Down: ZZGoblin.')
-    expect((await sessionOf(page, s1.id)).lectern.combat.combatants).toHaveLength(0)
-    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(async () => (await sessionOf(page, s1.id)).lectern.combat.combatants.length).toBe(4)
-    expect((await sessionOf(page, s1.id)).happened ?? '').toBe(was)
-  } finally {
-    await page.evaluate(() => localStorage.setItem('lectern.layout', 'all'))
-    await putBack(page, 'sessions', [[s1.id, before]])
-  }
-})
+      // End fight: one line in What happened, the page left where it was, and Undo takes both back.
+      const was = (await sessionOf(page, s1.id)).happened ?? ''
+      await panel(page, view).getByRole('button', { name: 'End fight' }).click()
+      await expect(page.locator('.undo-toast')).toContainText('A line about it is in What happened')
+      await expect.poll(async () => (await sessionOf(page, s1.id)).happened ?? '').toContain('Fight, 1 round: ZZAlder, ZZBryn and ZZCass against ZZGoblin. Down: ZZGoblin.')
+      expect((await sessionOf(page, s1.id)).lectern.combat.combatants).toHaveLength(0)
+      await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+      await expect.poll(async () => (await sessionOf(page, s1.id)).lectern.combat.combatants.length).toBe(4)
+      expect((await sessionOf(page, s1.id)).happened ?? '').toBe(was)
+    } finally {
+      await page.evaluate(() => {
+        localStorage.setItem('lectern.layout', 'all')
+        localStorage.setItem('lectern.view', 'panels')
+      })
+      await putBack(page, 'sessions', [[s1.id, before]])
+    }
+  })
+}
 
 test('Show something: Pages is found by typing, and an uploaded scene art picture waits until it is tapped', async ({ page, world }) => {
   const s1 = world.session(1)

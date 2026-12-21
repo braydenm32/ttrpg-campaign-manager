@@ -167,7 +167,7 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now }],
     entities: [
       ent(place, 'The Inn'),
-      ent(npc, 'The Innkeeper', { type: 'npc' }),
+      ent(npc, 'The Innkeeper', { type: 'npc', fields: [{ key: 'Works at', value: 'The Inn', to: place }, { key: 'Mood', value: 'Grim' }] }),
       ent(pc, 'Hero', { type: 'pc', campaignId: camp }),
       ent(sword, 'Sword', { type: 'item' }),
       ent(table, 'Road encounters', { type: 'table', entries: ['wolves'] }),
@@ -233,6 +233,11 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
       )
     const ents = (await read('entities')) as { id: string; name: string; rewards?: { itemId?: string }[] }[]
     const id = (name: string) => ents.find((e) => e.name === name)!.id
+    // A link detail still points at its page (B14): the copy's own Inn, never the original's id.
+    expect((ents.find((e) => e.name === 'The Innkeeper') as unknown as { fields: { key: string; value: string; to?: string }[] }).fields).toEqual([
+      { key: 'Works at', value: 'The Inn', to: id('The Inn') },
+      { key: 'Mood', value: 'Grim' },
+    ])
     const [w] = (await read('worlds')) as {
       gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown>; mapLayers: Record<string, unknown>; mapAges: Record<string, { imageId: string }[]>; storyNotes: Record<string, { session: string; used: string[] }> }
     }[]

@@ -1,7 +1,8 @@
 import { BUILDING_HELP, Help, HELP } from '../help'
+import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
@@ -58,6 +59,7 @@ import { toast } from '../undo'
 import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
+import { KitCard } from '../kit/KitCard'
 import { gamesInOrder, suggestedCampaignName } from '../firstRun'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
@@ -68,6 +70,7 @@ import { gameSystemOf } from '../gameSystem'
 import { PausedCampaigns } from '../pausedCampaigns'
 import { OneShotDesk } from '../oneShotPanel'
 import { exampleOf } from '../example/load'
+import { hasHappened, StillSaysLines, type StillSaysLine } from '../happenedLater'
 import '../desk.css'
 
 /**
@@ -77,16 +80,62 @@ import '../desk.css'
  * sessions coming up and what changed lately, each kept short. Players get the Common Room here,
  * and a public wiki link its front page.
  */
+/** Your first game's walk and its one page (src/firstGame/FirstGame.tsx): loaded only while it is showing. */
+const FirstGame = lazy(() => import('../firstGame/FirstGame').then((m) => ({ default: m.FirstGame })))
+
 export default function Dashboard() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
   const building = useBuilding(world)
+  // Your first game (src/firstGame/): the walk or its one page, in place of the Desk while it is on.
+  const firstGame = useFirstGame(isGM ? world : null)
   if (!world) return null
   // Opened from a public wiki link: a tidy front page for readers instead of the GM's overview.
   if (world.shared?.token) return <WikiHome world={world} />
   // Players (and the GM previewing as one) get the Common Room.
   if (!isGM) return <CommonRoom world={world} />
+  // Waiting as one page, it is drawn on the Desk, under the Desk's own top, so nothing waiting on the GM is hidden (F8).
+  if (firstGame.showing) {
+    const page = firstGame.showing.state === 'page'
+    const desk = page ? <WalkDeskTop world={world} /> : undefined
+    return (
+      <Suspense fallback={page ? <div className="page fg-page">{desk}</div> : <DeskFrame world={world} />}>
+        <FirstGame world={world} walk={firstGame.showing} desk={desk} />
+      </Suspense>
+    )
+  }
+  // While the walk is still being looked at, the Desk's frame rather than nothing (F13).
+  if (firstGame.loading) return <DeskFrame world={world} />
   return building ? <BuildingDesk world={world} /> : <Today world={world} />
+}
+
+/** The Desk's header alone, drawn for the moment the walk is being looked at or loaded. */
+function DeskFrame({ world }: { world: World }) {
+  return (
+    <div className="page home-page desk-today">
+      <WorldCover world={world} compact />
+    </div>
+  )
+}
+
+/**
+ * The Desk's top above Your first game's one page: its header with New, the note of a world put back
+ * over, Needs you when anything waits (players' requests, suggestions, sync problems, the backup
+ * reminder, Still says…), and Keep it safe. The rest of the Desk is behind “See the ordinary Desk”.
+ */
+function WalkDeskTop({ world }: { world: World }) {
+  const every = useVisibleEntities(world.id)
+  const sessions = useWorldSessions(world.id)
+  return (
+    <>
+      <WorldCover world={world} compact>
+        <NewPageMenu world={world} />
+      </WorldCover>
+      <RestoredNote world={world} />
+      <NeedsYou world={world} entities={every} sessions={sessions} onlyWhenAny />
+      <KeepItSafe world={world} />
+    </>
+  )
 }
 
 /**
@@ -131,6 +180,8 @@ function Today({ world }: { world: World }) {
       </WorldCover>
       <ExampleStartHere world={world} entities={entities} />
       <RestoredNote world={world} />
+      {/* A world made from a starter kit: “Make it yours”, until it is used or put away (src/kit/). */}
+      <KitCard world={world} />
       <CampaignFilter worldId={worldId} />
       <SessionStrip world={world} inHand={inHand} stage={stage} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
       {/* With nothing on the Desk, the finished ones are offered too, so there's always a way back. */}
@@ -535,10 +586,13 @@ const clip = (text: string, n = 90) => (text.length > n ? `${text.slice(0, n)}�
  * (the Inbox's items, oldest first), a session with no date or no plan, pressing threads, a backup
  * that's due, characters nobody plays, players not invited yet, and pages linked but not written.
  */
-function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; entities: Entity[]; sessions: Session[]; inHand?: InHand; stage?: SessionStage }) {
+function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { world: World; entities: Entity[]; sessions: Session[]; inHand?: InHand; stage?: SessionStage; onlyWhenAny?: boolean }) {
   const inbox = useInbox()
   const backup = useBackupDue(world)
   const audio = useRecordingsOnlyHere(world)
+  // Still says… lines come from a piece loaded only in a world with something that happened (src/happenedLater.tsx).
+  const [stillSaysFed, setStillSays] = useState<StillSaysLine[]>([])
+  const stillSays = hasHappened(world) ? stillSaysFed : []
   const sync = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const [reading, setReading] = useState<CharacterRequest>()
   const [suggested, setSuggested] = useState<PageSuggestion>()
@@ -789,6 +843,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
         </Link>
       ),
     })
+  for (const n of stillSays) needs.push({ key: n.key, chip: 'Still says', icon: n.icon, tone: 'quiet', text: n.text, action: <Link className="button small ghost" to={n.to}>Open</Link> })
   const wanted = wantedPages(entities, sessions).length
   if (wanted)
     needs.push({
@@ -809,8 +864,10 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
     })
   const more = fromPlayers.length - INBOX_ROWS
   // What's waiting on the GM (the red number), and the reminders listed apart beneath it.
-  const asks = needs.filter((n) => n.tone !== 'quiet' && !n.reminder)
-  const mind = needs.filter((n) => n.tone === 'quiet' || n.reminder)
+  // Above Your first game's page the “Nobody invited yet” reminder is left out: the walk has its own players' step.
+  const listed = onlyWhenAny ? needs.filter((n) => n.key !== 'invite') : needs
+  const asks = listed.filter((n) => n.tone !== 'quiet' && !n.reminder)
+  const mind = listed.filter((n) => n.tone === 'quiet' || n.reminder)
   const waiting = asks.length + Math.max(0, more)
   const row = (n: Need) => (
     <li key={n.key} className={`need ${n.tone ?? ''}`} {...(n.inbox ? { 'data-inbox-item': '' } : {})}>
@@ -822,8 +879,12 @@ function NeedsYou({ world, entities, sessions, inHand, stage }: { world: World; 
     </li>
   )
 
+  const feed = <StillSaysLines world={world} pages={entities} onLines={setStillSays} />
+  // On Your first game's page: only when something waits, so an empty card doesn't push the walk down.
+  if (onlyWhenAny && !asks.length && !mind.length && more <= 0) return feed
   return (
     <section className="card needs-you" data-inbox-total={inbox.total}>
+      {feed}
       <div className="card-head">
         <h2>
           Needs you{s && stage !== 'played' ? ` before #${s.number}` : ''} {waiting > 0 && <span className="count alert">{waiting}</span>} <Help topic="needsYou" />

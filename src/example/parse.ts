@@ -1,7 +1,7 @@
 import { parse as parseYaml, YAMLParseError } from 'yaml'
 import type { CalDate, EntityType, LifeStatus, SheetField, WorldCalendar } from '../db.ts'
 import { readArms } from '../arms/model.ts'
-import type { ExAge, ExampleContent, ExFoe, ExPage, ExScene, ExSession, ExWorld } from './types.ts'
+import { KIT_SURPRISES, type ExAge, type ExampleContent, type ExFoe, type ExKit, type ExPage, type ExScene, type ExSession, type ExWorld, type KitSurprise } from './types.ts'
 
 /**
  * Reads an example world written as Markdown files (see docs/EDITING.md):
@@ -44,7 +44,7 @@ const PAGE_SETTINGS = [
   'shopOpen', 'hooks', 'gmHooks',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
-const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin']
+const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin', 'kit']
 /** The kinds of detail a sheet in world.md can ask for (the app's own names for them: SheetField in src/db.ts). */
 const SHEET_KINDS = Object.keys({
   number: 1, track: 1, ticks: 1, text: 1, long: 1, link: 1, date: 1, pick: 1, check: 1, heading: 1,
@@ -676,6 +676,7 @@ function readWorld(split: Split, report: Report): { world?: ExWorld; version: nu
   const hasCampaign = r.s.campaign !== undefined && r.s.campaign !== null
   if (hasCampaign && !camp.name) report('campaign: "name" is missing.', 'campaign')
   const sheets = readSheets(r.s.sheets, report)
+  const kit = r.s.kit === undefined || r.s.kit === null ? undefined : readKit(obj('kit'), report)
   if (!name) return { version }
   return {
     version,
@@ -696,8 +697,37 @@ function readWorld(split: Split, report: Report): { world?: ExWorld; version: nu
       partyCoin,
       ...(sheets ? { sheets } : {}),
       ...(hasCampaign ? { campaign: { name: String(camp.name ?? ''), description: String(camp.description ?? '') } } : {}),
+      ...(kit ? { kit } : {}),
     },
   }
+}
+
+/**
+ * The "kit" setting of a starter kit's world.md (worlds/kit-*, docs/EDITING.md): its line and what is
+ * in it for the chooser, and the names its "Make it yours" card offers to change, each a page by key
+ * with what it is and one line on its role ("- { page: nell-cotter, what: The carter, role: Walks in
+ * without their wagon }"), and the surprise names it is dealt from when the page's kind isn't enough.
+ */
+function readKit(raw: Record<string, unknown>, report: Report): ExKit | undefined {
+  for (const k of Object.keys(raw)) if (!['line', 'holds', 'names'].includes(k)) report(`kit: unknown setting "${k}". A kit has line, holds and names.`, 'kit')
+  const line = typeof raw.line === 'string' ? raw.line.trim() : ''
+  const holds = typeof raw.holds === 'string' ? raw.holds.trim() : ''
+  if (!line) report('kit: "line" is missing: one line for the kit\'s card on the chooser.', 'kit')
+  if (!holds) report('kit: "holds" is missing: what is in the kit, in a few words.', 'kit')
+  if (!Array.isArray(raw.names) || !raw.names.length) {
+    report('kit: "names" should be a list of the names the card offers to change, each like { page: the-key, what: The town, role: one line }.', 'kit')
+    return undefined
+  }
+  const names = raw.names.flatMap((rec, i) => {
+    const e = entry<{ page: string; what: string; role: string; surprise?: string }>(rec, `kit: name ${i + 1}`, 'kit', report, { page: 'text', what: 'text', role: 'text', surprise: 'text?' })
+    if (!e) return []
+    if (e.surprise !== undefined && !(KIT_SURPRISES as string[]).includes(e.surprise)) {
+      report(`kit: name ${i + 1}: "surprise" can be ${KIT_SURPRISES.join(', ')}, not "${e.surprise}".`, 'kit')
+      return []
+    }
+    return [{ page: e.page, what: e.what, role: e.role, ...(e.surprise ? { surprise: e.surprise as KitSurprise } : {}) }]
+  })
+  return { line, holds, names }
 }
 
 /**
@@ -870,6 +900,28 @@ function checkReferences(
       if (place && place.type !== 'location' && place.type !== 'shop')
         err(s.file, `${at} "where": "${sc.where}" is a ${place.type} page, not a place (a location or shop).`, 'warning')
     }
+  }
+  // A starter kit: every name on its card is a page, once; it is a game world with a first session ready to run.
+  if (world?.kit) {
+    const seen = new Set<string>()
+    for (const [i, n] of world.kit.names.entries()) {
+      page('world.md', n.page, `kit: name ${i + 1}`)
+      if (seen.has(n.page)) err('world.md', `kit: the page "${n.page}" is on the card twice.`)
+      seen.add(n.page)
+      const p = pages.find((x) => x.key === n.page)
+      if (p?.type === 'pc') err(p.file, 'A kit has no player characters of its own: the card makes the party from the names typed in it.')
+    }
+    if (!world.campaign) err('world.md', 'A kit needs a campaign ("campaign:" with a "name:"), so it opens as a game world.')
+    const first = sessions.find((s) => s.number === 1)
+    if (!first) err('world.md', 'A kit needs a first session: sessions/session-1.md.')
+    else {
+      if (!first.prep?.strongStart) err(first.file, 'A kit\'s first session needs a "== Strong start ==".')
+      if ((first.prep?.scenes.length ?? 0) < 3) err(first.file, 'A kit\'s first session needs three scenes or more under "== Scenes ==".', 'warning')
+      if ((first.prep?.clues.length ?? 0) < 4) err(first.file, 'A kit\'s first session needs four clues or more under "== Clues ==".', 'warning')
+      if (!first.prep?.encounters.length) err(first.file, 'A kit\'s first session needs a fight under "encounters:".')
+      if (first.players) err(first.file, 'A kit\'s session is a plan not yet played: take "players" off.')
+    }
+    for (const p of pages) if (p.players) err(p.file, 'A kit starts GM only: take "players" off (the card adds the party, who start visible).')
   }
   // An open shop with nothing held there has nothing to sell.
   for (const p of pages) if (p.shopOpen && p.type === 'shop' && !pages.some((x) => x.type === 'item' && x.heldBy === p.key)) err(p.file, '"shopOpen": nothing is held here, so players have nothing to buy. Give items "heldBy" this page\'s key, and a "Price" detail.', 'warning')

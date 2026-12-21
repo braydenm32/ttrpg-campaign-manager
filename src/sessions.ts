@@ -381,6 +381,9 @@ export function planNotes(s: Pick<Session, 'notes' | 'happened' | 'startedAt' | 
   return s.notes.startsWith(before) ? before : ''
 }
 
+/** A line for “What happened” as the quick note writes it: “- 21:04 …”, the time first. */
+export const timedLine = (line: string) => `- ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${line}`
+
 /** Adds a line to the end of a session's "What happened" (a quick note, a roll), for Dexie's modify. */
 export function addHappened(s: Session, line: string) {
   const was = s.happened ?? ''
@@ -427,6 +430,25 @@ function waitingFightsFor(session: Session, next: Session) {
  * was carried into one that already existed, and an undo that takes all of it back (and the session
  * it made, if nobody has touched it since).
  */
+/**
+ * What marking a session played carries into the next one (`next`; none waiting: the one that will be
+ * made from it, which starts with all of them): unfound clues, unplayed scenes and fights never fought
+ * that it doesn't have already (by their words; a fight of that name there already is the same one,
+ * counted in `there`), and a fight still going if it has none of its own. Pure: markPlayed carries
+ * exactly these, and Tonight's two-minute box counts them.
+ */
+export function leftoversFor(session: Session, next: Session | undefined) {
+  const fresh = <T extends CheckItem>(items: T[], have: CheckItem[] | undefined) => {
+    const texts = new Set((have ?? []).map((x) => x.text))
+    return items.filter((x) => !texts.has(x.text))
+  }
+  const toFight = next ? waitingFightsFor(session, next) : { ...waitingFights(session), there: 0 }
+  const clues = fresh(carried(session.prep?.clues, session.number), next?.prep?.clues)
+  const scenes = fresh(carriedScenes(session.prep?.scenes, session.number, toFight.map), next?.prep?.scenes)
+  const running = session.lectern?.combat.combatants.some((c) => !c.defeated) && (session.lectern?.combat.round ?? 0) > 0 && !next?.lectern?.combat.combatants.length ? session.lectern!.combat : undefined
+  return { clues, scenes, toFight, running }
+}
+
 export async function markPlayed(session: Session) {
   const today = localDate()
   const date = !session.date || session.date > today ? today : session.date
@@ -438,16 +460,9 @@ export async function markPlayed(session: Session) {
   const made = waiting ? undefined : await createNextSession(session.worldId, session.campaignId)
   const next = waiting ?? made!
   // Leftovers go into the next session's plan, unless they're there already (from an earlier go, or because it was just made from this one).
-  const fresh = <T extends CheckItem>(items: T[], have: CheckItem[] | undefined) => {
-    const texts = new Set((have ?? []).map((x) => x.text))
-    return items.filter((x) => !texts.has(x.text))
-  }
-  // Fights never fought wait too (a fight of that name there already, from making it just now, is the same one).
-  const toFight = waitingFightsFor(session, next)
-  const clues = fresh(carried(session.prep?.clues, session.number), next.prep?.clues)
-  const scenes = fresh(carriedScenes(session.prep?.scenes, session.number, toFight.map), next.prep?.scenes)
-  // A fight still going when the night ended carries on where it stopped, if the next session has none of its own.
-  const running = session.lectern?.combat.combatants.some((c) => !c.defeated) && (session.lectern?.combat.round ?? 0) > 0 && !next.lectern?.combat.combatants.length ? session.lectern!.combat : undefined
+  // Fights never fought wait too (a fight of that name there already, from making it just now, is the same one),
+  // and a fight still going when the night ended carries on where it stopped, if the next session has none of its own.
+  const { clues, scenes, toFight, running } = leftoversFor(session, next)
   const added = new Set<string>([...clues, ...scenes, ...toFight.fights].map((x) => x.id))
   if (added.size || running)
     await db.sessions

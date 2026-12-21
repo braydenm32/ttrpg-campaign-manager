@@ -113,6 +113,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('backup', 'Backups', 'backup download export save copy json', 'data', 'backup'),
   { ...entry('ready-to-publish', 'Ready to publish?', 'ready to publish public private readers pins relationships ties chapters make public all at once', 'data', 'ready-to-publish'), building: true },
   entry('one-file', 'Save the world as one web page', 'one web page html wiki file export offline publish', 'data', 'one-file'),
+  entry('make-kit', 'Make a kit from this world', 'starter kit kit file make a kit share adventure template start from a kit', 'data', 'make-kit', true),
   entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
   entry('update-notes', 'Update from Obsidian', 'obsidian vault markdown notes update re-import', 'data', 'update-notes'),
   entry('deleted', 'Recently deleted', 'recently deleted bin trash restore undelete', 'data', 'deleted'),

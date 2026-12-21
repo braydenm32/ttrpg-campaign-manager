@@ -261,6 +261,24 @@ export async function showToSome(worldId: string, what: Omit<Showing, 'id' | 'at
   }
 }
 
+/**
+ * Show this page, from wherever a page is picked by name (Show players' Pages, search's “>show …”):
+ * a page players can already read goes up at once with the usual Undo note; one they can't gets the
+ * same review as on the page itself (with its secret-name check), then is revealed and shown, with
+ * one Undo for both. Says whether it went up (or waits behind the curtain).
+ */
+export async function showPageNow(worldId: string, p: Entity, ask: Parameters<typeof askToReveal>[0]) {
+  if (p.visibility === 'players') return showWithUndo(worldId, { kind: 'page', title: p.name, entityId: p.id })
+  const ok = await askToReveal(ask, [p], { title: `Reveal “${p.name}” to players and show it?`, note: 'Every player can read it from now on, and it goes on their screens.', confirm: 'Reveal and show' })
+  if (!ok) return false
+  // Read again after the question: it may have changed meanwhile.
+  const now = (await db.entities.get(p.id)) ?? p
+  const held = await curtainDown(worldId)
+  const undo = await revealAndShow(worldId, now)
+  toast(revealShowNote(now.name, held), undo, 'Hide it again')
+  return true
+}
+
 /** The note after "Reveal and show". Behind the curtain both wait until it opens. */
 export const revealShowNote = (name: string, held: boolean) =>
   held ? `“${name}” waits behind the curtain: it’s revealed and shown when the curtain opens.` : `“${name}” is revealed and on the players’ screens.`
@@ -1387,14 +1405,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
     if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: p.asset.id })
   }
   // A page players can't see yet gets the same review as on the page itself, then is revealed and shown (with Undo).
-  const showPage = async (p: Entity) => {
-    if (p.visibility === 'players') return void showWithUndo(world.id, { kind: 'page', title: p.name, entityId: p.id })
-    const ok = await askToReveal(ask, [p], { title: `Reveal “${p.name}” to players and show it?`, note: 'Every player can read it from now on, and it goes on their screens.', confirm: 'Reveal and show' })
-    if (!ok) return
-    const held = await curtainDown(world.id)
-    const undo = await revealAndShow(world.id, p)
-    toast(revealShowNote(p.name, held), undo, 'Hide it again')
-  }
+  const showPage = (p: Entity) => showPageNow(world.id, p, ask)
   const live = !!(world.showing || world.spread || world.gameTime)
   // What to show and what is up now (beside the table screen's copy when `wide`, under its curtain otherwise).
   const show = (

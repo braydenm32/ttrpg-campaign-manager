@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { blankEntity, db, type Entity, type World } from './db'
-import { secretNamesInPlain } from './links'
+import type { Entity, World } from './db'
 import { useReview } from './reveal'
+import { giveNewItem } from './giveItem'
 import { partyOf } from './sessions'
 import { partyLoot, quantityLabel } from './counts'
 import { tidyPurse } from './purse'
-import { toast } from './undo'
 
 /**
  * Giving the party something they found (CAMPAIGN-5, JOURNEYS-12): one small form, used by the
@@ -28,39 +27,12 @@ export function LootGive({ world, entities, campaignId }: { world: World; entiti
   const holder = characters.find((c) => c.id === to)
   // A character players can't see yet: an item players could see would name them.
   const hiddenHolder = !!holder && holder.visibility !== 'players'
-  const toWords = holder ? holder.name : 'the party'
   const giveItem = async () => {
     const name = item.trim()
     if (!name) return
-    let keep = secret || hiddenHolder
-    if (!keep) {
-      // The new page is only its name, so the name is all there is to check before players read it.
-      const pages = await db.entities.where({ worldId: world.id }).toArray()
-      const named = secretNamesInPlain(name, pages)
-      if (named.length) {
-        const answer = await ask({
-          title: `Give “${name}” to ${toWords}?`,
-          note: 'Players see what the party is given straight away, in their Party loot.',
-          see: [holder ? `a new item, “${name}”, carried by ${holder.name}` : `a new item, “${name}”, in the party stash`],
-          // A GM-only page's name, or a nickname (nicknames are GM only on every page).
-          warn: `Its name has ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in it, so players would read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.`,
-          confirm: 'Keep it secret',
-          others: [{ label: 'Give it, players can see it', value: 'show' }],
-        })
-        if (!answer) return
-        keep = answer === 'ok'
-      }
-    }
-    const e: Entity = { ...blankEntity(world.id, 'item', name), heldBy: holder ? holder.id : 'party', visibility: keep ? 'gm' : 'players', ...(campaignId ? { campaignId } : {}) }
-    await db.entities.add(e)
+    if (!(await giveNewItem({ worldId: world.id, name, holder, campaignId, secret, ask }))) return
     setItem('')
     setSecret(false)
-    toast(
-      keep
-        ? `“${name}” given to ${toWords}, kept secret (GM only until you reveal it).`
-        : `“${name}” given to ${toWords}. Players can see it in Party loot now.`,
-      () => db.entities.delete(e.id),
-    )
   }
   return (
     <div className="loot-give">

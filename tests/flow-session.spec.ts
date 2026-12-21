@@ -155,7 +155,7 @@ test.describe('with players (the pretend cloud)', () => {
     expect((await session())?.startedAt ?? null).toBeNull()
   })
 
-  test('every “Wrap up” only opens the checklist; its first step ends the live session and clears players’ screens', async ({ browser, device }) => {
+  test('every “Wrap up” ends nothing by itself (the checklist, or on Tonight the two-minute box with the checklist one tap behind); the checklist’s first step ends the live session and clears players’ screens', async ({ browser, device }) => {
     const { page, w, wid, liveNow, world } = await sharedWorld(browser, device)
     await open(page, `${w}/s/flow-s1?tab=prep`)
     await page.locator('.session-strip').getByRole('button', { name: 'Start playing' }).click()
@@ -189,7 +189,19 @@ test.describe('with players (the pretend cloud)', () => {
     await expect.poll(() => here(page)).toBe(`${w}/s/flow-s1?end=1`)
     await untouched()
 
-    // The Lectern's (at the foot of the page on a phone).
+    // The Lectern's: Tonight's Wrap up opens the two-minute box, which ends nothing
+    // until Finish the night; the whole checklist is one tap behind it.
+    await open(page, `${w}/s/flow-s1/lectern`)
+    await page.getByRole('button', { name: 'Wrap up' }).first().click()
+    const box = page.getByRole('dialog', { name: 'Wrap up the night' })
+    await expect(box).toBeVisible()
+    expect(await liveNow()).toBe('flow-s1')
+    await box.getByRole('button', { name: 'The whole checklist' }).click()
+    await expect.poll(() => here(page)).toBe(`${w}/s/flow-s1?end=1`)
+    await untouched()
+
+    // Every panel's (at the foot of the page on a phone).
+    await page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
     await open(page, `${w}/s/flow-s1/lectern`)
     await page.getByRole('button', { name: 'Wrap up' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/s/flow-s1?end=1`)

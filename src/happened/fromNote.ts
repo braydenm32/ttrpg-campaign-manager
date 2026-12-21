@@ -1,0 +1,90 @@
+/**
+ * Reading a quick note for something that happened (“Odile died in the night”): which page it names
+ * and what it says happened, or nothing. Pure, so the Lectern's chip and any other quick note can
+ * share it: `readHappening(text, pages)`. The names are looked up in an index made once per list of
+ * pages (a WeakMap on the list, as `nameIndex` keeps its answer), so a key press costs only the note.
+ */
+import type { Entity } from '../db'
+import { kindsFor, type HappenedKind } from './sums'
+
+/** Words that say what happened, first match wins (so “killed and burned” reads as died). */
+const VERBS: [RegExp, HappenedKind][] = [
+  [/\b(died|dies|dead|killed|slain|murdered|executed|perished|passed away|is no more)\b/i, 'died'],
+  [/\b(captured|arrested|kidnapped|taken prisoner|imprisoned|caught|seized by)\b/i, 'captured'],
+  [/\b(destroyed|burned down|burnt down|razed|collapsed|sank|smashed|shattered|torn down|fell to ruin)\b/i, 'destroyed'],
+  [/\b(gave|given|sold|stole|stolen|handed over|handed|bought|traded|won)\b/i, 'hands'],
+  [/\b(renamed|now called|now known as)\b/i, 'renamed'],
+  [/\b(moved to|moves to|fled to|left for|went to|settled in)\b/i, 'moved'],
+]
+
+const TITLES = new Set(['sir', 'dame', 'lord', 'lady', 'king', 'queen', 'prince', 'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'father', 'mother', 'brother', 'sister', 'captain', 'reeve', 'master', 'mistress', 'old', 'young', 'the', 'saint', 'doctor', 'professor'])
+
+interface Index {
+  length: number
+  /** Whole names and other names, lower case, longest first. */
+  names: { n: string; e: Entity }[]
+  /** A person's first name past titles, when only one page answers to it (with a capital in the note). */
+  first: Map<string, Entity>
+}
+const indexes = new WeakMap<Entity[], Index>()
+
+function indexOf(pages: Entity[]): Index {
+  const kept = indexes.get(pages)
+  if (kept && kept.length === pages.length) return kept
+  const names: { n: string; e: Entity }[] = []
+  const first = new Map<string, Entity | null>()
+  for (const e of pages) {
+    if (e.template || !kindsFor(e).length) continue
+    for (const n of [e.name, ...(e.aliases ?? [])]) if (n.trim().length >= 4) names.push({ n: n.trim().toLowerCase(), e })
+    if (e.type === 'npc' || e.type === 'pc') {
+      const w = e.name.trim().split(/\s+/).find((x) => !TITLES.has(x.toLowerCase()))
+      if (w && w.length >= 4 && w.toLowerCase() !== e.name.trim().toLowerCase()) first.set(w.toLowerCase(), first.has(w.toLowerCase()) ? null : e)
+    }
+  }
+  for (const { n } of names) if (first.has(n)) first.set(n, null)
+  names.sort((a, b) => b.n.length - a.n.length)
+  const out: Index = { length: pages.length, names, first: new Map([...first].filter((x): x is [string, Entity] => !!x[1])) }
+  indexes.set(pages, out)
+  return out
+}
+
+const letter = /[\p{L}\p{N}]/u
+const wordAt = (lower: string, at: number, len: number) => !letter.test(lower[at - 1] ?? '') && !letter.test(lower[at + len] ?? '')
+
+export interface Happening {
+  page: Entity
+  kind: HappenedKind
+}
+
+/**
+ * The page a note names and what it says happened to it, if it says one of the things the box can
+ * record and the page is one that thing can happen to. A whole name or other name wins over a first
+ * name; with no word for what happened, nothing.
+ */
+export function readHappening(text: string, pages: Entity[]): Happening | undefined {
+  const t = text.trim()
+  if (t.length < 6) return undefined
+  const verb = VERBS.find(([re]) => re.test(t))
+  if (!verb) return undefined
+  const lower = t.toLowerCase()
+  const ix = indexOf(pages)
+  let page: Entity | undefined
+  for (const { n, e } of ix.names) {
+    const at = lower.indexOf(n)
+    if (at >= 0 && wordAt(lower, at, n.length)) {
+      page = e
+      break
+    }
+  }
+  if (!page)
+    for (const m of t.matchAll(/\p{Lu}[\p{L}'’-]+/gu)) {
+      const e = ix.first.get(m[0].replace(/['’]s$/, '').toLowerCase())
+      if (e) {
+        page = e
+        break
+      }
+    }
+  if (!page) return undefined
+  const kinds = kindsFor(page)
+  return kinds.includes(verb[1]) ? { page, kind: verb[1] } : undefined
+}

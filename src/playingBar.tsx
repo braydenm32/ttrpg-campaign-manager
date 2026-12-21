@@ -8,11 +8,10 @@ import { Help } from './help'
 import { Ico, TypeIcon } from './icons'
 import { pagePath, worldPath } from './paths'
 import { addNoteLine, editLectern, lastNoteLines, noteDraftKey, rollOnLectern, sendRoll, stepTurn, turnNow } from './playing'
-import { usePlayingNow } from './stage'
-import { nextSessions, useCampaigns, useWorldSessions } from './threads'
 import { useLiveSession } from './cloud/table'
 import { useVisibleEntities } from './hooks'
 import { markSaved, toast } from './undo'
+import { usePlayingSession } from './playingSession'
 import './playingBar.css'
 
 /**
@@ -25,15 +24,6 @@ import './playingBar.css'
  * opens, so Next stays in one place. It isn't shown on that session's Lectern, which has it all.
  * Everything here is GM-only and changes the same session the Lectern does.
  */
-
-/** The session under way in this world (started, live or recording, and not wrapped up), if any. */
-function usePlayingSession(worldId: string): Session | undefined {
-  const sessions = useWorldSessions(worldId)
-  const campaigns = useCampaigns(worldId)
-  const playing = usePlayingNow(worldId)
-  const first = nextSessions(campaigns, sessions, playing)[0]
-  return first?.underWay ? first.session : undefined
-}
 
 /** Whether the kit is popped up, kept for this tab so it stays up as you go from page to page. */
 const KIT_KEY = 'playingBar.kit'

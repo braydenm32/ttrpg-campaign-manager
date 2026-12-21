@@ -5,6 +5,7 @@ import { DiceFive } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
 import { useParams } from 'react-router-dom'
 import { resolveWorld, worldPath } from './paths'
+import { useWalk } from './firstGame/walk'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
@@ -27,7 +28,11 @@ export function useBuilding(given?: World | null) {
   const world = given === undefined ? here : given
   const worldId = world?.id
   const campaigns = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
-  const building = isBuilding(world, campaigns)
+  // A world made “Running a game in it” whose Your first game walk is up on this device (src/firstGame/walk.ts)
+  // is a game being set up: game words from the walk's first step, before its campaign is made. Nothing is written.
+  const walk = useWalk(worldId)
+  const settingUp = campaigns === 0 && !world?.hideGame && (walk?.state === 'on' || walk?.state === 'page')
+  const building = isBuilding(world, campaigns) && !settingUp
   // Labels are asked for in places that know only the world (typeLabel), so the answer is kept beside them.
   if (worldId) {
     if (building) buildingWorlds.add(worldId)

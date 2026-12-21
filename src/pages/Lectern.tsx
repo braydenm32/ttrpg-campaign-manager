@@ -1,4 +1,5 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
+import { HappenedChip } from '../happened/HappenedChip'
 import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -58,6 +59,8 @@ import { AddFromRules, StatBlock } from '../statBlocks'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
 import { pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
+import { Tonight } from '../tonight/Tonight'
+import { useLecternView } from '../tonight/panels'
 
 /**
  * The Lectern (Session › Play): one screen for running a session at the table. A strip across the
@@ -78,6 +81,8 @@ export default function Lectern() {
   // Opening the Lectern sends nothing: players see this session only once the GM goes live with it.
   const live = useLiveSession(worldId) === sessionId
   const stage = useSessionStage(session)
+  // Tonight (the owner's 23a, src/tonight/) is what the Lectern opens on; Every panel is the four layouts as they were. Kept on this device.
+  const view = useLecternView()
   // The find box keeps what is typed itself (so no key is lost to a slow redraw), and the address
   // follows a moment later, so Back from a page you opened finds it as you left it.
   const [params, setParams] = useSearchParams()
@@ -123,6 +128,8 @@ export default function Lectern() {
       next.set('at', moved)
       return setParams(next, { replace: true })
     }
+    // Tonight opens the panel in its drawer itself.
+    if (view.view !== 'panels') return
     // The in-game time and the journey are parts of Date and time now (the journey its Travel fold).
     if (arriveAt === 'lectern-journey') openPanel('datetime')
     else if (arriveAt?.startsWith('lectern-')) openPanel(arriveAt.slice('lectern-'.length))
@@ -156,6 +163,30 @@ export default function Lectern() {
     unfold('recording')()
     requestAnimationFrame(() => jumpTo('lectern-recording'))
   }
+
+  if (view.view === 'tonight' && world)
+    return (
+      <Tonight
+        kit={LECTERN_KIT}
+        session={session}
+        world={world}
+        lectern={lectern}
+        edit={edit}
+        entities={entities}
+        system={system}
+        live={live}
+        shareTo={shareTo}
+        party={party}
+        stage={stage}
+        wholeChecklist={wrapUp}
+        everyPanel={() => {
+          // During a fight Every panel opens on Fight, as a fight starting there switches to it (FightSwitch, which isn't on Tonight).
+          if (lectern.combat.combatants.length && layout.auto && (layout.id === 'talk' || layout.id === 'travel')) layout.switchFor('fight', layout.id)
+          view.choose('panels')
+        }}
+        arriveAt={arriveAt}
+      />
+    )
 
   // The jump buttons in the order the parts stand on a phone (in a fight, Initiative before the scene).
   const sceneJump = { id: 'lectern-scene', label: 'Scene', open: unfold('scene') }
@@ -231,7 +262,7 @@ export default function Lectern() {
           {/* Inside the columns' grid so a phone can put the scene before these. */}
           {/* One bar: the layouts, the quick note, the find box and a ⋯ for folding (on a phone the layouts come before the scene, the find box after the session's strip, and the note is a bar fixed at the foot). */}
           <div className={`lectern-top ${query.trim() ? 'searching' : ''}`}>
-            <LayoutChips current={layout.id} choose={layout.choose} />
+            <LayoutChips current={layout.id} choose={layout.choose} tonight={() => view.choose('tonight')} />
             <QuickNote session={session} />
             <div className="lectern-tools row">
               <input
@@ -344,8 +375,8 @@ function FoldMenu({ foldAll, openAll }: { foldAll: () => void; openAll: () => vo
   )
 }
 
-/** Talk, Fight, Travel, All: the Lectern's layouts, as a row of chips. The one in use is kept on this device. */
-function LayoutChips({ current, choose }: { current: LayoutId; choose: (id: LayoutId) => void }) {
+/** Talk, Fight, Travel, All: the Lectern's layouts, as a row of chips. The one in use is kept on this device. Every panel's way back to Tonight is beside them. */
+function LayoutChips({ current, choose, tonight }: { current: LayoutId; choose: (id: LayoutId) => void; tonight: () => void }) {
   return (
     <div className="lectern-layouts row" role="group" aria-label="Lectern layout">
       <div className="segmented small">
@@ -356,6 +387,9 @@ function LayoutChips({ current, choose }: { current: LayoutId; choose: (id: Layo
         ))}
       </div>
       <Help topic="lecternLayouts" keep />
+      <button className="small lectern-to-tonight" onClick={tonight} title="Back to Tonight, one screen for the night">
+        Back to Tonight
+      </button>
     </div>
   )
 }
@@ -449,6 +483,8 @@ function QuickNote({ session }: { session: Session }) {
       // Not kept this time.
     }
   }
+  // The line just added, for the chip when it reads like something happened (src/happened/HappenedChip.tsx).
+  const [added, setAdded] = useState('')
   return (
     <form
       className="quick-note"
@@ -458,12 +494,14 @@ function QuickNote({ session }: { session: Session }) {
         if (!line) return
         await addNoteLine(session.id, line)
         setText('')
+        setAdded(line)
         markSaved()
       }}
     >
       <Ico as={NotePencil} />
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder={onPhone() ? 'Quick note for What happened…' : 'Quick note… (Enter adds it to What happened, with the time)'} aria-label="Quick note" />
       <SavedMark />
+      <HappenedChip text={text || added} added={!text} worldId={session.worldId} sessionId={session.id} campaignId={session.campaignId} onRecorded={() => (setText(''), setAdded(''))} onDismiss={() => setAdded('')} />
       <button disabled={!text.trim()}>Add</button>
       <Help topic="quickNote" keep />
     </form>
@@ -531,9 +569,9 @@ interface PanelProps {
 }
 
 /** Pages matching the Lectern's search: their notes at a glance, and quick ways to bring them into the scene. */
-function FoundPages({ query, entities, worldId, lectern, edit }: PanelProps & { query: string; entities: Entity[]; worldId: string }) {
+function FoundPages({ query, entities, worldId, lectern, edit, found: given }: PanelProps & { query: string; entities: Entity[]; worldId: string; /** Already found (Tonight's bar finds them its own quicker way). */ found?: Entity[] }) {
   // The app's one matcher (src/finder.ts): the page named so first, then names that start with it, a slip forgiven.
-  const found = pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
+  const found = given ?? pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
   if (!found.length) return null
   const isPlace = (e: Entity) => e.type === 'location' || e.type === 'shop'
   return (
@@ -1617,3 +1655,7 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
     </>
   )
 }
+
+/** The Lectern's own parts, handed to Tonight (src/tonight/Tonight.tsx) so it draws the very same panels: a fix to one fixes both. */
+const LECTERN_KIT = { FoundPages, Initiative, Party, LootPanel, Dice, QuickNote, FightBar, RecordChip, Timers, LecternThreads, Present, SessionNotes, CommonRoomPanel, LecternKeys, TakeAnswers, OneHp }
+export type LecternKit = typeof LECTERN_KIT

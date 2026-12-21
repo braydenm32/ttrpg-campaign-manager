@@ -1,4 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { FirstGameOffer, useFirstGame } from './firstGame/useFirstGame'
+import { WALK_COVERS } from './firstGame/walk'
+/** Your first game's lead while it waits (src/firstGame/lead.tsx): loaded only then. */
+const FirstGameLead = lazy(() => import('./firstGame/lead'))
 import { PlayersWillSee } from './playersWillSee'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -90,6 +94,14 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   // Counted here rather than taken from the list, which is empty both while loading and when there are none.
   const campaignCount = useLiveQuery(() => db.campaigns.where({ worldId: world.id }).count(), [world.id])
   const sessionCount = useLiveQuery(() => db.sessions.where({ worldId: world.id }).count(), [world.id])
+  // Your first game (src/firstGame/): offered as the lead in a game world with no session yet, and
+  // leading while it waits; once finished, the steps it covered are no longer listed (the owner's 15b).
+  const firstGame = useFirstGame(building ? null : world, sessionCount === 0)
+  const walk = firstGame.walk
+  // Begun and left: it leads. Not begun: the ordinary lead offers it beside its own button.
+  const walkLead = !building && !!firstGame.allowed && !!walk && walk.state !== 'done' && !firstGame.showing
+  const walkOffer = !building && !!firstGame.allowed && !walk && sessionCount === 0
+  const walked = !building && walk?.state === 'done'
   // The example the last step points to: Meridew, the setting with no game, in a worldbuilding world (FIRSTRUN-5).
   const example = building ? 'meridew' : 'vael-ardith'
   const hasExample = useLiveQuery(async () => (await db.worlds.toArray()).some((x) => exampleOf(x) === example && !x.shared), [example])
@@ -339,7 +351,9 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   }, [want, loaded, asked, left, steps.length])
   if (!shown) return null
 
-  const lead = leadStep(steps, ticked)
+  const lead = walkLead ? undefined : leadStep(steps, ticked)
+  // Once the walk is finished the card lists only what is left: never a step done, nor one the walk covered (the owner's 15b).
+  const listed = steps.filter((s) => s !== lead && !(walked && (ticked(s) || WALK_COVERS.includes(s.id))))
   // What a step opens inside the card: the party's names, what players will see, the importer.
   const extras = (s: Step) => (
     <>
@@ -371,9 +385,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
         <h2>
           Getting started <Help topic="gettingStarted" />
         </h2>
-        <span className="small muted">
-          {steps.length - left} of {steps.length} done
-        </span>
+        <span className="small muted">{walked ? `${countWord(left)} left` : `${steps.length - left} of ${steps.length} done`}</span>
         <span className="grow" />
         <button
           className="small ghost"
@@ -386,6 +398,11 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
           Hide
         </button>
       </div>
+      {walkLead && walk && (
+        <Suspense fallback={null}>
+          <FirstGameLead world={world} walk={walk} />
+        </Suspense>
+      )}
       {lead && (
         <div className="getting-started-next" data-step={lead.id} data-done="no">
           <p className="getting-started-next-title">
@@ -402,15 +419,14 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
               )}
             </span>
           )}
+          {walkOffer && WALK_COVERS.includes(lead.id) && <FirstGameOffer world={world} campaignId={campaign?.id} />}
           {extras(lead)}
         </div>
       )}
-      <details className="getting-started-all" open={all} onToggle={(ev) => setAll((ev.target as HTMLDetailsElement).open)}>
-        <summary>All the steps{left > 1 ? ` (${countWord(left - 1)} more to do)` : ''}</summary>
+      {!(walked && !listed.length) && <details className="getting-started-all" open={all} onToggle={(ev) => setAll((ev.target as HTMLDetailsElement).open)}>
+        <summary>{walked ? `The rest of what is left (${countWord(listed.length)})` : `All the steps${left > 1 && !walkLead ? ` (${countWord(left - 1)} more to do)` : ''}`}</summary>
         <ol>
-          {steps
-            .filter((s) => s !== lead)
-            .map((s) => {
+          {listed.map((s) => {
               const isTicked = ticked(s)
               return (
                 <li key={s.id} className={isTicked ? 'done' : undefined} data-step={s.id} data-done={isTicked ? 'yes' : 'no'}>
@@ -438,7 +454,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
               )
             })}
         </ol>
-      </details>
+      </details>}
       <p className="small muted">
         Each step ticks itself when it’s done. Every ? button explains the thing next to it; <Link to={`${w}/settings?tab=device`}>World settings › This device</Link> can turn them off.
       </p>

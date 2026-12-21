@@ -126,64 +126,75 @@ test('a fight switches the Lectern to Fight, and back when it ends', async ({ pa
 })
 
 // The Lectern on a phone (the owner's 10b and 10.2a, src/lecternPhone.tsx).
-test('on a phone the turn bar and jump row are one bar, Initiative comes before the scene in a fight, and the quick note is fixed at the foot', async ({ page, world, device }) => {
-  test.skip(device !== 'phone', 'A phone layout')
-  const s1 = world.session(1)
-  const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
-  await open(page, lectern)
-  const before = await patchRecord(page, 'sessions', s1.id, {})
-  const fight = {
-    round: 2,
-    activeId: 'mk-a',
-    combatants: [
-      { id: 'mk-a', name: 'ZZHero', init: 15, hp: 10, maxHp: 10, side: 'pc', conditions: [] },
-      { id: 'mk-b', name: 'ZZThug', init: 9, hp: 11, maxHp: 11, side: 'foe', conditions: [] },
-    ],
-  }
-  const top = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top)
-  const bottom = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().bottom)
-  const jumps = () => page.locator('.lectern-jump button:not(.help-button)').allTextContents()
-  // The note's bar sits right on the tab bar, wherever the page is.
-  const atFoot = () =>
-    page.evaluate(() => {
-      const note = document.querySelector('.quick-note')!.getBoundingClientRect()
-      const bar = document.querySelector('.bottom-bar')?.getBoundingClientRect()
-      return Math.abs(note.bottom - (bar ? bar.top : innerHeight)) < 2
-    })
-  try {
-    // Talk: the scene first, in the jump row too, and the session's strip after it.
-    await useLayout(page, 'talk')
+// The same on Every panel and on Tonight (T9a).
+for (const view of ['panels', 'tonight'] as const) {
+  test(`on a phone the turn bar and jump row are one bar, Initiative comes before the scene in a fight, and the quick note is fixed at the foot (${view})`, async ({ page, world, device }) => {
+    test.skip(device !== 'phone', 'A phone layout')
+    const s1 = world.session(1)
+    const lectern = `/w/${world.slug}/s/${s1.id}/lectern`
     await open(page, lectern)
-    expect((await jumps()).slice(0, 2)).toEqual(['Scene', 'Initiative'])
-    expect(await top('#lectern-scene')).toBeLessThan(await top('.lectern-strip'))
-    expect(await atFoot()).toBe(true)
+    await page.evaluate((view) => localStorage.setItem('lectern.view', view), view)
+    const before = await patchRecord(page, 'sessions', s1.id, {})
+    // Tonight has no jump row or layouts: its scene and turn order are what it shows (T9a).
+    const panels = view === 'panels'
+    const fight = {
+      round: 2,
+      activeId: 'mk-a',
+      combatants: [
+        { id: 'mk-a', name: 'ZZHero', init: 15, hp: 10, maxHp: 10, side: 'pc', conditions: [] },
+        { id: 'mk-b', name: 'ZZThug', init: 9, hp: 11, maxHp: 11, side: 'foe', conditions: [] },
+      ],
+    }
+    const top = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top)
+    const bottom = (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().bottom)
+    const jumps = () => page.locator('.lectern-jump button:not(.help-button)').allTextContents()
+    // The note's bar sits right on the tab bar, wherever the page is.
+    const atFoot = () =>
+      page.evaluate(() => {
+        const note = document.querySelector('.quick-note')!.getBoundingClientRect()
+        const bar = document.querySelector('.bottom-bar')?.getBoundingClientRect()
+        return Math.abs(note.bottom - (bar ? bar.top : innerHeight)) < 2
+      })
+    try {
+      // Talk: the scene first, in the jump row too, and the session's strip after it.
+      await useLayout(page, 'talk')
+      await open(page, lectern)
+      if (panels) {
+        expect((await jumps()).slice(0, 2)).toEqual(['Scene', 'Initiative'])
+        expect(await top('#lectern-scene')).toBeLessThan(await top('.lectern-strip'))
+      }
+      expect(await atFoot()).toBe(true)
 
-    // A fight: the turn bar and the jump row are one bar, with no page between them, at the top and halfway down.
-    await patchRecord(page, 'sessions', s1.id, { lectern: { ...((before.lectern as object) ?? {}), combat: fight } })
-    await useLayout(page, 'fight')
-    await open(page, lectern)
-    await expect(page.locator('.lectern-stick .fight-bar')).toBeVisible()
-    expect(Math.abs((await top('.lectern-jump')) - (await bottom('.fight-bar')))).toBeLessThan(2)
-    // Fight: Initiative before the scene, on the page and in the jump row.
-    expect(await top('#lectern-initiative')).toBeLessThan(await top('#lectern-scene'))
-    expect((await jumps()).slice(0, 2)).toEqual(['Initiative', 'Scene'])
-    expect(await top('#lectern-scene')).toBeLessThan(await top('.lectern-strip'))
-    await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2))
-    await expect.poll(() => top('.fight-bar')).toBeLessThan(2)
-    expect(Math.abs((await top('.lectern-jump')) - (await bottom('.fight-bar')))).toBeLessThan(2)
-    expect(await atFoot()).toBe(true)
+      // A fight: the turn bar and the jump row are one bar, with no page between them, at the top and halfway down.
+      await patchRecord(page, 'sessions', s1.id, { lectern: { ...((before.lectern as object) ?? {}), combat: fight } })
+      await useLayout(page, 'fight')
+      await open(page, lectern)
+      await expect(page.locator('.lectern-stick .fight-bar')).toBeVisible()
+      if (panels) expect(Math.abs((await top('.lectern-jump')) - (await bottom('.fight-bar')))).toBeLessThan(2)
+      // Fight: Initiative before the scene, on the page and in the jump row.
+      expect(await top('#lectern-initiative')).toBeLessThan(await top('#lectern-scene'))
+      if (panels) {
+        expect((await jumps()).slice(0, 2)).toEqual(['Initiative', 'Scene'])
+        expect(await top('#lectern-scene')).toBeLessThan(await top('.lectern-strip'))
+      }
+      await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2))
+      await expect.poll(() => top('.fight-bar')).toBeLessThan(2)
+      if (panels) expect(Math.abs((await top('.lectern-jump')) - (await bottom('.fight-bar')))).toBeLessThan(2)
+      expect(await atFoot()).toBe(true)
 
-    // From far down the page the note adds a line to What happened, and the app's note stands clear of it.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await expect.poll(atFoot).toBe(true)
-    const note = page.getByRole('textbox', { name: 'Quick note' })
-    await note.fill('ZZnote from the foot')
-    await note.press('Enter')
-    await expect.poll(async () => ((await getRecord(page, 'sessions', s1.id))?.happened as string | undefined) ?? '').toContain('ZZnote from the foot')
-    await expect(note).toHaveValue('')
-    expect(await atFoot()).toBe(true)
-  } finally {
-    await useLayout(page, 'all')
-    await putBack(page, 'sessions', [[s1.id, before]])
-  }
-})
+      // From far down the page the note adds a line to What happened, and the app's note stands clear of it.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await expect.poll(atFoot).toBe(true)
+      const note = page.getByRole('textbox', { name: 'Quick note' })
+      await note.fill('ZZnote from the foot')
+      await note.press('Enter')
+      await expect.poll(async () => ((await getRecord(page, 'sessions', s1.id))?.happened as string | undefined) ?? '').toContain('ZZnote from the foot')
+      await expect(note).toHaveValue('')
+      expect(await atFoot()).toBe(true)
+    } finally {
+      await page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
+      await useLayout(page, 'all')
+      await putBack(page, 'sessions', [[s1.id, before]])
+    }
+  })
+}

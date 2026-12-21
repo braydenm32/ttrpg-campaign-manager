@@ -49,6 +49,7 @@ import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
 import { OneShotSettings } from '../oneShotPanel'
 import { OneFilePanel } from '../export/OneFilePanel'
+import { MakeKitSection } from '../kit/MakeKit'
 import { oneShotOf } from '../oneShot'
 import { DeleteWorldButton } from '../worldDelete'
 import { ConditionsEditor, SheetSetupEditor } from '../kindsOfPage'
@@ -317,6 +318,9 @@ export default function WorldSettings() {
           </section>
 
           <OneFilePanel world={world} />
+
+          {/* A kit file for a new world to start from (src/kit/): the owner's, in a world with a game. */}
+          {!building && !world.shared && <MakeKitSection world={world} />}
 
           <div id="settings-import">
             <ImportPages worldId={worldId} system={world.system} />

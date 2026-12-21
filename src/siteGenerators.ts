@@ -363,8 +363,9 @@ const VILLAGE_SIZES: Record<SiteSize, { w: number; h: number; houses: number }> 
   large: { w: 2600, h: 1800, houses: 50 },
 }
 
-const TEMPLE_GODS = ['the harvest mother', 'the lantern-bearer', 'the drowned king', 'the twin moons', 'the hearth and the road', 'the old stone gods']
-const VILLAGE_TROUBLE = [
+export const TEMPLE_GODS = ['the harvest mother', 'the lantern-bearer', 'the drowned king', 'the twin moons', 'the hearth and the road', 'the old stone gods']
+export const TEMPLE_SECRETS = ['The offering box has been robbed twice this month.', 'The old priest keeps a key to a crypt no one else knows about.', 'Someone has been leaving black candles on the altar at night.']
+export const VILLAGE_TROUBLE = [
   'Sheep go missing from the high fields, and no one has found a single bone.',
   'The well water has turned bitter since the last full moon.',
   'A stranger has paid the inn for a month in old coin and never leaves his room.',
@@ -514,7 +515,7 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   }
   place('tavern', tavern)
   place('shop', shop)
-  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village's temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(['The offering box has been robbed twice this month.', 'The old priest keeps a key to a crypt no one else knows about.', 'Someone has been leaving black candles on the altar at night.'])}\n:::`, type: 'location', at: at.temple })
+  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village's temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple })
   pages.push(npc('priest', priest, 'temple'))
   pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}'s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder })
   pages.push(npc('elder-npc', { ...elder, role: `village elder (once a ${elder.role})` }, 'elder'))
