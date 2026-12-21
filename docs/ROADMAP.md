@@ -29,7 +29,7 @@ The order of these items is a starting point and will change as we see what matt
 
 ## Next up
 
-- **Players, next steps:** invite links, claiming a character, per-player reveals (pages and `:::for` passages), and private or group notes plus a party scratchpad are built. Still to come: per-player map pins.
+- **Players, next steps:** invite links, claiming a character, per-player reveals (pages and `:::for` passages), and private or group notes plus a party scratchpad are built, and so are map pins for one player (December 2026).
 - **Map builder, Dungeondraft-style (in stages):**
   - Stage 1 (built): classic hand-inked world maps. Paint land and sea, automatic ragged coastlines, rivers, roads and borders, a library of hand-drawn pieces (mountains, forests, towns, ships, compass roses) with 8 previewable versions each, a click-and-hold scatter brush, curved labels, layers to hide or lock, three looks (ink on parchment, ink on white, coloured) and biome tints.
   - Battle maps (built): the same hand-drawn style seen from above on a 5 ft grid. Paint the ground (grass, dirt, sand, rocky ground, mud, snow, paving, water) with soft uneven edges and inked banks, fences, hedges, stone walls and cliff edges, and 39 top-down pieces (trees, plants, rocks, camp gear, village things, buildings, bridges) with 8 versions of each made thing.
@@ -41,13 +41,13 @@ The order of these items is a starting point and will change as we see what matt
   - Stage 7 (built): bird's-eye town maps, a per-map switch under Map settings ("Buildings: From above / Bird's-eye"). The plan stays exactly where it was drawn; houses, manors, guildhalls, castles, churches, town walls with their towers and gatehouses, trees, wells, fences, garden walls, hedges, market stalls, tents and carts stand up off it, the way old engraved town views do. Each piece draws its flat ground first and then its standing parts far to near; the whole map sorts pieces the same way. The harbour and farmland stand too (December 2026): a pier's deck is raised on its piles with its cargo on top, a ship shows the side of its hull, its castles, masts and sails, a boat its near side, and hedges, dry-stone walls, fences, gates, trees, ricks and the farmstead stand on the fields (the fields themselves, and a wreck, stay flat). Not yet standing: battle-map pieces other than trees placed on a town map, which stay flat.
   - Stage 8 (built, December 2026): picking several things at once and a map's own colours. With Select, Shift+click adds a thing and Shift+drag picks everything in a box (or tick "Pick several"); what is picked moves, turns (R), copies (Duplicate, Ctrl+D) and deletes together, each as one Undo step. "Save as a group…" keeps the picked pieces, lines and labels as a named group, the GM's own, to drop onto any map of the same kind in the world. "Your own colours" under Drawing settings changes the grass, trees, water, earth, sand, stone, roofs and snow of one map's coloured look, and a label can take a colour of its own.
   - Later: editing on phones.
-- **Mobile apps:** an Android app is built with every release (installed from a link, docs/APPS.md); the Play Store, the App Store and an iPhone app wait for paid developer accounts.
+- **Mobile apps:** every release builds the Android app for Google Play and sends the iPhone and iPad app to the App Store (docs/APPS.md has the steps and the accounts they need).
 
 ## Parked (from the October review)
 
 Ideas we looked at and chose to leave for later:
 
-- **Bigger choices:** pages that belong to a campaign (we filter the party instead). Quests and loose threads became one kind, Quests, in December 2026. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
+- **Bigger choices:** nothing waiting. Pages that belong to a campaign were built in December 2026, and quests and loose threads became one kind, Quests, the same month. (Desktop polish, saving files in the apps and auto-updates, and an Android app were built in December 2026: docs/APPS.md.)
 - **Behind the scenes:** nothing waiting. (Sync that sends only the rows that changed, transcripts in the cloud as rows of their own instead of inside their session, and 300 MB of cloud space per account were built in December 2026.)
 
 ## The old address
@@ -56,11 +56,8 @@ Ideas we looked at and chose to leave for later:
 
 ## Looked at, still parked (November 2026)
 
-Checked in the November review and still unbuilt. None of them should jump the queue; they are listed so the next review doesn't look them up again.
+Checked in the November review and still unbuilt. None of them should jump the queue; they are listed so the next review doesn't look them up again. (Scene art and who's speaking, the one-click dungeon and village generators and hexcrawl mode were on this list and were built in December 2026.)
 
-- **Scene art behind the players' screen** and "who's speaking". Medium, mostly for online groups.
-- **One-click dungeon and village generators.** Large.
-- **Hexcrawl mode** on maps. Large.
 - **Layers on uploaded maps.** Medium.
 - **Faster drawing on huge maps.**
 - **Pathfinder 1e and Starfinder 1e rules built into Look it up.** The 2e core rulebooks are built in (`scripts/build-paizo.mjs`, ORC); the 1e core rules are open under the OGL and could follow the same way (Foundry's pf1 and sfrpg systems keep them as data), with the OGL's text and Section 15 shipped beside them.
@@ -79,7 +76,8 @@ Built: the Archivist (Toolbox › Worldbuilding kit). "Ask your world" is a chat
 
 Built: a prep helper on each session's Prep tab (strong start, scenes, secrets and clues, who to have ready, from the last two sessions, the party, open threads and clocks), Claude flavour for generated taverns, shops and people, "lines in character" on NPC pages, recaps read aloud with the device's own voices (free, in the Common Room, on sessions and as "Previously on…" in the Lectern), and spotlight stats on each session (talk time per speaker and how often each character came up). Every Claude tool also works free with "Open in Claude" or "Open in ChatGPT" (a new chat with everything typed in).
 
+Built (December 2026): players can ask the Archivist about what they know, when the GM switches it on in World settings › Features. It answers on the GM's key, inside a monthly cap.
+
 Still parked:
 
 - Portrait and location art generation
-- Letting players ask the Archivist about what they know

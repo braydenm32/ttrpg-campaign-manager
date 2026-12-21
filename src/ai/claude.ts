@@ -1,4 +1,4 @@
-import type { BetaContentBlock, BetaMessageParam, BetaTextBlockParam, BetaTool, BetaToolResultBlockParam } from '@anthropic-ai/sdk/resources/beta/messages'
+import type { BetaMessageParam, BetaTextBlockParam, BetaTool, BetaToolResultBlockParam } from '@anthropic-ai/sdk/resources/beta/messages'
 
 /**
  * Talking to Claude with the GM's own Anthropic API key, straight from the browser. Every AI tool in
@@ -119,7 +119,7 @@ export function addUsage(u: ClaudeUsage, asked: ClaudeModel, message: { model: s
 export const costNote = (asked: ClaudeModel, u: ClaudeUsage, what = 'That') =>
   `${what} cost about ${dollars(usageCost(asked, u))} with ${u.servedBy ? `${anyModelName(u.servedBy)} (standing in for ${modelName(asked)})` : modelName(asked)}.`
 
-export type { BetaMessageParam as ClaudeMessage, BetaContentBlock as ClaudeBlock }
+export type { BetaMessageParam as ClaudeMessage }
 
 /** A tool Claude can call, run here on this device (reading pages from the GM's own world). */
 export interface LocalTool {

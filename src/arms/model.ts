@@ -54,7 +54,6 @@ export const isTincture = (v: unknown): v is Tincture => typeof v === 'string' &
 export const ALL_TINCTURES: readonly Tincture[] = NAMES
 /** The tinctures of the classic rules: two metals, five colours and the furs. */
 export const CLASSIC = ALL_TINCTURES.filter((t) => !tinctureOf(t).extra)
-export const PLAIN_TINCTURES = CLASSIC.filter((t) => !tinctureOf(t).fur)
 
 /** What a tincture is at bottom: a fur counts as what it is strewn on (vair as itself). */
 export const baseOf = (t: Tincture): Tincture => (t === 'vair' ? t : (tinctureOf(t).fur?.on ?? t))

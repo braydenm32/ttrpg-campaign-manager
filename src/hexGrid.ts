@@ -177,8 +177,6 @@ export function hexIndex(h: MapHexes, width: number, height: number) {
 /** Picture pixels to a map point (Leaflet's [y up from the bottom, x]), as pins and fog shapes keep them. */
 export const toPoint = ([x, y]: [number, number], height: number): [number, number] => [height - y, x]
 
-/** A hex's outline as map points (a fog shape, a region). */
-export const hexOutline = (h: MapHexes, hex: Hex, height: number) => hexCorners(h, hex).map((p) => toPoint(p, height))
 
 /** The hex lines as one SVG path in picture pixels. */
 export function hexPath(h: MapHexes, list: { hex: Hex }[]) {

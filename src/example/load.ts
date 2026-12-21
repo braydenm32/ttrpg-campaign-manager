@@ -24,8 +24,6 @@ export const EXAMPLES = {
 }
 export type ExampleKey = keyof typeof EXAMPLES
 
-/** Vael Ardith's version (see EXAMPLES). */
-export const EXAMPLE_VERSION = EXAMPLES['vael-ardith'].version
 
 /** Which example a world is a copy of, if any. Copies made before there were two say nothing, and are Vael Ardith. */
 export const exampleOf = (w: Pick<World, 'example' | 'exampleOf'> | null | undefined): ExampleKey | undefined =>

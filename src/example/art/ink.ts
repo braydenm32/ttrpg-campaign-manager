@@ -10,7 +10,6 @@ export type Pt = [number, number] | [number, number, 1]
 
 export const INK = '#2a1b10'
 export const INK_SOFT = '#5a4028'
-export const INK_FAINT = '#8a7050'
 export const PAPER = '#efe3c8'
 export const PAPER_OLD = '#e4d2ac'
 export const RULE = '#6b5536'
@@ -440,28 +439,6 @@ export function parchment(ctx: Ctx, w: number, h: number, rng: Rng, o: { tone?: 
   ctx.restore()
 }
 
-/** A thin double rule around a rectangle, drawn by hand. */
-export function ruleBox(ctx: Ctx, x: number, y: number, w: number, h: number, rng: Rng, gapIn = 6): void {
-  const r: Pt[] = [
-    [x, y],
-    [x + w, y],
-    [x + w, y + h],
-    [x, y + h],
-  ]
-  penPoly(ctx, r, 1.6, rng)
-  const g = gapIn
-  penPoly(
-    ctx,
-    [
-      [x + g, y + g],
-      [x + w - g, y + g],
-      [x + w - g, y + h - g],
-      [x + g, y + h - g],
-    ],
-    0.8,
-    rng,
-  )
-}
 
 /** Draws into a fresh canvas and returns the PNG. */
 export function toPng(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
