@@ -1040,7 +1040,8 @@ test('in the app: on a dark map a character sees only as far as “Sees in the d
     await expect.poll(async () => open_(await fog(), ALONE), { timeout: 20_000 }).toBe(true)
     expect(open_(await fog(), [665, 105])).toBe(false)
     await expect.poll(() => sent()?.map((x) => x.id), { timeout: 20_000 }).toEqual(['test-t-wren'])
-    expect(JSON.stringify(sent())).toContain(JSON.stringify(pt(ALONE)))
+    // Waited for: she was already the only pin sent before the move, so the list above can pass on the old message.
+    await expect.poll(() => JSON.stringify(sent()), { timeout: 20_000 }).toContain(JSON.stringify(pt(ALONE)))
   } finally {
     await context?.close()
   }
