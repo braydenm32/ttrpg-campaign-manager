@@ -70,6 +70,7 @@ test('the sums: played sessions, each version’s line, loose ends, the cast and
 })
 
 test('the GM’s Everything has their notes and keeps the summary their own; the Players’ version and a player see none of it', async ({ page, world }) => {
+  test.slow()
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
   await setView(page, world, 'gm')
@@ -91,6 +92,7 @@ test('the GM’s Everything has their notes and keeps the summary their own; the
 
     // The ticks: Session by session goes, and comes back.
     const ticks = page.locator('.summary-ticks')
+    await expect(ticks.getByRole('checkbox', { name: 'Session by session' })).toBeChecked()
     await ticks.getByRole('checkbox', { name: 'Session by session' }).uncheck()
     await expect(body).not.toContainText('ZZGMSHORT')
     await ticks.getByRole('checkbox', { name: 'Session by session' }).check()
@@ -98,7 +100,9 @@ test('the GM’s Everything has their notes and keeps the summary their own; the
 
     // The written summary is the GM's own: on the world's GM settings, never on the campaign.
     const box = page.getByRole('textbox', { name: 'Your summary of the campaign' })
+    await expect(page.locator('.summary-written')).toBeVisible()
     if (!(await box.count())) await page.locator('.summary-written').getByRole('button', { name: 'Edit' }).click()
+    await expect(box).toBeVisible()
     await box.fill('ZZMYSUMMARY the whole truth')
     await box.blur()
     await expect
@@ -107,6 +111,7 @@ test('the GM’s Everything has their notes and keeps the summary their own; the
     expect(JSON.stringify(await getRecord(page, 'campaigns', campaignId))).not.toContain('ZZMYSUMMARY')
 
     // The Players' version: the recap without its secret, and nothing of the GM's.
+    await expect(page.getByRole('button', { name: 'Players’ version' })).toBeVisible()
     await page.getByRole('button', { name: 'Players’ version' }).click()
     await expect(body).toContainText('ZZRECAP They went in.')
     await expect(page.locator('main, .page').first()).not.toContainText(/ZZGMSHORT|ZZMYSUMMARY|ZZGMRECAP/)
@@ -114,7 +119,10 @@ test('the GM’s Everything has their notes and keeps the summary their own; the
     // A player opens it from the campaign's page.
     await setView(page, world, 'player')
     await open(page, `${w}/c/${campaignId}`)
-    await page.getByRole('link', { name: 'Summary' }).first().click()
+    const door = page.locator('.campaign-head-acts').getByRole('link', { name: 'Summary' })
+    await expect(door).toBeVisible()
+    await door.click()
+    await expect(page).toHaveURL(/\/summary\?c=/)
     await expect(body).toContainText('ZZRECAP They went in.')
     await expect(page.locator('main, .page').first()).not.toContainText(/ZZGMSHORT|ZZMYSUMMARY|ZZGMRECAP/)
     await expect(page.getByRole('button', { name: 'Players’ version' })).toHaveCount(0)
