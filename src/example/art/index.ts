@@ -1,8 +1,9 @@
 /**
- * The example world's pictures, drawn in ink on the spot rather than shipped as image files:
- * silhouettes for every character, faction crests, holy symbols, item sketches, handouts and the
- * cover. Keys arrive by prefix (`sil:`, `crest:`, `holy:`, `item:`, `handout:`) or as `cover`
- * (`cover:meridew` for the small setting's).
+ * The example world's pictures. Vael Ardith's people have painted portraits, shipped as image files
+ * in portraits/ (one per `sil:` key, `portrait-<key>.webp`); everything else is drawn in ink on the
+ * spot: silhouettes for anyone without a portrait (the player characters, any new page), faction
+ * crests, holy symbols, item sketches, handouts and the cover. Keys arrive by prefix (`sil:`,
+ * `crest:`, `holy:`, `item:`, `handout:`) or as `cover` (`cover:meridew` for the small setting's).
  */
 import type { ExPage } from '../types'
 import { drawCover } from './cover'
@@ -15,6 +16,26 @@ import { drawSilhouette } from './silhouettes'
 import { drawMeridewCover } from '../meridew/cover'
 
 type Draw = (ctx: Ctx, w: number, h: number) => void | Promise<void>
+
+/**
+ * The painted portraits, by file: only their addresses are here, and each is fetched when a world
+ * that uses it loads (kept out of the offline cache's first download in vite.config.ts).
+ */
+const PORTRAITS = import.meta.glob<string>('./portraits/portrait-*.webp', { eager: true, query: '?url', import: 'default' })
+
+/** A `sil:` key's painted portrait, or nothing if it has none or it can't be fetched (offline): then the silhouette is drawn. */
+async function portrait(key: string): Promise<Blob | undefined> {
+  const url = key.startsWith('sil:') ? PORTRAITS[`./portraits/portrait-${key.slice(4)}.webp`] : undefined
+  if (!url) return undefined
+  try {
+    const r = await fetch(url)
+    if (!r.ok) return undefined
+    const bytes = await r.arrayBuffer()
+    return bytes.byteLength ? new Blob([bytes], { type: 'image/webp' }) : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Finds the drawing for a key: its size and a function that draws it, or nothing. */
 function pick(key: string, page?: ExPage): { w: number; h: number; draw: Draw } | undefined {
@@ -49,10 +70,13 @@ function pick(key: string, page?: ExPage): { w: number; h: number; draw: Draw } 
 }
 
 /**
- * Draws one picture as a PNG, or nothing if there is no drawing by that name. `page` is the page
- * the picture belongs to, so a silhouette can follow its Ancestry and Role fields.
+ * One picture: a character's painted portrait (WebP) where there is one, else the drawing as a PNG,
+ * or nothing if there is no drawing by that name. `page` is the page the picture belongs to, so a
+ * silhouette can follow its Ancestry and Role fields.
  */
 export async function drawArt(key: string, page?: ExPage): Promise<Blob | undefined> {
+  const painted = await portrait(key)
+  if (painted) return painted
   const a = pick(key, page)
   if (!a) return undefined
   const canvas = document.createElement('canvas')

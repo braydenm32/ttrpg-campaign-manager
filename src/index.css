@@ -1482,6 +1482,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 
 /* You and the party. */
 .avatar { flex: none; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); border: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); color: var(--heading); font-family: var(--font-display); font-size: .9em; }
+/* A face cut to a square or a circle keeps the top of a tall portrait, where the face is (the example's painted portraits, most uploads). */
+.avatar, .infobox .portrait, .portrait-preview, .map-token-face img, .token-dot img, .speaking-face img, .speaker-face img, .screen-face, .play-face img, .my-character img, .keepsake-pc img, .desk-pc-picture img, .link-peek img, .tile-picture img { object-position: 50% 12%; }
 .room-character { display: flex; flex-direction: column; gap: .5em; }
 .room-character > .row { gap: .9em; align-items: center; }
 .room-name { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); }

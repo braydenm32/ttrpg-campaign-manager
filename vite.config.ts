@@ -201,6 +201,8 @@ export default defineConfig({
           'assets/es-*.js',
           'assets/MapBuilder-*.js',
           'assets/art-*.js',
+          // Vael Ardith's painted portraits: fetched once when the example loads, then kept in the world itself.
+          'assets/portrait-*.webp',
         ],
         runtimeCaching: [
           {
