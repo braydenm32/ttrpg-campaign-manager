@@ -12,6 +12,7 @@ import { authorOf } from './storyActions'
 import './story.css'
 import { Markdown } from './Markdown'
 import { PrintKeepsake } from './keepsakePrint'
+import { PrintSummary } from './summaryPrint'
 import { listedEntries } from './tables'
 import { linkWordsOnly } from './links'
 import { StatusBadge } from './status'
@@ -76,7 +77,7 @@ function PrintBody({ world }: { world: World }) {
   const back = () => {
     const first = ((window.history.state as { idx?: number } | null)?.idx ?? 0) === 0
     if (first)
-      navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'b' ? storyPath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : kind === 'k' ? `${worldPath(world.id)}/c/${id}` : `${worldPath(world.id)}/s/${id}`)
+      navigate(kind === 'e' ? pagePath(world.id, id) : kind === 'b' ? storyPath(world.id, id) : kind === 'm' ? `${worldPath(world.id)}/maps/${id}` : kind === 'k' ? `${worldPath(world.id)}/c/${id}` : kind === 'c' ? `${worldPath(world.id)}/summary?c=${id}` : `${worldPath(world.id)}/s/${id}`)
     else navigate(-1)
   }
   const playerCopy = !!world.shared || params.get('copy') === 'players' || kind === 'k'
@@ -106,11 +107,11 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
         </p>
       </div>
       <div className="print-sheet">
-        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
+        {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'c' ? <PrintSummary world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
       </div>
     </div>
   )

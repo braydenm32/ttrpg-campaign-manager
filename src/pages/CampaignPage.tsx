@@ -19,7 +19,7 @@ import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { SessionScheduler } from '../players/Schedule'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { Compass, FlagCheckered, ListChecks, Microphone, Play, Shield } from '@phosphor-icons/react'
+import { Compass, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
@@ -117,11 +117,19 @@ export default function CampaignPage() {
             )}
           </div>
         </div>
-        {playOn && sessions.length > 0 && (
-          <button onClick={() => newSession()}>
-            + New session
-          </button>
-        )}
+        <div className="row wrap campaign-head-acts">
+          {/* The whole campaign in one place (History › Summary), for players too once there's a session to read. */}
+          {(isGM || sessions.length > 0) && (
+            <Link className="button ghost" to={`${w}/summary?c=${campaign.id}`}>
+              <Ico as={Notebook} /> Summary
+            </Link>
+          )}
+          {playOn && sessions.length > 0 && (
+            <button onClick={() => newSession()}>
+              + New session
+            </button>
+          )}
+        </div>
       </header>
       {!isGM && campaign.description && <p className="lead">{campaign.description}</p>}
 

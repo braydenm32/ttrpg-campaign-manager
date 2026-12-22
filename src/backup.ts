@@ -334,6 +334,8 @@ export async function importWorld(
         hooks: byNewIds(b.world.gmScreen.hooks),
         // What a new session brought from the last one, by the session (the plan's own ids stay).
         brought: byNewIds(b.world.gmScreen.brought),
+        // The GM's written summary of each campaign, by the campaign.
+        campaignSummaries: byNewIds(b.world.gmScreen.campaignSummaries),
         // What happened to a page (“Still says…”), by the page, with the event, the holder and the pages its lines are on.
         happened: moveHappened(b.world.gmScreen.happened, id),
         tokenDark: byNewIds(b.world.gmScreen.tokenDark),

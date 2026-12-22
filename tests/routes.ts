@@ -87,6 +87,8 @@ export const ROUTES: RouteEntry[] = [
       { url: '/w/{worldId}/print/m/{map:Cinderford}', label: 'map with its key', player: 'skip' },
       { url: '/w/{worldId}/print/b/{story}?copy=players', label: 'story as a book' },
       { url: '/w/{worldId}/print/k/{campaign}?copy=players', label: 'campaign keepsake' },
+      { url: '/w/{worldId}/print/c/{campaign}', label: 'campaign summary', player: 'skip' },
+      { url: '/w/{worldId}/print/c/{campaign}?copy=players', label: 'campaign summary, players’ copy' },
     ],
     note: 'Uses long ids, not short names.',
   },
@@ -166,6 +168,7 @@ export const ROUTES: RouteEntry[] = [
   },
   { path: '/w/:worldId/maps/:mapId/draw', screen: 'Map maker', who: 'gm', kind: 'screen', samples: [{ url: `${W}/maps/{map:Cinderford}/draw` }] },
   { path: '/w/:worldId/timeline', screen: 'Timeline', who: 'both', kind: 'screen', samples: [{ url: `${W}/timeline` }] },
+  { path: '/w/:worldId/summary', screen: 'Campaign summary', who: 'both', kind: 'screen', samples: [{ url: `${W}/summary` }, { url: `${W}/summary?v=players`, label: 'players’ version', player: 'skip' }] },
   { path: '/w/:worldId/stories', screen: 'Stories', who: 'both', kind: 'screen', samples: [{ url: `${W}/stories` }] },
   {
     path: '/w/:worldId/stories/:storyId',

@@ -168,7 +168,7 @@ test('Stories is the GM’s own area under History (22a); a phone keeps it as th
   const gm = AREAS.filter((a) => a.who.includes('gm')).map((a) => a.id)
   expect(gm).toEqual(['desk', 'session', 'atlas', 'campaign', 'history', 'stories', 'more'])
   const area = (id: string) => AREAS.find((a) => a.id === id)!
-  expect(area('history').tabs.map((t) => t.label)).toEqual(['Timeline', 'Date and time', 'Relationships'])
+  expect(area('history').tabs.map((t) => t.label)).toEqual(['Timeline', 'Summary', 'Date and time', 'Relationships'])
   expect(area('stories').tabs.map((t) => t.id)).toEqual(['stories'])
   // The phone: one Story place for Campaign, History and Stories, its row of tabs ending with Stories.
   const story = PHONE_BAR.gm.find((b) => b.id === 'story')!
@@ -176,7 +176,7 @@ test('Stories is the GM’s own area under History (22a); a phone keeps it as th
   expect(PHONE_BAR.gm).toHaveLength(5)
   const f: NavFacts = { worldId: 'w', viewer: 'gm' }
   const row = phoneTopTabs(area('stories'), f).map((t) => t.label)
-  expect(row).toEqual(['Quests', 'Progress clocks', 'Reputation', 'Party loot', 'Timeline', 'Date and time', 'Relationships', 'Stories'])
+  expect(row).toEqual(['Quests', 'Progress clocks', 'Reputation', 'Party loot', 'Timeline', 'Summary', 'Date and time', 'Relationships', 'Stories'])
   // The same row whichever of the three is open.
   for (const id of ['campaign', 'history']) expect(phoneTopTabs(area(id), f).map((t) => t.label)).toEqual(row)
   // A worldbuilding world: no Campaign tabs, History's then Stories, and Stories is no game tool.
