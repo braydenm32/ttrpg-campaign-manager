@@ -79,7 +79,8 @@ test('in the app, a backup asks where to save it and the app writes it there', a
   const write = seen.find((c) => c.cmd === 'plugin:fs|write_file')
   expect(write, 'the file written').toBeTruthy()
   expect(decodeURIComponent(write!.headers?.path ?? '')).toBe('/home/gm/Backups/world.warded-atlas.zip')
-  expect((write!.args as { bytes: number }).bytes).toBeGreaterThan(1000)
+  // A real file, not an empty one (a new world's backup is a few hundred bytes).
+  expect((write!.args as { bytes: number }).bytes).toBeGreaterThan(200)
   // Not a download as well.
   expect(downloads).toEqual([])
   await expect(page.getByText(/Last backup from this device: today/)).toBeVisible()
