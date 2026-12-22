@@ -167,16 +167,16 @@ The folders are only for tidiness. The app reads every `.md` file in `worlds/vae
 
 Raise `version:` in `worlds/meridew/world.md` when you change it, as for Vael Ardith.
 
-### Starter kits: Thornwick, Ashcombe and The Restless Heron
+### Starter worlds: Thornwick, Ashcombe and The Restless Heron
 
-**`worlds/kit-town/`**, **`worlds/kit-dungeon/`** and **`worlds/kit-ship/`** are the three starter kits a new GM picks from **Start from a kit** on the front page: a small world ready for a first night, whose names they change on the **Make it yours** card. Their pages and session are files exactly like Vael Ardith's. What differs:
+**`worlds/kit-town/`**, **`worlds/kit-dungeon/`** and **`worlds/kit-ship/`** are the three starter worlds a new GM picks from **Starter worlds** on the front page (they were called starter kits, and their folders and the `kit:` block keep that word): a small world ready for a first night, whose names they change on the **Make it yours** card. Their pages and session are files exactly like Vael Ardith's. What differs:
 
-- **A kit becomes the GM's own world**, not an example: no tour, no banner, no reset. Every page starts GM only (the checker refuses `players: true` in a kit), and only the campaign and the party the GM types reach players.
+- **A starter world becomes the GM's own world**, not an example: no tour, no banner, no reset. Every page starts GM only (the checker refuses `players: true` in one), and only the campaign and the party the GM types reach players.
 - **`world.md` has a `kit:` block**: the line and "In it" words for the chooser, and the names the card offers to change, with what each is and its role. How to write it is in [worlds/kit-town/README.md](../worlds/kit-town/README.md#the-names-list).
 - **`sessions/session-1.md` must be ready to run**: a strong start, three scenes, four clues and one fight. No maps, no guide pages.
 - **No game's rules are named**: a fight says "your game's ordinary bandits".
 
-Raise `version:` in a kit's `world.md` when you change it. A GM can also make a kit file of their own from any game world (World settings › Data and backups › Make a kit from this world); that is a file, not a folder here.
+Raise `version:` in a starter world's `world.md` when you change it. A GM can also save a starter world file of their own from any game world (World settings › Data and backups › Save as a starter world); that is a file, not a folder here.
 
 ---
 

@@ -245,7 +245,7 @@ export async function importWorld(
         : 'This file is not a Warded Atlas world backup.',
     )
   }
-  if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a kit file.' : 'This file is not a Warded Atlas world backup.')
+  if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a starter world file.' : 'This file is not a Warded Atlas world backup.')
   if (opts.kit) {
     const { cleanKitBackup } = await import('./kit/kitFile')
     b = cleanKitBackup(b)

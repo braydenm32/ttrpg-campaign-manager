@@ -13,6 +13,6 @@ export function kitContent(key: KitKey): ExampleContent {
   const mine = Object.fromEntries(Object.entries(files).flatMap(([path, text]) => (path.startsWith(folder) ? [[path.slice(folder.length), text]] : [])))
   const read = parseExampleFiles(mine)
   const errors = read.problems.filter((p) => p.level === 'error')
-  if (errors.length) throw new Error(`The kit has mistakes:\n${describeProblems(errors)}`)
+  if (errors.length) throw new Error(`The starter world has mistakes:\n${describeProblems(errors)}`)
   return { ...read.content, maps: [] }
 }

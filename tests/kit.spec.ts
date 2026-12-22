@@ -76,8 +76,8 @@ const toast = (page: Page) => page.locator('.undo-toast')
 /** From an empty shelf: Start from a kit › the kit named, to its Desk with the card open. */
 async function startKit(page: Page, name: string) {
   await page.goto('/')
-  await page.locator('.welcome-actions').getByRole('button', { name: 'Start from a kit' }).click()
-  const chooser = page.getByRole('dialog', { name: 'Start from a kit' })
+  await page.locator('.welcome-actions').getByRole('button', { name: 'Starter worlds' }).click()
+  const chooser = page.getByRole('dialog', { name: 'Starter worlds' })
   await expect(chooser.locator('.kit-choice')).toHaveCount(3)
   await chooser.locator('.kit-choice', { hasText: name }).click()
   await page.waitForURL(/\/w\/[^/]+\/?$/, { timeout: 60_000 })
@@ -228,7 +228,7 @@ test('the ship: Not now keeps the card on the Desk, Keep these names changes not
     await line.getByRole('button', { name: 'Make it yours' }).click()
     await card.locator('#kit-party').fill('Wren')
     await card.getByRole('button', { name: 'Keep these names' }).click()
-    await expect(toast(page)).toContainText('Kept the kit’s names and added Wren to the party')
+    await expect(toast(page)).toContainText('Kept the names it came with and added Wren to the party')
     await expect(line).toHaveCount(0)
     const after = await dump(page, worldId)
     expect(worldText({ ...after, entities: after.entities.filter((e) => e.type !== 'pc') })).toBe(before)
@@ -288,14 +288,14 @@ test('a kit file holds nothing it should leave out, and a world starts from it',
     await putBack(page, 'worlds', [[worldId, { ...d.worlds[0], safety: { lines: ['SAFETY-LINE'], veils: ['SAFETY-VEIL'], notes: 'SAFETY-NOTES', xcard: true } }]])
     const slug = new URL(page.url()).pathname.replace(/\/$/, '')
     await page.goto(`${slug}/settings?tab=data&at=make-kit`)
-    await page.getByRole('button', { name: 'Make a kit from this world…' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Make a kit from this world' })
+    await page.getByRole('button', { name: 'Save as a starter world…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Save as a starter world' })
     await dialog.getByRole('textbox', { name: 'One line about it' }).fill('A town with a problem')
     await dialog.locator('label', { hasText: 'Odo Penhallow' }).getByRole('checkbox').check()
     await dialog.getByRole('textbox', { name: 'What Odo Penhallow is' }).fill('The reeve')
     await dialog.locator('label', { hasText: 'The Wayward Goose' }).getByRole('checkbox').check()
     const download = page.waitForEvent('download')
-    await dialog.getByRole('button', { name: 'Save the kit file' }).click()
+    await dialog.getByRole('button', { name: 'Save the file' }).click()
     const file = await (await download).path()
     const raw = readFileSync(file, 'utf8')
     for (const gone of ['u-secret-player', 'PLAYER-WRITING-HERE', 'PLAYER-HOOK', 'HAPPENED-TEXT', 'RECAP-TEXT', 'TRANSCRIPT-TEXT', 'STORY-PAGE', '"Sera"', 'rec-1', '"unseen"', 'PC-PIN-LABEL', 'SAFETY-LINE', 'SAFETY-VEIL', 'SAFETY-NOTES', '"safety"']) expect(raw, gone).not.toContain(gone)
@@ -312,8 +312,8 @@ test('a kit file holds nothing it should leave out, and a world starts from it',
 
     // Start a world from it: a new world, GM only but for the campaign, with its two names to ask.
     await page.goto('/')
-    await page.getByRole('button', { name: 'Start from a kit' }).first().click()
-    await page.getByRole('dialog', { name: 'Start from a kit' }).locator('input[type=file]').setInputFiles(file)
+    await page.getByRole('button', { name: 'Starter worlds' }).first().click()
+    await page.getByRole('dialog', { name: 'Starter worlds' }).locator('input[type=file]').setInputFiles(file)
     await expect(page.locator('.kit-card')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.kit-card .kit-row')).toHaveCount(2)
     await box(page.locator('.kit-card'), 'The reeve').fill('Aldo Grange')
@@ -328,10 +328,10 @@ test('a kit file holds nothing it should leave out, and a world starts from it',
     // A plain backup is no kit file: said, and nothing made.
     const count = await page.evaluate(() => new Promise<number>((r) => { const q = indexedDB.open('ttrpg-campaign-manager'); q.onsuccess = () => { const c = q.result.transaction('worlds').objectStore('worlds').count(); c.onsuccess = () => r(c.result) } }))
     await page.goto('/')
-    await page.getByRole('button', { name: 'Start from a kit' }).first().click()
-    const chooser = page.getByRole('dialog', { name: 'Start from a kit' })
+    await page.getByRole('button', { name: 'Starter worlds' }).first().click()
+    const chooser = page.getByRole('dialog', { name: 'Starter worlds' })
     await chooser.locator('input[type=file]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...kit, kit: undefined })) })
-    await expect(chooser.getByRole('alert')).toContainText('is a backup, not a kit')
+    await expect(chooser.getByRole('alert')).toContainText('is a backup, not a starter world')
     expect(await page.evaluate(() => new Promise<number>((r) => { const q = indexedDB.open('ttrpg-campaign-manager'); q.onsuccess = () => { const c = q.result.transaction('worlds').objectStore('worlds').count(); c.onsuccess = () => r(c.result) } }))).toBe(count)
   } finally {
     await context.close()
@@ -356,7 +356,7 @@ test('the sums: names swap whole and at once, first names only when safe, a kit 
   expect(readKitNames({ names: [{ id: 'a', what: 'The town', role: 'x'.repeat(500), surprise: 'evil' }, { id: 'a', what: 'Twice' }, { id: '<b>', what: 'Bad id' }, 'junk'] })).toEqual({
     names: [{ id: 'a', what: 'The town', role: 'x'.repeat(160) }],
   })
-  expect(() => cleanKitBackup({ format: 'campaign-codex-world', world: {} })).toThrow('backup, not a kit')
+  expect(() => cleanKitBackup({ format: 'campaign-codex-world', world: {} })).toThrow('backup, not a starter world')
   const k = cleanKitBackup({
     kit: { title: 'T', line: 'L', extra: 1 },
     world: { id: 'w', name: 'W', showing: { text: 'x' }, safety: { lines: ['L'], veils: ['V'], notes: '' }, gmScreen: { tokenLoans: { a: ['u'] }, hooks: { a: [] }, kit: { names: [{ id: 'e1', what: 'The town', role: '' }, { id: 'pc', what: 'A hero', role: '' }] } } },

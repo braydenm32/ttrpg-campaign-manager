@@ -34,7 +34,7 @@ export function KitCard({ world }: { world: World }) {
     <>
       <section className="card kit-desk-line">
         <p>
-          <b>Make it yours.</b> <span className="muted">Change this kit’s names, add your party and set the play date, all in one go.</span> <Help topic="kitCard" />
+          <b>Make it yours.</b> <span className="muted">Change this starter world’s names, add your party and set the play date, all in one go.</span> <Help topic="kitCard" />
         </p>
         <div className="row wrap">
           <button className="primary small" onClick={() => setOpen(true)}>

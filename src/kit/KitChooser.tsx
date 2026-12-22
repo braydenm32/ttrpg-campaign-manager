@@ -23,27 +23,27 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
       openKitCard(id)
       navigate(worldPath(id))
     } catch (err) {
-      setProblem(errorText('Couldn’t make the world from that kit. Try again in a minute.', err))
+      setProblem(errorText('Couldn’t make the world from that starter world. Try again in a minute.', err))
       setBusy(undefined)
     }
   }
   const fromFile = async (file: File) => {
     setProblem('')
-    setBusy({ key: 'file', words: 'Reading the kit file…' })
+    setBusy({ key: 'file', words: 'Reading the file…' })
     try {
       const { importWorld } = await import('../backup')
       const made = await importWorld(file, undefined, { kit: true })
       if (!made) return setBusy(undefined)
       openKitCard(made.id)
-      toast(`Started “${made.name}” from the kit file. Everything in it is GM only.`)
+      toast(`Started “${made.name}” from the starter world file. Everything in it is GM only.`)
       navigate(worldPath(made.id))
     } catch (err) {
-      setProblem(`Couldn’t start a world from that file. ${errorText('Pick a file saved with “Make a kit from this world” (it ends in .warded-kit.json).', err)}`)
+      setProblem(`Couldn’t start a world from that file. ${errorText('Pick a file saved with “Save as a starter world” (it ends in .warded-kit.json).', err)}`)
       setBusy(undefined)
     }
   }
   return (
-    <Modal title="Start from a kit" onClose={() => !busy && onClose()}>
+    <Modal title="Starter worlds" onClose={() => !busy && onClose()}>
       <div className="kit-chooser">
         <p className="muted">
           A small world ready to run on the first night: a place, a handful of people, a hook and session #1 with its scenes, clues and a fight. Pick one, then make its names your own. <Help topic="startKit" />
@@ -62,7 +62,7 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <label className={`button kit-file${busy ? ' disabled' : ''}`}>
-          {busy?.key === 'file' ? <span role="status">{busy.words}</span> : 'A kit file…'}
+          {busy?.key === 'file' ? <span role="status">{busy.words}</span> : 'A starter world file…'}
           <input
             type="file"
             accept="application/json,.json"
@@ -75,7 +75,7 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
             }}
           />
         </label>
-        <span className="muted small"> One you or a friend saved with “Make a kit from this world”.</span>
+        <span className="muted small"> One you or a friend saved with “Save as a starter world”.</span>
         {problem && (
           <p className="error" role="alert">
             {problem}
