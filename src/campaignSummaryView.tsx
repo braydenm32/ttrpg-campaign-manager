@@ -364,7 +364,11 @@ function GmWritten({ world, campaign, facts, entities, still }: { world: World; 
             aria-label="Your summary of the campaign"
             value={written?.text ?? ''}
             placeholder="The whole campaign in your words: what happened, who mattered, what’s still hidden. Only you see this. Write it yourself, or have Claude write it from every session."
-            onCommit={(v) => save(v)}
+            // Typing saves at once, so the first letter must not swap the box for the text being read.
+            onCommit={(v) => {
+              setEditing(true)
+              return save(v)
+            }}
           />
           {editing && (
             <div className="row">
