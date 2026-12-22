@@ -16,6 +16,8 @@ import { blankPrep, type Entity, type Session } from '../src/db'
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
+// An action that can't happen says which one, rather than waiting out the test.
+test.use({ actionTimeout: 15_000, navigationTimeout: 30_000 })
 
 const session = (n: number, more: Partial<Session>): Session => ({
   id: `s${n}`,
@@ -70,11 +72,16 @@ test('the sums: played sessions, each version’s line, loose ends, the cast and
 })
 
 test('the GM’s Everything has their notes and keeps the summary their own; the Players’ version and a player see none of it', async ({ page, world }) => {
-  test.slow()
+  // Where it is, on the test's own output: a step that never ends is named by the last line printed.
+  const step = (what: string) => console.log(`[summary] ${new Date().toISOString().slice(11, 19)} ${what}`)
+  page.on('pageerror', (e) => step(`page error: ${e.message}`))
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
+  step("await setView(page, world, 'gm')")
   await setView(page, world, 'gm')
+  step('await open(page, w)')
   await open(page, w)
+  step("const sessionBefore = await patchRecord(page, 'sessions', s1.id, {")
   const sessionBefore = await patchRecord(page, 'sessions', s1.id, {
     playedAt: Date.now(),
     visibility: 'players',
@@ -82,53 +89,85 @@ test('the GM’s Everything has their notes and keeps the summary their own; the
     recap: 'ZZRECAP They went in.\n:::gm\nZZGMRECAP\n:::',
   })
   const campaignId = (sessionBefore as Row & { campaignId: string }).campaignId
+  step("const worldBefore = await getRecord(page, 'worlds', world.id)")
   const worldBefore = await getRecord(page, 'worlds', world.id)
+  step("const campaignBefore = await getRecord(page, 'campaigns', campaignId)")
   const campaignBefore = await getRecord(page, 'campaigns', campaignId)
   const body = page.locator('.summary-body')
   try {
+    step('await open(page, ${w}/summary?c=${campaignId})')
     await open(page, `${w}/summary?c=${campaignId}`)
+    step("await expect(page.getByRole('heading', { level: 1 })).toContainText(/S")
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Summary/)
+    step("await expect(body).toContainText('ZZGMSHORT the vault was a trap')")
     await expect(body).toContainText('ZZGMSHORT the vault was a trap')
 
     // The ticks: Session by session goes, and comes back.
     const ticks = page.locator('.summary-ticks')
+    step("await expect(ticks.getByRole('checkbox', { name: 'Session by session' ")
     await expect(ticks.getByRole('checkbox', { name: 'Session by session' })).toBeChecked()
+    step("await ticks.getByRole('checkbox', { name: 'Session by session' }).unch")
     await ticks.getByRole('checkbox', { name: 'Session by session' }).uncheck()
+    step("await expect(body).not.toContainText('ZZGMSHORT')")
     await expect(body).not.toContainText('ZZGMSHORT')
+    step("await ticks.getByRole('checkbox', { name: 'Session by session' }).chec")
     await ticks.getByRole('checkbox', { name: 'Session by session' }).check()
+    step("await expect(body).toContainText('ZZGMSHORT')")
     await expect(body).toContainText('ZZGMSHORT')
 
     // The written summary is the GM's own: on the world's GM settings, never on the campaign.
     const box = page.getByRole('textbox', { name: 'Your summary of the campaign' })
+    step("await expect(page.locator('.summary-written')).toBeVisible()")
     await expect(page.locator('.summary-written')).toBeVisible()
+    step("if (!(await box.count())) await page.locator('.summary-written').getBy")
     if (!(await box.count())) await page.locator('.summary-written').getByRole('button', { name: 'Edit' }).click()
+    step('await expect(box).toBeVisible()')
     await expect(box).toBeVisible()
+    step("await box.fill('ZZMYSUMMARY the whole truth')")
     await box.fill('ZZMYSUMMARY the whole truth')
+    step('await box.blur()')
     await box.blur()
+    step('await expect')
     await expect
       .poll(async () => ((await getRecord(page, 'worlds', world.id)) as Row & { gmScreen?: { campaignSummaries?: Record<string, { text: string }> } }).gmScreen?.campaignSummaries?.[campaignId]?.text)
       .toBe('ZZMYSUMMARY the whole truth')
+    step("expect(JSON.stringify(await getRecord(page, 'campaigns', campaignId)))")
     expect(JSON.stringify(await getRecord(page, 'campaigns', campaignId))).not.toContain('ZZMYSUMMARY')
 
     // The Players' version: the recap without its secret, and nothing of the GM's.
+    step("await expect(page.getByRole('button', { name: 'Players’ version' })).t")
     await expect(page.getByRole('button', { name: 'Players’ version' })).toBeVisible()
+    step("await page.getByRole('button', { name: 'Players’ version' }).click()")
     await page.getByRole('button', { name: 'Players’ version' }).click()
+    step("await expect(body).toContainText('ZZRECAP They went in.')")
     await expect(body).toContainText('ZZRECAP They went in.')
+    step("await expect(page.locator('main, .page').first()).not.toContainText(/Z")
     await expect(page.locator('main, .page').first()).not.toContainText(/ZZGMSHORT|ZZMYSUMMARY|ZZGMRECAP/)
 
     // A player opens it from the campaign's page.
+    step("await setView(page, world, 'player')")
     await setView(page, world, 'player')
+    step('await open(page, ${w}/c/${campaignId})')
     await open(page, `${w}/c/${campaignId}`)
     const door = page.locator('.campaign-head-acts').getByRole('link', { name: 'Summary' })
+    step('await expect(door).toBeVisible()')
     await expect(door).toBeVisible()
+    step('await door.click()')
     await door.click()
+    step('await expect(page).toHaveURL(//summary?c=/)')
     await expect(page).toHaveURL(/\/summary\?c=/)
+    step("await expect(body).toContainText('ZZRECAP They went in.')")
     await expect(body).toContainText('ZZRECAP They went in.')
+    step("await expect(page.locator('main, .page').first()).not.toContainText(/Z")
     await expect(page.locator('main, .page').first()).not.toContainText(/ZZGMSHORT|ZZMYSUMMARY|ZZGMRECAP/)
+    step("await expect(page.getByRole('button', { name: 'Players’ version' })).t")
     await expect(page.getByRole('button', { name: 'Players’ version' })).toHaveCount(0)
   } finally {
+    step("await putBack(page, 'sessions', [[s1.id, sessionBefore]])")
     await putBack(page, 'sessions', [[s1.id, sessionBefore]])
+    step("await putBack(page, 'worlds', [[world.id, worldBefore]])")
     await putBack(page, 'worlds', [[world.id, worldBefore]])
+    step("await putBack(page, 'campaigns', [[campaignId, campaignBefore]])")
     await putBack(page, 'campaigns', [[campaignId, campaignBefore]])
   }
 })
