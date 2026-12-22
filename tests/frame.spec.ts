@@ -65,7 +65,7 @@ test.describe('GM view', () => {
       await expect(sidebar.getByRole('button', { name: /Stories’s tabs/ })).toHaveCount(0)
       await expect(page.locator('.where-you-are')).toHaveText('Stories')
       await open(page, `${w}/timeline`)
-      await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link')).toHaveText(['Timeline', 'Date and time', 'Relationships'])
+      await expect(sidebar.getByRole('navigation', { name: 'History', exact: true }).getByRole('link')).toHaveText(['Timeline', 'Summary', 'Date and time', 'Relationships'])
       await expect(areas(page).getByRole('link', { name: 'Stories', exact: true })).not.toHaveAttribute('aria-current', 'page')
     }
   })

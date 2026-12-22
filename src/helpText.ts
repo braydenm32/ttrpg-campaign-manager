@@ -762,7 +762,11 @@ export const HELP = {
   highlights:
     'The best bits of a session: memorable moments, lines worth quoting and playful awards (“Bravest Fool”). Players see them with the session’s recap and in the Common Room. When Claude writes the recap it suggests some; tick the ones to keep.',
   storySoFar:
-    'A catch-up of the whole campaign, for players before a session and for anyone joining late. Write it yourself, or have Claude write it from the player recaps (never from your GM notes). Players also get every session’s recap underneath, in order.',
+    'A catch-up of the whole campaign, for players before a session and for anyone joining late. Write it yourself, or have Claude write it from the player recaps (never from your GM notes), as one piece or arc by arc. Players also get every session’s recap underneath, in order.',
+  campaignSummary:
+    'The whole campaign in one place: a written summary, the campaign at a glance, every session in a line, the loose ends, the cast and the best bits. Tick the parts you want, and Print and Copy take just those (the ticks are kept on this device). “Everything” is yours alone, with your notes and secrets. The “Players’ version” shows only what players can see, with The story so far as its written part, and it is what players read when they open Summary from the campaign’s page.',
+  summaryWritten:
+    'Your own summary of the whole campaign, secrets and all: players never get it. Write it yourself, or have Claude write it from every session played (the recaps, What happened and the highlights) as one piece or arc by arc, ending with what’s still hanging. You read the draft before it replaces anything. It says when sessions have been played since it was written.',
   lecternNotes:
     'What happened in this session, the same box as on Wrap up. Add a line with the time from the quick note at the top (it goes at the end), or press Edit to change it. Your plan, written before the game, is folded underneath to read. Both are GM only.',
   planNotes:
@@ -1002,6 +1006,7 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
  * previewing as one) gets these; a topic not listed here reads the same for both.
  */
 export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
+  campaignSummary: 'The whole campaign so far, as your GM has shared it: the story so far, the campaign at a glance, every session in a line, the leads still open, who you met most and the best bits. Tick the parts you want; Print and Copy take just those.',
   openQuests: 'The leads still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   allSessions: 'Every session of this campaign your GM has shared, newest first. Open one to read its recap.',
   realObject:

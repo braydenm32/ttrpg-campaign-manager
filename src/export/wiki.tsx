@@ -19,6 +19,7 @@ import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
 import { notesFromPlay, planNotes } from '../sessions'
+import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
@@ -1057,6 +1058,98 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     )
   }
 
+  // ---------- a campaign's summary (History › Summary, src/campaignSummary.ts) ----------
+  // The rows are already the copy's own (the players' or the owner's whole world), so the sums only
+  // see what this copy may hold; the GM's written summary and what waits in a plan are the owner's alone.
+  const CampaignSummary = ({ c }: { c: Campaign }) => {
+    const facts = summaryFacts({ campaign: c, sessions, entities: pages, calendar: world.calendar, gm: whole })
+    const g = facts.glance
+    if (!g.sessions && !facts.loose.quests.length) return null
+    const written = whole ? world.gmScreen?.campaignSummaries?.[c.id]?.text : undefined
+    const { real, world: inWorld } = spanWords(g, world.calendar)
+    const l = facts.loose
+    return (
+      <section className="campaign-summary">
+        {written?.trim() && (
+          <section className="secret">
+            <span className="secret-label">Summary · {words.hidden}</span>
+            <Prose text={written} />
+          </section>
+        )}
+        <h3>At a glance</h3>
+        <ul>
+          <li>
+            {g.sessions} {g.sessions === 1 ? 'session' : 'sessions'} played{real ? `, ${real}` : ''}
+          </li>
+          {inWorld && <li>In the world: {inWorld}</li>}
+          {g.party.length > 0 && (
+            <li>
+              The party:{' '}
+              {g.party.map((p, i) => (
+                <Fragment key={p.id}>
+                  {i ? ', ' : ''}
+                  <PageLink id={p.id} />
+                  {p.status && p.status !== 'alive' ? ` (${STATUS_WORD[p.status]})` : ''}
+                </Fragment>
+              ))}
+            </li>
+          )}
+          <li>
+            {g.people} {g.people === 1 ? 'person' : 'people'} met, {g.places} {g.places === 1 ? 'place' : 'places'} visited
+          </li>
+          <li>
+            Quests: {g.questsDone} done, {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
+          </li>
+        </ul>
+        {(l.quests.length > 0 || l.clocks.length > 0 || !!l.waiting) && (
+          <>
+            <h3>{whole ? 'Loose ends' : 'Still open'}</h3>
+            <ul>
+              {l.quests.map((q) => (
+                <li key={q.id}>
+                  <PageLink id={q.id} />
+                  {q.active ? ' · in play' : ''}
+                  {q.progress ? ` · ${q.progress}` : ''}
+                </li>
+              ))}
+              {l.clocks.map((k) => (
+                <li key={k.id}>
+                  {k.name} (<PageLink id={k.ownerId} />) · {k.filled} of {k.segments}
+                </li>
+              ))}
+            </ul>
+            {l.waiting && (
+              <section className="secret">
+                <span className="secret-label">Still waiting in session #{l.waiting.session}’s plan · {words.hidden}</span>
+                <ul>
+                  {l.waiting.clues.map((t, i) => (
+                    <li key={`c${i}`}>Clue not found yet: {t}</li>
+                  ))}
+                  {l.waiting.scenes.map((t, i) => (
+                    <li key={`s${i}`}>Scene not played yet: {t}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+        {facts.cast.most.length > 0 && (
+          <>
+            <h3>Seen most often</h3>
+            <p className="mentions">
+              {facts.cast.most.map((m, i) => (
+                <span key={m.id}>
+                  {i ? ' · ' : ''}
+                  <PageLink id={m.id} /> ({m.sessions})
+                </span>
+              ))}
+            </p>
+          </>
+        )}
+      </section>
+    )
+  }
+
   // ---------- the story so far ----------
   const StoryView = () => (
     <section className="view" id="sessions" data-nav="sessions" data-title="The story so far">
@@ -1072,6 +1165,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
               </h2>
             )}
             <Prose text={c.storySoFar} />
+            <CampaignSummary c={c} />
             {list.map((s) => {
               const plan = whole ? planNotes(s) : ''
               const happened = whole ? notesFromPlay(s) : ''

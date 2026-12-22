@@ -117,6 +117,7 @@ const GM_BY_ID: readonly (keyof GmScreen)[] = [
   'revealOn',
   'cardFaces',
   'keepsakes',
+  'campaignSummaries',
   'storyNotes',
   'hooks',
   'brought',

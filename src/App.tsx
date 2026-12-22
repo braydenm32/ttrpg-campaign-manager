@@ -37,6 +37,7 @@ import MapList from './pages/MapList'
 const MapView = lazy(() => import('./pages/MapView'))
 const MapBuilder = lazy(() => import('./pages/MapBuilder'))
 const Timeline = lazy(() => import('./pages/Timeline'))
+const CampaignSummary = lazy(() => import('./pages/CampaignSummary'))
 const Stories = lazy(() => import('./pages/Stories'))
 const StoryScreen = lazy(() => import('./pages/StoryWriter'))
 const Chronicle = lazy(() => import('./pages/Chronicle'))
@@ -138,6 +139,7 @@ export default function App() {
             <Route path="maps/:mapId" element={<MapView />} />
             <Route path="maps/:mapId/draw" element={<MapBuilder />} />
             <Route path="timeline" element={<Timeline />} />
+            <Route path="summary" element={<CampaignSummary />} />
             <Route path="stories" element={<Stories />} />
             <Route path="stories/:storyId" element={<StoryScreen />} />
             <Route path="chronicle" element={<Chronicle />} />

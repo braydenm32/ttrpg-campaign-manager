@@ -31,6 +31,7 @@ import {
   MegaphoneSimple,
   MusicNotes,
   Newspaper,
+  Notebook,
   Notepad,
   PenNib,
   Play,
@@ -213,7 +214,7 @@ const worldTabs: NavTab[] = [
     label: 'Timeline',
     icon: Hourglass,
     to: (f) => w(f, 'timeline'),
-    paths: ['timeline', 'c/:campaignId', 's/:sessionId', 'date'],
+    paths: ['timeline', 'c/:campaignId', 's/:sessionId', 'date', 'summary'],
     who: readers,
     when: (f) => f.has?.timeline !== false,
     keywords: 'history events sessions recaps campaigns',
@@ -387,6 +388,18 @@ export const AREAS: NavArea[] = [
     keywords: 'story lore past history',
     tabs: [
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
+      // The whole campaign in one place (src/campaignSummary.ts): a game tool, so a worldbuilding world has none.
+      {
+        id: 'summary',
+        game: true,
+        label: 'Summary',
+        searchTitle: 'Campaign summary',
+        icon: Notebook,
+        to: (f) => w(f, 'summary'),
+        paths: ['summary'],
+        who: own,
+        keywords: 'campaign summary whole campaign so far recap overview arcs story so far catch up loose ends cast best bits',
+      },
       {
         id: 'date',
         label: 'Date and time',
@@ -734,6 +747,18 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
       // On the People list (“Also: Relationships”); here for search.
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), who: readers, when: (f) => !!f.links, searchOnly: true, blurb: 'Who knows whom.', keywords: 'web family tree who knows' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, searchOnly: true, blurb: 'Dates, history and past sessions.' },
+      // On each campaign's page (Summary); here for search.
+      {
+        id: 'summary',
+        game: true,
+        label: 'Campaign summary',
+        icon: Notebook,
+        to: (f) => w(f, 'summary'),
+        who: readers,
+        searchOnly: true,
+        blurb: 'The whole campaign so far: every session in a line, who you met, what’s still open and the best bits.',
+        keywords: 'summary whole campaign so far recap overview catch up',
+      },
       {
         id: 'date',
         label: 'Date and time',

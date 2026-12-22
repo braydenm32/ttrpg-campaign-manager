@@ -1,0 +1,35 @@
+/* History › Summary (src/pages/CampaignSummary.tsx) and its print (src/campaignSummaryView.tsx). */
+.summary-controls { gap: .6em 1em; align-items: center; margin: 0 0 .8em; }
+.summary-controls label { gap: .4em; align-items: center; }
+.summary-ticks { display: flex; flex-wrap: wrap; gap: .3em 1.1em; border: 1px solid var(--control-line, var(--border)); border-radius: 8px; padding: .4em .9em .6em; margin: 0 0 .8em; }
+.summary-ticks legend { padding: 0 .3em; }
+.summary-ticks .tick { display: inline-flex; flex: none; width: auto; align-items: center; gap: .35em; white-space: nowrap; margin: 0; }
+.summary-take { gap: .5em .8em; align-items: center; margin: 0 0 1.2em; }
+.summary-part { margin: 0 0 1.8em; }
+.summary-part h2 { margin: 0 0 .4em; }
+.summary-part h3 { font-size: 1rem; margin: .9em 0 .3em; }
+.summary-part ul, .summary-part ol { margin: 0; padding-left: 1.2em; }
+.summary-part li { margin: 0 0 .35em; }
+.summary-glance dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: .7em 1.2em; margin: 0; }
+.summary-glance dl > div { display: flex; flex-direction: column; }
+.summary-glance dt { font-size: 1.9em; line-height: 1.1; font-weight: 500; }
+.summary-glance dd { margin: 0; }
+.summary-glance .summary-fact { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: .4em; }
+.summary-glance .summary-fact dt { font-size: 1em; font-weight: 600; }
+.summary-glance .summary-fact dt::after { content: ':'; }
+.summary-sessions ol { list-style: none; padding: 0; }
+.summary-sessions li { padding: .45em 0; border-bottom: 1px solid var(--border); }
+.summary-sessions li:last-child { border-bottom: none; }
+.summary-sessions p { margin: .15em 0 0; }
+.summary-sessions .session-num { opacity: .7; }
+.summary-written .story-draft { margin-top: .8em; }
+.shape-choice button { padding: .25em .7em; }
+@media print {
+  .summary-part { break-inside: auto; }
+  .summary-sessions li { break-inside: avoid; }
+}
+/* A fingertip's room on a touch screen: the names in the lists are what you tap. */
+@media (pointer: coarse) {
+  .summary-part li a, .summary-session-head a, .summary-glance dd a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .summary-part li { margin: 0; }
+}

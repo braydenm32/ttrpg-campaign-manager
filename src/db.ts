@@ -568,6 +568,12 @@ export interface GmScreen {
   /** The GM's drafts of each campaign's keepsake (src/keepsake.ts), by campaign id, until given to players. */
   keepsakes?: Record<string, KeepsakeWords>
   /**
+   * The GM's own written summary of each campaign, by campaign id (History › Summary,
+   * src/campaignSummary.ts): the whole truth, secrets and all. Kept here because public.player_view
+   * never sends gmScreen; the players' version of it is the campaign's storySoFar.
+   */
+  campaignSummaries?: Record<string, CampaignSummaryWords>
+  /**
    * The story writer's own notes on each chapter, by chapter id (src/story.ts): the session it draws
    * on, and the moments from sessions already dropped into it. Kept here because
    * public.player_view never sends gmScreen: a chapter can be Public while its session is not.
@@ -1003,6 +1009,13 @@ export interface Campaign {
    */
   keepsake?: Keepsake
   createdAt: number
+}
+
+/** The GM's written summary of a campaign (gmScreen.campaignSummaries). */
+export interface CampaignSummaryWords {
+  text: string
+  /** The number of the last session it was written up to, so the page can tell when it's behind. */
+  upTo?: number
 }
 
 /** What the GM writes for a campaign's keepsake: an epilogue by character id, and closing words. */

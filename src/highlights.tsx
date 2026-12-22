@@ -9,6 +9,7 @@ import { Markdown, stripSecrets } from './Markdown'
 import { SecretNamesWarning } from './SecretNamesWarning'
 import { ClaudeJob } from './ai/ClaudeJob'
 import { removeWithUndo, toast } from './undo'
+import { shapeWords, type SummaryShape } from './campaignSummary'
 
 /**
  * Session highlights (the moments, best lines and awards of a session) and "the story so far", a
@@ -189,19 +190,37 @@ const playerRecaps = (sessions: Session[], campaignId: string) =>
  * "The story so far" for a campaign. Players read it (with every recap underneath for the full
  * tale); the GM writes it, or has Claude write it from the player recaps alone.
  */
-export function StorySoFar({ world, campaign, sessions, entities, isGM, compact }: { world: World; campaign: Campaign; sessions: Session[]; entities: Entity[]; isGM: boolean; compact?: boolean }) {
+export function StorySoFar({
+  world,
+  campaign,
+  sessions,
+  entities,
+  isGM,
+  compact,
+  withRecaps = true,
+}: {
+  world: World
+  campaign: Campaign
+  sessions: Session[]
+  entities: Entity[]
+  isGM: boolean
+  compact?: boolean
+  /** Players read every recap under it; the Summary lists the sessions itself. */
+  withRecaps?: boolean
+}) {
   const recaps = playerRecaps(sessions, campaign.id)
   const latest = recaps[recaps.length - 1]
   const behind = !!latest && !!campaign.storySoFar?.trim() && (campaign.storySoFarUpTo ?? 0) < latest.number
   const [draft, setDraft] = useState<string>()
+  const [shape, setShape] = useState<SummaryShape>('whole')
   if (!isGM && !campaign.storySoFar?.trim() && recaps.length < 2) return null
   const save = (text: string) => db.campaigns.update(campaign.id, { storySoFar: text.trim() || undefined, storySoFarUpTo: text.trim() ? latest?.number : undefined })
   const build = () => ({
-    system: `You write "the story so far" for the players of a tabletop roleplaying campaign: a catch-up they can read before a session, or that a new player can read to join in. Use only the session recaps given, which are what the players know. Write three to six short paragraphs in a warm storyteller's voice, past tense, about the characters. Bring out the threads still open at the end. Keep the [[Name]] links as they are written in the recaps, and add no others. Answer with the story only: no heading, no preamble.`,
+    system: `You write "the story so far" for the players of a tabletop roleplaying campaign: a catch-up they can read before a session, or that a new player can read to join in. Use only the session recaps given, which are what the players know. In a warm storyteller's voice, past tense, about the characters. ${shapeWords(shape, shape === 'arcs' ? 'one or two short paragraphs' : 'three to six short paragraphs')} Bring out the threads still open at the end. Keep the [[Name]] links as they are written in the recaps, and add no others. Answer with the story only: no title, no preamble.`,
     prompt: `Campaign: ${campaign.name}${systemOf(world, campaign) ? ` (${systemOf(world, campaign)})` : ''}${campaign.description.trim() ? `\n${stripSecrets(campaign.description).trim()}` : ''}
 
 ${recaps.map((s) => `<session number="${s.number}" title="${s.title.replace(/"/g, "'")}">\n${stripSecrets(s.recap).trim()}\n</session>`).join('\n\n')}`,
-    expectOut: 900,
+    expectOut: shape === 'arcs' ? 1300 : 900,
   })
   return (
     <section className={`story-so-far${compact ? ' compact' : ''}`}>
@@ -227,8 +246,9 @@ ${recaps.map((s) => `<session number="${s.number}" title="${s.title.replace(/"/g
               jobTitle={`The story so far: ${campaign.name}`}
               label={campaign.storySoFar?.trim() ? 'Rewrite it with Claude' : 'Write it with Claude'}
               build={build}
-              priceKey={recaps.map((s) => s.id + s.recap.length).join()}
+              priceKey={shape + recaps.map((s) => s.id + s.recap.length).join()}
               onResult={setDraft}
+              extra={<ShapeChoice value={shape} onChange={setShape} />}
             />
           ) : (
             <p className="muted small">Once sessions have player recaps (and are revealed to players), Claude can write this from them.</p>
@@ -265,7 +285,7 @@ ${recaps.map((s) => `<session number="${s.number}" title="${s.title.replace(/"/g
       ) : (
         <>
           {campaign.storySoFar?.trim() && <Markdown text={campaign.storySoFar} entities={entities} worldId={world.id} showSecrets={false} />}
-          {recaps.length > 0 && (
+          {withRecaps && recaps.length > 0 && (
             <details className="small">
               <summary>Every session’s recap ({recaps.length})</summary>
               {recaps.map((s) => (
@@ -281,5 +301,19 @@ ${recaps.map((s) => `<session number="${s.number}" title="${s.title.replace(/"/g
         </>
       )}
     </section>
+  )
+}
+
+/** Whole campaign or arc by arc: how Claude lays out a summary of the whole campaign. */
+export function ShapeChoice({ value, onChange }: { value: SummaryShape; onChange: (v: SummaryShape) => void }) {
+  return (
+    <div className="segmented small shape-choice" role="group" aria-label="How Claude lays it out">
+      <button type="button" className={value === 'whole' ? 'on' : ''} aria-pressed={value === 'whole'} onClick={() => onChange('whole')}>
+        Whole campaign
+      </button>
+      <button type="button" className={value === 'arcs' ? 'on' : ''} aria-pressed={value === 'arcs'} onClick={() => onChange('arcs')}>
+        Arc by arc
+      </button>
+    </div>
   )
 }
