@@ -650,7 +650,8 @@ People who open Vael Ardith for the first time always get the latest version.
 | `public/` | Files served as they are: the icon, privacy policy, terms (`privacy.html`, `terms.html`) |
 | `docs/` | This guide, the AI setup guide (`AI_SETUP.md`), the roadmap (`ROADMAP.md`), account setup notes |
 | `README.md` | The project's front page on GitHub |
-| `CLAUDE.md` | Standing instructions for Claude |
+| `CLAUDE.md` | Standing instructions for Claude: the rules every change follows, and a list of the notes below |
+| `docs/notes/` | Claude's working notes, one file per part of the app, read before that part is changed |
 
 ### Small, safe edits
 
