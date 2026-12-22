@@ -155,7 +155,7 @@ Everything is in the folder **`worlds/vael-ardith/`**. Each page in the app is o
 
 The folders are only for tidiness. The app reads every `.md` file in `worlds/vael-ardith/` (except this README), so a page works wherever it sits.
 
-**Not in this folder:** the pictures (drawn by code in `src/example/art/`) and the maps (built in code in `src/example/maps/`). See [Pictures](#6h-pictures) and [Maps](#6i-maps).
+**Not in this folder:** the pictures (the people's painted portraits in `src/example/art/portraits/`, the rest drawn by code in `src/example/art/`) and the maps (built in code in `src/example/maps/`). See [Pictures](#6h-pictures) and [Maps](#6i-maps).
 
 ### Meridew, the setting with no game
 
@@ -501,11 +501,11 @@ A table is a page with `type: table`. The entries go under `== Entries ==`, one 
 
 ### 6h. Pictures
 
-The example world's pictures aren't image files: they're drawn by code when the world loads, so they look hand-inked. The `image:` setting picks one:
+Vael Ardith's people have painted portraits. Everything else (crests, holy symbols, items, handouts, the cover, and a silhouette for anyone without a portrait) is drawn by code when the world loads, so it looks hand-inked. The `image:` setting picks one:
 
 | `image:` | Draws | Can I make a new one? |
 | --- | --- | --- |
-| `sil:<anything>` | A silhouette, shaped by the page's `Ancestry` and `Role` fields and its tags | **Yes**: any new name works, e.g. `sil:old-hesk` |
+| `sil:<anything>` | The painted portrait `src/example/art/portraits/portrait-<anything>.webp` if there is one, else a silhouette shaped by the page's `Ancestry` and `Role` fields and its tags | **Yes**: any new name works, e.g. `sil:old-hesk`. For a portrait, add `portrait-old-hesk.webp` to that folder (a tall picture, about 720 by 1080, WebP) |
 | `item:<anything>` | An item sketch, chosen by words in the name (sword, coin, letter, bottle, key, lantern, stone, map…) | **Yes**, if the name has one of those words: `item:silver-dagger` |
 | `crest:…`, `holy:…`, `handout:…`, `cover` | Faction crests, holy symbols, handouts, the world cover | No: each is drawn by its own code. Reuse an existing one, or ask Claude for a new one |
 
