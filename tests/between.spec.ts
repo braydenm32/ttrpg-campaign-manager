@@ -41,7 +41,9 @@ test('an empty shelf welcomes a new GM with the picture and the ways in', async 
     await expect(page.getByRole('heading', { name: /Build a world. Run it at your table/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Open the example, Vael Ardith/ })).toBeVisible()
     // The other examples are books on the shelf below, and New world is the one way to make a world (FIRSTRUN-9).
-    await expect(page.locator('.shelf.examples').getByRole('button', { name: /The Shattered Coast/ })).toBeVisible()
+    await expect(page.locator('.shelf.examples').getByRole('button', { name: /Meridew/ })).toBeVisible()
+    // The old small sample is no longer offered.
+    await expect(page.getByText('The Shattered Coast')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /New world/ })).toHaveCount(1)
     const img = page.locator('img[src$="welcome.webp"]')
     await expect(img).toBeVisible()

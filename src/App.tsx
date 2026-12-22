@@ -80,7 +80,6 @@ import More from './pages/More'
 import Everything from './pages/Everything'
 import SessionLanding from './pages/SessionLanding'
 import { finishExampleWorld } from './example/load'
-import { finishSampleWorld } from './sample'
 import { WorldLoadingNote } from './WorldLoadingNote'
 import { NothingHere } from './NothingHere'
 import './small.css'
@@ -380,13 +379,11 @@ function WorldShell() {
   const paths = memory.viewer === facts.viewer ? memory.paths : {}
   if (spot && paths[spot.area.id] !== here) setMemory({ viewer: facts.viewer, paths: { ...paths, [spot.area.id]: here } })
   const links = frameLinks(frame, paths)
-  // An example or sample world closed before its pictures and maps were all drawn carries on drawing them.
+  // An example world closed before its pictures and maps were all drawn carries on drawing them.
   const example = !!world?.example
-  const sample = !!world?.sample
   useEffect(() => {
     if (example) void finishExampleWorld(worldId)
-    if (sample) void finishSampleWorld(worldId)
-  }, [example, sample, worldId])
+  }, [example, worldId])
 
   if (world === undefined) return <Skeleton />
   if (world === null)

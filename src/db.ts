@@ -326,7 +326,7 @@ export interface World {
   example?: number
   /** Which example it is a copy of (a key of EXAMPLES in src/example/load.ts). Unset on Vael Ardith, the first. */
   exampleOf?: string
-  /** Set on the small intro sample world (the Shattered Coast), so Home offers its book only until it has been opened. */
+  /** Set on a copy of the old small sample world, The Shattered Coast (no longer offered): it still counts as an example, never a world of the GM's own. */
   sample?: boolean
   /** What the GM is showing every player right now (a handout, a page or some text). */
   showing?: Showing | null
