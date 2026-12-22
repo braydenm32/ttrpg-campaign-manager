@@ -19,18 +19,18 @@ export const GUIDE_START = 'Start Here'
 /**
  * Says why an example world couldn't be opened, in the note at the bottom: offline (its pages are
  * only downloaded when it's first opened), no room left on the device, or whatever else went wrong.
- * `what` is "the example" or "the small sample".
  */
-export function tellExampleFailed(err: unknown, what = 'the example') {
+export function tellExampleFailed(err: unknown) {
+  const what = 'the example'
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   const fetching = err instanceof Error && /fetch|dynamically imported|importing a module|load failed|network/i.test(err.message)
   toast(
     outOfRoom(err)
-      ? noRoomFor(what === 'the example' ? 'the example world' : what).message
+      ? noRoomFor('the example world').message
       : offline
         ? `You’re offline, so ${what} can’t be fetched. Try again when you’re back online.`
         : fetching
-          ? `${what === 'the example' ? 'The example' : 'The small sample'} couldn’t be fetched. Check your connection, then try again.`
+          ? 'The example couldn’t be fetched. Check your connection, then try again.'
           : `Couldn’t open ${what}: ${(err as Error)?.message ?? 'something went wrong'}`,
   )
 }

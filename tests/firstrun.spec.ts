@@ -6,7 +6,7 @@ import { leaveFirstGame } from './lib/firstGame'
 
 /**
  * The first run and the things that follow the campaign, on a laptop and a phone: the front page's
- * big button opens Vael Ardith at its Start here tour (the small sample is the second choice);
+ * big button opens Vael Ardith at its Start here tour (Meridew is the second choice);
  * Getting started stays after the first campaign and goes when hidden or when all its steps are
  * done (the last ticks once the Toolbox has been opened; More brings it back, or says they're done), and never starts by itself in the example; Look
  * it up follows the game of the campaign on the Desk; a paused campaign is off the Desk, the Session
@@ -34,7 +34,7 @@ const toast = (page: Page) => page.locator('.undo-toast')
 const forgetFirstSteps = (page: Page, worldId: string) =>
   page.evaluate((id) => ['hidden', 'started', 'skipped', 'imported', 'toolbox', 'toolboxLooked', 'grand'].forEach((k) => localStorage.removeItem(`gettingStarted.${k}.${id}`)), worldId)
 
-test('the big button on an empty shelf opens Vael Ardith at its Start here tour; the small sample is the second choice', async ({ browser, device }) => {
+test('the big button on an empty shelf opens Vael Ardith at its Start here tour; Meridew is the second choice', async ({ browser, device }) => {
   test.setTimeout(150_000)
   const context = await freshContext(browser, device)
   try {
@@ -45,11 +45,12 @@ test('the big button on an empty shelf opens Vael Ardith at its Start here tour;
     // One way to make a world on an empty shelf, and the other examples left to their books (FIRSTRUN-9).
     await expect(page.getByRole('button', { name: /New world/ })).toHaveCount(1)
     await expect(page.getByRole('button', { name: /as a world only/ })).toHaveCount(0)
-    await expect(page.locator('.welcome-sample')).toContainText('The Shattered Coast')
-    // On the shelf too, Vael Ardith comes first and the Shattered Coast says it is the small sample.
+    await expect(page.locator('.welcome-sample')).toContainText('Meridew')
+    // On the shelf too, Vael Ardith comes first and Meridew says it is the small setting.
     const books = page.locator('.shelf.examples .book-example')
     await expect(books.first()).toContainText('Vael Ardith')
-    await expect(books.nth(1)).toContainText('The small sample')
+    await expect(books.nth(1)).toContainText('A small setting')
+    await expect(books).toHaveCount(2)
     await big.click()
     await page.waitForURL(/\/w\/[^/]+\/p\/[^/]+/, { timeout: 120_000 })
     await expect(page.getByRole('heading', { name: 'Start Here', level: 1 })).toBeVisible()

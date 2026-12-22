@@ -12,7 +12,6 @@ import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
 import { StartFromKit } from '../kit/StartKit'
 import { openExampleGuide, tellExampleFailed } from '../firstSteps'
-import { loadSampleWorld } from '../sample'
 import { AccountModal, useAuthSession } from '../cloud/auth'
 import { listMyMemberships, loadMemberWorld, memberWorldId, pendingInvite } from '../cloud/players'
 import { downloadCloudWorld, listCloudWorlds, type CloudWorld } from '../cloud/sync'
@@ -193,9 +192,6 @@ export default function Home() {
         {examples.filter((w) => exampleOf(w) === 'vael-ardith').map((w) => (
           <WorldBook key={w.id} world={w} blurb={BLURB.vael} onOpen={() => navigate(`${worldPath(w.id)}`)} />
         ))}
-        {!worlds.some(isSample) && (
-          <ExampleBook name="The Shattered Coast" blurb={BLURB.sample} help={HELP.sampleWorld} sample open={async () => navigate(worldPath(await loadSampleWorld()))} />
-        )}
         {examples.filter(isSample).map((w) => (
           <WorldBook key={w.id} world={w} blurb={BLURB.sample} onOpen={() => navigate(`${worldPath(w.id)}`)} />
         ))}
@@ -311,7 +307,7 @@ export default function Home() {
  * phone open on the Common Room beside the GM's laptop at the Lectern, both from the Vael Ardith
  * example), and the ways in. The big button opens Vael Ardith at its Start here tour (the words on
  * it say how far the load has got); under it, Meridew (the small setting with no game in it) for
- * someone building a world, and the small sample, the Shattered Coast, for a quick look.
+ * someone building a world.
  */
 function Welcome({ opening, onExample, onStart }: { opening: string; onExample: () => void; onStart: () => void }) {
   const busy = !!opening
@@ -337,7 +333,7 @@ function Welcome({ opening, onExample, onStart }: { opening: string; onExample: 
           <button disabled={busy} onClick={onStart}>+ New world</button>
           <StartFromKit />
         </div>
-        <p className="small muted welcome-sample">Under Examples to explore: Meridew, a small setting with no game in it, and The Shattered Coast, a small sample that opens at once.</p>
+        <p className="small muted welcome-sample">Under Examples to explore: Meridew, a small setting with no game in it.</p>
       </div>
       <img
         className="welcome-picture"
@@ -369,8 +365,8 @@ function About() {
         <li><strong>Players join your world</strong> to see what you’ve revealed, claim their characters and keep notes.</li>
       </ul>
       <p>
-        To see it working, open the example world, Vael Ardith: a whole world and campaign ready to run, starting at a short tour of the world and the app. The
-        Shattered Coast is a smaller sample that opens at once, and Meridew is a small setting with no game in it, for seeing the worldbuilding tools on their own.
+        To see it working, open the example world, Vael Ardith: a whole world and campaign ready to run, starting at a short tour of the world and the app.
+        Meridew is a small setting with no game in it, for seeing the worldbuilding tools on their own.
       </p>
       <h2>Why sign in? <Help topic="cloudSync" /></h2>
       <p>
@@ -483,15 +479,15 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
   )
 }
 
-/** The old sample world had no flag, only its name. */
+/** A copy of the old sample world, The Shattered Coast (no longer offered; the first copies had no flag, only the name). It keeps its place on the shelf. */
 const isSample = (w: World) => !!w.sample || w.name === 'The Shattered Coast (sample)'
 
 /**
- * A ready-made world on the shelf: the full example, the small sample or the small setting. It is only loaded the first time someone
+ * A ready-made world on the shelf: the full example or the small setting. It is only loaded the first time someone
  * opens it, and then stays on this device like any world (it syncs only if they switch sync on). `open` loads it
  * and goes there, telling `onStep` how far it has got.
  */
-function ExampleBook({ name, blurb, help, sample, open }: { name: string; blurb: string; help: string; sample?: boolean; open: (onStep: (words: string) => void) => Promise<void> }) {
+function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string; help: string; open: (onStep: (words: string) => void) => Promise<void> }) {
   const [loading, setLoading] = useState('')
   return (
     <button
@@ -503,7 +499,7 @@ function ExampleBook({ name, blurb, help, sample, open }: { name: string; blurb:
         try {
           await open(setLoading)
         } catch (err) {
-          tellExampleFailed(err, sample ? 'the small sample' : 'the example')
+          tellExampleFailed(err)
           setLoading('')
         }
       }}
@@ -519,7 +515,7 @@ function ExampleBook({ name, blurb, help, sample, open }: { name: string; blurb:
 /** What each example is, on its book before and after it is opened. */
 const BLURB = {
   vael: 'The full example, with a Start here tour',
-  sample: 'The small sample · opens at once',
+  sample: 'The small sample',
   meridew: 'A small setting · no game, just a world',
 }
 

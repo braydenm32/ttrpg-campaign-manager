@@ -640,7 +640,6 @@ People who open Vael Ardith for the first time always get the latest version.
 | Folder or file | What's in it |
 | --- | --- |
 | `worlds/vael-ardith/` | The Vael Ardith example world (this guide) |
-| `src/sample.ts`, `src/sampleMap.ts` | The small Shattered Coast sample world and its maps, written as code. Editable, but more fiddly: keep the punctuation exactly as it is around your changes |
 | `src/help.tsx` | The text of every **?** help tip |
 | `src/pages/` | Each screen of the app (Home, a page, the timeline, sessions, World settings…) |
 | `src/example/` | The code that reads Vael Ardith's files, its pictures (`art/`) and its maps (`maps/`, see [Maps](#6i-maps)) |

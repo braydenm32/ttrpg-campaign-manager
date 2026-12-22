@@ -39,7 +39,10 @@ async function asTheApp(page: Page, { cancel = false } = {}) {
   }, cancel)
   // The app opens its own pages by "#/" addresses.
   await page.goto('/')
-  await page.getByRole('button', { name: /The Shattered Coast/ }).or(page.getByRole('link', { name: /The Shattered Coast/ })).first().click()
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Just building it for now/).check()
+  await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/#\/w\//, { timeout: 60_000 })
 }
 
@@ -115,7 +118,10 @@ test('in the app, links to other sites open in the browser, and links inside the
 test('in a browser, a backup is still an ordinary download', async ({ page }) => {
   await page.context().route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
   await page.goto('/')
-  await page.getByRole('button', { name: /The Shattered Coast/ }).or(page.getByRole('link', { name: /The Shattered Coast/ })).first().click()
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Just building it for now/).check()
+  await page.getByRole('button', { name: 'Create world' }).click()
   await page.waitForURL(/\/w\/[^/]+/, { timeout: 60_000 })
   await openBackups(page, false)
   const download = page.waitForEvent('download')
