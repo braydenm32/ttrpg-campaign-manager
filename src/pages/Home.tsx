@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
-import { Help, HELP } from '../help'
+import { Help, useTips } from '../help'
 import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
@@ -26,6 +26,7 @@ import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
 export default function Home() {
+  const { HELP } = useTips()
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
   const worlds = loaded ?? []
   const [creating, setCreating] = useState(false)
@@ -487,7 +488,7 @@ const isSample = (w: World) => !!w.sample || w.name === 'The Shattered Coast (sa
  * opens it, and then stays on this device like any world (it syncs only if they switch sync on). `open` loads it
  * and goes there, telling `onStep` how far it has got.
  */
-function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string; help: string; open: (onStep: (words: string) => void) => Promise<void> }) {
+function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string; help?: string; open: (onStep: (words: string) => void) => Promise<void> }) {
   const [loading, setLoading] = useState('')
   return (
     <button

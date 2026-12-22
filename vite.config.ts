@@ -97,6 +97,31 @@ function securityHeaders(): Plugin {
   }
 }
 
+/**
+ * Each Phosphor icon comes as six drawings (thin, light, regular, bold, fill, duotone) and the app
+ * draws only three: regular everywhere, fill for a few that are "on", bold for the editor's B.
+ * The other three are cut out of every icon as it is built, which halves what the icons weigh on a
+ * first visit. `Ico` (src/icons.tsx) only takes the three kept, so nothing can ask for one that is
+ * gone; and if a new version of the icons is packed another way, the build stops instead of
+ * shipping empty icons. Not done under `npm run dev`, where the icons are bundled ahead of time.
+ */
+const ICON_WEIGHTS_CUT = ['thin', 'light', 'duotone']
+function trimIconWeights(): Plugin {
+  const entry = new RegExp(`  \\[\\n    "(?:${ICON_WEIGHTS_CUT.join('|')})",\\n[\\s\\S]*?\\n  \\],?\\n`, 'g')
+  return {
+    name: 'trim-icon-weights',
+    apply: 'build',
+    transform(code, id) {
+      if (!/@phosphor-icons[\\/]react[\\/]dist[\\/]defs[\\/][^\\/]+\.es\.js$/.test(id.split('?')[0])) return
+      let cut = 0
+      const out = code.replace(entry, () => (cut++, ''))
+      if (cut !== ICON_WEIGHTS_CUT.length || !out.includes('"regular"') || !out.includes('"fill"') || !out.includes('"bold"'))
+        this.error(`The icon in ${id} isn't packed as six weights any more: look at trimIconWeights in vite.config.ts.`)
+      return { code: out, map: null }
+    },
+  }
+}
+
 // Addresses like wardedatlas.com/w/eldoria/locations need files loaded from the site's root, so the base is "/".
 export default defineConfig({
   build: {
@@ -112,6 +137,7 @@ export default defineConfig({
   base: '/',
   plugins: [
     react(),
+    trimIconWeights(),
     checkExampleWorld(),
     securityHeaders(),
     // The speech engine's own copy of its 26 MB runtime is never loaded: transformers.js fetches the

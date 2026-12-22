@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { useGuardedNavigate } from './ai/leave'
 import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, readerLabel, typeLabel, type Entity, type Session, type World, type WorldMap } from './db'
 import { kindsFor } from './building'
-import { Help, HELP } from './help'
+import { Help, useTips } from './help'
 import { Ico, TypeIcon } from './icons'
 import { BookOpen, Lock, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Timer } from '@phosphor-icons/react'
 import { useCreatePage } from './NewPage'
@@ -383,6 +383,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
 
 /** The top bar's search button, plus Ctrl+K / ⌘K to open the search from anywhere in the world. */
 export function SearchButton({ worldId, world }: { worldId: string; world?: World | null }) {
+  const { HELP } = useTips()
   const [open, setOpen] = useState(false)
   // “Start playing #4 …” from search opens the same box the button does (FRAME-3), once search has closed.
   const [starting, setStarting] = useState<Session>()

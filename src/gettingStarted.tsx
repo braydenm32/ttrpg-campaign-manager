@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { FirstGameOffer, useFirstGame } from './firstGame/useFirstGame'
 import { WALK_COVERS } from './firstGame/walk'
 /** Your first game's lead while it waits (src/firstGame/lead.tsx): loaded only then. */
+// The importers (Obsidian, Kanka, World Anvil, Foundry, hand-written notes, character sheets) come when “Bring them in” is opened.
+const ImportPages = lazy(() => import('./ImportPages').then((m) => ({ default: m.ImportPages })))
 const FirstGameLead = lazy(() => import('./firstGame/lead'))
 import { PlayersWillSee } from './playersWillSee'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -10,7 +12,6 @@ import { CheckCircle } from '@phosphor-icons/react'
 import { db, kindLabel, newWord, type Campaign, type Entity, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
-import { ImportPages } from './ImportPages'
 import { useCreatePage } from './NewPage'
 import { pagePath, worldPath } from './paths'
 import { SeeTheExampleButton } from './firstSteps'
@@ -369,7 +370,9 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       )}
       {s.id === 'import' && importing && (
         <div className="getting-started-import" id="getting-started-import">
-          <ImportPages worldId={world.id} system={world.system} compact />
+          <Suspense fallback={null}>
+            <ImportPages worldId={world.id} system={world.system} compact />
+          </Suspense>
         </div>
       )}
     </>

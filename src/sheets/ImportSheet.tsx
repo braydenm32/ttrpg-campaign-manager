@@ -344,32 +344,3 @@ function SheetPreview({
     </div>
   )
 }
-
-/** The button that opens it. */
-export function ImportSheetButton({
-  worldId,
-  system,
-  into,
-  className,
-  label = 'Import character sheet',
-}: {
-  worldId: string
-  system: string
-  into?: Entity
-  className?: string
-  label?: string
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        className={className}
-        onClick={() => setOpen(true)}
-        title="Bring in a character from D&D Beyond, Hero Lab, Foundry VTT, Pathbuilder, Fantasy Grounds, a PDF or any sheet’s text"
-      >
-        <Ico as={FileArrowUp} /> {label}
-      </button>
-      {open && <ImportSheet worldId={worldId} system={system} into={into} onClose={() => setOpen(false)} />}
-    </>
-  )
-}

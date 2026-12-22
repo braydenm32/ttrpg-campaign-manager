@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Star, X } from '@phosphor-icons/react'
 import { db, type World } from './db'
-import { HELP } from './help'
+import { useTips } from './help'
 import { Ico } from './icons'
 import { allowed, MORE_GROUPS, TOOLS, type NavFacts, type NavTab } from './nav'
 import { insideEntry, type ToolEntry } from './toolScreens'
@@ -162,6 +162,7 @@ export function starredHere(world: World, facts: NavFacts, tab: NavTab) {
 
 /** The starred tools in the laptop's sidebar, under the areas (2a). The one open is lit. */
 export function SidebarStarred({ world, facts, here, open }: { world: World; facts: NavFacts; here: string; open?: NavTab }) {
+  const { HELP } = useTips()
   const { stars } = useToolStars(world)
   const setStars = (next: (now: string[]) => string[]) =>
     db.worlds

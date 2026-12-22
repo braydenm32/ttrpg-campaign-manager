@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { CaretDown, CaretRight, SidebarSimple } from '@phosphor-icons/react'
-import { HELP, Help } from './help'
+import { Help, useTips } from './help'
 import { Ico } from './icons'
 
 /**
@@ -67,9 +67,10 @@ export function useRailOpen(rail: boolean, side: RefObject<HTMLElement | null>, 
 
 /** The rail's one button: open the sidebar to full width over the page, or close it. */
 export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { HELP } = useTips()
   const label = open ? 'Close the menu' : 'Open the menu'
   return (
-    <button type="button" className="rail-toggle ghost" aria-expanded={open} aria-label={label} title={`${label}. ${HELP.sidebarRail}`} onClick={onToggle}>
+    <button type="button" className="rail-toggle ghost" aria-expanded={open} aria-label={label} title={HELP.sidebarRail ? `${label}. ${HELP.sidebarRail}` : label} onClick={onToggle}>
       <Ico as={SidebarSimple} size="1.25em" /> <span className="side-label">{open ? 'Close the menu' : 'Menu'}</span>
     </button>
   )

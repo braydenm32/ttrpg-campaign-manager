@@ -55,8 +55,11 @@ export const URGENCY_ICONS: Record<'high' | 'normal' | 'low', PhosphorIcon> = { 
 /** A character's status (alive, dead, missing, captured) as a line icon, beside its word. */
 export const LIFE_ICONS: Record<LifeStatus, PhosphorIcon> = { alive: Heart, dead: Skull, missing: Question, captured: LinkSimple }
 
-/** A Phosphor icon at the app's usual size and weight. */
-export function Ico({ as: I, size = '1.1em', ...rest }: { as: PhosphorIcon } & IconProps) {
+/**
+ * A Phosphor icon at the app's usual size and weight. Only these three weights are in the built app:
+ * the others are cut out of every icon as it is built (trimIconWeights in vite.config.ts).
+ */
+export function Ico({ as: I, size = '1.1em', ...rest }: { as: PhosphorIcon } & Omit<IconProps, 'weight'> & { weight?: 'regular' | 'fill' | 'bold' }) {
   return <I className="icon" size={size} aria-hidden="true" {...rest} />
 }
 

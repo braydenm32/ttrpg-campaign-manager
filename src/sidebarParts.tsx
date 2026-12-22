@@ -9,7 +9,7 @@ import { createNextSession } from './sessions'
 import logo from './assets/logo.svg'
 import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type Entity, type World } from './db'
 import { useMenu } from './components'
-import { BUILDING_HELP, Help, HELP } from './help'
+import { Help, useTips } from './help'
 import { Ico, TypeIcon } from './icons'
 import { useCreatePage } from './NewPage'
 import { useTemplates } from './hooks'
@@ -25,6 +25,7 @@ import { pagePath, storyPath, worldPath } from './paths'
 
 /** "+ New" at the top of the sidebar: a page of any kind, or a map, a session or a story. */
 export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) {
+  const { HELP, BUILDING_HELP } = useTips()
   const create = useCreatePage(world)
   const navigate = useNavigate()
   const menu = useMenu()
@@ -135,6 +136,7 @@ function KindLine({ templates, close, create, children }: { templates: Entity[];
  * “New page” (a phone's New) has the same line.
  */
 export function MoreKinds({ world, close, go }: { world: World; close: () => void; go: (to: string) => void }) {
+  const { HELP } = useTips()
   const [open, setOpen] = useState(false)
   const add = async (ready: typeof BEAST, adding: () => ReturnType<typeof addBeastKind>, what: string) => {
     close()
@@ -228,6 +230,7 @@ export function useBookmark(world: World | null | undefined, pageId: string) {
 
 /** Bookmark a page (it shows in the laptop's sidebar and the Lectern's Bookmarks), or take it off. */
 export function BookmarkButton({ world, pageId }: { world: World; pageId: string }) {
+  const { HELP } = useTips()
   const { on, toggle } = useBookmark(world, pageId)
   return (
     <button type="button" className="ghost" aria-pressed={on} title={HELP.sidebarBookmarks} onClick={() => void toggle()}>
@@ -241,6 +244,7 @@ export function BookmarkButton({ world, pageId }: { world: World; pageId: string
  * world's campaigns, and all your worlds; on a phone it goes to your worlds as before.
  */
 export function WorldSwitcher({ world, facts, sub, deep }: { world: World; facts: NavFacts; sub: ReactNode; deep?: boolean }) {
+  const { HELP } = useTips()
   const navigate = useNavigate()
   const menu = useMenu()
   const worlds = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray(), []) ?? []

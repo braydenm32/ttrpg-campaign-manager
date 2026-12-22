@@ -55,7 +55,7 @@ import { DeletePageButton } from '../pageDelete'
 import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
-import { ImportSheetButton } from '../sheets/ImportSheet'
+import { ImportSheetButton } from '../sheets/ImportSheetButton'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
 import { isChapter } from '../story'
 import { canSeeMap, quantityLabel } from '../counts'
@@ -79,7 +79,6 @@ import { dressLink, dressOf, isDressKey } from '../fashion'
 import { DressIdeas, DressOut } from '../dress'
 import { isSourceKey, sourceLink, withSource } from '../realObjects'
 import { SourceOut } from '../realObjectLink'
-import { RealObjectPicker } from '../realObjectPicker'
 import { bearsArms } from '../families'
 import { TextArea } from '../stretch'
 import { TagLink } from '../tagLinks'
@@ -88,6 +87,8 @@ import { MergeButton } from '../mergePage'
 import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
+// “Find a real object” (the museums' finder and its shelf of props) is fetched when it is opened.
+const RealObjectPicker = lazy(() => import('../realObjectPicker').then((m) => ({ default: m.RealObjectPicker })))
 const ArmsMaker = lazy(() => import('../arms/ArmsMaker').then((m) => ({ default: m.ArmsMaker })))
 
 export default function EntityPage() {
@@ -1522,14 +1523,16 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               />
             )}
             {findObject && (
-              <RealObjectPicker
-                worldId={worldId}
-                pageName={d.name}
-                onPick={(id, object) => {
-                  setD((x) => ({ ...x, imageId: id, fields: withSource(x.fields, object, (key, value) => ({ key, value })) }))
-                }}
-                onClose={() => setFindObject(false)}
-              />
+              <Suspense fallback={null}>
+                <RealObjectPicker
+                  worldId={worldId}
+                  pageName={d.name}
+                  onPick={(id, object) => {
+                    setD((x) => ({ ...x, imageId: id, fields: withSource(x.fields, object, (key, value) => ({ key, value })) }))
+                  }}
+                  onClose={() => setFindObject(false)}
+                />
+              </Suspense>
             )}
           </div>
         </div>
