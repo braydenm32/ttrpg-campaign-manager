@@ -1,4 +1,4 @@
-import { BUILDING_HELP, Help, HELP } from '../help'
+import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
@@ -387,6 +387,7 @@ function BuildingDesk({ world }: { world: World }) {
 
 /** "New page": one button with every page type (in a worldbuilding world, the kinds for building one), instead of a row of quick-add buttons. */
 function NewPageMenu({ world, building }: { world: World; building?: boolean }) {
+  const { HELP, BUILDING_HELP } = useTips()
   const create = useCreatePage(world)
   const menu = useMenu()
   const navigate = useNavigate()
@@ -450,6 +451,7 @@ function SessionStrip({
   campaigns: Campaign[]
   onNewCampaign: () => void
 }) {
+  const { HELP } = useTips()
   const navigate = useNavigate()
   const w = worldPath(world.id)
   if (!inHand || !stage) {

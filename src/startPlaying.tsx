@@ -5,7 +5,7 @@ import { Eye, Play } from '@phosphor-icons/react'
 import { goLiveWith, liveSessionOf, setLiveSession, useLiveSession } from './cloud/table'
 import { Modal } from './components'
 import { db, type Campaign, type Session, type World } from './db'
-import { HELP, Help } from './help'
+import { Help, useTips } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
 import { recordingSupported } from './recorder'
@@ -105,6 +105,7 @@ export function StartPlayingButton({
   dataNext?: string
   onStarted?: (choice: StartChoice) => void
 }) {
+  const { HELP } = useTips()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const world = useLiveQuery(() => db.worlds.get(session.worldId), [session.worldId])

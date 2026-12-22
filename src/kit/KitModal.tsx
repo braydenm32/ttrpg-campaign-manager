@@ -69,7 +69,7 @@ export default function KitModal({ world, onClose }: { world: World; onClose: ()
       close(world.id)
       onClose()
       const bits = [
-        done.renamed ? `Renamed ${done.renamed === 1 ? 'one name' : `${done.renamed} names`} on every page, link, scene and fight` : 'Kept the kit’s names',
+        done.renamed ? `Renamed ${done.renamed === 1 ? 'one name' : `${done.renamed} names`} on every page, link, scene and fight` : 'Kept the names it came with',
         done.added ? `added ${done.added === 1 ? names[0] : `${done.added} player characters`} to the party` : '',
         date ? `set #1 for ${new Date(`${date}T12:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}` : '',
       ].filter(Boolean)

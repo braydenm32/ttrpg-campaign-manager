@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { expectations, ROUTES } from './routes'
-import { BUILDING_HELP, HELP, PLAYER_HELP, SHORT_WORDS, tipParts } from '../src/help'
+import { SHORT_WORDS, tipParts } from '../src/help'
+import { BUILDING_HELP, HELP, PLAYER_HELP } from '../src/helpText'
 
 /**
  * Help tips ("?"), on a laptop. A "?" shows only beside a title (src/help.tsx, TITLE), so a tip put
@@ -23,11 +24,11 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSy
 
 test('every help tip is used somewhere in the app', () => {
   const code = files(SRC)
-    .filter((f) => !f.endsWith('help.tsx'))
+    .filter((f) => !f.endsWith('helpText.ts'))
     .map((f) => readFileSync(f, 'utf8'))
     .join('\n')
   // The keys of HELP, read from its source (one "  key:" per line between "export const HELP" and the next "}").
-  const help = readFileSync(join(SRC, 'help.tsx'), 'utf8')
+  const help = readFileSync(join(SRC, 'helpText.ts'), 'utf8')
   const block = help.slice(help.indexOf('export const HELP'), help.indexOf('\n}\n', help.indexOf('export const HELP')))
   const keys = [...block.matchAll(/^ {2}([a-zA-Z0-9]+):/gm)].map((m) => m[1])
   expect(keys.length).toBeGreaterThan(100)

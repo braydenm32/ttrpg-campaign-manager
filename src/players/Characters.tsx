@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ClaimNameClash, MyNewCharacters } from './NewCharacters'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { approveClaim, CharacterClash, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes, setMyPortrait, sheetFields, type Sheet } from '../cloud/players'
 import { Modal } from '../components'
@@ -10,11 +10,13 @@ import { db, type Entity, type World } from '../db'
 import { useCharacterOwners } from './owners'
 import { Ico } from '../icons'
 import { FileArrowUp, MaskHappy, PencilSimple, Shield, UserSquare } from '@phosphor-icons/react'
-import { ImportSheet } from '../sheets/ImportSheet'
 import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
 import { TextArea } from '../stretch'
 import { sure } from '../review'
+
+// The sheet importer (the readers for every kind of sheet) is fetched when a player opens it.
+const ImportSheet = lazy(() => import('../sheets/ImportSheet').then((m) => ({ default: m.ImportSheet })))
 
 /** On a player character's page: who plays them, their player's notes, and claim / let go buttons. */
 export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: World }) {
@@ -213,18 +215,20 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
         </Modal>
       )}
       {importing && (
-        <ImportSheet
-          worldId={entity.worldId}
-          system={system}
-          into={entity}
-          onSheet={(sheet) => {
-            const next = playerSheet({ ...entity, summary, fields, playerBody }, sheet)
-            setSummary(next.summary)
-            setFields(next.fields)
-            setPlayerBody(next.playerBody)
-          }}
-          onClose={() => setImporting(false)}
-        />
+        <Suspense fallback={null}>
+          <ImportSheet
+            worldId={entity.worldId}
+            system={system}
+            into={entity}
+            onSheet={(sheet) => {
+              const next = playerSheet({ ...entity, summary, fields, playerBody }, sheet)
+              setSummary(next.summary)
+              setFields(next.fields)
+              setPlayerBody(next.playerBody)
+            }}
+            onClose={() => setImporting(false)}
+          />
+        </Suspense>
       )}
     </>
   )

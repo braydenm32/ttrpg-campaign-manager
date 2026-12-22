@@ -2,7 +2,7 @@ import { ReadAloud } from '../ai/ReadAloud'
 import { NothingHere } from '../NothingHere'
 import { DeleteSessionButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Help, HELP } from '../help'
+import { Help, useTips } from '../help'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PrepHelper } from '../ai/PrepHelper'
@@ -129,6 +129,7 @@ interface ViewProps {
  * saves as you type), what's planned at a glance, and one button for what comes next.
  */
 function SessionStrip({ session, campaign, stage, world, view }: ViewProps & { view: 'prep' | 'wrap' }) {
+  const { HELP } = useTips()
   const w = worldPath(world.id)
   const update = (patch: Partial<Session>) => db.sessions.update(session.id, patch)
   const counts = prepCounts(session.prep)

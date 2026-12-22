@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
-import { Help, HELP } from '../help'
+import { Help, useTips } from '../help'
 import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
@@ -26,6 +26,7 @@ import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
 export default function Home() {
+  const { HELP } = useTips()
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
   const worlds = loaded ?? []
   const [creating, setCreating] = useState(false)
@@ -360,6 +361,7 @@ function About() {
         <li><strong>Wiki pages</strong> for places, people, factions, items and legends, linked together.</li>
         <li><strong>Worldbuilding without a game:</strong> a world with no campaign shows only what you need to build it; the game tools arrive when you start one.</li>
         <li><strong>Interactive maps</strong> with pins, regions, fog of war and a built-in map builder.</li>
+        <li><strong>Starter worlds:</strong> a town, a dungeon or a ship with the first night ready to run, to rename and make your own.</li>
         <li><strong>Sessions</strong> with prep sheets, fights, recordings, transcripts and recaps.</li>
         <li><strong>Secrets stay secret:</strong> anything marked for the GM never reaches players, and you can reveal pages to individual players.</li>
         <li><strong>Players join your world</strong> to see what you’ve revealed, claim their characters and keep notes.</li>
@@ -487,7 +489,7 @@ const isSample = (w: World) => !!w.sample || w.name === 'The Shattered Coast (sa
  * opens it, and then stays on this device like any world (it syncs only if they switch sync on). `open` loads it
  * and goes there, telling `onStep` how far it has got.
  */
-function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string; help: string; open: (onStep: (words: string) => void) => Promise<void> }) {
+function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string; help?: string; open: (onStep: (words: string) => void) => Promise<void> }) {
   const [loading, setLoading] = useState('')
   return (
     <button

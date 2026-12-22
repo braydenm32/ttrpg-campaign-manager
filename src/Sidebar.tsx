@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type World } from './db'
-import { BUILDING_HELP, Help, HELP } from './help'
+import { Help, useTips } from './help'
 import { stillReading, useStoryPages, useVisibleEntities } from './hooks'
 import { isStory } from './story'
 import { Ico } from './icons'
@@ -720,6 +720,7 @@ export function SettingsLink({ world, on, className = 'nav-foot-link', tip }: { 
 
 /** The owner's GM / Player switch (You / A reader in a world with no game). */
 export function ViewingAs({ world }: { world: World }) {
+  const { HELP, BUILDING_HELP } = useTips()
   const { isGM, setMode } = useViewMode()
   // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
   const building = useBuilding(world)

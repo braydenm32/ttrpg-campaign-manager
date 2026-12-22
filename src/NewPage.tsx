@@ -4,7 +4,7 @@ import { useMenu } from './components'
 import { Ico } from './icons'
 import { useBuilding, useWords } from './building'
 import { eventToday } from './timelineScale'
-import { BUILDING_HELP, HELP } from './help'
+import { useTips } from './help'
 import { Copy, Plus } from '@phosphor-icons/react'
 import { useTemplates } from './hooks'
 import { openNewPage } from './pendingPages'
@@ -112,6 +112,7 @@ export function duplicateOf(e: Entity): Entity {
 
 /** "Duplicate" on a page's menu: opens the editor on a copy, not saved until Save. */
 export function DuplicateButton({ entity, className = 'ghost' }: { entity: Entity; className?: string }) {
+  const { HELP, BUILDING_HELP } = useTips()
   const navigate = useNavigate()
   const { building } = useWords()
   return (

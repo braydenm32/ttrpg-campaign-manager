@@ -13,7 +13,7 @@ export function StartFromKit({ className }: { className?: string }) {
   return (
     <>
       <button className={className} onClick={() => setOpen(true)}>
-        Start from a kit
+        Starter worlds
       </button>
       {open && (
         <Suspense fallback={null}>

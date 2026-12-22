@@ -19,10 +19,10 @@ export function MakeKitSection({ world }: { world: World }) {
   return (
     <section id="settings-make-kit">
       <h2>
-        Make a kit from this world <Help topic="makeKit" />
+        Save as a starter world <Help topic="makeKit" />
       </h2>
-      <p className="muted">A file a new world can start from, yours or a friend’s, with “Start from a kit” on the front page. Everything in it starts GM only. The file holds your pages in full, GM notes and GM-only passages included, so anyone you give it to can read them. Player characters, players and what they saw stay out; their names may still appear in what you wrote.</p>
-      <button onClick={() => setOpen(true)}>Make a kit from this world…</button>
+      <p className="muted">A file a new world can start from, yours or a friend’s, with “Starter worlds” on the front page. Everything in it starts GM only. The file holds your pages in full, GM notes and GM-only passages included, so anyone you give it to can read them. Player characters, players and what they saw stay out; their names may still appear in what you wrote.</p>
+      <button onClick={() => setOpen(true)}>Save as a starter world…</button>
       {open && <MakeKit world={world} onClose={() => setOpen(false)} />}
     </section>
   )
@@ -57,17 +57,17 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
       const names = ticked.map((p) => ({ id: p.id, what: asks[p.id].what.trim() || p.name, role: asks[p.id].role.trim() }))
       const saved = await saveKitFile(world.id, { title: title.trim() || world.name, line: line.trim() }, names)
       if (saved) {
-        toast('Saved the kit file. Start a world from it with “Start from a kit” › “A kit file…” on the front page.')
+        toast('Saved the starter world file. Start a world from it with “Starter worlds” › “A starter world file…” on the front page.')
         onClose()
       }
     } catch (err) {
-      setProblem(errorText('Couldn’t make the kit file. Try again.', err))
+      setProblem(errorText('Couldn’t make the starter world file. Try again.', err))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <Modal title="Make a kit from this world" onClose={onClose}>
+    <Modal title="Save as a starter world" onClose={onClose}>
       <form
         className="form make-kit"
         onSubmit={(e) => {
@@ -76,7 +76,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
         }}
       >
         <label>
-          The kit’s name
+          The starter world’s name
           <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label>
@@ -85,7 +85,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
         </label>
         <fieldset>
           <legend>Names a new GM is asked for ({ticked.length})</legend>
-          <p className="muted small">Tick a page to put its name on the kit’s “Make it yours” card, and say what it is (“The innkeeper”) and its part in one line.</p>
+          <p className="muted small">Tick a page to put its name on its “Make it yours” card, and say what it is (“The innkeeper”) and its part in one line.</p>
           <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" aria-label="Find a page" />
           <ul className="make-kit-pages">
             {shown.map((p) => {
@@ -132,7 +132,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save the kit file'}
+            {busy ? 'Saving…' : 'Save the file'}
           </button>
         </div>
       </form>

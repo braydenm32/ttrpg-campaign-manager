@@ -61,7 +61,7 @@ const isStory = (e: Loose) => e.type === 'custom' && (e.customType === 'story' |
 export function cleanKitBackup(raw: unknown, made?: KitPart): KitBackup {
   const b = isObj(raw) ? raw : {}
   const part = made ?? (isObj(b.kit) ? { title: str(b.kit.title).slice(0, 120), line: str(b.kit.line).slice(0, 200) } : undefined)
-  if (!part) throw new Error('This file is a backup, not a kit. Import it with “Import backup…” under Your worlds, or pick a kit file.')
+  if (!part) throw new Error('This file is a backup, not a starter world. Import it with “Import backup…” under Your worlds, or pick a starter world file.')
   const w = isObj(b.world) ? b.world : {}
   const now = Date.now()
 
@@ -195,7 +195,7 @@ export function cleanKitBackup(raw: unknown, made?: KitPart): KitBackup {
   const world = {
     ...pick(w, WORLD_KEPT),
     id: typeof w.id === 'string' ? w.id : 'kit',
-    name: str(w.name) || part.title || 'A kit',
+    name: str(w.name) || part.title || 'A starter world',
     description: str(w.description),
     system: str(w.system),
     coverId: typeof w.coverId === 'string' && assetIds.has(w.coverId) ? w.coverId : undefined,

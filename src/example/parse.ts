@@ -909,19 +909,19 @@ function checkReferences(
       if (seen.has(n.page)) err('world.md', `kit: the page "${n.page}" is on the card twice.`)
       seen.add(n.page)
       const p = pages.find((x) => x.key === n.page)
-      if (p?.type === 'pc') err(p.file, 'A kit has no player characters of its own: the card makes the party from the names typed in it.')
+      if (p?.type === 'pc') err(p.file, 'A starter world has no player characters of its own: the card makes the party from the names typed in it.')
     }
-    if (!world.campaign) err('world.md', 'A kit needs a campaign ("campaign:" with a "name:"), so it opens as a game world.')
+    if (!world.campaign) err('world.md', 'A starter world needs a campaign ("campaign:" with a "name:"), so it opens as a game world.')
     const first = sessions.find((s) => s.number === 1)
-    if (!first) err('world.md', 'A kit needs a first session: sessions/session-1.md.')
+    if (!first) err('world.md', 'A starter world needs a first session: sessions/session-1.md.')
     else {
-      if (!first.prep?.strongStart) err(first.file, 'A kit\'s first session needs a "== Strong start ==".')
-      if ((first.prep?.scenes.length ?? 0) < 3) err(first.file, 'A kit\'s first session needs three scenes or more under "== Scenes ==".', 'warning')
-      if ((first.prep?.clues.length ?? 0) < 4) err(first.file, 'A kit\'s first session needs four clues or more under "== Clues ==".', 'warning')
-      if (!first.prep?.encounters.length) err(first.file, 'A kit\'s first session needs a fight under "encounters:".')
-      if (first.players) err(first.file, 'A kit\'s session is a plan not yet played: take "players" off.')
+      if (!first.prep?.strongStart) err(first.file, 'A starter world\'s first session needs a "== Strong start ==".')
+      if ((first.prep?.scenes.length ?? 0) < 3) err(first.file, 'A starter world\'s first session needs three scenes or more under "== Scenes ==".', 'warning')
+      if ((first.prep?.clues.length ?? 0) < 4) err(first.file, 'A starter world\'s first session needs four clues or more under "== Clues ==".', 'warning')
+      if (!first.prep?.encounters.length) err(first.file, 'A starter world\'s first session needs a fight under "encounters:".')
+      if (first.players) err(first.file, 'A starter world\'s session is a plan not yet played: take "players" off.')
     }
-    for (const p of pages) if (p.players) err(p.file, 'A kit starts GM only: take "players" off (the card adds the party, who start visible).')
+    for (const p of pages) if (p.players) err(p.file, 'A starter world starts GM only: take "players" off (the card adds the party, who start visible).')
   }
   // An open shop with nothing held there has nothing to sell.
   for (const p of pages) if (p.shopOpen && p.type === 'shop' && !pages.some((x) => x.type === 'item' && x.heldBy === p.key)) err(p.file, '"shopOpen": nothing is held here, so players have nothing to buy. Give items "heldBy" this page\'s key, and a "Price" detail.', 'warning')

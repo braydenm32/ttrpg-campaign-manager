@@ -255,4 +255,4 @@ Everything is in `src/ai/`, all client-side: no Supabase edge function and no se
 | `ReadAloud.tsx`, `Spotlight.tsx` | The free features |
 | `../notes/` | Hand-written notes → pages: `photos.ts` shrinks photos for Claude, `claude.ts` the ask and reading the reply, `ImportNotes.tsx` the dialog and review, `apply.ts` adds the pages and sessions. Photos go to Claude through `JobRequest.attachments` in `ClaudeJob.tsx` |
 
-When a model, price or setup step changes, update this guide, the help tips in `src/help.tsx` (`aiTools`, `keysInAccount`, `claudeJobs`, `transcript`, `keepAtAssembly`) and the AI section of `docs/ROADMAP.md`.
+When a model, price or setup step changes, update this guide, the help tips in `src/helpText.ts` (`aiTools`, `keysInAccount`, `claudeJobs`, `transcript`, `keepAtAssembly`) and the AI section of `docs/ROADMAP.md`.
