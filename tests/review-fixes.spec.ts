@@ -367,6 +367,54 @@ test('the same thing changed on two devices keeps this one’s version, and the 
   }
 })
 
+test('the GM’s own things changed on two devices are merged each kind on its own: both stay, with no note (a pretend cloud)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const context = await freshContext(browser)
+  try {
+    const state = emptyCloud()
+    await fakeCloud(context, state)
+    // Once the world is in the cloud, another device's version of it comes back on every pull.
+    let theirs: Record<string, unknown> | undefined
+    await context.route(/\/rest\/v1\/records/, async (route) => {
+      if (route.request().method() !== 'GET' || !theirs) return route.fallback()
+      const row = { table_name: 'worlds', id: theirs.id, data: theirs, deleted: false, updated_at: new Date(Date.now() + 60_000).toISOString() }
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/1' }, body: JSON.stringify([row]) })
+    })
+    const page = await context.newPage()
+    const { worldRow, w } = await cloudWorld(page, state)
+    const gm = { pages: ['p1'], rolls: [], tools: ['m:generators'], storyNotes: { ch1: { session: 's1' } } }
+    await putRows(page, 'worlds', [{ ...worldRow, gmScreen: gm, cloud: { enabled: true } }])
+    await open(page, `${w}/settings?tab=players`)
+    await expect(page.getByText(/Last synced/)).toBeVisible()
+
+    // A star on this laptop; a secret want and a bookmark on the phone.
+    const [synced] = await allRows(page, 'worlds')
+    await putRows(page, 'worlds', [{ ...synced, gmScreen: { ...gm, tools: ['m:generators', 't:dress'] }, updatedAt: Date.now() }])
+    const { cloud: _cloud, shared: _shared, ...asSent } = synced
+    theirs = { ...asSent, gmScreen: { ...gm, pages: ['p1', 'p2'], hooks: { pc1: [{ id: 'h1', text: 'Owes the guild', at: 1 }] } }, updatedAt: Date.now() + 1000 }
+    await page.getByRole('button', { name: 'Sync now' }).click()
+
+    await expect
+      .poll(async () => ((await allRows(page, 'worlds'))[0].gmScreen as { hooks?: unknown }).hooks)
+      .toEqual({ pc1: [{ id: 'h1', text: 'Owes the guild', at: 1 }] })
+    const [mine] = await allRows(page, 'worlds')
+    expect(mine.gmScreen).toMatchObject({ pages: ['p1', 'p2'], tools: ['m:generators', 't:dress'], storyNotes: { ch1: { session: 's1' } } })
+    expect((await allRows(page, 'bin')).filter((b) => b.kind === 'conflict')).toHaveLength(0)
+    await expect(page.locator('.notice', { hasText: 'changed here and on another device' })).toHaveCount(0)
+
+    // The same piece changed on both: this device's stays, the other's goes to Recently deleted, and the note says which.
+    const [now] = await allRows(page, 'worlds')
+    await putRows(page, 'worlds', [{ ...now, gmScreen: { ...(now.gmScreen as object), storyNotes: { ch1: { session: 's2' } } }, updatedAt: Date.now() }])
+    const { cloud: _c2, shared: _s2, ...sentNow } = now
+    theirs = { ...sentNow, gmScreen: { ...(now.gmScreen as object), storyNotes: { ch1: { session: 's3' } } }, updatedAt: Date.now() + 2000 }
+    await page.getByRole('button', { name: 'Sync now' }).click()
+    await expect(page.locator('.notice', { hasText: 'changed here and on another device' })).toContainText('(GM-only things)')
+    expect(((await allRows(page, 'worlds'))[0].gmScreen as { storyNotes: unknown }).storyNotes).toEqual({ ch1: { session: 's2' } })
+  } finally {
+    await context.close()
+  }
+})
+
 test('a world whose sync another account turned on says it isn’t syncing, never “Synced” (a pretend cloud)', async ({ browser }) => {
   test.setTimeout(120_000)
   const context = await freshContext(browser)

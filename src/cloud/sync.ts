@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import { isDetailList, mergeFields } from './mergeFields'
+import { mergeGmScreen, mergePart, same, stableStringify } from './mergeParts'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
@@ -144,18 +145,7 @@ export function onPulled(fn: () => void) {
 
 // ---------- helpers ----------
 
-/** JSON with sorted keys, so the same data always gives the same fingerprint (the cloud reorders keys). */
-export function stableStringify(v: unknown): string {
-  if (v === undefined) return 'null'
-  if (v === null || typeof v !== 'object') return JSON.stringify(v)
-  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`
-  const o = v as Record<string, unknown>
-  return `{${Object.keys(o)
-    .filter((k) => o[k] !== undefined)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`)
-    .join(',')}}`
-}
+export { stableStringify }
 const fingerprint = (data: unknown) => stableStringify(data)
 const metaKey = (table: string, id: string) => `${table}:${id}`
 
@@ -440,85 +430,18 @@ async function retryMissing(worldId: string) {
   }
 }
 
-const same = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b)
-
-type Item = Record<string, unknown> & { id: string }
-/** A list whose entries all have their own (different) ids, so it can be merged entry by entry. */
-const idList = (v: unknown): v is Item[] =>
-  Array.isArray(v) && v.every((x) => !!x && typeof x === 'object' && typeof (x as Item).id === 'string') && new Set(v.map((x) => (x as Item).id)).size === v.length
-
-/**
- * Merges a list changed on both devices entry by entry (by id): an entry added on either side is
- * kept, one deleted on one side and untouched on the other goes, and an entry changed on both
- * sides keeps this device's version (a clash). One side's deletion never wins over the other's edit.
- * The order follows whichever side reordered it (this device's, when both did).
- */
-export function mergeList(base: Item[], mine: Item[], theirs: Item[]) {
-  const B = new Map(base.map((x) => [x.id, x]))
-  const M = new Map(mine.map((x) => [x.id, x]))
-  const T = new Map(theirs.map((x) => [x.id, x]))
-  let clash = false
-  const pick = (id: string) => {
-    const b = B.get(id)
-    const m = M.get(id)
-    const t = T.get(id)
-    if (same(m, b)) return t
-    if (same(t, b) || same(m, t)) return m
-    // Changed on both sides. A deletion on one side gives way to the other side's edit.
-    if (!m || !t) return m ?? t
-    clash = true
-    return m
-  }
-  // Start from the side that reordered, then slot the other side's new entries in after the entry they followed there.
-  const order = (xs: Item[], keep: Map<string, Item>) => xs.filter((x) => B.has(x.id) && keep.has(x.id)).map((x) => x.id)
-  const moved = (xs: Item[], map: Map<string, Item>) => !same(order(xs, map), order(base, map))
-  const [lead, other] = moved(mine, M) || !moved(theirs, T) ? [mine, theirs] : [theirs, mine]
-  const ids = lead.map((x) => x.id)
-  other.forEach((x, i) => {
-    if (ids.includes(x.id)) return
-    const after = i ? ids.indexOf(other[i - 1].id) : -1
-    ids.splice(after + 1, 0, x.id)
-  })
-  const list = ids.flatMap((id) => {
-    const v = pick(id)
-    return v ? [v] : []
-  })
-  return { list, clash }
-}
-
 /**
  * Parts of a row that are merged piece by piece rather than whole when both devices changed them:
  * a session's prep (its opening, scenes, clues and encounters) and a corkboard's cards and strings.
  */
 const BY_PIECE: Partial<Record<SyncedTable, string[]>> = { sessions: ['prep'], boards: ['cards', 'strings'] }
 
-/** Merges one part changed on both devices, where it can be: lists entry by entry, the prep sheet part by part. */
-function mergePart(base: unknown, mine: unknown, theirs: unknown): { value: unknown; clash: boolean } {
-  if (same(mine, base)) return { value: theirs, clash: false }
-  if (same(theirs, base) || same(mine, theirs)) return { value: mine, clash: false }
-  if (idList(base) && idList(mine) && idList(theirs)) {
-    const { list, clash } = mergeList(base, mine, theirs)
-    return { value: list, clash }
-  }
-  const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-  if (plain(base) && plain(mine) && plain(theirs)) {
-    const out: Record<string, unknown> = {}
-    let clash = false
-    for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
-      const m = mergePart(base[k], mine[k], theirs[k])
-      clash ||= m.clash
-      if (m.value !== undefined) out[k] = m.value
-    }
-    return { value: out, clash }
-  }
-  return { value: mine, clash: true }
-}
-
 /**
  * Merges a row changed both here and on another device since they last agreed (base): each part
  * (field) takes this device's value if it changed here, and the other device's otherwise. Where
- * both changed the same part, a session's prep and a board's cards are merged entry by entry, and a
- * page's details detail by detail (src/cloud/mergeFields.ts);
+ * both changed the same part, a session's prep and a board's cards are merged entry by entry, a
+ * page's details detail by detail (src/cloud/mergeFields.ts) and the GM's own things on a world
+ * (gmScreen) each kind on its own (mergeGmScreen in src/cloud/mergeParts.ts);
  * anything else keeps this device's value. Returns the merged row, whether both sides changed the
  * same part in a way that couldn't be merged, and which parts those were.
  */
@@ -537,6 +460,11 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
         if (m.clash) clashed.push(k)
       } else if (table && BY_PIECE[table]?.includes(k)) {
         const m = mergePart(base[k], mine[k], theirs[k])
+        value = m.value
+        if (m.clash) clashed.push(k)
+      } else if (table === 'worlds' && k === 'gmScreen') {
+        // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
+        const m = mergeGmScreen(base[k], mine[k], theirs[k])
         value = m.value
         if (m.clash) clashed.push(k)
       } else clashed.push(k)
@@ -558,7 +486,7 @@ const PART_NAMES: Record<string, string> = {
   cards: 'cards',
   strings: 'strings',
   highlights: 'highlights',
-  gmScreen: 'GM screen',
+  gmScreen: 'GM-only things',
   calendar: 'calendar',
   drawing: 'drawing',
   fog: 'fog',
