@@ -3119,14 +3119,14 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (max-width: 800px) { .stock-table td > .muted.small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
 .wiki-footer button.link { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
 
-/* Search that answers and does (23b, src/answers/AnswerRow.tsx): a row per answer or act, at the top of search. */
-.search-results li button:has(.answer-row) { padding: 0; }
-.answer-row { display: grid; grid-template-columns: 2.2em 1fr auto; gap: .2em .7em; align-items: start; width: 100%; padding: .6em .7em; border-radius: 8px; }
-.answer-row, .answer-row * { white-space: normal; }
+/* Search that answers and does (23b, src/answers/AnswerRow.tsx): a row per answer or act, at the top of search. Not .answer-row, which is the Common Room's Next session and Last time rows. */
+.search-results li button:has(.search-answer) { padding: 0; }
+.search-answer { display: grid; grid-template-columns: 2.2em 1fr auto; gap: .2em .7em; align-items: start; width: 100%; padding: .6em .7em; border-radius: 8px; }
+.search-answer, .search-answer * { white-space: normal; }
 .answer-answer { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .answer-act { border-left: 3px solid var(--good); background: color-mix(in srgb, var(--good) 8%, transparent); }
 .answer-example { border-left: 3px solid var(--border); }
-.search-results li.active .answer-row { background: var(--panel-2); }
+.search-results li.active .search-answer { background: var(--panel-2); }
 .answer-icon { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; background: var(--panel-2); font-size: 1.05rem; margin-top: .1em; }
 .answer-body { display: flex; flex-direction: column; gap: .15em; min-width: 0; }
 .answer-label { font-size: .8rem; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
@@ -3144,7 +3144,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .answer-hint { margin: .5em .2em 0; font-size: .8rem; color: var(--muted); }
 .answer-hint code { font-size: .8rem; background: var(--panel-2); padding: 0 .35em; border-radius: 4px; color: var(--text); }
 @media (max-width: 800px) {
-  .answer-row { grid-template-columns: 2.2em 1fr; }
+  .search-answer { grid-template-columns: 2.2em 1fr; }
   .answer-enter { grid-column: 2; opacity: 1; align-self: start; color: var(--accent); font-weight: 600; }
   .answer-enter:not(.on) { color: var(--muted); font-weight: 400; }
 }

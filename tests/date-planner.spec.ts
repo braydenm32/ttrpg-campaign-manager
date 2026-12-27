@@ -196,6 +196,12 @@ test('a joined player reads everyone’s answers and changes only their own row'
     await expect(planner.getByRole('button', { name: 'Fill in my blanks' })).toBeVisible()
     await expect(planner.getByText('Put dates on offer')).toHaveCount(0)
     await shot(planner, 'player')
+    // The room's Next session label sits beside its answer, never on top of it (search's answer rows once took its class).
+    const chip = await page.locator('.room-answers .answer-row').first().locator('.stage-chip').boundingBox()
+    const said = await page.locator('.room-answers .answer-row').first().locator('.answer-text').boundingBox()
+    expect(chip && said).toBeTruthy()
+    if (test.info().project.name === 'phone') expect(said!.y).toBeGreaterThanOrEqual(chip!.y + chip!.height - 1)
+    else expect(said!.x).toBeGreaterThanOrEqual(chip!.x + chip!.width - 1)
   } finally {
     await putBack(page, 'campaigns', [[id, null]])
     await copy.remove()

@@ -171,7 +171,7 @@ test('the bar finds a page in place, rolls into What happened, opens a panel by 
 
     // Dice: answered as typed; Enter rolls again and notes it in What happened, with an Undo.
     await bar.fill('2d6+3')
-    await expect(page.locator('.tonight-answers .answer-row').first()).toContainText('2d6+3')
+    await expect(page.locator('.tonight-answers .search-answer').first()).toContainText('2d6+3')
     await bar.press('Enter')
     await expect.poll(async () => ((await getRecord(page, 'sessions', s1)) as Sess).happened ?? '').toContain('Rolled 2d6+3')
     await expect(bar).toHaveValue('2d6+3')
@@ -190,9 +190,9 @@ test('the bar finds a page in place, rolls into What happened, opens a panel by 
 
     // An act's words alone only offer the “>”; after it, the act, saying it reaches players and leaves an Undo.
     await bar.fill('+1 day')
-    await expect(page.locator('.tonight-answers .answer-row').first()).toContainText('>')
+    await expect(page.locator('.tonight-answers .search-answer').first()).toContainText('>')
     await bar.fill('>+1 day')
-    const act = page.locator('.tonight-answers .answer-row.answer-act').first()
+    const act = page.locator('.tonight-answers .search-answer.answer-act').first()
     await expect(act).toContainText('Undo after')
     await expect(page.locator('.tonight-answers .lectern-found')).toHaveCount(0)
     const worldId = world.id
@@ -631,7 +631,7 @@ test('Enter on a roll notes it in the session this Lectern shows, started or not
     await open(page, `/w/${world.slug}/s/${s2}/lectern`)
     const bar = page.getByRole('searchbox', { name: 'Find, roll or ask' })
     await bar.fill('3d4+1')
-    await expect(page.locator('.tonight-answers .answer-row').first()).toContainText('3d4+1')
+    await expect(page.locator('.tonight-answers .search-answer').first()).toContainText('3d4+1')
     await bar.press('Enter')
     await expect.poll(async () => ((await getRecord(page, 'sessions', s2)) as Sess).happened ?? '').toContain('Rolled 3d4+1')
     expect(((await getRecord(page, 'sessions', s1)) as Sess).happened ?? '').not.toContain('Rolled 3d4+1')
@@ -721,7 +721,7 @@ test('Tonight’s bar reads no maps or pins while it sits idle (T8)', async ({ p
     // Typed in, it answers (how far between two places needs them).
     const bar = page.getByRole('searchbox', { name: 'Find, roll or ask' })
     await bar.fill('2d6')
-    await expect(page.locator('.tonight-answers .answer-row').first()).toContainText('2d6')
+    await expect(page.locator('.tonight-answers .search-answer').first()).toContainText('2d6')
     await bar.fill('')
     await page.getByRole('heading', { level: 1, name: /Tonight/ }).click()
     // The check itself works: the top search, open, still watches the pins as before (its behaviour is unchanged).
