@@ -1036,6 +1036,19 @@ export interface DateOption {
   /** The same moment as a full timestamp, so players in other time zones see it in their own time. */
   utc?: string
   note?: string
+  /**
+   * Answers the GM keeps by hand on this date (the session date planner, `src/players/datePlanner.ts`):
+   * their own (`gm`) and those of people who aren't in the app, by name. Players in the group read
+   * them with the campaign; `player_view` leaves `schedule` out for a public link.
+   */
+  hand?: HandAnswer[]
+}
+
+/** The GM's own answer on a date (`gm`, no name) or one they typed in for someone by name; no answer keeps the person in the planner. */
+export interface HandAnswer {
+  name: string
+  gm?: true
+  answer?: Availability
 }
 
 /**

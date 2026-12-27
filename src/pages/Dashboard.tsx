@@ -17,7 +17,8 @@ import { useViewMode } from '../viewMode'
 import { BackupButton, useBackupDue, useRecordingsOnlyHere } from '../BackupReminder'
 import WikiHome from './WikiHome'
 import CommonRoom, { ago } from './CommonRoom'
-import { showDate, upcoming } from '../players/Schedule'
+import { BestDateSoFar, showDate, upcoming } from '../players/Schedule'
+import { stillAhead } from '../players/datePlanner'
 import { ClockFace, clockReach } from '../clocks'
 import { approveClaimLater } from '../players/inboxActions'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
@@ -1134,7 +1135,9 @@ function ComingUp({
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.number - b.number)
     .slice(0, 4)
   const booked = running.filter((c) => upcoming(c) && !next.some((s) => s.campaignId === c.id))
-  if (!inHand && !booked.length) return null
+  // Campaigns still finding a date (dates on offer, none booked): the planner's best date so far (3b).
+  const finding = running.filter((c) => !upcoming(c) && c.schedule?.some((o) => stillAhead(o)))
+  if (!inHand && !booked.length && !finding.length) return null
   const campaign = inHand?.campaign
   return (
     <section className="card coming-up">
@@ -1155,7 +1158,7 @@ function ComingUp({
           </button>
         )}
       </div>
-      {!next.length && !booked.length && <p className="muted small">No sessions planned.</p>}
+      {!next.length && !booked.length && !finding.length && <p className="muted small">No sessions planned.</p>}
       <ul className="coming-list">
         {next.map((s) => (
           <li key={s.id}>
@@ -1175,6 +1178,9 @@ function ComingUp({
               <small className="muted">{showDate(upcoming(c)!)}</small>
             </Link>
           </li>
+        ))}
+        {finding.map((c) => (
+          <BestDateSoFar key={`find-${c.id}`} world={world} campaign={c} to={`${w}/c/${c.id}`} />
         ))}
       </ul>
       {campaigns.length > 0 && (
