@@ -12,7 +12,7 @@ const ICONS: Record<AnswerIcon, Icon> = { dice: DiceFive, date: CalendarBlank, c
  */
 export function AnswerRow({ answer: a, active, phone }: { answer: Answer; active: boolean; phone: boolean }) {
   return (
-    <div className={`answer-row ${a.example ? 'answer-example' : a.changes ? 'answer-act' : 'answer-answer'}`}>
+    <div className={`search-answer ${a.example ? 'answer-example' : a.changes ? 'answer-act' : 'answer-answer'}`}>
       <span className="answer-icon">
         <Ico as={ICONS[a.icon]} />
       </span>

@@ -169,13 +169,13 @@ async function openSearch(page: Page, device: Device) {
   await expect(box).toBeVisible()
   return box
 }
-const rows = (page: Page) => page.getByRole('dialog', { name: 'Search' }).locator('.answer-row')
+const rows = (page: Page) => page.getByRole('dialog', { name: 'Search' }).locator('.search-answer')
 const row = (page: Page, text: string | RegExp) => rows(page).filter({ hasText: text }).first()
 /** Enter on a laptop, a tap on a phone. */
 async function enter(page: Page, device: Device, text: string | RegExp) {
   if (device === 'phone') await row(page, text).click()
   else {
-    await expect(page.locator('.search-results li.active .answer-row')).toContainText(text)
+    await expect(page.locator('.search-results li.active .search-answer')).toContainText(text)
     await page.keyboard.press('Enter')
   }
 }
@@ -196,7 +196,7 @@ test('each answer shows at the top of search, and Enter on a roll rolls again an
     await expect(page.getByRole('dialog', { name: 'Search' })).toContainText('It answers as you type')
     await box.fill('2d6+3')
     await expect(rows(page).first()).toContainText('Roll · 2d6+3')
-    await expect(page.locator('.search-results li').first().locator('.answer-row')).toHaveCount(1)
+    await expect(page.locator('.search-results li').first().locator('.search-answer')).toHaveCount(1)
     await enter(page, device, 'Roll · 2d6+3')
     // The box stays open, and the roll is in What happened with the time, as the quick note writes it.
     await expect(box).toBeVisible()
