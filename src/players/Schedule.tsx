@@ -1,38 +1,70 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { appLink, cloudErrorMessage } from '../cloud/client'
 import { listAvailability, listPlayers, setAvailability, type Member } from '../cloud/players'
 import { db, newId, type Availability, type Campaign, type DateOption, type SharedInfo, type World } from '../db'
 import { Help } from '../help'
 import { DiscordButton, getWebhook, postToDiscord } from '../discord'
 import { Ico } from '../icons'
-import { CalendarBlank, PushPin } from '@phosphor-icons/react'
-import { removeWithUndo } from '../undo'
+import { CalendarBlank, Check, PushPin, Question, Star, X } from '@phosphor-icons/react'
+import { removeWithUndo, toast } from '../undo'
 import { askFirst } from '../review'
 import { AddToCalendar } from '../addToCalendar'
 import { worldPath } from '../paths'
+import { forDevice } from '../onPhone'
+import {
+  bestDates,
+  DAY_NAMES,
+  dayOf,
+  fillFromUsual,
+  handAnswer,
+  handNames,
+  localDay,
+  nextAnswer,
+  setUsualDays,
+  stillAhead,
+  stretch,
+  usualDays,
+  verdictLine,
+  withHand,
+  type Planner,
+} from './datePlanner'
 
 /**
- * Picking the next session date. The GM proposes a few dates on the campaign; players who joined
- * the world answer yes, maybe or no for each, and the GM books the one that works.
+ * The session date planner. The GM puts a stretch of days on offer (or single dates) on the
+ * campaign; everyone fills in their own row (the GM, each player who joined the world, and anyone
+ * the GM types in by name), and Best dates says which days the group can play. The GM books one.
+ * Where each answer is kept: `src/players/datePlanner.ts`.
  */
 
-const ANSWERS: { value: Availability; icon: string; label: string }[] = [
-  { value: 'yes', icon: '✅', label: 'Can make it' },
-  { value: 'maybe', icon: '🤔', label: 'Maybe' },
-  { value: 'no', icon: '❌', label: 'Can’t make it' },
+const ANSWERS: { value: Availability; icon: typeof Check; label: string }[] = [
+  { value: 'yes', icon: Check, label: 'Can make it' },
+  { value: 'maybe', icon: Question, label: 'Maybe' },
+  { value: 'no', icon: X, label: 'Can’t make it' },
 ]
+const answerInfo = (a: Availability | undefined) => ANSWERS.find((x) => x.value === a)
+
+/** The Common Room's address, for the calendar entry (the GM's own world or a joined copy). */
+const calendarLinkFor = (worldId: string) => appLink(worldPath(worldId))
 
 /**
  * A suggested date in the viewer's own time. Dates saved with a full timestamp show in each
  * person's time zone (with the zone named), so an online group spread across zones agrees on the hour.
  */
-/** The Common Room's address, for the calendar entry (the GM's own world or a joined copy). */
-const calendarLinkFor = (worldId: string) => appLink(worldPath(worldId))
-
 export const showDate = (o: DateOption) => {
   const d = new Date(o.utc ?? o.at)
   if (isNaN(d.getTime())) return o.at
   return d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(o.utc ? { timeZoneName: 'short' } : {}) })
+}
+
+/** Just the day, for the planner's rows ("Fri 8 Jan"). */
+const showDay = (o: DateOption) => {
+  const d = new Date(o.utc ?? o.at)
+  return isNaN(d.getTime()) ? o.at : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+const showTime = (o: DateOption) => {
+  const d = new Date(o.utc ?? o.at)
+  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
 /** The booked date of a campaign's next session, while it's still ahead (or today). */
@@ -44,6 +76,92 @@ export function upcoming(campaign: Campaign) {
 }
 
 type Answers = NonNullable<SharedInfo['availability']>
+
+const tomorrow = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return localDay(d)
+}
+
+const sortedDates = (campaign: Campaign) => [...(campaign.schedule ?? [])].sort((a, b) => a.at.localeCompare(b.at))
+const isSynced = (world: World) => !!world.cloud?.enabled && !world.shared
+
+/**
+ * The players and their answers: the GM's device asks the cloud (when the world is synced); a
+ * player's copy has them from `member_world`.
+ */
+function usePlannerAnswers(world: World) {
+  const synced = isSynced(world)
+  const [members, setMembers] = useState<Member[]>([])
+  const [answers, setAnswers] = useState<Answers>([])
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    if (!synced) return
+    try {
+      const [p, a] = await Promise.all([listPlayers(world.id), listAvailability(world.id)])
+      setMembers(p.members.filter((m) => m.role === 'player'))
+      setAnswers(a)
+      setError('')
+    } catch (e) {
+      setError(cloudErrorMessage(e, { reader: 'gm', doing: 'refreshing' }))
+    }
+  }, [synced, world.id])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
+  }, [load])
+  const shared = world.shared
+  const players = shared ? (shared.members ?? []).filter((m) => m.role === 'player') : members
+  const all: Answers = shared ? (shared.availability ?? []) : answers
+  return { players, all, load, error }
+}
+
+/**
+ * The planner's rows and how each answered: you first (so a phone never scrolls sideways to your
+ * row), then the GM, the other players, and anyone typed in by name.
+ */
+function plannerRows(options: DateOption[], players: { userId: string; name: string }[], all: Answers, isGM: boolean, me?: string) {
+  const people: Planner[] = [
+    ...players.filter((p) => p.userId === me).map((p) => ({ key: `u:${p.userId}`, name: 'You', kind: 'player' as const })),
+    { key: 'gm', name: isGM ? 'You (GM)' : 'GM', kind: 'gm' },
+    ...players.filter((p) => p.userId !== me).map((p) => ({ key: `u:${p.userId}`, name: p.name, kind: 'player' as const })),
+    ...handNames(options).map((name) => ({ key: `n:${name}`, name, kind: 'hand' as const })),
+  ]
+  const answerOf = (o: DateOption, p: Planner): Availability | undefined =>
+    p.kind === 'gm' ? handAnswer(o, { gm: true }) : p.kind === 'hand' ? handAnswer(o, { name: p.name }) : all.find((a) => a.optionId === o.id && `u:${a.userId}` === p.key)?.answer
+  return { people, answerOf }
+}
+
+/**
+ * The Desk's line for a campaign still finding a date (the owner's 3b): the best date so far, by
+ * the planner's own sums, linking to the planner on the campaign page.
+ */
+export function BestDateSoFar({ world, campaign, to }: { world: World; campaign: Campaign; to: string }) {
+  const options = sortedDates(campaign)
+  const { players, all } = usePlannerAnswers(world)
+  const { people, answerOf } = plannerRows(options, players, all, true)
+  const verdicts = bestDates(options, people, answerOf)
+  if (!verdicts.length) return null
+  const answered = verdicts.some((v) => v.waiting.length < people.length)
+  const everyone = verdicts.filter((v) => v.everyone)
+  const best = verdicts[0]
+  return (
+    <li className="best-so-far">
+      <Link to={to}>
+        <span className="coming-name">
+          <Ico as={CalendarBlank} /> Finding a date: {campaign.name}
+        </span>
+        <small className="muted">
+          {!answered
+            ? `${verdicts.length === 1 ? 'One date' : `${verdicts.length} dates`} on offer, no answers yet`
+            : everyone.length
+              ? `The group can play on ${showDay(everyone[0].option)}${everyone.length > 1 ? ` and ${everyone.length - 1} more` : ''}`
+              : `Best so far ${showDay(best.option)}: ${verdictLine(best).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())}`}
+        </small>
+      </Link>
+    </li>
+  )
+}
 
 export function SessionScheduler({
   world,
@@ -58,36 +176,59 @@ export function SessionScheduler({
   onBook: (date: string) => Promise<void>
   heading?: string
 }) {
-  const options = [...(campaign.schedule ?? [])].sort((a, b) => a.at.localeCompare(b.at))
-  const synced = !!world.cloud?.enabled && !world.shared
-  const [members, setMembers] = useState<Member[]>([])
-  const [answers, setAnswers] = useState<Answers>([])
-  const [draft, setDraft] = useState('')
-  const [note, setNote] = useState('')
+  const options = sortedDates(campaign)
+  const ahead = options.filter((o) => stillAhead(o))
+  const past = options.length - ahead.length
+  const synced = isSynced(world)
+  const { players, all, load, error: loadError } = usePlannerAnswers(world)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    if (!synced) return
-    try {
-      const [p, a] = await Promise.all([listPlayers(world.id), listAvailability(world.id)])
-      setMembers(p.members.filter((m) => m.role === 'player'))
-      setAnswers(a)
-    } catch (e) {
-      setError(cloudErrorMessage(e, { reader: 'gm', doing: 'refreshing' }))
-    }
-  }, [synced, world.id])
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load()
-  }, [load])
-
-  // Players see the answers that came with their copy of the world.
   const shared = world.shared
-  const people: { userId: string; name: string }[] = shared ? (shared.members ?? []).filter((m) => m.role === 'player') : members
-  const all: Answers = shared ? (shared.availability ?? []) : answers
+  const me = shared?.me
+  const canAnswer = isGM || !!shared?.memberOf
   const save = (schedule: Campaign['schedule']) => db.campaigns.update(campaign.id, { schedule })
+  const { people, answerOf } = plannerRows(options, players, all, isGM, me)
+  const mine = (p: Planner) => (isGM ? p.kind !== 'player' : !!shared?.memberOf && p.key === `u:${me}`)
+  const myRow = people.find((p) => (isGM ? p.kind === 'gm' : p.key === `u:${me}`))
+
+  /** Sets one answer: a player's through the server, the GM's own and typed-in ones on the campaign. */
+  const answer = async (o: DateOption, p: Planner, a: Availability | undefined) => {
+    setError('')
+    try {
+      if (p.kind === 'player') {
+        if (shared?.memberOf) await setAvailability(shared.memberOf, o.id, a ?? null)
+        return
+      }
+      const fresh = (await db.campaigns.get(campaign.id))?.schedule ?? []
+      await save(fresh.map((x) => (x.id === o.id ? withHand(x, p.kind === 'gm' ? { gm: true } : { name: p.name }, a) : x)))
+    } catch (e) {
+      setError(cloudErrorMessage(e))
+    }
+  }
+
+  const book = async (o: DateOption) => {
+    const choice = await askFirst({
+      title: `Book ${showDate(o)}?`,
+      note: 'This makes the next session with that date and clears the other dates, with everyone’s answers to them.',
+      confirm: 'Book it',
+      others: getWebhook(world.id) ? [{ label: 'Book it and tell everyone on Discord', value: 'discord' }] : undefined,
+    })
+    if (!choice) return
+    await onBook(o.at.slice(0, 10))
+    const { hand: _h, ...bookedDate } = o
+    await db.campaigns.update(campaign.id, { schedule: [], booked: bookedDate })
+    if (choice === 'discord')
+      postToDiscord(world.id, `Next session: ${showDate(o)}`, `${campaign.name}${o.note ? `\n${o.note}` : ''}`).catch((e) => setError((e as Error).message))
+  }
 
   if (!isGM && !options.length && !upcoming(campaign)) return null
+  const verdicts = bestDates(options, people, answerOf)
+  const anyAnswer = verdicts.some((v) => v.waiting.length < people.length)
+  const top = verdicts.filter((v) => v.yes.length + v.maybe.length > 0).slice(0, 3)
+  const everyone = verdicts.filter((v) => v.everyone)
+  const booked = upcoming(campaign)
+
   return (
     <section className="card scheduler">
       <div className="section-header">
@@ -101,128 +242,340 @@ export function SessionScheduler({
         )}
       </div>
       {shared && !shared.memberOf && options.length > 0 && <p className="muted small">Ask your GM for an invite link to answer.</p>}
-      {upcoming(campaign) && (
+      {booked && (
         <p>
-          <Ico as={PushPin} /> Booked: <strong>{showDate(upcoming(campaign)!)}</strong>
-          {upcoming(campaign)!.note && <span className="muted small"> · {upcoming(campaign)!.note}</span>}{' '}
-          <AddToCalendar title={campaign.name} at={upcoming(campaign)!} details={upcoming(campaign)!.note} link={calendarLinkFor(campaign.worldId)} />
+          <Ico as={PushPin} /> Booked: <strong>{showDate(booked)}</strong>
+          {booked.note && <span className="muted small"> · {booked.note}</span>}{' '}
+          <AddToCalendar title={campaign.name} at={booked} details={booked.note} link={calendarLinkFor(campaign.worldId)} />
         </p>
       )}
-      {options.length === 0 && <p className="muted small">{isGM ? 'No dates suggested yet. Suggest a few and your players answer which they can make.' : 'No other dates suggested.'}</p>}
-      <ul className="date-options">
-        {options.map((o) => {
-          const here = all.filter((a) => a.optionId === o.id)
-          const mine = shared?.me ? here.find((a) => a.userId === shared.me)?.answer : undefined
-          // Only players still in the group count, so it never reads "4 of 3".
-          const yes = here.filter((a) => a.answer === 'yes' && people.some((p) => p.userId === a.userId)).length
-          return (
-            <li key={o.id}>
-              <div className="row spread wrap">
-                <div>
-                  <strong>{showDate(o)}</strong>
-                  {o.note && <span className="muted small"> · {o.note}</span>}
-                  {people.length > 0 && (
-                    <span className="muted small">
-                      {' '}
-                      · {yes} of {people.length} can make it
-                    </span>
-                  )}
-                </div>
-                {isGM ? (
-                  <div className="row">
-                    <button
-                      className="small primary"
-                      onClick={async () => {
-                        const answer = await askFirst({
-                          title: `Book ${showDate(o)}?`,
-                          note: 'This makes the next session with that date and clears the other suggestions, with everyone’s answers to them.',
-                          confirm: 'Book it',
-                          others: getWebhook(world.id) ? [{ label: 'Book it and tell everyone on Discord', value: 'discord' }] : undefined,
-                        })
-                        if (!answer) return
-                        await onBook(o.at.slice(0, 10))
-                        await db.campaigns.update(campaign.id, { schedule: [], booked: o })
-                        if (answer === 'discord')
-                          postToDiscord(world.id, `📅 Next session: ${showDate(o)}`, `${campaign.name}${o.note ? `\n${o.note}` : ''}`).catch((e) =>
-                            setError((e as Error).message),
-                          )
-                      }}
-                    >
+      {ahead.length === 0 && (
+        <p className="muted small">
+          {isGM ? 'No dates on offer yet. Put a few weeks of days on offer below, everyone marks the ones they can make, and the best dates come up here.' : 'No other dates on offer.'}
+        </p>
+      )}
+
+      {ahead.length > 0 && (
+        <div className="best-dates" aria-live="polite">
+          <h3>
+            <Ico as={Star} /> Best dates
+          </h3>
+          {!anyAnswer ? (
+            <p className="muted small">No answers yet.</p>
+          ) : everyone.length ? (
+            <p>
+              <strong>The group can play on {everyone.length === 1 ? showDay(everyone[0].option) : `${everyone.length} dates`}.</strong>
+            </p>
+          ) : (
+            <p className="muted small">No date suits everyone yet. The closest:</p>
+          )}
+          {anyAnswer && (
+            <ul className="best-list">
+              {(everyone.length ? everyone.slice(0, 5) : top).map((v) => (
+                <li key={v.option.id} className={v.everyone ? 'everyone' : ''}>
+                  <div>
+                    <strong>{showDate(v.option)}</strong>
+                    {v.option.note && <span className="muted small"> · {v.option.note}</span>}
+                    <div className="small">{verdictLine(v)}</div>
+                  </div>
+                  {isGM && (
+                    <button className={`small${v.everyone ? ' primary' : ''}`} onClick={() => book(v.option)}>
                       Book it
                     </button>
-                    <button
-                      className="ghost small"
-                      aria-label="Remove this date"
-                      onClick={() => removeWithUndo(`${showDate(o)} removed.`, () => save(options.filter((x) => x.id !== o.id)), () => save(options))}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ) : shared?.memberOf ? (
-                  <div className="segmented">
-                    {ANSWERS.map((a) => (
-                      <button
-                        key={a.value}
-                        className={mine === a.value ? 'on' : ''}
-                        title={a.label}
-                        onClick={() =>
-                          setAvailability(shared.memberOf!, o.id, mine === a.value ? null : a.value).catch((e) => setError(cloudErrorMessage(e)))
-                        }
-                      >
-                        {a.icon}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              {people.length > 0 && (
-                <div className="answers small">
-                  {people.map((p) => {
-                    const a = here.find((x) => x.userId === p.userId)?.answer
-                    return (
-                      <span key={p.userId} className={`answer ${a ?? 'none'}`} title={a ? ANSWERS.find((x) => x.value === a)!.label : 'Hasn’t answered'}>
-                        {a ? ANSWERS.find((x) => x.value === a)!.icon : '⏳'} {p.name}
-                      </span>
-                    )
-                  })}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {isGM && options.length > 0 && (
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {ahead.length > 0 && (
+        <>
+          {canAnswer && <p className="muted small">{forDevice('Click a square to fill in your row: can make it, maybe, can’t, then blank again.')}</p>}
+          <div className="planner-scroll">
+            <table className="planner">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  {people.map((p) => (
+                    <th key={p.key} scope="col" className={mine(p) ? 'mine' : ''}>
+                      <span className="planner-name">{p.name}</span>
+                      {isGM && p.kind === 'hand' && (
+                        <button
+                          className="ghost small"
+                          aria-label={`Take ${p.name} out of the planner`}
+                          onClick={() =>
+                            removeWithUndo(
+                              `${p.name} taken out of the planner.`,
+                              () => save(options.map((o) => ({ ...o, hand: (o.hand ?? []).filter((h) => h.gm || h.name !== p.name) }))),
+                              () => save(options),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      )}
+                    </th>
+                  ))}
+                  {isGM && <th scope="col" className="sr-only">Book or remove</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {ahead.map((o) => {
+                  const v = verdicts.find((x) => x.option.id === o.id)
+                  return (
+                    <tr key={o.id} className={v?.everyone ? 'everyone' : ''}>
+                      <th scope="row">
+                        {showDay(o)}
+                        <span className="planner-time muted small">{showTime(o)}</span>
+                        {o.note && <div className="muted small">{o.note}</div>}
+                      </th>
+                      {people.map((p) => {
+                        const a = answerOf(o, p)
+                        const info = answerInfo(a)
+                        const label = `${p.name}, ${showDay(o)}: ${info ? info.label : 'not answered'}`
+                        return (
+                          <td key={p.key} className={`cell ${a ?? 'none'}`}>
+                            {mine(p) ? (
+                              <button className="planner-cell" aria-label={`${label}. Change`} title={info?.label ?? 'Not answered'} onClick={() => answer(o, p, nextAnswer(a))}>
+                                {info && <Ico as={info.icon} weight="bold" />}
+                              </button>
+                            ) : (
+                              <span className="planner-cell" role="img" aria-label={label} title={info?.label ?? 'Not answered'}>
+                                {info && <Ico as={info.icon} weight="bold" />}
+                              </span>
+                            )}
+                          </td>
+                        )
+                      })}
+                      {isGM && (
+                        <td className="planner-acts">
+                          <button className="ghost small" onClick={() => book(o)}>
+                            Book
+                          </button>
+                          <button
+                            className="ghost small"
+                            aria-label={`Remove ${showDay(o)}`}
+                            onClick={() => removeWithUndo(`${showDate(o)} removed.`, () => save(options.filter((x) => x.id !== o.id)), () => save(options))}
+                          >
+                            ×
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="planner-key muted small" aria-hidden>
+            <span className="cell yes"><Ico as={Check} weight="bold" /></span> can make it · <span className="cell maybe"><Ico as={Question} weight="bold" /></span> maybe ·{' '}
+            <span className="cell no"><Ico as={X} weight="bold" /></span> can’t · blank: not answered yet
+          </p>
+          {canAnswer && myRow && (
+            <UsualDays
+              busy={busy}
+              onFill={async (usual) => {
+                const fills = fillFromUsual(options, usual, (o) => answerOf(o, myRow))
+                if (!fills.length) return toast('Every date already has your answer.')
+                setBusy(true)
+                try {
+                  if (myRow.kind === 'player') {
+                    for (const f of fills) await setAvailability(shared!.memberOf!, f.option.id, f.answer)
+                  } else {
+                    const fresh = (await db.campaigns.get(campaign.id))?.schedule ?? []
+                    const by = new Map(fills.map((f) => [f.option.id, f.answer]))
+                    await save(fresh.map((x) => (by.has(x.id) && !handAnswer(x, { gm: true }) ? withHand(x, { gm: true }, by.get(x.id)) : x)))
+                  }
+                  toast(`${fills.length === 1 ? 'One date' : `${fills.length} dates`} filled in.`)
+                } catch (e) {
+                  setError(cloudErrorMessage(e))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            />
+          )}
+        </>
+      )}
+
+      {isGM && ahead.length > 0 && (
+        <AddSomeone
+          taken={people.map((p) => p.name.toLowerCase())}
+          onAdd={async (name) => {
+            const fresh = [...((await db.campaigns.get(campaign.id))?.schedule ?? [])].sort((a, b) => a.at.localeCompare(b.at))
+            const first = fresh.findIndex((o) => stillAhead(o))
+            if (first < 0) return
+            fresh[first] = withHand(fresh[first], { name }, undefined)
+            await save(fresh)
+          }}
+        />
+      )}
+
+      {isGM && ahead.length > 0 && (
         <DiscordButton
           worldId={world.id}
-          title={`📅 When can you play? (${campaign.name})`}
-          label="💬 Ask on Discord"
+          title={`When can you play? (${campaign.name})`}
+          label="Ask on Discord"
           text={() =>
             [
-              ...options.map((o) => `• **${showDate(o)}**${o.note ? ` (${o.note})` : ''}`),
+              ...(ahead.length <= 14
+                ? ahead.map((o) => `• **${showDate(o)}**${o.note ? ` (${o.note})` : ''}`)
+                : [`${ahead.length} dates from **${showDay(ahead[0])}** to **${showDay(ahead[ahead.length - 1])}**.`]),
               '',
-              synced ? 'Answer yes, maybe or no in the Warded Atlas.' : 'Reply with the dates you can make.',
+              synced ? 'Mark the ones you can make in the Warded Atlas (the campaign’s “When can you play?”).' : 'Reply with the dates you can make.',
             ].join('\n')
           }
         />
       )}
-      {isGM && (
-        <form
-          className="row wrap"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!draft) return
-            save([...options, { id: newId(), at: draft, utc: new Date(draft).toISOString(), ...(note.trim() ? { note: note.trim() } : {}) }])
-            setDraft('')
-            setNote('')
-          }}
-        >
-          <input type="datetime-local" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Date and time" />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional), e.g. online" />
-          <button disabled={!draft}>+ Suggest date</button>
-        </form>
+
+      {isGM && <OfferDates options={options} onAdd={(more) => save([...options, ...more])} />}
+      {isGM && (past > 0 || ahead.length > 0) && (
+        <div className="row wrap">
+          {past > 0 && (
+            <button className="ghost small" onClick={() => removeWithUndo(`${past === 1 ? 'A past date' : `${past} past dates`} cleared.`, () => save(ahead), () => save(options))}>
+              Clear {past === 1 ? 'the past date' : `${past} past dates`}
+            </button>
+          )}
+          {options.length > 1 && (
+            <button className="ghost small" onClick={() => removeWithUndo('Every date cleared.', () => save([]), () => save(options))}>
+              Clear every date
+            </button>
+          )}
+        </div>
       )}
-      {isGM && !synced && <p className="muted small">So players can answer here, turn on cloud sync and invite them (World settings). Until then, jot dates down and ask them yourself.</p>}
-      {error && <p className="error small">{error}</p>}
+      {isGM && !synced && (
+        <p className="muted small">So players can fill in their own rows, turn on cloud sync and invite them (World settings). Until then, add them by name and fill in what they tell you.</p>
+      )}
+      {(error || loadError) && <p className="error small">{error || loadError}</p>}
     </section>
+  )
+}
+
+/** "Usually free on": the days of the week, kept on this device, that fill in the dates not answered yet. */
+function UsualDays({ busy, onFill }: { busy: boolean; onFill: (usual: number[]) => void }) {
+  const [usual, setUsual] = useState(usualDays)
+  const toggle = (d: number) => {
+    const next = usual.includes(d) ? usual.filter((x) => x !== d) : [...usual, d]
+    setUsual(next)
+    setUsualDays(next)
+  }
+  return (
+    <div className="usual-days row wrap">
+      <span className="small">I’m usually free on</span>
+      <div className="segmented day-pick" role="group" aria-label="Days you’re usually free">
+        {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+          <button key={d} className={usual.includes(d) ? 'on' : ''} aria-pressed={usual.includes(d)} onClick={() => toggle(d)}>
+            {DAY_NAMES[d]}
+          </button>
+        ))}
+      </div>
+      <button className="small" disabled={!usual.length || busy} onClick={() => onFill(usual)}>
+        {busy ? 'Filling in…' : 'Fill in my blanks'}
+      </button>
+    </div>
+  )
+}
+
+/** The GM adds someone who isn't in the app, to fill in their row from what they said. */
+function AddSomeone({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => Promise<void> }) {
+  const [name, setName] = useState('')
+  const clean = name.trim().slice(0, 40)
+  const clash = !!clean && taken.includes(clean.toLowerCase())
+  return (
+    <form
+      className="row wrap planner-add"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!clean || clash) return
+        await onAdd(clean)
+        setName('')
+      }}
+    >
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Someone not in the app, e.g. Jo" aria-label="Name of someone not in the app" />
+      <button className="small" disabled={!clean || clash}>
+        + Add a row
+      </button>
+      {clash && <span className="muted small">{clean} already has a row.</span>}
+    </form>
+  )
+}
+
+/** Put dates on offer: a stretch of days in one go, or one date. */
+function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: DateOption[]) => void }) {
+  const lastTime = options.length ? options[options.length - 1].at.slice(11, 16) : ''
+  const [from, setFrom] = useState(tomorrow)
+  const [weeks, setWeeks] = useState(4)
+  const [days, setDays] = useState<number[]>([5, 6])
+  const [time, setTime] = useState(lastTime || '19:00')
+  const [one, setOne] = useState('')
+  const [note, setNote] = useState('')
+  const coming = stretch({ from, weeks, days, time, have: options })
+  return (
+    <details className="offer-dates" open={!options.some((o) => stillAhead(o))}>
+      <summary>Put dates on offer</summary>
+      <form
+        className="offer-stretch"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!coming.length) return
+          onAdd(coming)
+          toast(`${coming.length === 1 ? 'One date' : `${coming.length} dates`} on offer.`)
+        }}
+      >
+        <div className="row wrap">
+          <label>
+            From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label>
+            for{' '}
+            <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>
+              {[1, 2, 3, 4, 6, 8, 12].map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? '1 week' : `${n} weeks`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            at <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </label>
+        </div>
+        <div className="row wrap">
+          <div className="segmented day-pick" role="group" aria-label="Days of the week to offer">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <button
+                type="button"
+                key={d}
+                className={days.includes(d) ? 'on' : ''}
+                aria-pressed={days.includes(d)}
+                onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d])}
+              >
+                {DAY_NAMES[d]}
+              </button>
+            ))}
+          </div>
+          <button className="primary" disabled={!coming.length}>
+            {coming.length ? `Offer ${coming.length === 1 ? 'this day' : `these ${coming.length} days`}` : 'Pick a day of the week'}
+          </button>
+        </div>
+      </form>
+      <form
+        className="row wrap"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!one) return
+          const utc = new Date(one)
+          onAdd([{ id: newId(), at: one, ...(isNaN(utc.getTime()) ? {} : { utc: utc.toISOString() }), ...(note.trim() ? { note: note.trim() } : {}) }])
+          setOne('')
+          setNote('')
+        }}
+      >
+        <input type="datetime-local" value={one} onChange={(e) => setOne(e.target.value)} aria-label="One date and time" />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional), e.g. online" aria-label="Note for this date" />
+        <button disabled={!one || options.some((o) => dayOf(o) === one.slice(0, 10) && o.at === one)}>+ One date</button>
+      </form>
+    </details>
   )
 }
