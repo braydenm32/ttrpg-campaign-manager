@@ -284,6 +284,11 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
   )
   // When the dates are still being voted on, the poll sits inside the Next session row instead of a card of its own.
   const polled = ctx.next.kind === 'poll' && !!scheduler
+  // The GM's "Send to your players" link (?at=when) opens right at the date planner.
+  const toWhen = params.get('at') === 'when' && !!scheduler
+  useEffect(() => {
+    if (toWhen) document.getElementById('when')?.scrollIntoView({ block: 'start' })
+  }, [toWhen])
   const showing = world.showing || world.spread ? <OnTheTable world={world} entities={ctx.entities} big={stage === 'during'} /> : null
 
   return (

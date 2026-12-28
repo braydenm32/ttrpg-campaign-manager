@@ -1,5 +1,5 @@
 import { expect, open, test } from './fixtures'
-import { getRecord, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { bestDates, fillFromUsual, handNames, nextAnswer, stretch, verdictLine, withHand, type Planner } from '../src/players/datePlanner'
 import type { Availability, DateOption } from '../src/db'
@@ -181,7 +181,9 @@ test('a joined player reads everyone’s answers and changes only their own row'
         },
       ],
     ])
-    await open(page, `/w/${copy.id}`)
+    // The GM's link names the world by its id on the server, and opens the copy right at the planner.
+    await open(page, `/w/testcopy?at=when`)
+    await expect(page.locator('#when')).toBeInViewport()
     const planner = page.locator('.scheduler').first()
     await planner.scrollIntoViewIfNeeded()
     await expect(planner.locator('.best-dates')).toContainText('The group can play on')
@@ -206,4 +208,43 @@ test('a joined player reads everyone’s answers and changes only their own row'
     await putBack(page, 'campaigns', [[id, null]])
     await copy.remove()
   }
+})
+
+test('Send to your players offers the group chat a link that opens at the planner', async ({ page, world }) => {
+  const campaign = world.dump.campaigns[0]
+  await offline(page)
+  await open(page, `/w/${world.slug}`)
+  const before = await getRecord(page, 'campaigns', campaign.id)
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  try {
+    const schedule: DateOption[] = [
+      { id: 'send-1', at: `${day(3)}T19:00` },
+      { id: 'send-2', at: `${day(4)}T19:00` },
+    ]
+    await putBack(page, 'campaigns', [[campaign.id, { ...(before as Row), schedule, booked: undefined }]])
+    await open(page, `/w/${world.slug}/c/${campaign.id}`)
+    await page.getByRole('button', { name: 'Send to your players' }).click()
+    const card = page.getByRole('complementary', { name: 'Post a link for the group' })
+    await expect(card).toContainText(`Your GM has 2 dates on offer for ${campaign.name}: mark the ones you can make.`)
+    await expect(card).toContainText(`/w/${world.id}?at=when`)
+    // Putting more dates on offer offers it again, with the new count.
+    await card.getByRole('button', { name: 'Close' }).click()
+    await page.getByText('Put dates on offer').click()
+    await page.getByLabel('One date and time').fill(`${day(5)}T19:00`)
+    await page.getByRole('button', { name: '+ One date' }).click()
+    await expect(card).toContainText('3 dates on offer')
+    await card.getByRole('button', { name: 'Close' }).click()
+  } finally {
+    await putBack(page, 'campaigns', [[campaign.id, before]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('a link to a world this device hasn’t got asks a player to sign in', async ({ page }) => {
+  await open(page, '/w/0b7f6c1e-1111-4222-8333-944455556666?at=when')
+  await expect(page.getByText('If you play in it, sign in and it opens here.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  // Any other address that names no world says what it always said.
+  await open(page, '/w/no-such-world')
+  await expect(page.getByText('This world isn’t on this device. It may have been deleted')).toBeVisible()
 })

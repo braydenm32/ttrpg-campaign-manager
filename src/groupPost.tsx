@@ -5,7 +5,6 @@ import type { World } from './db'
 import { getWebhook, postToDiscord } from './discord'
 import { Help } from './help'
 import { Ico } from './icons'
-import { worldPath } from './paths'
 
 /**
  * "Post a link for the group": nothing reaches a player's phone unless they come looking, so when
@@ -20,6 +19,8 @@ interface Offer {
   worldId: string
   /** "The recap of #4 The Drowned Man is up." */
   text: string
+  /** Where in the Common Room the link opens (`?at=`), such as `when` for the date planner. */
+  at?: string
 }
 
 let current: Offer | null = null
@@ -32,10 +33,10 @@ const subscribe = (l: () => void) => {
 }
 
 /** Offers the card, for a world players can reach (synced) or with a Discord webhook. */
-export function offerGroupPost(world: Pick<World, 'id' | 'cloud' | 'shared'> | null | undefined, text: string) {
+export function offerGroupPost(world: Pick<World, 'id' | 'cloud' | 'shared'> | null | undefined, text: string, at?: string) {
   if (!world || world.shared) return
   if (!world.cloud?.enabled && !getWebhook(world.id)) return
-  current = { id: next++, worldId: world.id, text }
+  current = { id: next++, worldId: world.id, text, ...(at ? { at } : {}) }
   emit()
 }
 
@@ -44,8 +45,13 @@ const close = () => {
   emit()
 }
 
-/** The Common Room's address on the web, for the group chat. */
-export const commonRoomLink = (worldId: string) => appLink(worldPath(worldId))
+/**
+ * The Common Room's address on the web, for the group chat: by the world's id, which opens on the
+ * GM's device and every joined player's (`resolveWorld` in src/paths.ts) and, on a device that hasn't
+ * got the world yet, lets a signed-in player bring their copy down (`WorldNotHere` in
+ * src/NothingHere.tsx). The app tidies it into names once it opens.
+ */
+export const commonRoomLink = (worldId: string, at?: string) => appLink(`/w/${worldId}${at ? `?at=${encodeURIComponent(at)}` : ''}`)
 
 /** The card itself, shown once in the world's frame. */
 export function GroupPostOffer() {
@@ -57,7 +63,7 @@ function OfferCard({ offer }: { offer: Offer }) {
   const webhook = !!getWebhook(offer.worldId)
   const [discord, setDiscord] = useState(webhook)
   const [said, setSaid] = useState('')
-  const link = commonRoomLink(offer.worldId)
+  const link = commonRoomLink(offer.worldId, offer.at)
   const message = `${offer.text} ${link}`
   const canShare = typeof navigator !== 'undefined' && !!navigator.share
   const alsoDiscord = async () => {
