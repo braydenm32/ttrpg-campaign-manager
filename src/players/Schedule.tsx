@@ -6,12 +6,13 @@ import { db, newId, type Availability, type Campaign, type DateOption, type Shar
 import { Help } from '../help'
 import { DiscordButton, getWebhook, postToDiscord } from '../discord'
 import { Ico } from '../icons'
-import { CalendarBlank, Check, PushPin, Question, Star, X } from '@phosphor-icons/react'
+import { CalendarBlank, Check, PushPin, Question, ShareNetwork, Star, X } from '@phosphor-icons/react'
 import { removeWithUndo, toast } from '../undo'
 import { askFirst } from '../review'
 import { AddToCalendar } from '../addToCalendar'
 import { worldPath } from '../paths'
 import { forDevice } from '../onPhone'
+import { offerGroupPost } from '../groupPost'
 import {
   bestDates,
   DAY_NAMES,
@@ -206,6 +207,10 @@ export function SessionScheduler({
       setError(cloudErrorMessage(e))
     }
   }
+
+  /** The group-chat card: a line and a link that opens the players' Common Room at this planner. */
+  const askPlayers = (count: number) =>
+    offerGroupPost(world, `When can you play? Your GM has ${count === 1 ? 'a date' : `${count} dates`} on offer for ${campaign.name}: mark the ones you can make.`, 'when')
 
   const book = async (o: DateOption) => {
     const choice = await askFirst({
@@ -413,6 +418,14 @@ export function SessionScheduler({
         />
       )}
 
+      {isGM && ahead.length > 0 && synced && (
+        <div className="row wrap send-to-players">
+          <button className="primary" onClick={() => askPlayers(ahead.length)}>
+            <Ico as={ShareNetwork} /> Send to your players
+          </button>
+          <span className="muted small">A line and a link for your group chat that opens right here for them.</span>
+        </div>
+      )}
       {isGM && ahead.length > 0 && (
         <DiscordButton
           worldId={world.id}
@@ -430,7 +443,16 @@ export function SessionScheduler({
         />
       )}
 
-      {isGM && <OfferDates options={options} onAdd={(more) => save([...options, ...more])} />}
+      {isGM && (
+        <OfferDates
+          options={options}
+          onAdd={async (more) => {
+            await save([...options, ...more])
+            // New dates are a good moment to tell the group: the card offers it, the GM decides.
+            askPlayers(ahead.length + more.length)
+          }}
+        />
+      )}
       {isGM && (past > 0 || ahead.length > 0) && (
         <div className="row wrap">
           {past > 0 && (
@@ -503,7 +525,7 @@ function AddSomeone({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =
 }
 
 /** Put dates on offer: a stretch of days in one go, or one date. */
-function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: DateOption[]) => void }) {
+function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: DateOption[]) => unknown }) {
   const lastTime = options.length ? options[options.length - 1].at.slice(11, 16) : ''
   const [from, setFrom] = useState(tomorrow)
   const [weeks, setWeeks] = useState(4)
