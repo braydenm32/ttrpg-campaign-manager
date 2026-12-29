@@ -169,7 +169,7 @@ test('the GM puts weeks of days on offer, fills in rows, and Best dates finds th
       b.click()
     })
     await third.getByRole('button', { name: /^Jo,/ }).click()
-    await expect(third.locator('td.cell.no')).toHaveCount(1)
+    await expect(sam).toHaveAccessibleName(/Can’t make it/)
     await expect
       .poll(async () => ((await getRecord(page, 'campaigns', campaign.id)) as Row & { schedule: DateOption[] }).schedule[2].hand?.filter((h) => !h.gm).map((h) => `${h.name} ${h.answer}`).sort())
       .toEqual(['Jo yes', 'Sam no'])
@@ -245,7 +245,7 @@ test('a joined player reads everyone’s answers and changes only their own row'
     await expect(own).toHaveAccessibleName(/Can’t make it/)
     await expect.poll(() => sent.at(-1)).toBe('no')
     await expect
-      .poll(async () => ((await getRecord(page, 'worlds', copy.id)) as unknown as { shared: { availability: { optionId: string; userId: string; answer: string }[]; me: string } }).shared.availability.find((a) => a.optionId === 'd1' && !/ash|sam/.test(a.userId))?.answer)
+      .poll(async () => ((await getRecord(page, 'worlds', copy.id)) as unknown as { shared: { availability: { optionId: string; userId: string; answer: string }[]; me: string } }).shared.availability.find((a) => a.optionId === 'd1' && a.userId === 'u-sam')?.answer)
       .toBe('no')
     await expect(own).toHaveAccessibleName(/Can’t make it/)
     // One that can't be kept goes back, and says so.

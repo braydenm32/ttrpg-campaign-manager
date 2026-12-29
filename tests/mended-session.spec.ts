@@ -31,7 +31,7 @@ test('the players’ printed copy of a session has its highlights and a date in 
   })
   try {
     await open(page, `/w/${world.slug}/print/s/${s1.id}?copy=players`)
-    const paper = page.locator('main')
+    const paper = page.locator('article')
     await expect(paper).toContainText('They crossed the river.')
     await expect(paper).toContainText('I never swim.')
     await expect(paper).toContainText('Bravest Fool')
@@ -67,7 +67,7 @@ test('a new world’s empty panels have a heading, say what they are for and lea
     await open(page, `/w/${id}/s/${id}-s/lectern?at=lectern-clocks`)
     const drawer = page.getByRole('dialog', { name: 'Progress clocks' })
     await expect(drawer).toContainText('No clocks running.')
-    await expect(drawer.getByRole('link', { name: 'Progress clocks' })).toHaveAttribute('href', /\/clocks$/)
+    await expect(drawer.locator('p').getByRole('link', { name: 'Progress clocks' })).toHaveAttribute('href', /\/clocks$/)
   } finally {
     await putBack(page, 'sessions', [[`${id}-s`, null]])
     await putBack(page, 'campaigns', [[`${id}-c`, null]])
@@ -82,7 +82,7 @@ test('the fight says truly where a player character’s hit points are kept: the
   const varra = world.dump.entities.find((e) => e.type === 'pc' && e.id !== tibbet.id)!
   await open(page, `/w/${world.slug}`)
   const pc = (e: { id: string; name: string }, init: number) => ({ id: `zz-${e.id}`, name: e.name, side: 'pc', entityId: e.id, init, hp: 9, maxHp: 9, conditions: [] })
-  const before = await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now(), lectern: { combatants: [pc(tibbet, 12), pc(varra, 8)], round: 1, turn: 0, log: [] } })
+  const before = await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now(), lectern: { sceneText: '', presentIds: [], rolls: [], combat: { round: 1, combatants: [pc(tibbet, 12), pc(varra, 8)] } } })
   const pageBefore = await getRecord(page, 'entities', tibbet.id)
   try {
     await view(page, 'panels')
