@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FileArrowUp } from '@phosphor-icons/react'
 import type { Entity } from '../db'
 import { Ico } from '../icons'
@@ -30,10 +31,11 @@ export function ImportSheetButton({
       >
         <Ico as={FileArrowUp} /> {label}
       </button>
-      {open && (
+      {open && createPortal(
         <Suspense fallback={null}>
           <ImportSheet worldId={worldId} system={system} into={into} onClose={() => setOpen(false)} />
-        </Suspense>
+        </Suspense>,
+        document.body,
       )}
     </>
   )

@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Empty, Modal } from './components'
 import { db, isStoryPage, restoreDeletedPage, saveEntity, typeLabel, type Entity, type PageVersion } from './db'
 import { restoreStoryPage } from './storyActions'
@@ -82,7 +83,8 @@ export function HistoryButton({ entity }: { entity: Entity }) {
       <button className="ghost" title="Earlier versions of this page" onClick={() => setOpen(true)}>
         <Ico as={ClockCounterClockwise} /> History
       </button>
-      {open && <HistoryModal entity={entity} onClose={() => setOpen(false)} />}
+      {/* At the top of the page, over the bars, not inside the More menu's own layer. */}
+      {open && createPortal(<HistoryModal entity={entity} onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }
