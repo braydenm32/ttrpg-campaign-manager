@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Entity } from './db'
+import { wordsFor } from './building'
+import { buildingWorlds, db, type Entity } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
-import { nameIndex } from './links'
+import { playersDetails } from './details'
+import { linkWordsOnly, nameIndex, secretNamesInPlain } from './links'
 import { stripSecrets } from './Markdown'
+import { sure } from './review'
 import { readOpener } from './secretText'
 import { characterNames } from './viewMode'
 import { Warning } from '@phosphor-icons/react'
@@ -26,6 +29,67 @@ export function secretNames(texts: (string | undefined)[], pages: Entity[]) {
     }
   }
   return [...found.values()]
+}
+
+type OpenWords = Pick<Entity, 'fields'> & Partial<Pick<Entity, 'id' | 'type' | 'summary' | 'body' | 'playerBody' | 'relations' | 'objectives' | 'rewards' | 'clocks' | 'hooks' | 'entries'>>
+
+/**
+ * The short lines players get with a page besides its summary and description: a quest's steps and
+ * rewards, clocks and relationships marked “Players know”, details with no lock, a character's wants,
+ * a random table's lines. What public.player_view keeps back is left out here too (a detail that
+ * links to a page players can't see goes whole). `seen` says whether players have a page.
+ */
+export function openLines(e: OpenWords, seen: (id: string) => boolean) {
+  return [
+    ...(e.objectives ?? []).filter((o) => o.known).map((o) => o.text),
+    ...(e.rewards ?? []).filter((r) => r.known).map((r) => r.text),
+    ...(e.clocks ?? []).filter((c) => c.known).map((c) => c.name),
+    ...playersDetails(e.fields ?? [], seen).flatMap((f) => [f.key, f.value]),
+    ...(e.relations ?? []).filter((r) => r.known && seen(r.to)).flatMap((r) => [r.kind ?? '', r.note ?? '']),
+    ...(e.hooks ?? []).map((h) => h.text),
+    ...(e.entries ?? []).filter((x) => !x.trim().startsWith('#')),
+  ].filter((t) => t?.trim())
+}
+
+/**
+ * Every GM-only name players would read once these pages are revealed: the [[links]] in the text
+ * (secretNames), and any name written in the short lines that go out with it, as a link or not
+ * (CAMPAIGN-2: a quest's step named a hidden page, and the review said nothing). The one check behind
+ * every reveal, so a new field players receive belongs in openLines above.
+ */
+export function namesRevealed(list: Entity[], pages: Entity[]) {
+  if (!list.length) return []
+  const going = new Set(list.map((e) => e.id))
+  // The pages going out are no secret any more (their nicknames still are).
+  const after = pages.map((p) => (going.has(p.id) && p.visibility === 'gm' ? { ...p, visibility: 'players' as const } : p))
+  const open = new Set(after.filter((p) => p.visibility === 'players').map((p) => p.id))
+  const seen = (id: string) => open.has(id)
+  const linked = secretNames(list.flatMap((e) => [e.summary, e.body, e.playerBody]), after)
+  const lines = list.flatMap((e) => openLines(e, seen).map(stripSecrets)).join('\n')
+  const plain = lines.trim() ? secretNamesInPlain(lines, after) : []
+  const had = new Set(linked.map((n) => n.toLowerCase()))
+  return [...linked, ...plain.filter((n) => !had.has(n.toLowerCase()))]
+}
+
+/**
+ * Before “Players know” goes on one line of something players can already read (a quest's step, a
+ * clock, a note on how a place sees the party): asks only when the words name a GM-only page
+ * (CAMPAIGN-2), as giving loot does. True to go on.
+ */
+export async function sureTheyMayKnow(worldId: string, ...texts: (string | undefined)[]) {
+  const said = texts.map((t) => stripSecrets(t ?? '').trim()).filter(Boolean)
+  if (!said.length) return true
+  const pages = await db.entities.where({ worldId }).filter((e) => !e.template).toArray()
+  const named = secretNamesInPlain(said.join('\n'), pages)
+  if (!named.length) return true
+  const words = wordsFor(buildingWorlds.has(worldId))
+  return sure({
+    title: words.building ? 'Make this public?' : 'Let players know this?',
+    see: said.map((t) => `“${linkWordsOnly(t)}”`),
+    warn: `It has ${named.length === 1 ? 'a' : ''} ${words.building ? 'Private' : 'GM-only'} ${named.length === 1 ? 'name' : 'names'} in it, so ${words.building ? 'readers' : 'players'} would read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.`.replace('has  ', 'has '),
+    confirm: words.building ? 'Make it public' : 'Players may know',
+    cancel: words.building ? 'Keep it private' : 'Keep it GM only',
+  })
 }
 
 /**

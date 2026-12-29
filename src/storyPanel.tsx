@@ -138,9 +138,10 @@ function FromSessions({ world, chapter, chapters, sessions, campaigns, add }: { 
         <select
           value={session?.id ?? ''}
           onChange={(e) => {
-            setLooking(e.target.value)
-            // Choosing a session says the chapter draws on it.
-            void noteChapter(world.id, chapter.id, () => ({ session: e.target.value }))
+            const picked = e.target.value
+            setLooking(picked)
+            // Choosing a session says the chapter draws on it. (Read above: the save runs later.)
+            void noteChapter(world.id, chapter.id, () => ({ session: picked }))
           }}
         >
           {ordered.map((s) => (

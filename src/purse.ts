@@ -46,13 +46,42 @@ export function tidyPurse(purse: readonly Coin[] | undefined): Coin[] {
   return out
 }
 
+/** What a purse holds, in words: "12 sp, 10 cp", or "nothing". */
+export const purseWords = (purse: readonly Coin[]) => purse.filter((c) => c.amount).map((c) => `${c.amount} ${c.name}`).join(', ') || 'nothing'
+
+/** Money to two places, so 1 less 0.9 is 0.1 and not 0.09999999999999998 (CODE-8). */
+const twoPlaces = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * A number as people write one: "1,250", "1 250" and "1250" are 1250; "2.5" and "2,5" are 2.5 (a comma
+ * with three digits after it parts thousands, with one or two it is a decimal comma). Undefined when it
+ * is no number, or empty. For the purse and quest rewards, which only the app reads; a shop's price is
+ * still readPrice's, which the server's buy_item reads the same way: change those two together.
+ */
+export function readAmount(text: string): number | undefined {
+  const t = text.trim().replace(/[\u00a0\u202f]/g, ' ').replace(/^[−–]/, '-')
+  if (!/^[-+]?\d/.test(t)) return undefined
+  const whole = t.replace(/(\d)[ ,](?=\d{3}(?!\d))/g, '$1')
+  const plain = whole.replace(/^([-+]?\d+),(\d{1,2})$/, '$1.$2')
+  const n = /^[-+]?\d+(\.\d+)?$/.test(plain) ? Number(plain) : NaN
+  return Number.isFinite(n) ? twoPlaces(n) : undefined
+}
+
+/** Reads "50 gp", "2.5 gp", "1 500 gp" or "100 gp, 20 sp" out of a reward's text, for the purse (CAMPAIGN-3). */
+export function coinsIn(text: string) {
+  return [...text.matchAll(/(?<![\d.,])(\d{1,3}(?:[ ,\u00a0\u202f]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(pp|gp|ep|sp|cp|gold|silver|copper)\b/gi)].map((m) => ({
+    amount: readAmount(m[1]) ?? 0,
+    name: ({ gold: 'gp', silver: 'sp', copper: 'cp' } as Record<string, string>)[m[2].toLowerCase()] ?? m[2].toLowerCase(),
+  }))
+}
+
 /** Changes the party's purse in one go, starting from what's saved, so quick taps never overwrite each other. */
 export const editPurse = (worldId: string, fn: (purse: Coin[]) => Coin[]) =>
   db.worlds
     .where('id')
     .equals(worldId)
     .modify((w: World) => {
-      w.partyCoin = fn(tidyPurse(w.partyCoin))
+      w.partyCoin = fn(tidyPurse(w.partyCoin)).map((c) => ({ ...c, amount: twoPlaces(c.amount) }))
       w.updatedAt = Date.now()
     })
 

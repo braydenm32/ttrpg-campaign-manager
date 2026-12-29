@@ -2866,8 +2866,10 @@ function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: (
               checked={players}
               onChange={async (e) => {
                 const was = pin.visibility
-                await db.pins.update(pin.id, { visibility: e.target.checked ? 'players' : 'gm' })
-                toast(e.target.checked ? 'Players see the party marker.' : 'The party marker is GM only.', () => db.pins.update(pin.id, { visibility: was }))
+                // Read before the save: after it, the box may have been put back (CAMPAIGN-1).
+                const show = e.target.checked
+                await db.pins.update(pin.id, { visibility: show ? 'players' : 'gm' })
+                toast(show ? 'Players see the party marker.' : 'The party marker is GM only.', () => db.pins.update(pin.id, { visibility: was }))
               }}
             />{' '}
             Players see it

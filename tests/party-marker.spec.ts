@@ -84,6 +84,12 @@ test('the GM puts the party on the map and moves it; players see “You are here
     const panel = page.locator('.map-panel .party-panel')
     await expect(panel).toContainText('Where the party is on this map')
     await expect(panel.getByRole('checkbox', { name: 'Players see it' })).toBeChecked()
+    // The note says what the tick did, not the opposite (CAMPAIGN-1's sixth place).
+    await panel.getByRole('checkbox', { name: 'Players see it' }).click()
+    await expect(page.locator('.undo-toast, .toast').last()).toContainText('GM only')
+    await panel.getByRole('checkbox', { name: 'Players see it' }).click()
+    await expect(page.locator('.undo-toast, .toast').last()).not.toContainText('GM only')
+    await expect(panel.getByRole('checkbox', { name: 'Players see it' })).toBeChecked()
 
     // A player: "You are here", on the map and on the players' screen.
     await setView(page, world, 'player')

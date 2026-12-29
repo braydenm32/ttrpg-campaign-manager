@@ -54,6 +54,6 @@
 }
 /* A level the GM can tap to jump there (round 3, 16i): drawn as the chip itself. */
 .rep-ladder li:has(> .rep-level) { padding: 0; }
-.rep-level { background: none; border: none; color: inherit; font: inherit; padding: .15em .6em; border-radius: 999px; cursor: pointer; }
+.rep-level { background: none; border: none; color: inherit; font: inherit; padding: .15em .9em; border-radius: 999px; cursor: pointer; }
 .rep-level:disabled { cursor: default; opacity: 1; }
 .rep-level:not(:disabled):hover { text-decoration: underline; }

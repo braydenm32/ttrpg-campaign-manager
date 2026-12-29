@@ -315,7 +315,15 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
     <div className="journey">
       <div className="row spread wrap">
         <strong>To {j.to}</strong>
-        <select value={j.pace} onChange={(e) => edit((l) => void (l.journey && (l.journey.pace = e.target.value)))} aria-label="Pace">
+        <select
+          value={j.pace}
+          onChange={(e) => {
+            // Read now: the save runs later, when the list has gone back to how it was (CAMPAIGN-1).
+            const pace = e.target.value
+            void edit((l) => void (l.journey && (l.journey.pace = pace)))
+          }}
+          aria-label="Pace"
+        >
           {PACES.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}

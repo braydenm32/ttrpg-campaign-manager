@@ -10,6 +10,7 @@ import { Ico, TypeIcon } from './icons'
 import { PagePicker } from './PagePicker'
 import { pagePath, worldPath } from './paths'
 import { stripSecrets } from './Markdown'
+import { sureTheyMayKnow } from './SecretNamesWarning'
 import { isPlayed, partyOf } from './sessions'
 import { useWorldSessions } from './threads'
 import { toast } from './undo'
@@ -83,6 +84,49 @@ async function changeRep(worldId: string, of: string, fn: (r: Reputation) => voi
 function putBack(worldId: string, of: string, before: Reputation | undefined) {
   return before ? db.reputation.put({ ...before, updatedAt: Date.now() }) : db.reputation.delete(repId(worldId, of))
 }
+
+/** A level in the editor, with its place in the ladder before it was changed (from 1; none for a new one). */
+interface LevelDraft {
+  name: string
+  was?: number
+}
+
+/**
+ * New levels for the world, with every reputation moved along: a reach and a history line are kept as a
+ * place in the ladder, so they follow their own level by name when one before it is added or taken away
+ * (CAMPAIGN-7). What stood at a level that went stands at the nearest one below that is still there.
+ * Returns the rows as they were, for Undo.
+ */
+async function changeLevels(worldId: string, now: LevelDraft[], names: string[] | undefined) {
+  const kept = now.flatMap((l, i) => (l.was ? [{ was: l.was, at: i + 1 }] : []))
+  const move = (reach: number) => {
+    if (reach <= 0) return 0
+    if (!kept.length) return clamp(reach, 1, now.length)
+    const below = kept.filter((k) => k.was <= reach)
+    return below.length ? Math.max(...below.map((k) => k.at)) : 1
+  }
+  let before: Reputation[] = []
+  await db.transaction('rw', db.reputation, async () => {
+    before = await db.reputation.where({ worldId }).toArray()
+    const rows = before.some((r) => r.id === repId(worldId, PARTY)) ? before : [...before, blank(worldId, PARTY)]
+    for (const row of rows) {
+      const r: Reputation = { ...row, reach: move(row.reach), history: row.history.map((h) => ({ ...h, fromReach: move(h.fromReach), reach: move(h.reach) })), updatedAt: Date.now() }
+      if (r.of === PARTY) {
+        if (names) r.levels = names
+        else delete r.levels
+      }
+      await db.reputation.put(r)
+    }
+  })
+  return before
+}
+
+/** Puts the world's reputations back as they were before the levels changed. */
+const putRowsBack = (worldId: string, before: Reputation[]) =>
+  db.transaction('rw', db.reputation, async () => {
+    if (!before.some((r) => r.id === repId(worldId, PARTY))) await db.reputation.delete(repId(worldId, PARTY))
+    await db.reputation.bulkPut(before.map((r) => ({ ...r, updatedAt: Date.now() })))
+  })
 
 export interface Move {
   /** Levels up (1) or down (-1). */
@@ -202,7 +246,7 @@ export function RepStanding({ rep, levels, onPick }: { rep: Reputation | undefin
   return (
     <div className="rep-standing">
       <div className="rep-measure">
-        <span className="muted small">Known as far as</span> <strong className="rep-reach">{reachLabel(reach, levels)}</strong>
+        {reach > 0 && <span className="muted small">Known as far as</span>} <strong className="rep-reach">{reachLabel(reach, levels)}</strong>
       </div>
       <ol className="rep-ladder" aria-label={`How far word has spread: ${reach} of ${levels.length}`}>
         {levels.map((l, i) => (
@@ -224,7 +268,7 @@ export function RepStanding({ rep, levels, onPick }: { rep: Reputation | undefin
         <span className="small muted">Infamy</span>
         <span className="rep-dots" aria-hidden="true">
           {Array.from({ length: LEAN_MAX - LEAN_MIN + 1 }, (_, i) => i + LEAN_MIN).map((n) => (
-            <span key={n} className={`rep-dot ${n === lean ? 'on' : ''} ${n < 0 ? 'infamy' : n > 0 ? 'fame' : 'mixed'}`} />
+            <span key={n} className={`rep-dot ${n === lean && (reach || lean) ? 'on' : ''} ${n < 0 ? 'infamy' : n > 0 ? 'fame' : 'mixed'}`} />
           ))}
         </span>
         <span className="small muted">Fame</span>
@@ -301,7 +345,9 @@ function ChangeForm({
       onSubmit={async (e) => {
         e.preventDefault()
         // The reason is welcome, not needed: at the table one hand is often all there is (16i).
-        const before = await moveReputation(worldId, of, { ...move, reason, sessionId, known })
+        // A reason that names a GM-only page asks before players read it (CAMPAIGN-2); a no keeps it with the GM.
+        const tell = known && (await sureTheyMayKnow(worldId, reason))
+        const before = await moveReputation(worldId, of, { ...move, reason, sessionId, known: tell })
         onDone()
         toast(`${preview}.`, () => putBack(worldId, of, before))
       }}
@@ -359,7 +405,16 @@ function HistoryList({ worldId, rep, levels, sessions, isGM }: { worldId: string
               {isGM && (
                 <>
                   <label className="inline-check" title="Players see this change either way; this shows them why">
-                    <input type="checkbox" checked={!!h.known} onChange={(e) => edit((l) => l.map((x) => (x.id === h.id ? { ...x, known: e.target.checked || undefined } : x)))} /> Players know why
+                    <input
+                      type="checkbox"
+                      checked={!!h.known}
+                      onChange={async (e) => {
+                        // Read now: the save runs later, when the box has gone back to how it was (CAMPAIGN-1).
+                        const known = e.target.checked
+                        if (known && !(await sureTheyMayKnow(worldId, h.reason))) return
+                        await edit((l) => l.map((x) => (x.id === h.id ? { ...x, known: known || undefined } : x)))
+                      }}
+                    /> Players know why
                   </label>
                   <button
                     type="button"
@@ -421,7 +476,15 @@ function PlaceNotes({ worldId, rep, entities, isGM }: { worldId: string; rep: Re
                 {isGM && (
                   <div className="row wrap small rep-note-tools">
                     <label className="inline-check">
-                      <input type="checkbox" checked={!!n.known} onChange={(e) => edit((l) => l.map((x) => (x.id === n.id ? { ...x, known: e.target.checked || undefined } : x)))} /> Players know
+                      <input
+                        type="checkbox"
+                        checked={!!n.known}
+                        onChange={async (e) => {
+                          const known = e.target.checked
+                          if (known && !(await sureTheyMayKnow(worldId, n.place, n.text))) return
+                          await edit((l) => l.map((x) => (x.id === n.id ? { ...x, known: known || undefined } : x)))
+                        }}
+                      /> Players know
                     </label>
                     {page && page.visibility !== 'players' && n.known && <span className="muted">Players see the name, but can’t open {page.name}’s page yet.</span>}
                     <button
@@ -442,12 +505,12 @@ function PlaceNotes({ worldId, rep, entities, isGM }: { worldId: string; rep: Re
           })}
         </ul>
       )}
-      {isGM && <AddNote entities={entities} onAdd={(n) => edit((l) => [...l, n])} />}
+      {isGM && <AddNote worldId={worldId} entities={entities} onAdd={(n) => edit((l) => [...l, n])} />}
     </>
   )
 }
 
-function AddNote({ entities, onAdd }: { entities: Entity[]; onAdd: (n: ReputationNote) => unknown }) {
+function AddNote({ worldId, entities, onAdd }: { worldId: string; entities: Entity[]; onAdd: (n: ReputationNote) => unknown }) {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState('')
   const [entityId, setEntityId] = useState('')
@@ -467,7 +530,8 @@ function AddNote({ entities, onAdd }: { entities: Entity[]; onAdd: (n: Reputatio
         e.preventDefault()
         const name = place.trim() || entities.find((x) => x.id === entityId)?.name || ''
         if (!name || !text.trim()) return
-        await onAdd({ id: newId(), place: name, text: text.trim(), ...(entityId ? { entityId } : {}), ...(known ? { known: true } : {}) })
+        const tell = known && (await sureTheyMayKnow(worldId, name, text))
+        await onAdd({ id: newId(), place: name, text: text.trim(), ...(entityId ? { entityId } : {}), ...(tell ? { known: true } : {}) })
         setPlace('')
         setEntityId('')
         setText('')
@@ -515,23 +579,21 @@ function AddNote({ entities, onAdd }: { entities: Entity[]; onAdd: (n: Reputatio
 
 /** The world's own names for the ladder's levels ("Village" for "Town", "Realm" for "State"…). */
 function LevelsEditor({ worldId, levels, custom }: { worldId: string; levels: string[]; custom: boolean }) {
-  const [draft, setDraft] = useState(levels)
-  const save = async (next: string[] | undefined) => {
-    const before = await changeRep(worldId, PARTY, (r) => {
-      if (next) r.levels = next
-      else delete r.levels
-      r.reach = clamp(r.reach, 0, (next ?? DEFAULT_LEVELS).length)
-    })
-    toast(next ? 'Levels saved.' : 'Levels back to Town to Global.', () => putBack(worldId, PARTY, before))
+  const start = (names: string[]) => names.map((name) => ({ name, was: levels.indexOf(name) + 1 || undefined }))
+  const [draft, setDraft] = useState<LevelDraft[]>(() => start(levels))
+  const save = async (next: LevelDraft[] | undefined) => {
+    const now = next ?? start(DEFAULT_LEVELS)
+    const before = await changeLevels(worldId, now, next?.map((l) => l.name))
+    toast(next ? 'Levels saved.' : 'Levels back to Town to Global.', () => putRowsBack(worldId, before))
   }
-  const cleaned = draft.map((l) => l.trim()).filter(Boolean)
+  const cleaned = draft.map((l) => ({ ...l, name: l.name.trim() })).filter((l) => l.name)
   return (
     <div className="rep-levels">
       <p className="muted small">Nearest first. Name them the way your world talks: Village, Barony, Kingdom, the Known Lands…</p>
       <ol>
         {draft.map((l, i) => (
           <li key={i} className="row">
-            <input value={l} aria-label={`Level ${i + 1}`} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? e.target.value : x)))} />
+            <input value={l.name} aria-label={`Level ${i + 1}`} onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
             <button type="button" className="ghost small" aria-label={`Remove level ${i + 1}`} disabled={draft.length <= 2} onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
               <Ico as={X} />
             </button>
@@ -539,10 +601,10 @@ function LevelsEditor({ worldId, levels, custom }: { worldId: string; levels: st
         ))}
       </ol>
       <div className="row wrap">
-        <button type="button" onClick={() => setDraft([...draft, ''])} disabled={draft.length >= 10}>
+        <button type="button" onClick={() => setDraft([...draft, { name: '' }])} disabled={draft.length >= 10}>
           + Level
         </button>
-        <button type="button" className="primary" disabled={cleaned.length < 2 || cleaned.join('|') === levels.join('|')} onClick={() => save(cleaned)}>
+        <button type="button" className="primary" disabled={cleaned.length < 2 || cleaned.map((l) => l.name).join('|') === levels.join('|')} onClick={() => save(cleaned)}>
           Save levels
         </button>
         {custom && (
@@ -550,7 +612,7 @@ function LevelsEditor({ worldId, levels, custom }: { worldId: string; levels: st
             type="button"
             className="ghost"
             onClick={() => {
-              setDraft(DEFAULT_LEVELS)
+              setDraft(start(DEFAULT_LEVELS))
               save(undefined)
             }}
           >
