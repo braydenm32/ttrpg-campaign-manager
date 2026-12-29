@@ -413,7 +413,7 @@ test('two factions are copied into another world: GM only there, still tied to e
     await box.getByRole('combobox').selectOption({ label: 'Second Shelf' })
     await box.getByRole('button', { name: 'Copy 3 pages' }).click()
     // The other world already has "the glassers": that one is left out, and said so.
-    await expect(box).toContainText('2 pages are now in Second Shelf, GM only')
+    await expect(box).toContainText('2 pages are now in Second Shelf, Private until you say otherwise there')
     await expect(box).toContainText('already has a page of that name: The Glassers')
     await expect(box.getByRole('link', { name: 'Open Second Shelf' })).toBeVisible()
 

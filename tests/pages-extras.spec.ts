@@ -397,8 +397,10 @@ test('another address typed in the same tab opens at its top, not as far down as
   await page.waitForTimeout(700)
   expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50)
   // And a reload still comes back to where you were.
+  await expect(page.locator('.entity-cards > .card').nth(10)).toBeAttached()
   await page.evaluate(() => window.scrollTo(0, 600))
-  await page.waitForTimeout(400)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400)
+  await page.waitForTimeout(600)
   await page.reload()
   // The place comes back once the list has drawn.
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 })

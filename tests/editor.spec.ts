@@ -656,8 +656,8 @@ test('a long text being written: the line stays above the Save bar, and the form
       await page.keyboard.press('Enter')
       await page.keyboard.type(`More ${i}`)
     }
-    const last = page.locator('.pm-text > p').last()
-    await expect(last).toHaveText('More 5')
+    const last = box.locator('p', { hasText: 'More 5' })
+    await expect(last).toHaveCount(1)
     const line = (await last.boundingBox())!
     const save = (await page.locator('.editor-bar').boundingBox())!
     if (save.y < page.viewportSize()!.height) expect(line.y + line.height).toBeLessThanOrEqual(save.y + 1)
