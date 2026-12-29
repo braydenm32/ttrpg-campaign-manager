@@ -115,7 +115,8 @@ export function BackupButton({
   }
   return (
     <>
-      <button className={className} disabled={!!progress} onClick={run}>
+      {/* Never a form's own button: Enter in “type its name to delete” must not download a backup (FIRSTRUN-20). */}
+      <button type="button" className={className} disabled={!!progress} onClick={run}>
         {progress ?? (
           <>
             <Ico as={DownloadSimple} /> {label}
