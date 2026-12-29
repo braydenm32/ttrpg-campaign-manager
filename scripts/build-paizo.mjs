@@ -109,7 +109,7 @@ function enrich(t) {
     })
     .replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_m, label) => label ?? '')
     .replace(/\[\[\/act\s+([\w-]+)[^\]]*\]\](?:\{([^}]*)\})?/g, (_m, act, label) => label || cap(words(act)))
-    .replace(/\[\[\/\w+\s+([^\]#]+?)(?:\s*#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_m, f, label) => label || f.replace(/\[[^\]]*\]/g, '').trim())
+    .replace(/\[\[\/\w+\s+((?:\[[^\]]*\]|[^\][#])+?)(?:\s*#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_m, f, label) => label || f.replace(/\[[^\]]*\]/g, '').trim())
 }
 
 /** Foundry's HTML as Markdown: paragraphs, bold, italics, lists, tables, rules, headings. */
