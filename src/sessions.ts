@@ -1,5 +1,6 @@
 import { blankLectern, blankPrep, db, newId, type Brought, type CalDate, type Campaign, type CheckItem, type Encounter, type Entity, type PrepScene, type Session, type SessionPrep, type World } from './db'
 import { encounterLoaded } from './encounters'
+import { onePress } from './onePress'
 
 /** Today's date on this device, "2026-10-26" (not UTC, which is a day off in the evening or morning in many places). */
 export function localDate(t: number | Date = new Date()) {
@@ -159,7 +160,11 @@ const addBrought = (now: Brought | undefined, from: Pick<Session, 'number' | 'ti
  * played hands nothing on. What came is noted (gmScreen.brought) for the card on the new session's Prepare.
  * It has no date until one is set or booked.
  */
-export async function createNextSession(worldId: string, campaignId: string, date = '') {
+export const createNextSession = (worldId: string, campaignId: string, date = '') =>
+  // A double click on any of its buttons made two sessions with one number (CODE-1): the second press gets the first one's session.
+  onePress(`session:${campaignId}`, () => makeNextSession(worldId, campaignId, date))
+
+async function makeNextSession(worldId: string, campaignId: string, date: string) {
   const all = await db.sessions.where({ campaignId }).sortBy('number')
   const prev = all.at(-1)
   const number = (prev?.number ?? 0) + 1

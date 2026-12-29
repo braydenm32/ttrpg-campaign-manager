@@ -45,6 +45,7 @@ import { liveSessionOf, setLiveSession } from '../cloud/table'
 import { errorText } from '../errorWords'
 import { sure } from '../review'
 import { BroughtCard } from '../carryOver'
+import { onePress } from '../onePress'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -841,11 +842,13 @@ function SessionThreads({ session, entities, worldId }: { session: Session; enti
       )}
       <form
         className="row plan-add"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          await db.entities.add(newQuest(worldId, name.trim(), session.id))
-          setName('')
+          void onePress(`hook:${session.id}`, async () => {
+            await db.entities.add(newQuest(worldId, name.trim(), session.id))
+            setName('')
+          })
         }}
       >
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a hook this session left hanging" aria-label="New quest" />

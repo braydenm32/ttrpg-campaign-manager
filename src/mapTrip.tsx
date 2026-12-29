@@ -8,6 +8,7 @@ import { daysText, distanceText, OVERLAND, PACES, pathPixels, scaleOf, toDistanc
 import { arrivalWords, skipToArrival } from './journey'
 import { presentCharacters } from './attendance'
 import { worldPath } from './paths'
+import { onePress } from './onePress'
 
 /**
  * A trip from the map (the GM's "Trip" tool): tap where the party sets out (it starts at the party's
@@ -73,7 +74,7 @@ export function TripBar({
     if (!ready) return
     const t = trip()
     const j: Journey = { to: t.to, toId: t.toId, mapId: t.mapId, toAt: t.stops[t.stops.length - 1].at, distance: t.distance, unit: t.unit, pace: t.pace, travelled: 0, days: [] }
-    await skipToArrival(world, session!.id, j, [], presentCharacters(session!, entities).length)
+    await onePress(`arrive:${session!.id}`, () => skipToArrival(world, session!.id, j, [], presentCharacters(session!, entities).length))
     onDone()
   }
 

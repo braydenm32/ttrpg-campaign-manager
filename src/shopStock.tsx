@@ -10,6 +10,7 @@ import { Ico } from './icons'
 import { pagePath } from './paths'
 import { changeCoin, coinKey, readPrice, tidyPurse } from './purse'
 import { toast } from './undo'
+import { onePress } from './onePress'
 
 /**
  * Stock: the items a shop (or any page that isn't a character) holds, with their prices, on the
@@ -32,7 +33,12 @@ const withPrice = (item: Entity, price: string): Entity => {
 }
 
 /** One of the item goes to the party stash and its price comes out of the purse; Undo puts both back. */
-async function sellToParty(item: Entity, world: World) {
+async function sellToParty(shown: Entity, shownWorld: World) {
+  // Read again as it sells (CODE-1): the row and the purse on screen are a moment old after a sale,
+  // and a second sale worked out from them gave the party an item from nothing. Gone already: nothing to sell.
+  const item = await db.entities.get(shown.id)
+  if (!item || item.heldBy !== shown.heldBy) return
+  const world = (await db.worlds.get(shownWorld.id)) ?? shownWorld
   const price = readPrice(priceOf(item))
   // Short of coin: no question first, the note says so and its Undo puts the purse back.
   const have = price ? (tidyPurse(world.partyCoin).find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0) : 0
@@ -111,7 +117,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 {isGM && (
                   <td>
                     {world && (
-                      <button className="small" onClick={() => sellToParty(i, world)} title="Into the party stash, and the price out of the purse">
+                      <button className="small" onClick={() => void onePress(`sell:${i.id}`, () => sellToParty(i, world))} title="Into the party stash, and the price out of the purse">
                         Sold to the party
                       </button>
                     )}

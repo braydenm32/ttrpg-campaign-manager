@@ -18,6 +18,7 @@ import { useCampaignFilter } from '../campaignPages'
 import { useWords } from '../building'
 import { FoldedCards } from '../questColumn'
 import { fold } from '../text'
+import { onePress } from '../onePress'
 
 const URGENCY_ORDER = { high: 0, normal: 1, low: 2 }
 
@@ -120,7 +121,7 @@ export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { 
         className="thread-add card"
         onSubmit={(e) => {
           e.preventDefault()
-          add()
+          void onePress(`quest:${worldId}`, add)
         }}
       >
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What’s left hanging? e.g. Who sent the assassin?" aria-label="Quick hook" />
