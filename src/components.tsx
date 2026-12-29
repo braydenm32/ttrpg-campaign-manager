@@ -314,6 +314,20 @@ export function DraftText({
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight + 2}px`
   }, [grow, shown])
+  // The same words need more lines in a narrower box (a drawer opens, a fight comes in beside the scene): fit it again.
+  useEffect(() => {
+    const el = box.current
+    if (!grow || !el) return
+    let width = el.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight + 2}px`
+    })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [grow])
   const props = {
     value: draft ?? value,
     // A save that failed keeps what was typed in the box (rather than showing the old text), so it isn't lost.
