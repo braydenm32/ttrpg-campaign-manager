@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, VisibilityBadge } from '../components'
@@ -31,6 +31,7 @@ export default function PartyLoot() {
   const { campaignId } = useCampaignFilter(worldId)
   const fromSession = useLiveQuery(async () => (from ? ((await db.sessions.get(from)) ?? null) : null), [from])
   useKeepScroll(!!world)
+  const [elseOpen, setElseOpen] = useState(false)
   if (!world) return null
   // The party's purse and who carries what are the table's business, not a public wiki link's.
   if (world.shared?.token) return <Empty>Party loot is for the players at the table.</Empty>
@@ -90,20 +91,20 @@ export default function PartyLoot() {
       )}
       {isGM && loot.elsewhere.length + loot.loose.length > 0 && (
         // What isn't the party's folds away, so the party's own gear is the answer to “what do we have?”.
-        <details className="loot-else">
+        <details className="loot-else" onToggle={(ev) => setElseOpen(ev.currentTarget.open)}>
           <summary>
             <h2>Everything else in the world ({loot.elsewhere.length + loot.loose.length})</h2>
           </summary>
           {loot.elsewhere.length > 0 && (
             <section>
               <h3>Carried by others ({loot.elsewhere.length})</h3>
-              <ItemList items={loot.elsewhere} worldId={worldId} holders={holders} isGM={isGM} />
+              <FoldedList open={elseOpen} items={loot.elsewhere} worldId={worldId} holders={holders} isGM={isGM} />
             </section>
           )}
           {loot.loose.length > 0 && (
             <section>
               <h3>Items nobody is carrying ({loot.loose.length})</h3>
-              <ItemList items={loot.loose} worldId={worldId} holders={holders} isGM={isGM} />
+              <FoldedList open={elseOpen} items={loot.loose} worldId={worldId} holders={holders} isGM={isGM} />
             </section>
           )}
         </details>
@@ -115,46 +116,86 @@ export default function PartyLoot() {
   )
 }
 
-function ItemList({ items, worldId, holders, isGM }: { items: Entity[]; worldId: string; holders: { id: string; name: string }[]; isGM: boolean }) {
+interface ListProps {
+  items: Entity[]
+  worldId: string
+  holders: { id: string; name: string }[]
+  isGM: boolean
+}
+
+function ItemList({ items, ...rest }: ListProps) {
   return (
     <ul className="entity-list loot-list">
       {items.map((i) => (
-        <li key={i.id} className="row spread">
-          <span>
-            {isGM ? (
-              <input
-                className="qty"
-                type="number"
-                min={0}
-                aria-label={`How many ${i.name}`}
-                value={i.quantity ?? 1}
-                onChange={(e) => db.entities.update(i.id, { quantity: Math.max(0, Number(e.target.value) || 0), updatedAt: Date.now() })}
-              />
-            ) : (
-              quantityLabel(i) && <span className="qty">{quantityLabel(i)}</span>
-            )}{' '}
-            <Link to={`${pagePath(worldId, i.id)}`}>{i.name}</Link> <VisibilityBadge value={i.visibility} />
-            {i.summary && <span className="muted small"> · {i.summary}</span>}
-          </span>
-          {isGM && (
-            <select
-              aria-label={`Who carries ${i.name}`}
-              value={i.heldBy ?? ''}
-              onChange={(e) => saveEntity({ ...i, heldBy: e.target.value || undefined, updatedAt: Date.now() })}
-            >
-              <option value="">Nobody</option>
-              {holders.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </li>
+        <ItemRow key={i.id} i={i} {...rest} />
       ))}
     </ul>
   )
 }
+
+/**
+ * A list inside the fold (SPEED-5). Every row has a box with every possible carrier in it, so a few
+ * hundred items are tens of thousands of things on the page: while the fold is shut only the names are
+ * there (the browser's own find still looks through them), and once it opens the rows are filled in a
+ * few at a time, so nothing freezes.
+ */
+function FoldedList({ open, ...list }: ListProps & { open: boolean }) {
+  return open ? <FillingList {...list} /> : <FillingList key="shut" {...list} shut />
+}
+
+const FILL_STEP = 60
+
+function FillingList({ items, shut, ...rest }: ListProps & { shut?: boolean }) {
+  const [filled, setFilled] = useState(shut ? 0 : FILL_STEP)
+  const more = !shut && filled < items.length
+  useEffect(() => {
+    if (!more) return
+    const next = setTimeout(() => setFilled((n) => n + FILL_STEP))
+    return () => clearTimeout(next)
+  }, [more, filled])
+  return (
+    <ul className="entity-list loot-list">
+      {items.map((i, n) => (n < filled ? <ItemRow key={i.id} i={i} {...rest} /> : <li key={i.id}>{i.name}</li>))}
+    </ul>
+  )
+}
+
+const ItemRow = memo(function ItemRow({ i, worldId, holders, isGM }: { i: Entity } & Omit<ListProps, 'items'>) {
+  return (
+    <li className="row spread">
+      <span>
+        {isGM ? (
+          <input
+            className="qty"
+            type="number"
+            min={0}
+            aria-label={`How many ${i.name}`}
+            value={i.quantity ?? 1}
+            onChange={(e) => db.entities.update(i.id, { quantity: Math.max(0, Number(e.target.value) || 0), updatedAt: Date.now() })}
+          />
+        ) : (
+          quantityLabel(i) && <span className="qty">{quantityLabel(i)}</span>
+        )}{' '}
+        <Link to={`${pagePath(worldId, i.id)}`}>{i.name}</Link> <VisibilityBadge value={i.visibility} />
+        {i.summary && <span className="muted small"> · {i.summary}</span>}
+      </span>
+      {isGM && (
+        <select
+          aria-label={`Who carries ${i.name}`}
+          value={i.heldBy ?? ''}
+          onChange={(e) => saveEntity({ ...i, heldBy: e.target.value || undefined, updatedAt: Date.now() })}
+        >
+          <option value="">Nobody</option>
+          {holders.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </li>
+  )
+})
 
 const DEFAULT_COIN = ['pp', 'gp', 'sp', 'cp']
 const STEPS = [1, 5, 10, 100]

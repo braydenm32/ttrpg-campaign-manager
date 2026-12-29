@@ -335,6 +335,21 @@ test('Start playing without players: no “Go live” tick, Record opens the con
   }
 })
 
+test('Party loot’s fold holds only names until it is opened, then every row with its carrier (SPEED-5)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/loot`)
+  const fold = page.locator('details.loot-else')
+  await expect(fold.locator('summary')).toContainText('Everything else in the world')
+  const count = Number(/\((\d+)\)/.exec(await fold.locator('summary').innerText())![1])
+  await expect(fold.locator('li')).toHaveCount(count)
+  await expect(fold.locator('select')).toHaveCount(0)
+  await fold.locator('summary').click()
+  await expect(fold.locator('select')).toHaveCount(count)
+  await expect(fold.locator('li a')).toHaveCount(count)
+  await fold.locator('summary').click()
+  await expect(fold.locator('select')).toHaveCount(0)
+  await expect(fold.locator('li')).toHaveCount(count)
+})
+
 test('loot given at the Lectern is in the player’s Party loot at once; “Keep it secret” keeps it out', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
