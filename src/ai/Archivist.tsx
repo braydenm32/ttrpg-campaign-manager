@@ -216,7 +216,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
         </div>
       )}
       <form
-        className="ask-box"
+        className={`ask-box ${turns.length || writing ? 'asked' : ''}`}
         onSubmit={(e) => {
           e.preventDefault()
           if (key) ask(question)
