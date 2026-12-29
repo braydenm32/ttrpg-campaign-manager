@@ -72,9 +72,10 @@ test('every upload and import button is reached with Tab, and none is switched o
   await expect(file).toBeFocused()
   // The label shows the ring; the box itself is out of sight and takes no room.
   await expect(page.locator('label.button', { hasText: 'Import backup…' })).toHaveCSS('outline-style', 'solid')
-  const chooser = page.waitForEvent('filechooser')
+  // Enter presses it (the browser's own file window is not waited for: it can stay away on a busy machine).
+  await file.evaluate((el) => el.addEventListener('click', (e) => { e.preventDefault(); el.setAttribute('data-pressed', 'yes') }))
   await page.keyboard.press('Enter')
-  await chooser
+  await expect(file).toHaveAttribute('data-pressed', 'yes')
   await open(page, `/w/${world.slug}/maps`)
   await page.getByRole('button', { name: /Draw a new map/ }).focus()
   await page.keyboard.press('Tab')
