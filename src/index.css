@@ -1285,6 +1285,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 /* Small inline checkboxes ("Players know") */
 .inline-check, .form label.inline-check { display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; color: inherit; }
 .inline-check input[type='checkbox'] { width: auto; }
+/* The importers' longer ones wrap instead of widening a phone's page (FIRSTRUN-8). */
+.inline-check.import-skip, .notes-ask .inline-check { white-space: normal; }
+:is(.import-skip, .notes-ask .inline-check) input[type='checkbox'] { flex: none; }
 .add-extra { margin: 1em .5em 0 0; }
 /* The TV screen is for looking at: links there go nowhere, so nobody at the table wanders into the GM's view. */
 .players-screen .markdown a { pointer-events: none; color: inherit; text-decoration: none; border: none; }

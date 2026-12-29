@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { markImported } from './importedMark'
-import { ENTITY_LABELS, type EntityType } from './db'
+import { kindLabel, lowerKind, type EntityType } from './db'
 import { Help } from './help'
 import { useWords } from './building'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
 import { Ico } from './icons'
-import { ArrowsClockwise, DownloadSimple, Export, Folder, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
+import { ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
@@ -29,6 +29,7 @@ const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; 
  * same importer without its heading, character sheets or export, for a new world's Getting started.
  */
 export function ImportPages({ worldId, system, compact }: { worldId: string; system: string; compact?: boolean }) {
+  const words = useWords()
   const [plan, setPlan] = useState<ImportPlan>()
   // The files read, and from where, so pictures picked afterwards (a Foundry scene's) join them.
   const [picked, setPicked] = useState<{ source: ImportSource; files: Map<string, Blob> }>()
@@ -46,7 +47,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       const files = await readFiles([...list])
       const p = await planImport(source, files)
       setPicked({ source, files })
-      if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label.slice(3)} export.`)
+      if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label} export.`)
       else setPlan(p)
     } catch (e) {
       if (e instanceof ZipError) console.warn('Reading the import:', e.reason)
@@ -103,9 +104,9 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       ) : (
         <div className="card">
           <p>
-            Found <strong>{plan.pages.length}</strong> pages from {plan.source}:{' '}
-            {counts.map(([t, n]) => `${n} ${(n === 1 ? ENTITY_LABELS[t].one : ENTITY_LABELS[t].many).toLowerCase()}`).join(', ')}.
-            {plan.skipped > 0 && <span className="muted"> {plan.skipped} other files were skipped.</span>}
+            Found <strong>{plan.pages.length}</strong> page{plan.pages.length === 1 ? '' : 's'} from {plan.source}
+            {counts.length > 0 && `: ${counts.map(([t, n]) => `${n} ${lowerKind(n === 1 ? kindLabel(t, worldId).one : kindLabel(t, worldId).many)}`).join(', ')}`}.
+            {plan.skipped > 0 && <span className="muted"> {plan.skipped === 1 ? '1 other file was' : `${plan.skipped} other files were`} skipped.</span>}
           </p>
           {!!plan.maps?.length && <ImportedMaps plan={plan} onPictures={async (list) => {
             if (!picked || !list?.length) return
@@ -120,8 +121,8 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               setBusy('')
             }
           }} />}
-          <p className="muted small">Everything comes in 🔒 GM only. The type of each page is a guess; change any page’s type when you edit it.</p>
-          <label className="inline-check small">
+          <p className="muted small">Everything comes in <Ico as={Lock} /> {words.hidden}. The type of each page is a guess; change any page’s type when you edit it.</p>
+          <label className="inline-check import-skip small">
             <input type="checkbox" checked={skipExisting} onChange={(e) => setSkipExisting(e.target.checked)} />
             Skip pages with the same name as one already in this world
           </label>
@@ -137,9 +138,16 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                   // Getting started's first step ticks on a real import.
                   if (n > 0 || counts.maps > 0) markImported(worldId)
                   const maps = counts.maps
+                  if (!n && !maps) {
+                    // Every page was skipped for its name: said, rather than “Added 0 pages”.
+                    const none = 'Nothing was added: this world already has a page of each of those names.'
+                    setDone(none)
+                    if (compact) toast(none)
+                    return setPlan(undefined)
+                  }
                   setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
-                  if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. They’re GM only until you reveal them.`)
+                  if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`)
                   setPlan(undefined)
                 } catch (e) {
                   console.warn('Import failed', e)
@@ -239,7 +247,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
     setBusy('Updating…')
     try {
       const { updated, added } = await updateFromNotes(worldId, u, replace)
-      setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (GM only).`)
+      setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (${words.hidden}).`)
       setU(undefined)
     } catch (e) {
       setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed: ${(e as Error).message}`)
