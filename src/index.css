@@ -89,6 +89,10 @@ body:has(.app-shell, .world-bare) {
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); min-height: 100vh; }
+/* Tick boxes, round buttons and sliders take the look's own accent, not the browser's blue (FRAME-31); on body, where Parchment sets its accent inside a world. */
+body { accent-color: var(--accent); }
+/* The example words in an empty box: the look's quiet text colour, not the browser's fainter grey (PAINT-3). */
+::placeholder { color: var(--muted); opacity: 1; }
 #root { min-height: 100vh; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; margin: 0 0 .5em; text-wrap: balance; }
 h1 { font-size: 1.9rem; }
