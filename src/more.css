@@ -92,6 +92,7 @@
   .more-screen :is(button, .button):not(.help-button, .swatch, .show-thumb, .link, .more-item) { min-width: 44px; }
   .more-screen summary { display: flex; align-items: center; gap: .4em; }
   .more-screen button.link { display: inline-flex; align-items: center; min-height: 44px; }
+  .more-screen .toolbox-link > a { display: inline-flex; align-items: center; min-height: 44px; }
   /* The "?" keeps its small look; the tap area around it grows without moving anything. */
   .more-screen .help-button { width: 44px; height: 44px; margin: -12px -10px; border-color: transparent; background: transparent; }
   .more-screen .help-button::after { inset: 0; }

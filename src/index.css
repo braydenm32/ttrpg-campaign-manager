@@ -2944,6 +2944,12 @@ span.arms-coming { filter: none; }
   .sidebar:not([data-open]) .areas .area-group.on .area { background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); }
   .sidebar:not([data-open]) .sidebar-foot .nav-foot-link { justify-content: center; padding-left: 0; padding-right: 0; }
 }
+/* Fingers (FRAME-38): the rail, the sidebar's lines and foot, and the top bar's date and search are 44px, as buttons are. */
+@media (min-width: 801px) and (pointer: coarse) {
+  .sidebar :is(.areas .area, .area-subtabs a, .foot-subtabs a, .nav-foot-link, .sidebar-bookmarks a, .sidebar-kept-fold, .rail-toggle) { min-height: 44px; }
+  .sidebar :is(.area-fold, .sidebar-line-off) { min-width: 44px; min-height: 44px; }
+  .topbar :is(a.world-date, .search-button) { min-width: 44px; min-height: 44px; justify-content: center; }
+}
 /* Round 3, the lectern group: the Lectern on a laptop (the owner's answer 9a). A phone is left as it was. */
 @media (max-width: 800px) {
   .fight-bar.fight-bar-waiting { display: none; }
