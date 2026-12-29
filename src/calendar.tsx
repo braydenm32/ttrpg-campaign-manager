@@ -1130,7 +1130,7 @@ export function MonthGrid({
         {Array.from({ length: days }, (_, i) => {
           const day = i + 1
           const { t, runs, evs, ses, named } = onDay_(day)
-          const column = (lead + i) % Math.min(cols, 10)
+          const column = (lead + i) % cols
           return (
             <div
               key={day}
