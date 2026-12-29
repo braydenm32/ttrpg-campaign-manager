@@ -648,6 +648,7 @@ button.chip { border-color: var(--control-line, var(--border)); }
 .group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; }
 .group-list li.row { gap: 4px; flex-wrap: nowrap; align-items: center; }
 .group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.group-list .group-place > span { flex: none; white-space: nowrap; }
 .group-list form.row input, .picked-panel form.row input { flex: 1; min-width: 0; }
 .own-colours { margin: .25em 0; }
 .own-colours summary { cursor: pointer; }
