@@ -51,7 +51,9 @@ export function PrintedNames({
         const name = nameOf(p).trim()
         if (isRealm(p) || skip(name) || (p.pieceId && (shared.get(name) ?? 0) > 1)) return []
         if (p.position) return [{ p, name, at: p.position, point: true }]
-        return p.points?.length ? [{ p, name, at: middle(p.points), point: false }] : []
+        // (a region's name keeps off the pins and theirs, as a realm's does; a linked piece's stays by its piece: MAPSBUILD-14)
+        const clear = p.points && !p.pieceId ? realmNameSpot(p.points, name, spots, unit) : undefined
+        return p.points?.length ? [{ p, name, at: clear ?? middle(p.points), point: false }] : []
       })
     : []
   if (!realms.length && !places.length) return null
