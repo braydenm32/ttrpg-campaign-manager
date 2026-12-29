@@ -129,7 +129,11 @@ export default function WorldSettings() {
     if (!at || !ready) return
     let moved = false
     const go = () => {
-      if (!moved) document.getElementById(`settings-${at}`)?.scrollIntoView({ block: 'start' })
+      const part = moved ? null : document.getElementById(`settings-${at}`)
+      if (!part) return
+      // A part near the top of a short page is in view from the top: a scroll of a few pixels only put the section's title under the bar (FRAME-27).
+      if (part.getBoundingClientRect().top + window.scrollY < window.innerHeight / 3) window.scrollTo(0, 0)
+      else part.scrollIntoView({ block: 'start' })
     }
     go()
     const stop = () => {
@@ -522,22 +526,24 @@ function WorldName({ world, update }: { world: World; update: (patch: Partial<Wo
   const before = useRef(world.name)
   const [empty, setEmpty] = useState(false)
   return (
-    <label onFocus={() => (before.current = world.name)} onBlur={() => setEmpty(false)}>
-      Name
-      <DraftText
-        value={world.name}
-        onCommit={(name) => {
-          const none = !name.trim()
-          setEmpty(none)
-          return update({ name: none ? before.current : name })
-        }}
-      />
+    <>
+      <label onFocus={() => (before.current = world.name)} onBlur={() => setEmpty(false)}>
+        Name
+        <DraftText
+          value={world.name}
+          onCommit={(name) => {
+            const none = !name.trim()
+            setEmpty(none)
+            return update({ name: none ? before.current : name })
+          }}
+        />
+      </label>
       {empty && (
         <small className="muted" role="status">
           {before.current.trim() ? `A world needs a name: it stays “${before.current.trim()}” until you type another.` : 'A world needs a name.'}
         </small>
       )}
-    </label>
+    </>
   )
 }
 
