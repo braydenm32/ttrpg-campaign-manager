@@ -1052,7 +1052,7 @@ const tell = (p: Page, table: string, id: string, by?: [index: string, key: stri
     [table, id, by] as const,
   )
 
-/** Whether a player's screen covers these picture points (its cover is a picture a pixel a cell, over the whole 700 × 700 map). */
+/** Whether a player's screen covers these picture points (its cover is a picture a few pixels to a square, over the whole 700 × 700 map). */
 const coveredOn = (p: Page, pts: XY[]) =>
   p.evaluate(async (pts) => {
     const el = document.querySelector<HTMLImageElement>('.live-map-layer img.own-cover')

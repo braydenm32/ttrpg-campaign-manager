@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
+import { RoomForNames } from '../mapNames'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
 import { goToScene } from '../sceneCards'
@@ -30,7 +31,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Circle as Circle_, Rectangle, Sun, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -1841,6 +1842,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             }}
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
+          <RoomForNames />
           <FocusPin pin={selected ?? selectedToken} />
           <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
@@ -2194,6 +2196,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
     } catch {
       // Storage blocked: start from the whole map.
     }
+    // (one far smaller than the whole map was kept by an older version as the map left the page: not a view anyone chose)
+    if (saved && !(saved.zoom >= map.getBoundsZoom(bounds) - 2)) saved = undefined
     if (saved) map.setView([saved.lat, saved.lng], saved.zoom, { animate: false })
     else {
       const size = map.getSize()
@@ -2222,6 +2226,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
   }, [party])
   useMapEvents({
     moveend: () => {
+      const { x, y } = map.getSize()
+      if (!x || !y) return
       const c = map.getCenter()
       try {
         sessionStorage.setItem(viewKey(mapId), JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }))
@@ -2373,9 +2379,16 @@ function FogBar({
     })
   }
   const uncoverAll = async () => {
+    // tokens standing under the fog come out with it, foes among them
+    const under = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.token && p.visibility === 'players' && !pinRevealed(fog, p))
+    const named = under.slice(0, 6).map((p) => `“${p.label || 'Token'}”`)
     const ok = await ask({
       title: 'Uncover the whole map?',
-      see: [map.visibility === 'players' ? `All of “${map.name}”, at once` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`, 'Every pin you’ve revealed on it'],
+      see: [
+        map.visibility === 'players' ? `All of “${map.name}”, at once` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`,
+        'Every pin you’ve revealed on it',
+        ...(under.length ? [`${under.length === 1 ? 'A token' : `${under.length} tokens`} now under the fog: ${named.join(', ')}${under.length > named.length ? ` and ${under.length - named.length} more` : ''}`] : []),
+      ],
       kept: ['Pins and anything marked GM only'],
       confirm: 'Uncover all',
     })
@@ -2429,29 +2442,29 @@ function FogBar({
           <span className="see-row">
             <span className="segmented">
               <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
-                ☀️ Uncover
+                <Ico as={Sun} /> Uncover
               </button>
               <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
             <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
-              ↶ Undo
+              <Ico as={ArrowCounterClockwise} /> Undo
             </button>
             <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">
-              ↷ Redo
+              <Ico as={ArrowClockwise} /> Redo
             </button>
           </span>
           <span className="see-row">
             <span className="segmented">
               <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
-                ⬤ Circle
+                <Ico as={Circle_} /> Circle
               </button>
               <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
-                ▭ Box
+                <Ico as={Rectangle} /> Box
               </button>
               <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
-                ⬠ Shape
+                <Ico as={PolygonIcon} /> Shape
               </button>
               {rooms && (
                 <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
@@ -2617,6 +2630,9 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const told = () => {
+      // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
+      const box = map.getContainer()
+      if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
       // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
       const was = map.getSize()
       const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
@@ -2806,7 +2822,7 @@ function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
   return (
     <>
       <button className={shown ? '' : 'primary'} onClick={() => put('reveal')} title="Lift the fog from this region for the players">
-        ☀️ Uncover
+        <Ico as={Sun} /> Uncover
       </button>
       {shown && (
         <button onClick={() => put('hide')} title="Put the fog back over this region">
@@ -3031,7 +3047,7 @@ function PinEditor({
               <input type="checkbox" checked={joins} onChange={(e) => onJoins(e.target.checked)} /> Join to pins
             </label>
           )}
-          {reshaping && <span className="muted small">Drag a dot to move a bend. Tap a small dot to add one, a big dot to take it out.</span>}
+          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}</span>}
         </div>
       )}
       <div className="row wrap">
@@ -3109,7 +3125,7 @@ function PinEditor({
         <span>
           Layer <Help topic="pinLayers" />
         </span>
-        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade, Ruins' : 'e.g. Roads, Realms, Quest sites, Danger'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
+        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade' : 'e.g. Roads, Realms, Quests'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
         <datalist id={`pin-layers-${pin.id}`}>
           {[...new Set([...layers, ...LAYER_IDEAS])].map((c) => (
             <option key={c} value={c} />
@@ -3243,7 +3259,9 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const pins = all.filter((p) => !p.token)
   const tokens = all.filter((p) => p.token)
   const shown = pins.filter((p) => p.visibility === 'players').length
-  const shownTokens = tokens.filter((p) => p.visibility === 'players').length
+  // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
+  const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
+  const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
   return (
     <VisibilityControl
@@ -3256,7 +3274,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}`] : [])]}
+      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : [])]}
     />
   )
 }

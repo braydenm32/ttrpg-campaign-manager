@@ -58,7 +58,10 @@
 .handout-row > button, .handout-actions { flex: none; }
 @media (max-width: 700px) {
   .handout-row { flex-wrap: wrap; }
+  /* (the name has the line to itself, its buttons under it: a long one ran underneath them, MAPSPLAY-12) */
+  .handout-row > .handout-text { flex-basis: 100%; }
 }
+.handout-text > button.link { white-space: normal; overflow-wrap: anywhere; text-align: left; min-width: 0; }
 
 /* ——— Rows of buttons keep clear of what's above and below them ———
    Found by measuring every screen on a laptop and a phone for buttons and boxes that touch (December 2026). */

@@ -68,6 +68,7 @@
 .tv-piece .screen-box .turn-order ol { margin: 0; gap: .25em; }
 .tv-piece .screen-box .turn-order li { background: rgb(255 255 255 / .08); color: inherit; padding: .3em .6em; }
 .tv-piece .screen-box .turn-order li.active { background: #f3e7cc; color: #1b1508; font-weight: 700; }
+.tv-piece .screen-box .turn-order li .small { font-size: max(.8rem, .7em); text-transform: uppercase; letter-spacing: .06em; }
 .tv-piece .screen-box .turn-order li .muted, .tv-piece .screen-box .timer-list .muted { color: #d8ccb3; }
 .tv-piece .screen-box .timer-list { margin: 0; gap: .25em; }
 .tv-piece .screen-box .timer-list li { background: rgb(255 255 255 / .08); padding: .3em .6em; }

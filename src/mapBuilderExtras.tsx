@@ -4,10 +4,14 @@
  */
 import { useState } from 'react'
 import { Help } from './help'
+import { forDevice } from './onPhone'
 import { toast } from './undo'
 import { tintOf } from './mapArt/classic'
 import { hexColour, MAP_COLOURS, mapColours, type Drawing, type MapColour } from './mapDrawing'
 import { GROUP_MOST, GROUPS_MOST, saveGroups, type PieceGroup } from './mapPicks'
+
+/** A phone or tablet: a finger, and no Shift key to hold. */
+const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 /** What shows in place of a piece's own panel while several things are picked. */
 export function PickedPanel({ count, shapes, full, onDuplicate, onDelete, onSave, onClose }: {
@@ -105,7 +109,7 @@ export function SelectOptions({ worldId, groups, others, several, setSeveral, on
       <label className="check">
         <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} /> Pick several <Help topic="pickSeveral" />
       </label>
-      <p className="muted small">{several ? 'Click things to add them or take them out. Drag across the map to pick everything in a box.' : 'Or hold Shift: click to add a thing, drag to pick everything in a box.'}</p>
+      <p className="muted small">{several ? forDevice('Click things to add them or take them out. Drag across the map to pick everything in a box.') : touchOnly() ? 'Tick it to pick more than one thing at once.' : 'Or hold Shift: click to add a thing, drag to pick everything in a box.'}</p>
       <h3>
         Saved groups <Help topic="pieceGroups" />
       </h3>

@@ -1907,16 +1907,19 @@ export function goLiveWith(worldId: string, session: Pick<Session, 'id'>) {
  * The session this device's table screen follows (the GM's own world; src/screenTable.tsx): the one the GM is running live,
  * as players' phones get it, when there is one; else one started and not marked played with a fight or
  * timers up, the one started last; else the last one started and not played (for the title alone).
+ * "Go live to players" counts as starting here (Session.liveAt): the live link itself belongs to the tab it was
+ * pressed in, and the table screen is another tab, so it would show no fight while the phones had one.
  */
 export async function ownTableSession(worldId: string, liveId: string | undefined) {
+  const begun = (s: Session) => Math.max(s.startedAt ?? 0, s.liveAt ?? 0)
   const open = (await db.sessions.where({ worldId }).toArray())
     .filter((s) => !s.playedAt && !!s.lectern)
-    .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.number - a.number)
-  // Only a session that has started: a fight carried on to the next session (marked played with
+    .sort((a, b) => begun(b) - begun(a) || b.number - a.number)
+  // Only a session that has started or gone live: a fight carried on to the next session (marked played with
   // the fight still going) waits for that night, and the TV goes back to its title card meanwhile.
-  const busy = open.filter((s) => !!s.startedAt && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
+  const busy = open.filter((s) => !!begun(s) && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
   const live = liveId ? await db.sessions.get(liveId) : undefined
-  return live && live.worldId === worldId && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!s.startedAt))
+  return live && live.worldId === worldId && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!begun(s)))
 }
 
 /** The session the GM is live with in this world right now, if any (for code that isn't drawing a screen). */

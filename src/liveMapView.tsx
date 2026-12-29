@@ -3,6 +3,7 @@ import { realmNameSpot } from './mapLineKinds'
 import L from 'leaflet'
 import { partyIcon } from './partyIcon'
 import 'leaflet/dist/leaflet.css'
+import { RoomForNames } from './mapNames'
 import { Fragment, useEffect, useMemo, type ReactNode } from 'react'
 import { ImageOverlay, MapContainer, Marker, Pane, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
@@ -166,7 +167,7 @@ export default function LiveMapView({
       <Fit bounds={bounds} always={!!big} resize={!!fill} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
       {!big && zoomButtons && <ZoomControl position="bottomright" />}
-      <RoomForNames pins={marks} />
+      <RoomForNames />
       {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
         <ImageOverlay
@@ -269,41 +270,6 @@ const colourOf = (c: string) => (COLOUR.test(c) ? c : '#e0b354')
 function pinIcon(p: LivePin) {
   const glyph = p.number ? `<b class="pin-no">${Math.round(p.number)}</b>` : '📍'
   return L.divIcon({ className: '', html: `<div class="map-pin" style="--c:${colourOf(p.color)}"><span>${glyph}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 36] })
-}
-
-/**
- * Names that would sit on top of one another are left out until there's room (zooming in on a
- * phone brings them back): on a whole map seen small, a heap of labels hides the map itself.
- */
-function RoomForNames({ pins }: { pins: LivePin[] }) {
-  const map = useMap()
-  useEffect(() => {
-    let frame = 0
-    const tidy = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const names = [...map.getContainer().querySelectorAll<HTMLElement>('.leaflet-tooltip')]
-        names.forEach((el) => el.classList.remove('crowded'))
-        const kept: DOMRect[] = []
-        for (const el of names) {
-          const r = el.getBoundingClientRect()
-          const hit = kept.some((k) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top)
-          if (hit) el.classList.add('crowded')
-          else kept.push(r)
-        }
-      })
-    }
-    tidy()
-    // Once the map has settled into its box (see Fit).
-    const soon = setTimeout(tidy, 400)
-    map.on('zoomend moveend resize', tidy)
-    return () => {
-      cancelAnimationFrame(frame)
-      clearTimeout(soon)
-      map.off('zoomend moveend resize', tidy)
-    }
-  }, [map, pins])
-  return null
 }
 
 /**

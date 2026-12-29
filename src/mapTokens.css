@@ -12,13 +12,13 @@
   position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
   /* (no wider than its token and a little more, so a party standing side by side stays readable) */
   max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
+  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff; pointer-events: none;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
 /* A foe's rough health word, under its name (players' screens only): calm colours, and the word is always there. */
 .map-token-health {
-  position: absolute; top: calc(100% + 3px + 1.15 * clamp(10px, .82em, 13px)); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: clamp(9px, .7em, 12px); font-weight: 700; line-height: 1.1; pointer-events: none;
+  position: absolute; top: calc(100% + 3px + 1.15 * clamp(.8rem, .82em, 13px)); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: .8rem; font-weight: 700; line-height: 1.1; pointer-events: none;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
 }
 .map-token-health.health-unhurt { color: #b9d8b0; }
@@ -26,7 +26,7 @@
 .map-token-health.health-bloodied { color: #f2a99f; }
 .map-token-health.health-down { color: #c9c3bb; font-style: italic; }
 .map-token-health.health-hidden { color: #9fd8cf; font-style: italic; font-weight: 600; }
-.players-screen .live-map.big .map-token-health { font-size: clamp(.7rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
+.players-screen .live-map.big .map-token-health { font-size: clamp(.8rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
 .map-token.down { opacity: .45; filter: grayscale(1); }
 .map-token.hidden { border-style: dashed; opacity: .7; background: color-mix(in srgb, var(--c) 18%, #1a1612); }
 .map-token.hidden .map-token-face { opacity: .65; }
@@ -70,6 +70,10 @@
 .token-row-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .55em; }
 .token-row .token-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-row .token-row-note { margin-left: auto; flex: none; font-size: max(.8rem, .82em); color: var(--muted); display: inline-flex; align-items: center; gap: .25em; }
+.token-row-names { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.token-row-names > * { max-width: 100%; }
+.token-row .token-row-names .token-row-note { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-fight-start, .token-add-open { margin-top: .6em; }
 .token-dot { flex: none; box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: max(.8rem, .68em); font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .token-dot img { width: 100%; height: 100%; object-fit: cover; }
 .token-dot.hidden { border-style: dashed; }
@@ -83,7 +87,7 @@
 .token-lending p { margin: 0; }
 .token-lend-list { margin-top: .35em; display: flex; flex-direction: column; align-items: flex-start; gap: .2em; }
 .token-card .token-health-note { margin: 0; }
-.token-add { margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
+.token-add { outline: none; margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
 .token-add .fighter-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
 .token-add .row { gap: .4em; }
 @media (pointer: coarse), (max-width: 600px) {
@@ -112,13 +116,16 @@
 .token-label.down { opacity: .45; }
 .token-label-name {
   position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
-  max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: clamp(10px, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff;
+  /* (whole where there is room; src/mapNames.tsx cuts it to its token's width, or leaves it out, beside another name) */
+  max-width: max(calc(100% + 16px), 15em); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: #fff;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
+.token-label-name.short { max-width: 100%; }
+/* (its health word stays: a foe's name may be left out, how hurt it is not) */
 .token-label-word {
-  position: absolute; top: calc(100% + 3px + 1.15 * clamp(10px, .82em, 13px)); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: clamp(9px, .7em, 12px); font-weight: 700; line-height: 1.1;
+  position: absolute; top: calc(100% + 3px + 1.15 * clamp(.8rem, .82em, 13px)); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: .8rem; font-weight: 700; line-height: 1.1;
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
 }
 .token-label-word.health-unhurt { color: #b9d8b0; }
@@ -126,5 +133,5 @@
 .token-label-word.health-bloodied { color: #f2a99f; }
 .token-label-word.health-down { color: #c9c3bb; font-style: italic; }
 .token-label-word.health-hidden { color: #9fd8cf; font-style: italic; font-weight: 600; }
-.players-screen .live-map.big .token-label-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); }
-.players-screen .live-map.big .token-label-word { font-size: clamp(.7rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
+.players-screen .live-map.big .token-label-name, .master-map .live-map .token-label-name { font-size: clamp(.8rem, .55rem + .7cqw, 1.5rem); }
+.players-screen .live-map.big .token-label-word, .master-map .live-map .token-label-word { font-size: clamp(.8rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }

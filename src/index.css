@@ -488,6 +488,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .swatches { display: flex; gap: 4px; }
 .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
 .swatch.on { border-color: var(--text); }
+/* A thin edge round every colour, so white shows on parchment and near-black on the dark look. */
+.pin-editor .swatch { box-shadow: 0 0 0 1px var(--control-line, var(--border)); }
 
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 2000; padding: 1em; }
@@ -591,6 +593,16 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .page-header > .row { flex-wrap: wrap; justify-content: flex-end; }
 
 /* Map builder */
+@media (min-width: 801px) { .builder-menu { display: flex; align-items: center; gap: .5em; } .builder-actions { align-items: center; } }
+@media (pointer: coarse) {
+  /* Fingertip sized: the sliders, the piece groups' headings, Show and Lock, and the bar's buttons on a tablet. */
+  .builder-panel input[type=range] { min-height: 44px; }
+  .piece-group > summary { min-height: 44px; box-sizing: border-box; padding-block: .7em; }
+  .builder-bar > a:first-child { min-height: 44px; display: inline-flex; align-items: center; }
+  .builder-menu > button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .map-layers td > label { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+  .map-layers td > label input { width: 20px; height: 20px; }
+}
 .builder .map-body { background: var(--map-bg); }
 .builder-tools { display: flex; flex-direction: column; gap: 2px; padding: .5em; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; }
 .builder-tools button { flex-direction: column; gap: 0; padding: .4em .3em; font-size: .8rem; min-width: 64px; border-color: transparent; background: transparent; }
@@ -627,6 +639,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .builder-panel h2 { margin: 0; }
 .swatch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .swatch-grid button { justify-content: flex-start; font-size: .85rem; padding: .35em .5em; }
+.line-sample { flex: none; background: #efe6cc; border-radius: 3px; }
 .swatch-grid button.on, .stamp-grid button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); }
 .chip { border-radius: 4px; border: 1px solid var(--border); flex: none; }
 /* A chip you press is a control: its edge is as easy to see as a button's (POLISH-6). */
@@ -638,9 +651,10 @@ button.chip { border-color: var(--control-line, var(--border)); }
 .select-options { margin-top: .75em; display: grid; gap: .35em; }
 .select-options h3 { margin: .6em 0 0; font-size: 1rem; }
 .select-options p, .picked-panel p { margin: 0; }
-.group-list { display: grid; gap: 4px; margin: 0; padding: 0; }
+.group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; }
 .group-list li.row { gap: 4px; flex-wrap: nowrap; align-items: center; }
-.group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.group-list .group-place > span { flex: none; white-space: nowrap; }
 .group-list form.row input, .picked-panel form.row input { flex: 1; min-width: 0; }
 .own-colours { margin: .25em 0; }
 .own-colours summary { cursor: pointer; }
@@ -1105,7 +1119,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 
 /* Soundboard */
 .sound-group { display: flex; flex-direction: column; gap: .3em; margin-bottom: .5em; }
-.sound-button { display: inline-flex; align-items: center; gap: .3em; }
+.sound-button { display: inline-flex; align-items: center; gap: .3em; max-width: 100%; min-width: 0; }
+.sound-button > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.sound-button > button > svg { flex: none; }
 .sound-button input[type='range'] { width: 70px; }
 .sound-table { width: 100%; border-collapse: collapse; }
 .sound-table td, .sound-table th { padding: .3em; text-align: left; vertical-align: top; }
@@ -1210,7 +1226,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
 .show-thumbs { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; max-height: 220px; overflow: auto; }
 .show-thumb { padding: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 6px; }
-.show-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.show-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .players-screen { min-height: 100cqh; padding: 2em; display: flex; flex-direction: column; align-items: center; gap: 1em; font-size: 1.25rem; }
 .players-screen > h1, .screen-show > h1 { font-size: 2.6rem; text-align: center; }
 .players-screen .showing-view { width: min(1200px, 100%); }
@@ -1779,7 +1795,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .page-picker > input { width: 100%; }
 .page-picker-list { position: absolute; z-index: 50; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: .25em; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / .3); max-height: 18em; overflow: auto; }
 .page-picker-list li { padding: 0; }
-.page-picker-list li > button { display: block; width: 100%; text-align: left; border: none; background: transparent; padding: .35em .5em; border-radius: 6px; }
+.page-picker-list li > button { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; border: none; background: transparent; padding: .35em .5em; border-radius: 6px; }
 .page-picker-list li.active > button { background: var(--panel-2); }
 .page-picker-list li.muted { padding: .3em .5em; }
 .add-relation .relation-who { min-width: 14em; flex: 1 1 14em; }
@@ -2161,7 +2177,8 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-thumbs:has(.named) { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5em; max-height: 280px; align-items: start; }
 .show-thumb.named { width: auto; height: auto; display: flex; flex-direction: column; align-items: stretch; gap: .2em; padding: .2em; background: none; border: 1px solid transparent; white-space: normal; }
 .show-thumb.named .thumb-img { display: block; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--panel-2); }
-.show-thumb.named img { width: 100%; height: 100%; object-fit: cover; }
+/* (cut from the top, as the faces under Who's speaking are, so a tall portrait keeps its head: MAPSPLAY-25) */
+.show-thumb.named img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .show-thumb.named .thumb-name { font-size: .8rem; line-height: 1.2; color: var(--muted); text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 /* Picked: one gold ring round picture and name, not a ring inside a ring. */
 .show-thumb.named.on { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -2478,6 +2495,15 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .map-panel .entity-list li > a { display: inline-flex; align-items: center; min-height: 44px; }
   .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
 }
+/* A tablet's too (MAPSPLAY-20). */
+@media (pointer: coarse) {
+  .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
+}
+/* + and − in the look's own colours; they were plain white in both (MAPSPLAY-24, MAPSBUILD-24). */
+.leaflet-container .leaflet-control-zoom a { background: var(--panel); color: var(--text); border-bottom-color: var(--border); }
+.leaflet-container .leaflet-control-zoom a:is(:hover, :focus-visible) { background: var(--panel-2); color: var(--text); }
+.leaflet-container .leaflet-control-zoom a.leaflet-disabled { background: var(--panel); color: var(--muted); }
+.leaflet-container .leaflet-control-zoom { border-color: var(--border); }
 .pan-tip-touch { display: none; }
 @media (pointer: coarse) {
   .pan-tip { display: none; }
@@ -2565,8 +2591,16 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .group-post .row { margin: 0; gap: .4em; }
 .group-post-text { margin: 0; overflow-wrap: anywhere; }
 .group-post-close { min-width: 44px; min-height: 44px; }
+/* On a map with a panel open it stands beside the panel, never over its buttons (MAPSPLAY-5). */
+@media (min-width: 801px) {
+  body:has(.map-page .map-panel) .group-post { right: calc(340px + 1em); }
+  /* (there the note is under it: above the playing bar it stands higher, and so does this) */
+  body:has(.playing-dock):has(.map-page .map-panel) .group-post { bottom: calc(var(--playbar-h, 0px) + 5.5em); }
+}
 @media (max-width: 700px) {
-  .group-post { right: 1em; bottom: calc(5.5em + env(safe-area-inset-bottom)); }
+  /* (above the note as well as the bars at the foot: the note about what was shown came down on top of it, MAPSPLAY-5) */
+  .group-post { right: 1em; bottom: calc(var(--bottombar-h, 0px) + 5.5em + env(safe-area-inset-bottom)); }
+  body:has(.playing-dock) .group-post { bottom: calc(var(--bottombar-h, 0px) + var(--playbar-h, 0px) + 5.5em + env(safe-area-inset-bottom)); }
   .group-post button { min-height: 44px; }
 }
 
@@ -3146,6 +3180,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (pointer: coarse) {
   .map-up { min-height: 44px; }
 }
+.map-card .card-title { overflow-wrap: anywhere; }
 .map-card-inside { border-left: 3px solid var(--accent); }
 .map-inside { margin: .2em 0 0; }
 /* print: the names on a printed map, and the choice between names and a key (17a), never on paper */

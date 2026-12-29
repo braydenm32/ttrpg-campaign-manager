@@ -43,6 +43,15 @@
 .speaker-name { font-family: var(--font-book); font-weight: 600; font-size: 1.15em; color: var(--heading); }
 .speaker-line { font-style: italic; overflow-wrap: anywhere; }
 .players-screen .speaker-card.big { position: fixed; z-index: 5; left: 50%; bottom: clamp(1em, 4cqh, 3em); transform: translateX(-50%); width: min(70cqw, 60rem); margin: 0; font-size: clamp(1rem, .6rem + 1.4cqw, 2.2rem); background: rgb(13 13 18 / .9); color: #f3e7cc; border-color: rgb(217 173 85 / .6); }
+/* Beside the turn order and the timers, not under them; and the clock in a corner at the foot stands above the card (MAPSPLAY-6). */
+@container (min-width: 761px) and (min-aspect-ratio: 1/1) {
+  .players-screen:has(.screen-table:not(.alone)) .speaker-card.big { left: calc((100cqw - clamp(15rem, 24cqw, 30rem) - 1rem) / 2); width: min(70cqw, 60rem, 100cqw - clamp(15rem, 24cqw, 30rem) - 4rem); }
+}
+.players-screen:has(.speaker-card.big) .screen-clock-corner:is(.at-bl, .at-br) { bottom: calc(clamp(1em, 4cqh, 3em) + 7 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
+/* The title card, or the clock on its own, gives the card at the foot its room. */
+.players-screen:has(.speaker-card.big) .screen-clock-full { margin-bottom: calc(clamp(1em, 4cqh, 3em) + 8.5 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
+.players-screen:has(.speaker-card.big) .title-card .title-cover { max-height: 34cqh; }
+.players-screen:has(.speaker-card.big) .title-card { padding-bottom: calc(6 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
 .players-screen .speaker-card.big .speaker-name { color: #f0d79c; }
 .players-screen .speaker-card.big .speaker-face { width: 4em; height: 4em; }
 @keyframes speaker-in { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }

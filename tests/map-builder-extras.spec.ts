@@ -364,6 +364,43 @@ test('a dragged piece is drawn alone as it moves, and the map is drawn whole onc
   }
 })
 
+test('a label is dragged alone too, and a search for a piece lists those whose name starts with the word first (SPEED-4, MAPSBUILD-10)', async ({ page, world, pageErrors }) => {
+  const name = 'Test Hall (label)'
+  try {
+    await newMap(page, world, name, /Battle map or dungeon/)
+    await tool(page, 'Place').click()
+    await panel(page).getByLabel('Find a piece').fill('table')
+    const found = await panel(page).locator('.stamp-grid button').allInnerTexts()
+    const starts = found.map((t) => /^table/i.test(t.trim()))
+    expect(starts[0]).toBe(true)
+    // (none that starts with it after one that doesn't)
+    expect(starts.lastIndexOf(true)).toBeLessThan(starts.includes(false) ? starts.indexOf(false) : starts.length)
+    await tool(page, 'Label').click()
+    await panel(page).getByPlaceholder(/Type, then/).fill('The long gallery')
+    await clickMap(page, [400, 400])
+    await saved(page)
+    const label = async () => (await mapNamed(page, name))!.drawing.shapes.find((s) => s.kind === 'label') as { at: Point } | undefined
+    await expect.poll(async () => !!(await label())).toBe(true)
+    const at = (await label())!.at
+    await tool(page, 'Select').click()
+    const from = await onScreen(page, at)
+    const to = await onScreen(page, [800, 600])
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 10 })
+    const over = page.locator('.builder-stage div.builder-art canvas')
+    await expect.poll(() => over.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0)
+    expect((await label())!.at).toEqual(at)
+    await page.mouse.up()
+    await saved(page)
+    await expect.poll(async () => near((await label())!.at, [800, 600], 40)).toBe(true)
+    await expect.poll(() => over.evaluate((c: HTMLCanvasElement) => c.width)).toBe(0)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await removeMap(page, name)
+  }
+})
+
 test('a map’s own colours change its picture, and a label takes a colour of its own', async ({ page, world, pageErrors }) => {
   const name = 'Test Shire (colours)'
   try {

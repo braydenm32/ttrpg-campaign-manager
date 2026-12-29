@@ -16,6 +16,7 @@ import { SpeakerCard } from './speaking'
 import { partyOf } from './sessions'
 import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
+import { useBuilding } from './building'
 import { Ico } from './icons'
 import { toast } from './undo'
 import './tvScreen.css'
@@ -208,7 +209,8 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
   const clockOnly = clock && (world.gameTime!.place === 'full' || !shown)
   const top = on('title') || on('weather') || !!info.journey
   // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
-  const nothingElse = !shown && !clock && !top && !on('party')
+  // (someone speaking counts: in the middle the list lay over their name, MAPSPLAY-6)
+  const nothingElse = !shown && !clock && !top && !on('party') && !info.speaker
   return (
     <div className={`players-screen world-bare ${items.length ? 'with-spread' : ''}`}>
       <SceneBackdrop world={world} />
@@ -239,6 +241,7 @@ const sessionLine = (s: ScreenInfo['session']) => (!s ? '' : /^session \d+$/i.te
 /** `waiting`: nothing is up (not the curtain), so it says what will appear. */
 function TitleCard({ world, info, small, waiting }: { world: World; info: ScreenInfo; small?: boolean; waiting?: boolean }) {
   const cover = useAssetUrl(world.coverId)
+  const building = useBuilding(world)
   return (
     <div className={`players-screen-idle title-card ${small ? 'small' : ''}`} role="status">
       {cover ? <img className="title-cover" src={cover} alt="" /> : <img src={logo} alt="" />}
@@ -246,7 +249,7 @@ function TitleCard({ world, info, small, waiting }: { world: World; info: Screen
       {info.campaign && <p className="title-campaign">{info.campaign}</p>}
       {info.session && <p className="title-session">{sessionLine(info.session)}</p>}
       {info.scene && <p className="muted">{info.scene.name}</p>}
-      {waiting && <p className="muted">Nothing on screen yet. What your GM shows the table appears here.</p>}
+      {waiting && !info.speaker && <p className="muted">Nothing on screen yet. {building ? 'What you show appears here.' : 'What your GM shows the table appears here.'}</p>}
     </div>
   )
 }

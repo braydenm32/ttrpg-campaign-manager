@@ -269,6 +269,20 @@ export interface TokenMovers {
   loans?: TokenLoans
 }
 
+/**
+ * Add a token's boxes open under the lists, often below the foot of the panel: brought into view as they
+ * open, with the keyboard's place moved there (the button that opened them has gone), and so is the list
+ * of pages as it opens (MAPSPLAY-8).
+ */
+const bringUp = (el: HTMLDivElement | null) => {
+  if (!el) return
+  el.focus({ preventScroll: true })
+  el.scrollIntoView({ block: 'nearest' })
+}
+const bringUpList = (el: HTMLElement) => {
+  requestAnimationFrame(() => el.querySelector('.page-picker-list')?.scrollIntoView({ block: 'nearest' }))
+}
+
 /** The GM's Tokens panel: the party, everyone else, adding a token, and the picked token's card. */
 export function TokensPanel({
   map,
@@ -441,14 +455,16 @@ export function TokensPanel({
                   <li key={t.id} className={`token-row${selected?.id === t.id ? ' on' : ''}`}>
                     <button type="button" className="link" onClick={() => select(t.id)}>
                       <TokenDot name={name} colour={t.color} side={t.token?.side ?? 'foe'} page={page} hidden={t.visibility === 'gm'} />
-                      <span className="token-row-name">{name}</span>
-                      {t.visibility === 'gm' ? (
+                      {/* (what players call it goes on a line of its own: beside the name, it squeezed the name out) */}
+                      <span className="token-row-names">
+                        <span className="token-row-name">{name}</span>
+                        {t.visibility !== 'gm' && t.label !== name && <span className="token-row-note">players see “{t.label}”</span>}
+                      </span>
+                      {t.visibility === 'gm' && (
                         <span className="token-row-note">
                           <Ico as={EyeSlash} /> {outOfSight(map, t) ? 'Out of sight' : 'Hidden'}
                         </span>
-                      ) : t.label !== name ? (
-                        <span className="token-row-note">players see “{t.label}”</span>
-                      ) : null}
+                      )}
                     </button>
                   </li>
                 )
@@ -474,7 +490,7 @@ export function TokensPanel({
               <Ico as={Plus} /> Add a token
             </button>
           ) : (
-            <div className="token-add">
+            <div className="token-add" tabIndex={-1} ref={bringUp} onFocusCapture={(e) => bringUpList(e.currentTarget)}>
               {notDown.length > 0 && (
                 <div>
                   <div className="small">Tonight’s combatants</div>

@@ -6,7 +6,10 @@
 /* Pins here are only looked at: the map under them takes the drag. */
 .live-map .leaflet-marker-icon, .live-map .leaflet-tooltip { pointer-events: none; }
 /* A name with no room (another name is already there) waits until there is: zoom in on a phone. */
-.live-map .leaflet-tooltip.crowded { visibility: hidden; }
+.leaflet-container :is(.leaflet-tooltip, .token-label-name).crowded { visibility: hidden; }
+/* A name that always shows is centred over its pin here, never by asking how wide it is (src/mapNames.tsx); whole pixels where the browser can, so the letters stay crisp. */
+.leaflet-tooltip.name-top { translate: -50% -100%; translate: round(-50%, 1px) round(-100%, 1px); }
+.leaflet-tooltip.name-center { translate: -50% -50%; translate: round(-50%, 1px) round(-50%, 1px); }
 .showing-modal .live-map { max-height: min(64vh, 36rem); }
 .handout-paper .live-map-foot { font-family: var(--font); font-size: .82rem; }
 
@@ -71,7 +74,7 @@
 
 /* Spell shapes (src/mapShapes.tsx) and their list in the Shapes bar. */
 .shapes-bar .shape-list { gap: .3rem; }
-.shape-chip { display: inline-flex; align-items: center; gap: .25rem; border-left: 4px solid var(--c); }
+.shape-chip { display: inline-flex; align-items: center; gap: .25rem; padding-left: .5em; border-left: 4px solid var(--c); }
 .shape-chip button { padding: 0 .3rem; min-height: 0; }
 
 
@@ -150,13 +153,17 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
  * Ruler is on, a drag on the map draws (the browser doesn't scroll or zoom the page meanwhile).
  */
 .leaflet-table-drawings-pane, .leaflet-table-drawings-pane * { pointer-events: none !important; }
-.leaflet-container.drawing-on { touch-action: none; cursor: crosshair; }
+/* (said twice so it outweighs the map library's own .leaflet-container.leaflet-touch-zoom, which loads after this file and takes the finger back for scrolling: MAPSPLAY-3) */
+.leaflet-container.drawing-on.drawing-on { touch-action: none; }
+.leaflet-container.drawing-on { cursor: crosshair; }
 .leaflet-container.drawing-on .leaflet-interactive, .leaflet-container.drawing-on .leaflet-marker-icon { cursor: crosshair; }
 .ruler-chip-at { pointer-events: none; }
 .ruler-chip {
   position: absolute; left: 10px; top: -30px; white-space: nowrap; padding: .15em .6em; border-radius: 999px; font-size: .9rem; font-weight: 600;
   background: rgb(20 18 26 / .9); color: #f3e7cc; border: 2px solid var(--c, #d9ad55); box-shadow: 0 2px 8px rgb(0 0 0 / .45);
 }
+/* (near the right edge it stands to the left of the ruler's end, or a phone cut its words off: MAPSPLAY-26) */
+.ruler-chip.left { left: auto; right: 10px; }
 .players-screen .live-map.big .ruler-chip { font-size: clamp(.9rem, .6rem + .8cqw, 1.6rem); }
 
 /* The map's tools on a player's full-screen map (src/liveMapPlay.tsx): Move, Ruler, Draw, Ping along the very bottom, the tool's own row above. */

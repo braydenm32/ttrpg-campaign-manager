@@ -81,7 +81,7 @@ export function UncoverLine({ map, onOpen }: { map: WorldMap; onOpen: () => void
   const now = uncoveringOf(map)
   return (
     <span className="tokens-uncovering small">
-      <b className="tokens-players-word">Uncovering</b> {CHOICES.find(([to]) => to === now)![1]} ·{' '}
+      <b className="tokens-players-word">Uncovering</b> {CHOICES.find(([to]) => to === now)![1]}.{' '}
       <button type="button" className="link" onClick={onOpen}>
         Change it in What players see
       </button>

@@ -104,7 +104,7 @@ const fontOf = (size: number) => Math.max(10, Math.round(size * 0.36))
 function labelHtml(t: TokenView, size: number) {
   const health = healthIn(t.health)
   const word = health ? `<span class="token-label-word health-${health}">${HEALTH_WORDS[health]}</span>` : t.hidden ? `<span class="token-label-word health-hidden">${t.outOfSight ? 'out of sight' : 'hidden'}</span>` : ''
-  return `<div class="token-label${t.hidden ? ' hidden' : ''}${t.down ? ' down' : ''}" style="width:${size}px;height:${size}px;font-size:${fontOf(size)}px"><span class="token-label-name">${escape(nameOnMap(t))}</span>${word}</div>`
+  return `<div class="token-label${t.hidden ? ' hidden' : ''}${t.down ? ' down' : ''}${t.mine || t.active ? ' first' : ''}" style="width:${size}px;height:${size}px;font-size:${fontOf(size)}px"><span class="token-label-name">${escape(nameOnMap(t))}</span>${word}</div>`
 }
 
 /**
