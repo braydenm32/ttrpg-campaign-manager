@@ -574,7 +574,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
         </ul>
       )}
       <form
-        className="row wrap"
+        className="row wrap kind-add"
         onSubmit={(e) => {
           e.preventDefault()
           const one = draft.one.trim()

@@ -1348,6 +1348,8 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .theme-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin: 0 0 .6em; }
 .theme-picker .label { color: var(--muted); font-size: .9em; }
 .theme-picker + .help { margin-bottom: .6em; }
+/* A phone: the looks one under another, rather than the last alone on a second row (FRAME-26). */
+@media (max-width: 520px) { .theme-picker .segmented { flex-direction: column; width: 100%; } .theme-picker .segmented button { justify-content: center; } }
 
 /* Help marks stay faint until you reach for them. */
 .help-button { background: transparent; border-color: transparent; }
@@ -2621,6 +2623,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .device-storage { margin: .6em 0; }
 .device-storage.notice { padding: .4em .7em; }
 .device-storage p { margin: .2em 0; }
+.device-storage button.link { display: inline; min-height: 0; padding: .8em 0; white-space: normal; font-size: inherit; }
 
 /* Phone: a dot on More when cloud sync has a problem */
 .bar-icon i.bar-dot { width: .6em; height: .6em; padding: 0; right: -4px; top: -2px; background: var(--danger); }
@@ -3096,6 +3099,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 /* ---------- the publish group (round 3: Ready to publish?, a map's Private chip, arms in the picture box, lists drawn as they scroll) ---------- */
 .ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
 .ready-to-publish .ready-gaps { margin: 0; padding-left: 1.2em; }
+/* (in the sentence: tall enough for a finger without pushing its lines apart, FRAME-26) */
+.ready-gaps button.link { display: inline; min-height: 0; min-width: 0; padding: .9em .2em; }
 .ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
 .ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
 .map-toolbar .vis-control { flex-shrink: 0; }
