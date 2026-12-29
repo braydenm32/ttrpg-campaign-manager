@@ -16,7 +16,7 @@ It's grim and funny in about equal parts: real stakes and hard choices, soldiers
 
 ### Run it in five minutes
 1. Read [[Running The Lantern Gutters]], the GM's chapter: the background, the campaign's three parts, every session on one table, and what to do when the table goes off script. [[The Lantern Gutters]], the main quest, shows how the clues connect.
-2. Open **Session › The Lantern Gutters** (the campaign’s own page, called by its name), then **Session 1: Payday** The notes are a full script with read-aloud text: where the PCs start (with a prologue and four other ways in), seven scenes that each end with a **Development** note saying what happens next, and the treasure. The **Prepare** tab has a strong start, the scenes, clues and three fights ready to go.
+2. Open **Session › The Lantern Gutters** (the campaign’s own page, called by its name), then **Session 1: Payday**. The notes are a full script with read-aloud text: where the PCs start (with a prologue and four other ways in), seven scenes that each end with a **Development** note saying what happens next, and the treasure. The **Prepare** tab has a strong start, the scenes, clues and three fights ready to go.
 3. Hand out the five characters: [[Varra Nine-Knuckles]], [[Ysse Lampwright]], [[Borrin Halt]], [[Tibbet Marlowe]] and [[Quorl Many-Words]]. Point everyone at the [[Player's Guide]]; players making their own characters pick a tie to the Ninth from it.
 4. Open **Session › Play** (the Lectern) and read the opening aloud. You're playing.
 
@@ -25,7 +25,7 @@ Between sessions, **Campaign › Quests** has side quests that grow out of the t
 ### A tour of the app, using this world
 Each stop below is a real page or screen you can open now. The little **?** buttons next to headings explain any feature in a sentence or two.
 
-**GM-only passages.** Open [[Varra Nine-Knuckles]]. Some passages show a 🔒: those are GM only and players never see them. Others are marked for one character: only Varra's player reads that her grandmother is the Kingslayer. Every PC page has one. [[Quorl Many-Words]] is a good second look.
+**GM-only passages.** Open [[Varra Nine-Knuckles]]. Some passages sit in a box headed **Warded · GM only**: players never see them. Others are marked for one character: only Varra's player reads that her grandmother is the Kingslayer. Every PC page has one. [[Quorl Many-Words]] is a good second look.
 
 **Places inside places.** [[The Lantern Keep]] sits inside [[Lantern Hill]], inside [[Cinderford]], inside [[The March of Cinders]], inside [[The Ashenreach]]. The line across the top of each place's page shows what it sits inside, and each place lists what's inside it.
 
