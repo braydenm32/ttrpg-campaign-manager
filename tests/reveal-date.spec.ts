@@ -97,13 +97,14 @@ test('setting a reveal date opens the reveal review with its warning; a date onl
     await patchRecord(page, 'entities', secret.id, { body: `Test line: [[${other.name}]] knows the way in.`, revealAt: undefined })
     await patchRecord(page, 'worlds', world.id, { gmScreen: { pages: [], rolls: [], ...wasWorld.gmScreen, revealOn: {} } })
 
-    // A day in the world: Save opens the review, with the warning a reveal by hand gives.
+    // A day in the world: Save opens the review, with the warning a reveal by hand gives (it may name more:
+    // which page this is differs by run, and a detail can name another hidden page, like The Ninth Stone).
     await open(page, edit)
     const day = await pickDay(page, today)
     await save(page)
     await expect(review).toBeVisible()
     await expect(review).toContainText('Players will see')
-    await expect(review).toContainText(`These GM-only pages are named in it, so players will read their names: ${other.name}.`)
+    await expect(review).toContainText(new RegExp(`These GM-only pages are named in it, so players will read their names: .*${other.name}`))
     await expect(review).toContainText('when you move the world’s date onto or past that day')
     // Cancel: back in the editor, nothing saved.
     await review.getByRole('button', { name: 'Cancel' }).click()
@@ -160,7 +161,7 @@ test('setting a reveal date opens the reveal review with its warning; a date onl
     await field.locator('input[type=datetime-local]').fill('2031-05-04T19:00')
     await save(page)
     await expect(review).toBeVisible()
-    await expect(review).toContainText(`These GM-only pages are named in it, so players will read their names: ${other.name}.`)
+    await expect(review).toContainText(new RegExp(`These GM-only pages are named in it, so players will read their names: .*${other.name}`))
     await expect(review).toContainText('even if your app is closed')
     await review.getByRole('button', { name: 'Cancel' }).click()
     expect(((await getRecord(page, 'entities', secret.id)) as Row).revealAt).toBeUndefined()
