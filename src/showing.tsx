@@ -32,7 +32,7 @@ import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
 import { forShowing, gmIdOf } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
-import { toolboxName } from './onPhone'
+import { forDevice, toolboxName } from './onPhone'
 import { PagePicker } from './PagePicker'
 import { setTableTouch, useTableTouch } from './tableTouch'
 
@@ -1469,7 +1469,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
                 saveFailed(`“${f.name}”`, err)
               }
             }}
-            uploadedNote="Uploaded, and not shown yet. Tap it to show it to players."
+            uploadedNote={forDevice('Uploaded, and not shown yet. Click it to show it to players.')}
           />
         )}
         {tab === 'art' && (
@@ -1491,7 +1491,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
                   saveFailed(`“${f.name}”`, err)
                 }
               }}
-              uploadedNote="Uploaded, and not up yet. Tap it to put it up behind the scene."
+              uploadedNote={forDevice('Uploaded, and not up yet. Click it to put it up behind the scene.')}
             />
           </>
         )}
@@ -1660,7 +1660,7 @@ export function PicturePicker({
         <div className="show-just-uploaded">
           <h3 className="show-group">Just uploaded</h3>
           <div className="show-thumbs show-pics">{thumb(waiting)}</div>
-          {uploadedNote && <p className="muted small">{uploadedNote}</p>}
+          {uploadedNote && !isOn(waiting.asset.id) && <p className="muted small">{uploadedNote}</p>}
         </div>
       )}
       {pictures.length === 0 ? (

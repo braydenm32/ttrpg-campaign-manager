@@ -106,8 +106,37 @@ test('a new game world: the campaign and the player characters start visible, th
     await expect(check).toContainText('Right now players get 3 pages')
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', place.id))?.visibility).toBe('gm')
+
+    // A revealed page of a campaign kept GM only isn't among the pages players get: it is counted apart (LIVE-10).
+    const quiet = { ...campaign, id: crypto.randomUUID(), name: 'The Quiet Game', visibility: 'gm' }
+    await putBack(page, 'campaigns', [[quiet.id, quiet as never]])
+    await putBack(page, 'entities', [[place.id, { ...place, visibility: 'players', campaignId: quiet.id }]])
+    await open(page, w)
+    await page.locator('.getting-started').getByText('All the steps').click()
+    await step.getByRole('button', { name: 'What players will see' }).click()
+    await expect(check).toContainText('Right now players get 2 pages')
+    await expect(check).toContainText('“The Quiet Game” is GM only, so players get none of its sessions yet. 1 revealed page of it reaches only a player whose character is in it.')
   } finally {
     await context.close()
+  }
+})
+
+test('a second campaign’s box says one thing (LIVE-10)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const all = (await readDatabase(page)).campaigns.filter((c) => c.worldId === world.id)
+  const was = await Promise.all(all.map(async (c) => [c.id, await getRecord(page, 'campaigns', c.id)] as [string, Awaited<ReturnType<typeof getRecord>>]))
+  try {
+    for (const c of all) await patchRecord(page, 'campaigns', c.id, { visibility: 'players' })
+    await open(page, w)
+    await page.getByRole('button', { name: '+ Another campaign' }).first().click()
+    const box = page.getByRole('dialog', { name: 'New campaign' })
+    await expect(box).toContainText('so this one starts GM only')
+    await expect(box).toContainText('Its sessions and pages start GM only too.')
+    await expect(box).not.toContainText('straight away')
+    await box.getByRole('button', { name: 'Cancel' }).click()
+  } finally {
+    await putBack(page, 'campaigns', was)
   }
 })
 

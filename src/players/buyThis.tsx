@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ShoppingBag } from '@phosphor-icons/react'
 import { useMe } from '../atTheTable'
 import { buyItem, type Bought } from '../cloud/players'
-import { sendSignal } from '../cloud/table'
+import { gmIdOf, sendSignal } from '../cloud/table'
 import type { Entity, World } from '../db'
 import { errorText } from '../errorWords'
 import { Ico } from '../icons'
@@ -42,7 +42,8 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
     }
     const last = got[got.length - 1]
     if (last) {
-      void sendSignal(cloudId, 'bought', who, last.id)
+      // Named by the shop's own item: the one just bought may not have reached the GM's device yet, and the note then couldn't say what it was.
+      void sendSignal(cloudId, 'bought', who, gmIdOf(item.id))
       const spent = got.reduce((t, b) => t + b.amount, 0)
       toast(
         got.length === 1

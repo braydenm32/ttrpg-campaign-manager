@@ -1317,7 +1317,8 @@ export function NewCampaign({
             ))}
           </select>
         </label>
-        <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>
+        {/* A second campaign is GM only, name and all: the line above says so (LIVE-10). */}
+        <p className="muted small">{seen ? 'Its sessions and pages start GM only too.' : 'Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.'}</p>
         <div className="row end">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!name.trim()}>Create</button>

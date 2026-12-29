@@ -259,6 +259,8 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
       price: '5 gp',
     })
     await expect.poll(() => server.asked.filter((a) => a.what === 'signal').map((a) => JSON.stringify(a.body))).toContainEqual(expect.stringContaining('"kind":"bought"'))
+    // It names the shop's own item, which the GM's device has already, so the GM's note can say what was bought (LIVE-10).
+    expect(server.asked.filter((a) => a.what === 'signal').map((a) => JSON.stringify(a.body)).find((b) => b.includes('"kind":"bought"'))).toContain(item)
     // A refusal from the server is shown as it says it.
     delete server.answers.buy_item
     await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()

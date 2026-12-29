@@ -172,7 +172,11 @@ export function mergeSuggestion(gm: string, base: string, proposed: string): Mer
   }
   const out: string[] = []
   for (let i = 0; i <= gmLines.length; i++) {
-    out.push(...(before.get(i) ?? []))
+    const added = before.get(i) ?? []
+    out.push(...added)
+    // The GM left a blank line before a secret passage and the new lines landed in between: the player
+    // couldn't see the passage, so the blank line is put back for them (LIVE-10).
+    if (added.length && added[added.length - 1].trim() && i > 0 && i < gmLines.length && !gmLines[i - 1].trim() && readOpener(gmLines[i])) out.push('')
     if (i < gmLines.length && !drop.has(i)) out.push(gmLines[i])
   }
   return { text: out.join('\n'), applied, missed }

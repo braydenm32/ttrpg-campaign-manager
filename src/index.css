@@ -559,6 +559,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   /* The little "?" is 20px; its invisible tap area is a full 44px square (tests count it, see smallTargets). */
   .help-button::after { content: ''; position: absolute; inset: -14px; }
   :where(button.small, button.ghost, button.link.small, .button.small) { min-height: 44px; min-width: 44px; }
+  /* The account box's two quiet links (Delete my account, Sign out and remove everything): LIVE-10. */
+  .account-way { min-height: 44px; text-align: left; }
   /* Every box to type in or pick from is a whole fingertip tall (POLISH-4). */
   :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden']), select) { min-height: 44px; }
   /* A tick box is tapped by its words: the label round it is a fingertip tall. */
@@ -1483,6 +1485,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .recap-short { max-height: 4.6em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); font-family: var(--font-book); font-size: 1.04rem; line-height: 1.5; }
 .recap-short p { margin: 0 0 .3em; color: var(--text); font-size: inherit; }
 .recap-short .secret.for-you { margin: 0; }
+.secret.for-you.small p { font-size: inherit; } /* a card's paragraph is a step smaller again: under 12 px here (LIVE-10) */
 .recap-peek { font-family: var(--font-book); font-size: 1.08rem; line-height: 1.55; }
 .recap-peek p { margin: 0 0 .5em; color: var(--text); font-size: inherit; }
 .room-recap { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
