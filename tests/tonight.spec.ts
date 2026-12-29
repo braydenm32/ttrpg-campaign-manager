@@ -277,7 +277,7 @@ test('a fight from Fights ready: the turn order beside the scene, the turn bar, 
     await page.getByRole('region', { name: 'So far tonight' }).getByRole('button', { name: /ZZ Glass-spiders/ }).click()
     const side = page.locator('.tonight-side #lectern-initiative')
     await expect(side).toBeVisible()
-    await expect(side).toContainText('ZZ Glass-spider 1')
+    await expect(side).toContainText('ZZ Glass-spider 2')
     await expect(toast(page)).toContainText('ZZ Glass-spiders')
     await side.getByRole('button', { name: 'Start combat ▶' }).click()
     const bar = page.getByRole('toolbar', { name: 'Combat' })

@@ -491,7 +491,7 @@ test.describe('Undo on the More area’s quick removes', () => {
     await page.locator('summary', { hasText: 'Syrinscape' }).click()
     await page.getByPlaceholder('Syrinscape auth token').fill('test-token')
     await page.getByRole('button', { name: 'Save token' }).click()
-    const picker = page.getByLabel('Syrinscape soundset')
+    const picker = page.getByLabel('Syrinscape soundset', { exact: true })
     const moodButton = (name: string) => page.locator('.syrinscape-sets .sound-button button', { hasText: name })
     try {
       await expect(picker.locator('optgroup')).toHaveCount(2)
@@ -518,7 +518,7 @@ test.describe('Undo on the More area’s quick removes', () => {
 
       // The soundset stays picked in this world, so it's ready at the Lectern.
       await open(page, `/w/${world.slug}/s/${world.session(1).id}/lectern`)
-      await expect(page.getByLabel('Syrinscape soundset')).toHaveValue('tavern-uuid')
+      await expect(page.getByLabel('Syrinscape soundset', { exact: true })).toHaveValue('tavern-uuid')
       await expect(moodButton('Bar fight')).toBeVisible()
       await page.locator('.lectern-panel, section', { has: moodButton('Bar fight') }).last().scrollIntoViewIfNeeded()
       await shot(page, 'lectern-syrinscape-soundset')

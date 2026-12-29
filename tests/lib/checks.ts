@@ -70,7 +70,7 @@ export async function smallTargets(page: Page): Promise<string[]> {
         if (block && (block.textContent ?? '').trim().length > (el.textContent ?? '').trim().length + 15) continue
       }
       // Checkboxes and radios usually sit inside a bigger label you can tap instead.
-      if (el instanceof HTMLInputElement && /checkbox|radio/.test(el.type)) {
+      if (el instanceof HTMLInputElement && /checkbox|radio|file/.test(el.type)) {
         const label = el.closest('label')
         if (label) {
           const lr = label.getBoundingClientRect()

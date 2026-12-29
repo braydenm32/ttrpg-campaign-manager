@@ -122,8 +122,8 @@ const BOX = 'input:not([type="hidden"]), select, textarea'
 const HEADING = 'h1, h2, h3, h4, h5, h6, legend, summary, [role=heading]'
 
 /**
- * What a screen reader gets for a “?” (A11Y-10): its button is called by what it is about (“Status:
- * what’s this?”), the heading it stands in is read without it, and a label it stands in belongs to the
+ * What a screen reader gets for a “?” (A11Y-10): its button is read with what it is about (“What’s
+ * this? Status”: a description, so that it never answers to the name of the box or button beside it), the heading it stands in is read without it, and a label it stands in belongs to the
  * label's own box, by name and by a click on its words, not to the “?” (the first button in a label
  * takes it otherwise). Done on the page itself, so every label and heading with a tip has it. Gives
  * back how to undo it, for when the tips are switched off.
@@ -132,11 +132,13 @@ function nameAround(help: HTMLElement): (() => void) | undefined {
   const button = help.querySelector<HTMLElement>('.help-button:not(.help-words)')
   const title = help.parentElement?.closest<HTMLElement>(TITLE) ?? besideTitle(help)
   const label = help.closest('label')
+  // A row of buttons that keeps its “?” is no title: its words are its buttons' (“3 pages ticked Reveal (2) Hide…”).
+  const keptBar = !!title?.matches('.help-keep') && !!title.querySelector('button:not(.help-button)')
   // In a label: the words the “?” stands with (“Status ?”), not all the label holds. Beside no title: the part of the screen it is in.
-  const about = (label && wordsOf(help.parentElement!)) || (title && wordsOf(label ?? title)) || (!title && placeOf(help))
+  const about = (label && wordsOf(help.parentElement!)) || (title && !keptBar && wordsOf(label ?? title)) || ((!title || keptBar) && placeOf(help))
   if (!about) return
   const short = about.length > 60 ? `${about.slice(0, 58).replace(/\s+\S*$/, '')}…` : about
-  button?.setAttribute('aria-label', `${short.replace(/[:?.]$/, '')}: what’s this?`)
+  button?.setAttribute('aria-description', short.replace(/[:?.]$/, ''))
   const undo: (() => void)[] = []
   const nameIt = (el: Element, name: string) => {
     if (el.hasAttribute('aria-labelledby') || (el.hasAttribute('aria-label') && el.getAttribute('data-named') !== 'tip')) return

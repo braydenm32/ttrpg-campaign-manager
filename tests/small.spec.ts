@@ -277,7 +277,7 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
       await open(page, `/w/${copy.id}?tab=me`)
       await expect(page.getByText('Everyone here sees you as')).toContainText('Sam')
       await page.getByRole('button', { name: 'Change my name' }).click()
-      const box = page.getByLabel('Your name')
+      const box = page.getByLabel('Your name', { exact: true })
       await box.fill('https://wardedatlas.com/join/abc')
       await page.getByRole('button', { name: 'Save' }).click()
       await expect(page.getByRole('alert')).toContainText('looks like the invite link')

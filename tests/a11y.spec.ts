@@ -181,7 +181,7 @@ test('a “?” is called by what it is about, and leaves the heading and the bo
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
   const status = page.getByRole('combobox', { name: 'Status', exact: true })
   await expect(status).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Status: what’s this?', exact: true })).toBeVisible()
+  await expect(page.locator('.help-button[aria-description="Status"]')).toHaveAccessibleName('What’s this?')
   // A click on the word goes to the box, not to the tip.
   await page.locator('label', { has: status }).locator('span').first().click({ position: { x: 4, y: 6 } })
   await expect(status).toBeFocused()

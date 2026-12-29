@@ -252,7 +252,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
 
     // The session's wrap-up is beside the page: Add drops a line in as its own paragraph and marks it Used.
     const panel = page.getByRole('complementary', { name: 'To draw on' })
-    await panel.getByLabel('Session').selectOption({ label: `#1 ${session.title}` })
+    await panel.getByRole('combobox', { name: 'Session' }).selectOption({ label: `#1 ${session.title}` })
     await expect(panel).toContainText('0 of 4 used')
     await panel.getByRole('button', { name: /^Add to the chapter: Ilse held the ford/ }).click()
     await panel.getByRole('button', { name: /^Add to the chapter: Which lantern/ }).click()
