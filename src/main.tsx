@@ -8,7 +8,7 @@ import { keepData, startAppUpdates, startOffline } from './appUpdate'
 import { startAppShell } from './appShell'
 import { watchSystemTheme } from './theme'
 import { startPaths, upgradeHashLink } from './paths'
-import { settleDbVersion } from './db'
+import { db, settleDbVersion } from './db'
 import { watchStart } from './startNote'
 import { loadHelpText } from './help'
 
@@ -21,7 +21,20 @@ async function boot() {
   // Which version this device's database is: decided before anything reads it (see db.ts, version 11).
   await settleDbVersion()
   upgradeHashLink()
-  await startPaths().catch(() => {})
+  // The browser refusing to open the saved worlds is said, and the app is not started over nothing
+  // (it would say there are no worlds: DATASAFE-3). One more go first: a refusal can be a passing one.
+  const opened = await startPaths().then(
+    () => true,
+    () =>
+      new Promise<void>((wait) => setTimeout(wait, 400))
+        .then(() => db.open())
+        .then(startPaths)
+        .then(
+          () => true,
+          (err: unknown) => (started.failed(err), false),
+        ),
+  )
+  if (!opened) return
   started()
   // The desktop and phone app: links to other sites open in the browser (see appShell.ts).
   startAppShell()
