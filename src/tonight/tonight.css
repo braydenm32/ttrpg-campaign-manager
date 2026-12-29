@@ -47,7 +47,7 @@
 .tonight-scene { display: flex; flex-direction: column; gap: .6em; margin: 0; }
 .tonight-scene > *, .tonight-sofar > * { min-width: 0; max-width: 100%; }
 .tonight-scene-head { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
-.tonight-scene-head h2 { margin: 0; flex: 1; font-size: 1.2rem; }
+.tonight-scene-head h2 { margin: 0; flex: 1 0 auto; max-width: 100%; font-size: 1.2rem; }
 .tonight-where { display: flex; align-items: center; gap: .4em; }
 .tonight-where select { width: auto; max-width: 14em; margin: 0; }
 .tonight-scene-name { margin: 0; font-size: 1.15rem; font-weight: 600; }
@@ -67,6 +67,8 @@
 .tonight-extras:empty { display: none; }
 .tonight-notes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: .2em; }
 .tonight-fights { display: flex; flex-wrap: wrap; gap: .4em; }
+.tonight-fights > button { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.tonight-fights > button > .muted { flex: none; white-space: nowrap; }
 .tonight-clue { gap: .5em; align-items: center; }
 
 /* The drawer: one panel at a time, at the side on a laptop, the scene still in view beside it. */
@@ -117,6 +119,8 @@
    turn order first in a fight. */
 @media (min-width: 801px) {
   .tonight-page.tonight-drawer-open { margin-right: min(500px, 44vw); }
+  /* The bar at the top ends there too, its buttons on a second row if need be (LOOK-22). */
+  body:has(.tonight-page.tonight-drawer-open) .showing-banner { margin-right: min(500px, 44vw); }
 }
 @media (min-width: 801px) and (max-width: 1699px) {
   .tonight-page.tonight-drawer-open .tonight-main { grid-template-columns: minmax(0, 1fr); }
