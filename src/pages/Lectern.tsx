@@ -290,7 +290,7 @@ export default function Lectern() {
           <div className="lectern-col">
             <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} world={world} campaignId={session.campaignId} session={session} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
-            <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
+            <CallForRoll lectern={lectern} edit={edit} party={party} live={live} system={system} />
             {world && (
               <DateTimePanel
                 world={world}

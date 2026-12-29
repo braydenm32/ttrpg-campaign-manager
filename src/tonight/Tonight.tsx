@@ -160,7 +160,7 @@ export function Tonight(props: TonightProps) {
       case 'threads':
         return <kit.LecternThreads lectern={lectern} entities={entities} worldId={world.id} sessionId={session.id} />
       case 'callroll':
-        return <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
+        return <CallForRoll lectern={lectern} edit={edit} party={party} live={live} system={system} />
       case 'clocks':
         return <ClocksPanel worldId={world.id} entities={entities} />
       case 'timers':

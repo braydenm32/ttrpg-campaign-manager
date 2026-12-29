@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, X } from '@phosphor-icons/react'
 import { newId, type Combatant, type Entity, type LecternState, type RollAnswer, type RollCall } from './db'
-import { roll, typedRoll } from './dice'
+import { roll, rollName, typedRoll } from './dice'
 import { Help } from './help'
 import { removeWithUndo } from './undo'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { RollDetail, TypedTag } from './diceRoller'
 import { useTable } from './cloud/table'
-import { bonusFor, parseCall, passes, withBonus } from './rollCall'
+import { callBonus, callDie, callExpr, goalWords, parseCall, passes, readCallDice } from './rollCall'
+import { gameOf } from './sheetSetup'
 
 type Edit = (fn: (l: LecternState) => void) => unknown
 
@@ -85,17 +86,21 @@ export function askForInitiative(
  * players who are following live get a Roll button. Results come back into one list, marked
  * against the DC. Anyone not online can be rolled for here, with the bonus from their page.
  */
-export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternState; edit: Edit; party: Entity[]; live: boolean }) {
+export function CallForRoll({ lectern, edit, party, live, system }: { lectern: LecternState; edit: Edit; party: Entity[]; live: boolean; /** The campaign's game: its die, and whether low is good. */ system?: string }) {
   const call = lectern.rollCall
   const [line, setLine] = useState('')
   const [label, setLabel] = useState('')
-  const [dice, setDice] = useState('d20')
+  // The game's own die until the GM types another.
+  const [typedDice, setDice] = useState<string>()
+  const dice = typedDice ?? callDie(system)
+  const example = gameOf(system) === 'coc' ? '@all roll spot hidden 50' : '@all roll perception 15'
+  const under = readCallDice(dice, undefined, system).way === 'under'
   const [dc, setDc] = useState('')
   const [to, setTo] = useState<string[]>([])
   const [secret, setSecret] = useState(false)
   const [showDc, setShowDc] = useState(false)
   const [problem, setProblem] = useState('')
-  const parsed = line.trim() ? parseCall(line, party) : null
+  const parsed = line.trim() ? parseCall(line, party, system) : null
 
   const start = (c: Omit<RollCall, 'id' | 'at' | 'answers'>) => {
     try {
@@ -108,16 +113,15 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
     setLine('')
   }
   const fromLine = () => {
-    if (!parsed) return setProblem('Type what to roll for, like “@all roll perception 15”.')
+    if (!parsed) return setProblem(`Type what to roll for, like “${example}”.`)
     if (parsed.unknown.length) return setProblem(`No one in the party called ${parsed.unknown.map((u) => `“${u}”`).join(' or ')}.`)
-    start({ label: parsed.label, dice: parsed.dice, dc: parsed.dc, secret: parsed.secret || secret || undefined, showDc: showDc || undefined, to: parsed.to })
+    start({ label: parsed.label, dice: parsed.dice, dc: parsed.dc, way: parsed.way, secret: parsed.secret || secret || undefined, showDc: showDc || undefined, to: parsed.to })
   }
 
   const asked = call ? (call.to.length ? party.filter((e) => call.to.includes(e.id)) : party) : []
   const rollFor = (e: Entity) => {
     if (!call) return
-    const expr = withBonus(call.dice, bonusFor(e, call.label))
-    const r = roll(expr)
+    const r = roll(callExpr(call, callBonus(e, call)))
     answerFor(e, { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, byGM: true })
   }
   /** What they rolled on real dice, typed in by the GM. */
@@ -138,7 +142,7 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
         <div className="roll-call">
           <div className="row spread">
             <strong>
-              {call.label} <span className="muted small">{call.dice}{call.dc !== undefined && ` · DC ${call.dc}`}{call.secret && ' · secret'}</span>
+              {call.label} <span className="muted small">{rollName(call.dice)}{call.dc !== undefined && ` · ${goalWords(call)}`}{call.secret && ' · secret'}</span>
             </strong>
             <button className="ghost small" title="Done: players’ Roll button goes away" onClick={() => removeWithUndo('Roll call closed.', () => edit((l) => void (l.rollCall = undefined)), () => edit((l) => void (l.rollCall = call)))}>
               <Ico as={X} /> Done
@@ -174,7 +178,7 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
                   )}
                   <span className="row roll-call-actions">
                     <TypedAnswer name={e.name} onAdd={(n) => typedFor(e, n)} />
-                    <button className="ghost small" onClick={() => rollFor(e)} title={`Roll ${withBonus(call.dice, bonusFor(e, call.label))} for ${e.name}`}>
+                    <button className="ghost small" onClick={() => rollFor(e)} title={`Roll ${callExpr(call, callBonus(e, call))} for ${e.name}`}>
                       {a ? 'Reroll' : 'Roll for them'}
                     </button>
                   </span>
@@ -197,7 +201,7 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
               Roll for everyone still waiting
             </button>
           )}
-          {!live && <p className="muted small">You’re not live, so players don’t see this. Roll for them here; bonuses come from their pages (a detail named “{call.label}”).</p>}
+          {!live && <p className="muted small">You’re not live, so players don’t see this. Roll for them here{!call.way && <>; bonuses come from their pages (a detail named “{call.label}”)</>}.</p>}
         </div>
       ) : (
         <>
@@ -214,7 +218,7 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
                 setLine(e.target.value)
                 setProblem('')
               }}
-              placeholder="@all roll perception 15"
+              placeholder={example}
               aria-label="Call for a roll"
             />
             <button className="primary" disabled={!line.trim()}>
@@ -223,17 +227,17 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
           </form>
           {parsed && (
             <p className="muted small">
-              {parsed.to.length ? party.filter((e) => parsed.to.includes(e.id)).map((e) => e.name.split(' ')[0]).join(', ') : 'Everyone'} rolls <b>{parsed.label}</b> ({parsed.dice}
-              {parsed.dc !== undefined && `, DC ${parsed.dc}`}){parsed.secret && ', secretly'}
+              {parsed.to.length ? party.filter((e) => parsed.to.includes(e.id)).map((e) => e.name.split(' ')[0]).join(', ') : 'Everyone'} rolls <b>{parsed.label}</b> ({rollName(parsed.dice)}
+              {parsed.dc !== undefined && `, ${goalWords(parsed)}`}){parsed.secret && ', secretly'}
             </p>
           )}
           <details className="small">
             <summary>Or fill it in</summary>
             <div className="roll-call-form">
               <div className="row wrap">
-                <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Perception" aria-label="What for" />
+                <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={gameOf(system) === 'coc' ? 'Spot Hidden' : 'Perception'} aria-label="What for" />
                 <input className="wide-dice" value={dice} onChange={(e) => setDice(e.target.value)} aria-label="Dice" />
-                <input className="hp-input" type="number" value={dc} onChange={(e) => setDc(e.target.value)} placeholder="DC" aria-label="DC" />
+                <input className="hp-input" type="number" value={dc} onChange={(e) => setDc(e.target.value)} placeholder={under ? 'Skill' : 'DC'} aria-label={under ? 'The number to roll under' : 'DC'} />
               </div>
               {party.length > 0 && (
                 <div className="row wrap">
@@ -250,7 +254,7 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
               <button
                 className="primary"
                 disabled={!label.trim()}
-                onClick={() => start({ label: label.trim(), dice: dice.trim() || 'd20', dc: dc ? Number(dc) : undefined, secret: secret || undefined, showDc: showDc || undefined, to })}
+                onClick={() => start({ label: label.trim(), ...readCallDice(dice, dc ? Number(dc) : undefined, system), secret: secret || undefined, showDc: showDc || undefined, to })}
               >
                 Ask
               </button>
@@ -260,8 +264,8 @@ export function CallForRoll({ lectern, edit, party, live }: { lectern: LecternSt
             <label className="row" title="Players don’t see each other’s results, only you do">
               <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Secret
             </label>
-            <label className="row" title="Players see the DC they need">
-              <input type="checkbox" checked={showDc} onChange={(e) => setShowDc(e.target.checked)} /> Tell them the DC
+            <label className="row" title={under ? 'Players see the number to roll under' : 'Players see the DC they need'}>
+              <input type="checkbox" checked={showDc} onChange={(e) => setShowDc(e.target.checked)} /> {under ? 'Tell them the number' : 'Tell them the DC'}
             </label>
           </div>
           {problem && <p className="error small">{problem}</p>}

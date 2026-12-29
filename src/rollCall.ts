@@ -1,10 +1,13 @@
 import type { Entity, RollCall } from './db'
 import { plainMinus } from './dice'
+import { gameOf } from './sheetSetup'
 
 /**
  * Calling for a roll: the GM asks some or all of the party to roll ("everyone roll Perception,
  * DC 15") and gets everyone's results in one list. Typed as a line, it reads like
- * "@all roll perception 15", "@Wren @Silas stealth dc 12 secret" or "@all d20+2 strength".
+ * "@all roll perception 15", "@Wren @Silas stealth dc 12 secret" or "@all d20+2 strength". The die
+ * and which way is good follow the campaign's game: "@all roll spot hidden 50" in Call of Cthulhu is
+ * a d100 that passes on 50 or under.
  */
 
 export interface ParsedCall {
@@ -13,19 +16,51 @@ export interface ParsedCall {
   label: string
   dice: string
   dc?: number
+  way?: RollCall['way']
   secret: boolean
   /** Names after @ that matched no one in the party. */
   unknown: string[]
 }
 
-const DICE = /^\d*d\d+(?:k[hl]\d+)?(?:[+-]\d+)*$/i
+const DICE = /^(?:\d*d(?:\d+|%|f)!?(?:k[hl]\d+)?(?:(?:>=|<=|>|<)\d+)?|duality)(?:[+-](?:\d*d)?\d+)*$/i
+/** One die with what to beat written on it: "d100<=45", "d20>=15". */
+const AIMED = /^1?(d(?:\d+|%))(<=|>=)(\d+)$/i
 const EVERYONE = ['all', 'everyone', 'party', 'everybody', 'table']
 const SECRET = ['secret', 'secretly', 'hidden', 'private', 'quietly']
 const FILLER = ['roll', 'rolls', 'a', 'an', 'for', 'check', 'save', 'saving', 'throw', 'please', 'make', 'me', 'give', 'the', 'vs', 'against', 'with']
 
+/** The die a call asks for when none is named: the game's own. */
+export function callDie(system?: string) {
+  const game = gameOf(system)
+  if (game === 'coc') return 'd100'
+  if (game === 'daggerheart') return 'duality'
+  if (game === 'vampire') return '4d10>=6'
+  if (game === 'blades') return 'd6'
+  if (game === 'cyberpunk') return 'd10'
+  return 'd20'
+}
+
+/**
+ * How a call's dice are read. A number written on a single die is the call's number, never part of
+ * its dice, so players are only told it when the GM says so ("d100<=45" is a d100, 45 or under). In
+ * Call of Cthulhu a d100 is always rolled under. Where the number on a sheet isn't added to the dice
+ * (a skill to roll under, dots that are more dice in Vampire and Blades), no bonus is.
+ */
+export function readCallDice(typed: string, dc: number | undefined, system?: string): Pick<RollCall, 'dice' | 'dc' | 'way'> {
+  const dice = typed.trim().toLowerCase().replace(/\s+/g, '') || callDie(system)
+  const game = gameOf(system)
+  const aimed = dice.match(AIMED)
+  if (aimed) return { dice: aimed[1], dc: dc ?? Number(aimed[3]), way: aimed[2] === '<=' ? 'under' : undefined }
+  if (game === 'coc' && /^1?d(100|%)$/.test(dice)) return { dice, dc, way: 'under' }
+  if (/[<>]/.test(dice) || game === 'vampire' || game === 'blades') return { dice, dc, way: 'asIs' }
+  return { dice, dc, way: undefined }
+}
+
 /** Reads a typed call. Returns null when there's nothing to roll for. */
-export function parseCall(line: string, party: Entity[]): ParsedCall | null {
+export function parseCall(line: string, party: Entity[], system?: string): ParsedCall | null {
   const words = line
+    // "d100 <= 45" is one thing.
+    .replace(/(d(?:\d+|%))\s*([<>]=?)\s*(?=\d)/gi, '$1$2')
     .trim()
     .split(/\s+/)
     .map((w) => w.replace(/^[-–—]+/, '').replace(/[,.;!?]+$/, ''))
@@ -54,7 +89,8 @@ export function parseCall(line: string, party: Entity[]): ParsedCall | null {
       dice = lower
     } else if (/^\d+$/.test(lower)) {
       dc = Number(lower)
-    } else if (SECRET.includes(lower)) {
+    } else if (SECRET.includes(lower) && !(lower === 'hidden' && /^spot$/i.test(words[i - 1] ?? ''))) {
+      // ("Spot Hidden" is a skill, not a secret.)
       secret = true
     } else if (!FILLER.includes(lower)) {
       label.push(w)
@@ -62,7 +98,7 @@ export function parseCall(line: string, party: Entity[]): ParsedCall | null {
   }
   const name = label.join(' ')
   if (!name && !dice) return null
-  return { to: [...to], label: name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Roll', dice: dice || 'd20', dc, secret, unknown }
+  return { to: [...to], label: name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Roll', ...readCallDice(dice, dc, system), secret, unknown }
 }
 
 /**
@@ -94,5 +130,14 @@ export function withBonus(dice: string, bonus: number) {
   return bonus ? `${dice}${bonus > 0 ? '+' : ''}${bonus}` : dice
 }
 
-/** Whether a result passes the call's DC (undefined when there is none). */
-export const passes = (call: Pick<RollCall, 'dc'>, total: number) => (call.dc === undefined ? undefined : total >= call.dc)
+/** A character's bonus for a call: none where the game doesn't add one (see readCallDice). */
+export const callBonus = (e: Entity | undefined, call: Pick<RollCall, 'label' | 'way'>) => (call.way ? 0 : bonusFor(e, call.label))
+
+/** What to roll for a call. A d100 under a number we know is rolled as such, so it reads in the game's words ("Hard success"). */
+export const callExpr = (call: Pick<RollCall, 'dice' | 'dc' | 'way'>, bonus = 0) => (call.way === 'under' && call.dc !== undefined && /^1?d(100|%)$/.test(call.dice) ? `d100<=${call.dc}` : withBonus(call.dice, bonus))
+
+/** Whether a result passes the call's number (undefined when there is none): high enough, or low enough for a roll under. */
+export const passes = (call: Pick<RollCall, 'dc' | 'way'>, total: number) => (call.dc === undefined ? undefined : call.way === 'under' ? total <= call.dc : total >= call.dc)
+
+/** The number to reach, in words: "DC 15", or "50 or under". */
+export const goalWords = (call: Pick<RollCall, 'dc' | 'way'>) => (call.dc === undefined ? '' : call.way === 'under' ? `${call.dc} or under` : `DC ${call.dc}`)

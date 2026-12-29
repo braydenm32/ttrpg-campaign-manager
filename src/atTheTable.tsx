@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Entity, type Session, type World } from './db'
 import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
 import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
-import { bonusFor, withBonus } from './rollCall'
+import { callBonus, callExpr, goalWords, passes } from './rollCall'
 import {
   answerCall,
   answerSignal,
@@ -263,9 +263,9 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
   if (!call || !asked.length || closed === call.id) return null
   const done = answered[call.id]
   const go = async (c: Entity, typed?: number) => {
-    const b = bonus[c.id] ?? String(bonusFor(c, call.label))
+    const b = call.way ? '0' : (bonus[c.id] ?? String(callBonus(c, call)))
     try {
-      const r = typed !== undefined ? typedRoll(typed) : roll(withBonus(call.dice, Number(b) || 0))
+      const r = typed !== undefined ? typedRoll(typed) : roll(callExpr(call, Number(b) || 0))
       setError('')
       const sent = await answerCall(
         cloudId,
@@ -284,11 +284,11 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
       <div>
         <strong>
           {call.initiative ? 'Your GM asks for initiative' : `Your GM asks for a roll: ${call.label}`}
-          {call.dc !== undefined && <span className="muted"> (DC {call.dc})</span>}
+          {call.dc !== undefined && <span className="muted"> ({goalWords(call)})</span>}
         </strong>
         {done !== undefined ? (
           <div className="small">
-            You rolled <b>{done}</b>{call.dc !== undefined && (done >= call.dc ? ' ✓' : ' ✗')}.{' '}
+            You rolled <b>{done}</b>{call.dc !== undefined && (passes(call, done) ? ' ✓' : ' ✗')}.{' '}
             {error ? '' : call.initiative ? 'It’s in your GM’s turn order.' : call.secret ? 'Only your GM sees it.' : 'Everyone at the table sees it.'}
           </div>
         ) : (
@@ -303,20 +303,22 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
             >
               {asked.length > 1 && <span>{c.name.split(' ')[0]}</span>}
               <span>
-                {call.dice} +
+                {rollName(call.dice)}{!call.way && ' +'}
               </span>
-              <input
-                className="hp-input"
-                type="number"
-                value={bonus[c.id] ?? String(bonusFor(c, call.label))}
-                onChange={(e) => setBonus({ ...bonus, [c.id]: e.target.value })}
-                aria-label="Your bonus"
-                title="Your bonus for this roll"
-              />
+              {!call.way && (
+                <input
+                  className="hp-input"
+                  type="number"
+                  value={bonus[c.id] ?? String(callBonus(c, call))}
+                  onChange={(e) => setBonus({ ...bonus, [c.id]: e.target.value })}
+                  aria-label="Your bonus"
+                  title="Your bonus for this roll"
+                />
+              )}
               <button className="primary">
                 <Ico as={DiceFive} /> Roll
               </button>
-              <RealDice onAdd={(n) => void go(c, n)} />
+              <RealDice bonus={!call.way} onAdd={(n) => void go(c, n)} />
             </form>
           ))
         )}
@@ -328,7 +330,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
 }
 
 /** "Or type in your real dice": for a player rolling real dice at the table. */
-function RealDice({ onAdd }: { onAdd: (total: number) => void }) {
+function RealDice({ bonus, onAdd }: { bonus: boolean; onAdd: (total: number) => void }) {
   const [open, setOpen] = useState(false)
   const [v, setV] = useState('')
   if (!open)
@@ -353,8 +355,8 @@ function RealDice({ onAdd }: { onAdd: (total: number) => void }) {
             if (ok) onAdd(Math.round(n))
           }
         }}
-        aria-label="What your real dice showed, with your bonus"
-        title="What your real dice showed, with your bonus added"
+        aria-label={bonus ? 'What your real dice showed, with your bonus' : 'What your real dice showed'}
+        title={bonus ? 'What your real dice showed, with your bonus added' : 'What your real dice showed'}
       />
       <button type="button" className="small" disabled={!ok} onClick={() => ok && onAdd(Math.round(n))}>
         Send

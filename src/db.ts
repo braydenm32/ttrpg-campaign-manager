@@ -2039,6 +2039,8 @@ export interface RollCall {
   /** The dice before anyone's bonus, usually d20. */
   dice: string
   dc?: number
+  /** under: a result at or under `dc` passes, and no bonus is added (Call of Cthulhu's d100). asIs: the dice are rolled as they stand, with no bonus (a pool). Absent: high is good, bonus added. */
+  way?: 'under' | 'asIs'
   /** Players see the DC too. */
   showDc?: boolean
   /** Players don't see each other's results (only the GM does). */

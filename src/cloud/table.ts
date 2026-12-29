@@ -1,6 +1,6 @@
 import { liveQuery } from 'dexie'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
+import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type RollCall, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
 import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
@@ -124,7 +124,7 @@ export interface TableState {
   music?: string[]
   combat?: { round: number; turnId?: string; order: TableTurn[] }
   /** A roll the GM has called for: who should roll (the GM's ids of their characters; empty for everyone) and what. */
-  call?: { id: string; label: string; dice: string; dc?: number; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
+  call?: { id: string; label: string; dice: string; dc?: number; /** How the dice are read (RollCall.way): on its own it says nothing of the number. */ way?: RollCall['way']; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
   /** Running or paused countdowns. endsAt is on the sender's clock until it arrives, then on this device's. */
   timers?: { id: string; label: string; endsAt?: number; left?: number }[]
   /**
@@ -780,6 +780,7 @@ function readTable(p: Record<string, unknown>): TableState | null {
             label: text(call.label, 80) || 'Roll',
             dice: text(call.dice, 30) || 'd20',
             dc: typeof call.dc === 'number' && Number.isFinite(call.dc) ? call.dc : undefined,
+            way: call.way === 'under' || call.way === 'asIs' ? call.way : undefined,
             secret: call.secret === true || undefined,
             to: Array.isArray(call.to) ? call.to.slice(0, 20).map((x) => text(x)).filter(Boolean) : [],
             initiative: call.initiative === true || undefined,
@@ -1792,7 +1793,7 @@ export function tableStateFor(
     },
     scene: place ? { name: place.name, entityId: place.id } : undefined,
     call: l.rollCall
-      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, secret: l.rollCall.secret, to: l.rollCall.to, ...(l.rollCall.initiative ? { initiative: true } : {}) }
+      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, way: l.rollCall.way, secret: l.rollCall.secret, to: l.rollCall.to, ...(l.rollCall.initiative ? { initiative: true } : {}) }
       : undefined,
     timers: l.timers?.some((t) => !t.hidden) ? l.timers.filter((t) => !t.hidden).map(({ id, label, endsAt, left }) => ({ id, label, endsAt, left })) : undefined,
     music: music.length ? music : undefined,
