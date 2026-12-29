@@ -14,15 +14,15 @@
 /* The cover, slimmer: name, one line about the world, New page (the date is in the top bar). */
 .world-cover.compact { min-height: 0; padding: .9em 1.2em; align-items: center; }
 .world-cover.compact h1 { font-size: 1.5rem; }
-.world-cover.compact p { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: .92rem; }
+.world-cover.compact p { max-width: none; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: .92rem; }
 .world-cover.compact .world-cover-meta { display: none; }
 .world-cover.compact .world-cover-side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 /* The session in hand: stage, title, facts, and the one main button. */
 .desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
-.desk-strip .strip-title { flex: none; }
-.desk-strip-name { font: 600 1.15rem/1.2 var(--font-display); color: var(--heading, var(--text)); text-decoration: none; }
-.desk-strip-facts { min-width: 0; }
+.desk-strip .strip-title { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.desk-strip-name { font: 600 1.15rem/1.2 var(--font-display); color: var(--heading, var(--text)); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
+.desk-strip-facts { min-width: 0; overflow-wrap: anywhere; }
 .desk-strip .grow { flex: 1; min-width: 0; }
 .desk-strip-actions { display: flex; gap: .5em; flex-wrap: wrap; }
 
@@ -54,10 +54,10 @@
 .desk-clock-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk-clock .need-chip { min-width: 0; }
 .desk-party-list { display: flex; flex-wrap: wrap; gap: .6em 1.2em; }
-.desk-pc { display: flex; align-items: center; gap: .55em; color: var(--text); text-decoration: none; min-height: 44px; }
+.desk-pc { display: flex; align-items: center; gap: .55em; color: var(--text); text-decoration: none; min-width: 0; min-height: 44px; }
 .desk-pc-picture { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--panel-2); color: var(--accent); font: 600 .85rem var(--font-display); }
 .desk-pc-picture img { width: 100%; height: 100%; object-fit: cover; }
-.desk-pc-text { display: flex; flex-direction: column; line-height: 1.25; }
+.desk-pc-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
 .coming-list li { display: flex; align-items: center; gap: .6em; border-top: 1px solid var(--border); }
 .coming-list li:first-child { border-top: none; }
 .coming-list li > a { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; text-decoration: none; color: var(--text); }

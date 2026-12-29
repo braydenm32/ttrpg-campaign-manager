@@ -1089,6 +1089,12 @@ function DeskParty({ world, entities, campaignId }: { world: World; entities: En
   )
 }
 
+/** The first word of a character's name, past a leading “The” (“The Lantern” is Lantern). */
+const calledBy = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 && /^the$/i.test(words[0]) ? words[1] : words[0]
+}
+
 function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   const image = useAssetUrl(pc.imageId)
   const ac = detailOf(pc, 'AC')
@@ -1098,7 +1104,7 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
       <Link className="desk-pc" to={pagePath(world.id, pc.id)}>
         <span className="desk-pc-picture">{image ? <img src={image} alt="" /> : <span aria-hidden="true">{initials(pc.name)}</span>}</span>
         <span className="desk-pc-text">
-          <b>{pc.name.split(' ')[0]}</b>
+          <b>{calledBy(pc.name)}</b>
           <small className="muted">{[ac && `AC ${ac}`, hp && `HP ${hp}`].filter(Boolean).join(' · ') || typeLabel(pc, world).one}</small>
         </span>
       </Link>
