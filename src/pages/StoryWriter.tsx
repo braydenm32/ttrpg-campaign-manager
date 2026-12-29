@@ -629,7 +629,7 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
               </button>
               {menu.open && (
                 <span className="menu" {...menu.menuProps}>
-                  <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}`}>
+                  <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}${writer ? '' : '?copy=players'}`}>
                     Print, or save as a PDF
                   </Link>
                   <button role="menuitem" onClick={() => (menu.setOpen(false), void take('docx'))}>
