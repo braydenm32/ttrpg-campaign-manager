@@ -325,7 +325,7 @@ function wrapSteps({ world, session, campaign, entities, live }: WrapProps & { l
     },
     {
       done: featured > 0,
-      label: featured ? `${featured} came up in play` : 'Nobody has come up in play yet',
+      label: featured ? `${featured} ${featured === 1 ? 'page' : 'pages'} came up in play` : 'Nobody has come up in play yet',
       detail:
         !featured &&
         `${linked ? `The ${linked} under “Featured in this session” ${linked === 1 ? 'was' : 'were'} linked while planning, so ${linked === 1 ? 'it isn’t' : 'they aren’t'} counted here. ` : ''}People you put in a scene at the Lectern are added by themselves. Add others under “Featured in this session”.`,

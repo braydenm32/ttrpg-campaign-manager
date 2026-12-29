@@ -232,7 +232,7 @@ export function RollResult({ r }: { r: ShownRoll }) {
         {r.outcome && <b className="roll-outcome">{r.outcome} </b>}
         {r.who && <span>{r.who} </span>}
         <span className="muted">
-          {rollName(r.expr)}: {r.typed ? <TypedTag /> : <RollDetail text={stripOutcome(r.detail, r.outcome)} />}
+          {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
         </span>
         {r.secret && <span className="tag">just to you</span>}
       </span>
@@ -260,12 +260,27 @@ export function RollLog({ rolls, limit = 8 }: { rolls: ShownRoll[]; limit?: numb
         <li key={r.id} className={r.crit ?? ''}>
           <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {r.outcome && <b className="small roll-outcome">{r.outcome}</b>}{' '}
           <span className="muted small">
-            {rollName(r.expr)}: {r.typed ? <TypedTag /> : <RollDetail text={stripOutcome(r.detail, r.outcome)} />}
+            {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
           </span>
           {r.secret && <span className="tag small">just to you</span>}
         </li>
       ))}
     </ul>
+  )
+}
+
+/** What was rolled and how each die came out. A roll whose dice already say what it was ("d20 [14]") isn't named twice. */
+export function RollHow({ expr, detail }: { expr: string; detail: string }) {
+  const plain = (x: string) => x.replace(/\s*\[[^\]]*\]/g, '').replace(/\s·\s.*$/, '').replace(/\s+/g, '').toLowerCase()
+  const what = rollName(expr)
+  const said = plain(detail)
+  // “Stealth: d20+7” keeps the name and drops the dice after it.
+  const name = !said ? what : plain(what) === said ? '' : what.toLowerCase().replace(/\s+/g, '').endsWith(`:${said}`) ? what.slice(0, what.lastIndexOf(':')) : what
+  return (
+    <>
+      {name && `${name}: `}
+      <RollDetail text={detail} />
+    </>
   )
 }
 

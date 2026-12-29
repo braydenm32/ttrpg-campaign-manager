@@ -6,7 +6,7 @@ import { Help } from './help'
 import { removeWithUndo } from './undo'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
-import { RollDetail, TypedTag } from './diceRoller'
+import { RollHow, TypedTag } from './diceRoller'
 import { useTable } from './cloud/table'
 import { callBonus, callDie, callExpr, goalWords, parseCall, passes, readCallDice } from './rollCall'
 import { gameOf } from './sheetSetup'
@@ -148,6 +148,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
               <Ico as={X} /> Done
             </button>
           </div>
+          {!asked.length && !call.answers.length && <p className="muted small">Nobody is at the table to ask yet: add player characters on the campaign’s page.</p>}
           <ul className="roll-call-results">
             {asked.map((e) => {
               const a = call.answers.find((x) => x.entityId === e.id)
@@ -166,7 +167,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
                           </>
                         ) : (
                           <>
-                            {a.expr}: <RollDetail text={a.detail} />
+                            <RollHow expr={a.expr} detail={a.detail} />
                             {a.byGM && ' (you rolled)'}
                           </>
                         )}
@@ -201,7 +202,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
               Roll for everyone still waiting
             </button>
           )}
-          {!live && <p className="muted small">You’re not live, so players don’t see this. Roll for them here{!call.way && <>; bonuses come from their pages (a detail named “{call.label}”)</>}.</p>}
+          {!live && asked.length > 0 && <p className="muted small">You’re not live, so players don’t see this. Roll for them here{!call.way && <>; bonuses come from their pages (a detail named “{call.label}”)</>}.</p>}
         </div>
       ) : (
         <>
@@ -289,7 +290,7 @@ function TypedAnswer({ name, onAdd }: { name: string; onAdd: (total: number) => 
         setV('')
       }}
     >
-      <input className="hp-input" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="Real" title={`What ${name}’s real dice showed: type it and press Enter`} aria-label={`What ${name}’s real dice showed`} />
+      <input className="hp-input" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="Dice" title={`What ${name}’s real dice showed: type it and press Enter`} aria-label={`What ${name}’s real dice showed`} />
     </form>
   )
 }

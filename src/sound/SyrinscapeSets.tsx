@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Ico } from '../icons'
+import { SpeakerHigh, Stop } from '@phosphor-icons/react'
 import { db, newId, type Sound } from '../db'
 import { worldPath } from '../paths'
 import { toast } from '../undo'
@@ -131,7 +133,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
               return (
                 <span key={m.id} className={`sound-button ${on ? 'on' : ''}`}>
                   <button className={on ? 'primary' : ''} title={on ? 'Stop' : 'Play in Syrinscape'} onClick={() => run(toggle(s))}>
-                    {on ? '■' : '🔊'} {m.name}
+                    <Ico as={on ? Stop : SpeakerHigh} /> {m.name}
                   </button>
                 </span>
               )
