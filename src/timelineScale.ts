@@ -443,12 +443,22 @@ export function redate(x: LineEvent, b: Band, c: WorldCalendar | undefined, t: n
   const fine = !!c && pxPerDay >= 1.5
   const year = yearDays(c)
   const written = yearsIn(e.eventDate, c)
+  // It never leaves its own part: a month and day that land before the part's first day (or after its last)
+  // go to the same day of the year inside it, or to that first or last day when the part has no such day.
+  const within = (d: CalDate): CalDate => {
+    if (!c) return d
+    const [lo, hi] = [Math.ceil(b.t0!), Math.floor(b.t1!)]
+    let n = toDays(c, d)
+    if (n < lo) n = toDays(c, { ...d, year: d.year + 1 })
+    else if (n > hi) n = toDays(c, { ...d, year: d.year - 1 })
+    return fromDays(c, Math.min(Math.max(n, lo), hi))
+  }
   const orderAt = (t0: number) => orderForNew(b, uOf(b, Math.min(Math.max(t0, b.t0!), b.t1!)), e.id)
   if (c && e.eventWhen) {
     const start = toDays(c, e.eventWhen)
     const end = e.eventEnd && toDays(c, e.eventEnd) > start ? toDays(c, e.eventEnd) : undefined
     // By days close in; by whole years further out, the month and day kept (a day that year doesn't have, a leap day say, becomes the next real one).
-    const shifted = (d: CalDate, was: number) => (fine ? fromDays(c, day) : fromDays(c, toDays(c, { ...d, year: d.year + Math.round((day - was) / year) })))
+    const shifted = (d: CalDate, was: number) => (fine ? fromDays(c, day) : within({ ...d, year: d.year + Math.round((day - was) / year) }))
     // Years written beside the calendar date follow it, with their words.
     const words = (from: CalDate, to: CalDate | undefined) => {
       if (written.from === undefined && written.to === undefined) return e.eventDate
