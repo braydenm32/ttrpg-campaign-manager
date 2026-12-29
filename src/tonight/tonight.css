@@ -36,7 +36,7 @@
 .tonight-more > summary::-webkit-details-marker { display: none; }
 .tonight-more-list { position: absolute; z-index: 70; top: calc(100% + .3em); left: 0; display: flex; flex-direction: column; min-width: 16em; padding: .3em; margin: 0; box-shadow: 0 10px 24px rgb(0 0 0 / .35); }
 .tonight-more-list button { justify-content: flex-start; text-align: left; }
-.tonight-more-list button.on { color: var(--accent); }
+.tonight-more-list button.on { color: var(--accent-text, var(--accent)); }
 .tonight-more-list hr { width: 100%; margin: .3em 0; border: none; border-top: 1px solid var(--border); }
 .tonight-more-list > .help-button, .tonight-more-list > .help-wrap { align-self: flex-start; margin-left: .6em; }
 

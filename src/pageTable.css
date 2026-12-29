@@ -25,7 +25,7 @@
 /* One of a short list ("Rising", "Holding", "Fallen"): a chip, coloured by its place in the list. */
 .pick-chip { white-space: nowrap; }
 .pick-chip.pick-0 { color: var(--good); border-color: var(--good); }
-.pick-chip.pick-1 { color: var(--accent); border-color: var(--accent); }
+.pick-chip.pick-1 { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
 .pick-chip.pick-2 { color: var(--danger); border-color: var(--danger); }
 .pick-chip.pick-3 { color: var(--speaker-1); border-color: var(--speaker-1); }
 .pick-chip.pick-4 { color: var(--speaker-3); border-color: var(--speaker-3); }
@@ -51,7 +51,7 @@
 .page-table .page-table-filters td { padding: .3em .5em; background: var(--panel-2); min-width: 0; }
 .page-table .page-table-filters input, .page-table .page-table-filters select { width: 100%; min-width: 6rem; max-width: 14rem; padding: .25em .5em; font-size: max(.8rem, .85em); }
 .page-table .page-table-filters .on { border-color: var(--accent); }
-.page-table-tools button.on { border-color: var(--accent); color: var(--accent); }
+.page-table-tools button.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
 .page-table th.page-table-tick, .page-table td.page-table-tick { width: 2rem; min-width: 0; padding-right: 0; }
 .page-table tr.ticked-row > * { background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 .picked-pages { margin: 0 0 .75rem; padding: .6em .8em; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }

@@ -22,7 +22,7 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .play-note input { flex: 1; min-width: 0; padding: 0 12px; }
 .play-kit { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .play-kit-icon { color: var(--accent); }
-.play-kit.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
+.play-kit.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
 .kit-backdrop, .kit-part.phone-only { display: none; }
 
 /* Room for the bar under the page, and things that float at the bottom sit above it. */
@@ -43,7 +43,7 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-empty { margin: 0; }
 .kit-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .kit-fighter { display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--border); font-size: .93rem; }
-.kit-fighter.side-pc { border-left-color: #5b9bd5; }
+.kit-fighter.side-pc { border-left-color: var(--here, #5b9bd5); }
 .kit-fighter.side-ally { border-left-color: var(--good); }
 .kit-fighter.side-foe { border-left-color: var(--danger); }
 .kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); font-weight: 600; }

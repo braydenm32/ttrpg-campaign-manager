@@ -55,7 +55,7 @@
 .desk-clock .need-chip { min-width: 0; }
 .desk-party-list { display: flex; flex-wrap: wrap; gap: .6em 1.2em; }
 .desk-pc { display: flex; align-items: center; gap: .55em; color: var(--text); text-decoration: none; min-height: 44px; }
-.desk-pc-picture { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--panel-2); color: var(--accent); font: 600 .85rem var(--font-display); }
+.desk-pc-picture { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: var(--panel-2); color: var(--accent-text, var(--accent)); font: 600 .85rem var(--font-display); }
 .desk-pc-picture img { width: 100%; height: 100%; object-fit: cover; }
 .desk-pc-text { display: flex; flex-direction: column; line-height: 1.25; }
 .coming-list li { display: flex; align-items: center; gap: .6em; border-top: 1px solid var(--border); }

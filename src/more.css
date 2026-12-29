@@ -22,7 +22,7 @@
 .tool-new {
   margin-left: .5em; padding: 0 .45em; border-radius: 999px; vertical-align: .1em;
   font-size: .8rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--accent); border: 1px solid var(--accent);
+  color: var(--accent-text, var(--accent)); border: 1px solid var(--accent);
 }
 /* A tool that needs a session, before the world has one. */
 .more-item .tool-plan-first { color: var(--accent-text, var(--accent)); font-weight: 600; }
@@ -44,7 +44,7 @@
 .toolbox-links { list-style: none; margin: 0; padding: .65em 0 0; display: flex; flex-wrap: wrap; gap: .4em; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .toolbox-link { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); padding: 0 .15em 0 .75em; }
 .toolbox-link > a { color: var(--text); text-decoration: none; font-size: .88rem; padding: .22em 0; min-width: 0; }
-.toolbox-link > a:hover { color: var(--accent); }
+.toolbox-link > a:hover { color: var(--accent-text, var(--accent)); }
 .toolbox-link:not(:has(.tool-star)) { padding-right: .75em; }
 .toolbox-link .tool-new { font-size: .8rem; margin-left: .45em; }
 .toolbox-link .tool-star { position: static; padding: .25em .3em; min-height: 0; min-width: 0; font-size: .85rem; }
@@ -136,7 +136,7 @@
 .lookup-peeks a:hover strong, .lookup-peeks a:focus-visible strong { text-decoration: underline; }
 .lookup-peeks img { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: calc(var(--radius) - 2px); }
 .lookup-peeks a > span { display: flex; flex-direction: column; gap: .15em; min-width: 0; }
-.lookup-peeks strong { display: inline-flex; align-items: center; gap: .3em; color: var(--accent); }
+.lookup-peeks strong { display: inline-flex; align-items: center; gap: .3em; color: var(--accent-text, var(--accent)); }
 .lookup-search > .object-finder { margin-top: .2em; }
 .lookup-result { margin-top: 1em; max-width: 52rem; }
 .lookup-result > h2 { margin: .6em 0 .4em; }
@@ -247,6 +247,6 @@
 .menu-card .menu-price { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .menu-card .menu-out .menu-price { white-space: normal; text-align: right; font-style: italic; color: var(--muted); }
 .menu-card .menu-out strong { text-decoration: line-through; }
-.menu-card .menu-proud { color: var(--accent); }
+.menu-card .menu-proud { color: var(--accent-text, var(--accent)); }
 .menu-card blockquote { margin: .9em 0 0; }
 @media (max-width: 800px) { .menu-card li label.check { min-height: 44px; } }
