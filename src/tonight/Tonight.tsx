@@ -617,12 +617,12 @@ function SoFar({ session, world, lectern, open }: { session: Session; world: Wor
           <h2 className="small">Fights ready</h2>
           <div className="tonight-fights">
             {fights.map((enc) => (
-              <button key={enc.id} title={enc.notes || `Into the turn order, ${phone ? 'above' : 'beside'} the scene`} onClick={() => void start(enc.id)}>
+              <button key={enc.id} title={enc.notes || `Into the turn order, ${onPhone() ? 'above' : 'beside'} the scene`} onClick={() => void start(enc.id)}>
                 <Ico as={Sword} /> {enc.name} <span className="muted">({foeCount(enc)})</span>
               </button>
             ))}
           </div>
-          <p className="muted small">Starting one puts the turn order {phone ? 'above' : 'beside'} the scene, with the turn bar at the top.</p>
+          <p className="muted small">Starting one puts the turn order {onPhone() ? 'above' : 'beside'} the scene, with the turn bar at the top.</p>
         </>
       )}
       {clues.length > 0 && (
