@@ -65,8 +65,9 @@
 .tonight-sofar { margin: 0; display: flex; flex-direction: column; gap: .4em; align-items: flex-start; }
 .tonight-sofar h2 { margin: .3em 0 0; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, inherit); }
 .tonight-extras:empty { display: none; }
-.tonight-notes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: .2em; }
+.tonight-notes { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: .2em; max-width: 100%; overflow-wrap: anywhere; }
 .tonight-fights { display: flex; flex-wrap: wrap; gap: .4em; }
+.tonight-fights button { white-space: normal; text-align: left; max-width: 100%; }
 .tonight-clue { gap: .5em; align-items: center; }
 
 /* The drawer: one panel at a time, at the side on a laptop, the scene still in view beside it. */

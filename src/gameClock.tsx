@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Alarm, CalendarBlank, Clock, Confetti, Eye, EyeSlash, Path, Pause, Play } from '@phosphor-icons/react'
+import { Alarm, CalendarBlank, Clock, Confetti, Eye, EyeSlash, Moon, Path, Pause, Play } from '@phosphor-icons/react'
 import { db, type GameClock, type GameTime, type World } from './db'
-import { addDays, AheadLine, cleanCalendar, formatDate, holidaysOn, moonPhase, TodaysWeather, toDays } from './calendar'
+import { addDays, AheadLine, cleanCalendar, formatDate, holidaysOn, moonWords, TodaysWeather, toDays } from './calendar'
 import { seasonIcon, seasonOn } from './weather'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -711,7 +711,7 @@ export function DateTimePanel({ world, travel, travelOpen }: { world: World; /**
           ))}
           {cal.moons.map((m) => (
             <span key={m.name} className="muted small">
-              {moonPhase(m, days, cal)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+              <Ico as={Moon} /> {moonWords(m, days, cal)}
             </span>
           ))}
           <TodaysWeather world={world} isGM />

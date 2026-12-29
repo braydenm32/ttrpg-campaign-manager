@@ -71,7 +71,7 @@ export function QuestCard({
         </div>
       )}
       <div className="muted small">
-        {highlight && <span className="thread-highlight">{highlight} · </span>}
+        {highlight && <span className="thread-highlight">{highlight}{(progress || raised || ended) && ' · '}</span>}
         {progress && <>{progress}</>}
         {raised && <>{progress ? ' · ' : ''}Raised in {raised}</>}
         {ended && <>{progress || raised ? ' · ' : ''}Ended in {ended}</>}

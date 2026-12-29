@@ -436,6 +436,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 /* Sessions */
 .recorder { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1em; display: flex; flex-direction: column; gap: .6em; }
 .recorder h2 { margin: 0; }
+.recorder .row > select { flex: 1 1 14em; min-width: 0; max-width: 100%; }
 .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); animation: pulse 1.2s infinite; display: inline-block; }
 @keyframes pulse { 50% { opacity: .3; } }
 .bookmarks { list-style: none; padding: 0; margin: 0; font-size: .92em; }
@@ -776,6 +777,10 @@ button.social.facebook .social-icon { background: #1877f2; }
 .hit-several { gap: .4em; align-items: center; margin: .3em 0 .5em; padding: .4em .6em; border: 1px solid var(--accent); border-radius: var(--radius); }
 @media (max-width: 800px) {
   .fighter-pick { min-width: 44px; min-height: 44px; justify-content: center; }
+  /* Ticking who is hit takes room from the names: −5, −1 and +1 go on a line under the name meanwhile. */
+  .fighter-line:has(.fighter-pick) { flex-wrap: wrap; }
+  .fighter-line:has(.fighter-pick) .fighter-name { flex: 1 1 8em; }
+  .fighter-line:has(.fighter-pick) .hp-quick { margin-left: auto; }
   .hit-several button { min-height: 44px; }
 }
 .hp-quick button { min-width: 2.4em; justify-content: center; padding: .2em .4em; }
@@ -828,7 +833,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 @media (max-width: 800px) {
   .topbar .live-badge-session { display: none; }
   .fight-bar { display: flex; align-items: center; gap: .4em; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top))); z-index: 800; margin: -1.25em -1em 1em; padding: .45em max(1em, env(safe-area-inset-right)) .45em max(1em, env(safe-area-inset-left)); background: var(--panel); border-bottom: 1px solid var(--border); box-shadow: 0 4px 10px rgb(0 0 0 / .2); }
-  .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; white-space: normal; }
+  button.fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .fight-bar .primary { flex: none; }
 }
 /* Keyboard shortcuts, and what a key did. */
@@ -895,6 +901,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 .speaker-chip { display: inline-block; min-width: 1.6em; text-align: center; border: 1px solid var(--border); border-radius: 6px; }
 .recap-panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1em; display: flex; flex-direction: column; gap: .6em; }
 .recap-panel h2, .recap-panel h3 { margin: 0; }
+/* A button with its price in it wraps inside its card on a phone. */
+.recap-panel .row > button, .prep-helper .claude-job .row > button { white-space: normal; max-width: 100%; }
 .recap-panel h3 { margin-top: .4em; }
 .world-updates { display: flex; flex-direction: column; gap: .5em; border-top: 1px solid var(--border); padding-top: .8em; margin-top: .4em; }
 .update-group h4 { margin: .3em 0; font-family: var(--font-book); font-size: 1.05rem; color: var(--heading); }
@@ -1009,6 +1017,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 
 /* Session scheduling */
 .scheduler { margin: 1em 0; }
+.scheduler > .section-header h2 { margin-top: 0; }
 /* The session date planner: Best dates, then a row a date and a column a person. */
 .best-dates { border: 1px solid var(--border); border-radius: 8px; padding: .6em .8em; margin: .6em 0 .9em; }
 .best-dates h3 { margin: 0 0 .3em; font-size: 1rem; display: flex; align-items: center; gap: .35em; }
@@ -1017,7 +1026,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 .best-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4em .8em; border-top: 1px solid var(--border); padding-top: .5em; }
 .best-list li:first-child { border-top: none; padding-top: 0; }
 .best-list li.everyone strong { color: var(--good-text, var(--good)); }
-.planner-scroll { overflow-x: auto; max-width: 100%; margin: .4em 0; }
+/* Its own frame: the heading hidden for screen readers is placed by it, so it can't widen a phone's page. */
+.planner-scroll { position: relative; overflow-x: auto; max-width: 100%; margin: .4em 0; }
 .planner { border-collapse: collapse; width: max-content; }
 .planner thead th:first-child { text-align: left; }
 .planner-add input { flex: 0 1 20em; min-width: 0; }
@@ -1038,7 +1048,8 @@ span.planner-cell { border-color: transparent; }
 .planner-time { display: block; }
 .planner thead th button { padding: 0 .25em; }
 .day-pick { display: flex; flex-wrap: nowrap; width: 100%; max-width: 24em; }
-.day-pick button { flex: 1 1 0; padding: .35em .15em; min-width: 0; justify-content: center; }
+.day-pick button { flex: 1 1 auto; padding: .35em .1em; min-width: 0; justify-content: center; }
+@media (max-width: 800px) { .day-pick button { font-size: .9rem; } }
 .planner-key { margin: .2em 0 .6em; }
 .planner-key .cell { display: inline-flex; vertical-align: middle; }
 .usual-days, .planner-add { align-items: center; margin: .5em 0; }
@@ -1123,6 +1134,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .print-image { max-width: 260px; float: right; margin: 0 0 1em 1em; border-radius: 6px; }
 .print-section { break-inside: avoid-page; }
 .print-checks { list-style: none; padding-left: 0; }
+.print-lines { white-space: pre-line; }
+.print-date { margin-bottom: 1em; }
 .print-encounter { break-inside: avoid; }
 @media print {
   :root { --bg: #fff; --panel: #fff; --panel-2: #f3f3f3; --border: #bbb; --text: #000; --muted: #555; --link: #000; --secret-bg: #f4f4f4; --secret-border: #888; color-scheme: light; }
@@ -1250,6 +1263,11 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .clock-face.full path.filled { fill: var(--accent); }
 .clock-info { display: flex; flex-direction: column; gap: .15em; min-width: 0; overflow-wrap: anywhere; }
 .clock-row .row { flex-wrap: wrap; }
+/* A clock's × stands at its top corner, not on a line of its own. */
+.clock-row { position: relative; }
+.clock-row .clock-info { flex: 1; }
+.clock-row .clock-info > strong { padding-right: 2.2em; }
+.clock-row .clock-remove { position: absolute; top: 0; right: 0; }
 /* A planned fight's button may carry a long name: it wraps rather than pushing the Lectern sideways. */
 .encounter-button { white-space: normal; text-align: left; max-width: 100%; }
 
@@ -1523,7 +1541,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 /* You and the party. */
 .avatar { flex: none; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); border: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); color: var(--heading); font-family: var(--font-display); font-size: .9em; }
 /* A face cut to a square or a circle keeps the top of a tall portrait, where the face is (the example's painted portraits, most uploads). */
-.avatar, .infobox .portrait, .portrait-preview, .map-token-face img, .token-dot img, .speaking-face img, .speaker-face img, .screen-face, .play-face img, .my-character img, .keepsake-pc img, .desk-pc-picture img, .link-peek img, .tile-picture img { object-position: 50% 12%; }
+.avatar, .infobox .portrait, .portrait-preview, .map-token-face img, .token-dot img, .speaking-face img, .speaker-face img, .screen-face, .play-face img, .my-character img, .keepsake-pc img, .desk-pc-picture img, .link-peek img, .tile-picture img, .show-thumb img, .now-showing-pic img, .scene-art-thumb img { object-position: 50% 12%; }
 .room-character { display: flex; flex-direction: column; gap: .5em; }
 .room-character > .row { gap: .9em; align-items: center; }
 .room-name { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); }
@@ -1622,7 +1640,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 }
 .timer-list { list-style: none; padding: 0; margin: .2em 0 .5em; display: flex; flex-direction: column; gap: .3em; }
 .timer-list li { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; padding: .35em .6em; border-radius: 8px; background: var(--panel-2); }
-.timer-list li > span:first-of-type { flex: 1; min-width: 6em; }
+.timer-list li > span:first-of-type { flex: 1; min-width: 6em; overflow-wrap: anywhere; }
 .timer-time { font-variant-numeric: tabular-nums; font-size: 1.15rem; }
 .timer-list li.paused .timer-time { opacity: .6; }
 .timer-list li.done { background: color-mix(in srgb, var(--danger) 22%, var(--panel-2)); }
@@ -1717,6 +1735,9 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .npc-line-list .markdown p { margin: .2em 0; }
 .spotlight { margin: 1em 0; }
 .spotlight h2 { margin: 0; }
+.spotlight > .row.spread { flex-wrap: wrap; }
+.spotlight .segmented { flex-wrap: nowrap; }
+.spotlight .segmented button { white-space: nowrap; }
 .spotlight h3 { margin: .9em 0 .3em; color: var(--muted); font-weight: 600; }
 .spotlight-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; }
 .spotlight-bars li { display: grid; grid-template-columns: minmax(6em, 12em) 1fr auto; gap: .6em; align-items: center; }
@@ -1747,9 +1768,11 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 /* Party at a glance */
 .party-glance .table-scroll { overflow-x: auto; }
 .party-glance table { width: 100%; border-collapse: collapse; font-size: .92em; }
-.party-glance th, .party-glance td { text-align: left; padding: .25em .5em; border-bottom: 1px solid var(--border); vertical-align: top; }
+.party-glance th, .party-glance td { text-align: left; padding: .25em .5em; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .party-glance th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .party-glance td:first-child { white-space: nowrap; }
+/* In a panel a name breaks between its words before the last column (inspiration's +) goes out of sight. */
+.lectern-panel .party-glance td:first-child { white-space: normal; }
 .party-glance-extra { width: 1%; white-space: nowrap; }
 .party-glance-choose { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .4em; }
 .party-glance-choose form { flex-basis: 100%; }
@@ -1761,6 +1784,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .gm-screen-page summary button { margin-left: auto; }
 .saved-roll { display: inline-flex; align-items: center; }
 .wide-dice { width: 7em; }
+/* A number box beside a button or another box is as tall as they are. */
+.roll-call-form .hp-input, .type-in .hp-input, .lectern-panel form.row > .hp-input { padding-top: .5em; padding-bottom: .5em; }
 
 /* Names and treasure */
 .name-list { list-style: none; padding: 0; margin: .5em 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .2em .8em; }
@@ -1826,11 +1851,18 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .dt-jumps { gap: .4em; margin: .5em 0; }
 .skip-ahead { gap: .4em; }
 .dt-travel { margin-top: .6em; border-top: 1px solid var(--border); padding-top: .4em; }
-.dt-travel > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: .4em; font-weight: 600; }
+.dt-travel > summary { cursor: pointer; min-height: 40px; padding: .5em 0; font-weight: 600; }
 .today-in-world { display: flex; flex-direction: row; flex-wrap: wrap; gap: .3em 1em; align-items: center; padding: .6em .9em; }
 .today-in-world .weather { display: inline-flex; gap: .3em; align-items: baseline; }
 .clock-fills select { max-width: 13em; }
 .journey-plan input:not(.hp-input) { width: 100%; }
+.journey-plan { gap: .6em; margin-top: .5em; }
+.journey-plan > p { margin: 0; }
+.journey-plan .hp-input { width: 5em; flex: none; padding: .45em .5em; }
+.journey-plan .row > select { flex: 1 1 7em; }
+.journey-plan label.row { flex-direction: row; justify-content: flex-start; color: var(--text); }
+.journey-plan > button.primary { justify-content: center; }
+.journey > * { margin-top: .5em; margin-bottom: 0; }
 .journey-progress { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; margin: .4em 0; }
 .journey-progress span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .journey-log { margin: .6em 0 0; padding-left: 0; list-style: none; display: grid; gap: .45em; max-height: 18em; overflow: auto; }
@@ -1845,6 +1877,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .highlight-text > div, .highlight-text p { display: inline; margin: 0; }
 .highlight-text q { font-style: italic; }
 .highlight-add input:not(.highlight-who) { flex: 1 1 14em; }
+.highlight-add > select { flex: 0 0 auto; }
 .highlight-who { width: 10em; }
 .room-card .highlights h2 { font-size: 1em; margin-top: .8em; }
 .story-so-far .story-draft { margin-top: .6em; }
@@ -1953,7 +1986,7 @@ button.big, .button.big { padding: .7em 1.3em; font-size: 1.05rem; }
 .prep-plan { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1em; align-items: start; }
 .prep-col { display: flex; flex-direction: column; gap: 1em; min-width: 0; }
 .plan-card, .wrap-card, .featured-card, .session-details { gap: .6em; }
-.session-page > .card, .session-page > div > .recorder, .session-page > div > .card, .session-page > .highlights, .session-page .spotlight { margin-top: 1em; }
+.session-page > .card, .session-page > div > .recorder, .session-page > div > .recap-panel, .session-page > div > .card, .session-page > .highlights, .session-page .spotlight { margin-top: 1em; }
 .plan-head { display: flex; align-items: center; gap: .6em; }
 .plan-head h2 { flex: 1; margin: 0; font-size: 1.2rem; letter-spacing: .05em; color: var(--heading); }
 .read-text, .notes-text { font: 400 1.05rem/1.55 var(--font-book); }
@@ -1983,7 +2016,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .encounter { padding: .6em 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: .35em; }
 .encounter:first-child { border-top: none; padding-top: 0; }
 .encounter-head { display: flex; align-items: center; gap: .6em; }
-.encounter-name { flex: 1; min-width: 0; font-weight: 600; background: transparent; border-color: transparent; padding: .3em .3em; }
+.encounter-name { flex: 1; min-width: 0; font-weight: 600; background: transparent; border-color: transparent; padding: .3em .3em; text-overflow: ellipsis; }
 .encounter-name:hover { border-color: var(--border); }
 .encounter-foes { overflow-wrap: anywhere; }
 .encounter-notes { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1992,6 +2025,10 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .featured-chips .tag { padding: 0 0 0 .7em; }
 .featured-chips .tag a { padding: .25em 0; }
 .featured-chips .tag button { min-width: 32px; min-height: 30px; justify-content: center; font-size: 1.05em; }
+@media (pointer: coarse) {
+  .plan-actions button, .featured-chips .tag button { min-width: 44px; min-height: 44px; }
+  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; }
+}
 .show-all { align-self: flex-start; }
 .details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1em; }
 .details-grid label, .details-grid .label { display: flex; flex-direction: column; gap: .3em; font-size: .9em; color: var(--muted); }
@@ -2026,7 +2063,8 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 @media (max-width: 800px) {
   .jump-row.phone-only { display: flex; margin: -.5em -1em 1em; padding: .4em 1em; }
   .session-strip { padding: .7em .8em; }
-  .session-title { font-size: 1.25rem; flex-basis: 100%; }
+  /* (the title's own “?” beside it, not alone on the next line) */
+  .session-title { font-size: 1.25rem; flex: 1 1 calc(100% - 4em); }
   .strip-facts > .primary, .strip-facts > .button.primary { flex: 1 1 100%; justify-content: center; min-height: 48px; }
   .plan-item { grid-template-columns: 44px minmax(0, 1fr); }
   .plan-actions { grid-column: 2; justify-self: end; margin-top: -.3em; }
@@ -2200,7 +2238,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .carry-list legend { padding: 0; margin-bottom: .2em; font-weight: 600; font-size: .9em; color: var(--muted); }
 .carry-list .carry-item { display: flex; align-items: center; gap: .6em; min-height: 36px; min-width: 0; cursor: pointer; }
 .carry-list .carry-item input { flex: none; width: auto; margin: 0; }
-.carry-list .carry-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carry-list .carry-item span { min-width: 0; overflow-wrap: anywhere; }
 .carry-buttons { gap: .5em; }
 @media (max-width: 800px) {
   .carry-list .carry-item { min-height: 44px; }
@@ -2757,6 +2795,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .table-older summary { cursor: pointer; color: var(--muted); font-size: max(.8rem, .85em); }
 .smart-add { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 .smart-add-preview { margin: .2em 0 0; }
+/* A fight's table, its “Add combatants” box and “+ Add from a page” each with room between them. */
+.foes { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5em; }
+.foes > * { margin-top: 0; margin-bottom: 0; }
 .play-status { gap: .4em; align-items: center; }
 @media (max-width: 800px) {
   .stat-roll, .stat-roll-box :is(button, input), .type-in :is(button, input), .just-to-gm input { min-height: 44px; }
@@ -2791,10 +2832,12 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 
 /* Game-system packs in the fight list (src/initiativeRules.ts, src/statBlocks.tsx). */
 .init-rule { align-items: center; gap: .4em; margin: .3em 0; }
-.init-rule select { max-width: 14em; }
+.init-rule select { max-width: 100%; min-width: 0; }
+/* (its “?” stays beside the box, not alone on the next line) */
+.init-rule > label { max-width: calc(100% - 52px); }
 .init-rule-note { flex-basis: 100%; }
 .spotlight-button { white-space: nowrap; }
-.add-from-rules-open { margin: .4em .4em 0 0; }
+.add-from-rules-open { margin: .4em 0 0; }
 .add-from-rules { margin: .5em 0; padding: .5em; border: 1px solid var(--border); border-radius: 8px; }
 .add-from-rules input[type='search'] { flex: 1; min-width: 8em; }
 .add-from-rules .count-input { width: 4em; }
@@ -2920,7 +2963,8 @@ span.arms-coming { filter: none; }
 @media (min-width: 801px) {
   /* SESSION-1: the turn bar sticks under the top bar from the first combatant on, so Next stays put. */
   .lectern-page .fight-bar { display: flex; align-items: center; gap: .6em; position: sticky; top: var(--topbar-h); z-index: 800; margin: 0 0 .8em; padding: .35em .5em .35em .9em; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 4px 10px rgb(0 0 0 / .2); }
-  .lectern-page .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lectern-page .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; white-space: normal; }
+  .lectern-page button.fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .lectern-page .fight-bar .primary { flex: none; min-width: 7.5em; justify-content: center; }
   .lectern-page .combatant { scroll-margin-top: calc(var(--topbar-h) + 4.5em); }
   /* SESSION-2: on the Lectern the Show players panel says what is up and has Stop, so while that panel is open the banner above the page (which pushed it all down) is left out. Folded, or not in the layout, the banner is the only Stop in reach and stays. */
@@ -3199,8 +3243,14 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .hap-tellnow { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .5em .75em; border: 1px dashed var(--accent); border-radius: var(--radius); }
 .hap-tellnow p { margin: 0; flex: 1 1 14em; }
 .hap-elsewhere p { margin: .2em 0; display: flex; flex-wrap: wrap; gap: .3em; align-items: baseline; }
-@media (min-width: 801px) { .quick-note:has(.hap-from-note) { position: relative; } }
-.quick-note .hap-from-note { position: absolute; left: 2.4em; top: calc(100% + 6px); z-index: 30; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+/* On a laptop the chip stands in the note's own row (or on a line of its own under it, where the row is short), so it covers nothing below. */
+@media (min-width: 801px) {
+  .quick-note:has(.hap-from-note) { flex-wrap: wrap; }
+  .quick-note:has(.hap-from-note) input { flex: 1 1 12em; }
+  .quick-note .hap-from-note { max-width: 100%; }
+  .quick-note .hap-chip { min-width: 0; white-space: normal; text-align: left; }
+  .lectern-top:not(.tonight-note) .hap-from-note { order: 9; }
+}
 .hap-from-note { display: inline-flex; align-items: center; gap: .2em; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-radius: 999px; padding: .1em .3em .1em .5em; white-space: nowrap; }
 .hap-from-note button { border: none; background: none; box-shadow: none; display: inline-flex; align-items: center; gap: .35em; padding: .2em .4em; }
 @media (max-width: 800px) {
@@ -3209,7 +3259,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .hap-kinds button { min-height: 44px; justify-content: center; }
   .hap-choose button { flex: 1; min-height: 44px; justify-content: center; }
   .hap-go button { flex: 1; min-height: 44px; }
-  .quick-note .hap-from-note { position: absolute; white-space: normal; top: auto; bottom: calc(100% + 8px); left: .5em; right: .5em; justify-content: center; }
+  .quick-note .hap-from-note { position: absolute; z-index: 30; box-shadow: 0 6px 20px rgb(0 0 0 / .35); white-space: normal; top: auto; bottom: calc(100% + 8px); left: .5em; right: .5em; justify-content: center; }
   .quick-note .hap-from-note button { min-height: 44px; }
 }
 @media (pointer: coarse) { .hap-choose button, .hap-tellnow button, .still-says > button, .hap-past > button, .hap-from-note button { min-height: 44px; } }

@@ -19,6 +19,10 @@ export interface Planner {
   key: string
   name: string
   kind: 'gm' | 'player' | 'hand'
+  /** The person reading: "you’re a maybe", never "You is". */
+  you?: boolean
+  /** How a sentence calls them, when that isn't their name ("your GM"). */
+  said?: string
 }
 
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -134,21 +138,24 @@ export function bestDates(options: DateOption[], people: Planner[], answerOf: (o
     )
 }
 
-/** "Ash and Sam", "Ash, Bo and Sam". */
+/** "Ash and Sam", "you, your GM and Sam". */
 export function names(list: Planner[]) {
-  const n = list.map((p) => p.name)
+  const n = list.map((p) => (p.you ? 'you' : (p.said ?? p.name)))
   return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`
 }
 
 /** One line on a date: who can't, who might, who hasn't said. */
-export function verdictLine(v: DateVerdict) {
-  if (v.everyone) return 'Everyone can make it.'
+export const verdictLine = (v: DateVerdict) => `${verdictWords(v).replace(/^./, (c) => c.toUpperCase())}.`
+
+/** The same inside a sentence, with no capital of its own: a person's name keeps the one it has. */
+export function verdictWords(v: DateVerdict) {
+  if (v.everyone) return 'everyone can make it'
   const parts: string[] = []
   if (v.no.length) parts.push(`${names(v.no)} can’t`)
-  if (v.maybe.length) parts.push(`${names(v.maybe)} ${v.maybe.length === 1 ? 'is a maybe' : 'are maybes'}`)
+  if (v.maybe.length) parts.push(`${names(v.maybe)} ${v.maybe.length > 1 ? 'are maybes' : v.maybe[0].you ? '’re a maybe' : 'is a maybe'}`.replace(' ’', '’'))
   if (v.waiting.length) parts.push(`waiting on ${names(v.waiting)}`)
-  if (!v.no.length && !v.waiting.length && v.maybe.length) parts.unshift('No one says no')
-  return `${parts.join(', ').replace(/^./, (c) => c.toUpperCase())}.`
+  if (!v.no.length && !v.waiting.length && v.maybe.length) parts.unshift('no one says no')
+  return parts.join(', ')
 }
 
 const USUAL_KEY = 'atlas.usualDays'

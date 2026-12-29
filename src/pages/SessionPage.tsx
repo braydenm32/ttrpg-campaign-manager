@@ -601,7 +601,7 @@ function FeaturedList({
 }
 
 /** Recording the session, its recordings and their transcripts. Also folded into the Lectern. */
-export function Recorder({ session }: { session: Session }) {
+export function Recorder({ session, inPanel }: { session: Session; /** Inside a panel that already says Recording: no heading of its own. */ inPanel?: boolean }) {
   const [source, setSource] = useState<RecordSource>('mic')
   const live = useLiveRecording()
   const active = live?.sessionId === session.id ? live : undefined
@@ -625,6 +625,8 @@ export function Recorder({ session }: { session: Session }) {
       setElapsed(0)
       await beginRecording(session, source)
     } catch (err) {
+      // The browser's own name for “there isn't one”: not a question of permission.
+      if ((err as Error)?.name === 'NotFoundError' && source === 'mic') return setError('No microphone found on this device. Plug one in (or turn it on), then try again.')
       setError(errorText('Couldn’t start recording. Check the browser may use the microphone (the lock or camera sign by the address), then try again.', err))
     }
   }
@@ -633,9 +635,11 @@ export function Recorder({ session }: { session: Session }) {
 
   return (
     <section className="recorder">
-      <h2>
-        <Ico as={Microphone} /> Recording <Help topic="recording" />
-      </h2>
+      {!inPanel && (
+        <h2>
+          <Ico as={Microphone} /> Recording <Help topic="recording" />
+        </h2>
+      )}
       {cutOff.map((r) => (
         <div key={r.recordingId} className="player-banner recover-recording">
           <span>

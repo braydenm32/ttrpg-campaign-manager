@@ -414,7 +414,7 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
         )}
         {!arranging && (
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the table screen'}
+            <Ico as={Monitor} /> {open ? 'Close the peek' : 'Peek at the table screen'}
           </button>
         )}
         {arranging ? (

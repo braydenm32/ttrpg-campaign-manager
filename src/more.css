@@ -152,6 +152,7 @@
 .one-shot-reset legend { padding: 0; margin-bottom: .4em; font-weight: 600; }
 .one-shot-reset label.row { align-items: flex-start; gap: .5em; margin: .3em 0; }
 .one-shot-reset label.row input { margin-top: .25em; flex: none; }
+.one-shot-reset > .row { margin-top: 1em; }
 .one-shot-pages { list-style: none; padding: 0; margin: 0; }
 .one-shot-desk .row p { margin: 0; flex: 1 1 16em; }
 /* World settings: the cards, the line under each saying how it stands, and the way back from a screen. */

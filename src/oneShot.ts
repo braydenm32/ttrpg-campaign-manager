@@ -1,6 +1,6 @@
 import { strFromU8 } from 'fflate'
 import type { Table } from 'dexie'
-import { blankEntity, db, keepVersion, newId, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
+import { blankEntity, blankPrep, db, keepVersion, newId, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
 import { stableStringify, syncNow, tellPlayers } from './cloud/sync'
 import { supabase } from './cloud/client'
 import { setLiveSession } from './cloud/table'
@@ -163,6 +163,10 @@ export interface ResetPlan {
   pages: PageChange[]
   /** How many rows of each other kind go back (changed, added or removed since). */
   others: Partial<Record<Exclude<Part, 'entities'> | 'world', number>>
+  /** What was made after the starting point was saved, so isn't in it: the reset takes it away (kept in Recently deleted). */
+  added: Partial<Record<Exclude<Part, 'entities' | 'sessions'>, number>>
+  /** The sessions among them, by what they're called, and whether each holds a plan. */
+  addedSessions: { number: number; title: string; planned: boolean }[]
 }
 
 /** What a reset would put back: the pages one by one (so the GM can keep fixes), the rest as counts. */
@@ -183,13 +187,22 @@ export async function planReset(worldId: string): Promise<ResetPlan | null> {
   for (const s of sp.entities) if (!current.has(s.id) && s.id !== logId) pages.push({ id: s.id, name: s.name || 'Untitled', type: s.type, how: 'deleted' })
   pages.sort((a, b) => a.name.localeCompare(b.name))
   const others: ResetPlan['others'] = {}
+  const added: ResetPlan['added'] = {}
   for (const part of PARTS) {
     if (part === 'entities') continue
-    const n = differing(part, now[part], sp[part]).length
+    const before = new Set((sp[part] as { id: string }[]).map((r) => r.id))
+    const fresh = (now[part] as { id: string }[]).filter((r) => !before.has(r.id)).length
+    const n = differing(part, now[part], sp[part]).length - fresh
     if (n) others[part] = n
+    if (fresh && part !== 'sessions') added[part] = fresh
   }
+  const had = new Set(sp.sessions.map((s) => s.id))
+  const addedSessions = now.sessions
+    .filter((s) => !had.has(s.id))
+    .sort((a, b) => a.number - b.number)
+    .map((s) => ({ number: s.number, title: s.title, planned: !!s.notes.trim() || (!!s.prep && stableStringify(s.prep) !== stableStringify(blankPrep())) }))
   if (stableStringify(resetWorld(world, sp, world.gmScreen?.oneShot)) !== stableStringify({ ...world, updatedAt: 0 })) others.world = 1
-  return { startingPoint: sp, pages, others }
+  return { startingPoint: sp, pages, others, added, addedSessions }
 }
 
 /** The ids of rows that differ between now and the start: changed, added since or removed since. */

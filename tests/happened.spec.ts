@@ -57,6 +57,11 @@ sums('a quick note is read for who and what happened, or for nothing', () => {
   expect(readHappening('Someone died in the night', people)).toBeUndefined()
   expect(readHappening('odile died', people)).toBeUndefined()
   expect(readHappening('Cinderford died', people)).toBeUndefined()
+  // Who moved is before the word, never the place after it; a last name does as well as a first (SESSION-13).
+  expect(readHappening('Odile moved to Cinderford', people)).toMatchObject({ page: { id: 'o' }, kind: 'moved' })
+  expect(readHappening('We went to Cinderford', people)).toBeUndefined()
+  expect(readHappening('Marrow died in the night', people)).toMatchObject({ page: { id: 'i' }, kind: 'died' })
+  expect(readHappening('Marrow died in the night', [...people, pg({ id: 'm2', name: 'Bram Marrow' })])).toBeUndefined()
   // Two pages with the same first name: the first name alone names nobody.
   expect(readHappening('Odile died', [...people, pg({ id: 'o2', name: 'Odile Brask' })])).toBeUndefined()
   expect(kindsFor(pg({ type: 'quest' }))).toEqual([])

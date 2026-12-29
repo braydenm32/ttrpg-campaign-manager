@@ -8,7 +8,7 @@ import { formatTime } from '../recorder'
 import { DEVICE_MODELS, getAiSettings, setAiSettings, useAiSettings } from './settings'
 import { saveTranscript, speakerLabels, speakerName } from './transcript'
 import { Ico } from '../icons'
-import { Cloud, Desktop, Scroll, UsersThree } from '@phosphor-icons/react'
+import { Cloud, Desktop, Scroll, UserSound, UsersThree } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { removeWithUndo, toast } from '../undo'
 import { sure } from '../review'
@@ -343,7 +343,7 @@ function TranscriptView({
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the transcript" />
         {labels.length > 0 && (
           <button className="ghost small" onClick={() => setNaming(!naming)}>
-            🗣️ Name speakers
+            <Ico as={UserSound} /> Name speakers
           </button>
         )}
         {t.engine === 'device' && t.lines.length > 0 && (
@@ -527,7 +527,7 @@ function VoicesPanel({ sessionId, worldId, recording, transcript: t, onDone }: {
     return (
       <div className="transcript-job">
         <div className="row spread">
-          <span className="small">🗣️ {job.detail}</span>
+          <span className="small"><Ico as={UsersThree} /> {job.detail}</span>
           <button className="ghost small" onClick={() => job.abort.abort()}>
             Stop
           </button>

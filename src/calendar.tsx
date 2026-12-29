@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { db, type CalDate, type Entity, type Session, type World, type WorldCalendar } from './db'
 import { Ico } from './icons'
-import { CalendarBlank, CloudSun, Confetti, DiceFive } from '@phosphor-icons/react'
+import { CalendarBlank, CloudSun, Confetti, DiceFive, Moon } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { DraftText } from './components'
 import { toast } from './undo'
@@ -220,6 +220,12 @@ export function moonPhase(moon: WorldCalendar['moons'][number], days: number, c?
   const t = ((((days - (real ? EARTH_FULL : moon.offset)) / cycle) % 1) + 1) % 1
   // t = 0 is full; shift so index 4 is full.
   return PHASES[Math.round(((t + 0.5) % 1) * 8) % 8]
+}
+
+/** A moon and its phase in words: "The Ember: waxing gibbous". */
+export function moonWords(moon: WorldCalendar['moons'][number], days: number, c?: WorldCalendar) {
+  const name = moon.name.trim()
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${moonPhase(moon, days, c).replace(/^[^A-Za-z]+/, '').toLowerCase()}`
 }
 
 type Loose = Record<string, unknown>
@@ -881,7 +887,7 @@ export function WorldToday({ world, isGM }: { world: World; isGM: boolean }) {
       ))}
       {c.moons.map((m) => (
         <span key={m.name} className="muted small">
-          {moonPhase(m, days, c)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+          <Ico as={Moon} /> {moonWords(m, days, c)}
         </span>
       ))}
       {isGM && (
@@ -1214,7 +1220,7 @@ export function TodayInWorld({ world }: { world: World }) {
       ))}
       {c.moons.map((m) => (
         <span key={m.name} className="muted small">
-          {moonPhase(m, days, c)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+          <Ico as={Moon} /> {moonWords(m, days, c)}
         </span>
       ))}
       <AheadLine world={world} />
