@@ -57,10 +57,10 @@ export function BookmarksPanel({ world, entities }: { world: World; entities: En
     <LecternPanel id="gmscreen" name="Bookmarks" keywords="gm screen pinned pages reference rules archivist ask question bookmarks" title={<><Ico as={BookmarkSimple} /> Bookmarks <Help topic="gmScreen" /></>}>
       {ai && (
         <div className="segmented small">
-          <button className={tab === 'pinned' ? 'on' : ''} onClick={() => setTab('pinned')}>
+          <button className={tab === 'pinned' ? 'on' : ''} aria-pressed={tab === 'pinned'} onClick={() => setTab('pinned')}>
             <Ico as={PushPin} /> Pinned
           </button>
-          <button className={tab === 'ask' ? 'on' : ''} onClick={() => setTab('ask')}>
+          <button className={tab === 'ask' ? 'on' : ''} aria-pressed={tab === 'ask'} onClick={() => setTab('ask')}>
             <Ico as={Books} /> Ask
           </button>
         </div>

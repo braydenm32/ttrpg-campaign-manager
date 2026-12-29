@@ -300,12 +300,12 @@ function SignOutEverything({ userId, onCancel }: { userId: string; onCancel: () 
         </p>
       )}
       {check.lost.length > 0 && (
-        <p className="error small">
+        <p className="error small" role="alert">
           Gone for good, as {check.lost.length === 1 ? 'it’s' : 'they’re'} only on this device and not backed up to your account: {list(check.lost)}.
         </p>
       )}
       {check.recordings > 0 && (
-        <p className="error small">
+        <p className="error small" role="alert">
           Also gone for good: {recordings} only on this device, as new recordings aren’t saved to your account. To keep {check.recordings === 1 ? 'it' : 'them'}, cancel and
           download a backup of {check.recordings === 1 ? 'its world' : 'their worlds'} with “Include session recordings” ticked first.
         </p>
@@ -331,7 +331,7 @@ function SignOutEverything({ userId, onCancel }: { userId: string; onCancel: () 
           {check.lost.length + check.recordings === 1 && !check.unsynced ? 'is' : 'are'} gone for good
         </label>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row end wrap">
         <button disabled={busy} onClick={onCancel}>
           Cancel
@@ -423,7 +423,7 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
         across your devices.
       </p>
       <CloudSpace />
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="row spread">
         <span className="row small">
           <button
@@ -615,7 +615,7 @@ try {
         {mode === 'signup' && <small>{PASSWORD_RULE}</small>}
       </label>
     )}
-    {error && <p className="error">{error}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice">{message}</p>}
     {mode !== 'reset' && (
       <p className="muted small">

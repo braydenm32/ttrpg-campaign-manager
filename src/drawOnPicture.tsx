@@ -139,8 +139,8 @@ export function DrawOnPicture({ map, onClose }: { map: WorldMap; onClose: () => 
         {scene === 'battle' && !(map.grid && map.grid.size > 0) && (
           <p className="muted small">Tip: set the picture’s squares first (Map settings › Squares), so walls and rooms line up with them.</p>
         )}
-        {tooBig && <p className="error small">This picture is too big to draw on here ({map.width} × {map.height}). Make it smaller (16 million pixels at most, about 4600 × 3400) and upload it again.</p>}
-        {error && <p className="error small">{error}</p>}
+        {tooBig && <p className="error small" role="alert">This picture is too big to draw on here ({map.width} × {map.height}). Make it smaller (16 million pixels at most, about 4600 × 3400) and upload it again.</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row end">
           <button type="button" onClick={onClose}>
             Cancel

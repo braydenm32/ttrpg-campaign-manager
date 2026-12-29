@@ -111,10 +111,10 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
           <Ico as={Flashlight} /> Spotlight <Help topic="spotlight" />
         </h2>
         <div className="segmented small">
-          <button className={scope === 'session' ? 'on' : ''} onClick={() => setScope('session')}>
+          <button className={scope === 'session' ? 'on' : ''} aria-pressed={scope === 'session'} onClick={() => setScope('session')}>
             This session
           </button>
-          <button className={scope === 'campaign' ? 'on' : ''} onClick={() => setScope('campaign')}>
+          <button className={scope === 'campaign' ? 'on' : ''} aria-pressed={scope === 'campaign'} onClick={() => setScope('campaign')}>
             Whole campaign
           </button>
         </div>

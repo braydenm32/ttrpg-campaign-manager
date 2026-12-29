@@ -54,10 +54,10 @@ export default function Archivist() {
       </header>
       <p className="muted">Claude, reading your own world. It answers from your pages{words.building ? '' : ' and sessions'} (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>
       <div className="segmented tabs">
-        <button className={tab === 'ask' ? 'on' : ''} onClick={() => tab !== 'ask' && setParams({})}>
+        <button className={tab === 'ask' ? 'on' : ''} aria-pressed={tab === 'ask'} onClick={() => tab !== 'ask' && setParams({})}>
           <Ico as={ChatCircleText} /> Ask your world
         </button>
-        <button className={tab === 'check' ? 'on' : ''} onClick={() => tab !== 'check' && setParams({ tab: 'check' })}>
+        <button className={tab === 'check' ? 'on' : ''} aria-pressed={tab === 'check'} onClick={() => tab !== 'check' && setParams({ tab: 'check' })}>
           <Ico as={Scales} /> Check for contradictions
         </button>
       </div>
@@ -287,7 +287,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
           </div>
         </div>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </section>
   )
 }
@@ -568,10 +568,10 @@ ${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessi
           </h3>
           {fixes && fixes.amendments.length > 0 && shown.length > 0 && (
             <div className="segmented small fix-look" role="group" aria-label="How changes are shown">
-              <button className={look === 'passage' ? 'on' : ''} onClick={() => pickLook('passage')}>
+              <button className={look === 'passage' ? 'on' : ''} aria-pressed={look === 'passage'} onClick={() => pickLook('passage')}>
                 Just the change
               </button>
-              <button className={look === 'whole' ? 'on' : ''} onClick={() => pickLook('whole')}>
+              <button className={look === 'whole' ? 'on' : ''} aria-pressed={look === 'whole'} onClick={() => pickLook('whole')}>
                 Whole text
               </button>
             </div>

@@ -183,7 +183,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
         </select>
         <div className="segmented" role="group" aria-label="Size">
           {(['small', 'medium', 'large'] as const).map((s) => (
-            <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>
+            <button key={s} type="button" className={size === s ? 'on' : ''} aria-pressed={size === s} onClick={() => setSize(s)}>
               {s[0].toUpperCase() + s.slice(1)}
             </button>
           ))}
@@ -197,7 +197,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
           <Ico as={House} /> {busy === 'village' ? 'Building the village…' : 'Make a village'}
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

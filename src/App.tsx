@@ -239,7 +239,7 @@ function CloudBoot() {
           <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
           <small>{PASSWORD_RULE}</small>
         </label>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="row end">
           <button className="primary">Save password</button>
         </div>

@@ -128,7 +128,7 @@ export function BackupButton({
           Include session recordings ({formatBytes(audioBytes)}) <Help topic="backupRecordings" />
         </label>
       )}
-      {error && <span className="error small">{error}</span>}
+      {error && <span className="error small" role="alert">{error}</span>}
     </>
   )
 }

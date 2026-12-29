@@ -181,6 +181,7 @@ export default function Generators() {
               <button
                 key={k}
                 className={kind === k ? 'on' : ''}
+                aria-pressed={kind === k}
                 onClick={() => {
                   setKind(k)
                   reroll(k)

@@ -57,7 +57,7 @@ export default function Assets() {
           <input
             type="file"
             multiple
-            hidden
+            className="sr-only"
             onChange={async (e) => {
               const files = Array.from(e.target.files ?? [])
               e.target.value = ''

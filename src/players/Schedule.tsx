@@ -470,7 +470,7 @@ export function SessionScheduler({
       {isGM && !synced && (
         <p className="muted small">So players can fill in their own rows, turn on cloud sync and invite them (World settings). Until then, add them by name and fill in what they tell you.</p>
       )}
-      {(error || loadError) && <p className="error small">{error || loadError}</p>}
+      {(error || loadError) && <p className="error small" role="alert">{error || loadError}</p>}
     </section>
   )
 }

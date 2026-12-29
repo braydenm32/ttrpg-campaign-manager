@@ -74,7 +74,7 @@ export default function Sounds() {
               type="file"
               accept="audio/*"
               multiple
-              hidden
+              className="sr-only"
               onChange={async (e) => {
                 const files = [...(e.target.files ?? [])]
                 e.target.value = ''
@@ -235,7 +235,7 @@ function SyrinscapeAdd({ worldId, group }: { worldId: string; group: string }) {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Button name, e.g. Tavern" />
           <button disabled={!ref}>Add</button>
         </div>
-        {link && !ref && <p className="error small">That doesn’t look like a Syrinscape mood or element link.</p>}
+        {link && !ref && <p className="error small" role="alert">That doesn’t look like a Syrinscape mood or element link.</p>}
         {ref && <p className="small muted">Found Syrinscape {ref.kind} {ref.id}.</p>}
       </form>
     </details>

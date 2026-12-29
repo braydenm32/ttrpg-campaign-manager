@@ -247,7 +247,7 @@ export default function CloudSettings({ world }: { world: World }) {
           )}
         </>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {account && <AccountModal onClose={() => setAccount(false)} />}
     </section>
   )

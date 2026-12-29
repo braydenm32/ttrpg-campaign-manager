@@ -67,7 +67,7 @@ export function Soundboard({ worldId, compact }: { worldId: string; compact?: bo
           </div>
         </div>
       ))}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {compact && <SyrinscapeSets worldId={worldId} compact />}
     </>
   )

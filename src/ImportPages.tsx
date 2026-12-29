@@ -75,14 +75,14 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
             <div key={s.id} className="row wrap">
               <label className="button">
                 <Ico as={UploadSimple} /> {s.label}
-                <input type="file" hidden multiple accept={s.accept} onChange={(e) => (read(s.id, e.target.files), (e.target.value = ''))} />
+                <input type="file" className="sr-only" multiple accept={s.accept} onChange={(e) => (read(s.id, e.target.files), (e.target.value = ''))} />
               </label>
               {s.folder && (
                 <label className="button">
                   <Ico as={Folder} /> Pick a folder
                   <input
                     type="file"
-                    hidden
+                    className="sr-only"
                     multiple
                     // Folder picking: supported by every current browser, though not in React's types.
                     {...({ webkitdirectory: '' } as object)}
@@ -162,7 +162,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       )}
       {busy && <p className="muted small">{busy}</p>}
       {done && <p className="small">{done}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {!compact && (
         <>
       <UpdateFromNotes worldId={worldId} />
@@ -226,7 +226,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
   const picker = (folder: boolean) => (
     <input
       type="file"
-      hidden
+      className="sr-only"
       multiple
       accept={folder ? undefined : '.md,.markdown,.zip'}
       {...(folder ? ({ webkitdirectory: '' } as object) : {})}
@@ -311,7 +311,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
       )}
       {busy && <p className="muted small">{busy}</p>}
       {said && <p className="small">{said}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }
@@ -349,11 +349,11 @@ function ImportedMaps({ plan, onPictures }: { plan: ImportPlan; onPictures: (lis
           <div className="row wrap">
             <label className="button small">
               Add pictures
-              <input type="file" hidden multiple accept="image/*,.zip" onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple accept="image/*,.zip" onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
             </label>
             <label className="button small">
               <Ico as={Folder} /> Add a folder of pictures
-              <input type="file" hidden multiple {...({ webkitdirectory: '' } as object)} onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple {...({ webkitdirectory: '' } as object)} onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
             </label>
           </div>
         </>

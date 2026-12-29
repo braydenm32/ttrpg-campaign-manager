@@ -731,10 +731,10 @@ export function ViewingAs({ world }: { world: World }) {
         Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
       </span>
       <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
-        <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
+        <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setMode('gm')}>
           {building ? 'You' : 'GM'}
         </button>
-        <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
+        <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setMode('player')}>
           {building ? 'A reader' : 'Player'}
         </button>
       </div>

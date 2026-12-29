@@ -212,7 +212,7 @@ export function PlayersSettings({ world }: { world: World }) {
           })}
         </ul>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </>
   )
 }
@@ -325,7 +325,7 @@ export function CoGmSettings({ world }: { world: World }) {
           ))}
         </ul>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </>
   )
 }

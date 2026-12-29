@@ -225,7 +225,7 @@ export function StarsAndWishesCard({ world, session, mine, stage }: { world: Wor
               {busy ? 'Sending…' : sent ? 'Update' : 'Send to my GM'}
             </button>
           </div>
-          {problem && <p className="error small">{problem}</p>}
+          {problem && <p className="error small" role="alert">{problem}</p>}
         </form>
       ) : (
         <>
@@ -259,7 +259,7 @@ export function StarsAndWishesCard({ world, session, mine, stage }: { world: Wor
               Take it back
             </button>
           </div>
-          {problem && <p className="error small">{problem}</p>}
+          {problem && <p className="error small" role="alert">{problem}</p>}
         </>
       )}
     </section>

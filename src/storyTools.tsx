@@ -108,7 +108,7 @@ export function AboutStory({
                 <input
                   type="file"
                   accept="image/*"
-                  hidden
+                  className="sr-only"
                   onChange={async (ev) => {
                     const f = ev.target.files?.[0]
                     ev.target.value = ''
@@ -404,7 +404,7 @@ function WriteChapter({ cloudId, story, onClose }: { cloudId: string; story: Ent
           <TextArea rows={14} value={page.body} onChange={(e) => set({ body: e.target.value })} maxLength={50000} box="story-chapter" />
         </label>
         <p className="small muted">{wordsLabel(countWords(page.body))}. Kept on this device until you send it.</p>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy || !page.name.trim() || !page.body.trim()}>
             {busy ? 'Sending…' : 'Send to my GM'}

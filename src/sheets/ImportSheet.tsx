@@ -129,7 +129,7 @@ export function ImportSheet({
               Pick a file
               <input
                 type="file"
-                hidden
+                className="sr-only"
                 accept=".json,.pdf,.xml,.por,.txt,.htm,.html,application/json,application/pdf,application/xml,text/xml"
                 onChange={(e) => (e.target.files?.[0] && readFile(e.target.files[0]), (e.target.value = ''))}
               />
@@ -223,7 +223,7 @@ export function ImportSheet({
         <SheetPreview worldId={worldId} sheet={sheet} into={into} onSheet={onSheet} onBack={() => setSheet(undefined)} onClose={onClose} />
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </Modal>
   )
 }
@@ -332,7 +332,7 @@ function SheetPreview({
           anything else you wrote stay as they are.
         </p>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row end">
         <button type="button" onClick={onBack}>
           Back

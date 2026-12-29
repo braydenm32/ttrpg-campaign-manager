@@ -142,7 +142,7 @@ export function LightBar({
             </select>
           </label>
           <span className="see-row">
-            <button className={placing ? 'on' : ''} onClick={() => setPlacing(!placing)}>
+            <button className={placing ? 'on' : ''} aria-pressed={placing} onClick={() => setPlacing(!placing)}>
               {placing ? forDevice('Click the map…') : 'Put down a light'}
             </button>
             {picked ? (

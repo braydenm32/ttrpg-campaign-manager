@@ -66,7 +66,7 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
           <input
             type="file"
             accept="application/json,.json"
-            hidden
+            className="sr-only"
             disabled={!!busy}
             onChange={(e) => {
               const f = e.target.files?.[0]

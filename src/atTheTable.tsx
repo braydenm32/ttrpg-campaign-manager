@@ -320,7 +320,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
             </form>
           ))
         )}
-        {error && <div className="error small">{error}</div>}
+        {error && <div className="error small" role="alert">{error}</div>}
       </div>
       <button onClick={() => setClosed(call.id)}>{done !== undefined ? 'OK' : 'Later'}</button>
     </div>
@@ -439,7 +439,7 @@ export function WantThis({ world, item, shop }: { world: World; item: Entity; sh
       <button className="small" disabled={state === 'sending'} onClick={() => void go()} aria-label={`I’d like ${item.name}`} title="Asks your GM for it">
         <Ico as={ShoppingBag} /> I’d like this
       </button>
-      {state === 'failed' && <span className="error small"> Couldn’t reach your GM. Try again, or tell them.</span>}
+      {state === 'failed' && <span className="error small" role="alert"> Couldn’t reach your GM. Try again, or tell them.</span>}
     </>
   )
 }
@@ -466,7 +466,7 @@ export function SignalButtons({ cloudId, who }: { cloudId?: string; who: string 
       {!cloudId ? (
         <p className="muted small">Players’ buttons work once they’ve joined the world.</p>
       ) : last === 'failed' ? (
-        <p className="error small">Couldn’t reach your GM. Check your connection, or just tell them.</p>
+        <p className="error small" role="alert">Couldn’t reach your GM. Check your connection, or just tell them.</p>
       ) : last ? (
         <p className="small">{sent[last.id] === 'seen' ? '✓ Your GM saw it.' : 'Sent to your GM.'}</p>
       ) : null}
@@ -581,7 +581,7 @@ export function RollableFacts({ facts, system, cloudId, who, name }: { facts: En
       )}
       {last && <RollResult r={last} />}
       {picked && <p className="muted small">{cloudId ? `Everyone at the table sees ${name}’s roll.` : 'Just for you: nobody else sees it while no game is being played live.'}</p>}
-      {note && <p className="error small">{note}</p>}
+      {note && <p className="error small" role="alert">{note}</p>}
     </>
   )
 }

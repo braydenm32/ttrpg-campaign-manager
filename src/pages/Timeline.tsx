@@ -132,14 +132,14 @@ export default function Timeline() {
         </h1>
         <div className="row wrap timeline-controls">
         <div className="segmented">
-          <button className={view === 'line' ? 'on' : ''} onClick={() => setView('line')}>
+          <button className={view === 'line' ? 'on' : ''} aria-pressed={view === 'line'} onClick={() => setView('line')}>
             Line
           </button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
+          <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}>
             List
           </button>
           {world?.calendar && (
-            <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>
+            <button className={view === 'month' ? 'on' : ''} aria-pressed={view === 'month'} onClick={() => setView('month')}>
               Month
             </button>
           )}

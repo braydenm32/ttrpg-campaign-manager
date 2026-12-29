@@ -105,7 +105,7 @@ export function KitPicker({ kits, drawing, value, label, onPick }: { kits: PackP
           </div>
         </div>
       ))}
-      {failed && <p className="error small">{failed}</p>}
+      {failed && <p className="error small" role="alert">{failed}</p>}
     </div>
   )
 }

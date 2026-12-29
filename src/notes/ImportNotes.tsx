@@ -83,7 +83,7 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
             </h3>
             <label className="button">
               {photos.length ? 'Add more photos' : 'Add photos or scans'}
-              <input type="file" hidden multiple accept="image/*,application/pdf,.pdf" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple accept="image/*,application/pdf,.pdf" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
             </label>
             <p className="muted small">
               One page per photo works best: flat, in good light, the right way up. A PDF from a scanner app is fine too. Up to {MAX_PHOTOS} at a time.
@@ -160,7 +160,7 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
         )
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </Modal>
   )
 }
@@ -403,7 +403,7 @@ function NotesReview({
         Pages ticked 👁 are revealed to your players; the rest are 🔒 GM only. Secrets always go into GM notes, which players never see. Notes for a page you
         already have are added under “From my notes” (GM only unless ticked), and its old version stays in its history. Sessions keep your notes under “What happened” (GM only).
       </p>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row end">
         <button type="button" onClick={onBack}>
           Back

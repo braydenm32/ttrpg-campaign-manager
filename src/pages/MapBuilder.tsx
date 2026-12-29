@@ -1664,7 +1664,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         <BuilderMenuButton />
         <strong role="heading" aria-level={1}>{map.name}</strong>
         {saveError && !saved ? (
-          <span className="error small">
+          <span className="error small" role="alert">
             Couldn’t save: {saveError} Your drawing is still here.{' '}
             <button className="small" onClick={retrySave}>
               Try again
@@ -1730,7 +1730,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       <div className="map-body">
         <div className="builder-tools">
           {TOOLS.map((t) => (
-            <button key={t.id} className={tool === t.id ? 'on' : ''} title={`${t.hint} (key: ${TOOL_KEYS[t.id]})`} aria-keyshortcuts={TOOL_KEYS[t.id]} onClick={() => setTool(t.id)}>
+            <button key={t.id} className={tool === t.id ? 'on' : ''} aria-pressed={tool === t.id} title={`${t.hint} (key: ${TOOL_KEYS[t.id]})`} aria-keyshortcuts={TOOL_KEYS[t.id]} onClick={() => setTool(t.id)}>
               <span className="tool-icon">
                 <Ico as={t.icon} />
               </span>
@@ -2154,7 +2154,7 @@ function ToolOptions(p: {
         <>
           <div className="swatch-grid">
             {grounds.map((g) => (
-              <button key={g} className={p.groundBrush.ground === g ? 'on' : ''} onClick={() => p.setGroundBrush({ ...p.groundBrush, ground: g, inside: FLOORS.includes(g) })}>
+              <button key={g} className={p.groundBrush.ground === g ? 'on' : ''} aria-pressed={p.groundBrush.ground === g} onClick={() => p.setGroundBrush({ ...p.groundBrush, ground: g, inside: FLOORS.includes(g) })}>
                 <span className="chip" style={{ width: 16, height: 16, background: groundColour(g, tint) }} /> {GROUNDS[g]}
               </button>
             ))}
@@ -2183,7 +2183,7 @@ function ToolOptions(p: {
         <>
           <div className="swatch-grid">
             {ROOM_SHAPES.map((r) => (
-              <button key={r.id} className={p.roomBrush.shape === r.id ? 'on' : ''} title={r.hint} onClick={() => p.setRoomBrush({ ...p.roomBrush, shape: r.id })}>
+              <button key={r.id} className={p.roomBrush.shape === r.id ? 'on' : ''} aria-pressed={p.roomBrush.shape === r.id} title={r.hint} onClick={() => p.setRoomBrush({ ...p.roomBrush, shape: r.id })}>
                 <span aria-hidden>{r.icon}</span> {r.label}
               </button>
             ))}
@@ -2261,7 +2261,7 @@ function ToolOptions(p: {
           </p>
           <div className="swatch-grid">
             {lines.map((s) => (
-              <button key={s} className={p.lineStyle === s ? 'on' : ''} onClick={() => p.setLineStyle(s)}>
+              <button key={s} className={p.lineStyle === s ? 'on' : ''} aria-pressed={p.lineStyle === s} onClick={() => p.setLineStyle(s)}>
                 <svg width="34" height="12" aria-hidden>
                   <path d="M2 6 H32" stroke={LINE_STYLES[s].color} strokeWidth={Math.min(6, LINE_STYLES[s].width)} strokeDasharray={LINE_STYLES[s].dash ? '6 4' : undefined} />
                 </svg>

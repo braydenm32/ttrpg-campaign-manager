@@ -79,6 +79,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
             <button
               key={k}
               className={kind === k ? 'on' : ''}
+              aria-pressed={kind === k}
               onClick={() => {
                 setKind(k)
                 reroll(k)

@@ -112,7 +112,7 @@ export function DiscordSettings({ worldId }: { worldId: string }) {
           Send a test
         </button>
       </div>
-      {!valid && <p className="error small">That doesn’t look like a Discord webhook link.</p>}
+      {!valid && <p className="error small" role="alert">That doesn’t look like a Discord webhook link.</p>}
       {state && <p className="small">{state}</p>}
     </section>
   )

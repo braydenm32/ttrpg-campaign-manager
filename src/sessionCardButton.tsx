@@ -88,7 +88,7 @@ function SessionCardDialog({ world, campaign, session, entities, isGM, close }: 
           </p>
         )}
         {error ? (
-          <p className="error small">{error}</p>
+          <p className="error small" role="alert">{error}</p>
         ) : card ? (
           <img className="session-card-preview" src={card.url} alt={`The session card for #${session.number} ${session.title}`} />
         ) : (

@@ -163,7 +163,7 @@ function PlayerWants({ entity, world }: { entity: Entity; world: World }) {
           </button>
         </form>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }
