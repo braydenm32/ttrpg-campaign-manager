@@ -7,7 +7,8 @@ import { Ico } from './icons'
  *
  * - toast(): a small note along the bottom ("Scene removed · Undo"). Quick removes happen at once
  *   and offer Undo for a few seconds instead of asking "are you sure?" first. One at a time: a new
- *   one replaces the last (its Undo is gone once it's off screen). Things that can't be taken back
+ *   one replaces the last (its Undo is gone once it's off screen), so words a person must read
+ *   (an alarm, a clash between devices) go through warnUntilClosed() instead. Things that can't be taken back
  *   once done (a player's question deleted on the server, a claim answered) wait instead: see
  *   afterUndo().
  * - markSaved() and <SavedMark />: a muted "Saved" by a title that autosaves, so you can tell your
@@ -106,26 +107,46 @@ const SHOW_FOR = 7000
 export const readFor = (text: string) => Math.min(12000, Math.max(4000, 1500 + text.length * 60))
 
 /**
- * A warning that must not be missed (a save that failed): it stays, above the ordinary note, until
- * it is closed, and the next note doesn't replace it. A new warning replaces the one before.
+ * A warning that must not be missed (a save that failed, two devices changing the same thing): it
+ * stays, above the ordinary note, until it is closed, and the next note doesn't replace it. A new
+ * warning goes in front of the ones before, which wait their turn behind it (DATASAFE-1: none is
+ * ever thrown out unread); the same words asked for again are shown once.
  */
-let warning: { id: number; text: string } | undefined
-export function warnUntilClosed(text: string) {
-  warning = { id: nextId++, text }
+interface Warning {
+  id: number
+  text: string
+  /** Something to know rather than something that went wrong (an alarm): the ordinary note's colours. */
+  calm?: boolean
+  /** Runs once the person closes it. */
+  onClose?: () => void
+}
+let warnings: Warning[] = []
+export function warnUntilClosed(text: string, more: { calm?: boolean; onClose?: () => void } = {}) {
+  const same = warnings.find((w) => w.text === text)
+  warnings = [{ id: nextId++, text, calm: more.calm, onClose: more.onClose ?? same?.onClose }, ...warnings.filter((w) => w !== same)]
   emit()
 }
-const closeWarning = () => {
-  warning = undefined
+/** Takes a waiting warning away unread, by its words (it was closed in another tab of this device). */
+export function dropWarning(text: string) {
+  if (!warnings.some((w) => w.text === text)) return
+  warnings = warnings.filter((w) => w.text !== text)
   emit()
+}
+const closeWarning = (w: Warning) => {
+  warnings = warnings.filter((x) => x !== w)
+  emit()
+  w.onClose?.()
 }
 
 function WarningNote() {
-  const w = useSyncExternalStore(subscribe, () => warning)
+  const list = useSyncExternalStore(subscribe, () => warnings)
+  const w = list[0]
   if (!w) return null
   return (
-    <div key={w.id} className="save-warning" role="alert">
+    <div key={w.id} className={`save-warning${w.calm ? ' calm' : ''}`} role="alert">
       <span>{w.text}</span>
-      <button className="ghost undo-close" aria-label="Close" onClick={closeWarning}>
+      {list.length > 1 && <span className="save-warning-more">{list.length - 1} more</span>}
+      <button className="ghost undo-close" aria-label="Close" onClick={() => closeWarning(w)}>
         ✕
       </button>
     </div>

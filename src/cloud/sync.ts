@@ -6,7 +6,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
-import { onToastChange, undoShowing } from '../undo'
+import { dropWarning, onToastChange, undoShowing, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
@@ -106,6 +106,55 @@ export const syncStore = {
     return () => listeners.delete(l)
   },
 }
+
+// ---------- notes about a clash between two devices: kept until someone closes them ----------
+
+/**
+ * A sync's note lives in the sync state, and the next sync (half a second later, after hearing its
+ * own writes) wipes it. For "you changed this on two devices, and the other version is in History"
+ * that made a silent overwrite of it (DATASAFE-1), so those notes also go out as a warning that
+ * stays until it is closed. They are kept on the device as well: the tab that syncs may be one in
+ * the background, or be reloaded before anyone looks, and every tab of this device shows them.
+ */
+const CLASH_NOTES = 'atlas.sync.clashNotes'
+function clashNotes(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(CLASH_NOTES) ?? '[]')
+    return Array.isArray(list) ? list.filter((t): t is string => typeof t === 'string') : []
+  } catch {
+    return []
+  }
+}
+function keepClashNotes(list: string[]) {
+  try {
+    if (list.length) localStorage.setItem(CLASH_NOTES, JSON.stringify(list.slice(-20)))
+    else localStorage.removeItem(CLASH_NOTES)
+  } catch {
+    // Storage blocked: this tab still shows the note until it is closed.
+  }
+}
+let shownClashNotes: string[] = []
+/** Shows the notes waiting on this device, and takes away the ones closed in another tab. */
+function showWaitingClashNotes() {
+  const now = clashNotes()
+  for (const t of shownClashNotes) if (!now.includes(t)) dropWarning(t)
+  for (const text of now)
+    if (!shownClashNotes.includes(text))
+      warnUntilClosed(text, {
+        onClose: () => {
+          shownClashNotes = shownClashNotes.filter((t) => t !== text)
+          keepClashNotes(clashNotes().filter((t) => t !== text))
+        },
+      })
+  shownClashNotes = now
+}
+function clashNote(text: string) {
+  keepClashNotes([...clashNotes().filter((t) => t !== text), text])
+  // Storage blocked: nothing was kept, so it is shown from here.
+  if (!clashNotes().includes(text)) return warnUntilClosed(text)
+  showWaitingClashNotes()
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === CLASH_NOTES && showWaitingClashNotes())
 
 // ---------- when each world was last pulled on this device ----------
 
@@ -1586,16 +1635,18 @@ async function syncAll() {
         if (failed.length) unsent.push(name)
         const clashes = keptTheirs.get(id)
         keptTheirs.delete(id)
-        if (clashes?.length)
-          notes.push(
-            `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`,
-          )
+        if (clashes?.length) {
+          const note = `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`
+          notes.push(note)
+          clashNote(note)
+        }
         const pages = keptInHistory.get(id)
         keptInHistory.delete(id)
-        if (pages?.length)
-          notes.push(
-            `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`,
-          )
+        if (pages?.length) {
+          const note = `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`
+          notes.push(note)
+          clashNote(note)
+        }
         if (missing) notes.push(`“${name}”: ${missing === 1 ? 'one file' : `${missing} files`} couldn’t be downloaded to this device; ${missing === 1 ? 'it’s' : 'they’re'} tried again next time the app opens.`)
         const full = noRoom.get(id)
         noRoom.delete(id)
@@ -1697,6 +1748,7 @@ export function startSync() {
     // hears of no saves made meanwhile in another, so it reads everything.
     document.addEventListener('visibilitychange', () => !document.hidden && scheduleWhole(200))
   }
+  showWaitingClashNotes()
   scheduleWhole(200)
 }
 
