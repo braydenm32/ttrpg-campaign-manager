@@ -1311,7 +1311,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           {world.name}
         </a>
         {whole && <span className="private-mark">Owner’s copy</span>}
-        <input id="q" type="search" placeholder="Search this world" aria-label="Search this world" autoComplete="off" />
+        <input id="q" type="search" placeholder="Search" aria-label="Search this world" autoComplete="off" />
         <button type="button" id="theme" aria-label="Light or dark">
           <CircleHalf className="icon" size="1.2em" aria-hidden="true" />
         </button>
