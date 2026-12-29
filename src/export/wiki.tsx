@@ -96,7 +96,29 @@ const kindKey = (e: Pick<Entity, 'type' | 'customType'>, world: World) =>
 const QUEST: Record<string, string> = { open: 'Hook', active: 'In play', done: 'Done', failed: 'Failed', dropped: 'Dropped' }
 const LINE_WORD: Record<string, string> = { road: 'Road', trail: 'Trail', river: 'River', border: 'Border', route: 'Route', wall: 'Wall' }
 
-export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Wiki {
+/**
+ * Lets the browser draw and answer taps between two pages, once it has been busy a while (SPEED-6: a
+ * big world froze the app until the file was done). A message, not a timer: a tab behind another one
+ * is only given a timer's turn once a second.
+ */
+function breather() {
+  let last = performance.now()
+  return async () => {
+    if (performance.now() - last < 40) return
+    await new Promise<void>((go) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        port1.close()
+        go()
+      }
+      port2.postMessage(0)
+    })
+    last = performance.now()
+  }
+}
+
+export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Promise<Wiki> {
+  const breathe = breather()
   const { world } = rows
   const pages = [...rows.entities].sort((a, b) => nameOrder.compare(a.name, b.name))
   const byId = new Map(pages.map((e) => [e.id, e]))
@@ -225,7 +247,11 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   const Private = ({ show, what }: { show: boolean; what?: string }) => (whole && show ? <span className="private-mark">{what ?? words.hidden}</span> : null)
 
   // Every page's text is made first, so each page can say which pages mention it.
-  const bodies = new Map(pages.map((e) => [e.id, { body: prose(e.body, e.id), player: prose(e.playerBody, e.id, true), notes: whole ? prose(e.gmNotes, e.id) : '' }]))
+  const bodies = new Map<string, { body: string; player: string; notes: string }>()
+  for (const e of pages) {
+    bodies.set(e.id, { body: prose(e.body, e.id), player: prose(e.playerBody, e.id, true), notes: whole ? prose(e.gmNotes, e.id) : '' })
+    await breathe()
+  }
   const inside = new Map<string, Entity[]>()
   const carried = new Map<string, Entity[]>()
   const related = new Map<string, { from: Entity; kind: string; note?: string; known?: boolean }[]>()
@@ -234,6 +260,9 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     if (e.heldBy && byId.has(e.heldBy)) carried.set(e.heldBy, [...(carried.get(e.heldBy) ?? []), e])
     for (const r of e.relations ?? []) if (byId.has(r.to)) related.set(r.to, [...(related.get(r.to) ?? []), { from: e, kind: r.kind, note: r.note, known: r.known }])
   }
+  // Which maps each page is pinned on, found once (SPEED-6: looking through every pin for every page and map was most of the wait).
+  const pinnedOn = new Map<string, Set<string>>()
+  for (const p of rows.pins) if (p.entityId) pinnedOn.set(p.entityId, (pinnedOn.get(p.entityId) ?? new Set()).add(p.mapId))
   const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId)
   const sessions = [...rows.sessions].sort((a, b) => a.number - b.number || a.createdAt - b.createdAt)
   const sessionAnchor = (s: Session) => `s-${rows.campaigns.findIndex((c) => c.id === s.campaignId) + 1}-${s.number}`
@@ -257,7 +286,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const events = (inside.get(e.id) ?? []).filter((c) => c.type === 'event')
     const mentions = [...(linksFrom.get(e.id) ?? [])].map((id) => byId.get(id)!).filter(Boolean).sort((a, c) => nameOrder.compare(a.name, c.name))
     const itsMaps = rows.maps.filter((m) => m.locationId === e.id)
-    const pinned = rows.maps.filter((m) => m.locationId !== e.id && rows.pins.some((p) => p.mapId === m.id && p.entityId === e.id))
+    const pinned = rows.maps.filter((m) => m.locationId !== e.id && pinnedOn.get(e.id)?.has(m.id))
     const seenIn = showStory ? sessions.filter((s) => s.entityIds.includes(e.id)) : []
     const life = e.status && e.status !== 'alive' ? LIFE_STATUS[e.status] : undefined
     const holder = e.heldBy === 'party' ? 'the party' : undefined
@@ -1301,7 +1330,15 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     </section>
   )
 
-  const body = renderToStaticMarkup(
+  // The pages are written one at a time, so the app stays awake meanwhile, and put in their place in the frame after.
+  const written: string[] = []
+  for (const e of pages) {
+    written.push(renderToStaticMarkup(<PageView e={e} />))
+    await breathe()
+  }
+  // Where they go: a mark nobody could have typed into a page.
+  const place = `pages-${crypto.randomUUID()}`
+  const frame = renderToStaticMarkup(
     <>
       <header className="bar">
         <button type="button" id="menu" aria-label="Menu" aria-expanded="false">
@@ -1351,9 +1388,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         {kinds.map((k) => (
           <KindView key={k.key} kind={k} />
         ))}
-        {pages.map((e) => (
-          <PageView key={e.id} e={e} />
-        ))}
+        <i id={place} />
         {events.length > 0 && <TimelineView />}
         {rows.maps.length > 0 && <MapsView />}
         {rows.maps.map((m) => (
@@ -1375,6 +1410,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
       </footer>
     </>,
   )
+  const body = frame.replace(`<i id="${place}"></i>`, () => written.join(''))
   // React adds a "load this picture early" hint for a picture near the top; the file has no use for one.
   return { body: body.replace(/<link rel="preload"[^>]*>/g, ''), title: world.name, pictures, counts: { pages: pages.length + tales.length, maps: rows.maps.length, sessions: showStory ? sessions.length : 0 } }
 }
