@@ -283,9 +283,13 @@ export function ClocksBox({ entity, isGM, worldId, noNew }: { entity: Entity; is
 
 export function ClocksPanel({ worldId, entities }: { worldId: string; entities: Entity[] }) {
   const all = tickingClocks(entities)
-  if (!all.length) return null
   return (
     <LecternPanel id="clocks" sectionId="lectern-clocks" name="Progress clocks" keywords="clocks progress countdown plan faction" title={<><Ico as={ChartPieSlice} /> <Link to={`${worldPath(worldId)}/clocks`}>Progress clocks</Link> <Help topic="clocks" /></>}>
+      {!all.length && (
+        <p className="muted small">
+          No clocks running. A clock fills slice by slice as a plan or a threat moves on; start one on the <Link to={`${worldPath(worldId)}/clocks`}>Progress clocks</Link> page.
+        </p>
+      )}
       <div className="clock-list compact">
         {all.map(({ clock, owner }) => (
           <ClockRow key={clock.id} clock={clock} owner={owner} isGM showOwner worldId={worldId} />
