@@ -2521,6 +2521,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 /* On a map with a panel open it stands beside the panel, never over its buttons (MAPSPLAY-5). */
 @media (min-width: 801px) {
   body:has(.map-page .map-panel) .group-post { right: calc(340px + 1em); }
+  /* (there the note is under it: above the playing bar it stands higher, and so does this) */
+  body:has(.playing-dock):has(.map-page .map-panel) .group-post { bottom: calc(var(--playbar-h, 0px) + 5.5em); }
 }
 @media (max-width: 700px) {
   /* (above the note as well as the bars at the foot: the note about what was shown came down on top of it, MAPSPLAY-5) */
