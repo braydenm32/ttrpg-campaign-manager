@@ -60,7 +60,18 @@ export function MapSideSwitch({ side, onChange }: { side: MapSide; onChange: (si
           ['play', 'Play', 'The tools for the table'],
         ] as const
       ).map(([id, label, title]) => (
-        <button key={id} type="button" role="radio" aria-checked={side === id} className={side === id ? 'on' : ''} title={title} onClick={() => side !== id && onChange(id)}>
+        <button key={id} type="button" role="radio" aria-checked={side === id} className={side === id ? 'on' : ''} title={title}
+          // One Tab stop, as a set of choices is: the arrow keys move to the other side.
+          tabIndex={side === id ? 0 : -1}
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+            e.preventDefault()
+            onChange(id === 'build' ? 'play' : 'build')
+            const other = e.currentTarget.nextElementSibling ?? e.currentTarget.previousElementSibling
+            ;(other as HTMLElement | null)?.focus()
+          }}
+          onClick={() => side !== id && onChange(id)}
+        >
           {label}
         </button>
       ))}
