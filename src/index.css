@@ -354,7 +354,11 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1em; color: var(--text); text-align: left; display: flex; flex-direction: column; gap: .4em; white-space: normal; }
 a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: none; }
 .card h3 { margin: 0; }
-.card p { margin: 0; color: var(--muted); font-size: .92em; }
+.card p { margin: 0; font-size: .92em; }
+/* A card's own line is quiet; a line that asks for its own colour (an error, a heading) keeps it. */
+:where(.card) p { color: var(--muted); }
+/* Someone's own writing in a card (a page's text, a story, what is being typed) reads in the ordinary ink and size (SESSION-18, PLAYERS-12). */
+.card :is(.markdown, .pm-text) p { color: inherit; font-size: inherit; }
 .world-card { align-items: stretch; }
 .map-card img, .asset-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 6px; background: var(--panel-2); }
 .asset-card audio { width: 100%; }
