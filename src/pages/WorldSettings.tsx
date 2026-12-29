@@ -234,7 +234,7 @@ export default function WorldSettings() {
             <div className="row wrap">
               <ArmsSettings world={world} />
             </div>
-            <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on a faction’s page: Edit, then “Make a coat of arms” under its picture.</p>
+            <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on the page of a faction, a person, a place or a family: Edit, then “Make a coat of arms” under its picture.</p>
           </section>
           <p className="muted small settings-calendar-note">
             The calendar (months, weekdays, seasons and moons) is set up on {building ? 'the ' : ''}<Link to={`${worldPath(worldId)}/date?calendar=edit`}>{building ? 'Calendar' : 'Date and time'}</Link>.
