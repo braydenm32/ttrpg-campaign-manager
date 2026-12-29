@@ -214,6 +214,18 @@ export function TimeBar({
             stop()
             move(snap(calendar, range.lo + (Number(e.target.value) / 1000) * span, range, days))
           }}
+          // The arrow keys do what ‹ and › do. (Moved a step along the bar, the date went back to the nearest
+          // change and stuck there.)
+          onKeyDown={(e) => {
+            const way = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : 0
+            if (!way || e.altKey || e.ctrlKey || e.metaKey) return
+            e.preventDefault()
+            // (past the last change, on to the bar's end: today)
+            const to = way < 0 ? before : (after ?? (cur < range.hi ? range.hi : undefined))
+            if (to === undefined) return
+            stop()
+            settle(to)
+          }}
           onPointerUp={() => live !== undefined && settle(live)}
           onKeyUp={() => live !== undefined && settle(live)}
           onBlur={() => live !== undefined && settle(live)}
