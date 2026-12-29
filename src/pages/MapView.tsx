@@ -2379,9 +2379,16 @@ function FogBar({
     })
   }
   const uncoverAll = async () => {
+    // tokens standing under the fog come out with it, foes among them
+    const under = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.token && p.visibility === 'players' && !pinRevealed(fog, p))
+    const named = under.slice(0, 6).map((p) => `“${p.label || 'Token'}”`)
     const ok = await ask({
       title: 'Uncover the whole map?',
-      see: [map.visibility === 'players' ? `All of “${map.name}”, at once` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`, 'Every pin you’ve revealed on it'],
+      see: [
+        map.visibility === 'players' ? `All of “${map.name}”, at once` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`,
+        'Every pin you’ve revealed on it',
+        ...(under.length ? [`${under.length === 1 ? 'A token' : `${under.length} tokens`} now under the fog: ${named.join(', ')}${under.length > named.length ? ` and ${under.length - named.length} more` : ''}`] : []),
+      ],
       kept: ['Pins and anything marked GM only'],
       confirm: 'Uncover all',
     })
@@ -3250,7 +3257,9 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const pins = all.filter((p) => !p.token)
   const tokens = all.filter((p) => p.token)
   const shown = pins.filter((p) => p.visibility === 'players').length
-  const shownTokens = tokens.filter((p) => p.visibility === 'players').length
+  // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
+  const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
+  const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
   return (
     <VisibilityControl
@@ -3263,7 +3272,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}`] : [])]}
+      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : [])]}
     />
   )
 }
