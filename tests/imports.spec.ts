@@ -200,6 +200,62 @@ test('a secret in an imported note stays hidden from players once its page is re
   }
 })
 
+test('an Obsidian secret callout stays hidden from players once its page is revealed (JOURNEYS-1)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const name = 'Import Test Rook'
+  const note = [
+    'Rook keeps the harbour lights.',
+    '',
+    '> [!secret] GM',
+    '> She sank the Marigold herself.',
+    '>',
+    '> - Paid by Ysmerine',
+    'and by the Varekson bank.',
+    '',
+    'Open to all on market days.',
+    '',
+    '> [!GM]- Her plan is Halvane',
+    '# A heading of its own',
+    '> [!note] The bell rings twice',
+    '> > [!spoiler|wide]+ Tonight',
+    '> > :::',
+    '> > The Drowned Choir comes %%led by',
+    '> > Odrick%% at dusk.',
+    '>',
+    '> Everyone hears it.',
+    '',
+    '- A list',
+    '  > [!dm-notes] Thornquill is listening',
+    '- its second line',
+    '',
+    '> [!info] GM only',
+    '> The purse is Blackmere silver.',
+    '',
+    '> [!quote] The Secretary',
+    '> Sign here, please.',
+  ].join('\n')
+  await open(page, `${w}/settings?tab=data`)
+  await source(page, 'Obsidian').setInputFiles({ name: `${name}.md`, mimeType: 'text/markdown', buffer: Buffer.from(note) })
+  await importArea(page).getByRole('button', { name: /^Import 1 page/ }).click()
+  await expect(importArea(page)).toContainText('Added 1 page')
+  const made = (await rows(page, 'entities')).find((e) => e.worldId === world.id && e.name === name)!
+  const secrets = ['Marigold', 'Ysmerine', 'Varekson', 'Halvane', 'Drowned Choir', 'Odrick', 'Thornquill', 'Blackmere']
+  try {
+    // The GM still reads all of it, in the boxes players never get, with no marks left over.
+    await open(page, `${w}/p/import-test-rook`)
+    for (const secret of secrets) await expect(page.locator('main .secret').filter({ hasText: secret }).first()).toBeVisible()
+    for (const mark of ['[!secret]', '[!GM]', '[!spoiler', '[!dm-notes]', '[!info]']) await expect(page.locator('main')).not.toContainText(mark)
+    await putBack(page, 'entities', [[made.id, { ...(await getRecord(page, 'entities', made.id))!, visibility: 'players' }]])
+    await setView(page, world, 'player')
+    await open(page, `${w}/p/import-test-rook`)
+    for (const shown of ['Rook keeps the harbour lights.', 'Open to all on market days.', 'A heading of its own', 'The bell rings twice', 'Everyone hears it.', 'its second line', 'Sign here, please.'])
+      await expect(page.locator('main')).toContainText(shown)
+    for (const secret of secrets) await expect(page.locator('body')).not.toContainText(secret)
+  } finally {
+    await forget(page, 'entities', [made.id])
+  }
+})
+
 test('pages without ids of their own all come in, from World Anvil and Kanka', async ({ page, world }) => {
   const articles = [
     { title: 'Import Test Mill', content: 'A [b]mill[/b] on the river.' },
