@@ -81,7 +81,11 @@ export function ReadyToPublish({ world, anchor }: { world: World; anchor?: boole
 
   const publish = async () => {
     const entities = [...pickPages, ...pickStories, ...pickChapters]
-    const r = pagesReveal(entities, [...data.pages, ...data.stories])
+    // A relationship ticked here goes out with this same press and has its own line below, so a page's part leaves it
+    // out: it would be read under “Still kept” as well (JOURNEYS-15).
+    const going = new Set(pickTies.map((t) => tieId(t.from.id, t.r)))
+    const besides = entities.map((e) => ({ ...e, relations: (e.relations ?? []).filter((x) => !going.has(tieId(e.id, x))) }))
+    const r = pagesReveal(besides, [...data.pages, ...data.stories])
     // Names of Private pages in a pin's words or a tie's note, read as they will be once the ticked pages are Public.
     const soon = data.pages.map((e) => (ticks.has(e.id) ? { ...e, visibility: 'players' as const } : e))
     const named = secretNames([...pickPins.flatMap((p) => [p.label, p.note]), ...pickTies.map((t) => t.r.note)], soon).filter((n) => !entities.some((e) => e.name === n))
