@@ -2515,8 +2515,14 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .group-post .row { margin: 0; gap: .4em; }
 .group-post-text { margin: 0; overflow-wrap: anywhere; }
 .group-post-close { min-width: 44px; min-height: 44px; }
+/* On a map with a panel open it stands beside the panel, never over its buttons (MAPSPLAY-5). */
+@media (min-width: 801px) {
+  body:has(.map-page .map-panel) .group-post { right: calc(340px + 1em); }
+}
 @media (max-width: 700px) {
-  .group-post { right: 1em; bottom: calc(5.5em + env(safe-area-inset-bottom)); }
+  /* (above the note as well as the bars at the foot: the note about what was shown came down on top of it, MAPSPLAY-5) */
+  .group-post { right: 1em; bottom: calc(var(--bottombar-h, 0px) + 5.5em + env(safe-area-inset-bottom)); }
+  body:has(.playing-dock) .group-post { bottom: calc(var(--bottombar-h, 0px) + var(--playbar-h, 0px) + 5.5em + env(safe-area-inset-bottom)); }
   .group-post button { min-height: 44px; }
 }
 

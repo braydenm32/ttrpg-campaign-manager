@@ -208,7 +208,8 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
   const clockOnly = clock && (world.gameTime!.place === 'full' || !shown)
   const top = on('title') || on('weather') || !!info.journey
   // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
-  const nothingElse = !shown && !clock && !top && !on('party')
+  // (someone speaking counts: in the middle the list lay over their name, MAPSPLAY-6)
+  const nothingElse = !shown && !clock && !top && !on('party') && !info.speaker
   return (
     <div className={`players-screen world-bare ${items.length ? 'with-spread' : ''}`}>
       <SceneBackdrop world={world} />
