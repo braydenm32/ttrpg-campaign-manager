@@ -220,11 +220,13 @@ export function TimeBar({
             const way = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : 0
             if (!way || e.altKey || e.ctrlKey || e.metaKey) return
             e.preventDefault()
-            // (past the last change, on to the bar's end: today)
-            const to = way < 0 ? before : (after ?? (cur < range.hi ? range.hi : undefined))
-            if (to === undefined) return
+            const to = way < 0 ? before : after
+            // (past the last change, on to today)
+            const home = way > 0 && to === undefined && !isNow && (!hasToday || today > cur)
+            if (to === undefined && !home) return
             stop()
             settle(to)
+            if (home) onPick(undefined)
           }}
           onPointerUp={() => live !== undefined && settle(live)}
           onKeyUp={() => live !== undefined && settle(live)}
