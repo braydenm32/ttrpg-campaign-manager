@@ -40,9 +40,70 @@ export function startOffline() {
         reload = () => update(true)
         changed()
       },
+      // A tab left open for days looks again now and then, and when it comes back to the front
+      // (CODE-4): otherwise it only hears of a new version after a part of it has failed to open.
+      onRegisteredSW: (_url, registration) => {
+        if (!registration) return
+        let looked = Date.now()
+        const look = () => {
+          if (!navigator.onLine || Date.now() - looked < LOOK_AGAIN_AFTER) return
+          looked = Date.now()
+          registration.update().catch(() => {})
+        }
+        setInterval(look, LOOK_AGAIN_AFTER)
+        document.addEventListener('visibilitychange', () => !document.hidden && look())
+      },
     })
   })
 }
+
+/** How long a browser tab waits before asking again whether there is a newer version. */
+const LOOK_AGAIN_AFTER = 60 * 60_000
+
+/** Waits for a new offline worker that is still being fetched to be ready (or to fail), but not for ever. */
+const whenInstalled = (reg: ServiceWorkerRegistration, wait: number) =>
+  new Promise<ServiceWorker | null>((done) => {
+    const sw = reg.installing
+    if (!sw) return done(reg.waiting)
+    const timer = setTimeout(() => done(reg.waiting), wait)
+    sw.addEventListener('statechange', () => {
+      if (sw.state !== 'installed' && sw.state !== 'redundant' && sw.state !== 'activated') return
+      clearTimeout(timer)
+      done(reg.waiting)
+    })
+  })
+
+/**
+ * Reloads onto the newest version (CODE-4). A part of the app that is only fetched when first opened
+ * (the map builder, say) fails in a tab from before an update: its file is gone from the server. A
+ * plain reload then opens the OLD version again from the offline copy and fails again; only the new
+ * version mends it. So the error screen's Reload comes here: the new version is asked for, told to
+ * take over, and the page reloads onto it. With no offline worker (the apps, a first visit) or no
+ * newer version, it is a plain reload.
+ */
+export async function reloadToNewest() {
+  if (reload) return reload()
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    if (reg) {
+      const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+      await Promise.race([reg.update().catch(() => {}), pause(8000)])
+      const waiting = reg.waiting ?? (await whenInstalled(reg, 30_000))
+      if (waiting) {
+        const took = new Promise<void>((done) => navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true }))
+        waiting.postMessage({ type: 'SKIP_WAITING' })
+        await Promise.race([took, pause(5000)])
+      }
+    }
+  } catch (err) {
+    console.warn('Looking for the newest version before reloading', err)
+  }
+  window.location.reload()
+}
+
+/** Whether an error is a part of the app that couldn't be fetched (not a fault in the page itself). */
+export const partNotFetched = (error: { name?: string; message?: string }) =>
+  /dynamically imported module|Importing a module script failed|module script|Unable to preload CSS|ChunkLoadError|Loading chunk/i.test(`${error.name} ${error.message}`)
 
 /** How often an app left open looks again. */
 const LOOK_EVERY = 6 * 60 * 60_000

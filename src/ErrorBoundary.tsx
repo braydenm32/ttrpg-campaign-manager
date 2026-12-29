@@ -7,6 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { HistoryModal } from './History'
 import { useViewMode } from './viewMode'
 import { errorText } from './errorWords'
+import { partNotFetched, reloadToNewest } from './appUpdate'
 
 type Props = { children: ReactNode; resetKey?: string; whole?: boolean; quiet?: boolean; fallback?: ReactNode }
 
@@ -46,20 +47,38 @@ function goHome(e: MouseEvent) {
 
 function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
   const closed = /DatabaseClosed|VersionChange|blocked/i.test(`${error.name} ${error.message}`)
+  // A part of the app that is fetched when first opened, and couldn't be (CODE-4): after an update its
+  // file is gone, and offline it was never fetched. Neither is a fault in the page or the world.
+  const part = !closed && partNotFetched(error)
+  const offline = part && typeof navigator !== 'undefined' && !navigator.onLine
   const text = `${error.name}: ${error.message}`
   const [withAudio, setWithAudio] = useState(false)
   const [backupError, setBackupError] = useState('')
+  const [reloading, setReloading] = useState(false)
   return (
     <div className={whole ? 'loading error-screen' : 'page error-screen'}>
       <h1>Something went wrong{whole ? '' : ' with this page'}</h1>
       <p>
         {closed
           ? 'Your worlds are saved on this device, but another window of the Warded Atlas has updated them. Close any other Warded Atlas windows or tabs, then reload.'
+          : offline
+            ? 'You’re offline, and this part of the Warded Atlas needs the internet the first time it is opened. Your worlds are safe on this device. Connect, then reload.'
+            : part
+              ? 'This part of the Warded Atlas couldn’t be opened: most often a new version has come out since this tab was opened. Your worlds are safe on this device. Reload fetches the new version.'
           : 'Your worlds are safe on this device. Reloading usually fixes it. If it keeps happening, download a backup first, then tell whoever looks after the app what the message below says.'}
       </p>
       <p className="row">
-        <button className="primary" onClick={() => location.reload()}>
-          Reload
+        {/* Onto the newest version: a plain reload opens the old one again from the offline copy, and fails again (CODE-4). */}
+        <button
+          className="primary"
+          disabled={reloading}
+          onClick={() => {
+            setReloading(true)
+            if (part) void reloadToNewest()
+            else location.reload()
+          }}
+        >
+          {reloading ? 'Reloading…' : 'Reload'}
         </button>
         {/* A world that crashes every time it opens mustn't trap anyone in it. */}
         {whole && (
