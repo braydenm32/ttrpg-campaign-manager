@@ -1,6 +1,7 @@
 import logo from './assets/logo.svg'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
 import { useAssetUrl, useVisibleEntities } from './hooks'
 import { ForcePlayerView } from './viewMode'
@@ -18,6 +19,7 @@ import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
 import { Ico } from './icons'
 import { toast } from './undo'
+import { worldPath } from './paths'
 import './tvScreen.css'
 
 /**
@@ -110,6 +112,41 @@ async function editLayouts(worldId: string, fn: (l: ScreenLayout[]) => ScreenLay
 }
 
 // ——— The screen itself ———
+
+/**
+ * The way back from the table screen in the desktop and phone apps, where it opens in the app's own
+ * window (a web view has no tabs or back button: src/appShell.ts). It shows for a few seconds when the
+ * screen opens, is touched or the mouse moves, so it never sits over what the table is looking at;
+ * Escape does the same. In a browser the screen has a tab of its own and needs none of this.
+ */
+export function LeaveTableScreen({ worldId }: { worldId: string }) {
+  const navigate = useNavigate()
+  const [shown, setShown] = useState(true)
+  useEffect(() => {
+    let hide: ReturnType<typeof setTimeout>
+    const show = () => {
+      setShown(true)
+      clearTimeout(hide)
+      hide = setTimeout(() => setShown(false), 4000)
+    }
+    const key = (e: globalThis.KeyboardEvent) => (e.key === 'Escape' ? navigate(worldPath(worldId)) : show())
+    show()
+    window.addEventListener('pointermove', show)
+    window.addEventListener('pointerdown', show)
+    window.addEventListener('keydown', key)
+    return () => {
+      clearTimeout(hide)
+      window.removeEventListener('pointermove', show)
+      window.removeEventListener('pointerdown', show)
+      window.removeEventListener('keydown', key)
+    }
+  }, [navigate, worldId])
+  return (
+    <button type="button" className={`leave-table-screen ${shown ? '' : 'away'}`} onClick={() => navigate(worldPath(worldId))}>
+      <Ico as={ArrowLeft} /> Leave the table screen
+    </button>
+  )
+}
 
 /** The table screen: a full window of only what players may see. `copy`: the GM's small live copy at the Lectern. */
 export function PlayersScreen({ world, copy }: { world: World; copy?: boolean }) {

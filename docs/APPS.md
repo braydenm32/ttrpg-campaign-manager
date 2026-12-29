@@ -75,8 +75,10 @@ The iPhone app itself needs no certificate of yours: with the API key, Xcode mak
 ## What is different in the apps
 
 - **Saving files** (backups, exports, map pictures, stories, spreadsheets) asks where to save, as any program does. A browser downloads them instead. (`src/saveFile.ts`)
-- **Links to other websites** open in your own browser, and email links in your mail program. (`src/appShell.ts`)
-- **Signing in** is with email and password; Google sign-in only works in the browser for now. (So the App Store's rule that an app with Google sign-in must offer Sign in with Apple doesn't apply.)
+- **Links to other websites** open in your own browser, and email links in your mail program. Privacy, Terms and Delete your data open there too, at wardedatlas.com. (`src/appShell.ts`)
+- **The table screen** opens in the app's own window, since an app has no tabs. Move the mouse, tap or press a key for the “Leave the table screen” button, or press Escape. (`src/tvScreen.tsx`)
+- **Links you send** (invites, the public wiki, sign-up emails) always start with https://wardedatlas.com/. (`appUrl` in `src/cloud/client.ts`)
+- **Signing in** is with email and password; Google sign-in only works in the browser for now, so someone who signed up with Google presses “Forgot password” in the app to set a password for the same email. (So the App Store's rule that an app with Google sign-in must offer Sign in with Apple doesn't apply.)
 - **Recording** asks for the microphone the first time, like a browser does. The words it shows are in `src-tauri/Info.plist` (Mac) and `src-tauri/Info.ios.plist` (iPhone and iPad).
 - **Updates:** the desktop app updates itself from GitHub (`src/appUpdate.tsx`); the phone apps leave it to their store (Apple allows no other way).
 

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { inApp } from '../saveFile'
 import { isDeviceFull } from './deviceFull'
 
 export { isDeviceFull }
@@ -73,8 +74,13 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 /** Where the public web app lives; used for share links made from the desktop app or a dev server. */
 export const PUBLIC_APP_URL = 'https://wardedatlas.com/'
 
-/** The app's front page, where sign-in comes back to. */
+/**
+ * The app's front page, where sign-in comes back to. Never the address a desktop or phone app keeps its
+ * own pages at: that is `tauri://localhost` on Apple's and Linux, but `http://tauri.localhost` on Windows
+ * and Android, which looks like a website and means nothing on anyone else's device.
+ */
 export function appUrl() {
+  if (inApp()) return PUBLIC_APP_URL
   const { protocol, hostname, origin } = window.location
   if (protocol.startsWith('http') && hostname !== 'localhost' && hostname !== '127.0.0.1') return origin + '/'
   return PUBLIC_APP_URL
@@ -102,9 +108,9 @@ export function passwordProblem(password: string) {
  * with nobody using it (a weekly keep-alive normally stops that), and then every call fails the same
  * way, so that case gets its own explanation.
  *
- * `reader` is who will read it. Only a GM on their own screens ('gm': sync, the world's settings,
- * the Inbox) is told how the server is woken; a player or wiki reader ('player', the default) can
- * only wait or tell their GM; 'anyone' is for places both use, like signing in.
+ * `reader` is who will read it: a GM on their own screens ('gm': sync, the world's settings, the
+ * Inbox); a player or wiki reader ('player', the default), who can wait or tell their GM; 'anyone' is
+ * for places both use, like signing in. (Only the app's owner can wake the server, so nobody is told how.)
  * `doing` is what failed. 'sending' (the default) is anything a person sends or saves: nothing keeps
  * it for later, so offline it says it wasn't sent. 'refreshing' is what the app tries again by
  * itself (sync, a player's copy, a list reloading): only that "will catch up". 'opening' is a
@@ -129,12 +135,18 @@ export function cloudErrorMessage(
         : 'You’re offline, so this wasn’t sent. Try again when you’re back online.'
   if (/failed to fetch|networkerror|load failed|network request failed|paused|status of 54\d|fetch/i.test(msg)) {
     if (reader === 'gm')
-      return 'Can’t reach the Warded Atlas server right now. If nobody has used it for about a week it may be asleep: the GM can wake it by opening their Supabase dashboard (it takes a minute). Your copy on this device still works.'
+      return 'Can’t reach the Warded Atlas server right now. Try again in a few minutes. Your copy on this device still works.'
     const plain = reader === 'player' ? 'The world’s server isn’t answering. Try again in a minute, or tell your GM.' : 'The Warded Atlas server isn’t answering. Try again in a minute.'
     return doing === 'refreshing' ? `${plain} Your copy on this device still works.` : plain
   }
   if (/row-level security|permission denied|violates.*policy/i.test(msg))
     return 'The cloud didn’t allow that: this world’s cloud copy may have been deleted on another device, or you may no longer be one of its GMs.'
+  // Signing in and signing up: the server's own words are for programmers (LAUNCH-12).
+  if (/email rate limit exceeded/i.test(msg)) return 'A lot of people are asking for an email right now, so yours can’t go yet. Try again in an hour. Your worlds on this device work without an account meanwhile.'
+  if (/error sending .*(email|mail)/i.test(msg)) return 'The email couldn’t be sent just now. Try again in an hour. Your worlds on this device work without an account meanwhile.'
+  if (/request rate limit/i.test(msg)) return 'Too many tries in a row. Wait a few minutes, then try again.'
+  if (/signups? not allowed|signups? (is|are) disabled/i.test(msg)) return 'New accounts are closed for the moment. Try again later. Your worlds on this device work without one meanwhile.'
+  if (/invalid login credentials/i.test(msg)) return 'That email and password don’t match an account. Check them both, or press “Forgot password” to set a new one.'
   if (/jwt expired|invalid jwt|refresh token|not authenticated/i.test(msg)) return 'Your sign-in has run out. Sign in again and it will carry on.'
   if (/payload too large|request entity too large|maximum allowed size|413/i.test(msg)) return 'That’s too big to upload: the free plan allows 50 MB per file.'
   if (/unsupported unicode escape|\\u0000/i.test(msg)) return 'Some text has a hidden character the cloud can’t store (it often comes from copying out of a PDF).'

@@ -2,7 +2,7 @@ import logo from '../assets/logo.svg'
 import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
@@ -22,6 +22,7 @@ import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
+import { inApp } from '../saveFile'
 import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
@@ -38,6 +39,8 @@ export default function Home() {
   // What went wrong with the last import or download, said on the page (it has no notes along the bottom).
   const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' }>()
   const navigate = useNavigate()
+  // A world just left as a player (src/players/leaveWorld.tsx).
+  const left = (useLocation().state as { left?: string } | null)?.left
   const localIds = new Set(worlds.map((w) => w.id))
   // Your own worlds, worlds you play in (or read from a wiki link), and the ready-made ones, each on a shelf of its own.
   const examples = worlds.filter((w) => !w.shared && (w.example || isSample(w)))
@@ -89,8 +92,13 @@ export default function Home() {
         </button>
         <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
         <p>
-          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in, to keep it safe.`} <Help topic="home" />
+          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `${inApp() ? 'Saved in this app on this device only' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}`}: download a backup, or sign in, to keep it safe.`} <Help topic="home" />
         </p>
+        {left && (
+          <p className="notice small" role="status">
+            You’ve left “{left}”. It’s off this device.
+          </p>
+        )}
         {/* A player whose link opened the front page: the box for them is a tap away (FIRSTRUN-13). */}
         {joined.length === 0 && (
           <p className="small invite-jump">
@@ -354,7 +362,7 @@ function About() {
       <h2>What the Warded Atlas does</h2>
       <p>
         The Warded Atlas helps game masters of Dungeons &amp; Dragons and other tabletop roleplaying games keep their whole world in one place, and share just the
-        right parts with their players. It is free, works in your browser or as a desktop app, and keeps working offline. No account is needed to use it;
+        right parts with their players. It is free, works in your browser or as an app, and keeps working offline. No account is needed to use it;
         everything is saved on your own device.
       </p>
       <ul>
@@ -372,7 +380,7 @@ function About() {
       </p>
       <h2>Why sign in? <Help topic="cloudSync" /></h2>
       <p>
-        Signing in is optional. An account, using your email or your Google account, lets you sync your worlds between your devices and invite players. The
+        Signing in is optional. An account, using your email{inApp() ? '' : ' or your Google account'}, lets you sync your worlds between your devices and invite players. The
         Warded Atlas only uses your sign-in to know who you are: your name and email address. It never posts anything or reads your contacts. See the{' '}
         <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> for details.
       </p>

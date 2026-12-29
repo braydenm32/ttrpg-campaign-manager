@@ -10,6 +10,7 @@ import { HEX_KEY_LAYER } from './hexcrawl'
 import { Ico } from './icons'
 import { foeSeenBy, isFoe, partyView } from './mapSight'
 import { lentTo } from './mapTokens'
+import { inApp } from './saveFile'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { afterTry, hasPin, keepTries, MOST_WRONG, nextWait, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitFor, waitLeft, waitWords, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
@@ -468,6 +469,8 @@ export function GmCorner({
       {noPin && !pinSet && (
         <p className="gm-corner-nopin" role="status">
           Set a PIN in World settings to open the GM corner
+          {/* In the desktop and phone apps this screen has no tab to close (src/appShell.ts). */}
+          {inApp() && <button type="button" onClick={onLeave}>Leave the table screen</button>}
           <button type="button" className="ghost" aria-label="Close" onClick={() => setNoPin(false)}>
             <Ico as={X} />
           </button>

@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavig
 import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
+import { inApp } from './saveFile'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
 import { useTuckingTopBar } from './phoneFrame'
@@ -69,7 +70,7 @@ import ClocksPage from './clocks'
 import DateTime from './pages/DateTime'
 import SafetyPage, { XCardAlert } from './pages/Safety'
 import { ShowingBanner, ShowingPopup } from './showing'
-import { PlayersScreen } from './tvScreen'
+import { LeaveTableScreen, PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
 import { GameClockWatcher } from './gameClock'
@@ -312,6 +313,7 @@ function ScreenRoute() {
     <ForcePlayerView>
       <div className="tv-frame">
         <PlayersScreen world={world} />
+        {inApp() && <LeaveTableScreen worldId={world.id} />}
       </div>
     </ForcePlayerView>
   )
