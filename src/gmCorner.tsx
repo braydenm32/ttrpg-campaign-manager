@@ -467,7 +467,7 @@ export function GmCorner({
       )}
       {noPin && !pinSet && (
         <p className="gm-corner-nopin" role="status">
-          Set a PIN in World settings to open the GM corner
+          Set a PIN to open the GM corner: World settings › Features › Table screen with touch
           <button type="button" className="ghost" aria-label="Close" onClick={() => setNoPin(false)}>
             <Ico as={X} />
           </button>

@@ -31,7 +31,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Circle as Circle_, Rectangle, Sun, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -2442,29 +2442,29 @@ function FogBar({
           <span className="see-row">
             <span className="segmented">
               <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
-                ☀️ Uncover
+                <Ico as={Sun} /> Uncover
               </button>
               <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
             <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
-              ↶ Undo
+              <Ico as={ArrowCounterClockwise} /> Undo
             </button>
             <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">
-              ↷ Redo
+              <Ico as={ArrowClockwise} /> Redo
             </button>
           </span>
           <span className="see-row">
             <span className="segmented">
               <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
-                ⬤ Circle
+                <Ico as={Circle_} /> Circle
               </button>
               <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
-                ▭ Box
+                <Ico as={Rectangle} /> Box
               </button>
               <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
-                ⬠ Shape
+                <Ico as={PolygonIcon} /> Shape
               </button>
               {rooms && (
                 <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
@@ -2822,7 +2822,7 @@ function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
   return (
     <>
       <button className={shown ? '' : 'primary'} onClick={() => put('reveal')} title="Lift the fog from this region for the players">
-        ☀️ Uncover
+        <Ico as={Sun} /> Uncover
       </button>
       {shown && (
         <button onClick={() => put('hide')} title="Put the fog back over this region">

@@ -217,7 +217,7 @@
 .master-pin-dots span.on { background: #e0b354; }
 .master-pin-note { min-height: 2.6em; margin: 4px 0 8px; text-align: center; color: #f0b9a6; font-size: .95rem; }
 .master-pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.master-pin-keys button { min-height: 72px; border-radius: 16px; border: 1px solid #3a3343; background: rgb(255 255 255 / .05); color: inherit; font-size: 1.9rem; font-weight: 600; }
+.master-pin-keys button { min-height: 72px; justify-content: center; border-radius: 16px; border: 1px solid #3a3343; background: rgb(255 255 255 / .05); color: inherit; font-size: 1.9rem; font-weight: 600; }
 .master-pin-keys button.word { font-size: 1.05rem; font-weight: 500; color: #cfc5b2; }
 .master-pin-keys button:disabled { opacity: .45; }
 .master-pin-open { width: 100%; min-height: 56px; margin-top: 12px; }

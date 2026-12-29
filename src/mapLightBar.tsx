@@ -8,19 +8,21 @@ import L from 'leaflet'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
+import { CircleHalf, Moon, Sun, type Icon } from '@phosphor-icons/react'
 import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
 import { darkOverlay, fogChangedHere } from './fog'
 import { Help } from './help'
+import { Ico } from './icons'
 import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, lit, type LightKind } from './mapLight'
 import { partyView } from './mapSight'
 import { eyesNow } from './partyEyes'
 import { toast } from './undo'
 import { forDevice } from './onPhone'
 
-const LEVELS: { id: MapLight['level']; label: string; note: string }[] = [
-  { id: 'day', label: '☀️ Daylight', note: 'No lighting: players see the whole picture (what the fog lets them)' },
-  { id: 'dim', label: '🌗 Dim', note: 'Dusk, a dim hall: half dark outside the lights' },
-  { id: 'dark', label: '🌑 Dark', note: 'Night, a dungeon: players see only what the lights reach' },
+const LEVELS: { id: MapLight['level']; icon: Icon; label: string; note: string }[] = [
+  { id: 'day', icon: Sun, label: 'Daylight', note: 'No lighting: players see the whole picture (what the fog lets them)' },
+  { id: 'dim', icon: CircleHalf, label: 'Dim', note: 'Dusk, a dim hall: half dark outside the lights' },
+  { id: 'dark', icon: Moon, label: 'Dark', note: 'Night, a dungeon: players see only what the lights reach' },
 ]
 
 /** The id of the fog shape that uncovers the whole map when the fog is switched on only for the lighting. */
@@ -125,7 +127,7 @@ export function LightBar({
               toast(l.id === 'day' ? 'Daylight: players see the map without the dark.' : `The map is ${l.id} now: players see only what the lights reach${l.id === 'dim' ? ' clearly' : ''}.`, undo)
             }}
           >
-            {l.label}
+            <Ico as={l.icon} /> {l.label}
           </button>
         ))}
       </div>

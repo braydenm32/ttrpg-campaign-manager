@@ -30,7 +30,7 @@ import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
 import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
-import { forShowing, gmIdOf } from './cloud/table'
+import { forShowing, gmIdOf, liveSessionOf, ownTableSession } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 import { toolboxName } from './onPhone'
 import { PagePicker } from './PagePicker'
@@ -570,7 +570,11 @@ export async function clearPlayersScreens(worldId: string) {
 /** "Stop showing": clears players' screens, the in-game clock too, and what waits behind the curtain, with Undo. The curtain stays as it is. */
 export async function stopShowingAll(worldId: string, curtain = false) {
   const undo = await clearPlayersScreens(worldId)
-  if (undo) toast(curtain ? 'Players’ screens are clear and nothing waits behind the curtain. It stays down.' : 'Players’ screens are clear.', undo)
+  // (what the session puts up is not a thing shown, and stays: said, or the table screen looks as if Stop hadn't worked, MAPSPLAY-26)
+  const l = undo ? (await ownTableSession(worldId, liveSessionOf(worldId)))?.lectern : undefined
+  const left = [l?.combat?.activeId && 'the turn order', l?.timers?.some((t) => !t.hidden) && 'the timers', l?.speaking && 'who’s speaking'].filter((x): x is string => !!x)
+  const stays = left.length && !curtain && !l?.share?.off ? ` The table screen still has ${left.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : ''
+  if (undo) toast(curtain ? 'Players’ screens are clear and nothing waits behind the curtain. It stays down.' : `Players’ screens are clear.${stays}`, undo)
 }
 
 /** "“A”, “B” and “C”", for a note about several handouts. */

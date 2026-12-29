@@ -748,7 +748,7 @@ test('the GM corner: no PIN, then the PIN set in World settings (kept scrambled,
     await expect(gmButton).toHaveText('GM')
     // No PIN: a note says where to set one, and no pad.
     await gmButton.click()
-    await expect(master.locator('.gm-corner-nopin')).toHaveText('Set a PIN in World settings to open the GM corner')
+    await expect(master.locator('.gm-corner-nopin')).toHaveText('Set a PIN to open the GM corner: World settings › Features › Table screen with touch')
     await expect(pad(master)).toHaveCount(0)
 
     // World settings › Features › Table screen with touch: typed twice (they must agree), 4 to 8 digits.

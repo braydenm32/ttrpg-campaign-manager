@@ -6,6 +6,8 @@ import { worldPath } from '../paths'
 import { toast } from '../undo'
 import { toggle, usePlaying } from './player'
 import { listMoods, listSoundsets, useChosenSoundset, useSyrinscapeToken, type SyrinscapeMood, type SyrinscapeSoundset } from './syrinscape'
+import { SpeakerHigh } from '@phosphor-icons/react'
+import { Ico } from '../icons'
 import { errorText } from '../errorWords'
 
 const CATEGORIES: Record<string, string> = { fantasy: 'Fantasy', 'sci-fi': 'Sci-fi', boardgame: 'Board game' }
@@ -67,7 +69,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
 
   if (!token)
     return compact ? null : (
-      <p className="small muted">Save your Syrinscape token below, and the soundsets in your Syrinscape library show up here to pick from.</p>
+      <p className="small muted">Save your Syrinscape token (open Syrinscape below), and the soundsets in your Syrinscape library show up here to pick from.</p>
     )
 
   const list = moods && moods.uuid === uuid ? moods.list : null
@@ -131,7 +133,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
               return (
                 <span key={m.id} className={`sound-button ${on ? 'on' : ''}`}>
                   <button className={on ? 'primary' : ''} title={on ? 'Stop' : 'Play in Syrinscape'} onClick={() => run(toggle(s))}>
-                    {on ? '■' : '🔊'} {m.name}
+                    {on ? '■' : <Ico as={SpeakerHigh} />} {m.name}
                   </button>
                 </span>
               )

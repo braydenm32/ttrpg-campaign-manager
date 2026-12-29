@@ -6,7 +6,7 @@ import { Help } from '../help'
 import { LecternPanel } from '../lecternPanel'
 import { setLiveVolume, stopAll, toggle, usePlaying } from './player'
 import { Ico } from '../icons'
-import { MusicNotes } from '@phosphor-icons/react'
+import { MusicNotes, Play, Repeat, SpeakerHigh } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { SyrinscapeSets } from './SyrinscapeSets'
 import { useSyrinscapeToken } from './syrinscape'
@@ -48,7 +48,7 @@ export function Soundboard({ worldId, compact }: { worldId: string; compact?: bo
               return (
                 <span key={s.id} className={`sound-button ${on ? 'on' : ''}`}>
                   <button className={on ? 'primary' : ''} title={on ? 'Stop' : s.loop ? 'Play on a loop' : 'Play'} onClick={() => run(toggle(s))}>
-                    {on ? '■' : s.source === 'syrinscape' ? '🔊' : s.loop ? '🔁' : '▶'} {s.name}
+                    {on ? '■' : <Ico as={s.source === 'syrinscape' ? SpeakerHigh : s.loop ? Repeat : Play} />} {s.name}
                   </button>
                   {on && s.source === 'file' && (
                     <input
