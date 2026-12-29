@@ -4,6 +4,7 @@ import { CITY_GRID, type Drawing, type GroundStroke, type Point, type RoomStroke
 import { alongside, face, label, line, piece, rng, Room, scatter } from './example/maps/draw'
 import { generateTreasure, treasureMarkdown } from './treasure'
 import { generateName } from './names'
+import { scaleOf } from './mapArt/geometry'
 
 /**
  * One-click sites: a dungeon or a village, drawn as an editable map (the same drawing the map
@@ -389,6 +390,9 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   const id = (p: string) => `${p}-${k++}`
   const put = (asset: string, at: Point, size: number, variant: number, turn = 0) => shapes.push(piece(id(asset), asset, at, Math.round(size), 1 + Math.floor(r() * 1e9), variant, turn))
   const room = new Room()
+  // where the frame's inner line runs (drawFrame in src/mapArt/classic.ts): the name and the fields stay inside it
+  const frame = 21 * scaleOf(W, H)
+  const titleY = Math.round(frame + 42)
 
   // ---- the road through, the lane across, the square where they meet ----
   const wob = () => (r() - 0.5) * H * 0.08
@@ -406,13 +410,16 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   let back: Point[] | undefined
   if (size !== 'small') {
     const bx = W * (r() < 0.5 ? 0.25 : 0.72)
-    back = [[Math.round(bx), Math.round(roadY)], [Math.round(bx + (r() - 0.5) * 120), Math.round(roadY + H * 0.3)]]
+    // (it starts on the road itself, which bends away from its middle height)
+    const next = road.findIndex((p) => p[0] >= bx)
+    const [p, q] = [road[next - 1], road[next]]
+    back = [[Math.round(bx), Math.round(p[1] + ((q[1] - p[1]) * (bx - p[0])) / (q[0] - p[0]))], [Math.round(bx + (r() - 0.5) * 120), Math.round(roadY + H * 0.3)]]
     street(back, 14)
     room.takeLine(back, 8)
   }
   const ground: GroundStroke[] = [{ id: id('ground'), ground: 'paving', size: 170, points: [square] }]
   room.take(square[0], square[1], 80)
-  room.takeText(W / 2, 50, 360, 60) // the village's name
+  room.takeText(W / 2, titleY, 360, 60) // the village's name
   put('bm-well', [square[0] - 30, square[1] - 30], 22, 3)
 
   // ---- the four places that matter, on the square ----
@@ -445,6 +452,8 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   }
   put('ct-market', [square[0] + 40, square[1] + 40], 92, Math.floor(r() * 8), face([square[0] + 40, square[1] + 40], square))
   room.take(square[0] + 40, square[1] + 40, 40)
+  const signAt: Point = [square[0] + 64, square[1] + 106] // its name, under the stalls and beside the lane
+  room.takeText(signAt[0], signAt[1], 100, 20)
 
   // ---- houses along the streets ----
   let houses = 0
@@ -463,7 +472,8 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   }
 
   // ---- fields, trees and a pond round about ----
-  for (const p of scatter(size === 'large' ? 6 : 4, () => [r() * W, r() * H], 320, (x, y) => room.free(x, y, 140) && Math.hypot(x - square[0], y - square[1]) > Math.min(W, H) * 0.4)) {
+  const edge = frame + 205 // half the widest field, turned: none runs under the frame or off the paper
+  for (const p of scatter(size === 'large' ? 6 : 4, () => [edge + r() * (W - 2 * edge), edge + r() * (H - 2 * edge)], 320, (x, y) => room.free(x, y, 140) && Math.hypot(x - square[0], y - square[1]) > Math.min(W, H) * 0.4)) {
     put('ct-fields', p, 260 + r() * 80, Math.floor(r() * 8), Math.floor(r() * 30) - 15)
     room.take(p[0], p[1], 150)
   }
@@ -473,8 +483,8 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   }
 
   // ---- lettering: the village's name and the square (public things only) ----
-  shapes.push(label(id('title'), title, [W / 2, 50], 44, 'title'))
-  shapes.push(label(id('square'), 'Market square', [square[0], square[1] + 74], 15, 'place'))
+  shapes.push(label(id('title'), title, [W / 2, titleY], 44, 'title'))
+  shapes.push(label(id('square'), 'Market square', signAt, 15, 'place'))
 
   const drawing: Drawing = {
     background: 'grass',
