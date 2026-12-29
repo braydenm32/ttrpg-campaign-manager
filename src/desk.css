@@ -51,7 +51,7 @@
 /* Clocks, the party, coming up, recently changed. */
 .desk-clock-list, .desk-party-list, .coming-list, .recent-list { list-style: none; margin: 0; padding: 0; }
 .desk-clock { display: flex; align-items: center; gap: .6em; min-height: 44px; color: var(--text); text-decoration: none; }
-.desk-clock-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-clock-name { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; overflow-wrap: anywhere; }
 .desk-clock .need-chip { min-width: 0; }
 .desk-party-list { display: flex; flex-wrap: wrap; gap: .6em 1.2em; }
 .desk-pc { display: flex; align-items: center; gap: .55em; color: var(--text); text-decoration: none; min-height: 44px; }
@@ -63,7 +63,7 @@
 .coming-list li > a { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; text-decoration: none; color: var(--text); }
 .coming-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coming-campaigns { margin: .6em 0 0; color: var(--muted); }
-.recent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 1.2em; }
+.recent-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 0 1.2em; }
 .recent-list li { display: flex; align-items: baseline; gap: .5em; min-height: 36px; padding: .3em 0; border-top: 1px solid var(--border); min-width: 0; }
 .recent-list li > a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Generators › Your tables: the table's name on its own line, its description under it (side by side, a long description squeezed the name to nothing). */
@@ -103,6 +103,9 @@
   .need-action { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; margin-left: auto; }
   .need-action > .row { flex-wrap: wrap; justify-content: flex-end; }
   .desk-statline a, .coming-campaigns a, .card-head > a, .recent-list li > a { min-height: 44px; }
+  /* (a table's name keeps to the line about it; the room to tap is around it: LOOK-19) */
+  .gen-table-list li { padding: .6em 0; }
+  .gen-table-list li > a { display: flex; align-items: center; margin-block: -10px; white-space: normal; }
   .coming-campaigns a, .card-head > a { display: inline-flex; align-items: center; }
   .coming-up .card-head > button, .coming-campaigns button { min-height: 44px; }
   .desk-party-list { display: grid; grid-template-columns: 1fr 1fr; }
