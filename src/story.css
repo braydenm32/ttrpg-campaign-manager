@@ -20,6 +20,7 @@
 .story-chapters > * { flex: none; }
 .story-chapters { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); max-height: calc(100vh - var(--topbar-h) - 1.5em); overflow: auto; }
 .story-chapters-fold { display: flex; justify-content: space-between; align-items: baseline; gap: .5em; padding: .2em .3em; border: none; width: 100%; text-align: left; }
+.story-chapters-fold { flex-wrap: wrap; white-space: normal; }
 .story-chapters-fold h2 { margin: 0; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
 .chapter-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .chapter-link { display: flex; justify-content: space-between; align-items: baseline; gap: .6em; width: 100%; padding: .45em .5em; border: none; border-radius: 6px; background: transparent; color: var(--text); text-align: left; text-decoration: none; white-space: normal; font: inherit; }
@@ -36,7 +37,7 @@
 /* The chapter in hand */
 .story-desk { padding: 1.2em 1.6em 1.4em; gap: .6em; }
 .chapter-head { display: flex; flex-direction: column; gap: .3em; }
-.chapter-title { font-family: var(--font-book); font-size: 1.7rem; font-weight: 500; color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; }
+.chapter-title { font-family: var(--font-book); font-size: 1.7rem; font-weight: 500; color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; text-overflow: ellipsis; }
 .chapter-title:hover, .chapter-title:focus { border-color: var(--border); padding-left: .3em; }
 .chapter-meta { gap: .5em .7em; }
 .chapter-meta .grow { min-width: 0; }
@@ -114,7 +115,7 @@ button.margin-quote:hover { color: var(--text); }
 .story-read { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 1em; align-items: start; }
 .story-contents { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); }
 .story-contents h2 { margin: 0 0 .3em; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
-.story-chapter { padding: 1.6em clamp(1em, 5vw, 3.2em) 1.6em; gap: .4em; }
+.story-chapter { scroll-margin-top: calc(var(--topbar-h) + .75em); padding: 1.6em clamp(1em, 5vw, 3.2em) 1.6em; gap: .4em; }
 .story-chapter > h2 { font-family: var(--font-book); font-size: 2rem; font-weight: 500; text-transform: none; letter-spacing: 0; margin: 0 0 .3em; }
 .story-chapter-n { margin: 0; letter-spacing: .06em; text-transform: uppercase; }
 .story-chapter > .story-by { align-self: flex-start; }
@@ -135,6 +136,9 @@ button.margin-quote:hover { color: var(--text); }
 @media (max-width: 1000px) {
   .story-read { grid-template-columns: minmax(0, 1fr); }
   .story-contents { position: static; }
+  /* A long title keeps the whole width: the buttons go under it, as on a phone. */
+  .story-top > div:first-child { flex-basis: 100%; }
+  .story-top > .story-tools { justify-content: flex-start; }
 }
 @media (max-width: 800px) {
   .story-writer, .story-read { grid-template-columns: minmax(0, 1fr); }

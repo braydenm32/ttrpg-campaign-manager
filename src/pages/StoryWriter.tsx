@@ -273,7 +273,7 @@ function ChapterList({
     <nav className="card story-chapters" aria-label="Chapters">
       <button type="button" className="ghost story-chapters-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <h2>Chapters</h2>
-        <span className="muted small">
+        <span className="muted small story-chapters-count">
           {chapters} · {wordsLabel(total)} {open ? '▴' : '▾'}
         </span>
       </button>
@@ -604,6 +604,16 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
       toast('That didn’t work. Try Print instead.')
     }
   }
+  // Another chapter (the button at the foot, or Contents on a phone) starts at its top, not wherever the last one was left.
+  const sheet = useRef<HTMLElement>(null)
+  const readingId = useRef(current?.id)
+  useEffect(() => {
+    if (readingId.current === current?.id) return
+    const first = readingId.current === undefined
+    readingId.current = current?.id
+    const top = sheet.current?.getBoundingClientRect().top ?? 0
+    if (!first && (top < 0 || top > window.innerHeight * 0.6)) sheet.current?.scrollIntoView({ block: 'start' })
+  }, [current?.id])
   const menu = useMenu()
   const words = useWords()
   const lock = (c: Entity) => writer && c.visibility === 'gm' && <Ico as={Lock} aria-label={words.hidden} />
@@ -700,7 +710,7 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
             )}
           </nav>
           {current && (
-            <article className={`card story-chapter ${isPart(current) ? 'story-part' : ''}`} aria-label={at >= 0 ? titleOf(current) : chapterTitle(current, 1)}>
+            <article ref={sheet} className={`card story-chapter ${isPart(current) ? 'story-part' : ''}`} aria-label={at >= 0 ? titleOf(current) : chapterTitle(current, 1)}>
               <p className="muted small story-chapter-n">{at < 0 ? 'Beside the story' : isPart(current) ? partLabel(places.get(current.id)?.part ?? 1) : `Chapter ${places.get(current.id)?.n}`}</p>
               <h2>{at < 0 ? chapterTitle(current, 1) : isPart(current) ? current.name.trim() || partLabel(places.get(current.id)?.part ?? 1) : titleOf(current)}</h2>
               {current.storyBy && (
