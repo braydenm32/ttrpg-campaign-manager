@@ -310,7 +310,9 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-scroll[data-cut='below'] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); }
 .sidebar-scroll[data-cut='above'] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); }
 .sidebar-scroll[data-cut='above below'] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); }
-.mode-switch { display: flex; flex-direction: column; gap: .4em; font-size: max(.8rem, .85em); color: var(--chrome-muted, var(--muted)); }
+.mode-switch { display: flex; flex-direction: column; gap: .4em; font-size: max(.8rem, .85em); color: var(--muted); }
+/* (the bar's own colours only in the bar: at the foot of a phone's More it stands on the page, FRAME-7) */
+.sidebar .mode-switch { color: var(--chrome-muted, var(--muted)); }
 .mode-switch .segmented { display: flex; }
 .mode-switch .segmented button { flex: 1; justify-content: center; }
 .sidebar .segmented { border-color: var(--chrome-line, var(--border)); background: var(--chrome-on, var(--panel-2)); }
