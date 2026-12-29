@@ -900,7 +900,15 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       // Taking a day off is the safe way round, so that is done, with Undo.
       const undated = (typeof typed.revealAt === 'number' && typed.revealAt !== opened.revealAt) || !!pickedDay?.day
       const dayOff = pickedDay && !pickedDay.day ? pickedDay.was : undefined
-      const notSet = undated ? ` Its reveal date wasn’t set: edit the page and press Save to set it.` : dayOff ? ' Its reveal date was taken off.' : ''
+      // (both at once when the GM went from a day in the world to a real date: the old day is gone and the new date isn't set)
+      const notSet =
+        undated && dayOff
+          ? ' The day in the world it was to be revealed on was taken off, and the new date wasn’t set: edit the page and press Save to set one.'
+          : undated
+            ? ` Its reveal date wasn’t set: edit the page and press Save to set it.`
+            : dayOff
+              ? ' Its reveal date was taken off.'
+              : ''
       if (dayOff) void setRevealOnDay(opened.worldId, opened.id, undefined)
       const dayBack = dayOff ? () => setRevealOnDay(opened.worldId, opened.id, dayOff) : undefined
       if (!changed) {
@@ -976,7 +984,9 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     // already there and only kept isn't asked about again on every save, unless this edit names a
     // GM-only page the text didn't name before: the review once said what players would read, and
     // that has changed. (Names that arrive any other way are told on the day: worldDate.ts.)
-    let dayToSave = revealing ? null : picked
+    // (revealed, by this Save or before it, a day it was waiting for has done its job: it is taken off
+    // with the page, so hiding the page again later starts clean; Undo below puts it back)
+    let dayToSave: typeof picked = toSave.visibility === 'players' && !toSave.template ? { day: undefined } : picked
     const cal = cleanCalendar(world?.calendar)
     const onDay = dayToSave ? dayToSave.day : storedDay
     if (!revealing && toSave.visibility === 'gm' && !toSave.template && !words.building && (typeof toSave.revealAt === 'number' || (onDay && cal))) {
@@ -992,10 +1002,14 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       if (newAt || newDay || added.length) {
         const byDay = newDay || (!newAt && !!onDay && !!cal)
         const when = byDay ? formatDate(cal!, onDay!, false) : revealDay(toSave.revealAt!)
+        // (the world's date may have been taken off since the day was set: then nothing moves, so nothing happens)
+        const today = cal?.today
         const how = byDay
-          ? toDays(cal!, onDay!) > toDays(cal!, cal!.today!)
-            ? 'It happens by itself when you move the world’s date onto or past that day.'
-            : 'That day isn’t after today in the world, so it happens the next time you move the date on.'
+          ? !today
+            ? 'The world has no date of its own now, so nothing happens until it has one again and you move it onto or past that day.'
+            : toDays(cal!, onDay!) > toDays(cal!, today)
+              ? 'It happens by itself when you move the world’s date onto or past that day.'
+              : 'That day isn’t after today in the world, so it happens the next time you move the date on.'
           : toSave.revealAt! <= Date.now()
             ? 'That time has passed: players get it as soon as you save.'
             : 'Players get it then by themselves, even if your app is closed.'
@@ -1031,13 +1045,17 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       let merged: Entity, under: { id: string; from?: string }[], before: Entity | null, pins: string[]
       ;({ renamed, merged, under, before, pins } = await writeChanges(opened, toSave, world))
       // The day in the world, with the page it belongs to (read again: the world may have changed while the review was up).
-      if (dayToSave && !sameDay(dayToSave.day, (await db.worlds.get(opened.worldId))?.gmScreen?.revealOn?.[opened.id])) await setRevealOnDay(opened.worldId, opened.id, dayToSave.day)
+      const dayWas = (await db.worlds.get(opened.worldId))?.gmScreen?.revealOn?.[opened.id]
+      if (dayToSave && !sameDay(dayToSave.day, dayWas)) await setRevealOnDay(opened.worldId, opened.id, dayToSave.day)
       if (revealing) {
-        // One note says both, and its Undo puts the page back as it was before it was revealed.
+        // One note says both, and its Undo puts the page back as it was before it was revealed, with
+        // the date it was waiting for (unless the GM took that off in this very edit).
         const was = before?.visibility ?? 'gm'
-        const wasAt = before?.revealAt
+        const wasAt = d.revealAt === before?.revealAt ? before?.revealAt : undefined
+        const dayBack = !picked || sameDay(picked.day, dayWas) ? dayWas : undefined
         toast(words.building ? `Saved “${merged.name}”. It is public.` : `Saved “${merged.name}” and revealed it to players.`, async () => {
           await db.entities.update(merged.id, { visibility: was, revealAt: wasAt, updatedAt: Date.now() })
+          if (was === 'gm' && dayBack) await setRevealOnDay(opened.worldId, opened.id, dayBack)
           if (under.length)
             await db.transaction('rw', db.entities, async () => {
               for (const m of under) await db.entities.update(m.id, { parentId: m.from, updatedAt: Date.now() })

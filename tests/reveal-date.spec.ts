@@ -192,3 +192,140 @@ test('setting a reveal date opens the reveal review with its warning; a date onl
     await putBack(page, 'worlds', [[world.id, wasWorld]])
   }
 })
+
+test('a page that is revealed has no reveal date left to wait for, whichever door revealed it, so hiding it again starts clean (the review’s fix 4)', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  const { secret } = pages(world)
+  const w = `/w/${world.slug}`
+  const at = `${w}/p/${world.pageSlug(secret.name)}`
+  await open(page, w)
+  const wasWorld = (await getRecord(page, 'worlds', world.id)) as W
+  const wasPage = (await getRecord(page, 'entities', secret.id))!
+  const day = { year: wasWorld.calendar.today.year + 1, month: 1, day: 3 }
+  const later = new Date('2031-05-04T19:00').getTime()
+  /** GM only again, waiting for a day in the world (and, if asked, a real date too). */
+  const waiting = async (revealAt?: number) => {
+    await patchRecord(page, 'entities', secret.id, { visibility: 'gm', revealAt, revealedTo: undefined })
+    await patchRecord(page, 'worlds', world.id, { gmScreen: { pages: [], rolls: [], ...wasWorld.gmScreen, revealOn: { [secret.id]: day } } })
+  }
+  const visibility = async () => ((await getRecord(page, 'entities', secret.id)) as Row).visibility
+  const realDate = async () => ((await getRecord(page, 'entities', secret.id)) as Row).revealAt
+  const who = page.getByRole('group', { name: 'Who can read this page' })
+  const reveal = page.getByRole('dialog', { name: /^Reveal “.*” to players\?$/ })
+  const note = page.locator('.undo-toast')
+  try {
+    // The editor: the GM takes the day off, switches the page to players and saves. The stored day goes too.
+    await waiting()
+    await open(page, `${at}?edit=1`)
+    await expect(page.locator('.reveal-on')).toContainText('Reveal to players when the world reaches')
+    await page.locator('.reveal-on').getByRole('button', { name: 'No reveal date' }).click()
+    await who.getByRole('button', { name: 'Players can see this' }).click()
+    await save(page)
+    await reveal.getByRole('button', { name: 'Save and reveal to players' }).click()
+    await expect.poll(visibility).toBe('players')
+    await expect.poll(() => stored(page, world, secret.id)).toBeUndefined()
+    // Undo hides it again, and the day the GM took off stays off: nothing waits to reveal it unasked.
+    await note.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(visibility).toBe('gm')
+    await page.waitForTimeout(500)
+    expect(await stored(page, world, secret.id)).toBeUndefined()
+
+    // The editor again, the day left alone: revealed, the day has done its job; Undo puts page and day back.
+    await waiting()
+    await open(page, `${at}?edit=1`)
+    await who.getByRole('button', { name: 'Players can see this' }).click()
+    await save(page)
+    await reveal.getByRole('button', { name: 'Save and reveal to players' }).click()
+    await expect.poll(visibility).toBe('players')
+    await expect.poll(() => stored(page, world, secret.id)).toBeUndefined()
+    await note.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(visibility).toBe('gm')
+    await expect.poll(() => stored(page, world, secret.id)).toEqual(day)
+
+    // The page's own Reveal: both kinds of date go, and hiding the page again leaves it with none.
+    await waiting(later)
+    await open(page, at)
+    await page.locator('.vis-control').first().click()
+    await reveal.getByRole('button', { name: 'Reveal to players' }).click()
+    await expect.poll(visibility).toBe('players')
+    await expect.poll(() => stored(page, world, secret.id)).toBeUndefined()
+    expect(await realDate()).toBeUndefined()
+    // (its Undo puts back what it took)
+    await note.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(visibility).toBe('gm')
+    await expect.poll(() => stored(page, world, secret.id)).toEqual(day)
+    expect(await realDate()).toBe(later)
+    // Revealed for good, then hidden by hand: clean.
+    await page.locator('.vis-control').first().click()
+    await reveal.getByRole('button', { name: 'Reveal to players' }).click()
+    await expect.poll(visibility).toBe('players')
+    await page.locator('.vis-control').first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make it GM only' }).click()
+    await expect.poll(visibility).toBe('gm')
+    expect(await stored(page, world, secret.id)).toBeUndefined()
+    expect(await realDate()).toBeUndefined()
+    await expect(page.locator('.reveal-on-chip')).toHaveCount(0)
+
+    // Any other door (here: the record changed underneath, as a handout shown or another device would): the
+    // app tidies it when the world opens.
+    await patchRecord(page, 'entities', secret.id, { visibility: 'players', revealAt: later })
+    await patchRecord(page, 'worlds', world.id, { gmScreen: { pages: [], rolls: [], ...wasWorld.gmScreen, revealOn: { [secret.id]: day } } })
+    await open(page, w)
+    await expect.poll(() => stored(page, world, secret.id)).toBeUndefined()
+    await expect.poll(realDate).toBeUndefined()
+    expect(await visibility()).toBe('players')
+  } finally {
+    await putBack(page, 'entities', [[secret.id, wasPage]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('a page waiting for a day can still be saved after the world’s own date is taken off, and the review says nothing will happen (the review’s fix 5); leaving after swapping a day for a real date says both', async ({ page, world, pageErrors }) => {
+  test.setTimeout(120_000)
+  const { secret, third } = pages(world)
+  const w = `/w/${world.slug}`
+  const edit = `${w}/p/${world.pageSlug(secret.name)}?edit=1`
+  await open(page, w)
+  const wasWorld = (await getRecord(page, 'worlds', world.id)) as W
+  const wasPage = (await getRecord(page, 'entities', secret.id))!
+  const day = { year: wasWorld.calendar.today.year + 1, month: 1, day: 3 }
+  const review = page.getByRole('dialog', { name: /^Reveal “.*” to players on / })
+  try {
+    // A stored day, the world's date since cleared, and a GM-only page newly named in the text.
+    await patchRecord(page, 'entities', secret.id, { summary: '', body: 'Nothing secret here.', revealAt: undefined, visibility: 'gm' })
+    const { today: _gone, ...calendar } = wasWorld.calendar
+    await patchRecord(page, 'worlds', world.id, { calendar, gmScreen: { pages: [], rolls: [], ...wasWorld.gmScreen, revealOn: { [secret.id]: day } } })
+    await open(page, edit)
+    await page.getByPlaceholder('One line shown in lists and on map pins').fill(`Ask [[${third.name}]].`)
+    await save(page)
+    await expect(review).toBeVisible()
+    await expect(review).toContainText('The world has no date of its own now')
+    await expect(review).toContainText(third.name)
+    await review.getByRole('button', { name: 'Save and keep the date' }).click()
+    await expect(page.getByLabel(/^Name of this/)).toHaveCount(0)
+    await expect.poll(async () => ((await getRecord(page, 'entities', secret.id)) as Row).summary).toBe(`Ask [[${third.name}]].`)
+    expect(await stored(page, world, secret.id)).toEqual(day)
+    expect(pageErrors).toEqual([])
+
+    // From a day in the world to a real date, then away by a link: the old day is taken off and the new
+    // date isn't set, and the note says both.
+    await patchRecord(page, 'worlds', world.id, { calendar: wasWorld.calendar })
+    await patchRecord(page, 'entities', secret.id, { summary: '' })
+    await open(page, edit)
+    const field = page.locator('.reveal-on')
+    await expect(field).toContainText('Reveal to players when the world reaches')
+    await field.getByRole('button', { name: 'Use a real date and time instead' }).click()
+    // (the box stays open on the other kind of date: it used to fold shut here)
+    await field.locator('input[type=datetime-local]').fill('2031-05-04T19:00')
+    await go(page, w)
+    await expect(page.locator('.undo-toast')).toContainText('The day in the world it was to be revealed on was taken off, and the new date wasn’t set')
+    await expect.poll(() => stored(page, world, secret.id)).toBeUndefined()
+    expect(((await getRecord(page, 'entities', secret.id)) as Row).revealAt).toBeUndefined()
+    // (Undo puts the day back)
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => stored(page, world, secret.id)).toEqual(day)
+  } finally {
+    await putBack(page, 'entities', [[secret.id, wasPage]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})

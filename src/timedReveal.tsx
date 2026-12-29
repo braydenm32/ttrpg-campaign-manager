@@ -5,6 +5,7 @@ import { CalDateInput, cleanCalendar, formatDate, toDays } from './calendar'
 import { Help } from './help'
 import { Ico } from './icons'
 import { revealDue } from './revealDue'
+import { settleRevealDates } from './revealDates'
 
 /**
  * Timed reveals: a GM-only page can carry a "reveal on" date (Entity.revealAt). From that moment
@@ -26,6 +27,8 @@ export async function revealDuePages(worldId: string) {
       }
       delete e.revealAt
     })
+  // And a page revealed some other way has no date left to wait for (src/revealDates.ts).
+  await settleRevealDates(worldId)
 }
 
 /** While a GM's world is open: on opening it, then once a minute. */
@@ -106,6 +109,7 @@ export function RevealOnField({
   // Until the GM chooses, it shows what the page has: open when there is a date, and the real date
   // only when that is the one set or the world has no date of its own (worked out each time, since the
   // world can arrive a moment after the editor opens, and a day already set must not stay folded away).
+  // (going from one kind of date to the other is a choice to keep the box open: the date it showed is gone, and it must not fold shut)
   const [chosen, setOpen] = useState<boolean>()
   const [chosenReal, setReal] = useState<boolean>()
   const open = chosen ?? (value !== undefined || !!day)
@@ -150,7 +154,7 @@ export function RevealOnField({
               ? `In ${toDays(c!, day) - toDays(c!, c!.today!)} days of the world’s time. It happens when you move the date on.`
               : 'That day isn’t after today: pick a later one, or reveal it by hand.'}
         </span>
-        <button type="button" className="link small" onClick={() => (onDay(undefined), setReal(true))}>
+        <button type="button" className="link small" onClick={() => (onDay(undefined), setReal(true), setOpen(true))}>
           Use a real date and time instead
         </button>
       </div>
@@ -174,7 +178,7 @@ export function RevealOnField({
       <Help topic="revealOn" />
       <span className="small muted">{past ? 'That time has passed: players get it as soon as you save.' : 'Players get it then, even if your app is closed. Needs cloud sync and your players invited.'}</span>
       {canWorld && (
-        <button type="button" className="link small" onClick={() => (onChange(undefined), setReal(false))}>
+        <button type="button" className="link small" onClick={() => (onChange(undefined), setReal(false), setOpen(true))}>
           Use a date in the world instead
         </button>
       )}

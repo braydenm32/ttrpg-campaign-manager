@@ -203,7 +203,8 @@ export async function warnOfNames(pageIds: string[]) {
   if (!pageIds.length) return
   const shown = (await db.entities.bulkGet(pageIds)).filter((e): e is Entity => !!e && e.visibility === 'players' && !e.template)
   if (!shown.length) return
-  const pages = await db.entities.where({ worldId: shown[0].worldId }).toArray()
+  // (the world's pages as the review at Save reads them: templates aren't pages anyone could name)
+  const pages = await db.entities.where({ worldId: shown[0].worldId }).filter((e) => !e.template).toArray()
   const lines = shown.flatMap((e) => {
     const names = secretNames([e.summary, e.body, e.playerBody], pages)
     return names.length ? [`“${e.name}” names ${names.join(', ')}`] : []
@@ -213,6 +214,12 @@ export async function warnOfNames(pageIds: string[]) {
 
 /** Puts the world and the pages back as they were before a step. */
 async function takeBack(worldId: string, was: WorldBefore, pages: PagesBefore) {
+  // The pages first (one write for them all: it's all or nothing), then the world: a page is hidden
+  // again before its reveal day is put back, so nothing ever finds a day waiting on a page players can
+  // see (settleRevealDates in src/revealDates.ts would take such a day off).
+  await db.transaction('rw', db.entities, async () => {
+    for (const p of pages) await db.entities.update(p.id, { ...(p.clocks ? { clocks: p.clocks } : {}), ...(p.visibility ? { visibility: p.visibility } : {}), updatedAt: Date.now() })
+  })
   await db.worlds
     .where('id')
     .equals(worldId)
@@ -225,10 +232,6 @@ async function takeBack(worldId: string, was: WorldBefore, pages: PagesBefore) {
       g.revealOn = was.revealOn
       w.updatedAt = Date.now()
     })
-  // One write for all the pages: screens re-read the world once, and it's all or nothing.
-  await db.transaction('rw', db.entities, async () => {
-    for (const p of pages) await db.entities.update(p.id, { ...(p.clocks ? { clocks: p.clocks } : {}), ...(p.visibility ? { visibility: p.visibility } : {}), updatedAt: Date.now() })
-  })
 }
 
 /** Holidays and dated events (from the pages given) on the days a step passed through, today's included. */
