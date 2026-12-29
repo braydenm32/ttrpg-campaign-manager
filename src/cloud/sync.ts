@@ -1621,6 +1621,10 @@ async function syncAll() {
       scanned.delete(id)
       try {
         gotSomewhere()
+        // A sync that reads everything (Sync now, the app back in front, the five-minute look) asks again whether
+        // the cloud copy is still there (LIVE-7): a device with nothing of its own to send said “Synced” for good
+        // over a world that had been deleted from the cloud.
+        if (whole) confirmed.delete(id)
         if (!(await cloudCopyThere(id, userId))) continue
         await quietly(async () => {
           await pullWorld(id)
