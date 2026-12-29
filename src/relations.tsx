@@ -1,5 +1,5 @@
 import { PagePicker } from './PagePicker'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { db, newId, type Entity, type Relation } from './db'
@@ -126,6 +126,14 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
   const links = linksOf(entity, entities)
   const [adding, setAdding] = useState(false)
   const words = useWordsHere()
+  // The form often opens below the screen: bring it into sight with the cursor in its first box, or the button seems dead.
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const form = adding ? box.current?.querySelector<HTMLElement>('.add-relation') : undefined
+    if (!form) return
+    form.scrollIntoView({ block: 'center' })
+    form.querySelector('input')?.focus({ preventScroll: true })
+  }, [adding])
   if (!links.length && !isGM) return null
   if (!links.length && !adding)
     return (
@@ -134,7 +142,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
       </button>
     )
   return (
-    <section className="relations">
+    <section className="relations" ref={box}>
       <div className="section-header">
         <h2>
           <Ico as={Graph} /> Relationships <Help topic="relations" />
@@ -167,7 +175,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                     <span className="muted">{label}</span> {to}
                   </>
                 )}
-                {rel.note && <span className="muted small"> · {rel.note}</span>}
+                {rel.note && <span className="muted small relation-said"> · {rel.note}</span>}
                 {isGM && l.alsoOn && <span className="muted small"> · written on both pages</span>}
                 {isGM && (
                   <span className="row relation-tools">
