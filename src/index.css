@@ -272,11 +272,16 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-bookmarks a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-bookmarks a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
 /* A star or bookmark line with its own small remove, shown on hover or focus (FRAME-14). */
-.sidebar-line { display: flex; align-items: center; min-width: 0; }
+.sidebar-line { position: relative; display: flex; align-items: center; min-width: 0; }
 .sidebar-line > a { flex: 1; }
 .sidebar-line-off { flex: none; padding: .2em .35em; margin-right: .3em; color: var(--chrome-muted, var(--muted)); opacity: 0; }
 .sidebar-line:hover .sidebar-line-off, .sidebar-line:focus-within .sidebar-line-off { opacity: 1; }
 @media (hover: none) { .sidebar-line-off { opacity: 1; } }
+/* With a mouse the name has the whole line until it is pointed at; only then does it make room for the × (FRAME-23). */
+@media (hover: hover) {
+  .sidebar-line-off { position: absolute; right: 0; }
+  .sidebar-line:is(:hover, :focus-within) > a { padding-right: 2.1em; }
+}
 /* The world's name opens your worlds and this world's campaigns (a laptop; a phone goes to your worlds). */
 .world-switch { flex: none; }
 .world-caret { margin-left: auto; opacity: .6; flex: none; }
@@ -300,12 +305,12 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .count { margin-left: auto; font-size: max(.8rem, .8em); color: var(--muted); }
 .count.alert { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 .5em; font-weight: 600; }
 .sidebar-foot { border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; display: flex; flex-direction: column; gap: .4em; }
-.sidebar .sidebar-foot .nav-foot-link { color: var(--chrome-muted, var(--muted)); }
+.sidebar .sidebar-foot .nav-foot-link { padding-left: .7em; gap: .9em; color: var(--chrome-muted, var(--muted)); } /* (its words in line with the areas' above, FRAME-47) */
 .sidebar .sidebar-foot .nav-foot-link:hover { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
 /* The Toolbox and World settings at the foot (2a): lit like an area when open, and a Toolbox screen that isn't starred listed lit under it. */
 .sidebar .sidebar-foot .nav-foot-link.on { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
 .sidebar-foot .foot-subtabs { margin: -.3em 0 0; }
-.sidebar-foot .foot-subtabs a { padding-left: 2.45em; }
+.sidebar-foot .foot-subtabs a { padding-left: 2.6em; }
 /* The list fades at an edge where there is more to scroll to (Sidebar.tsx sets data-cut). */
 .sidebar-scroll[data-cut='below'] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); }
 .sidebar-scroll[data-cut='above'] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); }

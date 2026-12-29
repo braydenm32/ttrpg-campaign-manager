@@ -7,6 +7,7 @@ import { allowed, MORE_GROUPS, TOOLS, type NavFacts, type NavTab } from './nav'
 import { insideEntry, type ToolEntry } from './toolScreens'
 import { matches } from './finder'
 import { toast } from './undo'
+import { keepPlaceInList } from './sidebarRail'
 
 /**
  * The Toolbox (the GM's More page, December 2026): every tool in the app, the ones with a screen of
@@ -194,7 +195,7 @@ export function SidebarStarred({ world, facts, here, open }: { world: World; fac
               <Ico as={Star} weight="fill" size=".9em" /> <span>{e.item.label}</span>
             </Link>
             {/* Taken off where it is seen (FRAME-14), with Undo putting it back in its place. */}
-            <button type="button" className="ghost sidebar-line-off" aria-label={`Unstar ${e.item.label}`} title="Take it off Starred tools" onClick={() => void unstar(e.key, e.item.label)}>
+            <button type="button" className="ghost sidebar-line-off" aria-label={`Unstar ${e.starLabel ?? e.item.label}`} title="Take it off Starred tools" onClick={(ev) => (keepPlaceInList(ev), void unstar(e.key, e.starLabel ?? e.item.label))}>
               <Ico as={X} size=".85em" />
             </button>
           </div>
