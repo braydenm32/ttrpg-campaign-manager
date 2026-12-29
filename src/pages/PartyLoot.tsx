@@ -10,7 +10,7 @@ import { Ico } from '../icons'
 import { ArrowLeft, Backpack, Coins, Minus, Plus, Shield, X, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { partyLoot, quantityLabel } from '../counts'
-import { changeCoin, editPurse, tidyPurse } from '../purse'
+import { changeCoin, editPurse, readAmount, tidyPurse } from '../purse'
 import { removeWithUndo } from '../undo'
 import { useKeepScroll } from '../jump'
 import { LootGive } from '../lootGive'
@@ -206,13 +206,14 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
                   </button>
                   <DraftText
                     className="coin-amount"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     aria-label={`${c.name} in the purse`}
                     value={String(c.amount)}
                     saveOn="leave"
                     onCommit={(v) => {
-                      const n = Math.round(Number(v))
-                      if (Number.isFinite(n)) return save((p) => p.map((x) => (x.name === c.name ? { ...x, amount: n } : x)))
+                      // Emptied, or not a number: the coins stay as they were (CAMPAIGN-19).
+                      const n = readAmount(v)
+                      if (n !== undefined) return save((p) => p.map((x) => (x.name === c.name ? { ...x, amount: n } : x)))
                     }}
                   />
                   <button className="coin-step" aria-label={`Put ${step} ${c.name} in`} onClick={() => changeCoin(world.id, c.name, step)}>
