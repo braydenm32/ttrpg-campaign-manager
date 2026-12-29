@@ -1199,6 +1199,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
+.calendar-editor details > .inline-check { flex-wrap: wrap; }
 /* A month, holiday, season or moon: its name always has room, and what doesn't fit beside it goes on the next line. On a phone each is a card, the name and its × on top. */
 .calendar-editor .cal-row > input:first-child { flex: 1 1 11em; min-width: 9em; width: auto; }
 .calendar-editor .cal-row > select { flex: 0 1 auto; width: auto; min-width: 0; }

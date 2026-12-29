@@ -170,7 +170,7 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     // The timeline: ages as bands, and the events that lasted as bars.
     await open(page, `${w}/timeline`)
     await expect(page.locator('.tl-band')).toHaveCount(4)
-    expect(await page.locator('.tl-ev.tl-span').count()).toBeGreaterThanOrEqual(5)
+    await expect.poll(() => page.locator('.tl-ev.tl-span').count()).toBeGreaterThanOrEqual(5)
     await expect(page.locator('main')).not.toContainText('campaign')
 
     // The vale's map: layers (Secrets starts switched off), the time bar, and a different ruler in 100 AH.
@@ -231,6 +231,7 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
 
     // As it ships, the List is in the order of the years: The Toll Years (262) before The Barley Rising (331) (HISTORY-3).
     await open(page, `${w}/timeline?view=list`)
+    await expect(page.locator('ol.timeline').getByRole('link', { name: 'The Toll Years' }).first()).toBeVisible()
     const order = await page.locator('ol.timeline .what > a').allTextContents()
     expect(order.indexOf('The Toll Years')).toBeGreaterThanOrEqual(0)
     expect(order.indexOf('The Toll Years')).toBeLessThan(order.indexOf('The Barley Rising'))
