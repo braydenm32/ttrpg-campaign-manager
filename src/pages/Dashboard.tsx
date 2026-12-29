@@ -2,7 +2,7 @@ import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
@@ -265,6 +265,11 @@ function BuildingDesk({ world }: { world: World }) {
   const inbox = useInbox()
   // (?campaign=start, from World settings' “Start a campaign”, opens it too, without counting as put off when cancelled.)
   const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1' || params.get('campaign') === 'start')
+  // Asked for from search while the Desk is already open: the address changes and the box opens (FRAME-14).
+  const askedStart = params.get('campaign') === 'start'
+  useEffect(() => {
+    if (askedStart) setNewCampaign(true)
+  }, [askedStart])
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
   // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
   // in a world made “Just building it for now” and cancelled leaves that world as it was.
