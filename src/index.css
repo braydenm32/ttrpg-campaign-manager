@@ -239,6 +239,9 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 }
 .icon-button { width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; color: var(--muted); }
 .icon-button:hover { color: var(--text); }
+/* In front of the page beside it (the settings list was drawn over New's menu and the tips); with a menu or tip open, in front of the page's sticky rows too (PAGES-4, LOOK-1). */
+.sidebar { z-index: 5; }
+.sidebar:has(.menu, .help-bubble) { z-index: 890; }
 .sidebar { background: var(--chrome-side, var(--panel)); color: var(--chrome-ink, var(--text)); border-right: 1px solid var(--chrome-line, var(--border)); padding: .9em .65em; display: flex; flex-direction: column; gap: .5em; position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); }
 /* The areas and bookmarks scroll inside the sidebar; New stays at the top and the foot at the bottom (and New's menu isn't clipped). */
 .sidebar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -.65em; padding: 0 .65em; display: flex; flex-direction: column; gap: .7em; scrollbar-width: thin; }
