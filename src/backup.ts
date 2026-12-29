@@ -243,9 +243,11 @@ export async function importWorld(
     if (err instanceof ZipError) console.warn('Opening the backup:', err.reason)
     else if (err instanceof RangeError || /memory|allocation/i.test(String((err as Error)?.message))) throw new Error(tooBigToOpen(file))
     throw new Error(
-      isZip
+      isZip && !opts.kit
         ? 'This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.'
-        : 'This file is not a Warded Atlas world backup.',
+        : opts.kit
+          ? 'This file is not a starter world file.'
+          : 'This file is not a Warded Atlas world backup.',
     )
   }
   if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a starter world file.' : 'This file is not a Warded Atlas world backup.')

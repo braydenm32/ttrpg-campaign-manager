@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Modal } from '../components'
+import { db } from '../db'
 import { Help } from '../help'
 import { worldPath } from '../paths'
 import { toast } from '../undo'
 import { errorText } from '../errorWords'
+import { intoView } from '../intoView'
 import { KITS, type KitKey } from './kits'
 import { openKitCard } from './cardOpen'
 import { loadKitWorld } from '../example/load'
@@ -35,7 +37,8 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
       const made = await importWorld(file, undefined, { kit: true })
       if (!made) return setBusy(undefined)
       openKitCard(made.id)
-      toast(`Started “${made.name}” from the starter world file. Everything in it is GM only.`)
+      // “Make it yours” opens over the new Desk and says it is ready to run; a note along the bottom would lie on the card's buttons (FIRSTRUN-23).
+      if (!(await db.worlds.get(made.id))?.gmScreen?.kit?.names.length) toast(`Started “${made.name}” from the starter world file. Everything in it is GM only.`)
       navigate(worldPath(made.id))
     } catch (err) {
       setProblem(`Couldn’t start a world from that file. ${errorText('Pick a file saved with “Save as a starter world” (it ends in .warded-kit.json).', err)}`)
@@ -77,7 +80,7 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
         </label>
         <span className="muted small"> One you or a friend saved with “Save as a starter world”.</span>
         {problem && (
-          <p className="error" role="alert">
+          <p className="error" role="alert" ref={intoView}>
             {problem}
           </p>
         )}
