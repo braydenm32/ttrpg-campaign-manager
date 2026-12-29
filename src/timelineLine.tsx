@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { VisibilityBadge } from './components'
+import { useWords } from './building'
 import { blankEntity, db, type CalDate, type Entity, type Pin, type Session, type World } from './db'
 import { toDays } from './calendar'
 import { canSeeMap } from './counts'
@@ -114,6 +115,8 @@ export function TimelineLine({
   /** An event to open on (“Show on timeline” on its page). */
   focus?: string
 }) {
+  const { isGM } = useViewMode()
+  const words = useWords()
   const c = world.calendar
   const navigate = useNavigate()
   const box = useRef<HTMLDivElement>(null)
@@ -634,13 +637,15 @@ export function TimelineLine({
             if (p.right < viewL - 20 || p.left > viewL + W + 20) return null
             const on = picked.includes(p.x.e.id)
             const cls = `${on ? 'on' : ''} ${p.x.e.visibility === 'gm' ? 'gm' : ''} ${p.x.guess ? 'guess' : ''} label-${p.label} ${lift?.id === p.x.e.id ? 'lifting' : ''}`
-            const title = `${p.x.e.name}${p.x.guess ? ' (no date yet: placed by its order)' : ''}${!moving ? '' : scale(line.bands[p.x.band]) ? '. Drag to change its date.' : '. This part of the timeline has no dates yet, so there are no days to drag to: give one of its events a date on its page first.'}`
+            const secret = isGM && p.x.e.visibility === 'gm' ? ` (${words.hidden})` : ''
+            const title = `${p.x.e.name}${secret}${p.x.guess ? ' (no date yet: placed by its order)' : ''}${!moving ? '' : scale(line.bands[p.x.band]) ? '. Drag to change its date.' : '. This part of the timeline has no dates yet, so there are no days to drag to: give one of its events a date on its page first.'}`
             if (p.b === undefined) {
               return (
                 <button key={p.x.e.id} data-ev={p.x.e.id} className={`tl-ev ${cls}`} style={{ left: p.a - viewL, top: top(p.lane), height: laneH }} onClick={() => pick([p.x.e.id])} aria-pressed={on} title={title}>
                   <span className="tl-dot" />
                   <span className="tl-name" style={{ maxWidth: LABEL_MAX }}>
                     {p.x.e.name}
+                    {secret && <span className="sr-only">{secret}</span>}
                   </span>
                 </button>
               )
@@ -664,6 +669,7 @@ export function TimelineLine({
                 {moving && to - from >= 34 && p.b - viewL <= W + 12 && <span className="tl-grip end" data-grip="end" title="Drag to change when it ended" />}
                 <span className="tl-name" style={p.label === 'in' ? { paddingLeft: 8 + Math.max(0, -from) } : { maxWidth: LABEL_MAX }}>
                   {p.x.e.name}
+                  {secret && <span className="sr-only">{secret}</span>}
                 </span>
               </button>
             )
@@ -674,6 +680,7 @@ export function TimelineLine({
               <button
                 key={k.key}
                 className={`tl-more ${k.items.every((x) => picked.includes(x.e.id)) ? 'on' : ''}`}
+                aria-pressed={k.items.every((x) => picked.includes(x.e.id))}
                 style={{ left: k.at - viewL, top: HEAD + lanes * laneH }}
                 onClick={() => openCluster(k)}
                 title={`${k.items.length} more here: ${k.items.map((x) => x.e.name).join(', ')}`}
@@ -702,6 +709,7 @@ export function TimelineLine({
               <button
                 key={m.key}
                 className={`tl-played ${m.items.every((s) => played.includes(s.id)) ? 'on' : ''}`}
+                aria-pressed={m.items.every((s) => played.includes(s.id))}
                 style={style}
                 onClick={() => setPlayed((now) => (now.length === m.items.length && now.every((id, i) => id === m.items[i].id) ? [] : m.items.map((s) => s.id)))}
                 title={`${m.items.length} sessions here: ${m.items.map((s) => `#${s.number}`).join(', ')}`}
