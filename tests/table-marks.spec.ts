@@ -902,7 +902,8 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     await expect(gmChip).toHaveText('Wren · 30 ft · 6 squares')
     await expect(layer.locator('.ruler-chip')).toHaveText('Wren · 30 ft · 6 squares')
     // Only its points went: the words are worked out where it is drawn.
-    for (const x of rulers()) expect(Object.keys(x.payload).sort()).toEqual(['mapId', 'points', 'uid'])
+    // (the finger's ruler was let go above, which goes out as “off”)
+    for (const x of rulers().filter((x) => !x.payload.off)) expect(Object.keys(x.payload).sort()).toEqual(['mapId', 'points', 'uid'])
     expect((rulers().at(-1)!.payload.points as Point[]).length).toBe(2)
     if (process.env.SHOTS_DIR) {
       // (with a marker line of theirs on it too)
