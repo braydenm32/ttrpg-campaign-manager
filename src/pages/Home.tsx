@@ -1,13 +1,13 @@
 import logo from '../assets/logo.svg'
 import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
 import { Help, useTips } from '../help'
-import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
+import { coverColor, db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
 import { StartFromKit } from '../kit/StartKit'
@@ -22,7 +22,7 @@ import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
-import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
+import { askHowToRestore, dayOf, noteRestored, rememberRestore } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
 export default function Home() {
@@ -89,7 +89,7 @@ export default function Home() {
         </button>
         <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
         <p>
-          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in, to keep it safe.`} <Help topic="home" />
+          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in and turn on sync, to keep it safe.`} <Help topic="home" />
         </p>
         {/* A player whose link opened the front page: the box for them is a tap away (FIRSTRUN-13). */}
         {joined.length === 0 && (
@@ -139,6 +139,7 @@ export default function Home() {
                 // A backup of a world still here asks first: put it back over that world, or keep both (SAFETY-12).
                 const made = await importWorld(f, askHowToRestore)
                 if (!made) return
+                rememberRestore(made)
                 if (made.over) noteRestored(made.id, { kind: 'over', old: made.over.id, oldName: made.over.name, keptAs: made.over.keptAs, from: made.exportedAt })
                 else if (made.copyOf) noteRestored(made.id, { kind: 'copy', copyOf: made.copyOf, from: made.exportedAt })
                 toast(
@@ -162,7 +163,13 @@ export default function Home() {
         </p>
       )}
       {mine.length === 0 ? (
-        !empty && <p className="muted shelf-note">No worlds of your own yet. Make one, or open one of the examples below to look around.</p>
+        !empty && (
+          <p className="muted shelf-note">
+            {notHere.length > 0
+              ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} further down, under the examples.`
+              : 'No worlds of your own yet. Make one, or open one of the examples below to look around.'}
+          </p>
+        )
       ) : (
         <div className="shelf">
           {mine.map((w) => (
@@ -269,7 +276,11 @@ export default function Home() {
                     }
                   }}
                 >
-                  {downloading === m.cloudId ? 'Opening…' : '🎭 Open on this device'}
+                  {downloading === m.cloudId ? 'Opening…' : (
+                    <>
+                      <Ico as={DownloadSimple} /> Open on this device
+                    </>
+                  )}
                 </button>
               </div>
             ))}
@@ -413,18 +424,26 @@ function InviteBox() {
  * campaign. Neither is ticked to begin with (the owner's answer 5a): "Create world" waits until one is
  * picked, so nobody lands in a world without the game tools by not noticing the question. The game system is asked once, on the first campaign, where it
  * matters; the world keeps a quiet default until then. "Start from an export…" makes the world and
- * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil).
+ * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil, Foundry VTT).
  */
 function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, importing?: boolean, game?: boolean) => void }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   // Undefined until one of the two answers is picked.
   const [game, setGame] = useState<boolean>()
+  // A second press (a double-click) while the first is making the world makes no second one (FIRSTRUN-4).
+  const making = useRef(false)
   const create = async (importing?: boolean) => {
-    if (!name.trim() || (!importing && game === undefined)) return
+    if (making.current || !name.trim() || (!importing && game === undefined)) return
+    making.current = true
     const id = newId()
     const now = Date.now()
-    await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
+    try {
+      await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
+    } catch (err) {
+      making.current = false
+      throw err
+    }
     // "Running a game in it" holds for "Start from an export…" too (FIRSTRUN-1): the campaign is asked for first, then the importer.
     onCreated(id, importing, !!game)
   }
@@ -467,7 +486,7 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
           </label>
         </fieldset>
         <p className="muted small">
-          Already keep your notes in Obsidian, Kanka or World Anvil? Start from an export and bring them in. <Help topic="importPages" />
+          Already keep your notes in Obsidian, Kanka, World Anvil or Foundry VTT? Start from an export and bring them in. <Help topic="importPages" />
         </p>
         {game === undefined && <p className="muted small world-for-wait">Pick one of the two answers above to create the world.</p>}
         {/* Kept at the box's foot while it scrolls, so Create world is always in view on a phone (FIRSTRUN-2). */}
@@ -525,7 +544,7 @@ function WorldBook({ world: w, onOpen, blurb }: { world: World; onOpen: () => vo
   const cover = useAssetUrl(w.coverId)
   const changed = useLastChanged(w)
   return (
-    <button className={`book ${cover ? 'has-picture' : ''}`} style={{ '--world': worldColor(w), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
+    <button className={`book ${cover ? 'has-picture' : ''}`} title={w.name.length > 30 ? w.name : undefined} style={{ '--world': coverColor(worldColor(w)), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
       <img className="book-sigil" src={logo} alt="" />
       <b>{w.name}</b>
       <small>

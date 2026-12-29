@@ -10,7 +10,7 @@ import { PIN_COLOURS } from './mapLineKinds'
 /**
  * Bringing pages in from other tools, and out again as Markdown.
  *  - Obsidian, or any folder of Markdown notes: one page per note, the type guessed from its
- *    folder or a "type:" line at the top. Obsidian %%comments%% become GM-only passages.
+ *    folder or a "type:" line at the top. Obsidian %%comments%% and [!secret] callouts become GM-only passages.
  *  - Kanka: the campaign export (a .zip of JSON files, one folder per kind of entity).
  *  - World Anvil: the world export (a .zip of JSON articles written in World Anvil's BBCode).
  *  - Foundry VTT: a world's folder, a compendium or "Export Data" files (src/foundry/): journals,
@@ -198,15 +198,68 @@ const linkName = (v: string | string[] | undefined) => {
 const GM_PREFIX = 'gm-'
 const GM_TAGS_KEY = 'gm-tags'
 
-/** Obsidian's extras turned into ours: tidy [[links]], %%comments%% as GM-only, embedded pictures pulled out. */
+/** A line that starts an Obsidian callout: what stands before it, its ">" marks, its kind, and its title ("> [!secret]- Who she is"). */
+const CALLOUT = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)((?:>[ \t]*)+)\[!([^\]|]+)(?:\|[^\]]*)?\][+-]?[ \t]*(.*)$/
+/** The kinds that mean "not for players": [!secret], [!gm], [!dm-notes], [!spoiler], [!hidden], [!private]… */
+const SECRET_KIND = /(^|[^a-z])((gm|dm)([ _-]?(only|notes?|secrets?|info))?|secrets?|spoilers?|hidden|private)(?![a-z])/i
+/** An ordinary callout whose title says the same: "> [!note] GM only". */
+const SECRET_TITLE = /^\W*(((gm|dm)|game ?master|dungeon ?master)('?s)?([ _-]*(only|notes?|secrets?|info))?|secrets?|spoilers?)\W*$/i
+/** A line straight after a callout that starts something of its own, so it isn't the end of the callout's last paragraph. */
+const OWN_LINE = /^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|```|~~~|:::|([-*_])([ \t]*\2){2,}[ \t]*$)/
+
+/**
+ * Obsidian's callouts for the GM ("> [!secret] She is a spy", with any "> " lines under it) as GM-only
+ * passages, so a secret kept that way never becomes page text players read once the page is revealed
+ * (JOURNEYS-1). A line straight under the callout with no ">" still belongs to it, as Obsidian reads it.
+ * Every other callout stays the quote it was. `plain` puts back what the text's marks stand for.
+ */
+function secretCallouts(text: string, plain: (t: string) => string) {
+  const out: string[] = []
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(CALLOUT)
+    if (!m || !(SECRET_KIND.test(m[3]) || SECRET_TITLE.test(plain(m[4])))) {
+      out.push(lines[i])
+      continue
+    }
+    const deep = m[2].split('>').length - 1
+    const inside: string[] = []
+    while (i + 1 < lines.length) {
+      let rest = lines[i + 1]
+      let marks = 0
+      while (marks < deep && /^[ \t]*>/.test(rest)) {
+        rest = rest.replace(/^[ \t]*> ?/, '')
+        marks++
+      }
+      if (marks < deep && (!rest.trim() || OWN_LINE.test(rest))) break
+      inside.push(rest)
+      i++
+    }
+    const title = m[4].trim()
+    const under = inside.join('\n').trim()
+    // The title is a heading over the words under it, or, on its own, the whole secret.
+    const secret = title && under ? `${/[*_\uE000]/.test(title) ? title : `**${title}**`}\n\n${under}` : title || under
+    if (m[1].trim()) out.push(m[1].trimEnd())
+    if (secret) out.push('', gmOnly(plain(secret)), '')
+  }
+  return out.join('\n')
+}
+
+/** Obsidian's extras turned into ours: tidy [[links]], %%comments%% and secret callouts as GM-only, embedded pictures pulled out. */
 function convertObsidian(body: string, images: string[]) {
   // Comments are found in the text as written, before anything else changes it. A comment never
-  // closed hides the rest of the note, as it does in Obsidian.
-  const text = body
+  // closed hides the rest of the note, as it does in Obsidian. They wait as marks while the secret
+  // callouts are found, so one can sit inside the other and both stay secret.
+  const comments: string[] = []
+  const written = body
     .replace(MARKS, '')
     .split('%%')
-    .map((part, i) => (i % 2 ? `\n${gmOnly(part.trim())}\n` : part))
+    .map((part, i) => (i % 2 ? `${MARK}${comments.push(part) - 1}${MARK}` : part))
     .join('')
+  const text = secretCallouts(written, (t) => t.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => comments[Number(i)])).replace(
+    /\uE000(\d+)\uE000/g,
+    (_m, i: string) => `\n${gmOnly(comments[Number(i)].trim())}\n`,
+  )
   // Embeds come out of the text (the first picture can become the page's picture), but only where
   // players could see them: one inside a secret passage stays put, so a secret picture never ends up
   // as the picture on the page.

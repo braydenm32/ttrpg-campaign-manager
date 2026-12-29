@@ -135,6 +135,7 @@
 .shelf-head h2 { margin: 0; font-size: 1.2rem; }
 .shelf-head .grow { flex: 1; }
 .home .shelf + .shelf-head { margin-top: .6em; }
+.home .shelf.examples { align-items: stretch; }
 .home .shelf.examples .book { width: 132px; }
 .home .shelf-note { margin: .3em 0 0; }
 @media (max-width: 800px) {

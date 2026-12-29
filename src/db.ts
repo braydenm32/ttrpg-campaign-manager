@@ -68,6 +68,22 @@ export function worldColor(w: { id: string; color?: string }) {
   return WORLD_COLORS[h % WORLD_COLORS.length].value
 }
 
+/**
+ * The same colour for a book's cover, taken down towards black until the pale lettering on it reads
+ * (5 to 1, FIRSTRUN-11): Meridew's gold and any light colour a GM picks. A dark one stays as it is.
+ */
+export function coverColor(hex: string) {
+  const m = hex.trim().match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)
+  if (!m) return hex
+  const rgb = m.slice(1).map((x) => parseInt(x, 16))
+  const light = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0)
+  const letters = light([0xf1, 0xe6, 0xcf])
+  for (let keep = 1; ; keep -= 0.05) {
+    const c = rgb.map((v) => Math.round(v * keep))
+    if (keep <= 0.05 || (letters + 0.05) / (light(c) + 0.05) >= 5) return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+  }
+}
+
 /** Types offered when making or changing a page. Custom types are offered separately, from the world's own list. */
 export const PICKER_TYPES = ENTITY_TYPES.filter((t) => t !== 'custom')
 

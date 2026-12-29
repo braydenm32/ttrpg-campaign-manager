@@ -178,6 +178,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .form { display: flex; flex-direction: column; gap: .9em; }
 .form label, .label { display: flex; flex-direction: column; gap: .3em; font-size: .9em; color: var(--muted); }
 .form label > input, .form label > select, .form label > textarea { color: var(--text); font-size: 1rem; }
+/* A button that picks a file is a label: its words sit in the middle like any button's, not at the top (FIRSTRUN-21). */
+.form label.button { flex-direction: row; align-items: center; }
 .form div.label { flex-direction: row; align-items: center; flex-wrap: wrap; gap: .3em; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .9em; }
 .field-row { margin-bottom: .4em; }
@@ -404,6 +406,8 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .fields dd { margin: 0; text-align: right; }
 .markdown { overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
+/* A tick list in a page's text: the box is its own small size, on the line of its words (FIRSTRUN-19). */
+.markdown input[type='checkbox'] { width: auto; margin: 0 .3em 0 0; vertical-align: baseline; }
 .markdown blockquote { border-left: 3px solid var(--accent); margin: 1em 0; padding: .2em 1em; color: var(--muted); font-style: italic; }
 /* Warded boxes: GM-only passages and notes, in the verdigris glow of a ward. */
 .secret { background: var(--secret-bg); border: 1px solid var(--secret-border); border-left: 3px solid var(--ward); border-radius: var(--radius); padding: .7em 1em; margin: 1em 0; position: relative; }
@@ -652,7 +656,7 @@ button.chip { border-color: var(--control-line, var(--border)); }
 /* A tick box with its words beside it, wherever it is (not stretched across the card like other inputs). */
 label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; }
 /* World settings › The world as one web page: each choice is a line with a note under it */
-.one-file label.check { align-items: flex-start; margin: .6em 0; }
+.one-file label.check, .more-screen .one-file label.check { align-items: flex-start; margin: .6em 0; }
 .one-file label.check input { margin-top: .3em; flex: none; }
 .one-file .one-file-done { margin-top: .8em; }
 label.check input { width: auto; flex: none; }
@@ -1301,6 +1305,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 /* Small inline checkboxes ("Players know") */
 .inline-check, .form label.inline-check { display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; color: inherit; }
 .inline-check input[type='checkbox'] { width: auto; }
+/* The importers' longer ones wrap instead of widening a phone's page (FIRSTRUN-8). */
+.inline-check.import-skip, .notes-ask .inline-check { white-space: normal; }
+:is(.import-skip, .notes-ask .inline-check) input[type='checkbox'] { flex: none; }
 .add-extra { margin: 1em .5em 0 0; }
 /* The TV screen is for looking at: links there go nowhere, so nobody at the table wanders into the GM's view. */
 .players-screen .markdown a { pointer-events: none; color: inherit; text-decoration: none; border: none; }
@@ -1433,10 +1440,12 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
   background: linear-gradient(90deg, rgb(0 0 0 / .32) 0 9px, rgb(255 255 255 / .06) 9px 10px, transparent 10px), var(--world);
   box-shadow: inset -1px 0 rgb(255 255 255 / .08), 0 6px 14px rgb(0 0 0 / .3); transition: transform .15s ease; }
 .book-example { --world: #5a3e2b; }
-.book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 92%, transparent) 30%, transparent), var(--cover) center / cover; }
+.book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 94%, transparent) 50%, color-mix(in srgb, var(--world) 80%, transparent) 78%, transparent), var(--cover) center / cover; }
 .book:hover { border: none; transform: translateY(-4px); }
-.book b { font: 600 1.05rem/1.2 var(--font-display); margin-top: auto; }
-.book small { font-size: .8rem; opacity: .75; margin-top: .3em; }
+/* A name of one very long word breaks, and a very long name ends in “…” after three lines (the whole of it is the book's hover text and the open world's top bar): FIRSTRUN-11. */
+.book b { font: 600 1.05rem/1.2 var(--font-display); margin-top: auto; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
+.book.has-picture :is(b, small) { text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+.book small { font-size: .8rem; opacity: .9; margin-top: .3em; max-width: 100%; overflow-wrap: anywhere; }
 .book-sigil { width: 38px; height: 38px; }
 .book-new { background: transparent; border: 1.5px dashed var(--border); box-shadow: none; color: var(--muted); align-items: center; justify-content: center; padding: 1em; }
 .book-new:hover { border: 1.5px dashed var(--accent); color: var(--text); }
@@ -2675,6 +2684,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .notes-where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .4em; }
 .notes-where select { width: 100%; min-width: 0; }
 .notes-review .row.end { flex-wrap: wrap; }
+/* Beside a price the button's words can be longer than a phone's box: they wrap (FIRSTRUN-21). */
+.sheet-import .row > button.primary { white-space: normal; text-align: left; max-width: 100%; }
 .notes-review .row.end .primary { white-space: normal; text-align: center; flex: 1 1 auto; max-width: 100%; }
 .notes-review .notice ul { margin: .3em 0; padding-left: 1.2em; }
 .notes-check ol { margin: .4em 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: .5em; }
@@ -3112,7 +3123,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (pointer: coarse) { .pin-editor .swatches { gap: 6px; } .pin-editor .swatch { width: 44px; height: 44px; } }
 /* ---------- the publish group (round 3: Ready to publish?, a map's Private chip, arms in the picture box, lists drawn as they scroll) ---------- */
 .ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
-.ready-to-publish .ready-gaps { margin: 0; padding-left: 1.2em; }
+.ready-to-publish .ready-gaps { margin: 0; padding-left: 2em; }
 .ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
 .ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
 .map-toolbar .vis-control { flex-shrink: 0; }
@@ -3133,6 +3144,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .getting-started-next p { margin: 0; }
 .getting-started-next-title strong { font-size: 1.05rem; }
 .getting-started-all > summary { cursor: pointer; margin-bottom: .4em; }
+/* A link drawn as a small button is the size of the small buttons beside it (FIRSTRUN-29). */
+:is(.getting-started, .keep-safe) .button.small { font-size: max(.8rem, .85em); }
 /* Empty lists: what the kind is for, and its first page (FIRSTRUN-11). */
 .empty .empty-list-what { margin: 0 auto .8em; max-width: 60ch; }
 .session-holds { max-width: 70ch; }
@@ -3147,6 +3160,10 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .help-button.help-words { width: auto; height: auto; min-width: 0; border: 0; border-radius: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) {
   .getting-started-next :is(button, .button), .keep-safe :is(button, .button), .restored-note :is(button, .button), .home-header .invite-jump button { min-height: 44px; }
+  /* Missed by the fingertip rule (FIRSTRUN-32): the headings that open a fold, the links at the front page's foot, and the words under the sign-in box. */
+  .getting-started-all > summary, .fg-clues summary { padding-block: .7em; margin-bottom: 0; }
+  .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .auth-other button.link { min-height: 44px; }
 }
 /* ——— The players group (round 3, the owner's 18): the Journal's tabs on a phone, Suggest an edit in plain words, buying several, the welcome, the X-card at the top of Now, Leave on Me ——— */
 .journal-tabs { display: flex; flex-wrap: wrap; gap: .4em; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))); z-index: 700; margin: 0 -1em 1em; padding: .4em 1em; background: var(--bg); }
@@ -3270,7 +3287,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .fg-head { display: flex; align-items: center; gap: 1em; padding: .6em max(1.2em, env(safe-area-inset-right)) .6em max(1.2em, env(safe-area-inset-left)); padding-top: max(.6em, env(safe-area-inset-top)); background: var(--chrome, var(--panel)); color: var(--chrome-ink, var(--text)); border-bottom: 1px solid var(--chrome-line, var(--border)); }
 .fg-head-name { display: flex; flex-direction: column; line-height: 1.2; min-width: 10em; }
 .fg-head-name .small { color: var(--chrome-muted, var(--muted)); }
-.fg-head-name strong { font-family: var(--font-display); font-size: 1.05rem; }
+.fg-head-name strong { font-family: var(--font-display); font-size: 1.05rem; overflow-wrap: anywhere; }
 .fg-dots { display: flex; gap: .25em; list-style: none; margin: 0 auto; padding: 0; }
 .fg-dot { display: inline-flex; align-items: center; gap: .4em; padding: .35em .7em; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--chrome-muted, var(--muted)); font-size: .85rem; }
 .fg-dot > span:first-child { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; border: 1px solid currentColor; font-size: .8rem; }
@@ -3279,6 +3296,13 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .fg-dots li[data-done] .fg-dot svg { color: var(--chrome-accent, var(--accent)); }
 .fg-dots li[data-at] .fg-dot { color: var(--chrome-ink, var(--text)); border-color: var(--chrome-accent, var(--accent)); background: var(--chrome-on, var(--panel-2)); font-weight: 600; }
 .fg-leave { color: var(--chrome-ink, var(--text)); white-space: nowrap; }
+/* Narrower than a laptop (a tablet, half a window): the steps go under the name, so “Leave for now” is never pushed off the side (FIRSTRUN-2). */
+@media (min-width: 801px) and (max-width: 1160px) {
+  .fg-head { flex-wrap: wrap; gap: .4em 1em; }
+  .fg-head-name { flex: 1; }
+  .fg-dots { order: 3; width: 100%; flex-wrap: wrap; justify-content: space-between; margin: 0; }
+  .fg-dot { padding: .35em .5em; }
+}
 .fg-body { flex: 1; overflow-y: auto; padding: 2em 1.2em 3em; }
 .fg-step { max-width: 900px; margin: 0 auto; }
 .fg-step h1 { display: flex; align-items: center; gap: .4em; margin: .1em 0 .2em; font-family: var(--font-display); color: var(--heading); }
@@ -3415,6 +3439,7 @@ body:has(.fg-full) .undo-toast { bottom: calc(5.2em + env(safe-area-inset-bottom
 .kit-choice { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: .35em; text-align: left; padding: .9em 1em; white-space: normal; }
 .kit-choice b { font-size: 1.1rem; }
 .kit-file.disabled { opacity: .6; pointer-events: none; }
+.make-kit fieldset { margin: 0; padding: .4em .9em .7em; border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
 .make-kit-pages { list-style: none; margin: .5em 0; padding: 0; max-height: 45vh; overflow-y: auto; }
 .make-kit-pages li { padding: .3em 0; border-top: 1px solid var(--border); }
 .make-kit-ask { margin: .3em 0 .2em 1.8em; gap: .4em; }

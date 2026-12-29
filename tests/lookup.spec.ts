@@ -403,6 +403,8 @@ test('character sheets from Hero Lab, Fantasy Grounds and Shadowdarklings come i
   try {
     await importFile('lyra.xml', 'application/xml', portfolio)
     await expect(page.getByText('from Hero Lab')).toBeVisible()
+    // The level has a line of its own, so the class is the class alone (FIRSTRUN-27).
+    await expect(page.locator('.sheet-fields > div', { has: page.locator('dt', { hasText: 'Class' }) }).locator('dd')).toHaveText('Bard')
     await expect(page.locator('.sheet-fields')).toContainText('18 (+4)')
     await page.getByRole('button', { name: 'Add the character' }).click()
     await expect(page.getByRole('heading', { name: 'Sheet Test Lyra', level: 1 })).toBeVisible()
