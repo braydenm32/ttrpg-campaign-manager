@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { db, type CalDate, type Entity, type Session, type World, type WorldCalendar } from './db'
@@ -266,10 +266,20 @@ export function cleanCalendar(c: unknown): WorldCalendar | undefined {
 /** Whether a calendar is the shape dates are read with (cheap, so most calendars needn't be cleaned). */
 const readable = (c: WorldCalendar) => Array.isArray(c.months) && c.months.every(isLoose) && Array.isArray(c.weekdays)
 
+/**
+ * A date as this calendar has it: a day the month doesn't have (the 22nd of a seven-day feast, a leap
+ * day in an ordinary year, after another calendar was picked) is counted on to the real day it falls
+ * on, the same one the timeline and every sum put it on. A real date comes back as it is.
+ */
+export function realDate(c: WorldCalendar, d: CalDate): CalDate {
+  return c.months[d.month] && (d.day > monthDays(c, d.month, d.year) || d.day < 1) ? fromDays(c, toDays(c, d)) : d
+}
+
 export function formatDate(c: WorldCalendar | undefined, d: CalDate | undefined, withWeekday = true) {
   // A calendar that came from elsewhere can be the wrong shape: it's read as cleaned rather than failing.
   if (c && !readable(c)) c = cleanCalendar(c)
   if (!c || !d) return ''
+  d = realDate(c, d)
   const m = c.months[d.month]
   if (!m) return `${d.year}`
   const wd = withWeekday ? weekday(c, d) : ''
@@ -280,6 +290,7 @@ export function formatDate(c: WorldCalendar | undefined, d: CalDate | undefined,
 
 /** A date in a few words for a phone's top bar: "14 Leafrot" (no weekday or year). */
 export function shortDate(c: WorldCalendar, d: CalDate) {
+  d = realDate(c, d)
   const m = c.months[d.month]
   if (!m) return `${d.year}`
   return monthDays(c, d.month, d.year) <= 1 ? m.name : `${d.day} ${m.name}`
@@ -305,7 +316,7 @@ export function formatSpan(c: WorldCalendar | undefined, from: CalDate | undefin
  */
 export function CalDateInput({
   calendar,
-  value,
+  value: given,
   from,
   onChange,
   onPart,
@@ -322,7 +333,9 @@ export function CalDateInput({
   sayYear?: boolean
 }) {
   const [draft, setDraft] = useState<Partial<CalDate>>({})
-  const base = value ?? from
+  const value = given && realDate(calendar, given)
+  // Taking a part out of a whole date leaves the other two in the boxes: picking it again fills them in, not `from`'s.
+  const base = value ?? (from && { ...from, ...draft })
   // What the boxes show, and the month and year the lists of days and months are drawn for.
   const shown: Partial<CalDate> = value ?? draft
   const d: CalDate = base ?? { year: draft.year ?? calendar.today?.year ?? 1, month: draft.month ?? 0, day: draft.day ?? 1 }
@@ -336,7 +349,10 @@ export function CalDateInput({
     return x
   }
   const pick = (part: Partial<CalDate>, refit: boolean) => {
-    if (base) return onChange(refit ? fit({ ...base, ...part }) : { ...base, ...part })
+    if (base) {
+      setDraft({})
+      return onChange(refit ? fit({ ...base, ...part }) : { ...base, ...part })
+    }
     const next = { ...draft, ...part }
     if (next.day !== undefined && next.month !== undefined && next.year !== undefined) {
       setDraft({})
@@ -347,8 +363,9 @@ export function CalDateInput({
     onPart?.(next)
   }
   const clear = (part: keyof CalDate) => {
-    if (value) return onChange(undefined)
-    const next = { ...draft }
+    // Clearing the day of “14 Ashfall 612” leaves the month and the year (an event keeps them in its words), never nothing.
+    const next: Partial<CalDate> = value ? { year: value.year, month: value.month, day: value.day } : { ...draft }
+    if (value) onChange(undefined)
     delete next[part]
     setDraft(next)
     onPart?.(next)
@@ -475,8 +492,50 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
   )
 }
 
+/** The most days a month may be given: the Month view draws a box for each. */
+const MOST_DAYS = 1000
+
 /** A calendar the GM made (or one of an example world), as against one of the ready-made ones. */
 const handMade = (c: WorldCalendar | undefined) => !!c && (!c.preset || c.preset === 'custom')
+
+/** A fold that may start open; after that only the person opens and closes it, whatever is typed in it. */
+function OpenOnce({ open, children }: { open: boolean; children: ReactNode }) {
+  const [start] = useState(open)
+  return <details open={start || undefined}>{children}</details>
+}
+
+/**
+ * A number box that leaves what is being typed alone: an emptied box stays empty until it is left, and
+ * 28 typed over 30 is never 1, 12 or 18 on the way. A number the box may hold is saved as it is typed;
+ * leaving the box tidies the rest (too big becomes `max`, nothing at all goes back to what it was).
+ */
+function NumberBox({ value, min, max, any, onCommit, ...rest }: { value: number; min: number; max: number; any?: boolean; onCommit: (n: number) => unknown; 'aria-label': string; title?: string }) {
+  const [typed, setTyped] = useState<string>()
+  const read = (s: string) => (s.trim() === '' || !Number.isFinite(Number(s)) ? undefined : any ? Number(s) : Math.round(Number(s)))
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      max={max}
+      step={any ? 'any' : undefined}
+      className="year-input"
+      value={typed ?? value}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        const n = read(e.target.value)
+        if (n !== undefined && n >= min && n <= max && n !== value) void onCommit(n)
+      }}
+      onBlur={() => {
+        const n = typed === undefined ? undefined : read(typed)
+        setTyped(undefined)
+        if (n === undefined) return
+        const kept = Math.min(max, Math.max(min, n))
+        if (kept !== value) void onCommit(kept)
+      }}
+    />
+  )
+}
 
 /** World settings: choose or build the calendar. */
 export function CalendarEditor({ world }: { world: World }) {
@@ -499,7 +558,7 @@ export function CalendarEditor({ world }: { world: World }) {
         p
           ? {
               title: `Switch to ${p.label}?`,
-              note: `This replaces ${calendarHolds(c)}. Dates already set on events and sessions keep their numbers and are read in the new months.${key === 'custom' && own ? ' Your own calendar comes back as you last had it.' : ''} Undo puts it all back.`,
+              note: `This replaces ${calendarHolds(c)}. Dates already set on events and sessions keep their numbers and are read in the new months; a day the new month doesn’t have is counted on into the next.${key === 'custom' && own ? ' Your own calendar comes back as you last had it.' : ''} Undo puts it all back.`,
               confirm: 'Switch calendar',
             }
           : {
@@ -609,51 +668,28 @@ export function CalendarEditor({ world }: { world: World }) {
             </label>
           </div>
           {/* A new calendar of your own still has “Month 1”…: the months open, ready to be named. */}
-          <details open={c.months.every((m, i) => m.name === `Month ${i + 1}`) || undefined}>
+          <OpenOnce key={c.preset ?? 'own'} open={c.months.every((m, i) => m.name === `Month ${i + 1}`)}>
             <summary>
               Months and festivals ({c.months.length}, {yearLength(c)} days a year{leapExtra(c) ? `, ${yearLength(c) + leapExtra(c)} in a leap year` : ''})
             </summary>
             <label className="inline-check small">
               Leap year every
-              <input
-                type="number"
-                min={0}
-                className="year-input"
-                value={c.leapEvery ?? 0}
-                onChange={(e) => change({ leapEvery: Math.max(0, Math.round(Number(e.target.value) || 0)) || undefined })}
-                aria-label="Leap year every how many years"
-              />
+              <NumberBox value={c.leapEvery ?? 0} min={0} max={10000} onCommit={(n) => change({ leapEvery: n || undefined })} aria-label="Leap year every how many years" />
               years (0 for none) <Help topic="leapYears" />
             </label>
             {c.months.map((m, i) => (
-              <div key={i} className="row field-row wrap">
+              <div key={i} className="row field-row wrap cal-row">
                 <DraftText value={m.name} onCommit={(name) => change({ months: c.months.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Month name" />
-                <input
-                  type="number"
-                  min={m.leapDays ? 0 : 1}
-                  className="year-input"
-                  value={m.days}
-                  onChange={(e) => change({ months: c.months.map((x, j) => (j === i ? { ...x, days: Math.max(x.leapDays ? 0 : 1, Number(e.target.value) || 0) } : x)) })}
-                  aria-label="Days"
-                />
+                <NumberBox value={m.days} min={m.leapDays ? 0 : 1} max={MOST_DAYS} onCommit={(days) => change({ months: c.months.map((x, j) => (j === i ? { ...x, days } : x)) })} aria-label="Days" />
                 <span className="muted small">days</span>
                 {!!c.leapEvery && (
                   <>
                     <span className="muted small">+</span>
-                    <input
-                      type="number"
-                      min={0}
-                      className="year-input"
+                    <NumberBox
                       value={m.leapDays ?? 0}
-                      onChange={(e) =>
-                        change({
-                          months: c.months.map((x, j) => {
-                            if (j !== i) return x
-                            const leapDays = Math.max(0, Math.round(Number(e.target.value) || 0)) || undefined
-                            return { ...x, leapDays, days: leapDays ? x.days : Math.max(1, x.days) }
-                          }),
-                        })
-                      }
+                      min={0}
+                      max={MOST_DAYS}
+                      onCommit={(n) => change({ months: c.months.map((x, j) => (j === i ? { ...x, leapDays: n || undefined, days: n ? x.days : Math.max(1, x.days) } : x)) })}
                       aria-label="Extra days in a leap year"
                       title="Extra days in a leap year"
                     />
@@ -672,12 +708,12 @@ export function CalendarEditor({ world }: { world: World }) {
             <button type="button" onClick={() => change({ months: [...c.months, { name: `Month ${c.months.length + 1}`, days: 30 }] })}>
               + Month
             </button>
-          </details>
+          </OpenOnce>
           <details>
             <summary>Holidays ({c.holidays?.length ?? 0})</summary>
             <p className="muted small">Named days that come round every year. They show with the date and on the calendar.</p>
             {(c.holidays ?? []).map((h, i) => (
-              <div key={i} className="row field-row wrap">
+              <div key={i} className="row field-row wrap cal-row">
                 <DraftText value={h.name} onCommit={(name) => change({ holidays: c.holidays!.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Holiday name" />
                 <select value={h.day} onChange={(e) => change({ holidays: c.holidays!.map((x, j) => (j === i ? { ...x, day: Number(e.target.value) } : x)) })} aria-label="Day">
                   {Array.from({ length: Math.max(1, baseDays(c.months[h.month] ?? { name: '', days: 1 }) + (c.months[h.month]?.leapDays ?? 0)) }, (_, d) => (
@@ -722,7 +758,7 @@ export function CalendarEditor({ world }: { world: World }) {
               morning <Help topic="dailyWeather" />
             </label>
             {(c.seasons ?? []).map((s, i) => (
-              <div key={i} className="row field-row wrap">
+              <div key={i} className="row field-row wrap cal-row">
                 <DraftText value={s.name} onCommit={(name) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Season name" />
                 <span className="muted small">starts</span>
                 <select value={s.day} onChange={(e) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, day: Number(e.target.value) } : x)) })} aria-label="Day">
@@ -783,17 +819,9 @@ export function CalendarEditor({ world }: { world: World }) {
           <details>
             <summary>Moons ({c.moons.length})</summary>
             {c.moons.map((m, i) => (
-              <div key={i} className="row field-row">
+              <div key={i} className="row field-row wrap cal-row">
                 <DraftText value={m.name} onCommit={(name) => change({ moons: c.moons.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Moon name" />
-                <input
-                  type="number"
-                  min={1}
-                  step="any"
-                  className="year-input"
-                  value={m.cycle}
-                  onChange={(e) => change({ moons: c.moons.map((x, j) => (j === i ? { ...x, cycle: Math.max(1, Number(e.target.value) || 1) } : x)) })}
-                  aria-label="Days per cycle"
-                />
+                <NumberBox value={m.cycle} min={1} max={100000} any onCommit={(cycle) => change({ moons: c.moons.map((x, j) => (j === i ? { ...x, cycle } : x)) })} aria-label="Days per cycle" />
                 <span className="muted small">days round</span>
                 <span className="muted small">full on</span>
                 <CalDateInput
@@ -1056,7 +1084,10 @@ export function MonthGrid({
     }
     setAt({ year: y, month: m })
   }
-  const on = (d: CalDate | undefined, day: number) => !!d && d.year === at.year && d.month === at.month && d.day === day
+  const on = (when: CalDate | undefined, day: number) => {
+    const d = when && realDate(c, when)
+    return !!d && d.year === at.year && d.month === at.month && d.day === day
+  }
   const isToday = (day: number) => on(c.today, day)
   // Events that lasted a while and touch this month, longest-running first, so each keeps its row from day to day as far as it can.
   const lasting = events
@@ -1135,7 +1166,7 @@ export function MonthGrid({
               })}
               {named.map((h) => (
                 <span key={h} className="month-item holiday">
-                  <Ico as={Confetti} /> {h}
+                  <Ico as={Confetti} /> <span className="holiday-name">{h}</span>
                 </span>
               ))}
               {ses.map((s) => (

@@ -1199,6 +1199,15 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
+/* A month, holiday, season or moon: its name always has room, and what doesn't fit beside it goes on the next line. On a phone each is a card, the name and its × on top. */
+.calendar-editor .cal-row > input:first-child { flex: 1 1 11em; min-width: 9em; width: auto; }
+.calendar-editor .cal-row > select { flex: 0 1 auto; width: auto; min-width: 0; }
+@media (max-width: 800px) {
+  .calendar-editor .cal-row { padding: .5em; margin-bottom: .5em; border: 1px solid var(--border); border-radius: var(--radius); }
+  .calendar-editor .cal-row > * { order: 2; }
+  .calendar-editor .cal-row > input:first-child { order: 0; flex: 1 1 calc(100% - 60px); }
+  .calendar-editor .cal-row > button.ghost { order: 1; margin-left: auto; }
+}
 /* The day and month of today's date are as wide as what they hold, not the whole form. */
 .calendar-editor .cal-input select { width: auto; flex: none; }
 .month-grid-wrap { margin: 1em 0; }
@@ -1650,7 +1659,9 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .new-character .field-row input:first-child { max-width: 10em; }
 .holiday { color: var(--accent-text, var(--accent)); display: inline-flex; align-items: center; gap: .3em; }
 .month-day.festival { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
-.month-item.holiday { font-size: max(.8rem, .78em); }
+.month-item.holiday { font-size: max(.8rem, .78em); flex: none; max-width: 100%; }
+.month-item.holiday > svg { flex: none; }
+.holiday-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* The Archivist and other Claude tools */
 .claude-job { display: flex; flex-direction: column; gap: .5em; }
