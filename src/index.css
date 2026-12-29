@@ -2896,6 +2896,19 @@ span.arms-coming { filter: none; }
 .sidebar-kept-body > .sidebar-bookmarks:first-child { border-top: none; padding-top: 0; }
 /* The part's own line already says Starred; Bookmarks keeps its heading to set the two apart. */
 .sidebar-kept-body > .sidebar-starred > h2 { display: none; }
+/* A very short window (a small laptop zoomed in): the whole sidebar scrolls as one, so its foot is never cut off and the starred list is never open but empty (FRAME-6). */
+@media (min-width: 801px) and (max-height: 559px) {
+  .sidebar { overflow-y: auto; scrollbar-width: thin; }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .sidebar-scroll { flex: 1 0 14em; min-height: 0; }
+  .sidebar .sidebar-kept { max-height: none; }
+  /* (New's menu isn't clipped by the scrolling sidebar) */
+  .sidebar .sidebar-new .menu { position: fixed; top: auto; left: auto; margin-top: 4px; }
+}
+/* A little taller: the areas give up a line, so an open starred list always shows at least one of its own. */
+@media (min-width: 801px) and (min-height: 560px) and (max-height: 640px) {
+  .sidebar .sidebar-scroll:has(+ .sidebar-kept) { min-height: 44%; }
+}
 @media (min-width: 801px) and (max-width: 1100px) {
   .layout-body { --side-w: 60px; }
   /* The playing bar is outside .layout-body: it starts where the rail ends too. */
