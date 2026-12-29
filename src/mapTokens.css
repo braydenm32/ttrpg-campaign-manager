@@ -70,6 +70,10 @@
 .token-row-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .55em; }
 .token-row .token-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .token-row .token-row-note { margin-left: auto; flex: none; font-size: max(.8rem, .82em); color: var(--muted); display: inline-flex; align-items: center; gap: .25em; }
+.token-row-names { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.token-row-names > * { max-width: 100%; }
+.token-row .token-row-names .token-row-note { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-fight-start, .token-add-open { margin-top: .6em; }
 .token-dot { flex: none; box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: max(.8rem, .68em); font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .token-dot img { width: 100%; height: 100%; object-fit: cover; }
 .token-dot.hidden { border-style: dashed; }
@@ -83,7 +87,7 @@
 .token-lending p { margin: 0; }
 .token-lend-list { margin-top: .35em; display: flex; flex-direction: column; align-items: flex-start; gap: .2em; }
 .token-card .token-health-note { margin: 0; }
-.token-add { margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
+.token-add { outline: none; margin-top: .6em; display: flex; flex-direction: column; gap: .5em; }
 .token-add .fighter-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
 .token-add .row { gap: .4em; }
 @media (pointer: coarse), (max-width: 600px) {

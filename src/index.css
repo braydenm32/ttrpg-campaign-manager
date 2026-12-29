@@ -1743,7 +1743,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .page-picker > input { width: 100%; }
 .page-picker-list { position: absolute; z-index: 50; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: .25em; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / .3); max-height: 18em; overflow: auto; }
 .page-picker-list li { padding: 0; }
-.page-picker-list li > button { display: block; width: 100%; text-align: left; border: none; background: transparent; padding: .35em .5em; border-radius: 6px; }
+.page-picker-list li > button { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; border: none; background: transparent; padding: .35em .5em; border-radius: 6px; }
 .page-picker-list li.active > button { background: var(--panel-2); }
 .page-picker-list li.muted { padding: .3em .5em; }
 .add-relation .relation-who { min-width: 14em; flex: 1 1 14em; }
