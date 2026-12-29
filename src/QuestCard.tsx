@@ -84,32 +84,32 @@ export function QuestCard({
       {isGM && (
         <div className="row wrap thread-actions">
           {stage === 'open' && (
-            <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint}>
+            <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint} aria-label={`In play: ${t.name}`}>
               <Ico as={Play} /> In play
             </button>
           )}
           {open && (
-            <button className="ghost small" onClick={() => move('done', currentSessionId)} title={QUEST_STAGE.done.hint}>
+            <button className="ghost small" onClick={() => move('done', currentSessionId)} title={QUEST_STAGE.done.hint} aria-label={`Done: ${t.name}`}>
               ✓ Done
             </button>
           )}
           {stage === 'active' && (
-            <button className="ghost small" onClick={() => move('failed', currentSessionId)} title={QUEST_STAGE.failed.hint}>
+            <button className="ghost small" onClick={() => move('failed', currentSessionId)} title={QUEST_STAGE.failed.hint} aria-label={`Failed: ${t.name}`}>
               ✗ Failed
             </button>
           )}
           {open && (
-            <button className="ghost small" onClick={() => move('dropped', currentSessionId)} title={QUEST_STAGE.dropped.hint}>
+            <button className="ghost small" onClick={() => move('dropped', currentSessionId)} title={QUEST_STAGE.dropped.hint} aria-label={`Drop: ${t.name}`}>
               ✕ Drop
             </button>
           )}
           {!open && (
-            <button className="ghost small" onClick={() => move('open')}>
+            <button className="ghost small" onClick={() => move('open')} aria-label={`Reopen: ${t.name}`}>
               ↺ Reopen
             </button>
           )}
           {open && idle >= COLD_AFTER && (
-            <button className="ghost small" title="Mark it as still alive" onClick={() => db.entities.update(t.id, { updatedAt: Date.now() })}>
+            <button className="ghost small" title="Mark it as still alive" aria-label={`Still alive: ${t.name}`} onClick={() => db.entities.update(t.id, { updatedAt: Date.now() })}>
               Still alive
             </button>
           )}

@@ -26,7 +26,7 @@ export default function SharedWorld() {
   }, [token, navigate, attempt])
 
   return (
-    <div className="home join-page more-screen">
+    <div className="home join-page more-screen" role="main">
       <h1 className="brand-title">
         <img className="brand-mark" src={logo} alt="" />
         The Warded Atlas

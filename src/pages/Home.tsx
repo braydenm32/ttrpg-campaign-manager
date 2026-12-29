@@ -82,7 +82,7 @@ export default function Home() {
   }, [user, navigate])
 
   return (
-    <div className="home">
+    <div className="home" role="main">
       <header className="home-header">
         <button className="account-button" onClick={() => setAccount(true)}>
           <Ico as={Cloud} /> {user ? user.email || user.user_metadata?.full_name || 'Signed in' : 'Sign in to sync'}
@@ -128,7 +128,7 @@ export default function Home() {
           <input
             type="file"
             accept="application/json,.json,application/zip,.zip"
-            hidden
+            className="sr-only"
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
@@ -402,7 +402,7 @@ function InviteBox() {
         <input id="invite-link" value={link} onChange={(e) => (setLink(e.target.value), setError(''))} placeholder="Paste the link your GM sent you" />
       </label>
       <button disabled={!link.trim()}>Open</button>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </form>
   )
 }

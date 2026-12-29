@@ -76,7 +76,7 @@ export default function JoinWorld() {
   }
 
   return (
-    <div className="home join-page more-screen">
+    <div className="home join-page more-screen" role="main">
       <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
       <div className="card join-card">
         {asGM ? (
@@ -158,7 +158,7 @@ export default function JoinWorld() {
         )}
         {error && (
           <div className="join-error" role="alert">
-            <p className="error">{error}</p>
+            <p className="error" role="alert">{error}</p>
             <div className="join-actions">
               <Link className="button" to="/" onClick={() => pendingInvite.set(null)}>
                 Go to your worlds

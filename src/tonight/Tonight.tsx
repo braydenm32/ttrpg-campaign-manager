@@ -517,7 +517,7 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
         <ol className="tonight-steps" aria-label="Tonight’s scenes">
           {scenes.map((x, i) => (
             <li key={x.id} className={x.id === current?.id ? 'now' : x.done ? 'done' : ''}>
-              <button className="ghost small" aria-current={x.id === current?.id ? 'step' : undefined} title={`Start this scene: ${x.text}`} onClick={() => goToScene(world, session, x, ask)}>
+              <button className="ghost small" aria-current={x.id === current?.id ? 'step' : undefined} title={`Start this scene: ${x.text}`} aria-label={`Scene ${i + 1}${x.done && x.id !== current?.id ? ', done' : ''}: ${x.text}`} onClick={() => goToScene(world, session, x, ask)}>
                 <span className="tonight-step-n" aria-hidden>
                   {x.done && x.id !== current?.id ? '✓' : i + 1}
                 </span>{' '}

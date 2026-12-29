@@ -1113,7 +1113,7 @@ export function MonthGrid({
               className={`month-day ${isToday(day) ? 'today' : ''} ${month.festival ? 'festival' : ''} ${day0 === day ? 'picked' : ''}`}
             >
               {/* Its tap area is the whole day (index.css), under the day's links: it lists what's on it under the grid. */}
-              <button type="button" className="month-num" aria-pressed={day0 === day} aria-label={`What’s on ${day} ${month.name}`} onClick={() => pickDay(day0 === day ? undefined : day)}>
+              <button type="button" className="month-num" aria-pressed={day0 === day} aria-label={`What’s on ${day} ${month.name}${isToday(day) ? ', today' : ''}`} onClick={() => pickDay(day0 === day ? undefined : day)}>
                 {day}
               </button>
               {/* the bars first, so each keeps its row from one day to the next */}

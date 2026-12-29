@@ -170,7 +170,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
           }}
           placeholder={onPhone() ? 'Find, roll or ask…' : 'Find, roll or ask… a name, 2d6+3, “loot”, or a question'}
           aria-label="Find, roll or ask"
-          aria-controls="tonight-answers"
+          aria-controls={query && shown ? 'tonight-answers' : undefined}
           aria-autocomplete="list"
           aria-activedescendant={shown && lit ? `tonight-line-${active}` : undefined}
         />
