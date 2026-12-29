@@ -3,7 +3,7 @@ import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { foeSeenBy, isFoe, latticeOf, ownView, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { lentTo, liveHealth, moversOf, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
+import { lentTo, liveHealth, moversOf, namedForPage, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
@@ -158,7 +158,8 @@ export async function pinsForPlayers(
               speedPage(p, movers),
               liveHealth(p, more.fight?.combatants, !!p.entityId && !!players?.get(p.entityId)?.length),
             ),
-            ...(p.entityId && pages.has(p.entityId) ? { entityId: p.entityId } : {}),
+            // (never for a token in disguise: one whose "Players see" name isn't its page's, namedForPage)
+            ...(p.entityId && pages.has(p.entityId) && (sideOf(p.token!.side) === 'pc' || namedForPage(p.label, pages.get(p.entityId))) ? { entityId: p.entityId } : {}),
           }
         : {}),
       kind: p.kind,

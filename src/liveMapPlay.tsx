@@ -160,7 +160,9 @@ export function PlayableMap({
     return !!p && isTurnOf(p, combat)
   }, [pins, combat])
   // Why one of their tokens can't move now: Hold still, or in a fight neither their character's turn nor its own.
-  const heldFor = useCallback((id: string) => (rules?.hold ? WHY_WORDS.hold : rules?.turns && turn && !myTurn && !itsTurn(id) ? 'You can move on your turn.' : ''), [rules, turn, myTurn, itsTurn])
+  // (in a fight's turn that names nobody, someone down or someone players can't see, it is not theirs either: the referee would say the same)
+  const notMyTurn = !!rules?.turns && combat !== undefined && !myTurn
+  const heldFor = useCallback((id: string) => (rules?.hold ? WHY_WORDS.hold : notMyTurn && !itsTurn(id) ? 'You can move on your turn.' : ''), [rules, notMyTurn, itsTurn])
   // (the strip says so when it holds for every one of them)
   const heldAll = mineIds.size > 0 && [...mineIds].every((id) => heldFor(id)) ? heldFor([...mineIds][0]) : ''
 

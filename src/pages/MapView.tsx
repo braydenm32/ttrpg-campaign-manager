@@ -50,6 +50,7 @@ import {
   fighterOf,
   markerToTokens,
   NO_TALLY,
+  namedForPage,
   partyTokensOf,
   placePartyTokens,
   placeToken,
@@ -634,8 +635,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       // (for the warning past its speed while it's dragged: the page as this viewer has it)
       speed: speedOf(page, !isGM) ?? DEFAULT_SPEED,
       before: itsTurn ? feetThisTurn(tally, fightTurn, p.id) : undefined,
-      // (only a page this viewer has: a player's own copy, or the pages a preview shows)
-      pageId: p.entityId && byId.has(p.entityId) ? p.entityId : undefined,
+      // (only a page this viewer has: a player's own copy, or the pages a preview shows; and for anyone
+      // but the GM never the page of a token in disguise, whose "Players see" name isn't the page's)
+      pageId: p.entityId && byId.has(p.entityId) && (isGM || sideOf(p.token?.side) === 'pc' || namedForPage(p.label, page?.name)) ? p.entityId : undefined,
       hidden: isGM && p.visibility === 'gm',
       outOfSight: isGM && outOfSight(map, p),
       // (the GM sees a foe's health word as players see it, in the fight they are told about)

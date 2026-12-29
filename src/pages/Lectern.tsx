@@ -47,6 +47,7 @@ import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../scene
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
+import { fightForPlayers } from '../mapTokens.ts'
 import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
@@ -938,6 +939,17 @@ function Initiative({
   // How this fight's turn order works: the game's own way, or the one the GM switched it to.
   const rule = fightRule(lectern.combat, system)
   const list = ordered(lectern.combat.combatants, foesWinTies(lectern.combat, system))
+  // The foes and allies left out of the turn order players get, because players can't see their tokens
+  // (the same sum the phones and the table screen are sent by): each row says so. Looked at again when
+  // who is in the fight changes or a token or map does, never for a turn or a hit.
+  const fightKey = lectern.combat.combatants.map((c) => `${c.id}:${c.entityId ?? ''}:${c.side}`).join(',')
+  const worldId = world?.id
+  const unseen = useLiveQuery(
+    async () => (worldId && fightKey ? (await fightForPlayers({ worldId, lectern })).unseen : undefined),
+    // (the fight's own list is in the key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [worldId, fightKey],
+  )
   const up = list.filter((c) => !c.defeated)
   const withNumbers = numbered(rule)
 
@@ -1126,6 +1138,7 @@ function Initiative({
             key={c.id}
             c={c}
             heldDown={steady.held.has(c.id)}
+            unseen={c.defeated ? undefined : unseen?.get(c.id)}
             active={c.id === activeId}
             open={opened.has(c.id)}
             onToggle={() => setOpened((o) => (o.has(c.id) ? new Set([...o].filter((x) => x !== c.id)) : new Set([...o, c.id])))}
@@ -1143,6 +1156,12 @@ function Initiative({
           />
         ))}
       </ol>
+      {up.some((c) => unseen?.has(c.id)) && (
+        <p className="muted small unseen-note">
+          <Ico as={EyeSlash} /> Marked “Players don’t see”: players can’t see its token on the map (it is hidden, under the fog or out of sight), so it is left out of the turn order they get until they can. In its turn their
+          screens name no one.
+        </p>
+      )}
       <DownList down={down} change={change} edit={edit} />
 
       {list.length > 0 && (

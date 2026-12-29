@@ -1721,6 +1721,12 @@ function journeyFor(j: NonNullable<LecternState['journey']>, to: string | undefi
  * are). Foes appear only once combat has started, and neither the fight nor the timers while
  * the curtain is down on the table screen. A GM-only session, or one in a GM-only
  * campaign, goes out as just "Session 12".
+ *
+ * A foe or ally whose token players can't see (`unseen`, from fightForPlayers in src/mapTokens.ts:
+ * hidden, under the fog, out of sight) is not in the order at all: not its name, not its place, not
+ * a number that counts it. In its turn it is nobody's turn (no `turnId`), exactly as when whoever's
+ * turn it is has been marked defeated. One with a token players do see goes by that token's name
+ * (`names`: its "Players see" box), so the map and the turn order never tell two stories.
  */
 export function tableStateFor(
   session: Session,
@@ -1730,9 +1736,21 @@ export function tableStateFor(
   campaign?: Campaign,
   /**
    * conditions: the world's list for its game (src/sheetSetup.ts conditionsFor), the only ones players are told.
-   * tokens: the tokens players get that stand for each combatant (fightTokens in src/mapTokens.ts), for the turn ring on their maps.
+   * tokens: the tokens players get that stand for each combatant (fightForPlayers in src/mapTokens.ts), for the turn ring on their maps.
+   * names: what the token players get calls each of those combatants (the same sum): the name they go by here too.
+   * unseen: the foes and allies whose tokens players can't see (the same sum): left out altogether.
    */
-  opts: { curtain?: boolean; conditions?: string[]; tokens?: Map<string, string[]>; /** Characters players have claimed: named even while their pages are GM only. */ claimed?: Set<string>; /** The campaign's game, for the turn order's ties (src/initiativeRules.ts). */ system?: string } = {},
+  opts: {
+    curtain?: boolean
+    conditions?: string[]
+    tokens?: Map<string, string[]>
+    names?: ReadonlyMap<string, string>
+    unseen?: { has(id: string): boolean }
+    /** Characters players have claimed: named even while their pages are GM only. */
+    claimed?: Set<string>
+    /** The campaign's game, for the turn order's ties (src/initiativeRules.ts). */
+    system?: string
+  } = {},
 ): TableState | null {
   const l = { ...blankLectern(), ...session.lectern }
   const share = l.share ?? {}
@@ -1747,8 +1765,16 @@ export function tableStateFor(
   }
   const hiddenCampaign = campaign?.visibility === 'gm'
   const place = visible(l.sceneId)
-  const order = initiativeOrder(l.combat.combatants.filter((c) => !c.defeated), foesWinTies(l.combat, opts.system))
+  // (a combatant players can't know of is taken out before anything is counted or numbered)
+  const order = initiativeOrder(l.combat.combatants.filter((c) => !c.defeated && !opts.unseen?.has(c.id)), foesWinTies(l.combat, opts.system))
   const counts = { pc: 0, ally: 0, foe: 0 }
+  // "Enemy 2" never doubles a name a token already goes by on the map.
+  const onTokens = new Set(opts.names?.values())
+  const numbered = (as: 'ally' | 'foe') => {
+    let name = `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}`
+    while (onTokens.has(name)) name = `${as === 'foe' ? 'Enemy' : 'Ally'} ${++counts[as]}`
+    return name
+  }
   const music = share.noMusic
     ? []
     : sounds.filter((s) => playing.includes(s.id) && (s.loop || s.syrinscape?.kind === 'mood')).map((s) => s.name)
@@ -1772,7 +1798,9 @@ export function tableStateFor(
       l.combat.activeId && order.length
         ? {
             round: l.combat.round,
-            turnId: l.combat.activeId,
+            // Whose turn it is only when players have them in the order: in the turn of one they can't
+            // see (or of one marked defeated) nobody is named, and the id of a hidden combatant never goes.
+            ...(order.some((c) => c.id === l.combat.activeId) ? { turnId: l.combat.activeId } : {}),
             order: order.map((c) => {
               // A player character a player has claimed goes by its name: its player knows it, and so
               // does the table (the page itself stays GM only until the GM reveals it).
@@ -1784,7 +1812,10 @@ export function tableStateFor(
               const unnamed = secret || (share.hideNames && c.side !== 'pc')
               const as = c.side === 'foe' ? 'foe' : unnamed && c.side === 'pc' ? 'ally' : c.side
               counts[as]++
-              const name = pc?.name ?? (unnamed ? `${as === 'foe' ? 'Enemy' : 'Ally'} ${counts[as]}` : c.name)
+              // What its token is called on a map players have (a disguise typed into "Players see",
+              // "Enemy 2" as the map numbered it) is what it is called here, whatever the Lectern's own
+              // name for it: players already read that name on the map, and must read no other.
+              const name = pc?.name ?? opts.names?.get(c.id) ?? (unnamed ? numbered(as === 'foe' ? 'foe' : 'ally') : c.name)
               // Only a player character's own (ready-made) conditions, for its player's phone.
               const conditions = pc && !share.noConditions ? sayableConditions(c.conditions ?? [], opts.conditions) : []
               const tokens = opts.tokens?.get(c.id)

@@ -624,6 +624,20 @@ export function nameOnMap(t: { name: string; side: TokenSide }) {
   return t.side === 'pc' && first.length >= 3 ? first : name
 }
 
+/**
+ * Whether a token still goes by its page's own name for players: "Dannic Rook" for that page, or
+ * "Goblin 2" for the page "Goblin" (a second one, as the Lectern numbers them). A token the GM gave
+ * another name under "Players see" ("A stranger in a grey coat") is in disguise: players' screens are
+ * then given nothing that leads from the token to the page, not its id on the live link and not its
+ * picture inside the token (pinsForPlayers in src/cloud/liveMap.ts, MapView). A player character's
+ * token is never in disguise (its name can't be changed on the card).
+ */
+export function namedForPage(label: string, pageName: string | undefined) {
+  const a = label.trim().toLowerCase()
+  const b = (pageName ?? '').trim().toLowerCase()
+  return !!b && (a === b || (a.startsWith(`${b} `) && /^\d+$/.test(a.slice(b.length + 1))))
+}
+
 /** The combatant a token stands for in this fight: by its own combatant, else by its page when that page is one combatant's only. */
 export function fighterOf(t: Pick<Pin, 'entityId' | 'token'>, fighters: Combatant[]): Combatant | undefined {
   const own = t.token?.fighter ? fighters.find((c) => c.id === t.token!.fighter) : undefined
@@ -897,13 +911,27 @@ export async function convertSpots(place: TokenPlace, session: Pick<Session, 'id
 export { tokenForPlayers }
 
 /**
- * For the turn order players get (tableStateFor): which tokens stand for each combatant of a
- * session's fight, by the GM's ids, and only tokens players get (on a map they can see, marked for
- * them, outside the fog): so their screens can ring whoever's turn it is, and never learn of a token
- * they don't have.
+ * What a session's fight is to players, by its tokens (for the turn order they get, tableStateFor):
+ *  - `tokens`: which tokens stand for each combatant, by the GM's ids, and only tokens players get (on
+ *    a map they can see, marked for them, outside the fog, a foe in Party's view only while a character
+ *    sees it: foeSeenBy), so their screens can ring whoever's turn it is and never learn of a token
+ *    they don't have;
+ *  - `names`: what players call a combatant that has such a token: the token's own name (its "Players
+ *    see" box), never the combatant's, so a disguise on the map is the same disguise in the turn order;
+ *  - `unseen`: the foes and allies that stand on a map as a token and have no token players get
+ *    (hidden, under the fog, out of sight, on a map that is GM only): players have no way of knowing
+ *    they are there, so the turn order leaves them out until one of their tokens is seen. Never a
+ *    player character (its player is at the table), and never a combatant with no token anywhere.
+ *    Each with the name of a map its token is on, for the GM's own screen (the Lectern says why).
  */
-export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> | undefined | null): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>()
+export interface FightSeen {
+  tokens: Map<string, string[]>
+  names: Map<string, string>
+  unseen: Map<string, string>
+}
+
+export async function fightForPlayers(session: Pick<Session, 'worldId' | 'lectern'> | undefined | null): Promise<FightSeen> {
+  const out: FightSeen = { tokens: new Map(), names: new Map(), unseen: new Map() }
   const fighters = session?.lectern?.combat?.combatants ?? []
   if (!session || !fighters.length) return out
   const all = await db.pins.where({ worldId: session.worldId }).toArray()
@@ -912,24 +940,32 @@ export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> 
   const maps = new Map((await db.maps.bulkGet([...new Set(tokens.map((t) => t.mapId))])).flatMap((m) => (m ? [[m.id, m] as const] : [])))
   const calendar = (await db.worlds.get(session.worldId))?.calendar
   const now = nowDay(calendar)
+  // Every combatant that stands on some map as a token, whoever may see it (and on which map).
+  const onAMap = new Map<string, string>()
   for (const [mapId, m] of maps) {
+    const there = tokens.filter((t) => t.mapId === mapId)
+    for (const c of fighters) if (!onAMap.has(c.id) && tokenFor(c, there, fighters)) onAMap.set(c.id, m.name)
     if (m.visibility !== 'players') continue
     // On a Party's view map, as the live pins have them: a shown foe in uncovered map that no character
     // sees isn't one players get (pinsForPlayers in src/cloud/liveMap.ts); if it can't be worked out, no foe.
     const sight = partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
     const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && foeSeenBy(sight, m.fog)(t))
     // As players have them today (a token is no different from any pin there).
-    const here = tokens.flatMap((t) => {
-      if (t.mapId !== mapId || !tokenForPlayers(t, m.fog) || unseen(t)) return []
+    const here = there.flatMap((t) => {
+      if (!tokenForPlayers(t, m.fog) || unseen(t)) return []
       const q = playersPin(t, calendar)
       const at = q && pinAt(q, calendar, now)
       return at && tokenForPlayers(at, m.fog) ? [t] : []
     })
     for (const c of fighters) {
       const t = tokenFor(c, here, fighters)
-      if (t) out.set(c.id, [...(out.get(c.id) ?? []), t.id])
+      if (!t) continue
+      out.tokens.set(c.id, [...(out.tokens.get(c.id) ?? []), t.id])
+      const name = t.label.trim().slice(0, 80)
+      if (name && !out.names.has(c.id)) out.names.set(c.id, name)
     }
   }
+  for (const c of fighters) if (c.side !== 'pc' && onAMap.has(c.id) && !out.tokens.has(c.id)) out.unseen.set(c.id, onAMap.get(c.id)!)
   return out
 }
 
