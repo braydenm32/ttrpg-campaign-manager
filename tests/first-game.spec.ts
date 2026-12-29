@@ -418,6 +418,8 @@ test('waiting as one page it sits on the Desk: its header, Keep it safe and Need
     await putBack(page, 'worlds', [[d.worldId, { ...world, gmScreen: { pages: [], rolls: [], ...(world.gmScreen as object), happened: { 'desk-marta': { kind: 'died', at: now } } } }]])
     await page.goto(w)
     await expect(one.locator('.needs-you')).toContainText('still speaks of Marta Quill')
+    // (the walk's own header is drawn a moment after the Desk's top)
+    await expect(one.locator('.fg-page-head')).toBeVisible()
     const order = await one.evaluate((el) => [...el.querySelectorAll('.world-cover, .needs-you, .keep-safe, .fg-page-head')].map((x) => ['world-cover', 'needs-you', 'keep-safe', 'fg-page-head'].find((c) => x.classList.contains(c))))
     expect(order).toEqual(['world-cover', 'needs-you', 'keep-safe', 'fg-page-head'])
   } finally {
