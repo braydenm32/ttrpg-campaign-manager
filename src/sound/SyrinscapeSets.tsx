@@ -69,7 +69,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
 
   if (!token)
     return compact ? null : (
-      <p className="small muted">Save your Syrinscape token (open Syrinscape below), and the soundsets in your Syrinscape library show up here to pick from.</p>
+      <p className="small muted">Save your Syrinscape token below (open Syrinscape there), and the soundsets in your Syrinscape library show up here to pick from.</p>
     )
 
   const list = moods && moods.uuid === uuid ? moods.list : null
