@@ -12,6 +12,8 @@ import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
 import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
+import { inApp } from '../saveFile'
+import { toast } from '../undo'
 
 type Provider = 'google' | 'facebook'
 const PROVIDERS: { id: Provider; label: string }[] = [
@@ -405,11 +407,14 @@ export function useAuthSession() {
   return { session, loading, user: session?.user ?? null }
 }
 
+const ACCOUNT_GONE = 'Your account is deleted. Worlds saved on this device are still here.'
+
 /**
  * The signed-in account: who it is, its cloud space, Delete my account and the two ways to sign out.
- * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted.
+ * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted
+ * (`onDeleted` instead of it for the second, where given).
  */
-export function AccountPanel({ user, onDone }: { user: User; onDone: () => void }) {
+export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: () => void; onDeleted?: () => void }) {
   // The second way to sign out: everything off this device.
   const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -427,7 +432,7 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
       <div className="row spread">
         <span className="row small">
           <button
-            className="link danger-link"
+            className="link danger-link account-way"
             disabled={busy}
             onClick={async () => {
               const typed = await askFirst({
@@ -442,7 +447,9 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
               setError('')
               try {
                 await deleteMyAccount()
+                if (onDeleted) return onDeleted()
                 onDone()
+                toast(ACCOUNT_GONE)
               } catch (err) {
                 setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
               } finally {
@@ -484,7 +491,7 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
         </span>
       </div>
       <p className="small">
-        <button className="link" onClick={() => setLeaving(true)}>
+        <button className="link account-way" onClick={() => setLeaving(true)}>
           Sign out and remove all worlds and keys from this device…
         </button>
       </p>
@@ -499,6 +506,7 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [gone, setGone] = useState(false)
   const [error, setError] = useState('')
   // Another of sign in, create account and forgot password starts clean: a note from the last one isn't about it (FIRSTRUN-15).
   const setMode = (m: typeof mode) => {
@@ -508,15 +516,27 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   }
   const [providers, setProviders] = useState<Provider[]>([])
   // The desktop app can't hand a Google or Facebook sign-in back to itself, so it keeps to email.
-  const desktop = '__TAURI_INTERNALS__' in window
+  const desktop = inApp()
   useEffect(() => {
 if (!desktop) enabledProviders().then(setProviders)
   }, [desktop])
 
+  // The account just deleted: the box says so, or it would only close on the signed-out front page (LIVE-12).
+  if (gone)
+    return (
+      <Modal title="Account deleted" onClose={onClose}>
+        <p role="status">{ACCOUNT_GONE}</p>
+        <div className="row end">
+          <button className="primary" autoFocus onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </Modal>
+    )
   if (user)
 return (
   <Modal title="Your account" onClose={onClose}>
-    <AccountPanel user={user} onDone={onClose} />
+    <AccountPanel user={user} onDone={onClose} onDeleted={() => setGone(true)} />
   </Modal>
 )
 
@@ -613,6 +633,8 @@ try {
           onChange={(e) => setPassword(e.target.value)}
         />
         {mode === 'signup' && <small>{PASSWORD_RULE}</small>}
+        {/* Only email here, and an account made with Google has no password until one is set (LAUNCH-8). */}
+        {desktop && mode === 'signin' && <small>Signed up with Google? Press “Forgot password” to set a password for the same email.</small>}
       </label>
     )}
     {error && <p className="error">{error}</p>}

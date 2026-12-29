@@ -32,7 +32,8 @@ export function LeaveWorld({ world }: { world: World }) {
           )
             return
           await leaveWorld(memberOf)
-          navigate('/')
+          // The front page says it is done (it has no notes along the bottom).
+          navigate('/', { state: { left: world.name } })
         }}
       >
         Leave this world
