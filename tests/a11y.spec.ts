@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, here, open, test, type Page } from './fixtures'
+import { getRecord, putBack } from './lib/records'
 
 /**
  * Keyboard and screen-reader care (laptop and phone): each screen names itself in the browser tab,
@@ -58,6 +61,187 @@ test('search is a pop-up: Tab stays inside, Escape works anywhere and the focus 
   await expect(dialog).toHaveCount(0)
   await expect(button).toBeFocused()
   await expect(page.locator('.layout-body')).not.toHaveAttribute('inert', '')
+})
+
+test('every upload and import button is reached with Tab, and none is switched off for the keyboard again', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'keyboard only')
+  await open(page, '/')
+  await page.getByRole('button', { name: /Starter worlds/ }).first().focus()
+  await page.keyboard.press('Tab')
+  const file = page.locator('label.button', { hasText: 'Import backup…' }).locator('input[type="file"]')
+  await expect(file).toBeFocused()
+  // The label shows the ring; the box itself is out of sight and takes no room.
+  await expect(page.locator('label.button', { hasText: 'Import backup…' })).toHaveCSS('outline-style', 'solid')
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  await chooser
+  await open(page, `/w/${world.slug}/maps`)
+  await page.getByRole('button', { name: /Draw a new map/ }).focus()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('label.button', { hasText: 'Upload map image' }).locator('input')).toBeFocused()
+
+  // In the code: a file box inside a label is never `hidden` (a real button that opens one may keep it so).
+  const src = join(import.meta.dirname, '../src')
+  const wrong: string[] = []
+  for (const f of readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((x) => x.endsWith('.tsx'))) {
+    const text = readFileSync(join(src, f), 'utf8')
+    for (const m of text.matchAll(/<input\b[^>]*?type="file"/g)) {
+      const label = text.lastIndexOf('<label', m.index)
+      if (label > text.lastIndexOf('</label', m.index) && /\bhidden[\s/]/.test(text.slice(m.index, m.index + 400).split('onChange')[0])) wrong.push(`${f}:${text.slice(0, m.index).split('\n').length}`)
+    }
+  }
+  expect(wrong, 'Give it className="sr-only" instead of hidden').toEqual([])
+})
+
+test('typing a new place in “Located in” and pressing Enter keeps the editor and the name, and the keys reach Make and Clear', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'keyboard only')
+  const e = world.page('Sabe Hallows')
+  const was = await (async () => {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}`)
+    return getRecord(page, 'entities', e.id)
+  })()
+  let made: string | undefined
+  try {
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+    const box = page.locator('.editor .page-picker').first().getByRole('combobox')
+    await box.fill('ZZ Zebra Lane')
+    const lit = async () => page.locator(`[id="${await box.getAttribute('aria-activedescendant')}"]`)
+    await expect(box).not.toHaveAttribute('aria-activedescendant', /./)
+    // The first Enter only goes to the first Make button: nothing is saved, and the name is still there.
+    await box.press('Enter')
+    await expect(box).toHaveValue('ZZ Zebra Lane')
+    await expect(page.locator('.editor-bar')).toBeVisible()
+    await expect(await lit()).toHaveAttribute('aria-label', /^Make “ZZ Zebra Lane” as /)
+    await box.press('ArrowRight')
+    await box.press('ArrowDown')
+    await expect(await lit()).toHaveAttribute('aria-selected', 'true')
+    await box.press('ArrowUp')
+    // The second makes the page and picks it.
+    await box.press('Enter')
+    await expect(box).toHaveValue('ZZ Zebra Lane')
+    await expect(page.locator('.page-picker-list')).toHaveCount(0)
+    await expect(page.locator('.editor-bar')).toBeVisible()
+    made = await page.evaluate(
+      () =>
+        new Promise<string | undefined>((resolve) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const all = req.result.transaction('entities').objectStore('entities').getAll()
+            all.onsuccess = () => resolve((all.result as { id: string; name: string }[]).find((x) => x.name === 'ZZ Zebra Lane')?.id)
+          }
+        }),
+    )
+    expect(await getRecord(page, 'entities', made!)).toMatchObject({ visibility: 'gm' })
+    // A name closed with Escape and then Enter comes back as the list, not as a saved page.
+    await box.press('ArrowDown')
+    // Clear, above the pages, by the keys alone.
+    await expect(page.locator('.page-picker-list')).toBeVisible()
+    await box.press('ArrowUp')
+    await expect(await lit()).toHaveText('Clear')
+    await box.press('Enter')
+    await expect(box).toHaveValue('')
+    // Tab goes on to the next box, not into the list.
+    await box.focus()
+    await box.press('ArrowDown')
+    await page.keyboard.press('Tab')
+    expect(await inside(page, '.page-picker-list')).toBe(false)
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+    await page.locator('.editor-bar').getByRole('button', { name: 'Cancel' }).click()
+  } finally {
+    await putBack(page, 'entities', [[e.id, was!], ...(made ? [[made, null] as [string, null]] : [])])
+  }
+})
+
+test('a pin on a map has its name, opens with Enter, and Escape in its card goes back to it', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'keyboard only')
+  await open(page, `/w/${world.slug}/maps`)
+  await page.locator('main a', { hasText: 'Vael Ardith' }).first().click()
+  const pin = page.locator('.leaflet-marker-icon[role="button"][aria-label]').first()
+  await expect(pin).toBeVisible()
+  const name = (await pin.getAttribute('aria-label'))!
+  expect(name).toMatch(/[A-Za-z]{3}/)
+  // Regions too: every Tab stop on the picture says what it is.
+  await expect(page.locator('.leaflet-pane [tabindex="0"]:not([aria-label], [title])')).toHaveCount(0)
+  for (const key of ['Enter', 'Space']) {
+    await pin.focus()
+    await page.keyboard.press(key)
+    const card = page.locator('aside.map-panel')
+    await expect(card).toBeFocused()
+    expect(name).toContain((await card.locator('h2').first().innerText()).replace(/^\d+\s*/, '').trim())
+    await page.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await expect(pin).toBeFocused()
+  }
+})
+
+test('a “?” is called by what it is about, and leaves the heading and the box beside it their own names', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the same on both')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}`)
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+  const status = page.getByRole('combobox', { name: 'Status', exact: true })
+  await expect(status).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Status: what’s this?', exact: true })).toBeVisible()
+  // A click on the word goes to the box, not to the tip.
+  await page.locator('label', { has: status }).locator('span').first().click({ position: { x: 4, y: 6 } })
+  await expect(status).toBeFocused()
+  await expect(page.locator('.help-bubble')).toHaveCount(0)
+  await page.locator('.editor-bar').getByRole('button', { name: 'Cancel' }).click()
+  await open(page, `/w/${world.slug}/maps`)
+  await expect(page.getByRole('heading', { name: 'Maps', exact: true })).toBeVisible()
+})
+
+test('Escape closes a help tip alone: Search stays open with what was typed', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'keyboard only')
+  await open(page, `/w/${world.slug}`)
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: 'Search' })
+  await dialog.getByRole('textbox').fill('Ford')
+  await dialog.locator('.help-button').first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.help-bubble')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.help-bubble')).toHaveCount(0)
+  await expect(dialog.getByRole('textbox')).toHaveValue('Ford')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('the keyboard keeps its place: a removed relationship, its Undo, and the More menu', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'keyboard only')
+  const e = world.page('Sabe Hallows')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Sabe Hallows')}`)
+  const was = await getRecord(page, 'entities', e.id)
+  try {
+    const more = page.locator('.page-more-toggle')
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    expect(await inside(page, '.page-more')).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+
+    const add = page.locator('.relations [data-add-relation]')
+    await add.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Relationship' })).toBeFocused()
+    await page.locator('.add-relation').getByRole('button', { name: 'Cancel' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(add).toBeFocused()
+
+    const crosses = page.locator('.relation-tools > button')
+    const n = await crosses.count()
+    expect(n).toBeGreaterThan(0)
+    await crosses.first().focus()
+    await page.keyboard.press('Enter')
+    await expect(crosses).toHaveCount(n - 1)
+    await expect(n > 1 ? crosses.first() : page.locator('[data-add-relation]')).toBeFocused()
+    await page.locator('.undo-button').focus()
+    await page.keyboard.press('Enter')
+    await expect(crosses).toHaveCount(n)
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+  } finally {
+    await putBack(page, 'entities', [[e.id, was!]])
+  }
 })
 
 test('search results are a list the arrow keys move through', async ({ page, world, device }) => {
