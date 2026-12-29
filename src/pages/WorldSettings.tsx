@@ -1,6 +1,6 @@
 import { ArmsSettings } from '../arms/ArmsSettings'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
@@ -523,24 +523,24 @@ function nowLine(id: Tab, world: World, email: string | undefined): string {
  * world keeps the name it had when the box was entered, and the line under it says so (FRAME-37).
  */
 function WorldName({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
-  const before = useRef(world.name)
+  const [before, setBefore] = useState(world.name)
   const [empty, setEmpty] = useState(false)
   return (
     <>
-      <label onFocus={() => (before.current = world.name)} onBlur={() => setEmpty(false)}>
+      <label onFocus={() => setBefore(world.name)} onBlur={() => setEmpty(false)}>
         Name
         <DraftText
           value={world.name}
           onCommit={(name) => {
             const none = !name.trim()
             setEmpty(none)
-            return update({ name: none ? before.current : name })
+            return update({ name: none ? before : name })
           }}
         />
       </label>
       {empty && (
         <small className="muted" role="status">
-          {before.current.trim() ? `A world needs a name: it stays “${before.current.trim()}” until you type another.` : 'A world needs a name.'}
+          {before.trim() ? `A world needs a name: it stays “${before.trim()}” until you type another.` : 'A world needs a name.'}
         </small>
       )}
     </>
