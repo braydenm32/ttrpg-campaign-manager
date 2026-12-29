@@ -66,6 +66,9 @@
 .recent-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 1.2em; }
 .recent-list li { display: flex; align-items: baseline; gap: .5em; min-height: 36px; padding: .3em 0; border-top: 1px solid var(--border); min-width: 0; }
 .recent-list li > a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Desk's columns are 260 px on a laptop: the name on its own line, what it is and when under it, or “Random table · 2 minutes ago” leaves the name 77 px. */
+.recently-changed .recent-list li { flex-direction: column; align-items: stretch; gap: 0; }
+.recently-changed .recent-list li > a { flex: none; }
 /* Generators › Your tables: the table's name on its own line, its description under it (side by side, a long description squeezed the name to nothing). */
 .gen-table-list li { flex-direction: column; align-items: stretch; gap: .1em; }
 .gen-table-list li > a { flex: none; }

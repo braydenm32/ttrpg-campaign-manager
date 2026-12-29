@@ -1769,6 +1769,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .treasure-list { list-style: none; padding: 0; margin: .5em 0; display: flex; flex-direction: column; gap: .15em; }
 .starter-tables { margin: .6em 0; }
 .starter-tables .card { display: flex; flex-direction: column; gap: .3em; }
+.starter-tables .card > .row:last-child { flex-wrap: wrap; }
 
 /* Quest objectives and rewards */
 .quest-box h2 { display: flex; align-items: baseline; gap: .4em; }
@@ -2008,10 +2009,11 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 /* The jump row: buttons that scroll to each part of a long screen, held under the top bar. */
 .jump-row { display: flex; gap: .4em; overflow-x: auto; scrollbar-width: none; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))); z-index: 700; margin: 0 0 1em; padding: .4em 0; background: var(--bg); }
 .jump-row::-webkit-scrollbar { display: none; }
-/* More to scroll to: the row fades at that edge (useCutEdges in jump.tsx sets data-cut), gone at the end. */
-.jump-row[data-cut='right'] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 3em), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 3em), transparent); }
-.jump-row[data-cut='left'] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 3em), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 3em), transparent); }
-.jump-row[data-cut='left right'] { -webkit-mask-image: linear-gradient(to right, transparent, #000 3em, #000 calc(100% - 3em), transparent); mask-image: linear-gradient(to right, transparent, #000 3em, #000 calc(100% - 3em), transparent); }
+/* More to scroll to: the row fades at that edge (useCutEdges in jump.tsx sets data-cut), gone at the end. The fade is
+   painted over the buttons in the row's own ground: a mask faded the ground too, and what is under the row showed through. */
+.jump-row[data-cut~='left']::before, .jump-row[data-cut~='right']::after { content: ''; flex: none; position: sticky; z-index: 1; width: 3em; pointer-events: none; }
+.jump-row[data-cut~='left']::before { left: 0; margin-right: -3.4em; background: linear-gradient(to left, transparent, var(--bg)); }
+.jump-row[data-cut~='right']::after { right: 0; margin-left: -3.4em; background: linear-gradient(to right, transparent, var(--bg)); }
 .jump-row button { flex: none; min-height: 44px; border-radius: 999px; padding: 0 1em; background: var(--panel-2); border-color: transparent; font-weight: 500; }
 .jump-row button.on { background: var(--accent); color: var(--accent-ink); }
 .jump-row.phone-only { display: none; }
@@ -3078,6 +3080,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (max-width: 800px) {
   .arms-portrait { gap: .2em; }
   .arms-portrait .arms-picture { max-height: 80px; }
+  /* The box grows with “Add a picture” (44 px of its own on a phone), so the top of the shield isn't pushed out of the card. */
+  .arms-portrait { height: auto; min-height: 110px; aspect-ratio: auto; padding-top: .5em; }
 }
 .draw-more { justify-content: center; align-items: center; gap: .6em; margin: 1em 0; flex-wrap: wrap; }
 /* ---------- Round 3, start group: the first minutes and keeping work safe ---------- */
