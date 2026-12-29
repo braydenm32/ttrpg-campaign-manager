@@ -5,7 +5,7 @@ import { CircleHalf, List } from '@phosphor-icons/react'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Words } from '../building'
-import { formatDate, toDays } from '../calendar'
+import { formatDate } from '../calendar'
 import { ENTITY_TYPES, LIFE_STATUS, typeLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
 import { isTicked } from '../details'
 import { dressLink, isDressKey } from '../fashion'
@@ -23,7 +23,7 @@ import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
-import { ageOfDate, buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, buildLine, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import type { WorldRows } from './publicCopy'
 
 /**
@@ -564,22 +564,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   }
 
   // ---------- timeline ----------
-  // The same order as the timeline's List: dated events by their day, the rest by their place in the list.
-  const dayOf = (e: Entity) => {
-    try {
-      return world.calendar && e.eventWhen ? toDays(world.calendar, e.eventWhen) : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const events = pages
-    .filter((e) => e.type === 'event')
-    .sort((a, b) => {
-      const wa = dayOf(a)
-      const wb = dayOf(b)
-      if (wa !== undefined && wb !== undefined && wa !== wb) return wa - wb
-      return (a.eventOrder ?? a.createdAt) - (b.eventOrder ?? b.createdAt)
-    })
+  // Each part is sorted as the timeline's List and Line are (inTimeOrder, below).
+  const events = pages.filter((e) => e.type === 'event')
   const ages = world.ages ?? []
   // As the app's List and Line do: a dated event sits in the age its date falls in (ageOfDate), and one
   // of the campaign moves only into an age that has ended.
@@ -600,6 +586,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         : []),
     ...(during.length ? [{ key: 'campaign', title: world.hideGame ? 'Lately' : 'During the campaign', items: during }] : []),
   ].filter((era) => era.items.length > 0 || (whole && era.key !== 'pre'))
+    .map((era) => ({ ...era, items: inTimeOrder(era.items, world.calendar) }))
   // The Line: the same parts side by side as bands, each event a dot where its date falls and one that
   // lasted a while a bar (the sums are the app's own, src/timelineScale.ts). Names sit in rows so they
   // don't run into each other at the width the line starts at; the file's + button makes it wider.

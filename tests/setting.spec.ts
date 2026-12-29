@@ -212,6 +212,28 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     await expect(page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: /Secrets/ })).toHaveCount(0)
     await expect(page.locator('.leaflet-container')).not.toContainText('Maelis')
     await expect(page.locator('.leaflet-container')).not.toContainText('Aunt Reed')
+
+    // The Timeline opens for a reader by its address and on a reload, and a place where nothing public happened says so (HISTORY-1: it crashed, all three).
+    const crash = page.getByText('Something went wrong with this page')
+    await open(page, `${w}/timeline`)
+    await expect(page.locator('.tl-ev').first()).toBeVisible()
+    await page.reload()
+    await expect(page.locator('.tl-ev').first()).toBeVisible()
+    await page.getByLabel('Where').selectOption({ label: 'Amberhand Bridge' })
+    await expect(page.getByText('No events here yet.')).toBeVisible()
+    await page.locator('.timeline-controls').getByRole('button', { name: 'List' }).click()
+    await expect(page.getByText('No events here yet.')).toBeVisible()
+    await expect(crash).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, `${w}/timeline?view=line`)
+    await expect(page.locator('.tl-ev').first()).toBeVisible()
+    await expect(crash).toHaveCount(0)
+
+    // As it ships, the List is in the order of the years: The Toll Years (262) before The Barley Rising (331) (HISTORY-3).
+    await open(page, `${w}/timeline?view=list`)
+    const order = await page.locator('ol.timeline .what > a').allTextContents()
+    expect(order.indexOf('The Toll Years')).toBeGreaterThanOrEqual(0)
+    expect(order.indexOf('The Toll Years')).toBeLessThan(order.indexOf('The Barley Rising'))
   } finally {
     await context.close()
   }

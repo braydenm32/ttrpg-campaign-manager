@@ -176,6 +176,44 @@ export function eventDays(e: Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate'
 }
 
 /**
+ * One part of the timeline's events in the order the Line shows them: by when each happened, whether
+ * that is a calendar date or a year written in words (eventDays), then by their order number. One with
+ * no date at all goes where its order number fits best among the dated ones. The List, the Line and
+ * the one-web-page file all sort by this, so they can't disagree.
+ */
+export function inTimeOrder(events: Entity[], c: WorldCalendar | undefined): Entity[] {
+  const order = (e: Entity) => e.eventOrder ?? e.createdAt
+  const dated: { e: Entity; t: number }[] = []
+  const loose: Entity[] = []
+  for (const e of events) {
+    const { t } = eventDays(e, c)
+    if (t === undefined) loose.push(e)
+    else dated.push({ e, t })
+  }
+  dated.sort((a, b) => a.t - b.t || order(a.e) - order(b.e))
+  if (!loose.length) return dated.map((x) => x.e)
+  loose.sort((a, b) => order(a) - order(b))
+  // The gap (0 is before the first dated event) with the fewest dated events on the wrong side of it by
+  // their order numbers; the later one when two are as good, so it stays after the event it was put after.
+  const gaps: Entity[][] = Array.from({ length: dated.length + 1 }, () => [])
+  for (const e of loose) {
+    const at = order(e)
+    let wrong = 0
+    let least = 0
+    let gap = 0
+    dated.forEach((x, i) => {
+      wrong += order(x.e) > at ? 1 : order(x.e) < at ? -1 : 0
+      if (wrong <= least) {
+        least = wrong
+        gap = i + 1
+      }
+    })
+    gaps[gap].push(e)
+  }
+  return gaps.flatMap((g, i) => (i ? [dated[i - 1].e, ...g] : g))
+}
+
+/**
  * Lays the parts of the timeline out along one line. Each part's share of the line goes by what's in
  * it; `toScale` shares it by the time each covers instead, so a thousand quiet years are as long as
  * they were (a part with no dates, and a very short one, keep a sliver so they can still be found).
@@ -266,8 +304,10 @@ function place(b: Band) {
     if (b.items[i].t !== undefined) continue
     let j = i
     while (j < n && b.items[j].t === undefined) j++
-    const from = i > 0 ? (b.items[i - 1].t2 ?? b.items[i - 1].t!) : b.t0
     const to = j < n ? b.items[j].t! : b.t1
+    // After the event before it, or after that one's end when it was over by then.
+    const before = i > 0 ? b.items[i - 1] : undefined
+    const from = !before ? b.t0 : before.t2 !== undefined && before.t2 <= to ? before.t2 : before.t!
     for (let k = i; k < j; k++) {
       b.items[k].guess = true
       b.items[k].t = from + ((k - i + 1) / (j - i + 1)) * (Math.max(to, from) - from)
@@ -394,7 +434,7 @@ export type Redated = Pick<Entity, 'eventWhen' | 'eventEnd' | 'eventDate' | 'eve
  * words ("About 31 AW" becomes "About 45 AW"). Years written beside a calendar date follow it, so the
  * two never disagree. A bar moves whole, or by one end, which never crosses the other. The order
  * number puts it in the List where the Line shows it, among its part's other events (the List goes by
- * that number whenever one of two events has no calendar date); moving only an end leaves it alone.
+ * that number for an event with no date, and between two on the same day: inTimeOrder); moving only an end leaves it alone.
  */
 export function redate(x: LineEvent, b: Band, c: WorldCalendar | undefined, t: number, pxPerDay: number, grip: Grip): Redated | undefined {
   if (b.t0 === undefined || b.t1 === undefined) return undefined
