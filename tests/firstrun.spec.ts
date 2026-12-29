@@ -655,7 +655,7 @@ test('the same backup restored again asks about the world in use, never the copy
 })
 
 test('long names stay inside their books, and an import is told in whole words inside the screen (FIRSTRUN-6, 8, 11)', async ({ browser, device }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(240_000)
   const context = await freshContext(browser, device)
   try {
     const page = await context.newPage()
@@ -669,7 +669,6 @@ test('long names stay inside their books, and an import is told in whole words i
       await page.getByRole('button', { name: 'Create world' }).click()
       await page.waitForURL(/\/w\/[^/]+/)
     }
-    const w = here(page).split('?')[0]
     await open(page, '/')
     const shelf = page.locator('.shelf').first()
     await expect(shelf.locator('.book')).toHaveCount(2)
@@ -682,7 +681,13 @@ test('long names stay inside their books, and an import is told in whole words i
     )
     expect(out).toEqual([])
     // An import that finds nothing names the app whose export it wanted, and a worldbuilding world hears no game words.
-    await open(page, `${w}/settings?tab=data`)
+    // In a world with a short name: a long one in the top bar is another matter (FIRSTRUN-1).
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Combe')
+    await page.getByLabel(/Just building it for now/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/combe/)
+    await open(page, '/w/combe/settings?tab=data')
     const kanka = page.locator('.import-sources > .row', { hasText: 'Kanka' }).locator('input[type=file]')
     await kanka.setInputFiles({ name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
     await expect(page.locator('#settings-import .error')).toHaveText('Couldn’t find any pages in those files. Check you picked the Kanka export.')

@@ -655,7 +655,7 @@ button.chip { border-color: var(--control-line, var(--border)); }
 /* A tick box with its words beside it, wherever it is (not stretched across the card like other inputs). */
 label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; }
 /* World settings › The world as one web page: each choice is a line with a note under it */
-.one-file label.check, .form .one-file label.check { align-items: flex-start; margin: .6em 0; }
+.one-file label.check, .more-screen .one-file label.check { align-items: flex-start; margin: .6em 0; }
 .one-file label.check input { margin-top: .3em; flex: none; }
 .one-file .one-file-done { margin-top: .8em; }
 label.check input { width: auto; flex: none; }
