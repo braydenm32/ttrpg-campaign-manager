@@ -121,7 +121,7 @@ export function parseSheetJson(text: string): Sheet {
             .replace(/&amp;/g, '&'),
     )
   } catch {
-    throw new Error('That file isn’t a character export the app can read. Pick the .json file the other tool saved, or use “Paste the sheet’s text”.')
+    throw new Error('That file isn’t a character export the app can read. Pick the .json file the other tool saved, or paste its text under “Any other sheet”.')
   }
   if (!isObj(json)) throw new Error('That file doesn’t look like a character.')
   // D&D Beyond wraps the character in { success, data }; a saved copy may or may not keep that.
@@ -134,7 +134,7 @@ export function parseSheetJson(text: string): Sheet {
   if (isObj(json.stats) && 'STR' in json.stats && ('ancestry' in json || 'class' in json)) return fromShadowdarklings(json)
   if (Array.isArray(json.creatures) && Array.isArray(json.creatureProperties)) return fromDicecloud(json)
   throw new Error(
-    'The app doesn’t recognise that file. It reads Foundry VTT, D&D Beyond, Pathbuilder, Shadowdarklings, DiceCloud, Hero Lab and Fantasy Grounds exports; for anything else use “Paste the sheet’s text”.',
+    'The app doesn’t recognise that file. It reads Foundry VTT, D&D Beyond, Pathbuilder, Shadowdarklings, DiceCloud, Hero Lab and Fantasy Grounds exports; for anything else paste its text under “Any other sheet”.',
   )
 }
 
@@ -839,7 +839,7 @@ function pdfProse(parts: string[]) {
 export function fromPdfFields(boxes: { name: string; value: string }[], fileName: string): Sheet {
   const filled = boxes.filter((b) => b.value.trim() && b.value !== 'Off' && b.value.trim() !== '--')
   if (!filled.length)
-    throw new Error('That PDF has no filled-in boxes the app can read (it may be printed or scanned). Copy its text and use “Paste the sheet’s text” instead.')
+    throw new Error('That PDF has no filled-in boxes the app can read (it may be printed or scanned). Copy its text and paste it under “Any other sheet” instead.')
   const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
   const value = new Map<string, string>()
   for (const b of filled) {

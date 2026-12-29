@@ -178,6 +178,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .form { display: flex; flex-direction: column; gap: .9em; }
 .form label, .label { display: flex; flex-direction: column; gap: .3em; font-size: .9em; color: var(--muted); }
 .form label > input, .form label > select, .form label > textarea { color: var(--text); font-size: 1rem; }
+/* A button that picks a file is a label: its words sit in the middle like any button's, not at the top (FIRSTRUN-21). */
+.form label.button { flex-direction: row; align-items: center; }
 .form div.label { flex-direction: row; align-items: center; flex-wrap: wrap; gap: .3em; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .9em; }
 .field-row { margin-bottom: .4em; }
@@ -2636,6 +2638,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .notes-where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .4em; }
 .notes-where select { width: 100%; min-width: 0; }
 .notes-review .row.end { flex-wrap: wrap; }
+/* Beside a price the button's words can be longer than a phone's box: they wrap (FIRSTRUN-21). */
+.sheet-import .row > button.primary { white-space: normal; text-align: left; max-width: 100%; }
 .notes-review .row.end .primary { white-space: normal; text-align: center; flex: 1 1 auto; max-width: 100%; }
 .notes-review .notice ul { margin: .3em 0; padding-left: 1.2em; }
 .notes-check ol { margin: .4em 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: .5em; }

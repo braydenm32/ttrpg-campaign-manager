@@ -65,6 +65,9 @@ export async function readHeroLabPortfolio(file: Blob): Promise<Sheet[]> {
 /** "Strength" as "Str". */
 const short = (name: string) => name.slice(0, 3).replace(/^./, (c) => c.toUpperCase())
 
+/** “Cleric 2” with one class is “Cleric”: its level has a line of its own (FIRSTRUN-27). With several (“Cleric 2 / Wizard 1”) each keeps its own. */
+const classNames = (classes: string) => (/[/,]/.test(classes) ? classes : classes.replace(/\s+\d+$/, ''))
+
 function heroLab(c: Element): Sheet {
   const race = attr(kid(c, 'race'), 'racetext') || attr(kid(c, 'race'), 'name')
   const classesEl = kid(c, 'classes')
@@ -125,9 +128,9 @@ function heroLab(c: Element): Sheet {
   return {
     source: 'Hero Lab',
     name: attr(c, 'name') || 'Unnamed character',
-    summary: [level ? `Level ${level}` : '', race, classes].filter(Boolean).join(' '),
+    summary: [level ? `Level ${level}` : '', race, classNames(classes)].filter(Boolean).join(' '),
     fields: cleanFields([
-      { key: 'Class', value: classes },
+      { key: 'Class', value: classNames(classes) },
       { key: 'Level', value: level },
       { key: 'Species', value: race },
       { key: 'Alignment', value: attr(kid(c, 'alignment'), 'name') },
@@ -194,9 +197,9 @@ function fantasyGrounds(c: Element): Sheet {
   return {
     source: 'Fantasy Grounds',
     name: val(c, 'name') || 'Unnamed character',
-    summary: [level ? `Level ${level}` : '', race, classes.join(' / ')].filter(Boolean).join(' '),
+    summary: [level ? `Level ${level}` : '', race, classNames(classes.join(' / '))].filter(Boolean).join(' '),
     fields: cleanFields([
-      { key: 'Class', value: classes.join(' / ') },
+      { key: 'Class', value: classNames(classes.join(' / ')) },
       { key: 'Level', value: level ? String(level) : '' },
       { key: 'Species', value: race },
       { key: 'Background', value: val(c, 'background') },
