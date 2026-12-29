@@ -1605,7 +1605,7 @@ function drawSecretHints(ctx: CanvasRenderingContext2D, d: Drawing, W: number, H
  * redraws: a copy at twice the size would push the editor's out, and hold on to a huge canvas.
  */
 /**
- * Only these pieces (and stamps), drawn as renderClassic draws them, on a canvas the map's size. The
+ * Only these pieces, stamps and labels, drawn as renderClassic draws them, on a canvas the map's size. The
  * builder moves a dragged piece this way over the map drawn once without it, so a drag never draws
  * the whole map again (the whole map is drawn once when the piece is let go).
  */
@@ -1625,6 +1625,8 @@ export function drawPiecesAlone(ctx: CanvasRenderingContext2D, d: Drawing, shape
   }
   try {
     pieces.forEach((p) => drawPiece(ctx, p, stLand))
+    // labels go over the pieces, as on the whole map
+    for (const s of shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && st.mode === 'colour' ? '#efe6cc' : stLand.paper, scaleOf(W, H))
   } finally {
     if (bird) Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
     ctx.restore()

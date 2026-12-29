@@ -51,7 +51,7 @@ import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileM
 import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack } from '../packs/builtin'
 import { worldPacks } from '../packs/store'
-import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
+import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
 import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { BuilderMenuButton } from '../builderWide'
@@ -626,7 +626,16 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       const these = new Set(now.ids)
       const shown = (playersView.current ? playersCopy(now.d, W, H) : now.d).shapes.filter((s) => these.has(s.id))
       // only as big as the pieces, with room for shadows and a standing house's height
-      const reach = shown.flatMap((s) => (s.kind === 'asset' || s.kind === 'stamp' ? [{ at: s.at, r: s.size * 1.6 }] : []))
+      const ctx = over.getContext('2d')!
+      const reach = shown.flatMap((s) => {
+        if (s.kind === 'asset' || s.kind === 'stamp') return [{ at: s.at, r: s.size * 1.6 }]
+        if (s.kind !== 'label') return []
+        // (a curved label's lettering can run on past the ends of its curve)
+        const [x, y, w, h] = labelBox(ctx, s)
+        const [, , long] = labelBox(ctx, { ...s, curve: undefined })
+        const r = s.size + (s.curve ? long / 2 : 0)
+        return [{ at: [x, y] as Point, r }, { at: [x + w, y + h] as Point, r }]
+      })
       if (!reach.length) return void (over.width = over.height = 0)
       const x0 = Math.floor(Math.min(...reach.map((p) => p.at[0] - p.r)))
       const y0 = Math.floor(Math.min(...reach.map((p) => p.at[1] - p.r)))
@@ -635,7 +644,6 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       over.width = w
       over.height = h
       Object.assign(over.style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` })
-      const ctx = over.getContext('2d')!
       ctx.translate(-x0, -y0)
       drawPiecesAlone(ctx, now.d, shown, W, H)
     })
@@ -1497,8 +1505,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       let dy = p[1] - g.start[1]
       if (!g.moved && Math.hypot(dx, dy) > 4 * unitsPerPixel()) {
         g.moved = true
-        // pieces alone are drawn over the map as they move (drawDrag), and the drawing changes once, when they're let go
-        g.alone = g.ids.every((id) => g.before.shapes.some((s) => s.id === id && (s.kind === 'asset' || s.kind === 'stamp')))
+        // pieces and labels alone are drawn over the map as they move (drawDrag), and the drawing changes once, when they're let go
+        g.alone = g.ids.every((id) => g.before.shapes.some((s) => s.id === id && (s.kind === 'asset' || s.kind === 'stamp' || s.kind === 'label')))
       }
       // several things only start to move once the drag is clearly a drag, so a click to add or take out one doesn't nudge the lot
       if ((g.ids.length > 1 || g.drop) && !g.moved) return
@@ -2468,14 +2476,16 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
     .split(/\s+/)
     .filter(Boolean)
     .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
-  const matches = words.length
-    ? groups.flatMap((g) =>
-        assetNamesIn(g.categories).filter((n) => {
-          const hay = `${Atlas.assets[n].label} ${n.replace(/^(bm|dg|ct|gm)-/, '').replace(/-/g, ' ')} ${KEYWORDS[n] ?? ''} ${g.label}`.toLowerCase()
-          return words.every((w) => hay.includes(w))
-        }),
-      )
-    : []
+  // A word is found from its start (“tree” is not in “street”), and a piece's own name comes before the
+  // other words it answers to; only when nothing starts that way is it looked for inside words.
+  const all = words.length ? groups.flatMap((g) => assetNamesIn(g.categories).map((n) => ({ n, name: Atlas.assets[n].label.toLowerCase(), also: `${n.replace(/^(bm|dg|ct|gm)-/, '').replace(/-/g, ' ')} ${KEYWORDS[n] ?? ''} ${g.label}`.toLowerCase() }))) : []
+  const starts = (text: string, w: string) => text.split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(w))
+  const nameRank = ({ name }: { name: string }) => (words.every((w) => name === w || name === `${w}s`) ? 0 : words.every((w) => name.startsWith(w)) ? 1 : words.every((w) => starts(name, w)) ? 2 : 3)
+  const whole = all.filter((x) => words.every((w) => starts(`${x.name} ${x.also}`, w)))
+  const matches = (whole.length ? whole : all.filter((x) => words.every((w) => `${x.name} ${x.also}`.includes(w))))
+    .map((x) => ({ n: x.n, rank: nameRank(x) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map((x) => x.n)
   const pick = (n: string) => {
     if (!mixing) return setPiece({ ...choose(n, W, H, drawing), ...(piece.tint ? { tint: true } : {}), ...(piece.state ? { state: piece.state } : {}) })
     if (n === piece.asset) {
