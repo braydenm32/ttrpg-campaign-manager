@@ -355,6 +355,23 @@ function markBehind(mapId: string, on: boolean) {
   }
 }
 
+/**
+ * A finger's tap sends its click only after the finger has lifted: a question opened as it lifts takes
+ * that click itself, and a page nobody chose was linked, or the box shut at once (MAPSBUILD-2, 3). So on a
+ * touch screen the question waits for the tap's own click (or a moment, for a drag, which sends none).
+ */
+function afterTap(e: { pointerType: string }, then: () => void) {
+  if (e.pointerType === 'mouse') return then()
+  let timer = 0
+  const go = () => {
+    window.removeEventListener('click', go, true)
+    window.clearTimeout(timer)
+    then()
+  }
+  window.addEventListener('click', go, true)
+  timer = window.setTimeout(go, 400)
+}
+
 function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const { worldId, world } = useWorld()
   const W = map.width
@@ -1511,7 +1528,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (g.placed.length) commit({ ...g.before, shapes: [...g.before.shapes, ...g.placed] }, g.before)
       // one town or landmark clicked onto a world map: ask what place it is
       const one = g.placed.length === 1 && !g.moved ? g.placed[0] : undefined
-      if (one?.kind === 'asset' && !top && !gmOnly(one) && PLACES.includes(Atlas.assets[one.asset]?.category ?? '') && askOnPlace()) setAskingPiece(one.id)
+      if (one?.kind === 'asset' && !top && !gmOnly(one) && PLACES.includes(Atlas.assets[one.asset]?.category ?? '') && askOnPlace()) afterTap(e, () => setAskingPiece(one.id))
       return
     }
     if (g.kind === 'tiles') {
@@ -1557,8 +1574,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       if (tool === 'label') {
         let len = 0
         for (let i = 1; i < g.points.length; i++) len += Math.hypot(g.points[i][0] - g.points[i - 1][0], g.points[i][1] - g.points[i - 1][1])
-        if (len < 12 * unitsPerPixel()) void addLabel(g.points[0])
-        else void addLabel(g.points[Math.floor(g.points.length / 2)], simplify(g.points, 3 * unitsPerPixel()))
+        if (len < 12 * unitsPerPixel()) afterTap(e, () => void addLabel(g.points[0]))
+        else afterTap(e, () => void addLabel(g.points[Math.floor(g.points.length / 2)], simplify(g.points, 3 * unitsPerPixel())))
       }
       if (tool === 'line' && pts.length >= 2) {
         const way = wayOf(lineStyle, drawing)

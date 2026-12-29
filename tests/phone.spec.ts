@@ -1,4 +1,5 @@
 import { expect, here, open, setView, test, type Page } from './fixtures'
+import { getRecord, putBack } from './lib/records'
 
 /**
  * Scrolling and moving around on a phone (src/phone.css, src/phoneFrame.ts): the top bar slides away
@@ -284,5 +285,57 @@ test('the quest board stacks with In play above the hooks, and the top bar’s d
     expect(box.height).toBeGreaterThanOrEqual(44)
   } finally {
     await page.setViewportSize({ width: 390, height: 844 })
+  }
+})
+
+test('in the builder on a phone: all nine of a battle map’s tools are in reach, and a tap that places a town or a label leaves its question open (MAPSBUILD-2, 3, 5)', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/maps/${world.map('The Glass Barrow').id}/draw`)
+  const tools = page.locator('.builder-tools > button')
+  await expect(tools).toHaveCount(9)
+  for (const tool of await tools.all()) await expect(tool).toBeInViewport({ ratio: 1 })
+
+  // A new world map, made and taken away again by hand.
+  const name = 'Test Coast (taps)'
+  await open(page, `${w}/maps`)
+  await page.getByRole('button', { name: /Draw a new map/ }).click()
+  const start = page.getByRole('dialog')
+  await start.getByLabel('Name').fill(name)
+  await start.getByRole('button', { name: 'Small', exact: true }).click()
+  await start.getByRole('button', { name: 'Start drawing' }).click()
+  await page.waitForURL(/\/draw$/)
+  const id = page.url().split('/').at(-2)!
+  try {
+    const canvas = page.locator('svg.builder-canvas')
+    await expect(canvas).toBeVisible()
+    const box = (await canvas.boundingBox())!
+    const ask = page.getByRole('dialog')
+    await page.getByRole('button', { name: 'Label', exact: true }).click()
+    // (over the whole height of the map, so the question's own buttons come up under the finger at some)
+    for (const f of [0.42, 0.5, 0.58]) {
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * f)
+      await page.waitForTimeout(700)
+      await expect(ask).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(ask).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: 'Place', exact: true }).click()
+    const handle = page.locator('.sheet-handle')
+    await handle.click()
+    await page.getByPlaceholder(/Find a piece/).fill('town')
+    await page.locator('.builder-panel .stamp-grid button').first().click()
+    if ((await handle.getAttribute('aria-expanded')) === 'true') await handle.click()
+    for (const f of [0.42, 0.5, 0.58]) {
+      await page.touchscreen.tap(box.x + box.width * f, box.y + box.height * f)
+      await page.waitForTimeout(700)
+      await expect(ask.getByRole('heading', { name: /What is here/ })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(ask).toHaveCount(0)
+    }
+  } finally {
+    const map = await getRecord(page, 'maps', id)
+    await putBack(page, 'maps', [[id, null]])
+    await putBack(page, 'assets', [map?.imageId, map?.playerImageId].filter(Boolean).map((a) => [a as string, null]))
   }
 })
