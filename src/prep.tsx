@@ -12,7 +12,7 @@ import { LecternPanel } from './lecternPanel'
 import { StatusBadge } from './status'
 import { Ico, TypeIcon } from './icons'
 import { ArrowUp, FilmSlate, MagnifyingGlass, PencilSimple, Plus, Sword, X } from '@phosphor-icons/react'
-import { removeWithUndo, toast } from './undo'
+import { removeWithUndo, saving, toast } from './undo'
 import { pagePath, worldPath } from './paths'
 import { prepCounts } from './counts'
 
@@ -211,7 +211,8 @@ function PlanList<T extends CheckItem>({
           e.preventDefault()
           const t = text.trim()
           if (!t) return
-          onEdit((list) => void list.push({ id: newId(), text: t, done: false } as T))
+          // A save that fails says so, and the words go back in the box (DATASAFE-6: on a full device it did nothing and said nothing).
+          saving(onEdit((list) => void list.push({ id: newId(), text: t, done: false } as T)), () => setText((now) => now || t))
           setText('')
         }}
       >

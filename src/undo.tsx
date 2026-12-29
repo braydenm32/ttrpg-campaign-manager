@@ -221,8 +221,16 @@ export function markSaved() {
   savedListeners.forEach((l) => l())
 }
 
-/** True when a save failed because the device (the browser's storage) is full. */
-export const outOfRoom = (err: unknown) => err instanceof Error && /quota/i.test(`${err.name} ${err.message}`)
+/**
+ * True when a save failed because the device (the browser's storage) is full. The browser's own
+ * refusal may be wrapped: inside another error, or among the failures of a change to several rows.
+ */
+export const outOfRoom = (err: unknown): boolean => {
+  const e = err as { name?: unknown; message?: unknown; inner?: unknown; failures?: unknown } | null
+  if (!e || typeof e !== 'object') return false
+  if (/quota/i.test(`${String(e.name)} ${String(e.message)}`)) return true
+  return (!!e.inner && e.inner !== e && outOfRoom(e.inner)) || (Array.isArray(e.failures) && e.failures.some((f) => f !== e && outOfRoom(f)))
+}
 
 /**
  * Says plainly that a save failed (the same words as the map builder's): `what` is what wasn't
@@ -237,6 +245,13 @@ export function saveFailed(what: string, err: unknown) {
       : `Couldn’t save ${what}: something went wrong. Try again.`,
   )
 }
+
+// The net under every save (DATASAFE-6): one that failed for want of room, and that no screen caught,
+// still says so. Without it a quick note, a new hook or a found item looked saved and was not.
+if (typeof window !== 'undefined')
+  window.addEventListener('unhandledrejection', (e) => {
+    if (outOfRoom(e.reason)) saveFailed('that', e.reason)
+  })
 
 /**
  * Runs a save and marks it saved once it's done (a value or a promise). A save that fails says so,
