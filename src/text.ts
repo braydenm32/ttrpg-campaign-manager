@@ -57,3 +57,13 @@ export const nameOrder = new Intl.Collator(undefined, { sensitivity: 'base', num
 
 /** Sorts a list by name (see nameOrder), in place, and gives it back. */
 export const byName = <T extends { name: string }>(list: T[]) => list.sort((a, b) => nameOrder.compare(a.name, b.name))
+
+/** The tags of a web page: anything else between < and > is something the writer typed. */
+const WEB_TAGS = new Set(
+  'a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption center cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark marquee math menu meta meter nav nobr noembed noframes noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track tt u ul var video wbr xmp'.split(' '),
+)
+/**
+ * Words typed between < and >, as in “never once <blinked>”, which Markdown takes for a web page's tag
+ * and drops. Each goes through `as` (a plain word or a few, never one with ="…" in it); real tags stay.
+ */
+export const typedTags = (text: string, as: (typed: string) => string) => text.replace(/<\/?([a-z][\w-]*)(?:\s[^<>="'`]*)?>/gi, (m, name: string) => (WEB_TAGS.has(name.toLowerCase()) ? m : as(m)))
