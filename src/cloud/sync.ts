@@ -199,12 +199,30 @@ const fingerprint = (data: unknown) => stableStringify(data)
 const metaKey = (table: string, id: string) => `${table}:${id}`
 
 /**
+ * Half an emoji (DATASAFE-9). An emoji is kept as two halves, and a name cut to 60 or 80 characters
+ * can end on the first. The device keeps that; the cloud refuses the row every time, and the world
+ * stops syncing with an error nobody could read. A half on its own is dropped on the way up.
+ */
+function wholeChars(s: string) {
+  if (!/[\uD800-\uDFFF]/.test(s)) return s
+  let out = ''
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = s.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) out += s[i] + s[++i]
+    } else if (c < 0xdc00 || c > 0xdfff) out += s[i]
+  }
+  return out
+}
+
+/**
  * Text with a "nothing" character in it (it comes along when copying from some PDFs) is refused by
  * the cloud, and one such row would stop the whole world syncing, so those characters are dropped.
  * Returns the same object when there's nothing to drop.
  */
 function withoutNul<T>(v: T): T {
-  if (typeof v === 'string') return (v.includes('\0') ? v.replaceAll('\0', '') : v) as T
+  if (typeof v === 'string') return wholeChars(v.includes('\0') ? v.replaceAll('\0', '') : v) as T
   if (!v || typeof v !== 'object' || v instanceof Blob) return v
   if (Array.isArray(v)) {
     const out = v.map(withoutNul)
