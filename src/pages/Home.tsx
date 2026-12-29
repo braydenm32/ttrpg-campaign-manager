@@ -22,7 +22,7 @@ import { TextArea } from '../stretch'
 import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
-import { askHowToRestore, dayOf, noteRestored } from '../restoreOver'
+import { askHowToRestore, dayOf, noteRestored, rememberRestore } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
 export default function Home() {
@@ -139,6 +139,7 @@ export default function Home() {
                 // A backup of a world still here asks first: put it back over that world, or keep both (SAFETY-12).
                 const made = await importWorld(f, askHowToRestore)
                 if (!made) return
+                rememberRestore(made)
                 if (made.over) noteRestored(made.id, { kind: 'over', old: made.over.id, oldName: made.over.name, keptAs: made.over.keptAs, from: made.exportedAt })
                 else if (made.copyOf) noteRestored(made.id, { kind: 'copy', copyOf: made.copyOf, from: made.exportedAt })
                 toast(
