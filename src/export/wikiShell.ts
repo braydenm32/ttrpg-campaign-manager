@@ -117,7 +117,7 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent);font-size:.75rem;white-space:nowrap}
 .tl-today{z-index:0;font-size:.75rem}
 .tl-ev{z-index:1}
-:is(.tl-ev:not(.bar),.tl-ev.beside) span{padding:0 .25rem;border-radius:4px;background:var(--panel)}
+:is(.tl-ev:not(.bar),.tl-ev.name-after) span{padding:0 .25rem;border-radius:4px;background:var(--panel)}
 .tl-tools button[aria-pressed=false]{opacity:1}
 .tl-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .tl-ev{position:absolute;display:flex;align-items:center;gap:.35rem;height:1.6rem;margin-left:-.45rem;white-space:nowrap;text-decoration:none;color:var(--text);font-size:.85rem}
@@ -127,11 +127,11 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .tl-ev.bar i{display:none}
 .tl-ev.private i{background:var(--ward)}.tl-ev.private.bar{border-color:var(--ward);background:var(--secret-bg)}
 .tl-ev span{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
-.tl-ev.bar:not(.beside) span{overflow:visible}
-.tl-ev.bar.beside{padding:0;border:0;background:none}
-.tl-ev.bar.beside i{display:block;width:100%;height:100%;border:1px solid var(--accent);background:rgb(217 173 85/.25)}
-.tl-ev.bar.beside.private i{border-color:var(--ward);background:var(--secret-bg)}
-.tl-ev.bar.beside span{flex:none}
+.tl-ev.bar:not(.name-after) span{overflow:visible}
+.tl-ev.bar.name-after{padding:0;border:0;background:none}
+.tl-ev.bar.name-after i{display:block;width:100%;height:100%;border:1px solid var(--accent);background:rgb(217 173 85/.25)}
+.tl-ev.bar.name-after.private i{border-color:var(--ward);background:var(--secret-bg)}
+.tl-ev.bar.name-after span{flex:none}
 .tl-ev:hover span{text-decoration:underline}
 .js #timeline.show-list .tl-frame,.js #timeline.show-list [data-zoom],.js #timeline.show-line .tl-list{display:none}
 .contents{font:1.1rem/1.5 var(--book);padding-left:1.6rem}.contents li{padding:.15rem 0}
@@ -276,13 +276,18 @@ export const WIKI_SCRIPT = `
     var pins = [].slice.call(view.querySelectorAll('.map-canvas .pin:not([hidden])'));
     pins.sort(function (a, b) { return a.classList.contains('spot') - b.classList.contains('spot'); });
     pins.forEach(function (p) { p.classList.remove('crowded'); });
+    var dots = pins.map(function (p) {
+      var d = p.querySelector('.dot');
+      return d && d.getBoundingClientRect();
+    });
     pins.map(function (p) {
       var n = p.querySelector('.pin-name');
       return { p: p, r: n && n.getBoundingClientRect() };
     }).forEach(function (x) {
       var r = x.r;
       if (!r || !r.width) return;
-      if (kept.some(function (k) { return r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1; })) x.p.classList.add('crowded');
+      var own = dots[pins.indexOf(x.p)];
+      if (kept.concat(dots).some(function (k) { return k && k !== own && r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1; })) x.p.classList.add('crowded');
       else kept.push(r);
     });
   }

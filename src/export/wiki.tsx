@@ -668,7 +668,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
               {onLine.map(({ x, lane, beside }) => (
                 <a
                   key={x.e.id}
-                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${beside ? ' beside' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
+                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${beside ? ' name-after' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
                   href={`#p-${pageSlug.get(x.e.id)}`}
                   style={{ left: pct(x.u), top: `${HEAD + lane * LANE}rem`, ...(x.u2 !== undefined ? { width: pct(x.u2 - x.u) } : {}) }}
                   title={[x.e.name, whenOf(world, x.e)].filter(Boolean).join(' · ')}

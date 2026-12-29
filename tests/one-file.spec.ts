@@ -663,11 +663,17 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     const cut = await timeline.locator('.tl-ev.bar').evaluateAll((bars) =>
       bars.filter((b) => {
         const name = b.querySelector('span')!.getBoundingClientRect()
-        const pill = (b.classList.contains('beside') ? b.querySelector('i')! : b).getBoundingClientRect()
-        return b.classList.contains('beside') ? name.left < pill.right : name.right > pill.right
+        const pill = (b.classList.contains('name-after') ? b.querySelector('i')! : b).getBoundingClientRect()
+        return b.classList.contains('name-after') ? name.left < pill.right : name.right > pill.right
       }).map((b) => b.textContent),
     )
     expect(cut).toEqual([])
+    // Each name keeps to its own row: none lies on another.
+    const names = await timeline.locator('.tl-ev span').evaluateAll((all) => {
+      const at = all.map((n) => [n.textContent, n.getBoundingClientRect()] as const)
+      return at.flatMap(([a, r], i) => at.slice(i + 1).filter(([, k]) => r.left < k.right && r.right > k.left && r.top < k.bottom - 1 && r.bottom > k.top + 1).map(([b]) => `${a} on ${b}`))
+    })
+    expect(names).toEqual([])
     // The button not chosen reads as an ordinary button, not a greyed-out one (WORLDBUILDING-8).
     expect(await timeline.getByRole('button', { name: 'List' }).evaluate((b) => getComputedStyle(b).opacity)).toBe('1')
     await timeline.getByRole('button', { name: 'List' }).click()
