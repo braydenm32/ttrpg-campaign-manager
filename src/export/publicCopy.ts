@@ -97,7 +97,9 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   const details = (fields: Detail[] | undefined): Detail[] =>
     (Array.isArray(fields) ? fields : [])
       .filter((f) => !f.gm && (!f.to || ids.has(f.to)))
-      .map((f) => ({ key: String(f.key ?? ''), value: openLinks(String(f.value ?? ''), names), ...(f.to ? { to: f.to } : {}), ...(f.when ? { when: f.when } : {}) }))
+      // (A secret passage typed into a detail, a summary or the world's description goes too: LEAKS-6. Those boxes
+      // offer no passages, but a ":::gm" typed there by habit must not ride out in a public file.)
+      .map((f) => ({ key: String(f.key ?? ''), value: openLinks(openText(String(f.value ?? '')), names), ...(f.to ? { to: f.to } : {}), ...(f.when ? { when: f.when } : {}) }))
 
   const entities: Entity[] = shown.map((e) => ({
     id: e.id,
@@ -105,7 +107,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     type: e.type,
     ...(e.customType ? { customType: e.customType } : {}),
     name: e.name,
-    summary: openLinks(e.summary ?? '', names),
+    summary: openLinks(openText(e.summary), names),
     body: text(e.body),
     gmNotes: '',
     visibility: 'players',
@@ -165,7 +167,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       type: e.type,
       customType: e.customType,
       name: e.name,
-      summary: openLinks(e.summary ?? '', names),
+      summary: openLinks(openText(e.summary), names),
       body: text(e.body),
       gmNotes: '',
       visibility: 'players',
@@ -299,7 +301,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   const openWorld: World = {
     id: world.id,
     name: world.name,
-    description: openLinks(world.description ?? '', names),
+    description: openLinks(openText(world.description), names),
     system: world.system,
     createdAt: world.createdAt,
     updatedAt: world.updatedAt,

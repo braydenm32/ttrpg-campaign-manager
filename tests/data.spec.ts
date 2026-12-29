@@ -1,6 +1,7 @@
 import { expect, go, here, open, test, type Page } from './fixtures'
 import { readDatabase, slugify } from './lib/world'
 import { getRecord, putBack, type Row } from './lib/records'
+import { PORT } from './lib/server'
 
 /**
  * Keeping the GM's work safe: deleting a page (from its editor, after typing, or a new page never
@@ -153,7 +154,7 @@ test('a new page that was never saved, typed in and deleted, leaves nothing behi
   }
 })
 
-test('a backup of a restored backup keeps every link: prep scenes, GM screen, rewards, journey, roll call, who was there, fighters on the map, a map’s layers and earlier pictures, and pictures', async ({ page }) => {
+test('a backup of a restored backup keeps every link: prep scenes, GM screen, a campaign’s keepsake and its draft, rewards, journey, roll call, who was there, fighters on the map, a map’s layers and earlier pictures, and pictures', async ({ page }) => {
   const W = crypto.randomUUID()
   const [place, npc, pc, sword, table, quest, camp, sess, sound, asset, map, pin] = Array.from({ length: 12 }, () => crypto.randomUUID())
   const now = Date.now()
@@ -163,8 +164,8 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
     format: 'campaign-codex-world',
     version: 1,
     exportedAt: new Date().toISOString(),
-    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } }, usedLines: { [table]: ['wolves'] }, fromNotes: { [npc]: { file: 'Innkeeper.md', note: 'n', page: 'p' } }, mapLayers: { [map]: [{ name: 'Roads', off: true }] }, mapAges: { [map]: [{ id: 'age-1', until: { year: 1 }, imageId: asset }] }, storyNotes: { [quest]: { session: sess, used: ['h:1'] } } } },
-    campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now }],
+    world: { id: W, name: 'Data Test Import', description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [npc], rolls: [], clockFills: { 'clock-1': { pageId: npc, every: 2, next: { year: 1, month: 0, day: 3 } } }, revealOn: { [npc]: { year: 1, month: 0, day: 5 } }, usedLines: { [table]: ['wolves'] }, fromNotes: { [npc]: { file: 'Innkeeper.md', note: 'n', page: 'p' } }, mapLayers: { [map]: [{ name: 'Roads', off: true }] }, mapAges: { [map]: [{ id: 'age-1', until: { year: 1 }, imageId: asset }] }, storyNotes: { [quest]: { session: sess, used: ['h:1'] } }, keepsakes: { [camp]: { epilogues: { [pc]: 'Draft: Hero opens an inn.' }, closing: 'Draft closing.' } } } },
+    campaigns: [{ id: camp, worldId: W, name: 'Camp', description: '', system: '', status: 'active', createdAt: now, keepsake: { at: now, epilogues: { [pc]: 'Hero went home.' }, closing: 'Thank you all.' } }],
     entities: [
       ent(place, 'The Inn'),
       ent(npc, 'The Innkeeper', { type: 'npc', fields: [{ key: 'Works at', value: 'The Inn', to: place }, { key: 'Mood', value: 'Grim' }] }),
@@ -239,9 +240,15 @@ test('a backup of a restored backup keeps every link: prep scenes, GM screen, re
       { key: 'Mood', value: 'Grim' },
     ])
     const [w] = (await read('worlds')) as {
-      gmScreen: { pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown>; mapLayers: Record<string, unknown>; mapAges: Record<string, { imageId: string }[]>; storyNotes: Record<string, { session: string; used: string[] }> }
+      gmScreen: { keepsakes: Record<string, { epilogues: Record<string, string>; closing?: string }>; pages: string[]; clockFills: Record<string, { pageId: string }>; revealOn: Record<string, unknown>; usedLines: Record<string, string[]>; fromNotes: Record<string, unknown>; mapLayers: Record<string, unknown>; mapAges: Record<string, { imageId: string }[]>; storyNotes: Record<string, { session: string; used: string[] }> }
     }[]
     expect(w.gmScreen.pages).toEqual([id('The Innkeeper')])
+    // A campaign's keepsake (DATASAFE-4): the one given to players keeps each epilogue under its character's
+    // new page, and the GM's draft waits under the new campaign. They came back filed under ids nothing looks up.
+    const [c] = (await read('campaigns')) as { id: string; keepsake: { epilogues: Record<string, string>; closing: string } }[]
+    expect(c.keepsake.epilogues).toEqual({ [id('Hero')]: 'Hero went home.' })
+    expect(c.keepsake.closing).toBe('Thank you all.')
+    expect(w.gmScreen.keepsakes).toEqual({ [c.id]: { epilogues: { [id('Hero')]: 'Draft: Hero opens an inn.' }, closing: 'Draft closing.' } })
     // A table's used lines and a page's Obsidian note follow their pages.
     expect(w.gmScreen.usedLines).toEqual({ [id('Road encounters')]: ['wolves'] })
     expect(Object.keys(w.gmScreen.fromNotes)).toEqual([id('The Innkeeper')])
@@ -357,4 +364,77 @@ test('a page that crashes offers its history, where an earlier version mends it'
   } finally {
     await forget(page, [good.id])
   }
+})
+
+test('typing in a session’s notes in Markdown writing keeps every letter and the caret’s place (DATASAFE-5)', async ({ page, world }) => {
+  const s = world.session(1)
+  await open(page, `/w/${world.slug}`)
+  const was = await getRecord(page, 'sessions', s.id)
+  try {
+    await putBack(page, 'sessions', [[s.id, { ...was!, happened: 'START END' }]])
+    await page.evaluate(() => localStorage.setItem('editor.mode', 'markdown'))
+    await open(page, `/w/${world.slug}/s/${s.id}?tab=notes`)
+    const card = page.locator('section.wrap-card').filter({ has: page.getByRole('heading', { name: /What happened/ }) })
+    await card.getByRole('button', { name: /Edit/ }).click()
+    const box = card.getByLabel('What happened', { exact: true })
+    await box.click()
+    await box.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(6, 6))
+    // In the middle of the text: the caret used to jump to the end after the first letter ("STARTm ENDiddle ").
+    await page.keyboard.type('middle ', { delay: 15 })
+    await expect(box).toHaveValue('START middle END')
+    // And fast, at the end: 258 letters used to save as a handful.
+    const fast = ' The quick brown fox jumps over the lazy dog, and every letter of it is kept, however fast it is typed at the table.'
+    await box.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(16, 16))
+    await page.keyboard.type(fast, { delay: 4 })
+    await expect(box).toHaveValue(`START middle END${fast}`)
+    await expect.poll(async () => (await getRecord(page, 'sessions', s.id))?.happened).toBe(`START middle END${fast}`)
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('editor.mode'))
+    await putBack(page, 'sessions', [[s.id, was]])
+  }
+})
+
+test('when the browser won’t open the saved worlds, the app says so and that nothing is deleted, never “No worlds of your own yet” (DATASAFE-3)', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block' })
+  try {
+    await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+    // The browser answers every attempt to open the saved data with a refusal, as a locked-down or damaged profile does.
+    await context.addInitScript(() => {
+      const fail = () => {
+        const req: Record<string, unknown> = {}
+        setTimeout(() => {
+          req.error = new DOMException('The operation is insecure.', 'SecurityError')
+          ;(req.onerror as ((e: unknown) => void) | undefined)?.({ target: req, preventDefault() {}, stopPropagation() {} })
+        }, 10)
+        return req
+      }
+      Object.defineProperty(IDBFactory.prototype, 'open', { value: fail })
+    })
+    const page = await context.newPage()
+    await page.goto('/')
+    const note = page.locator('.start-note')
+    await expect(note).toContainText('couldn’t open the worlds saved on this device. They have not been deleted.', { timeout: 20_000 })
+    await expect(note).toHaveAttribute('role', 'alert')
+    await expect(note.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(note).toContainText('What the browser said')
+    await page.waitForTimeout(1500)
+    await expect(page.locator('body')).not.toContainText('No worlds of your own yet')
+    await expect(page.getByRole('button', { name: /New world/ })).toHaveCount(0)
+    // Nothing on it offers to clear, reset or delete anything.
+    await expect(note).not.toContainText(/reset|clear|delete the/i)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a part of the app that can’t be fetched (after an update) says so, and not that the page is broken (CODE-4)', async ({ page, world }) => {
+  // The map builder is fetched when first opened: its file is gone, as after a new version went out.
+  await page.route(/\/assets\/MapBuilder-[^/]*\.js/, (route) => route.abort())
+  await page.goto(`/w/${world.slug}/maps/${world.map('Cinderford').id}/draw`)
+  const screen = page.locator('.error-screen')
+  await expect(screen).toContainText('couldn’t be opened', { timeout: 20_000 })
+  await expect(screen).toContainText('Reload fetches the new version')
+  await expect(screen).toContainText('Your worlds are safe on this device')
+  await expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible()
+  await page.unroute(/\/assets\/MapBuilder-[^/]*\.js/)
 })

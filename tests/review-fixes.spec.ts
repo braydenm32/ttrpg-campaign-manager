@@ -802,6 +802,65 @@ test('renaming one of two pages with the same name leaves [[links]] to that name
   }
 })
 
+test('renaming a page is followed in “The story so far”, a session’s highlights and its plan; a GM-only page’s new name is never written where players read (CODE-3)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const base = (await getRecord(page, 'entities', world.page('Sabe Hallows').id))!
+  const s1 = world.session(1)
+  const sessionWas = (await getRecord(page, 'sessions', s1.id))!
+  const campaignId = sessionWas.campaignId as string
+  const campaignWas = (await getRecord(page, 'campaigns', campaignId))!
+  const now = Date.now()
+  const row = (id: string, name: string, visibility: string) => ({ ...base, id, name, visibility, body: '', gmNotes: '', summary: '', aliases: undefined, revealedTo: undefined, fields: [], relations: [], createdAt: now, updatedAt: now })
+  const inn = row('e0000000-0000-4000-8000-00000c0de301', 'ZZFerry Inn', 'players')
+  const agent = row('e0000000-0000-4000-8000-00000c0de302', 'ZZQuiet Agent', 'gm')
+  await putBack(page, 'entities', [inn, agent].map((r) => [r.id, r as Row] as [string, Row]))
+  await putBack(page, 'campaigns', [[campaignId, { ...campaignWas, visibility: undefined, storySoFar: 'They slept at the [[ZZFerry Inn]] and met the [[ZZQuiet Agent]].' }]])
+  const prep = (sessionWas.prep ?? { strongStart: '', scenes: [], clues: [], encounters: [] }) as { scenes: unknown[]; clues: unknown[]; encounters: unknown[] }
+  await putBack(page, 'sessions', [
+    [
+      s1.id,
+      {
+        ...sessionWas,
+        highlights: [{ id: 'zz-h1', kind: 'moment', text: 'The toast at the [[ZZFerry Inn]].' }],
+        prep: {
+          ...prep,
+          scenes: [...prep.scenes, { id: 'zz-sc', text: 'Back to the [[ZZFerry Inn]]', done: false, readAloud: 'The [[ZZFerry Inn]] is dark.' }],
+          clues: [...prep.clues, { id: 'zz-cl', text: 'The cellar of the [[ZZFerry Inn]]', done: false }],
+          encounters: [...prep.encounters, { id: 'zz-en', name: 'Cellar rats', notes: 'Under the [[ZZFerry Inn]].', foes: [] }],
+        },
+      },
+    ],
+  ])
+  const story = async () => (await getRecord(page, 'campaigns', campaignId))?.storySoFar as string
+  try {
+    // A page players can see: every one of these follows the new name.
+    await open(page, `${w}/p/${inn.id}?edit=1`)
+    await page.getByLabel(/^Name of this/).fill('ZZBridge Inn')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(story).toBe('They slept at the [[ZZBridge Inn]] and met the [[ZZQuiet Agent]].')
+    const s = (await getRecord(page, 'sessions', s1.id))! as unknown as { highlights: { text: string }[]; prep: { scenes: { id: string; text: string; readAloud?: string }[]; clues: { id: string; text: string }[]; encounters: { id: string; notes: string }[] } }
+    expect(s.highlights[0].text).toBe('The toast at the [[ZZBridge Inn]].')
+    expect(s.prep.scenes.find((x) => x.id === 'zz-sc')).toMatchObject({ text: 'Back to the [[ZZBridge Inn]]', readAloud: 'The [[ZZBridge Inn]] is dark.' })
+    expect(s.prep.clues.find((x) => x.id === 'zz-cl')!.text).toBe('The cellar of the [[ZZBridge Inn]]')
+    expect(s.prep.encounters.find((x) => x.id === 'zz-en')!.notes).toBe('Under the [[ZZBridge Inn]].')
+
+    // A GM-only page: its new name is a secret, so the story players read keeps the old one (which still finds the page), and the GM is told.
+    await open(page, `${w}/p/${agent.id}?edit=1`)
+    await page.getByLabel(/^Name of this/).fill('ZZSECRETNAME Vane')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', agent.id))?.name).toBe('ZZSECRETNAME Vane')
+    await expect(page.locator('.save-warning')).toContainText('still say')
+    expect(await story()).toBe('They slept at the [[ZZBridge Inn]] and met the [[ZZQuiet Agent]].')
+    expect(JSON.stringify(await getRecord(page, 'campaigns', campaignId))).not.toContain('ZZSECRETNAME')
+    expect((await getRecord(page, 'entities', agent.id))?.aliases).toEqual(['ZZQuiet Agent'])
+  } finally {
+    await putBack(page, 'entities', [inn, agent].map((r) => [r.id, null] as [string, null]))
+    await putBack(page, 'campaigns', [[campaignId, campaignWas]])
+    await putBack(page, 'sessions', [[s1.id, sessionWas]])
+  }
+})
+
 test('a token’s side, colour and name from a backup or another device never become part of the map’s page', async ({ page, world }) => {
   const s1 = world.session(1)
   const cinderford = world.map('Cinderford')

@@ -308,6 +308,41 @@ test('a shop’s Stock lists its items with prices, and “Sold to the party” 
   }
 })
 
+test('a double click on “Sold to the party” sells one and takes the price once; a second press later sells a second (CODE-1)', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  const shop = world.page("Harrow's Simples")
+  const item = world.page('The Cut Oil Tin')
+  await open(page, w)
+  const itemBefore = await getRecord(page, 'entities', item.id)
+  const worldBefore = await getRecord(page, 'worlds', world.id)
+  const copies = async () => (await rowsOf<{ id: string; name: string; heldBy?: string }>(page, 'entities', (e) => e.name === 'The Cut Oil Tin' && e.id !== item.id)).filter((e) => e.heldBy === 'party')
+  const purse = async () => ((await getRecord(page, 'worlds', world.id))?.partyCoin as { name: string; amount: number }[]).find((c) => /copper/i.test(c.name))?.amount
+  try {
+    await putBack(page, 'entities', [[item.id, { ...itemBefore!, heldBy: shop.id, quantity: 12, fields: [...(itemBefore!.fields as unknown[]), { key: 'Price', value: '5 copper' }] }]])
+    await open(page, `${w}/p/${world.pageSlug(shop.name)}`)
+    const sell = page.locator('.stock').getByRole('button', { name: 'Sold to the party' })
+    const had = (await purse())!
+    // An ordinary double click: two presses a tenth of a second apart.
+    await sell.click()
+    await page.waitForTimeout(100)
+    await sell.click()
+    await expect.poll(async () => (await getRecord(page, 'entities', item.id))?.quantity).toBe(11)
+    await page.waitForTimeout(900)
+    expect((await getRecord(page, 'entities', item.id))?.quantity).toBe(11)
+    expect((await copies()).length).toBe(1)
+    expect(await purse()).toBe(had - 5)
+    // Two on purpose is two presses: the second sells from the stock as it is now, not as it was drawn.
+    await sell.click()
+    await expect.poll(async () => (await getRecord(page, 'entities', item.id))?.quantity).toBe(10)
+    await expect.poll(async () => (await copies()).length).toBe(2)
+    await expect.poll(purse).toBe(had - 10)
+  } finally {
+    const made = await copies()
+    await putBack(page, 'entities', [[item.id, itemBefore], ...made.map((e) => [e.id, null] as [string, null])])
+    await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
+})
+
 test('Files: the example’s pictures have real names, each file says what uses it, and “Not used anywhere” filters', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/assets`)
   // Files are small tiles (PAGES-13): the name on the tile, where it is used in its tip, the rest on its card.

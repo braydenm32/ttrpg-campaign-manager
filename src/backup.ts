@@ -5,7 +5,7 @@ import { loadInBackground } from './worldLoading'
 import { showBoardsOf } from './showBoards'
 import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
-import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
+import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type KeepsakeWords, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
 import { saveFile } from './saveFile'
 import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
@@ -274,6 +274,12 @@ export async function importWorld(
   const opt = (old?: string) => (old ? id(old) : undefined)
   // Something the GM keeps by page or pin id: under the new ids (anything else in a backup's place for it: nothing).
   const byNewIds = <V,>(r: Record<string, V> | undefined) => (r && typeof r === 'object' && !Array.isArray(r) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k), v])) : undefined)
+  // A keepsake's epilogues are kept by the character's page: they follow it, or the keepsake comes back empty.
+  const keepsakeTo = <K extends KeepsakeWords>(k: K): K => ({ ...k, epilogues: byNewIds(k?.epilogues) ?? {} })
+  const keepsakesTo = (r: Record<string, KeepsakeWords> | undefined) => {
+    const moved = byNewIds(r)
+    return moved && Object.fromEntries(Object.entries(moved).map(([k, v]) => [k, v && typeof v === 'object' ? keepsakeTo(v) : v]))
+  }
   // Pictures in text point at files by id, and the files get new ids. Line endings come in as plain
   // \n, so a stray \r can't end a secret passage for the server and not for the app.
   const pics = <T extends string | undefined>(t: T): T =>
@@ -336,6 +342,8 @@ export async function importWorld(
         brought: byNewIds(b.world.gmScreen.brought),
         // The GM's written summary of each campaign, by the campaign.
         campaignSummaries: byNewIds(b.world.gmScreen.campaignSummaries),
+        // The GM's draft of each campaign's keepsake, by the campaign, and each epilogue in it by the character's page (DATASAFE-4).
+        keepsakes: keepsakesTo(b.world.gmScreen.keepsakes),
         // What happened to a page (“Still says…”), by the page, with the event, the holder and the pages its lines are on.
         happened: moveHappened(b.world.gmScreen.happened, id),
         tokenDark: byNewIds(b.world.gmScreen.tokenDark),
@@ -347,7 +355,8 @@ export async function importWorld(
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))
-    await db.campaigns.bulkAdd(b.campaigns.map((c) => ({ ...c, id: id(c.id), worldId })))
+    // A keepsake given to players holds an epilogue for each character, by the character's page.
+    await db.campaigns.bulkAdd(b.campaigns.map((c) => ({ ...c, id: id(c.id), worldId, ...(c.keepsake && typeof c.keepsake === 'object' ? { keepsake: keepsakeTo(c.keepsake) } : {}) })))
     await db.entities.bulkAdd(
       // Who each page was shown to belongs to the old world's players: a copy starts with nobody,
       // so someone who plays in both doesn't see pages the GM never chose to show them here.

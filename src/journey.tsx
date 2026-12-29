@@ -11,6 +11,7 @@ import { rollOnTable } from './tables'
 import { daysText, distanceText, OVERLAND, PACES, paceIn } from './mapMeasure'
 import { weatherFor } from './weather'
 import { moveWorldDate, warnOfNames, weatherOn } from './worldDate'
+import { onePress } from './onePress'
 
 /**
  * Journeys at the Lectern (the Travel fold of Date and time): how far, how fast, then one click per
@@ -348,7 +349,7 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
           <button onClick={() => nextDay(false)} title="A day spent in camp: the date, weather and encounter roll, but no distance">
             Rest a day
           </button>
-          <button onClick={() => skipToArrival(world, session.id, j, tables, partySize)} title="Every day of the road at once: the date, each day’s weather and encounter roll, and the party arrives">
+          <button onClick={() => void onePress(`arrive:${session.id}`, () => skipToArrival(world, session.id, j, tables, partySize))} title="Every day of the road at once: the date, each day’s weather and encounter roll, and the party arrives">
             Skip to arrival
           </button>
         </div>

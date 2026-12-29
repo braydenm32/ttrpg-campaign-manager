@@ -9,7 +9,7 @@ import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { useNow } from './atTheTable'
 import { screenPath, worldPath } from './paths'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 import { dateSnapshot, finishStep, moveWorldDate, stepWorld, type DateStep } from './worldDate'
 import './gameClock.css'
 import { timeInWords } from './timeWords'
@@ -267,7 +267,8 @@ export function GameClockWatcher({ world }: { world: World }) {
       .then(() => {
         if (rang) {
           beep()
-          toast(`In-game alarm: it’s ${hhmm(rang.secs)}${rang.label ? `. ${rang.label}` : ''}`)
+          // Until it is closed (HISTORY-16): the note for the new day, or any other, came straight after and took its place.
+          warnUntilClosed(`In-game alarm: it’s ${hhmm(rang.secs)}${rang.label ? `. ${rang.label}` : ''}`, { calm: true })
         } else if (reached !== undefined) toast(`The time of day reached ${hhmm(reached)} and stopped.`)
       })
       .finally(() => (busy.current = false))

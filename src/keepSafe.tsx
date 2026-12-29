@@ -10,6 +10,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
 import { inApp } from './saveFile'
+import { useSyncSignedOut } from './cloud/auth'
 
 /**
  * Keeping work safe from the first day (SAFETY-3, the owner's answer 20a). A world kept only on this
@@ -48,6 +49,14 @@ export function isIPhone() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 }
 
+/** Safari on a Mac, as a website (not added to the Dock): it follows the same one-week rule (DATASAFE-10). */
+export function isMacSafari() {
+  if (typeof navigator === 'undefined' || inApp() || isIPhone()) return false
+  const ua = navigator.userAgent
+  if (!/Macintosh/.test(ua) || !/Safari\//.test(ua) || /Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua)) return false
+  return !window.matchMedia?.('(display-mode: standalone)').matches
+}
+
 /** Whether to say it now: never put off, or put off once and since then ten pages more or three days on. */
 export function keepSafeDue(later: Later | undefined, pages: number, now: number) {
   if (!later) return true
@@ -62,7 +71,23 @@ export function KeepItSafe({ world }: { world: World }) {
   const [now] = useState(() => Date.now())
   // The Desk's own reminder, when it is due, says the same: one of the two is enough.
   const ordinary = useBackupDue(world)
+  // Sync is on, and nobody is signed in on this device (DATASAFE-2): the card that otherwise stays away for a synced world says so.
+  const signedOut = useSyncSignedOut(world)
   const example = !!exampleOf(world) || !!world.sample
+  if (signedOut)
+    return (
+      <section className="card keep-safe" aria-label="This world isn’t syncing">
+        <p>
+          <Ico as={ShieldWarning} /> <strong>This world isn’t syncing.</strong> Sync is on for it, but you’re signed out on this device, so your changes stay
+          here and aren’t reaching the cloud. They go up once you sign in.
+        </p>
+        <span className="row wrap">
+          <Link className="button small" to={`${worldPath(world.id)}/settings?tab=players`}>
+            Sign in
+          </Link>
+        </span>
+      </section>
+    )
   if (pages === undefined || backedUp || world.shared || world.cloud?.enabled || example || ordinary.due) return null
   if (!keepSafeDue(later, pages, now)) return null
   const putOff = () => {
@@ -82,7 +107,9 @@ export function KeepItSafe({ world }: { world: World }) {
         <strong>{later && pages >= 10 ? `${pages} pages so far, kept only ${where}.` : `This world is kept only ${where}.`}</strong>{' '}
         {isIPhone()
           ? 'Safari on an iPhone or iPad can clear a site’s data after about a week without a visit, and a lost or reset device takes it too.'
-          : 'If the browser’s data is cleared, or the device is lost, it goes with it.'}{' '}
+          : isMacSafari()
+            ? 'Safari can clear a site’s data after about a week without a visit, and a lost or reset computer takes it too.'
+            : 'If the browser’s data is cleared, or the device is lost, it goes with it.'}{' '}
         Keep it safe with a backup file now and then, or sign in and turn on cloud sync. <Help topic="keepSafe" />
       </p>
       <span className="row wrap">

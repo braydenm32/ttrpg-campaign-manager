@@ -35,9 +35,19 @@ export function localDay(d: Date) {
 /** The day of the week of a "2027-01-08" day, 0 for Sunday. */
 export const weekdayOf = (day: string) => new Date(`${day}T12:00`).getDay()
 
-/** Whether a date is still ahead (or today), so it's worth asking about. */
+/**
+ * The day a date falls on for whoever is reading it (CODE-2): the moment itself in this device's
+ * own time, as the planner shows it (a Friday evening in New York is Saturday morning in Sydney),
+ * or the plain day when no moment was kept. The GM's own day is the same as before.
+ */
+export function readerDay(o: DateOption) {
+  const t = o.utc ? new Date(o.utc) : undefined
+  return t && !isNaN(t.getTime()) ? localDay(t) : dayOf(o)
+}
+
+/** Whether a date is still ahead (or today) for the reader, so it's worth asking about. */
 export function stillAhead(o: DateOption, now = Date.now()) {
-  return dayOf(o) >= localDay(new Date(now))
+  return readerDay(o) >= localDay(new Date(now))
 }
 
 /**
@@ -165,5 +175,5 @@ export function setUsualDays(days: number[]) {
 export function fillFromUsual(options: DateOption[], usual: number[], mine: (o: DateOption) => Availability | undefined, now = Date.now()) {
   return options
     .filter((o) => stillAhead(o, now) && !mine(o))
-    .map((o) => ({ option: o, answer: (usual.includes(weekdayOf(dayOf(o))) ? 'yes' : 'no') as Availability }))
+    .map((o) => ({ option: o, answer: (usual.includes(weekdayOf(readerDay(o))) ? 'yes' : 'no') as Availability }))
 }

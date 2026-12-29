@@ -8,6 +8,8 @@ import { getRecord, putBack } from './lib/records'
  * screen and in their Common Room, and passing midnight moves the world's date on. Puts back what it changed.
  */
 
+const toast = (page: import('@playwright/test').Page) => page.locator('.undo-toast')
+
 type Clock = { secs: number; rate: number; running: boolean; until?: number; alarm?: { secs: number; label?: string }; shown?: boolean; look?: string }
 type Cal = { today?: { year: number; month: number; day: number } }
 
@@ -78,6 +80,33 @@ test('the in-game time is set, runs to a time, keeps its alarm to the GM, shows 
     // Hidden again: players' copy goes.
     await card.getByRole('button', { name: 'Stop showing' }).click()
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.gameTime ?? null).toBeNull()
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('an alarm that rings as the day turns stays until it is closed: the note for the new day doesn’t take its place (HISTORY-16)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/date`)
+  const before = await getRecord(page, 'worlds', world.id)
+  try {
+    const card = page.locator('.game-clock')
+    await card.getByLabel('Set the time to').fill('08:00')
+    await card.getByRole('button', { name: 'Set', exact: true }).click()
+    await card.getByLabel('Alarm at').fill('09:00')
+    await card.getByLabel('What happens at the alarm').fill('ZZ the ritual completes')
+    await card.getByRole('button', { name: 'Set alarm' }).click()
+    await expect(card.locator('.game-alarm')).toContainText('ZZ the ritual completes')
+    // On to 08:00 tomorrow, through 09:00 today: the alarm rings, and the note for the new day comes straight after it.
+    await card.getByRole('button', { name: 'Next morning' }).click()
+    const alarm = page.locator('.save-warning')
+    await expect(alarm).toContainText('In-game alarm: it’s 09:00. ZZ the ritual completes')
+    await expect(toast(page)).toContainText('It’s now')
+    // Another note, and a wait: the alarm is still there to read.
+    await card.getByRole('button', { name: '+10 min' }).click()
+    await page.waitForTimeout(1500)
+    await expect(alarm).toContainText('ZZ the ritual completes')
+    await alarm.getByRole('button', { name: 'Close' }).click()
+    await expect(alarm).toHaveCount(0)
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }

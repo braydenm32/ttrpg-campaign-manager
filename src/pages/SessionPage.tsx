@@ -45,6 +45,7 @@ import { liveSessionOf, setLiveSession } from '../cloud/table'
 import { errorText } from '../errorWords'
 import { sure } from '../review'
 import { BroughtCard } from '../carryOver'
+import { onePress } from '../onePress'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -378,6 +379,29 @@ const NOTES_BOXES = {
 } as const
 
 /**
+ * Holds what is being typed and saves behind it (DATASAFE-5). The saved text comes back a moment
+ * after each key, so a box that shows it straight back drops letters and throws the caret to the
+ * end (it did, in Markdown writing). A change from elsewhere (a quick note added at the Lectern,
+ * another device) is still taken in: anything that isn't one of this box's own saves coming back.
+ */
+function useTyped(saved: string, save: (v: string) => unknown) {
+  const [draft, setDraft] = useState(saved)
+  const mine = useRef<string[]>([saved])
+  useEffect(() => {
+    const i = mine.current.lastIndexOf(saved)
+    if (i >= 0) return void (mine.current = mine.current.slice(i))
+    mine.current = [saved]
+    setDraft(saved)
+  }, [saved])
+  const type = (v: string) => {
+    mine.current.push(v)
+    setDraft(v)
+    save(v)
+  }
+  return [draft, type] as const
+}
+
+/**
  * One of the session's two notes boxes, "Plan" (written before the game) or "What happened" (during
  * and after it; the Lectern's quick notes add to it): read as a page (long ones folded), or edited in
  * place with Edit. An empty box opens ready to type. Only the GM sees them.
@@ -385,6 +409,7 @@ const NOTES_BOXES = {
 function NotesCard({ session, entities, worldId, id, box }: { session: Session; entities: Entity[]; worldId: string; id: string; box: keyof typeof NOTES_BOXES }) {
   const { field, title, help, placeholder } = NOTES_BOXES[box]
   const text = session[field] ?? ''
+  const [typed, type] = useTyped(text, (v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v })))
   const [editing, setEditing] = useState(!text.trim())
   const [all, setAll] = useState(false)
   const long = text.length > LONG_NOTES
@@ -406,10 +431,10 @@ function NotesCard({ session, entities, worldId, id, box }: { session: Session; 
           worldId={worldId}
           label={title}
           rows={8}
-          value={text}
+          value={typed}
           placeholder={placeholder}
           secrets={false}
-          onChange={(v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v }))}
+          onChange={type}
         />
       ) : (
         <>
@@ -817,11 +842,13 @@ function SessionThreads({ session, entities, worldId }: { session: Session; enti
       )}
       <form
         className="row plan-add"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          await db.entities.add(newQuest(worldId, name.trim(), session.id))
-          setName('')
+          void onePress(`hook:${session.id}`, async () => {
+            await db.entities.add(newQuest(worldId, name.trim(), session.id))
+            setName('')
+          })
         }}
       >
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a hook this session left hanging" aria-label="New quest" />

@@ -65,6 +65,8 @@ export function parseCall(line: string, party: Entity[]): ParsedCall | null {
   return { to: [...to], label: name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Roll', dice: dice || 'd20', dc, secret, unknown }
 }
 
+const ABILITY_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']
+
 /**
  * A character's bonus for a roll, read from their details: a detail named like the roll
  * ("Perception: +5", "Stealth +7", "Wisdom 14 (+2)"). Passive scores don't count.
@@ -74,9 +76,13 @@ export function bonusFor(e: Entity | undefined, label: string) {
   const want = label.trim().toLowerCase()
   if (!want) return 0
   const fields = e.fields.filter((f) => !/passive/i.test(f.key))
+  // A detail whose name is the start of the roll's word counts only as a whole word ("Stealth" for
+  // "stealth check") or as an ability's short name for the ability itself ("Dex" for "dexterity").
+  // Any start used to do, and "INT" answered a call for Intimidation (CODE-9).
+  const shortFor = (key: string) => (ABILITY_NAMES.includes(want) || !/[a-z]/.test(want[key.length] ?? '')) && want.startsWith(key)
   const f =
     fields.find((x) => x.key.trim().toLowerCase() === want) ??
-    fields.find((x) => x.key.trim().toLowerCase().startsWith(want) || want.startsWith(x.key.trim().toLowerCase()))
+    fields.find((x) => x.key.trim().toLowerCase().startsWith(want) || (!!x.key.trim() && shortFor(x.key.trim().toLowerCase())))
   if (!f) return 0
   const value = plainMinus(f.value)
   const m = value.match(/\(\s*([+-]\s*\d+)\s*\)/) ?? value.match(/[+-]\s*\d+/) ?? value.match(/^\s*(\d{1,2})\s*$/)

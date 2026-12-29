@@ -50,6 +50,24 @@ export default function CloudSettings({ world }: { world: World }) {
         return
       await enableCloud(world.id)
     })
+  /** Puts a world whose cloud copy is gone back in the cloud, once the person has read what that means. */
+  const uploadAgain = async () => {
+    const known = world.cloud?.mine === true
+    if (
+      !(await sure({
+        title: 'Upload this world to the cloud again?',
+        note: `${
+          known
+            ? ''
+            : 'Only do this if the world is yours. If you were its co-GM, its owner took the cloud copy away: uploading it again would make it yours and stop the owner syncing it, so choose “Keep it on this device only” instead. '
+        }This makes a new cloud copy from this device’s copy, owned by the account signed in now. Nobody who joined the old one is brought back: ${building ? 'a co-GM needs a new link, and a wiki link has to be made again' : 'players and co-GMs need new invite links'}.`,
+        confirm: 'Upload it again',
+        danger: !known,
+      }))
+    )
+      return
+    await turnOn()
+  }
   // Sync for this world was turned on here by another account: it only syncs while that one is signed in.
   const otherAccount = enabled && !!user && !!world.cloud?.by && world.cloud.by !== user.id
 
@@ -72,7 +90,14 @@ export default function CloudSettings({ world }: { world: World }) {
       </h2>
       {!user ? (
         <>
-          <p className="muted">Everything here works once you sign in and turn on sync for this world. Until then the world lives only on this device.</p>
+          {enabled ? (
+            <p className="notice small">
+              Sync is on for this world, but you’re signed out on this device, so it isn’t syncing: what you change stays on this device only. Sign in
+              again and your changes go up by themselves.
+            </p>
+          ) : (
+            <p className="muted">Everything here works once you sign in and turn on sync for this world. Until then the world lives only on this device.</p>
+          )}
           <ol className="how-sharing">
             <li>
               <strong>Sign in</strong> (free). Turn on sync, and the world is backed up and kept in step on every device you sign in on.
@@ -109,8 +134,8 @@ export default function CloudSettings({ world }: { world: World }) {
       ) : !enabled ? (
         <>
           <p className="muted">
-            Turn on sync to keep this world backed up and in step on every device you sign in on. Changes appear on your other devices
-            within a few seconds.
+            Turn on sync to keep this world backed up and in step on every device you sign in on. Changes reach your other devices the next
+            time they sync: within a few minutes by themselves, or at once with “Sync now” there.
           </p>
           <button className="primary" disabled={busy} onClick={turnOn}>
             {busy ? 'Uploading…' : 'Turn on sync for this world'}
@@ -129,17 +154,21 @@ export default function CloudSettings({ world }: { world: World }) {
       ) : world.cloud?.gone ? (
         <>
           <p className="notice small">
-            This world’s cloud copy is gone: it was deleted on another device, or you’re no longer one of its GMs. Your copy on this device is safe, but it
-            isn’t syncing.
+            {world.cloud.mine === false
+              ? 'This world’s cloud copy is gone: its owner deleted it, or you’re no longer one of its GMs. Your copy on this device is safe, but it isn’t syncing. Only the world’s owner can put it in the cloud again.'
+              : 'This world’s cloud copy is gone: it was deleted on another device, or you’re no longer one of its GMs. Your copy on this device is safe, but it isn’t syncing.'}
           </p>
           <div className="row wrap">
             {/* What was last synced is kept, so turning sync on again later merges instead of sending old copies over newer ones. */}
             <button disabled={busy} onClick={() => run(() => disableCloud(world.id))}>
               Keep it on this device only
             </button>
-            <button className="primary" disabled={busy} onClick={turnOn}>
-              {busy ? 'Uploading…' : 'Upload it to the cloud again'}
-            </button>
+            {/* Never offered to a co-GM, and always asked first (LIVE-3): the new cloud copy belongs to whoever uploads it, and the owner was locked out of their own world. */}
+            {world.cloud.mine !== false && (
+              <button className="primary" disabled={busy} onClick={uploadAgain}>
+                {busy ? 'Uploading…' : 'Upload it to the cloud again'}
+              </button>
+            )}
           </div>
         </>
       ) : (

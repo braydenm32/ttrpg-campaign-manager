@@ -37,7 +37,7 @@ import { plainLinks } from './text'
 import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -621,7 +621,8 @@ export function TimerWatcher({ worldId }: { worldId: string }) {
           if (rungTimers.has(t.key)) return
           rungTimers.add(t.key)
           beep()
-          toast(t.label ? `Timer “${t.label}”: time’s up.` : 'A timer has run out.')
+          // Until it is closed (SESSION-27): an ordinary note is gone in seconds, or at once when another comes.
+          warnUntilClosed(t.label ? `Timer “${t.label}”: time’s up.` : 'A timer has run out.', { calm: true })
         }, Math.max(0, t.endsAt - now)),
       )
     return () => waits.forEach(clearTimeout)

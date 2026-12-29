@@ -11,7 +11,7 @@ Run them yourself with:
 npm test
 ```
 
-The first run builds the app (about a minute); the whole thing takes a few minutes. Nothing is sent
+The first run builds the app (about a minute); the whole thing takes a good while (about 18 minutes on GitHub). Nothing is sent
 anywhere: the tests run offline, against a copy of the app on your computer. To watch them click
 through the app in a window, use `npm run test:ui`. The first time on a new computer, install the
 test browser once with `npx playwright install chromium`.
@@ -135,9 +135,9 @@ npm test -- -u
 (or `npm run test:update-baseline`). It reruns everything and rewrites `baseline.json` from what it
 found. Commit the new `baseline.json` with your change, so the reviewer can see what moved.
 
-Two entries are real privacy gaps, kept in the baseline only so the check can run today: in the
-player view, World settings and Files (typed in by address) show GM-only page and map names. They
-are listed under `laptop player-leaks …`; fixing them should remove those lines.
+No entry in the baseline is a privacy gap: the two that once were (GM-only page and map names
+showing in the player view of World settings and Files) are fixed, and a new `player-leaks` line
+must never be added to it.
 
 ## Adding a screen
 

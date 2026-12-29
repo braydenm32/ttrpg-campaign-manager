@@ -6,7 +6,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
-import { onToastChange, undoShowing } from '../undo'
+import { dropWarning, onToastChange, undoShowing, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
@@ -107,6 +107,55 @@ export const syncStore = {
   },
 }
 
+// ---------- notes about a clash between two devices: kept until someone closes them ----------
+
+/**
+ * A sync's note lives in the sync state, and the next sync (half a second later, after hearing its
+ * own writes) wipes it. For "you changed this on two devices, and the other version is in History"
+ * that made a silent overwrite of it (DATASAFE-1), so those notes also go out as a warning that
+ * stays until it is closed. They are kept on the device as well: the tab that syncs may be one in
+ * the background, or be reloaded before anyone looks, and every tab of this device shows them.
+ */
+const CLASH_NOTES = 'atlas.sync.clashNotes'
+function clashNotes(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(CLASH_NOTES) ?? '[]')
+    return Array.isArray(list) ? list.filter((t): t is string => typeof t === 'string') : []
+  } catch {
+    return []
+  }
+}
+function keepClashNotes(list: string[]) {
+  try {
+    if (list.length) localStorage.setItem(CLASH_NOTES, JSON.stringify(list.slice(-20)))
+    else localStorage.removeItem(CLASH_NOTES)
+  } catch {
+    // Storage blocked: this tab still shows the note until it is closed.
+  }
+}
+let shownClashNotes: string[] = []
+/** Shows the notes waiting on this device, and takes away the ones closed in another tab. */
+function showWaitingClashNotes() {
+  const now = clashNotes()
+  for (const t of shownClashNotes) if (!now.includes(t)) dropWarning(t)
+  for (const text of now)
+    if (!shownClashNotes.includes(text))
+      warnUntilClosed(text, {
+        onClose: () => {
+          shownClashNotes = shownClashNotes.filter((t) => t !== text)
+          keepClashNotes(clashNotes().filter((t) => t !== text))
+        },
+      })
+  shownClashNotes = now
+}
+function clashNote(text: string) {
+  keepClashNotes([...clashNotes().filter((t) => t !== text), text])
+  // Storage blocked: nothing was kept, so it is shown from here.
+  if (!clashNotes().includes(text)) return warnUntilClosed(text)
+  showWaitingClashNotes()
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === CLASH_NOTES && showWaitingClashNotes())
+
 // ---------- when each world was last pulled on this device ----------
 
 const pulledKey = (worldId: string) => `atlas.pulled.${worldId}`
@@ -150,12 +199,30 @@ const fingerprint = (data: unknown) => stableStringify(data)
 const metaKey = (table: string, id: string) => `${table}:${id}`
 
 /**
+ * Half an emoji (DATASAFE-9). An emoji is kept as two halves, and a name cut to 60 or 80 characters
+ * can end on the first. The device keeps that; the cloud refuses the row every time, and the world
+ * stops syncing with an error nobody could read. A half on its own is dropped on the way up.
+ */
+function wholeChars(s: string) {
+  if (!/[\uD800-\uDFFF]/.test(s)) return s
+  let out = ''
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = s.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) out += s[i] + s[++i]
+    } else if (c < 0xdc00 || c > 0xdfff) out += s[i]
+  }
+  return out
+}
+
+/**
  * Text with a "nothing" character in it (it comes along when copying from some PDFs) is refused by
  * the cloud, and one such row would stop the whole world syncing, so those characters are dropped.
  * Returns the same object when there's nothing to drop.
  */
 function withoutNul<T>(v: T): T {
-  if (typeof v === 'string') return (v.includes('\0') ? v.replaceAll('\0', '') : v) as T
+  if (typeof v === 'string') return wholeChars(v.includes('\0') ? v.replaceAll('\0', '') : v) as T
   if (!v || typeof v !== 'object' || v instanceof Blob) return v
   if (Array.isArray(v)) {
     const out = v.map(withoutNul)
@@ -1442,10 +1509,10 @@ async function recheckGone(userId: string) {
   for (const w of await db.worlds.toArray()) {
     if (!syncsFor(w, userId) || !w.cloud!.gone || recheckedGone.has(w.id)) continue
     recheckedGone.add(w.id)
-    const { data, error } = await supabase.from('cloud_worlds').select('id').eq('id', w.id).maybeSingle()
+    const { data, error } = await supabase.from('cloud_worlds').select('id, owner').eq('id', w.id).maybeSingle()
     if (error || !data) continue
     const now = await db.worlds.get(w.id)
-    if (now?.cloud?.enabled) await db.worlds.update(w.id, { cloud: { ...now.cloud, gone: undefined, by: userId } })
+    if (now?.cloud?.enabled) await db.worlds.update(w.id, { cloud: { ...now.cloud, gone: undefined, by: userId, mine: data.owner === userId } })
     confirmed.add(w.id)
   }
 }
@@ -1457,13 +1524,15 @@ async function recheckGone(userId: string) {
  */
 async function cloudCopyThere(worldId: string, userId: string) {
   if (confirmed.has(worldId)) return true
-  const { data, error } = await supabase.from('cloud_worlds').select('id').eq('id', worldId).maybeSingle()
+  const { data, error } = await supabase.from('cloud_worlds').select('id, owner').eq('id', worldId).maybeSingle()
   if (error) throw error
   if (data) {
     confirmed.add(worldId)
     // A world that synced before worlds remembered their account: it's this one's.
+    // And whether the copy is this account's own or one it helps run, for the day it is gone (LIVE-3).
     const w = await db.worlds.get(worldId)
-    if (w?.cloud?.enabled && !w.cloud.by) await db.worlds.update(worldId, { cloud: { ...w.cloud, by: userId } })
+    const mine = typeof data.owner === 'string' ? data.owner === userId : w?.cloud?.mine
+    if (w?.cloud?.enabled && (!w.cloud.by || w.cloud.mine !== mine)) await db.worlds.update(worldId, { cloud: { ...w.cloud, by: w.cloud.by ?? userId, mine } })
     return true
   }
   const w = await db.worlds.get(worldId)
@@ -1552,6 +1621,10 @@ async function syncAll() {
       scanned.delete(id)
       try {
         gotSomewhere()
+        // A sync that reads everything (Sync now, the app back in front, the five-minute look) asks again whether
+        // the cloud copy is still there (LIVE-7): a device with nothing of its own to send said “Synced” for good
+        // over a world that had been deleted from the cloud.
+        if (whole) confirmed.delete(id)
         if (!(await cloudCopyThere(id, userId))) continue
         await quietly(async () => {
           await pullWorld(id)
@@ -1586,16 +1659,18 @@ async function syncAll() {
         if (failed.length) unsent.push(name)
         const clashes = keptTheirs.get(id)
         keptTheirs.delete(id)
-        if (clashes?.length)
-          notes.push(
-            `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`,
-          )
+        if (clashes?.length) {
+          const note = `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`
+          notes.push(note)
+          clashNote(note)
+        }
         const pages = keptInHistory.get(id)
         keptInHistory.delete(id)
-        if (pages?.length)
-          notes.push(
-            `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`,
-          )
+        if (pages?.length) {
+          const note = `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`
+          notes.push(note)
+          clashNote(note)
+        }
         if (missing) notes.push(`“${name}”: ${missing === 1 ? 'one file' : `${missing} files`} couldn’t be downloaded to this device; ${missing === 1 ? 'it’s' : 'they’re'} tried again next time the app opens.`)
         const full = noRoom.get(id)
         noRoom.delete(id)
@@ -1637,6 +1712,9 @@ function scheduleWhole(delay: number) {
   schedule(delay)
 }
 
+/** Worlds whose "something changed" room the server refused this visit: not asked for again until the app is opened again. */
+const refusedSignal = new Set<string>()
+
 async function subscribeRealtime(worldIds: string[]) {
   for (const [id, ch] of channels)
     if (!worldIds.includes(id)) {
@@ -1644,7 +1722,7 @@ async function subscribeRealtime(worldIds: string[]) {
       channels.delete(id)
     }
   for (const id of worldIds) {
-    if (channels.has(id)) continue
+    if (channels.has(id) || refusedSignal.has(id)) continue
     const ch = supabase
       .channel(`records:${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: `world_id=eq.${id}` }, (payload) => {
@@ -1655,7 +1733,15 @@ async function subscribeRealtime(worldIds: string[]) {
         if (mine && Date.now() - mine.at < 15_000 && mine.sig === signature(row.data ?? null, !!row.deleted)) return
         schedule(800)
       })
-      .subscribe()
+      // The server saying no is final for this visit (LIVE-1: today it refuses this room outright, and the
+      // app went on asking every ten seconds for as long as the tab was open). Changes still come at the
+      // next sync: on an edit here, Sync now, the app back in front, or the five-minute look.
+      .subscribe((status, err) => {
+        if (status !== 'CHANNEL_ERROR' || !/PrivateOnly|private channels|Unauthorized/i.test(err?.message ?? '')) return
+        refusedSignal.add(id)
+        if (channels.get(id) === ch) channels.delete(id)
+        void supabase.removeChannel(ch)
+      })
     channels.set(id, ch)
   }
 }
@@ -1697,6 +1783,7 @@ export function startSync() {
     // hears of no saves made meanwhile in another, so it reads everything.
     document.addEventListener('visibilitychange', () => !document.hidden && scheduleWhole(200))
   }
+  showWaitingClashNotes()
   scheduleWhole(200)
 }
 
@@ -1741,7 +1828,7 @@ export async function enableCloud(worldId: string) {
   const { count, error: countError } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
   if (countError) throw countError
   if (!count) await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).delete()
-  await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id } })
+  await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id, mine: !row || row.owner === auth.user.id } })
   confirmed.add(worldId)
   await syncNow()
   // co-GMs can draw with the world's map packs once the cloud knows which they are

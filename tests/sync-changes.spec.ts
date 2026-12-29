@@ -233,3 +233,173 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     await context.close()
   }
 })
+
+/** A new world on a signed-in device, sync on, with a pretend cloud that answers a pull with `served`. */
+async function syncedWorld(context: Awaited<ReturnType<typeof freshContext>>, cloudWorlds?: () => unknown[]) {
+  const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+  await fakeCloud(context, state)
+  const served: Record<string, unknown>[] = []
+  await context.route(/\/rest\/v1\/records/, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(served) }) : route.fallback(),
+  )
+  if (cloudWorlds)
+    await context.route(/\/rest\/v1\/cloud_worlds/, (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloudWorlds()) }) : route.fallback(),
+    )
+  const page = await context.newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: /New world/ }).click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Just building it for now/).check()
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/\/w\/[^/]+/)
+  const w = new URL(page.url()).pathname.split('/').slice(0, 3).join('/')
+  const worldRow = await page.evaluate(
+    () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onsuccess = () => {
+          const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+          get.onsuccess = () => {
+            req.result.close()
+            resolve(get.result[0])
+          }
+        }
+      }),
+  )
+  const worldId = (state.worldId = worldRow.id as string)
+  return { page, w, worldId, worldRow, served }
+}
+
+test('two devices changed the same thing: the note stays until it is closed, through later syncs and a reload, and closing it is remembered (DATASAFE-1)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync and the same note on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, w, worldId, worldRow, served } = await syncedWorld(context)
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    const now = Date.now()
+    const miller = { id: 'sync-clash-miller', worldId, type: 'npc', name: 'ZZ Miller of the Ford', visibility: 'gm', summary: 'As first written.', body: '', gmNotes: '', tags: [], fields: [], createdAt: now, updatedAt: now }
+    await putRows(page, 'entities', [miller])
+    await page.goto(`${w}/settings?tab=world`)
+    const badge = page.locator('.sync-badge')
+    await expect(badge).toHaveText(/Synced/, { timeout: 20_000 })
+    await expect.poll(async () => (await looked(page)).whole).toBe(1)
+
+    // Changed on another device, and here, in the same box, before either heard of the other.
+    served.push({ table_name: 'entities', id: miller.id, data: { ...miller, summary: 'Changed on the phone.', updatedAt: now + 5 }, deleted: false, updated_at: new Date(Date.now() + 60_000).toISOString() })
+    await putRows(page, 'entities', [{ ...miller, summary: 'Changed on the laptop.', updatedAt: now + 9 }])
+    await heardFromAnotherTab(page, 'entities', miller.id)
+
+    const note = page.locator('.save-warning')
+    await expect(note).toContainText('ZZ Miller of the Ford', { timeout: 20_000 })
+    await expect(note).toContainText('changed here and on another device')
+    await expect(note).toContainText('History')
+    // This device's words were kept.
+    expect(
+      await page.evaluate(
+        (id) =>
+          new Promise<string>((resolve) => {
+            const req = indexedDB.open('ttrpg-campaign-manager')
+            req.onsuccess = () => {
+              const get = req.result.transaction('entities').objectStore('entities').get(id)
+              get.onsuccess = () => {
+                req.result.close()
+                resolve(get.result.summary)
+              }
+            }
+          }),
+        miller.id,
+      ),
+    ).toBe('Changed on the laptop.')
+    // The other device has nothing more to say: the syncs that follow are uneventful, and used to wipe the note in half a second.
+    served.length = 0
+    await badge.click()
+    await expect(badge).toHaveText('☁️ Synced', { timeout: 20_000 })
+    await page.waitForTimeout(2500)
+    await expect(badge).toHaveText('☁️ Synced')
+    await expect(note).toContainText('changed here and on another device')
+    // A reload before anyone read it: still there. Closed: gone for good.
+    await page.reload()
+    await expect(note).toContainText('ZZ Miller of the Ford', { timeout: 20_000 })
+    await note.getByRole('button', { name: 'Close' }).click()
+    await expect(note).toHaveCount(0)
+    await page.reload()
+    await expect(badge).toHaveText(/Synced/, { timeout: 20_000 })
+    await page.waitForTimeout(1000)
+    await expect(note).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a world that syncs on a device where nobody is signed in says so: in the menu, on the Desk and in World settings (DATASAFE-2)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the sync badge is in the sidebar; the same words on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const { page, w, worldRow } = await syncedWorld(context)
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    await page.goto(`${w}/settings?tab=world`)
+    const badge = page.locator('.sync-badge')
+    await expect(badge).toHaveText(/Synced/, { timeout: 20_000 })
+    // Signed out (here, or the sign-in ran out): from now on every page opens with no sign-in kept.
+    await context.addInitScript(() => {
+      for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k)
+    })
+    await page.goto(w)
+    await expect(badge).toHaveText('⚠️ Not syncing: sign in', { timeout: 20_000 })
+    await expect(page.locator('.keep-safe')).toContainText('This world isn’t syncing. Sync is on for it, but you’re signed out on this device')
+    await badge.click()
+    await expect(page).toHaveURL(/settings\?tab=players/)
+    await expect(page.locator('#settings-sync')).toContainText('Sync is on for this world, but you’re signed out on this device')
+    await expect(page.locator('#settings-sync').getByRole('button', { name: 'Sign in or create an account' })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('a world whose cloud copy is gone: a co-GM’s device is not offered “Upload it to the cloud again”, and the owner’s is asked first (LIVE-3)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same settings on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    // The cloud has no copy of any world: whatever this device asks, it is told there is none.
+    const { page, w, worldRow } = await syncedWorld(context, () => [])
+    const sentWorlds: string[] = []
+    context.on('request', (r: Request) => {
+      if (r.method() === 'POST' && r.url().includes('/rest/v1/cloud_worlds')) sentWorlds.push(r.url())
+    })
+    const gone = (mine: boolean | undefined) => putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true, gone: true, by: '00000000-0000-4000-8000-0000000000aa', mine } }])
+    const section = page.locator('#settings-sync')
+    const again = section.getByRole('button', { name: 'Upload it to the cloud again' })
+
+    // A co-GM's device: the owner took the cloud copy away. Keeping it here is the only offer.
+    await gone(false)
+    await page.goto(`${w}/settings?tab=players`)
+    await expect(section).toContainText('Only the world’s owner can put it in the cloud again')
+    await expect(section.getByRole('button', { name: 'Keep it on this device only' })).toBeVisible()
+    await expect(again).toHaveCount(0)
+
+    // The owner's device: offered, and asked first. Cancel uploads nothing.
+    await gone(true)
+    await page.goto(`${w}/settings?tab=players`)
+    await again.click()
+    const ask = page.getByRole('dialog', { name: 'Upload this world to the cloud again?' })
+    await expect(ask).toContainText('owned by the account signed in now')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await page.waitForTimeout(500)
+    expect(sentWorlds).toEqual([])
+    await expect(again).toBeVisible()
+
+    // A device that never learned whose the copy was: the question says not to if you were its co-GM.
+    await gone(undefined)
+    await page.goto(`${w}/settings?tab=players`)
+    await again.click()
+    await expect(ask).toContainText('Only do this if the world is yours')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    expect(sentWorlds).toEqual([])
+  } finally {
+    await context.close()
+  }
+})

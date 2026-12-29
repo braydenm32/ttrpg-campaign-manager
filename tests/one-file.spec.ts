@@ -50,7 +50,8 @@ function madeWorld(): WorldRows {
   const world = {
     id: 'w',
     name: `${O} world`,
-    description: `About it ${O}-desc, by [[Hidden One|${O}-label]].`,
+    // (LEAKS-6: a secret passage typed where the app offers none, in the world's description, a summary and a detail.)
+    description: `About it ${O}-desc, by [[Hidden One|${O}-label]].\n:::gm\n${S} world description passage\n:::`,
     system: 'Any',
     createdAt: 1,
     updatedAt: 1,
@@ -104,7 +105,7 @@ function madeWorld(): WorldRows {
     ent('friend', 'Open Friend', { summary: `${O}-friend` }),
     ent('item-hidden', `${S} hidden blade`, { type: 'item', visibility: 'gm' }),
     ent('open', 'Open Page', {
-      summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]`,
+      summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]\n:::gm\n${S} summary passage\n:::`,
       body: [
         `${O}-body-top`,
         ':::gm',
@@ -138,7 +139,7 @@ function madeWorld(): WorldRows {
       status: 'dead',
       statusKnown: false,
       fields: [
-        { key: `${O}-detail`, value: `${O}-value` },
+        { key: `${O}-detail`, value: `${O}-value\n:::gm\n${S} detail passage\n:::` },
         { key: `${S} gm detail`, value: `${S} gm value`, gm: true },
         { key: 'Liege', value: `${S} linked name`, to: 'hidden' },
         { key: 'Ally', value: 'Open Friend', to: 'friend' },
