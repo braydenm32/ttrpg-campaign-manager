@@ -49,7 +49,7 @@ Everything is stored on your device first, so it works with no internet. Sync ca
 ## Using it
 
 - **Web:** the app lives at `https://wardedatlas.com/` (Cloudflare Pages). The old GitHub Pages address only forwards there. In Chrome or Edge, use "Install app" in the address bar to get a desktop-style app that works offline.
-- **Desktop installers:** open the **Actions** tab, choose **Desktop**, then **Run workflow**. About 15 minutes later, a draft release with Windows, macOS and Linux installers appears under **Releases**. These installers are unsigned, so Windows and macOS will warn you the first time you open them.
+- **Desktop installers:** open the **Actions** tab, choose **Desktop and phone apps**, then **Run workflow**. About 15 minutes later, a release with Windows, macOS and Linux installers appears under **Releases** (it is published once every app is uploaded). These installers are unsigned, so Windows and macOS will warn you the first time you open them.
 
 ## For developers
 
