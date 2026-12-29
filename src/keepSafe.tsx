@@ -48,6 +48,14 @@ export function isIPhone() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 }
 
+/** Safari on a Mac, as a website (not added to the Dock): it follows the same one-week rule (DATASAFE-10). */
+export function isMacSafari() {
+  if (typeof navigator === 'undefined' || inApp() || isIPhone()) return false
+  const ua = navigator.userAgent
+  if (!/Macintosh/.test(ua) || !/Safari\//.test(ua) || /Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua)) return false
+  return !window.matchMedia?.('(display-mode: standalone)').matches
+}
+
 /** Whether to say it now: never put off, or put off once and since then ten pages more or three days on. */
 export function keepSafeDue(later: Later | undefined, pages: number, now: number) {
   if (!later) return true
@@ -82,7 +90,9 @@ export function KeepItSafe({ world }: { world: World }) {
         <strong>{later && pages >= 10 ? `${pages} pages so far, kept only ${where}.` : `This world is kept only ${where}.`}</strong>{' '}
         {isIPhone()
           ? 'Safari on an iPhone or iPad can clear a site’s data after about a week without a visit, and a lost or reset device takes it too.'
-          : 'If the browser’s data is cleared, or the device is lost, it goes with it.'}{' '}
+          : isMacSafari()
+            ? 'Safari can clear a site’s data after about a week without a visit, and a lost or reset computer takes it too.'
+            : 'If the browser’s data is cleared, or the device is lost, it goes with it.'}{' '}
         Keep it safe with a backup file now and then, or sign in and turn on cloud sync. <Help topic="keepSafe" />
       </p>
       <span className="row wrap">

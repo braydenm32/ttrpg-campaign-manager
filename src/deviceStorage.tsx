@@ -58,7 +58,7 @@ export function DeviceStorage({ worldId, backupHere = false }: { worldId: string
       )}
       {room.kept === false && backupHere && (
         <p className="small">
-          It may clear this app’s data if the device runs short of space (Safari on an iPhone can after a week unused). Download a backup above to be safe
+          It may clear this app’s data if the device runs short of space (Safari can after a week unused). Download a backup above to be safe
           {navigator.storage?.persist && (
             <>
               , or{' '}
