@@ -13,6 +13,7 @@ import { pagePath, worldPath } from './paths'
 import { openNewPage } from './pendingPages'
 import { atParam, hasTime, playersPin } from './mapTime'
 import { bandAt, buildLine, dateForNew, dayOn, dayWords, deepest, eventDays, orderForNew, redate, ticks, tOf, uOf, whenOf, yearsIn, type Band, type Era, type Grip, type LineEvent, type Redated } from './timelineScale'
+import { textWidth } from './textWidth'
 import { toast } from './undo'
 import { formatDate } from './calendar'
 import './timelineLine.css'
@@ -56,7 +57,6 @@ interface Cluster {
 }
 
 const FIT: View = { z: 1, o: 0 }
-const HEAD = 30
 const AXIS = 30
 const MORE = 30
 /** The strip the session marks sit in, when there are any. */
@@ -67,20 +67,33 @@ const TO_SCALE = 'atlas.timeline.toScale'
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// How wide each name is drawn, so names don't run into each other (measured once each, in the app's own letters).
-const widths = new Map<string, number>()
-let pen: CanvasRenderingContext2D | null | undefined
-function nameWidth(name: string) {
-  const known = widths.get(name)
-  if (known !== undefined) return known
-  if (pen === undefined && typeof document !== 'undefined') {
-    pen = document.createElement('canvas').getContext('2d')
-    if (pen) pen.font = `500 13px ${getComputedStyle(document.documentElement).getPropertyValue('--font-body') || 'sans-serif'}`
+/** How wide an event's name is drawn, so names don't run into each other. */
+const nameWidth = (name: string) => Math.min(LABEL_MAX, Math.ceil(textWidth(name, '500 13px')) + 6)
+
+/** How wide the word Today is, with a little room. */
+const TODAY = 44
+
+/** A part's name: in capitals on one line where it fits, else in plain letters on as many lines as it takes (three at most), a word too long for the part cut short with “…”; not written at all in a sliver. */
+const BAND_NAME = 15
+const smallWidth = (word: string) => textWidth(word, '500 12px') - word.length * 0.24
+function bandName(name: string, room: number): { lines: number; small: boolean; none?: boolean } {
+  // Capitals in the display face, spaced out a little (.tl-band-name).
+  if (textWidth(name.toUpperCase(), '600 12px', 'display') + name.length * 0.75 <= room - 9) return { lines: 1, small: false }
+  if (room < 26) return { lines: 1, small: true, none: true }
+  let lines = 1
+  let at = 0
+  for (const word of name.split(/\s+/)) {
+    const w = Math.min(room, smallWidth(word))
+    if (at && at + 3.5 + w > room) {
+      lines++
+      at = w
+    } else at += (at ? 3.5 : 0) + w
   }
-  const w = Math.min(LABEL_MAX, Math.ceil(pen ? pen.measureText(name).width : name.length * 7.2) + 6)
-  widths.set(name, w)
-  return w
+  return { lines: Math.min(3, lines), small: true }
 }
+
+/** How wide a session mark is drawn (“#8”, “#1–7”). */
+const playedWidth = (items: Session[]) => textWidth(items.length > 1 ? `#${items[0].number}–${items[items.length - 1].number}` : `#${items[0].number}`, '600 12px') + 14
 
 /** Lanes from the middle outwards, so a few events sit in the middle of the box rather than along its top. */
 const laneOrder = (n: number) => {
@@ -150,6 +163,13 @@ export function TimelineLine({
       }),
     [sessionDays, line],
   )
+  // The parts' names stand over the events, on one line or as many as the narrowest needs at this width.
+  const W = Math.max(1, width)
+  const nameOf = (b: Band) => (b.era === 'campaign' ? 'The campaign' : b.title)
+  // The last part's name may run on into the empty end of the line.
+  const nameRoom = (b: Band, x0: number, x1: number) => (b === line.bands[line.bands.length - 1] ? W : Math.min(x1, W)) - Math.max(x0, 0) - 6
+  const nameLines = line.bands.length > 1 && width ? Math.max(...line.bands.map((b) => bandName(nameOf(b), nameRoom(b, b.u0 * W, b.u1 * W)).lines)) : 1
+  const HEAD = 30 + BAND_NAME * (nameLines - 1)
   const height = HEAD + lanes * laneH + MORE + (dated.length ? PLAYED : 0) + AXIS
   useEffect(() => {
     const el = box.current
@@ -161,7 +181,6 @@ export function TimelineLine({
     return () => ro.disconnect()
   }, [])
 
-  const W = Math.max(1, width)
   const { z, o } = view
   const px = useCallback((u: number) => u * z * W, [z, W])
   const viewL = o * z * W
@@ -369,9 +388,12 @@ export function TimelineLine({
   // dot (the name shows when you point at it), and when there's no room at all it joins a "+3".
   const { placed, clusters } = useMemo(() => {
     const order = laneOrder(lanes)
+    // The word Today stands in the top row, so no name goes under it there (on a touch screen the rows are tall enough for both).
+    const now = line.today && !touch ? px(line.today.u) : undefined
+    const taken = (lane: number, left: number, right: number) => lane === 0 && now !== undefined && left < now + TODAY && right > now - 4
     const ends: number[] = Array.from({ length: lanes }, () => -Infinity)
     const fit = (left: number, right: number, gap: number) => {
-      const lane = order.find((l) => ends[l] + gap <= left)
+      const lane = order.find((l) => ends[l] + gap <= left && !taken(l, left, right))
       if (lane !== undefined) ends[lane] = right
       return lane
     }
@@ -418,7 +440,7 @@ export function TimelineLine({
       } else clusters.push({ key: `more-${k}`, at, items: [...items] })
     }
     return { placed, clusters }
-  }, [line, lanes, px])
+  }, [line, lanes, px, touch])
 
   const scale = (b: Band) => (b.t0 === undefined || b.t1 === undefined ? 0 : ((b.u1 - b.u0) * z * W) / (b.t1 - b.t0))
   const uAt = (sx: number) => Math.min(Math.max(o + sx / (z * W), 0), 0.999999)
@@ -458,6 +480,7 @@ export function TimelineLine({
 
   const edge = (sx: number) => {
     const b = bandAt(line, uAt(sx))
+    if (!b) return ''
     // Past the last band the line is empty: the last day on it is the band's own.
     // A part with no dates is named as its band is (FIRSTRUN-15: “The campaign”, not “During the campaign”).
     return scale(b) ? dayWords(c, tOf(b, Math.min(uAt(sx), b.u1)), scale(b)) : b.era === 'campaign' ? 'The campaign' : b.title
@@ -466,13 +489,18 @@ export function TimelineLine({
 
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities])
   const chosen = picked.flatMap((id) => line.events.filter((x) => x.e.id === id))
-  // What was picked shows under the line: bring it into view when it's off the bottom of the screen.
+  // What was picked (an event, or a mark's sessions) shows under the line: bring it into view when it's off the bottom of the screen.
   const card = useRef<HTMLDivElement>(null)
-  const pickedKey = picked.join(',')
+  const pickedKey = [...picked, ...played].join(',')
   useEffect(() => {
     if (pickedKey) card.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
   }, [pickedKey])
-  const pick = (ids: string[]) => setPicked((now) => (now.length === ids.length && now.every((id, i) => id === ids[i]) ? [] : ids))
+  // One at a time: picking events puts the sessions away, and the other way round.
+  const pickPlayed = (ids: string[]) => {
+    setPicked([])
+    setPlayed((now) => (now.length === ids.length && now.every((id, i) => id === ids[i]) ? [] : ids))
+  }
+  const pick = (ids: string[]) => (setPlayed([]), setPicked((now) => (now.length === ids.length && now.every((id, i) => id === ids[i]) ? [] : ids)))
   const openCluster = (k: Cluster) => {
     const us = k.items.map((x) => x.u)
     const lo = Math.min(...us)
@@ -480,6 +508,7 @@ export function TimelineLine({
     const room = (hi - lo) * 0.6
     const zz = Math.min(1 / Math.max(hi - lo + room * 2, 1e-12), Math.max(z, deepest(bandAt(line, lo), W)))
     // Zooming in gives them room. Things that happened at the same moment can't be pulled apart that way: they're listed underneath instead.
+    setPlayed([])
     if (zz > z * 1.05) {
       setPicked([])
       glide({ z: zz, o: (lo + hi) / 2 - 0.5 / zz })
@@ -508,9 +537,13 @@ export function TimelineLine({
     const out: { key: string; at: number; items: Session[] }[] = []
     for (const d of [...dated].sort((p, q) => p.u - q.u)) {
       const at = px(d.u)
-      const last = out[out.length - 1]
-      if (last && at - last.at < 30) last.items.push(d.s)
-      else out.push({ key: d.s.id, at, items: [d.s] })
+      out.push({ key: d.s.id, at, items: [d.s] })
+      // One that would touch the mark before it joins it, and the wider mark may then reach the one before that.
+      for (let n = out.length; n > 1; n = out.length) {
+        const [a, b] = [out[n - 2], out[n - 1]]
+        if (b.at - a.at >= (playedWidth(a.items) + playedWidth(b.items)) / 2 + 3) break
+        out.splice(n - 2, 2, { key: a.key, at: (a.at * a.items.length + b.at * b.items.length) / (a.items.length + b.items.length), items: [...a.items, ...b.items] })
+      }
     }
     return out
   })()
@@ -613,19 +646,23 @@ export function TimelineLine({
             const x1 = px(b.u1) - viewL
             if (x1 < 0 || x0 > W) return null
             const from = Math.max(x0, -1)
+            const room = nameRoom(b, x0, x1)
+            const name = bandName(nameOf(b), room)
             return (
               <div key={b.key} className={`tl-band ${i % 2 ? 'odd' : ''} ${b.era === 'campaign' ? 'campaign' : ''}`} style={{ left: from, width: Math.min(x1, W + 1) - from }}>
-                {line.bands.length > 1 && (
-                  <span className="tl-band-name" title={[b.title, b.age?.span, b.age?.summary].filter(Boolean).join(' · ')}>
-                    {b.era === 'campaign' ? 'The campaign' : b.title}
+                {line.bands.length > 1 && !name.none && (
+                  <span className={`tl-band-name ${name.small ? 'small' : ''}`} style={{ WebkitLineClamp: nameLines, width: room - (name.small ? 0 : 9) }} title={[b.title, b.age?.span, b.age?.summary].filter(Boolean).join(' · ')}>
+                    {name.small ? nameOf(b).split(/(\s+)/).map((word, i) => (smallWidth(word) > room ? <span key={i} className="tl-long-word">{word}</span> : word)) : nameOf(b)}
                   </span>
                 )}
-                {!scale(b) && b.items.length > 0 && <span className="tl-band-note muted">in order, no dates</span>}
+                {/* Too thin for its name to be read: a screen reader still hears which age it is. */}
+                {line.bands.length > 1 && name.none && <span className="sr-only">{nameOf(b)}</span>}
+                {!scale(b) && b.items.length > 0 && !name.none && <span className="tl-band-note muted">in order, no dates</span>}
               </div>
             )
           })}
         {width > 0 && line.today && px(line.today.u) - viewL >= 0 && px(line.today.u) - viewL <= W && (
-          <div className="tl-today" style={{ left: px(line.today.u) - viewL }}>
+          <div className="tl-today" style={{ left: px(line.today.u) - viewL, top: HEAD - 4 }}>
             <span>Today</span>
           </div>
         )}
@@ -645,8 +682,9 @@ export function TimelineLine({
                 </button>
               )
             }
-            // A long bar is drawn only as far as the box, and its name stays in sight while any of it does.
-            const from = Math.max(p.a - viewL, -12)
+            // A long bar is drawn only as far as the box, and a name inside it stays in sight while any of it does.
+            // (One whose end has gone off the left edge is drawn where it is, so a name beside it slides out with it.)
+            const from = Math.max(p.a - viewL, Math.min(-12, p.b - viewL - 10))
             const to = Math.min(p.b - viewL, W + 12)
             return (
               <button
@@ -703,7 +741,7 @@ export function TimelineLine({
                 key={m.key}
                 className={`tl-played ${m.items.every((s) => played.includes(s.id)) ? 'on' : ''}`}
                 style={style}
-                onClick={() => setPlayed((now) => (now.length === m.items.length && now.every((id, i) => id === m.items[i].id) ? [] : m.items.map((s) => s.id)))}
+                onClick={() => pickPlayed(m.items.map((s) => s.id))}
                 title={`${m.items.length} sessions here: ${m.items.map((s) => `#${s.number}`).join(', ')}`}
               >
                 #{first.number}–{last.number}
@@ -727,7 +765,7 @@ export function TimelineLine({
         {moving && ' Move dates is on: drag an event to change its date.'} <Help topic="timelineLine" />
       </p>
       {playedNow.length > 1 && (
-        <div className="card tl-card">
+        <div ref={card} className="card tl-card">
           <div className="row spread">
             <h3>{playedNow.length} sessions here</h3>
             <button className="ghost" onClick={() => setPlayed([])} aria-label="Close">

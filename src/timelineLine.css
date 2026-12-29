@@ -15,14 +15,20 @@
 .tl-box:active { cursor: grabbing; }
 .tl-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.tl-band { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-left: 1px solid var(--border); overflow: hidden; pointer-events: none; }
+.tl-band { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-left: 1px solid var(--border); pointer-events: none; }
 .tl-band.odd { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
 .tl-band.campaign { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tl-band-name {
-  position: absolute; top: 8px; left: 9px; right: 6px;
+  position: absolute; top: 8px; left: 9px;
   font: 600 12px/1.3 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--heading);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;
 }
+/* A part too narrow for its name in capitals writes it small, on up to three lines (bandName keeps the rows under it clear). */
+.tl-band-name.small {
+  top: 6px; left: 4px; font: 500 12px/15px var(--font-body); letter-spacing: -.02em; text-transform: none; white-space: normal;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
+}
+.tl-long-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .tl-band-note { position: absolute; left: 9px; right: 6px; bottom: 8px; z-index: 2; font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tl-today { position: absolute; top: 26px; bottom: 30px; width: 0; border-left: 1px dashed var(--ward); pointer-events: none; }
