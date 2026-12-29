@@ -628,13 +628,10 @@ export function CalendarEditor({ world }: { world: World }) {
             {c.months.map((m, i) => (
               <div key={i} className="row field-row wrap">
                 <DraftText value={m.name} onCommit={(name) => change({ months: c.months.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Month name" />
-                <input
-                  type="number"
+                <DaysBox
                   min={m.leapDays ? 0 : 1}
-                  className="year-input"
                   value={m.days}
-                  onChange={(e) => change({ months: c.months.map((x, j) => (j === i ? { ...x, days: Math.max(x.leapDays ? 0 : 1, Number(e.target.value) || 0) } : x)) })}
-                  aria-label="Days"
+                  onCommit={(days) => change({ months: c.months.map((x, j) => (j === i ? { ...x, days } : x)) })}
                 />
                 <span className="muted small">days</span>
                 {!!c.leapEvery && (
@@ -1003,6 +1000,32 @@ export function AheadLine({ world, within = 10 }: { world: World; within?: numbe
   )
 }
 
+
+/**
+ * A month's Days box. It keeps what is typed until the box is left (CODE-12): saved and tidied at
+ * every key, an emptied box turned into 1 at once, and typing 28 then gave 128. A number that can
+ * stand is saved as it is typed; an empty or impossible one is not, and leaving the box shows the saved days again.
+ */
+function DaysBox({ value, min, onCommit }: { value: number; min: number; onCommit: (days: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      type="number"
+      min={min}
+      className="year-input"
+      value={draft ?? value}
+      onFocus={() => setDraft(String(value))}
+      onBlur={() => setDraft(null)}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = Math.round(Number(e.target.value))
+        if (e.target.value.trim() && Number.isFinite(n) && n >= min) onCommit(n)
+      }}
+      aria-label="Days"
+    />
+  )
+}
+
 /** One month as a grid, with dated events and sessions on their days. */
 export function MonthGrid({
   world,
@@ -1094,7 +1117,8 @@ export function MonthGrid({
           ›
         </button>
       </div>
-      <div className="month-grid" style={{ gridTemplateColumns: `repeat(${Math.min(cols, 10)}, minmax(0, 1fr))` }}>
+      {/* As many columns as the week has days (CODE-13): held to ten, an eleventh day name wrapped to the next row and every day after it sat under the wrong name. A long week scrolls sideways where it doesn't fit. */}
+      <div className="month-grid" style={cols > 10 ? { gridTemplateColumns: `repeat(${cols}, minmax(3.5em, 1fr))`, overflowX: 'auto' } : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {c.weekdays.map((w) => (
           <div key={w} className="month-head">
             {w.slice(0, 3)}
