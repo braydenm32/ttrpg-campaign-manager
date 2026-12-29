@@ -1312,12 +1312,14 @@ export function NewCampaign({
           Which game?
           <select value={system} onChange={(e) => setSystem(e.target.value)}>
             {!system && <option value="">Not picked yet (no rules in particular)</option>}
+            {/* The world's own words for its game, when it isn't one on the list: what is shown is what is made (CAMPAIGN-22). */}
+            {defaultSystem && !GAME_SYSTEMS.includes(defaultSystem) && <option>{defaultSystem}</option>}
             {gamesInOrder(GAME_SYSTEMS).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
         </label>
-        <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>
+        {!seen && <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>}
         <div className="row end">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!name.trim()}>Create</button>

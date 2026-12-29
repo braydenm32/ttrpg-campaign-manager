@@ -247,7 +247,7 @@ function EntityCard({ worldId, world, entity: e, isGM, byId, borne }: { worldId:
       <PartOfLine entity={e} byId={byId} />
       {e.summary && <p>{e.summary}</p>}
       <div className="tags">
-        {e.type === 'quest' && <span className={`tag status-${stageOf(e)}`}>{QUEST_STAGE[stageOf(e)].label}</span>}
+        {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && <span className={`tag status-${stageOf(e)}`}>{QUEST_STAGE[stageOf(e)].label}</span>}
         <StatusBadge entity={e} />
         {e.type === 'table' && <span className="tag">{listedEntries(e, isGM).length} entries</span>}
         {e.tags.map((t) => (

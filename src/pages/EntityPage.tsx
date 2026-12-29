@@ -268,7 +268,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
               ` · ${eventPart(e, world)}`}
-            {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
+            {/* (“Hook” is the GM's word: a lead nobody has taken up yet just says Lead) */}
+            {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>

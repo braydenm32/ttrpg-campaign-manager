@@ -90,7 +90,7 @@ export function SummaryBody({
             <div>
               <dt>{g.questsDone}</dt>
               <dd>
-                {g.questsDone === 1 ? 'quest done' : 'quests done'}
+                {gm ? (g.questsDone === 1 ? 'quest done' : 'quests done') : g.questsDone === 1 ? 'lead done' : 'leads done'}
                 <span className="muted">
                   , {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
                 </span>
@@ -131,7 +131,8 @@ export function SummaryBody({
                 const when = [s.date ? showDay(s.date) : '', formatDate(cal, s.worldDate, false)].filter(Boolean).join(' · ')
                 const title = (
                   <>
-                    <span className="session-num">#{s.number}</span> {s.title}
+                    <span className="session-num">#{s.number}</span>{' '}
+                    {s.title}
                   </>
                 )
                 return (

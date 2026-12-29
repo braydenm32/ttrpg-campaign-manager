@@ -91,7 +91,7 @@ export function KeepsakePanel({ world, campaign, party, isGM }: { world: World; 
       </div>
       {campaign.keepsake && (
         <p className="muted small">
-          Players have it since {new Date(campaign.keepsake.at).toLocaleDateString()}
+          Players have it since {new Date(campaign.keepsake.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
           {current ? '.' : ', without the words you changed since.'}
         </p>
       )}
