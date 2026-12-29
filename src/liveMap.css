@@ -6,7 +6,10 @@
 /* Pins here are only looked at: the map under them takes the drag. */
 .live-map .leaflet-marker-icon, .live-map .leaflet-tooltip { pointer-events: none; }
 /* A name with no room (another name is already there) waits until there is: zoom in on a phone. */
-.live-map .leaflet-tooltip.crowded { visibility: hidden; }
+.leaflet-container :is(.leaflet-tooltip, .token-label-name).crowded { visibility: hidden; }
+/* A name that always shows is centred over its pin here, never by asking how wide it is (src/mapNames.tsx); whole pixels where the browser can, so the letters stay crisp. */
+.leaflet-tooltip.name-top { translate: -50% -100%; translate: round(-50%, 1px) round(-100%, 1px); }
+.leaflet-tooltip.name-center { translate: -50% -50%; translate: round(-50%, 1px) round(-50%, 1px); }
 .showing-modal .live-map { max-height: min(64vh, 36rem); }
 .handout-paper .live-map-foot { font-family: var(--font); font-size: .82rem; }
 

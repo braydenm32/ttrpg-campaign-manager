@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
+import { RoomForNames } from '../mapNames'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
 import { goToScene } from '../sceneCards'
@@ -1841,6 +1842,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             }}
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
+          <RoomForNames />
           <FocusPin pin={selected ?? selectedToken} />
           <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {

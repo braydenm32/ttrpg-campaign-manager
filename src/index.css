@@ -2406,6 +2406,15 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
   .map-panel .entity-list li > a { display: inline-flex; align-items: center; min-height: 44px; }
   .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
 }
+/* A tablet's too (MAPSPLAY-20). */
+@media (pointer: coarse) {
+  .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
+}
+/* + and − in the look's own colours; they were plain white in both (MAPSPLAY-24, MAPSBUILD-24). */
+.leaflet-container .leaflet-control-zoom a { background: var(--panel); color: var(--text); border-bottom-color: var(--border); }
+.leaflet-container .leaflet-control-zoom a:is(:hover, :focus-visible) { background: var(--panel-2); color: var(--text); }
+.leaflet-container .leaflet-control-zoom a.leaflet-disabled { background: var(--panel); color: var(--muted); }
+.leaflet-container .leaflet-control-zoom { border-color: var(--border); }
 .pan-tip-touch { display: none; }
 @media (pointer: coarse) {
   .pan-tip { display: none; }
