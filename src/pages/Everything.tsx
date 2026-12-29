@@ -1,12 +1,12 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
-import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, LEAD_LABEL, readerLabel, type EntityType } from '../db'
+import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, LEAD_LABEL, PERSON_LABEL, readerLabel, type EntityType } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { TypeIcon } from '../icons'
 import { countByType, pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
-import { useWords } from '../building'
+import { useNoCampaign, useWords } from '../building'
 import { pagePath, typePath } from '../paths'
 import { SeenMark } from '../reveal'
 import { Empty, Skeleton } from '../components'
@@ -23,6 +23,8 @@ export default function Everything() {
   const { isGM } = useViewMode()
   const words = useWords()
   const every = useVisibleEntities(worldId)
+  // A reader of a world with no game reads People, as on their list and their front page (WORLDBUILDING-28).
+  const wiki = useNoCampaign() === true && !isGM
   // The GM narrowed to one campaign (the Campaign box): its pages and the shared world's.
   const camp = useCampaignFilter(worldId)
   const entities = stillReading(every) ? every : camp.pick(every)
@@ -35,7 +37,7 @@ export default function Everything() {
   // How many of each kind players can read, for the GM.
   const seen = (key: string) => pagesIn(entities, world, key).filter((e) => e.visibility === 'players').length
   const kinds = [
-    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: !isGM && t === 'quest' ? LEAD_LABEL.many : kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
+    ...ENTITY_TYPES.filter((t) => t !== 'custom').map((t) => ({ key: t, to: typePath(worldId, t), label: !isGM && t === 'quest' ? LEAD_LABEL.many : wiki && t === 'npc' ? PERSON_LABEL.many : kindLabel(t, worldId).many, icon: <TypeIcon type={t} size="1.4em" /> })),
     ...(world?.customTypes ?? []).map((c) => ({ key: `custom:${c.id}`, to: typePath(worldId, 'custom', c.id), label: c.many, icon: <TypeIcon type="custom" custom={c} size="1.4em" /> })),
     { key: 'other', to: typePath(worldId, 'custom'), label: ENTITY_LABELS.custom.many, icon: <TypeIcon type="custom" size="1.4em" /> },
   ]
@@ -100,7 +102,7 @@ export default function Everything() {
                 <Link to={pagePath(worldId, e.id)}>
                   <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {e.name}
                 </Link>{' '}
-                {isGM && <SeenMark entity={e} />} <span className="muted small">· {readerLabel(e, world, isGM).one}</span>
+                {isGM && <SeenMark entity={e} />} <span className="muted small">· {(wiki && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)).one}</span>
               </li>
             ))}
           </ul>

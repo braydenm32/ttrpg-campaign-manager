@@ -9,6 +9,7 @@ import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
 import { useBuilding } from '../building'
+import { gamesInOrder } from '../firstRun'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore } from '../backup'
@@ -42,7 +43,7 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
-import { exampleUpdated, resetExampleWorld } from '../example/load'
+import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
 import { DraftText, Empty, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
@@ -182,7 +183,7 @@ export default function WorldSettings() {
                 <span className="more-text">
                   <b>{x.label}</b>
                   <small className="muted">{x.blurb}</small>
-                  <small className="settings-now">{nowLine(x.id, world, user?.email)}</small>
+                  <small className="settings-now">{nowLine(x.id, world, user?.email, building)}</small>
                 </span>
               </Link>
             </li>
@@ -212,11 +213,11 @@ export default function WorldSettings() {
                 Default game system <Help topic="gameSystem" />
               </span>
               <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
-                {GAME_SYSTEMS.map((s) => (
+                {gamesInOrder(GAME_SYSTEMS).map((s) => (
                   <option key={s}>{s}</option>
                 ))}
               </select>
-              <small className="muted">{building ? 'A world with no campaign uses none. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
+              <small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
             </label>
             <label>
               Description
@@ -236,7 +237,7 @@ export default function WorldSettings() {
             <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on a faction’s page: Edit, then “Make a coat of arms” under its picture.</p>
           </section>
           <p className="muted small settings-calendar-note">
-            The calendar (months, weekdays, seasons and moons) is set up on <Link to={`${worldPath(worldId)}/date?calendar=edit`}>Date and time</Link>.
+            The calendar (months, weekdays, seasons and moons) is set up on {building ? 'the ' : ''}<Link to={`${worldPath(worldId)}/date?calendar=edit`}>{building ? 'Calendar' : 'Date and time'}</Link>.
           </p>
         </>
       )}
@@ -333,7 +334,7 @@ export default function WorldSettings() {
           {world.example && (
             <section id="settings-example">
               <h2>
-                Example world <Help topic="exampleWorld" />
+                Example world <Help topic={exampleOf(world) === 'meridew' ? 'settingWorld' : 'exampleWorld'} />
               </h2>
               <p className="muted">
                 {exampleUpdated(world)
@@ -486,10 +487,10 @@ function SettingsList({ worldId, tab, at, find, setFind, building, example }: { 
 }
 
 /** One line under each card: how that part stands now. */
-function nowLine(id: Tab, world: World, email: string | undefined): string {
+function nowLine(id: Tab, world: World, email: string | undefined, building: boolean): string {
   switch (id) {
     case 'features':
-      return `Game tools ${world.hideGame ? 'off' : 'on'} · AI tools ${aiHidden(world) ? 'off' : 'on'}`
+      return `Game tools ${building ? 'off' : 'on'} · AI tools ${aiHidden(world) ? 'off' : 'on'}`
     case 'world':
       return `${world.name} · ${world.system}`
     case 'sheets': {

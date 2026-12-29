@@ -18,7 +18,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from '
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { blankEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
+import { blankEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -35,7 +35,7 @@ import { CopyPlayerLink } from '../players/copyLink'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
-import { kindsFor, useWords } from '../building'
+import { kindsFor, useNoCampaign, useWords } from '../building'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -230,11 +230,14 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const mentions = allMentions ? backlinks : backlinks.slice(0, MENTIONS)
   // Back from a page you opened from here lands where you were.
   useKeepScroll(entities.length > 0)
+  // A reader of a world with no game reads Person, as on the People list (WORLDBUILDING-28).
+  const wiki = useNoCampaign() === true && !isGM
+  const kindName = wiki && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
 
   return (
     <div className="page entity-page" id="page-top">
       {!guide && <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
-        <Link to={typePath(worldId, e.type, e.customType)}>{readerLabel(e, world, isGM).many}</Link>
+        <Link to={typePath(worldId, e.type, e.customType)}>{kindName.many}</Link>
         {ancestors.map((a, i) => (
           <span key={a.id} className={i < ancestors.length - 1 ? 'crumb-mid' : 'crumb-last'}>
             {/* On a phone the places in between fold into "…". */}
@@ -259,7 +262,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               </>
             ) : (
               <>
-                <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {readerLabel(e, world, isGM).one}
+                <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {kindName.one}
               </>
             )}
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
@@ -389,9 +392,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               ) : (
                 <TableRoller tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} worldId={worldId} entities={entities} showSecrets={isGM} />
               )}
-              {isGM && (e.tableDie || e.tableOnce || e.playersRoll) && (
+              {isGM && (e.tableDie || e.tableOnce || (e.playersRoll && !words.building)) && (
                 <p className="small muted table-settings">
-                  {[e.tableDie && `Roll ${e.tableDie}`, e.tableOnce && 'Each line once', e.playersRoll && 'Players can roll this'].filter(Boolean).join(' · ')}
+                  {[e.tableDie && `Roll ${e.tableDie}`, e.tableOnce && 'Each line once', e.playersRoll && !words.building && 'Players can roll this'].filter(Boolean).join(' · ')}
                 </p>
               )}
               <ol className="table-entries numbered">
@@ -1452,9 +1455,12 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <label className="row">
               <input type="checkbox" checked={!!d.tableOnce} onChange={(ev) => set('tableOnce', ev.target.checked || undefined)} /> Use each line once <Help topic="tableOnce" />
             </label>
-            <label className="row">
-              <input type="checkbox" checked={!!d.playersRoll} onChange={(ev) => set('playersRoll', ev.target.checked || undefined)} /> Players can roll this <Help topic="playersRoll" />
-            </label>
+            {/* A world with no game has no players to roll it (WORLDBUILDING-14). */}
+            {!words.building && (
+              <label className="row">
+                <input type="checkbox" checked={!!d.playersRoll} onChange={(ev) => set('playersRoll', ev.target.checked || undefined)} /> Players can roll this <Help topic="playersRoll" />
+              </label>
+            )}
           </div>
         )}
         <label id="edit-text">

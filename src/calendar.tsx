@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
-import { db, type CalDate, type Entity, type Session, type World, type WorldCalendar } from './db'
+import { buildingWorlds, db, type CalDate, type Entity, type Session, type World, type WorldCalendar } from './db'
 import { Ico } from './icons'
 import { CalendarBlank, CloudSun, Confetti, DiceFive } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
@@ -921,6 +921,8 @@ export function WorldToday({ world, isGM }: { world: World; isGM: boolean }) {
  * as "Last: …" once the date moves.
  */
 export function TodaysWeather({ world, isGM }: { world: World; isGM: boolean }) {
+  // A world with no game has readers, not players.
+  const building = buildingWorlds.has(world.id)
   const [writing, setWriting] = useState(false)
   const [text, setText] = useState('')
   const c = cleanCalendar(world.calendar)
@@ -943,10 +945,10 @@ export function TodaysWeather({ world, isGM }: { world: World; isGM: boolean }) 
       )}
       {isGM && !writing && (
         <span className="row wrap weather-tools">
-          <button className="ghost small" onClick={() => set({}, 'New weather rolled.')} title="Roll today’s weather from the season and climate. Players see it.">
+          <button className="ghost small" onClick={() => set({}, 'New weather rolled.')} title={`Roll today’s weather from the season and climate. ${building ? 'Readers' : 'Players'} see it.`}>
             <Ico as={CloudSun} /> {weather?.text && !stale ? 'Reroll weather' : 'Roll weather'}
           </button>
-          <button className="ghost small" onClick={() => (setText(weather?.own ? weather.text : ''), setWriting(true))} title="Type today’s weather yourself. Players see it, word for word.">
+          <button className="ghost small" onClick={() => (setText(weather?.own ? weather.text : ''), setWriting(true))} title={`Type today’s weather yourself. ${building ? 'Readers' : 'Players'} see it, word for word.`}>
             Write my own
           </button>
           {own && follows && (
