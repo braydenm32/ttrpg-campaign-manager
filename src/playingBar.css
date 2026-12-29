@@ -30,7 +30,11 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .app-shell:has(.playing-dock) .map-page { height: calc(100vh - var(--topbar-h) - var(--playbar-h)); }
 body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .update-banner, .undo-toast) { bottom: calc(var(--bottombar-h, 0px) + var(--playbar-h) + .75em); }
 
+/* The page editor's Save bar stands on top of it, not behind it (A11Y-14; on a phone the playing bar steps aside while editing). */
+@media (min-width: 801px) { .app-shell:has(.playing-dock) .editor-bar { bottom: var(--playbar-h); } }
+
 /* The kit. */
+.table-kit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .table-kit { position: fixed; top: var(--topbar-h); right: 0; bottom: var(--playbar-h); width: 320px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 20px rgb(0 0 0 / .25); }
 .kit-head { display: flex; align-items: center; gap: 8px; }
 .kit-head h2 { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font: 600 1rem/1.2 var(--font-display); color: var(--heading); }
