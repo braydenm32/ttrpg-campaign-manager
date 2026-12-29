@@ -11,4 +11,4 @@ The app logo is the **Warded Compass**: a gold compass star inside a thick ward 
 
 SVGs are the source; PNGs are 512×512 exports. Other concept rounds for the Warded Atlas logo are in the project files under `brand/warded-atlas/`.
 
-To regenerate the desktop/mobile icons after changing the logo: export a 1024×1024 PNG of the icon, then run `npx tauri icon <png> --ios-color '#15131a'`.
+To regenerate the desktop/mobile icons after changing the logo: export a 1024×1024 PNG of the icon, then run `npx tauri icon <png> --ios-color '#1e1b24'` and, after it, `node scripts/phone-icons.mjs`: that draws the pictures phones trim to their own shape (Android's, the iPhone's and the installed web app's) on one flat colour with room round the ring of runes. Keep `ic_launcher_background` at `#1E1B24`, the tile's own colour.
