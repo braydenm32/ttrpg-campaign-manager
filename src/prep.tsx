@@ -345,7 +345,7 @@ function CopyFight({ session, onCopy }: { session: Session; onCopy: (enc: Encoun
   const earlier = useLiveQuery(
     async () =>
       (await db.sessions.where({ campaignId: session.campaignId }).toArray())
-        .filter((s) => s.id !== session.id && s.prep?.encounters.some((e) => e.foes.length))
+        .filter((s) => s.id !== session.id && s.number < session.number && s.prep?.encounters.some((e) => e.foes.length))
         .sort((a, b) => b.number - a.number),
     [session.campaignId, session.id],
   )
