@@ -195,9 +195,9 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
           ))}
         </ol>
       )}
-      {e.fields.length > 0 && (
+      {e.fields.some((f) => f.value.trim()) && (
         <dl className="fields">
-          {e.fields.map((f, i) => (
+          {e.fields.filter((f) => f.value.trim()).map((f, i) => (
             <div key={i}>
               <dt>{f.key}</dt>
               <dd>{isGM ? f.value : linkWordsOnly(f.value)}</dd>

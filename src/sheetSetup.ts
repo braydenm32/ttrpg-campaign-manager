@@ -474,8 +474,10 @@ export function sheetMatches(details: Detail[], sheet: SheetField[]) {
  * sheet's order under their headings, and any other detail the page has before the first heading;
  * otherwise just as the page keeps them.
  */
-export function detailsUnderHeadings(details: Detail[], fields: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+export function detailsUnderHeadings(all: Detail[], fields: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
   const sheet = withHeadings(fields)
+  // One with nothing in it yet (a template's “Seat”, waiting to be filled in) is only for the editor.
+  const details = all.filter((d) => d.value.trim() || d.to)
   const groups = sheetGroups(sheet)
   if (!groups.some((g) => g.name)) return [{ name: '', details }]
   const matches = sheetMatches(details, sheet)
