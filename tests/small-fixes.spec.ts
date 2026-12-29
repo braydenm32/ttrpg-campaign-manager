@@ -3,6 +3,7 @@ import { modifierFrom, roll } from '../src/dice'
 import { renameInText } from '../src/links'
 import { bonusFor } from '../src/rollCall'
 import { onePress, PRESS_GAP } from '../src/onePress'
+import { fillFromUsual, stillAhead } from '../src/players/datePlanner'
 import { outOfRoom } from '../src/undo'
 import { partNotFetched } from '../src/appUpdate'
 import { BACKUP_ZIP, openZip, ZipError } from '../src/zipSafe'
@@ -72,6 +73,27 @@ test.describe('small fixes (no browser)', () => {
     expect(partNotFetched(new TypeError('Importing a module script failed.'))).toBe(true)
     expect(partNotFetched(new Error('Unable to preload CSS for /assets/x.css'))).toBe(true)
     expect(partNotFetched(new TypeError("Cannot read properties of undefined (reading 'name')"))).toBe(false)
+  })
+
+  test('“I’m usually free on” goes by the player’s own weekday, not the GM’s: Friday evening in New York is Saturday in Sydney (CODE-2)', () => {
+    // Friday 8 January 2027, 7 pm in New York.
+    const friday = { id: 'd1', at: '2027-01-08T19:00', utc: '2027-01-09T00:00:00.000Z' }
+    const was = process.env.TZ
+    try {
+      process.env.TZ = 'Australia/Sydney'
+      // The player sees Saturday 11 am: usually free on Saturdays (6) is a yes, on Fridays (5) a no.
+      expect(fillFromUsual([friday], [6], () => undefined, Date.parse('2027-01-01T00:00:00Z'))[0].answer).toBe('yes')
+      expect(fillFromUsual([friday], [5], () => undefined, Date.parse('2027-01-01T00:00:00Z'))[0].answer).toBe('no')
+      // On the player's Saturday morning, an hour before the game, the date is still ahead.
+      expect(stillAhead(friday, Date.parse('2027-01-08T23:00:00Z'))).toBe(true)
+      process.env.TZ = 'America/New_York'
+      expect(fillFromUsual([friday], [5], () => undefined, Date.parse('2027-01-01T00:00:00Z'))[0].answer).toBe('yes')
+      // A date with no moment kept goes by its plain day, as before.
+      expect(fillFromUsual([{ id: 'd2', at: '2027-01-08T19:00' }], [5], () => undefined, Date.parse('2027-01-01T00:00:00Z'))[0].answer).toBe('yes')
+    } finally {
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
   })
 
   test('renaming a page to a name with a “$” in it writes the name as typed into every link', () => {
