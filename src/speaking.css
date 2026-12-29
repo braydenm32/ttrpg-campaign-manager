@@ -48,6 +48,9 @@
   .players-screen:has(.screen-table:not(.alone)) .speaker-card.big { left: calc((100cqw - clamp(15rem, 24cqw, 30rem) - 1rem) / 2); width: min(70cqw, 60rem, 100cqw - clamp(15rem, 24cqw, 30rem) - 4rem); }
 }
 .players-screen:has(.speaker-card.big) .screen-clock-corner:is(.at-bl, .at-br) { bottom: calc(clamp(1em, 4cqh, 3em) + 7 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
+/* The title card gives the card at the foot its room. */
+.players-screen:has(.speaker-card.big) .title-card .title-cover { max-height: 34cqh; }
+.players-screen:has(.speaker-card.big) .title-card { padding-bottom: calc(6 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
 .players-screen .speaker-card.big .speaker-name { color: #f0d79c; }
 .players-screen .speaker-card.big .speaker-face { width: 4em; height: 4em; }
 @keyframes speaker-in { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }

@@ -249,7 +249,7 @@ function TitleCard({ world, info, small, waiting }: { world: World; info: Screen
       {info.campaign && <p className="title-campaign">{info.campaign}</p>}
       {info.session && <p className="title-session">{sessionLine(info.session)}</p>}
       {info.scene && <p className="muted">{info.scene.name}</p>}
-      {waiting && <p className="muted">Nothing on screen yet. {building ? 'What you show appears here.' : 'What your GM shows the table appears here.'}</p>}
+      {waiting && !info.speaker && <p className="muted">Nothing on screen yet. {building ? 'What you show appears here.' : 'What your GM shows the table appears here.'}</p>}
     </div>
   )
 }
