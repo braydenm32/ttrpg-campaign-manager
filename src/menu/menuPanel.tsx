@@ -16,6 +16,10 @@ type SeasonPick = 'world' | '' | SeasonFeel
 type Picked = Omit<MenuChoices, 'season'> & { season: SeasonPick }
 const SEASON_NAMES: Record<SeasonFeel, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' }
 
+/** Whether a shop reads as a house that serves food and drink: from its tags, its name or its line, or a menu it has already. */
+const isTavern = (e: Pick<Entity, 'name' | 'summary' | 'tags' | 'body'>) =>
+  /\b(taverns?|inns?|innkeeper|alehouse|ale-?house|pub|taproom|beerhall|beer hall|mead ?hall|wine ?shop|coaching house|cookshop|eating house|coffee ?house|cantina|public house|brewery)\b/i.test(`${e.name} ${e.summary} ${e.tags.join(' ')}`) || /^#{1,6} Menu\s*$/m.test(e.body)
+
 /**
  * “A tavern's menu” on the Generators page: what an inn serves today, by the kind of house, its
  * kitchen, the season and whether it is a fish day, priced beside what a mug of ale costs in this
@@ -185,13 +189,22 @@ export function TavernMenu({ world, entities, system, rollTavern }: { world: Wor
           <div className="row wrap">
             <select value={inn ? inn.id : ''} aria-label="Whose menu it is" onChange={(e) => setForId(e.target.value)}>
               <option value="">Pick one of your taverns…</option>
-              <optgroup label="Your shops and taverns">
-                {inns.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </optgroup>
+              {/* Taverns first, and the forges and stores under a name of their own (WORLDBUILDING-12): any of them can still be given a menu. */}
+              {[
+                { label: 'Your taverns', list: inns.filter(isTavern) },
+                { label: 'Your other shops', list: inns.filter((e) => !isTavern(e)) },
+              ].map(
+                (g) =>
+                  g.list.length > 0 && (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.list.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ),
+              )}
             </select>
             <button className="primary" disabled={!inn} onClick={() => void onto()}>
               Put it on the page
