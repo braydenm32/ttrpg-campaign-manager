@@ -134,8 +134,8 @@ export default function CloudSettings({ world }: { world: World }) {
       ) : !enabled ? (
         <>
           <p className="muted">
-            Turn on sync to keep this world backed up and in step on every device you sign in on. Changes appear on your other devices
-            within a few seconds.
+            Turn on sync to keep this world backed up and in step on every device you sign in on. Changes reach your other devices the next
+            time they sync: within a few minutes by themselves, or at once with “Sync now” there.
           </p>
           <button className="primary" disabled={busy} onClick={turnOn}>
             {busy ? 'Uploading…' : 'Turn on sync for this world'}

@@ -1712,6 +1712,9 @@ function scheduleWhole(delay: number) {
   schedule(delay)
 }
 
+/** Worlds whose "something changed" room the server refused this visit: not asked for again until the app is opened again. */
+const refusedSignal = new Set<string>()
+
 async function subscribeRealtime(worldIds: string[]) {
   for (const [id, ch] of channels)
     if (!worldIds.includes(id)) {
@@ -1719,7 +1722,7 @@ async function subscribeRealtime(worldIds: string[]) {
       channels.delete(id)
     }
   for (const id of worldIds) {
-    if (channels.has(id)) continue
+    if (channels.has(id) || refusedSignal.has(id)) continue
     const ch = supabase
       .channel(`records:${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: `world_id=eq.${id}` }, (payload) => {
@@ -1730,7 +1733,15 @@ async function subscribeRealtime(worldIds: string[]) {
         if (mine && Date.now() - mine.at < 15_000 && mine.sig === signature(row.data ?? null, !!row.deleted)) return
         schedule(800)
       })
-      .subscribe()
+      // The server saying no is final for this visit (LIVE-1: today it refuses this room outright, and the
+      // app went on asking every ten seconds for as long as the tab was open). Changes still come at the
+      // next sync: on an edit here, Sync now, the app back in front, or the five-minute look.
+      .subscribe((status, err) => {
+        if (status !== 'CHANNEL_ERROR' || !/PrivateOnly|private channels|Unauthorized/i.test(err?.message ?? '')) return
+        refusedSignal.add(id)
+        if (channels.get(id) === ch) channels.delete(id)
+        void supabase.removeChannel(ch)
+      })
     channels.set(id, ch)
   }
 }
