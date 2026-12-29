@@ -105,7 +105,10 @@ const scrollKey = (key: string) => `scroll.${key}`
  * first; a remembered place only counts on coming back.
  */
 export function useKeepScroll(ready: boolean, part?: string) {
-  const { key } = useLocation()
+  const { key: step, pathname } = useLocation()
+  // Every tab's first step is called “default”, so an address typed over another one would open as far
+  // down as the last screen was (PAGES-33): that step's place is kept with its address.
+  const key = step === 'default' ? `default.${pathname}` : step
   const how = useNavigationType()
   const back = how === 'POP'
   const [params] = useSearchParams()
@@ -138,7 +141,7 @@ export function useKeepScroll(ready: boolean, part?: string) {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         // Only for this step: while moving to another, the old screen's last scroll doesn't count.
-        if (window.history.state?.key !== key && key !== 'default') return
+        if (window.history.state?.key !== step && step !== 'default') return
         try {
           sessionStorage.setItem(scrollKey(key), String(Math.round(window.scrollY)))
         } catch {
@@ -151,5 +154,5 @@ export function useKeepScroll(ready: boolean, part?: string) {
       window.removeEventListener('scroll', save)
       cancelAnimationFrame(frame)
     }
-  }, [key])
+  }, [key, step])
 }
