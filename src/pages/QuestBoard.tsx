@@ -139,7 +139,9 @@ export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { 
         {words.building ? (
           <span className="muted small">New quests start {words.hidden}.</span>
         ) : (
-          latest && <span className="muted small">Will be marked as raised in #{latest.number} {latest.title}. New quests start GM only.</span>
+          <span className="muted small">
+            {latest && `Will be marked as raised in #${latest.number} ${latest.title}. `}New quests start GM only.
+          </span>
         )}
       </form>
 

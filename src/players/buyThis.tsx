@@ -3,10 +3,10 @@ import { ShoppingBag } from '@phosphor-icons/react'
 import { useMe } from '../atTheTable'
 import { buyItem, type Bought } from '../cloud/players'
 import { sendSignal } from '../cloud/table'
-import type { Entity, World } from '../db'
+import { db, type Entity, type World } from '../db'
 import { errorText } from '../errorWords'
 import { Ico } from '../icons'
-import { readPrice } from '../purse'
+import { coinKey, purseWords, readPrice, tidyPurse } from '../purse'
 import { priceOf } from '../shopStock'
 import { toast } from '../undo'
 
@@ -43,11 +43,17 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
     const last = got[got.length - 1]
     if (last) {
       void sendSignal(cloudId, 'bought', who, last.id)
+      // The whole purse, not only the coin it was paid in (JOURNEYS-16): what this copy has, with that coin as the server left it.
+      const has = tidyPurse((await db.worlds.get(world.id))?.partyCoin ?? world.partyCoin)
+      const paid = has.find((c) => coinKey(c.name) === coinKey(last.coin))
+      if (paid) paid.amount = last.left
+      else has.push({ name: last.coin, amount: last.left })
+      const left = purseWords(has)
       const spent = got.reduce((t, b) => t + b.amount, 0)
       toast(
         got.length === 1
-          ? `You bought “${last.name}” for ${last.amount} ${last.coin}. It’s in the party’s stash; the purse has ${last.left} ${last.coin} left.`
-          : `You bought ${got.length} of “${last.name}” for ${spent} ${last.coin}. They’re in the party’s stash; the purse has ${last.left} ${last.coin} left.`,
+          ? `You bought “${last.name}” for ${last.amount} ${last.coin}. It’s in the party’s stash; the purse has ${left} left.`
+          : `You bought ${got.length} of “${last.name}” for ${spent} ${last.coin}. They’re in the party’s stash; the purse has ${left} left.`,
       )
     }
     if (failed) {

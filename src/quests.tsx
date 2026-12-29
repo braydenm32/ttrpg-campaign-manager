@@ -4,10 +4,13 @@ import { CheckSquare, Eye, EyeSlash, Gift, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type QuestObjective, type QuestReward } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
+import { stripSecrets } from './Markdown'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
-import { coinKey, editPurse } from './purse'
+import { coinKey, coinsIn, editPurse } from './purse'
+import { secretNamesInPlain } from './links'
 import { pageReveal, useReview } from './reveal'
+import { sureTheyMayKnow } from './SecretNamesWarning'
 import { toast } from './undo'
 
 /**
@@ -56,14 +59,6 @@ export function questProgress(q: Entity) {
   return `${list.filter((o) => o.done).length} of ${list.length} done`
 }
 
-/** Reads "50 gp" or "100 gp, 20 sp" out of a reward's text, for the purse. */
-export function coinsIn(text: string) {
-  return [...text.matchAll(/(\d[\d,]*)\s*(pp|gp|ep|sp|cp|gold|silver|copper)\b/gi)].map((m) => ({
-    amount: Number(m[1].replace(/,/g, '')),
-    name: ({ gold: 'gp', silver: 'sp', copper: 'cp' } as Record<string, string>)[m[2].toLowerCase()] ?? m[2].toLowerCase(),
-  }))
-}
-
 export function QuestBox({ quest, entities, isGM, worldId }: { quest: Entity; entities: Entity[]; isGM: boolean; worldId: string }) {
   const objectives = quest.objectives ?? []
   const rewards = quest.rewards ?? []
@@ -107,12 +102,25 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
         {list.map((o) => (
           <li key={o.id} className={`${o.done ? 'done' : ''} ${o.known ? '' : 'gm-only'}`}>
             <label className="row">
-              <input type="checkbox" checked={o.done} disabled={!isGM} onChange={(e) => change(o.id, (x) => void (x.done = e.target.checked))} />
+              <input
+                type="checkbox"
+                checked={o.done}
+                disabled={!isGM}
+                onChange={(e) => {
+                  // Read now: the save runs later, when the box has gone back to how it was (CAMPAIGN-1).
+                  const done = e.target.checked
+                  void change(o.id, (x) => void (x.done = done))
+                }}
+              />
               <span>{o.text}</span>
             </label>
             {isGM && (
               <span className="row">
-                <KnownToggle known={o.known} onChange={(v) => change(o.id, (x) => void (x.known = v || undefined))} />
+                <KnownToggle known={o.known} onChange={async (v) => {
+                    // A quest still GM only is reviewed whole when it is revealed.
+                    if (v && quest.visibility === 'players' && !(await sureTheyMayKnow(quest.worldId, o.text))) return
+                    await change(o.id, (x) => void (x.known = v || undefined))
+                  }} />
                 <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'objectives', o.id, `Objective “${o.text}” removed.`)}>
                   <Ico as={X} />
                 </button>
@@ -124,11 +132,14 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
       {isGM && (
         <form
           className="row wrap"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
-            if (!text.trim()) return
-            void changeQuest(quest.id, (q) => void (q.objectives = [...(q.objectives ?? []), { id: newId(), text: text.trim(), done: false, ...(hidden ? {} : { known: true }) }]))
+            const step = text.trim()
+            if (!step) return
             setText('')
+            // On a quest players can see, a step that names a GM-only page asks first (kept GM only on a no).
+            const known = !hidden && (quest.visibility !== 'players' || (await sureTheyMayKnow(quest.worldId, step)))
+            await changeQuest(quest.id, (q) => void (q.objectives = [...(q.objectives ?? []), { id: newId(), text: step, done: false, ...(known ? { known: true } : {}) }]))
           }}
         >
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="A step, e.g. Find the missing caravan" aria-label="New objective" />
@@ -156,6 +167,8 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
     const item = r.itemId ? entities.find((e) => e.id === r.itemId) : undefined
     // A GM-only item's page is revealed with it: the same review as on the page itself.
     const page = item && item.visibility !== 'players' ? pageReveal(item, entities) : undefined
+    // Its own words go to players too, once the quest is one they can see.
+    const named = quest.visibility === 'players' ? secretNamesInPlain(stripSecrets(r.text), entities) : []
     const ok = await ask({
       title: 'Give this to the party?',
       see: [
@@ -164,7 +177,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
         ...(item ? [`“${item.name}” in the party stash${page ? `, and its page (revealed now): ${page.see.join('; ')}` : ''}`] : []),
       ],
       kept: page?.kept,
-      warn: page?.warn,
+      warn: [named.length ? `The reward’s words have ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in them, so players will read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.` : '', page?.warn].filter(Boolean).join(' ') || undefined,
       confirm: 'Give to the party',
     })
     if (!ok) return
@@ -230,7 +243,10 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
                       Give to the party
                     </button>
                   )}
-                  <KnownToggle known={r.known} onChange={(v) => change(r.id, (x) => void (x.known = v || undefined))} />
+                  <KnownToggle known={r.known} onChange={async (v) => {
+                      if (v && quest.visibility === 'players' && !(await sureTheyMayKnow(quest.worldId, r.text))) return
+                      await change(r.id, (x) => void (x.known = v || undefined))
+                    }} />
                   <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'rewards', r.id, `Reward “${r.text || item?.name || 'reward'}” removed.`)}>
                     <Ico as={X} />
                   </button>

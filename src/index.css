@@ -104,6 +104,7 @@ a:hover { text-decoration-color: currentColor; }
 /* The browser makes <small> a step smaller each time it is nested: never under 12 px (POLISH-3). */
 small { font-size: max(.8rem, .83em); }
 .lead { font-size: 1.1rem; color: var(--muted); margin-top: 0; }
+.campaign-pitch { white-space: pre-line; } /* (the lines as the GM wrote them, CAMPAIGN-25) */
 .error { color: var(--danger); }
 code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; }
 
@@ -573,7 +574,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   :is(a, button).tag { position: relative; }
   :is(a, button).tag::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
   .tags:has(> :is(a, button).tag) { row-gap: .6em; }
-  .modal header button { min-width: 44px; min-height: 44px; }
+  .modal header button:not(.help-button) { min-width: 44px; min-height: 44px; }
   /* Date and time: the weather's buttons and a clock's "fills by itself" are whole fingertips. */
   .weather-tools :is(button, select), .clock-fills select { min-height: 44px; }
   /* The GM previewing as a player: the way back is a whole fingertip too. */
@@ -867,6 +868,10 @@ button.social.facebook .social-icon { background: #1877f2; }
 .thread-column h2 .count { margin-left: 0; }
 .thread-column > p { margin: 0; }
 .thread-card { background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 8px; padding: .55em .7em; display: flex; flex-direction: column; gap: .25em; margin-top: .4em; }
+/* A word too long for its box breaks (one as long as a line pushed its card, table or window out, CAMPAIGN-18). */
+.thread-card, .objective-list li, .stock-table td:first-child, .modal h2, .modal li, .modal p { overflow-wrap: anywhere; }
+.stock-table td:first-child { min-width: 7em; }
+.objective-list li > :first-child { min-width: 0; }
 .thread-card.status-active { border-left-color: var(--accent); }
 .thread-card.urgency-high { border-left-color: var(--danger); }
 .thread-card.status-done, .thread-card.status-failed, .thread-card.status-dropped { opacity: .75; border-left-color: var(--border); }
@@ -944,7 +949,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 @media (max-width: 800px) {
   :is(.member-actions, .rename-form) :is(button, input) { min-height: 44px; }
 }
-.mode-switch .button.block { text-align: center; }
+.mode-switch .button.block { text-align: center; color: var(--text); } /* (“My character”: a pale button takes the page's ink, not the bar's, PLAYERS-13) */
 
 /* Player notes and the scratchpad */
 .player-notes { display: flex; flex-direction: column; gap: .5em; }
@@ -1054,6 +1059,8 @@ span.planner-cell { border-color: transparent; }
 .day-pick { display: flex; flex-wrap: nowrap; width: 100%; max-width: 24em; }
 .day-pick button { flex: 1 1 auto; padding: .35em .1em; min-width: 0; justify-content: center; }
 @media (max-width: 800px) { .day-pick button { font-size: .9rem; } }
+/* A phone has no room for seven on a line, and Sunday went off its end (PLAYERS-9): four, then three. */
+@media (max-width: 520px) { .day-pick { flex-wrap: wrap; } .day-pick button { flex: 1 0 24%; } }
 .planner-key { margin: .2em 0 .6em; }
 .planner-key .cell { display: inline-flex; vertical-align: middle; }
 .usual-days, .planner-add { align-items: center; margin: .5em 0; }
@@ -1262,6 +1269,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .clock-list.compact { gap: .5em 1em; }
 .clock-row { display: flex; gap: .6em; align-items: center; }
 .clock-row.done strong { text-decoration: line-through; }
+/* Never squeezed by a long name beside it (CAMPAIGN-5). */
+.clock-face { flex: none; }
 .clock-face path { fill: var(--panel-2); stroke: var(--border); stroke-width: 1.5; }
 .clock-face path.filled { fill: var(--danger); }
 .clock-face.full path.filled { fill: var(--accent); }
@@ -1272,6 +1281,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .clock-row .clock-info { flex: 1; }
 .clock-row .clock-info > strong { padding-right: 2.2em; }
 .clock-row .clock-remove { position: absolute; top: 0; right: 0; }
+.clock-row .row button { justify-content: center; }
 /* A planned fight's button may carry a long name: it wraps rather than pushing the Lectern sideways. */
 .encounter-button { white-space: normal; text-align: left; max-width: 100%; }
 
@@ -1381,6 +1391,7 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .world-cover .world-today .muted { color: rgb(243 233 214 / .75); }
 .world-cover .world-today button { background: rgb(0 0 0 / .3); color: #f3e9d6; border-color: rgb(255 255 255 / .18); }
 .world-cover .help-button { color: #f3e9d6; }
+.world-cover .holiday { color: #f0b65c; } /* (on the dark cover in every look, PLAYERS-13) */
 .new-page-menu .menu { max-height: 60vh; overflow: auto; }
 .new-page-menu .menu button { display: flex; gap: .5em; align-items: center; }
 .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1em; align-items: start; }
@@ -1565,8 +1576,10 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .room-facts dt { color: var(--muted); font-size: max(.8rem, .78em); }
 .room-facts dd { margin: 0; font-size: .92em; }
 .room-me { gap: .8em; }
+.room-me > h3, .room-me .wants-box h3 { font-size: 1.1rem; } /* (they were smaller than the words under them, PLAYERS-18) */
+.room-me .note-meta { font-size: .85rem; color: var(--muted); }
 .me-actions { gap: .5em; }
-.me-actions .button, .me-actions button { min-height: 44px; }
+.me-actions .button, .me-actions button:not(.help-button) { min-height: 44px; } /* (a window opened from here has tips of its own, PLAYERS-18) */
 .two-buttons { gap: .5em; }
 .two-buttons .button { flex: 1; justify-content: center; min-height: 44px; }
 .party-faces { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .2em 1.2em; }
@@ -1635,7 +1648,13 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .table-rolls li.low .roll-total-small { color: var(--danger); }
 .roll-total-small { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.15rem; min-width: 1.8em; text-align: right; }
 .your-turn { position: fixed; top: calc(var(--topbar-h) + .8em); left: 50%; transform: translateX(-50%); z-index: 2400; background: var(--accent); color: var(--accent-ink); padding: .8em 1.2em; border-radius: var(--radius); box-shadow: var(--shadow); display: flex; gap: .8em; align-items: center; max-width: calc(100vw - 2em); flex-wrap: wrap; font-size: 1.05rem; }
-.your-turn .muted { color: inherit; opacity: .8; }
+.your-turn .muted { color: inherit; opacity: 1; }
+/* PLAYERS-1: on the banner's gold only its own words take the banner's ink; its boxes and buttons sit on a panel, so they take the page's. */
+.your-turn :is(button:not(.primary, .ghost, .link, .help-button), input) { color: var(--text); }
+.your-turn button.primary { border-color: currentColor; }
+.your-turn :is(button.ghost, button.link, .error) { color: inherit; }
+.your-turn button.link { text-decoration: underline; text-underline-offset: 2px; }
+.your-turn .error { font-weight: 600; }
 .table-signals { position: fixed; right: 1em; bottom: 1em; z-index: 2300; display: flex; flex-direction: column; gap: .5em; max-width: min(420px, calc(100vw - 2em)); }
 .table-signal { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: .7em .9em; box-shadow: var(--shadow); }
 .table-signal > span { flex: 1; min-width: 12em; }
@@ -1783,6 +1802,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 /* In a panel a name breaks between its words before the last column (inspiration's +) goes out of sight. */
 .lectern-panel .party-glance td:first-child { white-space: normal; }
 .party-glance-extra { width: 1%; white-space: nowrap; }
+.party-glance > .row { margin-top: .5em; }
 .party-glance-choose { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .4em; }
 .party-glance-choose form { flex-basis: 100%; }
 
@@ -2578,7 +2598,10 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 /* Players' Now: the HP tile can be changed in place; the live stage has one column; the dice card at the foot. */
 .room-now.one { grid-template-columns: minmax(0, 1fr); }
 .number-tiles .tile-value { padding: 0; min-height: 0; font-weight: 600; text-align: left; }
-.number-tiles dd:has(.tile-edit) { overflow: visible; white-space: normal; }
+.number-tiles dd:has(.tile-edit, .tile-value) { overflow: visible; white-space: normal; }
+/* PLAYERS-8: while you type a new number its tile has the whole row, so the box and its buttons stay on one line. */
+.number-tiles > div:has(.tile-edit) { grid-column: 1 / -1; }
+.number-tiles .tile-value { flex-wrap: wrap; gap: 0 .35em; white-space: normal; }
 .tile-edit { display: flex; flex-wrap: wrap; gap: .3em; align-items: center; }
 .tile-edit input { width: 4.5em; padding: .2em .4em; }
 .room-dice-foot { margin-top: 1em; }
@@ -2966,6 +2989,13 @@ span.arms-coming { filter: none; }
   .sidebar:not([data-open]) .areas .area .count { position: absolute; top: -.1em; right: -.1em; margin: 0; font-size: .8rem; padding: 0 .35em; }
   .sidebar:not([data-open]) .areas .area-group.on .area { background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); }
   .sidebar:not([data-open]) .sidebar-foot .nav-foot-link { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* PLAYERS-5: a player's X-card stays in reach in the strip of icons, as a red hand; the rest of the foot waits for the open menu. */
+  .sidebar:not([data-open]) .mode-switch:has(> .xcard) { display: block; }
+  .sidebar:not([data-open]) .mode-switch:has(> .xcard) > :not(.xcard) { display: none; }
+  .sidebar:not([data-open]) .xcard.small { margin: 0; }
+  .sidebar:not([data-open]) .xcard-button { min-height: 44px; padding: 0; font-size: 1.25rem; }
+  .sidebar:not([data-open]) .xcard > span { position: fixed; left: 68px; bottom: 1em; z-index: 960; width: 18em; max-width: calc(100vw - 80px); padding: .6em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+  .sidebar:not([data-open]) .xcard > span.error { color: var(--danger); }
 }
 /* Round 3, the lectern group: the Lectern on a laptop (the owner's answer 9a). A phone is left as it was. */
 @media (max-width: 800px) {
@@ -3088,7 +3118,9 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .page-actions { flex-wrap: nowrap; }
   .page-actions:has(.page-more.open) { flex-wrap: wrap; }
   .page-actions > .primary { flex: 1 1 auto; }
-  .page-actions > :not(.page-more, .menu-wrap) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-actions .modal-backdrop { white-space: normal; }
+  /* (never a window opened from one of them: its paragraphs were cut to one line, PLAYERS-2) */
+  .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* PAGES-6: writing on a phone. The editor's jump row scrolls away with the page, the formatting
      buttons are one row that scrolls sideways (the secret passages first after Undo and Redo), and while
      the text has the keyboard the Save bar stops sticking to the foot and waits at the end of the form. */
@@ -3178,6 +3210,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .room-welcome h2 { margin: 0 2.4em .4em 0; display: flex; align-items: center; gap: .4em; font-size: 1.15rem; }
 .room-welcome p { margin: .3em 0; }
 .room-welcome-tabs { margin: .3em 0 .7em; padding-left: 1.2em; display: flex; flex-direction: column; gap: .25em; }
+.room-welcome > button:last-child { align-self: flex-start; min-width: 7em; justify-content: center; }
 .room-welcome-close { position: absolute; top: .4em; right: .4em; min-width: 44px; min-height: 44px; justify-content: center; }
 .room-head-xcard { flex-basis: 100%; }
 .room-head-xcard .xcard { margin: .3em 0 0; }

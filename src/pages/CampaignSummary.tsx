@@ -8,12 +8,12 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { worldPath } from '../paths'
-import { canSeeSession } from '../threads'
+import { canSeeSession, nextSessions, useWorldSessions } from '../threads'
 import { usePlayingNow } from '../stage'
 import { ForcePlayerView, useViewMode } from '../viewMode'
 import { copyNow } from '../ai/OpenInChat'
 import { toast } from '../undo'
-import { SUMMARY_PARTS, summaryFacts, summaryText, useSummaryParts, writtenOf, type SummaryPart } from '../campaignSummary'
+import { partLabel, SUMMARY_PARTS, summaryFacts, summaryText, useSummaryParts, writtenOf, type SummaryPart } from '../campaignSummary'
 import { SummaryBody } from '../campaignSummaryView'
 import '../campaignSummary.css'
 
@@ -29,16 +29,20 @@ export default function CampaignSummary() {
   const [params, setParams] = useSearchParams()
   const playing = usePlayingNow(worldId)
   const all = useLiveQuery(() => db.campaigns.where({ worldId }).toArray(), [worldId])
+  const sessions = useWorldSessions(worldId)
   const asked = params.get('c') ?? ''
   const fromAddress = useFromAddress('campaigns', asked)
   const playingSessions = useLiveQuery(async () => (playing.length ? await db.sessions.bulkGet(playing) : []), [playing.join()])
   if (!world || all === undefined || (asked && fromAddress === undefined)) return <Skeleton />
   const campaigns = all.filter((c) => isGM || c.visibility !== 'gm').sort((a, b) => b.createdAt - a.createdAt)
   // The one in the address, else the one being played now, else the newest one still running.
+  const inHand = nextSessions(campaigns, sessions, playing)[0]?.campaign.id
   const playedNow = playingSessions?.find((s) => s && campaigns.some((c) => c.id === s.campaignId))?.campaignId
   const campaign =
     (fromAddress && fromAddress.worldId === worldId && campaigns.find((c) => c.id === fromAddress.id)) ||
     campaigns.find((c) => c.id === playedNow) ||
+    // The one the top bar and the Desk are on (CAMPAIGN-23).
+    campaigns.find((c) => c.id === inHand) ||
     campaigns.find((c) => c.status === 'active') ||
     campaigns[0]
   const players = !isGM || params.get('v') === 'players'
@@ -121,7 +125,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
   const written = isGM ? writtenOf(world, campaign.id)?.text : campaign.storySoFar
   const print = `${worldPath(world.id)}/print/c/${campaign.id}${isGM ? '' : '?copy=players'}`
   const copy = async () => {
-    const ok = await copyNow(summaryText({ name: campaign.name, facts, has: (p: SummaryPart) => has(p), written, calendar: world.calendar }))
+    const ok = await copyNow(summaryText({ name: campaign.name, facts, has: (p: SummaryPart) => has(p), written, calendar: world.calendar, gm: isGM }))
     if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
@@ -134,7 +138,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
         {SUMMARY_PARTS.map((p) => (
           <label key={p.id} className="tick">
             <input type="checkbox" checked={has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
-            {p.id === 'written' && !isGM ? 'The story so far' : p.label}
+            {partLabel(p, isGM)}
           </label>
         ))}
       </fieldset>

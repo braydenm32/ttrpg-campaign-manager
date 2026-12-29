@@ -17,7 +17,8 @@ const keyOf = (k: MakeKind) => `${k.type}:${k.customType ?? ''}`
 /**
  * The kinds a picker offers to make (PAGES-4): the kinds of page it lists, the commonest first, at
  * most four (a box of places offers a place, a box of people a person); a list of every kind, or an
- * empty one, offers the usual few.
+ * empty one, offers the usual few. So does one whose only pages are the party: that is a new world
+ * just after its characters were added, not a list of characters (CAMPAIGN-11).
  */
 export function kindsToMake(entities: Entity[]): MakeKind[] {
   const count = new Map<string, { kind: MakeKind; n: number }>()
@@ -28,7 +29,7 @@ export function kindsToMake(entities: Entity[]): MakeKind[] {
     c.n++
     count.set(keyOf(kind), c)
   }
-  if (!count.size || count.size > 6) return MAKE_TYPES.slice(0, 4).map((type) => ({ type }))
+  if (!count.size || count.size > 6 || [...count.values()].every((c) => c.kind.type === 'pc')) return MAKE_TYPES.slice(0, 4).map((type) => ({ type }))
   return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((c) => c.kind)
 }
 

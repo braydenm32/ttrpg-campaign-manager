@@ -652,7 +652,15 @@ export function GameClockCard({ world }: { world: World }) {
                 </button>
               ))}
             </span>
-            <select aria-label="Where on the players’ screen" value={c.place ?? 'br'} onChange={(e) => editClock(id, (x) => ({ ...x, place: e.target.value as GameTime['place'] }))}>
+            <select
+              aria-label="Where on the players’ screen"
+              value={c.place ?? 'br'}
+              onChange={(e) => {
+                // Read now: the save runs later, when the list has gone back to how it was (CAMPAIGN-1).
+                const place = e.target.value as GameTime['place']
+                void editClock(id, (x) => ({ ...x, place }))
+              }}
+            >
               <option value="br">Bottom right corner</option>
               <option value="bl">Bottom left corner</option>
               <option value="tr">Top right corner</option>

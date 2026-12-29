@@ -21,7 +21,7 @@ import { SessionScheduler } from '../players/Schedule'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { Compass, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { pagePath, typePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
 import { glide, useKeepScroll } from '../jump'
@@ -132,7 +132,7 @@ export default function CampaignPage() {
           )}
         </div>
       </header>
-      {!isGM && campaign.description && <p className="lead">{campaign.description}</p>}
+      {!isGM && campaign.description && <p className="lead campaign-pitch">{campaign.description}</p>}
 
       <section>
         <h2>
@@ -198,7 +198,7 @@ export default function CampaignPage() {
           )}
           <h2>{isGM ? 'Open quests in this world' : 'Open leads in this world'} <Help topic="openQuests" /></h2>
           {quests.length === 0 ? (
-            <Empty>None.</Empty>
+            <Empty>{isGM ? <>None open. <Link to={typePath(worldId, 'quest')}>Add a quest or a hook</Link></> : 'None open just now.'}</Empty>
           ) : (
             <ul className="entity-list">
               {quests.map((e) => (

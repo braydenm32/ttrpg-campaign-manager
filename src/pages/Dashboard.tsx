@@ -1314,7 +1314,7 @@ export function NewCampaign({
           Which game?
           <select value={system} onChange={(e) => setSystem(e.target.value)}>
             {!system && <option value="">Not picked yet (no rules in particular)</option>}
-            {/* The world's own words for its game, when they aren't on the list (WORLDBUILDING-2). */}
+            {/* The world's own words for its game, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
             {notListed(GAME_SYSTEMS, defaultSystem).map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -1323,7 +1323,7 @@ export function NewCampaign({
             ))}
           </select>
         </label>
-        <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>
+        {!seen && <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>}
         <div className="row end">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!name.trim()}>Create</button>

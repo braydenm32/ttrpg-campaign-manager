@@ -8,7 +8,7 @@ import { WantThis } from './atTheTable'
 import { BuyThis } from './players/buyThis'
 import { Ico } from './icons'
 import { pagePath } from './paths'
-import { changeCoin, coinKey, readPrice, tidyPurse } from './purse'
+import { changeCoin, coinKey, purseWords, readPrice, tidyPurse } from './purse'
 import { toast } from './undo'
 import { onePress } from './onePress'
 
@@ -88,7 +88,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
           <Help topic="shopOpen" />
         </label>
       )}
-      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purse.map((c) => `${c.amount} ${c.name}`).join(', ')}</p>}
+      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purseWords(purse)}</p>}
       <div className="table-scroll">
         <table className="stock-table">
           <thead>
@@ -111,12 +111,14 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
-                    {open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
+                    {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
                   </td>
                 )}
                 {isGM && (
                   <td>
-                    {world && (
+                    {/* The last one has gone (CAMPAIGN-3): one more can't be sold until there is one. */}
+                    {i.quantity === 0 && <span className="muted small">None left</span>}
+                    {world && i.quantity !== 0 && (
                       <button className="small" onClick={() => void onePress(`sell:${i.id}`, () => sellToParty(i, world))} title="Into the party stash, and the price out of the purse">
                         Sold to the party
                       </button>

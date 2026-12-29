@@ -12,6 +12,7 @@ import { ChartPieSlice } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
+import { sureTheyMayKnow } from './SecretNamesWarning'
 import { toast } from './undo'
 import { cleanCalendar, formatDate } from './calendar'
 import { setClockFill } from './worldDate'
@@ -95,9 +96,10 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
               <input
                 type="checkbox"
                 checked={!!clock.known}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const known = e.target.checked
-                  changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
+                  if (known && owner.visibility === 'players' && !(await sureTheyMayKnow(worldId, clock.name))) return
+                  await changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
                 }}
               />{' '}
               Players know
@@ -330,7 +332,7 @@ export default function ClocksPage() {
       {isGM && <NewClock entities={entities} />}
       {all.length === 0 ? (
         <Empty>
-          {isGM ? 'No clocks yet. Open a faction, a villain or a thread and add one from its Clocks box.' : 'Your GM hasn’t shared any clocks.'}
+          {isGM ? 'No clocks yet. Make one with + New clock above, or from the Clocks box on a faction’s, a villain’s or a quest’s page.' : 'Your GM hasn’t shared any clocks.'}
         </Empty>
       ) : (
         <>

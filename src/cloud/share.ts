@@ -107,6 +107,12 @@ export async function downloadFiles(from: { token: string } | { world: string },
 }
 
 /**
+ * What this player just did themselves, by page (the server's ids): the words of `whatChanged`, or 'new'
+ * for a page it made. It isn't news to them, so the banner leaves it out (PLAYERS-7).
+ */
+export type MyChange = Record<string, string[]>
+
+/**
  * Stores a player-safe world on this device as a read-only copy. Ids get a suffix (copyTail in
  * paths.ts) so the copy never collides with the GM's own world when both are on one device.
  */
@@ -116,6 +122,7 @@ export async function storePlayerCopy(
   suffix: string,
   info: Omit<SharedInfo, 'fetchedAt'>,
   download: (assetIds: string[]) => Promise<Map<string, Blob>>,
+  mine: MyChange = {},
 ) {
   const id = (x: string) => x + suffix
   const opt = (x?: string | null) => (x ? id(x) : undefined)
@@ -173,7 +180,7 @@ export async function storePlayerCopy(
     for (const e of p.entities) {
       const was = oldPages.get(id(e.id))
       if (!was) continue
-      const what = whatChanged(was, { ...e, heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), imageId: opt(e.imageId) })
+      const what = whatChanged(was, { ...e, heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), imageId: opt(e.imageId) }).filter((w) => !mine[e.id]?.includes(w))
       if (what.length) changed[id(e.id)] = [...new Set([...(changed[id(e.id)] ?? []), ...what])]
     }
     const recaps = p.sessions.filter((s) => {
@@ -183,7 +190,7 @@ export async function storePlayerCopy(
     const hadHandouts = new Set((before.handouts ?? []).map((h) => h.id))
     const handoutIds = (p.world?.handouts ?? []).map((h) => h.id)
     news = {
-      entityIds: keep(news?.entityIds, pageIds, pageIds.filter((x) => !hadPages.has(x))),
+      entityIds: keep(news?.entityIds, pageIds, pageIds.filter((x, i) => !hadPages.has(x) && !mine[p.entities[i].id]?.includes('new'))),
       sessionIds: keep(news?.sessionIds, sessionIds, sessionIds.filter((x) => !hadSessions.has(x))),
       questionIds: keep(news?.questionIds, questionIds, (questions ?? []).filter((q) => q.answer && !wasAnswered.has(q.id)).map((q) => q.id)),
       changed,

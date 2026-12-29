@@ -16,8 +16,12 @@ export interface PlayerChoice {
 }
 
 /** The players who have joined the GM's synced world, with the characters they play. */
-export function useWorldPlayers(world: World | null | undefined, entities: Entity[]) {
-  const { user } = useAuthSession()
+export const useWorldPlayers = (world: World | null | undefined, entities: Entity[]) => useWorldPlayersNow(world, entities).players
+
+/** The same, and whether the list is still on its way (`waiting`): signing in is being checked, or the server hasn't answered. */
+function useWorldPlayersNow(world: World | null | undefined, entities: Entity[]) {
+  const { user, loading } = useAuthSession()
+  const [asked, setAsked] = useState<string>()
   const [players, setPlayers] = useState<PlayerChoice[]>()
   const cloudId = world && !world.shared && world.cloud?.enabled && user ? world.id : undefined
   useEffect(() => {
@@ -35,12 +39,16 @@ export function useWorldPlayers(world: World | null | undefined, entities: Entit
       .catch(() => {
         // Offline: no player list for now.
       })
+      .finally(() => live && setAsked(cloudId))
     return () => {
       live = false
     }
   }, [cloudId])
   const names = new Map(entities.map((e) => [e.id, e.name]))
-  return (players ?? []).map((p) => ({ ...p, playsIds: p.plays.filter((id) => names.has(id)), plays: p.plays.flatMap((id) => (names.has(id) ? [names.get(id)!] : [])) }))
+  return {
+    players: (players ?? []).map((p) => ({ ...p, playsIds: p.plays.filter((id) => names.has(id)), plays: p.plays.flatMap((id) => (names.has(id) ? [names.get(id)!] : [])) })),
+    waiting: !!world && !world.shared && !!world.cloud?.enabled && (loading || (!!cloudId && asked !== cloudId)),
+  }
 }
 
 export const playerLabel = (p: PlayerChoice) => (p.plays.length ? `${p.name} (${p.plays.join(', ')})` : p.name)
@@ -109,7 +117,7 @@ export function RevealedToBadge({ entity, world, entities, isGM }: { entity: Ent
 export function PreviewAsPicker({ world }: { world: World }) {
   const { previewAs, setPreviewAs } = useViewMode()
   const pcs = useLiveQuery(() => db.entities.where({ worldId: world.id }).filter((e) => e.type === 'pc').toArray(), [world.id]) ?? []
-  const players = useWorldPlayers(world, pcs)
+  const { players, waiting } = useWorldPlayersNow(world, pcs)
   const joined = !!world.cloud?.enabled && players.length > 0
   const choices = joined
     ? players.map((p) => ({ id: p.userId, label: playerLabel(p), as: { userId: p.userId, name: p.name, characterNames: p.plays, characterIds: p.playsIds } }))
@@ -123,9 +131,13 @@ export function PreviewAsPicker({ world }: { world: World }) {
   // The characters each plays count too: they decide which campaigns' pages the preview shows.
   const ids = choices.map((c) => `${c.id}:${c.as.characterIds?.join(',') ?? ''}`).join('\n')
   useEffect(() => {
+    // The players who joined come a moment after the page (PLAYERS-6): nobody is picked until they are here,
+    // or a reload showed the first character of the alphabet, whom nobody plays, and kept them.
+    if (waiting) return
     const again = previewAs && choices.find((c) => c.id === previewAs.userId)
     if (again && again.as.characterIds?.join(',') !== previewAs?.characterIds?.join(',')) return setPreviewAs(again.as)
-    if (previewAs || !choices.length) return
+    // Picked before, and still one of the choices (a character picked while there was no list of players isn't).
+    if (again || !choices.length) return
     let stored: string | null = null
     try {
       stored = localStorage.getItem(key)
@@ -136,8 +148,8 @@ export function PreviewAsPicker({ world }: { world: World }) {
     setPreviewAs((choices.find((c) => c.id === stored) ?? choices[0]).as)
     // Picked again only when the choices themselves change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, key])
-  if (!choices.length) return null
+  }, [ids, key, waiting])
+  if (!choices.length || waiting) return null
   return (
     <label className="preview-as small">
       <span>

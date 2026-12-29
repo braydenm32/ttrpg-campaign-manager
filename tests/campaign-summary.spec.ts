@@ -63,7 +63,7 @@ test('the sums: played sessions, each version’s line, loose ends, the cast and
   expect(JSON.stringify({ ...players, played: [] })).not.toMatch(/ZZSHORT|ZZGMRECAP|ZZCLUE|ZZHIDDENCLOCK/)
   expect(players.loose.waiting).toBeUndefined()
 
-  const text = summaryText({ name: 'The Drowned Bell', facts: gm, has: (p) => p !== 'cast', written: 'All of it, with [[Vey]].' })
+  const text = summaryText({ name: 'The Drowned Bell', facts: gm, has: (p) => p !== 'cast', written: 'All of it, with [[Vey]].', gm: true })
   expect(text).toContain('# The Drowned Bell')
   expect(text).toContain('All of it, with Vey.')
   expect(text).toContain('#1 Session 1')
