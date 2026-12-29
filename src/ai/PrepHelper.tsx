@@ -85,7 +85,7 @@ function PrepHelperWithAi({ world, session, entities }: { world: World; session:
   const said = feedback.list.filter((f) => earlier.some((s) => s.id === f.sessionId) && (f.star.trim() || f.wish.trim()))
   const senders = new Set(said.map((f) => f.userId)).size
 
-  const build = () => {
+  const build = (copy = false) => {
     // Pages of another campaign stay out of this one's prep (the shared world's pages are in).
     const entities = every.filter((e) => inCampaign(e, session.campaignId, campaignIds))
     const party = partyOf(entities, session.campaignId, { activeOnly: true })
@@ -102,7 +102,7 @@ function PrepHelperWithAi({ world, session, entities }: { world: World; session:
 
 If the GM says where the party is heading next or gives their own ideas, those come first: they're the GM's plan, so build the strong start, the scenes, the clues and the people around them, and turn any new thread, quest or clue they name into scenes and clues that lead to it. Keep what they wrote as they meant it; don't change it into something else. Their ideas may be new to the world, so you don't need a page for them.
 
-Build on what has actually happened and on threads that are open. The party's wants and hooks (listed on each character) are the best place to start: give one or two open ones a scene or a clue, above all one untouched for a while. Don't tie off a want for the players; give them the chance to. Prefer what's already in the world over inventing; when you do invent, keep it small and say so. Read any page you need with read_pages.
+Build on what has actually happened and on threads that are open. The party's wants and hooks (listed on each character) are the best place to start: give one or two open ones a scene or a clue, above all one untouched for a while. Don't tie off a want for the players; give them the chance to. Prefer what's already in the world over inventing; when you do invent, keep it small and say so. ${copy ? 'If you need to know more about a page, ask me for it and I’ll paste it here.' : 'Read any page you need with read_pages.'}
 
 Answer with exactly these four headings and nothing before the first:
 ## Strong start
