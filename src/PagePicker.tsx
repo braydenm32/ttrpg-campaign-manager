@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Entity } from './db'
 import { TypeIcon } from './icons'
 import { fold } from './text'
@@ -41,7 +41,10 @@ export function PagePicker({
 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
+  // The line the arrow keys are on; undefined until they move: the first page found, or none when nothing is.
+  const [moved, setMoved] = useState<number>()
+  const listId = useId()
+  const list = useRef<HTMLUListElement>(null)
   const picked = value ? entities.find((e) => e.id === value) : undefined
   const needle = fold(q.trim())
   const names = (e: Entity) => [e.name, ...(e.aliases ?? [])].map(fold)
@@ -58,6 +61,16 @@ export function PagePicker({
         ...(recent ? [...entities].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)) : entities).filter((e) => !suggested.includes(e.id)).sort((a, b) => Number(a.type === 'table') - Number(b.type === 'table')),
       ]
   const shown = found.slice(0, 12)
+  // The arrows go through Clear, the pages and then the Make buttons, in the order they are drawn (A11Y-7).
+  const clears = value !== undefined && picked ? 1 : 0
+  const makes = clears + shown.length
+  const active = moved ?? (shown.length ? clears : -1)
+  const optionId = (i: number) => `${listId}-${i}`
+  const lineAt = (i: number) => list.current?.querySelector<HTMLElement>(`#${CSS.escape(optionId(i))}`)
+  const moveTo = (i: number) => {
+    setMoved(i)
+    lineAt(i)?.scrollIntoView({ block: 'nearest' })
+  }
   const choose = (id: string, made?: Entity) => {
     onPick(id, made)
     setQ('')
@@ -69,52 +82,67 @@ export function PagePicker({
         role="combobox"
         aria-expanded={open}
         aria-label={label ?? placeholder}
+        aria-autocomplete="list"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
         autoComplete="off"
         value={open || !picked ? q : picked.name}
         placeholder={picked && open ? picked.name : placeholder}
         onFocus={() => {
           setOpen(true)
-          setActive(0)
+          setMoved(undefined)
         }}
         onBlur={() => setOpen(false)}
         onChange={(e) => {
           setQ(e.target.value)
-          setActive(0)
+          setMoved(undefined)
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
-            setOpen(true)
-            setActive((a) => Math.max(0, Math.min(shown.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))))
-          } else if (e.key === 'Enter' && open && shown[active]) {
+            if (!open) return setOpen(true)
+            const to = active + (e.key === 'ArrowDown' ? 1 : -1)
+            if (lineAt(to)) moveTo(to)
+          } else if (e.key === 'Enter' && (open || q.trim())) {
+            // Enter here never presses the page's own Save while a name is being typed: that closed the
+            // editor and lost the name (A11Y-8). With nothing found it goes to the first Make button.
             e.preventDefault()
-            choose(shown[active].id)
+            if (!open) return setOpen(true)
+            const lit = lineAt(active)
+            if (lit) lit.querySelector('button')?.click()
+            else if (lineAt(makes)) moveTo(makes)
           } else if (e.key === 'Escape') setOpen(false)
         }}
       />
       {open && (
-        <ul className="page-picker-list" role="listbox">
-          {value !== undefined && picked && (
-            <li>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => choose('')}>
+        <span className="sr-only" role="status">
+          {shown.length === 0 && 'Nothing matches.'}
+        </span>
+      )}
+      {open && (
+        // (tabIndex: a list that scrolls is a Tab stop of its own in some browsers, and Tab here should go on to the next box.)
+        <ul className="page-picker-list" role="listbox" id={listId} ref={list} tabIndex={-1} aria-label={label ?? placeholder}>
+          {clears > 0 && (
+            <li id={optionId(0)} role="option" aria-selected={active === 0} className={active === 0 ? 'active' : ''}>
+              <button type="button" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setMoved(0)} onClick={() => choose('')}>
                 <span className="muted">Clear</span>
               </button>
             </li>
           )}
           {shown.map((e, i) => (
-            <li key={e.id} className={i === active ? 'active' : ''}>
-              <button type="button" onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => choose(e.id)}>
+            <li key={e.id} id={optionId(clears + i)} role="option" aria-selected={clears + i === active} className={clears + i === active ? 'active' : ''}>
+              <button type="button" tabIndex={-1} onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setMoved(clears + i)} onClick={() => choose(e.id)}>
                 <TypeIcon type={e.type} /> {e.name}
                 {suggested.includes(e.id) && !needle && <small className="muted"> · here</small>}
                 {e.summary && recent && <small className="muted page-picker-summary"> · {e.summary.length > 60 ? `${e.summary.slice(0, 58).trim()}…` : e.summary}</small>}
               </button>
             </li>
           ))}
-          {shown.length === 0 && <li className="muted small">Nothing matches.</li>}
+          {shown.length === 0 && <li className="muted small" role="option" aria-selected="false" aria-disabled="true">Nothing matches.</li>}
           {make !== false && needle && !entities.some((e) => names(e).includes(needle)) && (
-            <MakeInPicker name={q.trim()} entities={entities} kinds={make} onMade={(e) => choose(e.id, e)} />
+            <MakeInPicker name={q.trim()} entities={entities} kinds={make} onMade={(e) => choose(e.id, e)} lit={active - makes} idFor={(i) => optionId(makes + i)} />
           )}
-          {found.length > shown.length && <li className="muted small">{found.length - shown.length} more. Keep typing to narrow it down.</li>}
+          {found.length > shown.length && <li className="muted small" role="option" aria-selected="false" aria-disabled="true">{found.length - shown.length} more. Keep typing to narrow it down.</li>}
         </ul>
       )}
     </div>
