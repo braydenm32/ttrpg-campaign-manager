@@ -150,7 +150,9 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
  * Ruler is on, a drag on the map draws (the browser doesn't scroll or zoom the page meanwhile).
  */
 .leaflet-table-drawings-pane, .leaflet-table-drawings-pane * { pointer-events: none !important; }
-.leaflet-container.drawing-on { touch-action: none; cursor: crosshair; }
+/* (said twice so it outweighs the map library's own .leaflet-container.leaflet-touch-zoom, which loads after this file and takes the finger back for scrolling: MAPSPLAY-3) */
+.leaflet-container.drawing-on.drawing-on { touch-action: none; }
+.leaflet-container.drawing-on { cursor: crosshair; }
 .leaflet-container.drawing-on .leaflet-interactive, .leaflet-container.drawing-on .leaflet-marker-icon { cursor: crosshair; }
 .ruler-chip-at { pointer-events: none; }
 .ruler-chip {

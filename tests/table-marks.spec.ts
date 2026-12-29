@@ -876,6 +876,23 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
 
     // Press and drag six squares: the GM's map shows Sam's ruler, dashed in Wren's colour, "Wren · 30 ft".
     await tools.getByRole('button', { name: 'Ruler' }).click()
+    // With a finger first (real touch events, MAPSPLAY-3): the browser leaves the whole drag to the ruler, and takes none of it for scrolling.
+    await expect(layer.locator('.leaflet-container')).toHaveCSS('touch-action', 'none')
+    {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      const [a, b] = [await spot(page, PHONE_MAP, [455, 105]), await spot(page, PHONE_MAP, [455, 525])]
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] })
+      for (let i = 1; i <= 12; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + ((b.x - a.x) * i) / 12, y: a.y + ((b.y - a.y) * i) / 12 }] })
+        await page.waitForTimeout(30)
+      }
+      await expect(gmChip).toHaveText('Wren · 30 ft · 6 squares')
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect(gmRuler).toHaveCount(0)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await cdp.detach()
+    }
     const row = layer.getByRole('group', { name: 'Ruler' })
     const share = row.getByRole('switch', { name: 'Everyone sees it' })
     await expect(share).toHaveAttribute('aria-checked', 'true')
