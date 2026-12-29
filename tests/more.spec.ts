@@ -321,6 +321,22 @@ test.describe('Undo on the More area’s quick removes', () => {
     }
   })
 
+  test('a world’s name emptied is kept, and the line under the box says so (FRAME-37)', async ({ page, world }) => {
+    const before = await (async () => (await open(page, `/w/${world.slug}/settings?tab=world`), getRecord(page, 'worlds', world.id)))()
+    try {
+      const box = page.locator('#settings-name, main').getByLabel('Name', { exact: true }).first()
+      await box.fill('')
+      await expect(page.getByText(`it stays “${world.world.name}” until you type another`)).toBeVisible()
+      await page.waitForTimeout(900)
+      await box.blur()
+      expect(((await getRecord(page, 'worlds', world.id)) as { name?: string }).name).toBe(world.world.name)
+      await page.reload()
+      await expect(page).toHaveTitle(new RegExp(world.world.name))
+    } finally {
+      await putBack(page, 'worlds', [[world.id, before]])
+    }
+  })
+
   test('a holiday, and a page type, come back', async ({ page, world }) => {
     const before = await (async () => (await open(page, `/w/${world.slug}/date?calendar=edit`), getRecord(page, 'worlds', world.id)))()
     try {
