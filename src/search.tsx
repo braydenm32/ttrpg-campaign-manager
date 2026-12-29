@@ -130,7 +130,8 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
 export function searchReady(query: string, ready: ReadyWorld, { worldId, world }: { worldId: string; world?: World | null }): Hit[] {
   const qq = readQuery(query)
   const { q, words } = qq
-  if (!q) return []
+  // Nothing but signs (a lone “>” in the player view) asks for no page (FRAME-43).
+  if (!words.length) return []
   const { isGM } = ready
   const hits: Hit[] = []
   for (const p of ready.pages) {
