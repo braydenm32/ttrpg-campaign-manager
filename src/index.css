@@ -482,6 +482,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .swatches { display: flex; gap: 4px; }
 .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
 .swatch.on { border-color: var(--text); }
+/* A thin edge round every colour, so white shows on parchment and near-black on the dark look. */
+.pin-editor .swatch { box-shadow: 0 0 0 1px var(--control-line, var(--border)); }
 
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 2000; padding: 1em; }
@@ -585,6 +587,16 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .page-header > .row { flex-wrap: wrap; justify-content: flex-end; }
 
 /* Map builder */
+@media (min-width: 801px) { .builder-menu { display: flex; align-items: center; gap: .5em; } .builder-actions { align-items: center; } }
+@media (pointer: coarse) {
+  /* Fingertip sized: the sliders, the piece groups' headings, Show and Lock, and the bar's buttons on a tablet. */
+  .builder-panel input[type=range] { min-height: 44px; }
+  .piece-group > summary { min-height: 44px; box-sizing: border-box; padding-block: .7em; }
+  .builder-bar > a:first-child { min-height: 44px; display: inline-flex; align-items: center; }
+  .builder-menu > button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .map-layers td > label { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+  .map-layers td > label input { width: 20px; height: 20px; }
+}
 .builder .map-body { background: var(--map-bg); }
 .builder-tools { display: flex; flex-direction: column; gap: 2px; padding: .5em; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; }
 .builder-tools button { flex-direction: column; gap: 0; padding: .4em .3em; font-size: .8rem; min-width: 64px; border-color: transparent; background: transparent; }
@@ -621,6 +633,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .builder-panel h2 { margin: 0; }
 .swatch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .swatch-grid button { justify-content: flex-start; font-size: .85rem; padding: .35em .5em; }
+.line-sample { flex: none; background: #efe6cc; border-radius: 3px; }
 .swatch-grid button.on, .stamp-grid button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); }
 .chip { border-radius: 4px; border: 1px solid var(--border); flex: none; }
 /* A chip you press is a control: its edge is as easy to see as a button's (POLISH-6). */
@@ -632,9 +645,9 @@ button.chip { border-color: var(--control-line, var(--border)); }
 .select-options { margin-top: .75em; display: grid; gap: .35em; }
 .select-options h3 { margin: .6em 0 0; font-size: 1rem; }
 .select-options p, .picked-panel p { margin: 0; }
-.group-list { display: grid; gap: 4px; margin: 0; padding: 0; }
+.group-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; }
 .group-list li.row { gap: 4px; flex-wrap: nowrap; align-items: center; }
-.group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-list .group-place { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .group-list form.row input, .picked-panel form.row input { flex: 1; min-width: 0; }
 .own-colours { margin: .25em 0; }
 .own-colours summary { cursor: pointer; }
@@ -3063,6 +3076,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (pointer: coarse) {
   .map-up { min-height: 44px; }
 }
+.map-card .card-title { overflow-wrap: anywhere; }
 .map-card-inside { border-left: 3px solid var(--accent); }
 .map-inside { margin: .2em 0 0; }
 /* print: the names on a printed map, and the choice between names and a key (17a), never on paper */

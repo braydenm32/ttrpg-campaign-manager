@@ -3038,7 +3038,7 @@ function PinEditor({
               <input type="checkbox" checked={joins} onChange={(e) => onJoins(e.target.checked)} /> Join to pins
             </label>
           )}
-          {reshaping && <span className="muted small">Drag a dot to move a bend. Tap a small dot to add one, a big dot to take it out.</span>}
+          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}</span>}
         </div>
       )}
       <div className="row wrap">
@@ -3116,7 +3116,7 @@ function PinEditor({
         <span>
           Layer <Help topic="pinLayers" />
         </span>
-        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade, Ruins' : 'e.g. Roads, Realms, Quest sites, Danger'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
+        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade' : 'e.g. Roads, Realms, Quests'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
         <datalist id={`pin-layers-${pin.id}`}>
           {[...new Set([...layers, ...LAYER_IDEAS])].map((c) => (
             <option key={c} value={c} />

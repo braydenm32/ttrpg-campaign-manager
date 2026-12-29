@@ -61,8 +61,9 @@ import { worldPath } from '../paths'
 import { PlacePrompt, type PlaceChoice } from '../placePrompt'
 import { askOnPlace, pinLink } from '../placeLink'
 import { PagePicker } from '../PagePicker'
+import { forDevice } from '../onPhone'
 import { Ico } from '../icons'
-import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DiceFive, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { askFirst } from '../review'
 
 type Tool = 'select' | 'hand' | 'land' | 'coast' | 'room' | 'line' | 'tiles' | 'stamp' | 'label' | 'erase'
@@ -331,7 +332,14 @@ export default function MapBuilder() {
   const { isGM } = useViewMode()
   const map = useLiveQuery(async () => (await db.maps.get(mapId)) ?? null, [mapId])
   if (map === undefined) return null
-  if (!isGM || map === null || map.worldId !== worldId || !map.drawing) return <Empty>This map can't be drawn on.</Empty>
+  if (!isGM || map === null || map.worldId !== worldId || !map.drawing) {
+    const here = map && map.worldId === worldId
+    return (
+      <Empty>
+        This map can’t be drawn on. <Link to={`${worldPath(worldId)}/maps${here ? `/${map.id}` : ''}`}>{here ? 'Back to the map' : 'See the maps'}</Link>
+      </Empty>
+    )
+  }
   return <Builder key={map.id} map={map as WorldMap & { drawing: Drawing }} />
 }
 
@@ -1385,7 +1393,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       const here = tiles[tileKey(c, r)]
       if (tileBrush.mode === 'door' || tileBrush.mode === 'broken') {
         // a doorway or broken stretch goes into a straight run of wall that's already there; clicking one again takes it out
-        if (!here) return toast('Click a square of wall to put a doorway or a broken stretch in it.')
+        if (!here) return toast(forDevice('Click a square of wall to put a doorway or a broken stretch in it.'))
         if (!markFits(tiles, c, r)) return toast('Doorways and broken stretches go in a straight run of wall, not at a corner or crossing.')
         const mark = tileMark(here) === tileBrush.mode ? undefined : tileBrush.mode
         commit({ ...drawing, tiles: { ...tiles, [tileKey(c, r)]: tileValue(tileSet(here), mark) } })
@@ -1683,7 +1691,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const groupsFull = allGroups.length >= GROUPS_MOST
 
   return (
-    <div className="map-page builder">
+    <div className={`map-page builder${TOOLS.length > 8 ? ' many-tools' : ''}`}>
       <div className="map-toolbar builder-bar">
         <Link to={`${worldPath(worldId)}/maps/${map.id}`}>← Done</Link>
         <BuilderMenuButton />
@@ -1755,7 +1763,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       <div className="map-body">
         <div className="builder-tools">
           {TOOLS.map((t) => (
-            <button key={t.id} className={tool === t.id ? 'on' : ''} title={`${t.hint} (key: ${TOOL_KEYS[t.id]})`} aria-keyshortcuts={TOOL_KEYS[t.id]} onClick={() => setTool(t.id)}>
+            <button key={t.id} className={tool === t.id ? 'on' : ''} title={`${forDevice(t.hint)} (key: ${TOOL_KEYS[t.id]})`} aria-keyshortcuts={TOOL_KEYS[t.id]} onClick={() => setTool(t.id)}>
               <span className="tool-icon">
                 <Ico as={t.icon} />
               </span>
@@ -1853,7 +1861,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               const name = choice.entity?.name ?? choice.map?.name ?? 'It'
               // a map made just now is drawn straight away (this one is saved on the way out)
               if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`, { state: { fresh: true } })
-              else toast(`“${name}” is linked: click it on the map to open it (GM only for now).`, () => db.pins.delete(pinId))
+              else toast(`“${name}” is linked: ${forDevice('click')} it on the map to open it (GM only for now).`, () => db.pins.delete(pinId))
             }}
           />
         )}
@@ -1938,10 +1946,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                   <tr key={l.id}>
                     <td>{l.label}</td>
                     <td>
-                      <input type="checkbox" aria-label={`Show ${l.label}`} checked={!drawing.hidden?.includes(l.id)} onChange={() => toggleLayer('hidden', l.id)} />
+                      <label><input type="checkbox" aria-label={`Show ${l.label}`} checked={!drawing.hidden?.includes(l.id)} onChange={() => toggleLayer('hidden', l.id)} /></label>
                     </td>
                     <td>
-                      <input type="checkbox" aria-label={`Lock ${l.label}`} checked={!!drawing.locked?.includes(l.id)} onChange={() => toggleLayer('locked', l.id)} />
+                      <label><input type="checkbox" aria-label={`Lock ${l.label}`} checked={!!drawing.locked?.includes(l.id)} onChange={() => toggleLayer('locked', l.id)} /></label>
                     </td>
                   </tr>
                 ))}
@@ -2172,7 +2180,7 @@ function ToolOptions(p: {
         {p.tool === 'label' && <Help topic="curvedLabels" />}
       </h2>
       <p className="muted small">
-        {def?.hint}. <span className="pan-tip">Key: {TOOL_KEYS[p.tool]}. Hold Space and drag to pan from any tool.</span>
+        {forDevice(def?.hint ?? '')}. <span className="pan-tip">Key: {TOOL_KEYS[p.tool]}. Hold Space and drag to pan from any tool.</span>
         <span className="pan-tip-touch">Drag with two fingers to move the map, or pinch to zoom.</span>
       </p>
       {p.tool === 'land' && top && (
@@ -2258,7 +2266,7 @@ function ToolOptions(p: {
               <option value="ground">The ground (buildings, ruins)</option>
             </select>
           </label>
-          <p className="muted small">Doors are in the Place tool: click a wall or a passage and the door fits itself across it, on the grid line.</p>
+          <p className="muted small">{forDevice('Doors are in the Place tool: click a wall or a passage and the door fits itself across it, on the grid line.')}</p>
         </>
       )}
       {(p.tool === 'coast' || (p.tool === 'land' && !top)) && (
@@ -2287,7 +2295,8 @@ function ToolOptions(p: {
           <div className="swatch-grid">
             {lines.map((s) => (
               <button key={s} className={p.lineStyle === s ? 'on' : ''} onClick={() => p.setLineStyle(s)}>
-                <svg width="34" height="12" aria-hidden>
+                {/* (on a scrap of paper, as on the map: ink on the dark panel couldn't be seen) */}
+                <svg className="line-sample" width="34" height="12" aria-hidden>
                   <path d="M2 6 H32" stroke={LINE_STYLES[s].color} strokeWidth={Math.min(6, LINE_STYLES[s].width)} strokeDasharray={LINE_STYLES[s].dash ? '6 4' : undefined} />
                 </svg>
                 {top && s === 'wall' ? 'Stone wall' : LINE_STYLES[s].label}
@@ -2312,7 +2321,7 @@ function ToolOptions(p: {
       {p.tool === 'stamp' && (
         <>
           <PiecePicker drawing={p.drawing} W={p.W} H={p.H} piece={p.piece} setPiece={p.setPiece} recent={p.recent} />
-          {city && WALL_PIECES.includes(p.piece.asset) && <p className="muted small">Click on a town wall and it fits itself into the wall, facing out of town.</p>}
+          {city && WALL_PIECES.includes(p.piece.asset) && <p className="muted small">{forDevice('Click on a town wall and it fits itself into the wall, facing out of town.')}</p>}
           <h3>
             Scatter brush <Help topic="scatterBrush" />
           </h3>
@@ -2330,7 +2339,7 @@ function ToolOptions(p: {
         <>
           <label>
             Text
-            <input value={p.labelText} onChange={(e) => p.setLabelText(e.target.value)} placeholder="Type, then click or drag on the map" />
+            <input value={p.labelText} onChange={(e) => p.setLabelText(e.target.value)} placeholder={forDevice('Type, then click or drag on the map')} />
           </label>
           <label>
             Lettering
@@ -2422,7 +2431,7 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
           </button>
         ))}
       </div>
-      <p className="muted small">{mode.hint}.</p>
+      <p className="muted small">{forDevice(mode.hint)}.</p>
       <KitPicker kits={kits} drawing={drawing} label="Walls and fences" value={set} onPick={(name) => setBrush({ set: name, mode: 'build' })} />
     </>
   )
@@ -2564,8 +2573,7 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
       {def && pool.length === 1 && <ConditionPicker asset={piece.asset} drawing={drawing} value={piece.state} onPick={(state) => setPiece({ ...piece, state })} />}
       {mixing && (
         <p className="muted small">
-          {pool.length > 1 ? `Mixing ${pool.map((n) => Atlas.assets[n]?.label ?? n).join(', ')}.` : `${def?.label ?? 'This piece'} so far.`} Click pieces above to add them or take them out; each
-          click or scatter picks one at random.
+          {pool.length > 1 ? `Mixing ${pool.map((n) => Atlas.assets[n]?.label ?? n).join(', ')}.` : `${def?.label ?? 'This piece'} so far.`} {forDevice('Click pieces above to add them or take them out; each click or scatter picks one at random.')}
         </p>
       )}
       <label>
@@ -2606,7 +2614,7 @@ function VersionPicker({ asset, drawing, value, any, onPick }: { asset: string; 
       {any && (
         <button type="button" role="radio" aria-checked={value === 'random'} className={value === 'random' ? 'on' : ''} title="A different one each time" onClick={() => onPick('random')}>
           <span className="version-any" aria-hidden>
-            🎲
+            <Ico as={DiceFive} />
           </span>
           <span>Any</span>
         </button>
@@ -2897,7 +2905,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
         </div>
       )}
       <p className="muted small">
-        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? ' Click inside a room to pick what stands in it.' : ''}` : 'Drag along it to move it.'} Press Delete to remove it.
+        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? forDevice(' Click inside a room to pick what stands in it.') : ''}` : 'Drag along it to move it.'} Press Delete to remove it.
       </p>
       <button className="danger" onClick={onDelete}>
         Delete
