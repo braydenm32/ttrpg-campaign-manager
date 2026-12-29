@@ -917,17 +917,34 @@ export { tokenForPlayers }
  */
 const plainName = (s: string) =>
   s
-    .normalize('NFKC')
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
     .toLowerCase()
     .replace(/[\u2018\u2019\u02BC`\u00B4']/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/(\p{L})(?=\p{N})|(\p{N})(?=\p{L})/gu, '$1$2 ')
     .trim()
+/**
+ * One of a kind for many: "wolves" is "wolf", "witches" is "witch", "goblins" is "goblin". Only a key
+ * to compare by, the same for both names, so "knife" and "knives" are both "knif", "slave" and
+ * "slaves" both "slaf".
+ */
+const oneOf = (w: string) =>
+  w.length > 4 && w.endsWith('ves')
+    ? `${w.slice(0, -3)}f`
+    : w.length > 3 && (w.endsWith('fe') || w.endsWith('ve'))
+      ? `${w.slice(0, -2)}f`
+      : w.length > 4 && /(ch|sh|x|ss)es$/.test(w)
+        ? w.slice(0, -2)
+        : w.length > 3 && w.endsWith('s') && !w.endsWith('ss')
+          ? w.slice(0, -1)
+          : w
 const bareName = (s: string) =>
   plainName(s)
     .replace(/ \d+$/, '')
     .replace(/^(the|an|a) (?=.)/, '')
     .split(' ')
-    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .map(oneOf)
     .join(' ')
 
 /**
@@ -941,7 +958,8 @@ const bareName = (s: string) =>
 export function couldBeNamed(a: string, b: string) {
   const x = bareName(a)
   const y = bareName(b)
-  if (!x || !y) return false
+  // (a name of signs alone, "🕷": only the very same signs)
+  if (!x || !y) return !plainName(a) && !plainName(b) && !!a.trim() && a.trim() === b.trim()
   if (x === y) return true
   const [short, long] = x.length <= y.length ? [x, y] : [y, x]
   return short.length >= 3 && ` ${long} `.includes(` ${short} `)
@@ -972,10 +990,11 @@ export function couldBeNamed(a: string, b: string) {
  *
  * Tied: by the token's own `token.fighter`, on any map (it was put down for this very combatant); or
  * by a page only one combatant has, which like the loose match counts only where players could be
- * looking: on the map on their screens now (`World.showing`, whoever may see that map), or with none
- * there, on the maps players can open themselves (`visibility: 'players'`). A token of the same page
- * or name forgotten on another map, or waiting on a map the GM keeps private, says nothing about
- * tonight's fight.
+ * looking: on the maps players can open themselves (`visibility: 'players'`) and on the map on their
+ * screens now (`World.showing`, whoever may see that map). Both at once, never one in place of the
+ * other: showing another map mid-fight must not bring a hidden foe into the order. A token of the
+ * same page or name waiting on a map the GM keeps private and isn't showing says nothing about
+ * tonight's fight (and so one on a GM-only map that was shown is named again once it comes down).
  *
  * `without`: as it would be with those tokens, or that map, gone (wouldBeNamed).
  */
@@ -1028,9 +1047,10 @@ export async function fightForPlayers(
   const calendar = world?.calendar
   const now = nowDay(calendar)
   // A tie by page alone, and a token tied to nobody, count only where players could be looking: the
-  // map on their screens, or with none there, the maps they can open themselves.
+  // maps they can open themselves, and the map on their screens. Both, always: were a shown map to
+  // stand in for the others, showing any other map mid-fight would bring a hidden foe into the order.
   const shown = await shownMapId(world)
-  const counts = (m: WorldMap) => (shown === undefined ? m.visibility === 'players' : m.id === shown)
+  const counts = (m: WorldMap) => m.visibility === 'players' || m.id === shown
   const tied = <P extends Pin>(c: Combatant, list: P[], m: WorldMap) =>
     list.find((t) => t.token?.fighter === c.id) ?? (counts(m) ? list.find((t) => fighterOf(t, fighters)?.id === c.id) : undefined)
   // Every combatant that stands on some map as its own token, whoever may see it (where, and why players can't).
@@ -1057,17 +1077,22 @@ export async function fightForPlayers(
     // Why players don't get a token, in the order a GM would look for it.
     const why = (t: Pin): UnseenWhy =>
       !open ? 'map' : t.visibility !== 'players' ? (m.fog?.unseen?.includes(t.id) ? 'sight' : 'hidden') : unseen(t) ? 'sight' : !tokenForPlayers(t, m.fog) ? 'fog' : 'day'
+    const taken = new Set<string>()
     for (const c of fighters) {
       const any = tied(c, there, m)
+      if (any) taken.add(any.id)
       // (a reason on a map players can see comes before "the map is GM only" on another)
       if (any && !got.has(any.id) && (!onAMap.has(c.id) || (onAMap.get(c.id)!.why === 'map' && open))) onAMap.set(c.id, { map: m.name, why: why(any) })
       const t = tied(c, here, m)
       if (!t) continue
+      taken.add(t.id)
       out.tokens.set(c.id, [...(out.tokens.get(c.id) ?? []), t.id])
       const name = t.label.trim().slice(0, 80)
       if (name && !out.names.has(c.id)) out.names.set(c.id, name)
     }
-    if (counts(m)) for (const t of there) if (sideOf(t.token?.side) !== 'pc' && !fighterOf(t, fighters)) lone.push({ t, got: got.has(t.id), at: { map: m.name, why: got.has(t.id) ? 'day' : why(t), loose: true } })
+    // (a second token of a page whose combatant already has one here stands for nobody either)
+    const own = (t: Pin) => !!t.token?.fighter && fighters.some((c) => c.id === t.token!.fighter)
+    if (counts(m)) for (const t of there) if (sideOf(t.token?.side) !== 'pc' && !own(t) && !taken.has(t.id)) lone.push({ t, got: got.has(t.id), at: { map: m.name, why: got.has(t.id) ? 'day' : why(t), loose: true } })
   }
   for (const c of fighters) if (c.side !== 'pc' && onAMap.has(c.id) && !out.tokens.has(c.id)) out.unseen.set(c.id, onAMap.get(c.id)!)
   // The combatants with no token of their own (a defeated one too: its token may still lie there, and
@@ -1076,14 +1101,17 @@ export async function fightForPlayers(
   if (!apart.length || !lone.some((l) => !l.got)) return out
   const pages = new Map((await db.entities.bulkGet([...new Set(lone.flatMap((l) => (l.t.entityId ? [l.t.entityId] : [])))])).flatMap((e) => (e ? [[e.id, e.name] as const] : [])))
   const namesOf = (t: Pin) => [t.label, t.entityId ? pages.get(t.entityId) : undefined].filter((n): n is string => !!n?.trim())
-  const same = (c: Combatant, t: Pin) => namesOf(t).some((n) => plainName(n) === plainName(c.name))
-  const fits = (c: Combatant, t: Pin) => (!!c.entityId && t.entityId === c.entityId) || namesOf(t).some((n) => couldBeNamed(n, c.name))
+  const same = (c: Combatant, t: Pin) => namesOf(t).some((n) => (plainName(n) ? plainName(n) === plainName(c.name) : n.trim() === c.name.trim()))
+  // The same page, or the same name but for a number, "the" or a plural ("Ghost Captain 1" and "Ghost Captain").
+  const close = (c: Combatant, t: Pin) => (!!c.entityId && t.entityId === c.entityId) || namesOf(t).some((n) => !!bareName(n) && bareName(n) === bareName(c.name))
+  const fits = (c: Combatant, t: Pin) => close(c, t) || namesOf(t).some((n) => couldBeNamed(n, c.name))
   const free = new Set(lone.filter((l) => l.got))
   const spoken = new Set<string>()
   const speakFor = (test: (c: Combatant, t: Pin) => boolean) => {
     for (const c of apart) {
       if (spoken.has(c.id) || out.unseen.has(c.id)) continue
-      const l = [...free].find((x) => test(c, x.t))
+      // (a token speaks only for its own side: an ally in view never vouches for a foe)
+      const l = [...free].find((x) => sideOf(x.t.token?.side) === c.side && test(c, x.t))
       if (!l) continue
       free.delete(l)
       spoken.add(c.id)
@@ -1097,9 +1125,13 @@ export async function fightForPlayers(
     }
   }
   // By the very name first (a token players get speaks for its namesake; a namesake of one they don't
-  // get is left out, whatever else is in view), then by page or a name that fits.
+  // get is left out, whatever else is in view), then by page or the name but for a number, then by a
+  // name that only fits: a looser token in view ("Captain") never speaks for a foe whose closer token
+  // ("Ghost Captain") is one players don't get.
   speakFor(same)
   leftOut(same)
+  speakFor(close)
+  leftOut(close)
   speakFor(fits)
   leftOut(fits)
   return out

@@ -243,6 +243,18 @@ test('names that could be one creature: the same name, a number, “the”, a pl
   expect(couldBeNamed('Goblin', 'Goblin boss')).toBe(true)
   // Not part of a word, not a scrap of a name, not nothing.
   expect(couldBeNamed('Goblin', 'Hobgoblin')).toBe(false)
+  // Accents, a number written on, and one for many.
+  expect(couldBeNamed('Élan', 'Elan')).toBe(true)
+  expect(couldBeNamed('Zoë the Pale', 'zoe the pale 2')).toBe(true)
+  expect(couldBeNamed('Goblin2', 'Goblin')).toBe(true)
+  expect(couldBeNamed('Wolves', 'Wolf')).toBe(true)
+  expect(couldBeNamed('Witches', 'Witch')).toBe(true)
+  expect(couldBeNamed('Slaves', 'Slave')).toBe(true)
+  expect(couldBeNamed('Knives', 'Knife')).toBe(true)
+  // Signs alone: only the very same.
+  expect(couldBeNamed('🕷', '🕷')).toBe(true)
+  expect(couldBeNamed('🕷', '🐺')).toBe(false)
+  expect(couldBeNamed('', '')).toBe(false)
   expect(couldBeNamed('Ox', 'Ox cart')).toBe(false)
   expect(couldBeNamed('Cutthroat', 'The Cold Captain')).toBe(false)
   expect(couldBeNamed('', 'Anything')).toBe(false)
@@ -316,13 +328,33 @@ test('a hidden token that isn’t tied to its combatant keeps it out all the sam
     await patchRecord(page, 'pins', 'tos-lone-1', { visibility: 'players' })
     t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), named(base.known.name), named(`${base.known.name} 2`), /Cutthroat/])
+
+    // A looser token in view never speaks for a foe whose closer token is hidden: "Captain" in view,
+    // "Ghost Captain" in hiding, and the combatant "Ghost Captain 1".
+    await combatWith(page, s, fight({ id: 'tos-ghost', name: 'Ghost Captain 1', init: 15, side: 'foe', conditions: [] }))
+    await putBack(page, 'pins', [
+      ['tos-lone-1', token('tos-lone-1', 'Captain', 'players', { entityId: undefined }) as unknown as Row],
+      ['tos-lone-2', token('tos-lone-2', 'Ghost Captain', 'gm', { entityId: undefined }) as unknown as Row],
+    ])
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    expect(await t.html()).not.toContain('Ghost')
+
+    // Nor does an ally in view vouch for a foe: an ally "Wolf" on the map, a "Dire wolf" in hiding, and the foe "Wolf".
+    await combatWith(page, s, fight({ id: 'tos-wolf', name: 'Wolf', init: 15, side: 'foe', conditions: [] }))
+    await putBack(page, 'pins', [
+      ['tos-lone-1', token('tos-lone-1', 'Wolf', 'players', { entityId: undefined, token: { side: 'ally' } }) as unknown as Row],
+      ['tos-lone-2', token('tos-lone-2', 'Dire wolf', 'gm', { entityId: undefined }) as unknown as Row],
+    ])
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
   } finally {
     await putBack(page, 'pins', extra.map((id) => [id, null]))
     await tidy()
   }
 })
 
-test('a token of the same page forgotten on another map leaves a foe everyone is fighting in the order while a map is on players’ screens; a tie by the token’s own combatant still counts there', async ({ page, world }) => {
+test('a token of the same page forgotten on a map the GM keeps private leaves a foe everyone is fighting in the order; on a map players can open it keeps the foe out, whatever map is on their screens; a tie by the token’s own combatant counts everywhere', async ({ page, world }) => {
   test.setTimeout(150_000)
   const base = setUp(world)
   const other = world.dump.maps.find((m) => m.id !== base.map.id)!
@@ -338,7 +370,8 @@ test('a token of the same page forgotten on another map leaves a foe everyone is
   const wasOther = (await getRecord(page, 'maps', other.id))!
   const tidy = await begin(page, world, s)
   try {
-    // The fight's map is on players' screens.
+    // The other map is one the GM keeps private; the fight's map is on players' screens.
+    await patchRecord(page, 'maps', other.id, { visibility: 'gm' })
     const map = (await getRecord(page, 'maps', base.map.id))!
     await patchRecord(page, 'worlds', world.id, { showing: { id: 'tos-showing', kind: 'image', title: MAP, live: true, mapId: base.map.id, assetId: map.playerImageId ?? map.imageId, at: Date.now() }, spread: null })
     let t = await tableOrder(page, world)
@@ -352,12 +385,17 @@ test('a token of the same page forgotten on another map leaves a foe everyone is
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
     await expect(t.order.filter({ hasText: 'now' })).toHaveCount(0)
 
-    // With no map on players' screens: a map they can open themselves counts (they may be looking at it)…
+    // A map players can open themselves counts (they may be looking at it), with no map on their screens…
     await patchRecord(page, 'pins', 'tos-forgotten', { token: { side: 'foe' } })
     await patchRecord(page, 'worlds', world.id, { showing: null })
     await patchRecord(page, 'maps', other.id, { visibility: 'players', fog: undefined })
     t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    // …and with ANOTHER map on them: showing a map mid-fight must never bring a hidden foe into the order.
+    await patchRecord(page, 'worlds', world.id, { showing: { id: 'tos-showing-2', kind: 'image', title: MAP, live: true, mapId: base.map.id, assetId: map.playerImageId ?? map.imageId, at: Date.now() }, spread: null })
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    await patchRecord(page, 'worlds', world.id, { showing: null })
     // …and a map the GM keeps private doesn't: a fight run with no map names its foes as always.
     await patchRecord(page, 'maps', other.id, { visibility: 'gm' })
     t = await tableOrder(page, world)
