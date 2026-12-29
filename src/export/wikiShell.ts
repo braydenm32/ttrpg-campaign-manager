@@ -55,10 +55,10 @@ footer{margin-left:15rem;padding:1.2rem 1.4rem 2rem;border-top:1px solid var(--b
 .world-name{font-size:2.4rem;text-align:center}
 section{clear:both}
 .chip{display:inline-block;padding:.1em .7em;margin:0 .35em .35em 0;border:1px solid var(--border);border-radius:999px;background:var(--panel);font-size:.85rem;color:var(--text)}
-.chip.small{font-size:.72rem;margin-left:.5em;color:var(--muted)}
-.private-mark,.chip.private{display:inline-block;padding:0 .6em;border:1px solid var(--secret-border);border-radius:999px;background:var(--secret-bg);color:var(--secret-ink);font:600 .68rem/1.7 var(--ui);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle}
+.chip.small{font-size:.75rem;margin-left:.5em;color:var(--muted)}
+.private-mark,.chip.private{display:inline-block;padding:0 .6em;border:1px solid var(--secret-border);border-radius:999px;background:var(--secret-bg);color:var(--secret-ink);font:600 .75rem/1.7 var(--ui);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle}
 .secret{background:var(--secret-bg);border:1px solid var(--secret-border);border-left:3px solid var(--ward);border-radius:10px;padding:.7em 1em;margin:1em 0}
-.secret-label{display:block;font:600 .7rem/1.4 var(--ui);letter-spacing:.12em;text-transform:uppercase;color:var(--secret-ink);margin-bottom:.35em}
+.secret-label{display:block;font:600 .75rem/1.4 var(--ui);letter-spacing:.12em;text-transform:uppercase;color:var(--secret-ink);margin-bottom:.35em}
 .whole-note{max-width:46rem;margin:0 auto 1.4rem;padding:.7em 1em;border:1px solid var(--secret-border);border-left:3px solid var(--ward);border-radius:10px;background:var(--secret-bg);color:var(--secret-ink)}
 .details{margin:0;display:grid;grid-template-columns:minmax(7rem,max-content) 1fr;gap:.25rem 1.2rem}
 .details>div{display:contents}.details dt{color:var(--muted)}.details>.detail-heading dt{grid-column:1/-1;margin-top:.5rem;font:600 .78rem/1.4 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}.details>.detail-heading dd{display:none}.details dd{margin:0;overflow-wrap:anywhere}
@@ -95,8 +95,9 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .map-blank{display:grid;place-items:start center;width:100%;color:var(--muted);padding:.6rem;text-align:center;font-size:.85rem}
 .map-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-decoration:none;line-height:1.1}
-.pin .dot{display:grid;place-items:center;min-width:1rem;height:1rem;padding:0 .2em;border-radius:999px;background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.6);color:#16141a;font:700 .68rem var(--ui)}
-.pin .pin-name{position:absolute;top:100%;margin-top:2px;white-space:nowrap;padding:.05em .4em;border-radius:4px;background:rgb(22 20 26/.78);color:#f4eee2;font:500 .74rem var(--ui)}
+.pin .dot{display:grid;place-items:center;min-width:1rem;height:1rem;padding:0 .2em;border-radius:999px;background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.6);color:#16141a;font:700 .75rem var(--ui)}
+.pin .pin-name{position:absolute;top:100%;margin-top:2px;white-space:nowrap;padding:.05em .4em;border-radius:4px;background:rgb(22 20 26/.78);color:#f4eee2;font:500 .75rem var(--ui)}
+.pin.crowded .pin-name{visibility:hidden}.pin.crowded:is(:hover,:focus-visible) .pin-name{visibility:visible}.pin:is(:hover,:focus-visible){z-index:2}
 .pin.area .pin-name,.pin.realm .pin-name{position:static;margin:0}
 .pin.realm .pin-name{background:none;color:var(--c);font:italic 600 1.05rem var(--book);letter-spacing:.08em;text-shadow:0 0 3px #000,0 0 6px #000}
 .pin.hidden-pin .dot{border-style:dashed}.pin.hidden-pin{opacity:.8}
@@ -108,15 +109,15 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 #timeline{max-width:70rem}
 .tl-frame{overflow:auto;margin:.6rem 0 1.6rem;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
 .tl-canvas{position:relative;width:100%;min-width:60rem}
-.tl-band{position:absolute;top:0;bottom:0;padding:.5rem .7rem;border-left:1px solid var(--border);white-space:nowrap;overflow:hidden;font-size:.85rem}
+.tl-band{position:absolute;top:0;bottom:0;padding:.5rem .7rem;border-left:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
 .tl-band:first-child{border-left:0}
 .tl-band.odd{background:var(--panel-2)}
 .tl-band b{font:600 .95rem var(--display);color:var(--heading)}
-.tl-tick{position:absolute;bottom:.3rem;height:1.4rem;padding-left:.3rem;border-left:1px solid var(--border);color:var(--muted);font-size:.72rem;line-height:1.4rem;white-space:nowrap}
-.tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent);font-size:.7rem;white-space:nowrap}
+.tl-tick{position:absolute;bottom:.3rem;height:1.4rem;padding-left:.3rem;border-left:1px solid var(--border);color:var(--muted);font-size:.75rem;line-height:1.4rem;white-space:nowrap}
+.tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent);font-size:.75rem;white-space:nowrap}
 .tl-today{z-index:0;font-size:.75rem}
 .tl-ev{z-index:1}
-.tl-ev:not(.bar) span{padding:0 .25rem;border-radius:4px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+:is(.tl-ev:not(.bar),.tl-ev.beside) span{padding:0 .25rem;border-radius:4px;background:var(--panel)}
 .tl-tools button[aria-pressed=false]{opacity:1}
 .tl-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .tl-ev{position:absolute;display:flex;align-items:center;gap:.35rem;height:1.6rem;margin-left:-.45rem;white-space:nowrap;text-decoration:none;color:var(--text);font-size:.85rem}
@@ -126,14 +127,18 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .tl-ev.bar i{display:none}
 .tl-ev.private i{background:var(--ward)}.tl-ev.private.bar{border-color:var(--ward);background:var(--secret-bg)}
 .tl-ev span{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
-.tl-ev.bar span{overflow:visible}
+.tl-ev.bar:not(.beside) span{overflow:visible}
+.tl-ev.bar.beside{padding:0;border:0;background:none}
+.tl-ev.bar.beside i{display:block;width:100%;height:100%;border:1px solid var(--accent);background:rgb(217 173 85/.25)}
+.tl-ev.bar.beside.private i{border-color:var(--ward);background:var(--secret-bg)}
+.tl-ev.bar.beside span{flex:none}
 .tl-ev:hover span{text-decoration:underline}
 .js #timeline.show-list .tl-frame,.js #timeline.show-list [data-zoom],.js #timeline.show-line .tl-list{display:none}
 .contents{font:1.1rem/1.5 var(--book);padding-left:1.6rem}.contents li{padding:.15rem 0}
 .contents li.part{list-style:none;margin:.6em 0 .1em -1.6rem;font-weight:600}
 .chapter.part h2{text-align:center;font-size:1.7rem}
 .chapter h2{font-size:1.45rem;margin-top:2.4em}
-.chapter-n{display:block;margin-bottom:.35em;font:600 .72rem var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.chapter-n{display:block;margin-bottom:.35em;font:600 .75rem var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .story-view .prose{font-size:1.22rem}
 .beside{margin-top:3rem;border-top:1px solid var(--border)}
 .pin-list li{padding:.35rem 0}.pin-list .prose{font-size:1rem}
@@ -148,6 +153,7 @@ h1{font-size:1.55rem}.world-name{font-size:1.9rem}
 .portrait{float:none;display:block;width:min(100%,20rem);margin:0 auto 1rem}
 .events li{grid-template-columns:1fr}
 .details{grid-template-columns:1fr}.details dd{margin-bottom:.5rem}
+.map-time{flex-wrap:nowrap}.map-time select{flex:1 1 0}
 }
 @media print{.bar,#nav,footer,.map-tools,.tl-frame{display:none}.js #timeline .tl-list{display:block!important}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
 `
@@ -179,6 +185,7 @@ export const WIKI_SCRIPT = `
     doc.title = title ? title + ' \\u00b7 ' + base : base;
     closeMenu();
     if (t.view.id !== 'search' && doc.activeElement !== q) q.value = '';
+    thin(t.view);
     if (t.el && t.el !== t.view) t.el.scrollIntoView();
     else if (!first) window.scrollTo(0, 0);
   }
@@ -261,8 +268,31 @@ export const WIKI_SCRIPT = `
       if (on) el.removeAttribute('hidden');
       else el.setAttribute('hidden', '');
     });
+    thin(view);
   }
-  each(doc.querySelectorAll('.map-view'), function (v) { if (v.querySelector('select[data-when]')) apply(v); });
+  // A name that would lie on one already written is left out until there is room (zoom in, or point at its pin). Areas' names go first.
+  function thin(view) {
+    var kept = [];
+    var pins = [].slice.call(view.querySelectorAll('.map-canvas .pin:not([hidden])'));
+    pins.sort(function (a, b) { return a.classList.contains('spot') - b.classList.contains('spot'); });
+    pins.forEach(function (p) { p.classList.remove('crowded'); });
+    pins.map(function (p) {
+      var n = p.querySelector('.pin-name');
+      return { p: p, r: n && n.getBoundingClientRect() };
+    }).forEach(function (x) {
+      var r = x.r;
+      if (!r || !r.width) return;
+      if (kept.some(function (k) { return r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom + 1 && r.bottom > k.top - 1; })) x.p.classList.add('crowded');
+      else kept.push(r);
+    });
+  }
+  each(doc.querySelectorAll('.map-view'), function (v) {
+    if (v.querySelector('select[data-when]')) apply(v);
+    var img = v.querySelector('.map-canvas img');
+    if (img) img.addEventListener('load', function () { thin(v); });
+  });
+  thin(target().view);
+  window.addEventListener('resize', function () { thin(target().view); });
   var tl = doc.getElementById('timeline');
   function mode(m) {
     tl.classList.toggle('show-line', m === 'line');
@@ -286,9 +316,11 @@ export const WIKI_SCRIPT = `
       canvas.setAttribute('data-z', String(z));
       canvas.style.width = z * 100 + '%';
       if (min) canvas.style.minWidth = z * min + 'rem';
+      thin(view);
     } else if (b.hasAttribute('data-names')) {
       var off = view.classList.toggle('no-names');
       b.setAttribute('aria-pressed', String(!off));
+      thin(view);
     } else if (b.hasAttribute('data-step')) {
       var sel = view.querySelector('select[data-when]');
       var i = sel.selectedIndex + parseInt(b.getAttribute('data-step'), 10);

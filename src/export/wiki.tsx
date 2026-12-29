@@ -6,7 +6,7 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Words } from '../building'
 import { formatDate, toDays } from '../calendar'
-import { ENTITY_TYPES, LIFE_STATUS, typeLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
+import { ENTITY_TYPES, LIFE_STATUS, readerLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
 import { isTicked } from '../details'
 import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
@@ -120,7 +120,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const list = pages.filter((e) => kindKey(e, world) === key)
     if (!list.length) continue
     const custom = key.startsWith('custom:') ? world.customTypes?.find((c) => `custom:${c.id}` === key) : undefined
-    const label = typeLabel(list[0], world)
+    // The public copy names kinds as its readers do in the app: a quest is a Lead (FIRSTRUN-24).
+    const label = readerLabel(list[0], world, whole)
     let slug = slugify(label.many)
     for (let n = 2; usedSlugs.has(slug); n++) slug = `${slugify(label.many)}-${n}`
     usedSlugs.add(slug)
@@ -610,10 +611,12 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     .sort((a, b) => a.u - b.u)
     .map((x) => {
       const room = Math.min(x.e.name.length * 0.5 + 1.8, 14) / LINE_REM
+      // A bar too short to hold its name has it written beside it, as a dot does (FIRSTRUN-10).
+      const beside = x.u2 !== undefined && (x.u2 - x.u) * LINE_REM < x.e.name.length * 0.55 + 1.2
       let lane = laneEnds.findIndex((end) => end <= x.u)
       if (lane < 0) lane = laneEnds.length < 28 ? laneEnds.length : laneEnds.indexOf(Math.min(...laneEnds))
-      laneEnds[lane] = Math.max(x.u2 ?? x.u, x.u + room) + 0.004
-      return { x, lane }
+      laneEnds[lane] = (beside ? Math.max(x.u2!, x.u + 0.9 / LINE_REM) + room : Math.max(x.u2 ?? x.u, x.u + room)) + 0.004
+      return { x, lane, beside }
     })
   const marks = drawn.bands.flatMap((b) => {
     if (b.t0 === undefined || b.t1 === undefined) return []
@@ -647,7 +650,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           <div className="tl-frame">
             <div className="tl-canvas zoomable" data-min={LINE_REM} style={{ height: `${HEAD + laneEnds.length * LANE + 2.2}rem` }}>
               {drawn.bands.map((b, i) => (
-                <div key={b.key} className={`tl-band${i % 2 ? ' odd' : ''}`} style={{ left: pct(b.u0), width: pct((i === drawn.bands.length - 1 ? 1 : b.u1) - b.u0) }}>
+                <div key={b.key} className={`tl-band${i % 2 ? ' odd' : ''}`} title={[b.title, b.age?.span].filter(Boolean).join(' · ')} style={{ left: pct(b.u0), width: pct((i === drawn.bands.length - 1 ? 1 : b.u1) - b.u0) }}>
                   <b>{b.title}</b>
                   {b.age?.span ? <span className="sum"> {b.age.span}</span> : null}
                 </div>
@@ -662,10 +665,10 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                   Today
                 </span>
               )}
-              {onLine.map(({ x, lane }) => (
+              {onLine.map(({ x, lane, beside }) => (
                 <a
                   key={x.e.id}
-                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
+                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${beside ? ' beside' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
                   href={`#p-${pageSlug.get(x.e.id)}`}
                   style={{ left: pct(x.u), top: `${HEAD + lane * LANE}rem`, ...(x.u2 !== undefined ? { width: pct(x.u2 - x.u) } : {}) }}
                   title={[x.e.name, whenOf(world, x.e)].filter(Boolean).join(' · ')}
@@ -1098,7 +1101,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             {g.people} {g.people === 1 ? 'person' : 'people'} met, {g.places} {g.places === 1 ? 'place' : 'places'} visited
           </li>
           <li>
-            Quests: {g.questsDone} done, {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
+            {whole ? 'Quests' : 'Leads'}: {g.questsDone} done, {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
           </li>
         </ul>
         {(l.quests.length > 0 || l.clocks.length > 0 || !!l.waiting) && (

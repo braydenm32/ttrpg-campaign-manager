@@ -621,6 +621,9 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     // Only one part shows at a time; the menu goes to a kind's list, and a row to its page.
     await expect(f.locator('.view.on')).toHaveCount(1)
     const anyone = world.playerPages.find((e) => e.type === 'npc' && e.summary)!
+    // A quest is a Lead to the people who get this copy (FIRSTRUN-24).
+    await expect(f.locator('#nav')).toContainText('Leads')
+    await expect(f.locator('#nav')).not.toContainText('Quests')
     await f.locator('#nav').getByRole('link', { name: /NPCs|People/ }).click()
     await expect(f.locator('.view.on h1')).toHaveText(/NPCs|People/)
     await f.locator('.view.on').getByRole('link', { name: anyone.name, exact: true }).first().click()
@@ -656,6 +659,15 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     await expect(timeline.locator('.events li').first()).toBeHidden()
     await timeline.getByRole('button', { name: 'Wider' }).click()
     await expect(timeline.locator('.tl-canvas')).toHaveAttribute('data-z', '1.5')
+    // A bar shorter than its name has the name beside it, never cut by the pill's edge (FIRSTRUN-10).
+    const cut = await timeline.locator('.tl-ev.bar').evaluateAll((bars) =>
+      bars.filter((b) => {
+        const name = b.querySelector('span')!.getBoundingClientRect()
+        const pill = (b.classList.contains('beside') ? b.querySelector('i')! : b).getBoundingClientRect()
+        return b.classList.contains('beside') ? name.left < pill.right : name.right > pill.right
+      }).map((b) => b.textContent),
+    )
+    expect(cut).toEqual([])
     // The button not chosen reads as an ordinary button, not a greyed-out one (WORLDBUILDING-8).
     expect(await timeline.getByRole('button', { name: 'List' }).evaluate((b) => getComputedStyle(b).opacity)).toBe('1')
     await timeline.getByRole('button', { name: 'List' }).click()
@@ -683,6 +695,15 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     const worldMap = f.locator('.map-view.on')
     const when = worldMap.locator('select[data-when]')
     await expect(when.locator('option:checked')).toHaveText(/^Today, /)
+    // Names never lie on each other; pointing at a pin whose name gave way brings it out (FIRSTRUN-9).
+    await expect(worldMap.locator('.map-canvas img')).toBeVisible()
+    const heaped = () =>
+      worldMap.locator('.pin:not([hidden]) .pin-name').evaluateAll((all) => {
+        const shown = all.filter((n) => getComputedStyle(n).visibility === 'visible').map((n) => [n.textContent, n.getBoundingClientRect()] as const)
+        return shown.flatMap(([a, r], i) => shown.slice(i + 1).filter(([, k]) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top).map(([b]) => `${a} on ${b}`))
+      })
+    await expect.poll(heaped).toEqual([])
+    expect(await worldMap.locator('.pin.crowded').count()).toBeGreaterThan(0)
     const realm = worldMap.locator('.pin.realm:not([hidden])', { hasText: 'The Regency of Ardith' })
     await expect(realm).toHaveCount(1)
     const today = await worldMap.locator('[data-pin]:not([hidden])').count()
