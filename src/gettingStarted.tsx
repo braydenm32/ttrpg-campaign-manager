@@ -8,7 +8,7 @@ const FirstGameLead = lazy(() => import('./firstGame/lead'))
 import { PlayersWillSee } from './playersWillSee'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CheckCircle } from '@phosphor-icons/react'
+import { BookOpenText, CheckCircle, Eye, Flag, Graph, Hourglass, MapTrifold, ShareNetwork, Toolbox, UploadSimple, User, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { db, kindLabel, newWord, type Campaign, type Entity, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -63,7 +63,7 @@ function write(k: string, v: string | null) {
 /** The steps, each with whether it's done. Optional steps can be skipped instead. */
 interface Step {
   id: string
-  icon: string
+  icon: Icon
   title: string
   text: string
   action: ReactNode
@@ -155,11 +155,17 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const toolbox = toolboxName() === 'More' ? 'More' : 'the Toolbox'
   // The campaign the party and the first session go in: the first one being run, else the first.
   const campaign = campaigns.find(isRunning) ?? campaigns[0]
+  // A character brought in from a sheet starts GM only, unlike one named here: said while any still is (JOURNEYS-18).
+  const unseen = pages.filter((e) => e.type === 'pc' && e.visibility !== 'players' && !e.revealedTo?.length)
+  const partyText =
+    unseen.length > 0
+      ? `Your players’ characters. ${unseen.length === 1 ? `${unseen[0].name} is` : `${unseen.length} of them are`} still GM only, so ${unseen.length === 1 ? 'no player can find or claim that one' : 'players can’t find or claim them'} yet: open ${unseen.length === 1 ? 'the' : 'each'} page and press Reveal when you’re ready.`
+      : 'Your players’ characters, one name a line. The ones you add here start visible, so each player can find and claim their own; one brought in from a character sheet starts GM only.'
   const importStep: Step = {
     id: 'import',
-    icon: '📥',
+    icon: UploadSimple,
     title: 'Already have notes? Bring them in',
-    text: 'Photos of your notebook, Obsidian or a Markdown folder, Kanka or World Anvil. Everything comes in GM only.',
+    text: 'Photos of your notebook, Obsidian or a Markdown folder, Kanka, World Anvil or Foundry VTT. Everything comes in GM only.',
     action: (
       <button className="small" aria-expanded={importing} onClick={() => setImporting(!importing)}>
         {importing ? 'Close' : 'Import notes'}
@@ -173,7 +179,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const gameSteps: Step[] = [
     {
       id: 'campaign',
-      icon: '🎲',
+      icon: Flag,
       title: 'Make a campaign',
       text: 'One group’s story in this world.',
       action: <button className="small" onClick={onNewCampaign}>Make a campaign</button>,
@@ -181,9 +187,9 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'party',
-      icon: '🛡️',
+      icon: UsersThree,
       title: 'Add the party',
-      text: campaign ? 'Your players’ characters, one name a line. They start visible, so each player can find and claim their own.' : 'Your players’ characters. Make the campaign first; they join it.',
+      text: campaign ? partyText : 'Your players’ characters. Make the campaign first; they join it.',
       action: campaign ? (
         <button className="small" aria-expanded={naming} onClick={() => setNaming(!naming)}>
           {naming ? 'Close' : 'Add player characters'}
@@ -193,7 +199,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'session',
-      icon: '📜',
+      icon: BookOpenText,
       title: 'Plan your first session',
       text: campaign ? 'Its Prepare tab holds the scenes, clues and fights; Play is the Lectern at the table; Wrap up keeps what happened.' : 'Sessions belong to a campaign. Make the campaign first.',
       action: campaign ? (
@@ -211,7 +217,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'pages',
-      icon: '🧑',
+      icon: User,
       title: 'Add a few people and places',
       text: 'Link pages to each other by writing [[Name]].',
       action: (
@@ -224,7 +230,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'map',
-      icon: '🗺️',
+      icon: MapTrifold,
       title: 'Add a map',
       text: 'Upload one or draw it, then pin your places on it.',
       action: <Link className="button small" to={`${w}/maps`}>Maps</Link>,
@@ -232,7 +238,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'reveal',
-      icon: '🔒',
+      icon: Eye,
       title: 'Keep secrets, reveal the rest',
       text: 'Pages and maps start GM only; the player characters and campaigns you make start visible. Open a page and press Reveal when the players find out, or see what players get now and reveal a starter set.',
       action: (
@@ -248,7 +254,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'invite',
-      icon: '☁️',
+      icon: UserPlus,
       title: 'Invite your players (optional)',
       text: 'Turn on cloud sync, then make an invite link and send it.',
       action: <Link className="button small" to={`${w}/settings?tab=players`}>Players</Link>,
@@ -257,7 +263,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'toolbox',
-      icon: '🧰',
+      icon: Toolbox,
       title: `Look round ${toolbox}`,
       text: 'Every tool in the app on one page, with where each one lives and a box to find one by name. Star the ones you use most.',
       action: <Link className="button small" to={`${w}/more`}>Open {toolbox}</Link>,
@@ -276,7 +282,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     step('map'),
     {
       id: 'timeline',
-      icon: '⏳',
+      icon: Hourglass,
       title: 'Put three events on the timeline',
       text: 'A founding, a war, a death: history gives everything else somewhere to stand.',
       action: <Link className="button small" to={`${w}/timeline`}>Timeline</Link>,
@@ -284,7 +290,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'link',
-      icon: '🔗',
+      icon: Graph,
       title: 'Link two pages',
       text: 'Write [[Name]] in a description, or add a relationship on a page. Each page then lists what mentions it.',
       action: newest ? <Link className="button small" to={`${pagePath(world.id, newest.id)}?edit=1`}>Edit {newest.name}</Link> : null,
@@ -292,7 +298,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'share',
-      icon: '☁️',
+      icon: ShareNetwork,
       title: 'Share it as a wiki (optional)',
       text: 'Turn on cloud sync, mark pages Public, and send the wiki link. Private pages never leave your account.',
       action: <Link className="button small" to={`${w}/settings?tab=players`}>Sharing</Link>,
@@ -301,14 +307,14 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     },
     {
       id: 'example',
-      icon: '📖',
+      icon: BookOpenText,
       title: 'See how a finished world looks',
       text: 'Meridew, a small setting with no game in it, starting at its Start here tour.',
       action: <SeeTheExampleButton example="meridew" />,
       done: !!hasExample || !!world.example,
     },
     step('toolbox'),
-    { ...importStep, text: 'Photos of your notebook, Obsidian or a Markdown folder, Kanka or World Anvil. Everything comes in Private.' },
+    { ...importStep, text: 'Photos of your notebook, Obsidian or a Markdown folder, Kanka, World Anvil or Foundry VTT. Everything comes in Private.' },
   ]
   const steps = building ? buildSteps : gameSteps
   const asked = !cloud || invited !== undefined
@@ -409,7 +415,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       {lead && (
         <div className="getting-started-next" data-step={lead.id} data-done="no">
           <p className="getting-started-next-title">
-            <span className="muted small">Next:</span> <span aria-hidden="true">{lead.icon}</span> <strong>{lead.title}.</strong>
+            <span className="muted small">Next:</span> <Ico as={lead.icon} /> <strong>{lead.title}.</strong>
           </p>
           <p className="muted">{lead.text}</p>
           {(lead.action || lead.optional) && (
@@ -434,7 +440,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
               return (
                 <li key={s.id} className={isTicked ? 'done' : undefined} data-step={s.id} data-done={isTicked ? 'yes' : 'no'}>
                   <span>
-                    {isTicked ? <><Ico as={CheckCircle} weight="fill" className="icon step-tick" /><span className="sr-only">Done:</span></> : s.icon} <strong>{s.title}.</strong>{' '}
+                    {isTicked ? <><Ico as={CheckCircle} weight="fill" className="icon step-tick" /><span className="sr-only">Done:</span></> : <Ico as={s.icon} />} <strong>{s.title}.</strong>{' '}
                     <span className="muted">{s.done || !isTicked ? s.text : 'Skipped.'}</span>
                   </span>
                   {(!isTicked || s.keepAction) && (

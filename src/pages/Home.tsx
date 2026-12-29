@@ -89,7 +89,7 @@ export default function Home() {
         </button>
         <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
         <p>
-          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in, to keep it safe.`} <Help topic="home" />
+          Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}: download a backup, or sign in and turn on sync, to keep it safe.`} <Help topic="home" />
         </p>
         {/* A player whose link opened the front page: the box for them is a tap away (FIRSTRUN-13). */}
         {joined.length === 0 && (
@@ -163,7 +163,13 @@ export default function Home() {
         </p>
       )}
       {mine.length === 0 ? (
-        !empty && <p className="muted shelf-note">No worlds of your own yet. Make one, or open one of the examples below to look around.</p>
+        !empty && (
+          <p className="muted shelf-note">
+            {notHere.length > 0
+              ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} further down, under the examples.`
+              : 'No worlds of your own yet. Make one, or open one of the examples below to look around.'}
+          </p>
+        )
       ) : (
         <div className="shelf">
           {mine.map((w) => (
@@ -270,7 +276,11 @@ export default function Home() {
                     }
                   }}
                 >
-                  {downloading === m.cloudId ? 'Opening…' : '🎭 Open on this device'}
+                  {downloading === m.cloudId ? 'Opening…' : (
+                    <>
+                      <Ico as={DownloadSimple} /> Open on this device
+                    </>
+                  )}
                 </button>
               </div>
             ))}
@@ -414,7 +424,7 @@ function InviteBox() {
  * campaign. Neither is ticked to begin with (the owner's answer 5a): "Create world" waits until one is
  * picked, so nobody lands in a world without the game tools by not noticing the question. The game system is asked once, on the first campaign, where it
  * matters; the world keeps a quiet default until then. "Start from an export…" makes the world and
- * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil).
+ * opens its Getting started with the importer ready (Obsidian, Kanka, World Anvil, Foundry VTT).
  */
 function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, importing?: boolean, game?: boolean) => void }) {
   const [name, setName] = useState('')
@@ -476,7 +486,7 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
           </label>
         </fieldset>
         <p className="muted small">
-          Already keep your notes in Obsidian, Kanka or World Anvil? Start from an export and bring them in. <Help topic="importPages" />
+          Already keep your notes in Obsidian, Kanka, World Anvil or Foundry VTT? Start from an export and bring them in. <Help topic="importPages" />
         </p>
         {game === undefined && <p className="muted small world-for-wait">Pick one of the two answers above to create the world.</p>}
         {/* Kept at the box's foot while it scrolls, so Create world is always in view on a phone (FIRSTRUN-2). */}
