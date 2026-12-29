@@ -72,7 +72,7 @@ export function RoomWelcome({ worldId, worldName, reader, noCharacter }: { world
             <li>
               <b>Maps</b> and the <b>Timeline</b> show where and when.
             </li>
-            <li>Search finds any page by name. {phone ? 'The tabs are along the foot of the screen.' : 'The tabs are down the side.'}</li>
+            <li>Search finds any page by name. {phone ? 'The tabs are along the top of the screen.' : 'The tabs are down the side.'}</li>
           </ul>
         </>
       ) : (

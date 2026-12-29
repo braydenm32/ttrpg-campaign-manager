@@ -890,6 +890,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
     return (
       <>
         <TabHead title="Me" help="roomMe" />
+        <SignedOutCard world={world} />
         <ApprovedCharacterNotes world={world} />
         {memberOf ? (
           <section className="card room-card">
@@ -917,6 +918,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
   return (
     <>
       <TabHead title="Me" help="roomMe" />
+      <SignedOutCard world={world} />
       <ApprovedCharacterNotes world={world} />
       {/* Another character asked for, still waiting for the GM. */}
       {memberOf && [...ctx.owners.values()].some((o) => o.mine && o.pending) && (
@@ -936,6 +938,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
             <NumberTiles
               c={c}
               sheet={roomSheet(ctx)}
+              onChangeHp={memberOf && owned?.mine && !owned.pending && ctx.cloudId ? (value) => setMyField(ctx.cloudId!, c, HP_KEY, value) : undefined}
               onSet={memberOf && ctx.owners.get(c.id)?.mine && ctx.cloudId ? (f, value) => setMyField(ctx.cloudId!, c, exactly(f.key), value) : undefined}
             />
             <div className="row wrap me-actions">
