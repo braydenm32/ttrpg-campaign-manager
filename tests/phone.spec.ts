@@ -286,3 +286,54 @@ test('the quest board stacks with In play above the hooks, and the top bar’s d
     await page.setViewportSize({ width: 390, height: 844 })
   }
 })
+
+/** How much wider than the screen the page is. */
+const tooWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+test('a list as a table slides inside its own box: the page keeps the screen’s width and the bottom bar', async ({ page, world }) => {
+  // People have details only the GM sees, whose hidden words once made the page as wide as the table.
+  await open(page, `/w/${world.slug}/npcs?view=table`)
+  const table = page.getByRole('region', { name: /as a table/ })
+  await expect(table).toBeVisible()
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(200)
+  expect(await tooWide(page)).toBeLessThanOrEqual(0)
+  await expect(page.locator('.bottom-bar')).toBeInViewport()
+})
+
+test('a sixty-letter word in a name, a tag, a detail, a relationship and a want never makes the page wider', async ({ page, world }) => {
+  const word = 'Vharzhulgorathmendelbrixonquathistlemurkengrommashtarilvane'
+  const now = Date.now()
+  const id = 'long-words-pc'
+  const other = world.page('Borrin Halt').id
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [
+    [id, { id, worldId: world.id, type: 'pc', name: word, summary: `The ${word} of old`, body: 'Words.', gmNotes: '', visibility: 'gm', tags: [word], fields: [{ key: word, value: word }], relations: [{ id: 'r1', to: other, kind: 'friend of', note: word }], hooks: [{ id: 'h1', text: word, known: true }], createdAt: now, updatedAt: now }],
+  ])
+  try {
+    await open(page, `/w/${world.slug}/p/${id}`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(word)
+    expect(await tooWide(page), 'the page').toBeLessThanOrEqual(0)
+    for (const part of ['.entity-head h1', '.facts dt', '.facts dd', '.entity-side .tag', '.relation-list li', '.wants-list li'])
+      for (const b of await page.locator(part).all()) {
+        const r = await b.boundingBox()
+        if (r) expect(r.x + r.width, part).toBeLessThanOrEqual(391)
+      }
+    await open(page, `/w/${world.slug}/pcs`)
+    await expect(page.getByText(word).first()).toBeVisible()
+    expect(await tooWide(page), 'the list').toBeLessThanOrEqual(0)
+    const card = page.locator('.entity-cards > .card', { hasText: word }).first()
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a shop’s stock fits the screen, with its buttons whole', async ({ page, world }) => {
+  const shop = world.page("Hesk's Chandlery")
+  await open(page, `/w/${world.slug}/p/${shop.id}`)
+  const sold = page.getByRole('button', { name: 'Sold to the party' }).first()
+  await sold.scrollIntoViewIfNeeded()
+  expect(await tooWide(page)).toBeLessThanOrEqual(0)
+  const b = (await sold.boundingBox())!
+  expect(b.x + b.width).toBeLessThanOrEqual(390)
+})
