@@ -900,10 +900,10 @@ export async function updateFromNotes(worldId: string, u: NotesUpdate, replace: 
 const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim()
 const safeFile = (s: string) => s.replace(/[\\/:*?"<>|#^[\]]+/g, '-').trim() || 'Untitled'
 
-/** Every page as a Markdown file, in a folder per type, zipped, ready for Obsidian. */
-export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity) => boolean; name?: string } = {}) {
+/** Every page as a Markdown file, in a folder per type, zipped, ready for Obsidian. True once saved (false when the app's save box was closed). */
+export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity) => boolean; name?: string } = {}): Promise<boolean> {
   const world = await db.worlds.get(worldId)
-  if (!world) return
+  if (!world) return false
   const entities = (await db.entities.where({ worldId }).toArray()).filter((e) => !e.template && (!opts.only || opts.only(e)))
   const byId = new Map(entities.map((e) => [e.id, e]))
   const files: Record<string, Uint8Array> = {}
@@ -985,5 +985,5 @@ export async function exportMarkdown(worldId: string, opts: { only?: (e: Entity)
     files[file] = strToU8(parts.join(''))
   }
   const zip = zipSync(files, { level: 6 })
-  await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${safeFile(world.name)}-${opts.name ?? 'markdown'}.zip`)
+  return await saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${safeFile(world.name)}-${opts.name ?? 'markdown'}.zip`)
 }

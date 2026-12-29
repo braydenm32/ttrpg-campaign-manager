@@ -82,7 +82,7 @@ export function AiSettingsSection() {
             <br />
             <span className="muted small">
               {!user
-                ? 'Sign in (your account, in Your worlds) to use this.'
+                ? 'Sign in (World settings › Account) to use this.'
                 : account.status === 'error'
                   ? account.error
                   : account.status === 'saving'

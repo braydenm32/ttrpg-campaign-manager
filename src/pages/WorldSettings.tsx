@@ -1,6 +1,6 @@
 import { ArmsSettings } from '../arms/ArmsSettings'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
@@ -11,7 +11,7 @@ import { aiHidden } from '../ai/hidden'
 import { useBuilding } from '../building'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
-import { backupStore } from '../backup'
+import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
 import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
@@ -122,6 +122,7 @@ export default function WorldSettings() {
   const tab: Tab | undefined = asked ?? (wide ? 'features' : undefined)
   // Drawn again after a backup downloads, so "Last backup from this device" says today at once.
   const [, backedUp] = useState(0)
+  const recordings = useLiveQuery(() => recordingsSize(worldId), [worldId]) ?? 0
   const ready = !!world
   // The pictures and calendar above it settle a moment later and push it down, so it scrolls again until they have (or you scroll yourself).
   useEffect(() => {
@@ -203,15 +204,14 @@ export default function WorldSettings() {
       {tab === 'world' && (
         <>
           <div className="form" id="settings-name">
-            <label>
-              Name
-              <DraftText value={world.name} onCommit={(name) => update({ name })} />
-            </label>
+            <WorldName world={world} update={update} />
             <label id="settings-game-system">
               <span>
                 Default game system <Help topic="gameSystem" />
               </span>
               <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
+                {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
+                {!!world.system && !GAME_SYSTEMS.includes(world.system) && <option>{world.system}</option>}
                 {GAME_SYSTEMS.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -310,8 +310,9 @@ export default function WorldSettings() {
                 : 'No backup downloaded from this device yet.'}
             </p>
             <p className="muted">
-              A backup is a single file with the whole world in it, including uploaded files. Session recordings are left out unless you tick the box below (they stay on the device that made them). Keep one even if sync is on; you can import it from the
-              home screen on any device.
+              A backup is a single file with the whole world in it, including uploaded files.
+              {/* (the box is there only once the world has recordings, FRAME-18) */}
+              {recordings > 0 && ' Session recordings are left out unless you tick the box below (they stay on the device that made them).'} Keep one even if sync is on; you can import it from the home screen on any device.
             </p>
             <BackupButton worldId={worldId} onDone={() => backedUp((n) => n + 1)} />
             <DeviceStorage worldId={worldId} backupHere />
@@ -511,6 +512,33 @@ function nowLine(id: Tab, world: World, email: string | undefined): string {
     case 'about':
       return 'Privacy, terms and getting started'
   }
+}
+
+/**
+ * The world's name. It saves as it is typed, as the other boxes do, but never as nothing: emptied, the
+ * world keeps the name it had when the box was entered, and the line under it says so (FRAME-37).
+ */
+function WorldName({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
+  const before = useRef(world.name)
+  const [empty, setEmpty] = useState(false)
+  return (
+    <label onFocus={() => (before.current = world.name)} onBlur={() => setEmpty(false)}>
+      Name
+      <DraftText
+        value={world.name}
+        onCommit={(name) => {
+          const none = !name.trim()
+          setEmpty(none)
+          return update({ name: none ? before.current : name })
+        }}
+      />
+      {empty && (
+        <small className="muted" role="status">
+          {before.current.trim() ? `A world needs a name: it stays “${before.current.trim()}” until you type another.` : 'A world needs a name.'}
+        </small>
+      )}
+    </label>
+  )
 }
 
 function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
