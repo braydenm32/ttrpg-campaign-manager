@@ -73,7 +73,7 @@ import { secretNames } from '../SecretNamesWarning'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
-import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -839,7 +839,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
-  const sheet = world && !d.template ? sheetFor(world, sheetKindOf(d), system) : []
+  const sheet = world && !d.template ? withHeadings(sheetFor(world, sheetKindOf(d), system)) : []
   const onSheet = sheetMatches(d.fields, sheet)
   // The day in the world a GM-only page reveals itself on is kept with the GM's screen, never on the
   // page (players would learn it), so it is a draft of its own here: picked in the editor, written on

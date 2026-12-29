@@ -7,7 +7,7 @@ import { isTicked, linkedPage, TICKED, withValue } from './details'
 import { Ico } from './icons'
 import { nameIndex } from './links'
 import { PagePicker } from './PagePicker'
-import { detailsUnderHeadings, sheetDetails, sheetGroups, sheetKindOf, sheetMatches, ticksOf, ticksText, trackOf, trackText } from './sheetSetup'
+import { detailsUnderHeadings, sheetDetails, sheetGroups, sheetKindOf, sheetMatches, ticksOf, ticksText, trackOf, trackText, withHeadings } from './sheetSetup'
 import './sheetSetup.css'
 
 export { detailsUnderHeadings, sheetMatches }
@@ -20,7 +20,7 @@ export { detailsUnderHeadings, sheetMatches }
  */
 export function SheetSlots({
   details,
-  sheet,
+  sheet: fields,
   onChange,
   pages = [],
   calendar,
@@ -33,6 +33,8 @@ export function SheetSlots({
   calendar?: WorldCalendar
   building?: boolean
 }) {
+  // One copy for both the rows and what matches them: a starter sheet's headings are lifted out here, once.
+  const sheet = withHeadings(fields)
   if (!sheetDetails(sheet).length) return null
   const matches = sheetMatches(details, sheet)
   const indexOf = (x: SheetField) => [...matches.entries()].find(([, y]) => y === x)?.[0]

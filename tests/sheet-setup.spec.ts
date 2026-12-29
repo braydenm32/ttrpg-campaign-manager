@@ -1,5 +1,6 @@
 import { expect, open, setView, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { detailsUnderHeadings, GAME_NAMES, starterSheet } from '../src/sheetSetup'
 
 /**
  * The sheet setup (World settings › Kinds of page, src/sheetSetup.ts), on a laptop:
@@ -178,4 +179,45 @@ test('the initiative line shows the sheet’s details, fighters get the world’
     await putBack(page, 'worlds', [[world.id, before]])
     await putBack(page, 'campaigns', [[campaignBefore.id, campaignBefore]])
   }
+})
+
+test('what is typed in a starter sheet’s boxes stays, box by box: AC, HP and the rest of a D&D 5e person', async ({ page, world }) => {
+  // The starter set's headings once made copies of its details, so no box found its own: AC 15 was
+  // kept as “AC 1” and “AC 5”, and the boxes stayed empty.
+  const borrin = world.page('Borrin Halt')
+  await open(page, `/w/${world.slug}`)
+  const before = await worldOf(page, world.id)
+  const pageBefore = (await getRecord(page, 'entities', borrin.id))!
+  try {
+    // The world as it comes: no sheet of its own, so the starter set for its game (D&D 5e) is used.
+    expect(before.gmScreen?.sheets?.pc).toBeUndefined()
+    await patchRecord(page, 'entities', borrin.id, { fields: [{ key: 'Level', value: '1' }] })
+    await open(page, `/w/${world.slug}/p/${borrin.id}?edit=1`)
+    const slots = page.getByRole('group', { name: 'Sheet' })
+    await expect(slots.getByRole('textbox', { name: 'Level' })).toHaveValue('1')
+    await slots.getByRole('textbox', { name: 'Level' }).fill('')
+    const typed: [string, string][] = [['HP: now', '7'], ['HP: most', '19'], ['AC', '15'], ['Passive Perception', '12']]
+    for (const [name, value] of typed) await slots.getByRole('textbox', { name, exact: true }).pressSequentially(value)
+    for (const [name, value] of typed) await expect(slots.getByRole('textbox', { name, exact: true })).toHaveValue(value)
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+    await expect(page.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible()
+    expect((await fieldsOf(page, borrin.id)).map((d) => `${d.key} ${d.value}`).sort()).toEqual(['AC 15', 'HP 7 / 19', 'Passive Perception 12'])
+    // The page shows them under the sheet's headings, and Edit has them again.
+    await expect(page.locator('.infobox dl.facts')).toContainText('15')
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+    for (const [name, value] of typed) await expect(slots.getByRole('textbox', { name, exact: true })).toHaveValue(value)
+  } finally {
+    await putBack(page, 'entities', [[borrin.id, pageBefore]])
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('every game’s starter sheet shows a page’s details, under their headings', () => {
+  for (const system of Object.values(GAME_NAMES))
+    for (const kind of ['pc', 'npc']) {
+      const sheet = starterSheet(system, kind)
+      const details = sheet.map((x, i) => ({ key: x.name, value: String(i + 1) }))
+      const shown = detailsUnderHeadings(details, sheet).flatMap((g) => g.details)
+      expect(shown.map((d) => d.key).sort(), `${system}, ${kind}`).toEqual(details.map((d) => d.key).sort())
+    }
 })

@@ -195,6 +195,8 @@ export function cleanSheet(fields: unknown): SheetField[] {
  * A sheet with its headings as rows of their own. The starter sets (and sheets saved before headings
  * were rows) name a group on each detail instead: those come out as the details with no group, then
  * each group's heading with its details under it, which is how they were always shown.
+ * Those details are copies: whoever matches fields with === (sheetMatches beside sheetGroups) must
+ * hand both the same withHeadings(sheet), or nothing matches and what is typed is never shown.
  */
 export function withHeadings(fields: SheetField[]): SheetField[] {
   if (!fields.some((x) => x.group?.trim())) return fields
@@ -472,7 +474,8 @@ export function sheetMatches(details: Detail[], sheet: SheetField[]) {
  * sheet's order under their headings, and any other detail the page has before the first heading;
  * otherwise just as the page keeps them.
  */
-export function detailsUnderHeadings(details: Detail[], sheet: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+export function detailsUnderHeadings(details: Detail[], fields: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+  const sheet = withHeadings(fields)
   const groups = sheetGroups(sheet)
   if (!groups.some((g) => g.name)) return [{ name: '', details }]
   const matches = sheetMatches(details, sheet)
