@@ -2626,7 +2626,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .device-storage { margin: .6em 0; }
 .device-storage.notice { padding: .4em .7em; }
 .device-storage p { margin: .2em 0; }
-.device-storage p > button.link { position: relative; display: inline; min-width: 0; min-height: 0; padding: 0; line-height: inherit; font-size: inherit; }
+.device-storage.device-storage p > button.link { position: relative; display: inline; min-width: 0; min-height: 0; padding: 0; line-height: inherit; font-size: inherit; }
 
 /* Phone: a dot on More when cloud sync has a problem */
 .bar-icon i.bar-dot { width: .6em; height: .6em; padding: 0; right: -4px; top: -2px; background: var(--danger); }
@@ -3110,7 +3110,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
 .ready-to-publish .ready-gaps { margin: 0; padding-left: 1.2em; }
 /* (in the sentence: an unseen area round it takes a finger, so its lines aren't pushed apart, FRAME-26) */
-.ready-to-publish .ready-gaps button.link { position: relative; display: inline; min-height: 0; min-width: 0; padding: 0 .2em; line-height: inherit; }
+.ready-to-publish .ready-gaps li button.link { position: relative; display: inline; min-height: 0; min-width: 0; padding: 0 .2em; line-height: inherit; }
 :is(.ready-gaps, .device-storage) button.link::after { content: ''; position: absolute; inset: -.9em -.2em; }
 .ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
 .ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
