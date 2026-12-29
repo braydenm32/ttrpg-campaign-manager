@@ -474,7 +474,8 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
                 // Don't leave the screen on a world that's just gone.
                 if (currentPath().startsWith('/w/')) goToPath('/')
               }
-              await supabase.auth.signOut()
+              // This device only (LIVE-2): with no scope the server signs every device of the account out, a game running on another one included.
+              await supabase.auth.signOut({ scope: 'local' })
               onDone()
             }}
           >
