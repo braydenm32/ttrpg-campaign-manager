@@ -388,8 +388,8 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
 /** Whose turn it is, for players: the order, with them marked. */
 export function TurnOrder({ combat, mine }: { combat: NonNullable<TableState['combat']>; mine: Set<string> }) {
   const i = combat.order.findIndex((t) => t.id === combat.turnId)
-  // In nobody's turn (whoever's it was is down, or is one players can't see) nobody is "next" either:
-  // the list can't say where in the order the turn is without saying where the one they can't see stands.
+  // In a turn that names nobody (it is the turn of one players can't see) nobody is "next" either: the
+  // list can't say where in the order the turn is without saying where the one they can't see stands.
   const next = i >= 0 && combat.order.length > 1 ? combat.order[(i + 1) % combat.order.length] : undefined
   return (
     <div className="turn-order">

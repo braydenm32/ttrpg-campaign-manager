@@ -312,7 +312,8 @@ export function Fighter({
   heldDown?: boolean
   /**
    * Left out of the turn order players get, because players can't see its token (fightForPlayers in
-   * src/mapTokens.ts): the name of the map that token is on. The row says so, so the GM knows.
+   * src/mapTokens.ts): where that token is and why, in words (unseenWords). The row says so, so the GM
+   * knows; the words themselves are in the line under the list too, where a tablet can read them.
    */
   unseen?: string
 }) {
@@ -396,7 +397,7 @@ export function Fighter({
           <strong className="combatant-name">{c.name}</strong>
           {heldDown && <span className="tag held-down-tag">Down</span>}
           {unseen !== undefined && (
-            <span className="tag unseen-tag" title={`Players can’t see its token on “${unseen}”, so it is left out of the turn order they get until they can.`}>
+            <span className="tag unseen-tag" title={`Left out of the turn order players get: ${unseen}.`}>
               <Ico as={EyeSlash} /> <span>Players don’t see</span>
             </span>
           )}

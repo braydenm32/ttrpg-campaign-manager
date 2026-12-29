@@ -757,6 +757,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* A foe or ally left out of the turn order players get, because they can't see its token (MAPSPLAY-1): the row says so, and a line under the list says why. */
 .unseen-tag { flex: none; color: var(--muted); }
 .unseen-note { margin: .5em 0 0; }
+.unseen-note p { margin: 0 0 .3em; }
+.unseen-note ul { margin: 0 0 .3em; padding-left: 1.4em; }
 @media (max-width: 800px) { .fighter-name:has(.unseen-tag) { flex-wrap: wrap; row-gap: .1em; } }
 .init-chip svg { margin-left: .15em; font-size: max(.8rem, .85em); vertical-align: -2px; opacity: .8; }
 .init-chip { flex: none; min-width: 2em; text-align: center; font: 700 .9rem var(--font-body); padding: .1em .35em; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); }

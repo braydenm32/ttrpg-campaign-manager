@@ -1724,9 +1724,14 @@ function journeyFor(j: NonNullable<LecternState['journey']>, to: string | undefi
  *
  * A foe or ally whose token players can't see (`unseen`, from fightForPlayers in src/mapTokens.ts:
  * hidden, under the fog, out of sight) is not in the order at all: not its name, not its place, not
- * a number that counts it. In its turn it is nobody's turn (no `turnId`), exactly as when whoever's
- * turn it is has been marked defeated. One with a token players do see goes by that token's name
- * (`names`: its "Players see" box), so the map and the turn order never tell two stories.
+ * a number that counts it. While it is its turn no `turnId` is sent: players' screens show the order
+ * with nobody marked "now" or "next" until the GM moves the turn on. That is something players can
+ * notice (a turn passes with nobody named, so someone they can't see is acting), and it happens
+ * nowhere else in ordinary play: marking whoever's turn it is defeated passes the turn on at once
+ * (removeFighter in src/fighters.tsx), so there is no blank turn to hide behind. Whether to send a
+ * blank turn or keep showing the last one players saw is the owner's to choose; this is the blank turn.
+ * One with a token players do see goes by that token's name (`names`: its "Players see" box), so the
+ * map and the turn order never tell two stories.
  */
 export function tableStateFor(
   session: Session,
@@ -1799,7 +1804,9 @@ export function tableStateFor(
         ? {
             round: l.combat.round,
             // Whose turn it is only when players have them in the order: in the turn of one they can't
-            // see (or of one marked defeated) nobody is named, and the id of a hidden combatant never goes.
+            // see nobody is named (players can tell a turn is passing, not whose), and the id of a hidden
+            // combatant never goes. (The same for a turn left on someone marked defeated, which the
+            // Lectern itself never leaves: it passes the turn on.)
             ...(order.some((c) => c.id === l.combat.activeId) ? { turnId: l.combat.activeId } : {}),
             order: order.map((c) => {
               // A player character a player has claimed goes by its name: its player knows it, and so

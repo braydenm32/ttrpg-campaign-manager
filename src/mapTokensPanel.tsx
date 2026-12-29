@@ -17,6 +17,7 @@ import {
   initials,
   lentTo,
   liveHealth,
+  namedWords,
   partyTokensOf,
   realName,
   resizedSpot,
@@ -28,6 +29,7 @@ import {
   TOKEN_SIZES,
   tokenFor,
   tokenPatch,
+  wouldBeNamed,
   type Health,
   type TokenSide,
   type TokenSize,
@@ -37,6 +39,7 @@ import { PagePicker } from './PagePicker'
 import { outOfSight, partyView, setTokenHidden, sightWrite } from './partySight'
 import { SeesInTheDark, UncoverLine } from './partyView'
 import { pagePath } from './paths'
+import { sure } from './review'
 import { forDevice } from './onPhone'
 import { loneTokens } from './tokensFight'
 import { toast } from './undo'
@@ -689,6 +692,14 @@ function TokenCard({
         <button
           type="button"
           onClick={async () => {
+            // A token players can't see keeps its combatant out of the turn order they get: off the map,
+            // that combatant would be named to the table at once, so that is asked first (never inside a
+            // transaction: binPin reads the pin again once the answer is in).
+            const named = await wouldBeNamed(token.worldId, { pins: new Set([token.id]) })
+            if (named.length) {
+              const { warn, safe } = namedWords(named, 'token')
+              if (!(await sure({ title: `Take “${name}” off the map?`, warn, note: safe, confirm: 'Take it off the map', danger: true }))) return
+            }
             const gone = await binPin(token.id)
             onClose()
             if (gone) deletedNote(`“${name}” is off the map.`, gone.bin)
