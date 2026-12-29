@@ -406,6 +406,15 @@ export function useAuthSession() {
 }
 
 /**
+ * A world that syncs on this device while nobody is signed in (signed out here, or the sign-in ran
+ * out): nothing is being sent, and the screens that speak of sync must say so (DATASAFE-2).
+ */
+export function useSyncSignedOut(world: World | undefined) {
+  const { user, loading } = useAuthSession()
+  return !loading && !user && !!world?.cloud?.enabled && !world.shared
+}
+
+/**
  * The signed-in account: who it is, its cloud space, Delete my account and the two ways to sign out.
  * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted.
  */

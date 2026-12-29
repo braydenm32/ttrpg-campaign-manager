@@ -27,6 +27,7 @@ import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useFrameContext, useInbox } from '../Sidebar'
 import { MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
+import { useSyncSignedOut } from '../cloud/auth'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
 import { Ico, TypeIcon } from '../icons'
 import {
@@ -592,6 +593,7 @@ const clip = (text: string, n = 90) => (text.length > n ? `${text.slice(0, n)}�
 function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { world: World; entities: Entity[]; sessions: Session[]; inHand?: InHand; stage?: SessionStage; onlyWhenAny?: boolean }) {
   const inbox = useInbox()
   const backup = useBackupDue(world)
+  const syncSignedOut = useSyncSignedOut(world)
   const audio = useRecordingsOnlyHere(world)
   // Still says… lines come from a piece loaded only in a world with something that happened (src/happenedLater.tsx).
   const [stillSaysFed, setStillSays] = useState<StillSaysLine[]>([])
@@ -757,6 +759,19 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       action: (
         <Link className="button small ghost" to={`${w}/quests`}>
           Quests
+        </Link>
+      ),
+    })
+  if (syncSignedOut)
+    needs.push({
+      key: 'sync-signed-out',
+      chip: 'Sync',
+      icon: CloudWarning,
+      tone: 'bad',
+      text: <>This world syncs, but you’re signed out on this device, so your changes stay here and aren’t reaching the cloud. They go up once you sign in.</>,
+      action: (
+        <Link className="button small" to={`${w}/settings?tab=players`}>
+          Sign in
         </Link>
       ),
     })

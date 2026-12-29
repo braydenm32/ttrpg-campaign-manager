@@ -72,7 +72,14 @@ export default function CloudSettings({ world }: { world: World }) {
       </h2>
       {!user ? (
         <>
-          <p className="muted">Everything here works once you sign in and turn on sync for this world. Until then the world lives only on this device.</p>
+          {enabled ? (
+            <p className="notice small">
+              Sync is on for this world, but you’re signed out on this device, so it isn’t syncing: what you change stays on this device only. Sign in
+              again and your changes go up by themselves.
+            </p>
+          ) : (
+            <p className="muted">Everything here works once you sign in and turn on sync for this world. Until then the world lives only on this device.</p>
+          )}
           <ol className="how-sharing">
             <li>
               <strong>Sign in</strong> (free). Turn on sync, and the world is backed up and kept in step on every device you sign in on.

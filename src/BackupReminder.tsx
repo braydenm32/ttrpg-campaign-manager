@@ -8,6 +8,7 @@ import { formatBytes } from './hooks'
 import { Help } from './help'
 import { toast } from './undo'
 import { inApp } from './saveFile'
+import { useSyncSignedOut } from './cloud/auth'
 
 /**
  * A nudge on the Desk to download a backup now and then. A world kept only on this device is
@@ -36,6 +37,7 @@ export function useBackupDue(world: World) {
   const pages = useLiveQuery(() => db.entities.where({ worldId: world.id }).count(), [world.id]) ?? 0
   const [now] = useState(() => Date.now())
   const [hidden, setHidden] = useState(false)
+  const signedOut = useSyncSignedOut(world)
   const last = backupStore.read(world.id, 'last')
   const every = (world.cloud?.enabled ? 30 : 14) * DAY
   const since = last || world.createdAt
@@ -43,7 +45,11 @@ export function useBackupDue(world: World) {
   return {
     due,
     text: last ? `Your last backup was ${Math.round((now - last) / DAY)} days ago` : 'Nothing backed up from this device yet',
-    why: world.cloud?.enabled ? 'Sync keeps a copy in the cloud, but a file of your own is the safest.' : 'It only lives on this device, so keep a copy somewhere safe.',
+    why: signedOut
+      ? 'Sync is on for this world, but you’re signed out on this device, so nothing new is reaching the cloud. Keep a file of your own.'
+      : world.cloud?.enabled
+        ? 'Sync keeps a copy in the cloud, but a file of your own is the safest.'
+        : 'It only lives on this device, so keep a copy somewhere safe.',
     done: () => setHidden(true),
     later: () => {
       backupStore.write(world.id, 'snooze', Date.now() + 7 * DAY)
