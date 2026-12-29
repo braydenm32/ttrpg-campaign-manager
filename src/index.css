@@ -186,6 +186,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .title-input { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; background: transparent; border-color: transparent; padding-left: 0; }
 .title-input:hover { border-color: var(--border); }
 .editor .title-input { border-color: var(--control-line, var(--border)); padding-left: .45em; }
+.editor .title-block > .aliases { margin-top: 6px; }
 .num-input { width: 4.5em !important; flex: none !important; }
 .session-number { font-family: var(--font-display); font-size: 1.6rem; color: var(--muted); }
 
