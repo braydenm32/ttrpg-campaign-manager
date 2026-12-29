@@ -65,7 +65,13 @@ function hpPairOf(e: Entity) {
   }
   return { hp: null, max: null }
 }
-const acOf = (e: Entity) => field(e, /^(ac|armou?r class|armou?r|defen[cs]e|evasion)$/i) || detailOf(e, 'AC') || undefined
+/** Starfinder 1e's two armour classes, energy and kinetic, as one short word for the fighter's line: "E12/K14". */
+const twoAcs = (e: Entity) => {
+  const eac = field(e, /^(eac|energy ac|energy armou?r class)$/i)
+  const kac = field(e, /^(kac|kinetic ac|kinetic armou?r class)$/i)
+  return [eac && `E${eac}`, kac && `K${kac}`].filter(Boolean).join('/')
+}
+const acOf = (e: Entity) => field(e, /^(ac|armou?r class|armou?r|defen[cs]e|evasion)$/i) || detailOf(e, 'AC') || twoAcs(e) || undefined
 
 /** A combatant made from a page, with HP and AC read from its Details if it has them. */
 export function fromEntity(e: Entity): Omit<Combatant, 'id'> {

@@ -1,5 +1,6 @@
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
+import { gamesInOrder } from '../firstRun'
 import { setCampaignStatus, STATUS_WORDS } from '../campaignStatus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -233,7 +234,7 @@ export default function CampaignPage() {
           <div className="row">
             <select aria-label="Game system" value={campaign.system} onChange={(e) => update({ system: e.target.value })}>
               {!GAME_SYSTEMS.includes(campaign.system) && <option>{campaign.system}</option>}
-              {GAME_SYSTEMS.map((s) => (
+              {gamesInOrder(GAME_SYSTEMS).map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>

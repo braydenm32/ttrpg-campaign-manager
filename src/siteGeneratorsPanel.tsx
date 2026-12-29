@@ -155,7 +155,11 @@ export function SiteGenerators({ world, system }: { world: World; system: string
       const { mapId, pages, undo, outer } = await saveSite(world, site, as, inside)
       setName('')
       const where = inside ? (outer ? ` It is filed inside ${inside.name}, with a pin in the middle of the map “${outer.name}” to drag where it belongs.` : ` It is filed inside ${inside.name}, which has no map of its own to pin it on.`) : ''
-      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.${where}`, undo)
+      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.${where}`, async () => {
+        await undo()
+        // Still on the map that has just gone: back to the button that made it, not “This map isn’t here” (WORLDBUILDING-15).
+        if (window.location.href.includes(`/maps/${mapId}`)) navigate(`${worldPath(world.id)}/generators?at=sites`, { replace: true })
+      })
       navigate(`${worldPath(world.id)}/maps/${mapId}`)
     } catch (err) {
       console.warn('Could not make it', err)

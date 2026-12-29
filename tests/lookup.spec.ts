@@ -365,10 +365,11 @@ test('Look it up reads a wiki article, its infobox and licence, and says when a 
     await page.getByRole('searchbox', { name: 'Look up' }).fill('arasaka')
     await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
     await expect(page.getByText('Couldn’t reach Cyberpunk Wiki.')).toBeVisible()
-    // A game whose rules aren't free to copy only offers links.
+    // A game whose rules the app doesn't keep only offers links, which carry the word typed.
     await page.getByRole('combobox', { name: 'Game' }).selectOption('Shadowdark')
-    await expect(page.getByRole('searchbox', { name: 'Look up' })).toBeDisabled()
-    await expect(page.locator('.lookup-links')).toContainText('aren’t free to copy')
+    await page.getByRole('searchbox', { name: 'Look up' }).fill('ambush drake')
+    await expect(page.locator('.lookup-links')).toContainText('We don’t keep this game’s rules in the app')
+    await expect(page.locator('.lookup-links').getByRole('link').first()).toHaveAttribute('href', /ambush/)
   } finally {
     await forget(page, world.id, before)
   }

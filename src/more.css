@@ -79,6 +79,12 @@
 .gen-section { margin-top: 1.4em; }
 /* A part opened by name (?at=menu, sites, names, treasure) lands with its heading clear of the top bar. */
 .gen-section, .gen-section > .card { scroll-margin-top: calc(var(--topbar-h) + 4em); }
+/* A phone gives the choices room to be read: each long list its own line, a shop's four choices two to a line. */
+@media (max-width: 800px) {
+  .gen-section .row.wrap > select { flex: 1 1 100%; }
+  .gen-section .shop-choices { width: 100%; }
+  .gen-section .row.shop-choices > select { flex: 1 1 calc(50% - 2em); max-width: calc(50% - .75em); }
+}
 .gen-section > h2 { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
 
 /* ——— A short "players will see" review before something is shown or given to them ——— */

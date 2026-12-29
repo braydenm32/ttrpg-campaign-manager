@@ -56,13 +56,21 @@ const MAGIC_MAJOR = [
   'A crown that lets its wearer be heard by any crowd', 'A horn that summons help, once a moon',
 ]
 
-function gem(): TreasureItem {
-  const [name, value] = pick(GEMS)
-  return { name, value: `${value} gp` }
+/** What a thing is worth, written as coins are: "2,500 gp". */
+const worth = (value: number) => `${value.toLocaleString('en')} gp`
+
+/** The most one gem or piece of art in a small stash is worth: a 5,000 gp diamond is no smuggler's cache (WORLDBUILDING-17). */
+const STASH_MOST = 500
+
+function gem(most = Infinity): TreasureItem {
+  const [name, value] = pick(GEMS.filter((g) => g[1] <= most))
+  return { name, value: worth(value) }
 }
-function art(): TreasureItem {
-  const [name, value] = pick(ART)
-  return { name, value: `${value} gp` }
+
+/** Deals from a list without giving the same one twice in a pile: a one-of-a-kind cloak is one of a kind. */
+function dealer<T>(list: readonly T[]) {
+  const left = [...list]
+  return () => left.splice(Math.floor(Math.random() * left.length), 1)[0] ?? pick(list)
 }
 
 /** Puts identical things together (three garnets, not three lines of garnet). */
@@ -79,34 +87,42 @@ function stack(items: TreasureItem[]) {
 export function generateTreasure(size: TreasureSize): Treasure {
   const coins: Treasure['coins'] = []
   const items: TreasureItem[] = []
+  const artDealt = dealer(size === 'stash' ? ART.filter((a) => a[1] <= STASH_MOST) : ART)
+  const art = (): TreasureItem => {
+    const [name, value] = artDealt()
+    return { name, value: worth(value) }
+  }
+  const odd = dealer(ODDS)
+  const minor = dealer(MAGIC_MINOR)
+  const major = dealer(MAGIC_MAJOR)
   const add = (n: number, fn: () => TreasureItem) => {
     for (let i = 0; i < n; i++) items.push(fn())
   }
   if (size === 'pocket') {
     coins.push({ name: 'cp', amount: between(2, 30) }, { name: 'sp', amount: between(0, 12) })
     if (Math.random() < 0.3) coins.push({ name: 'gp', amount: between(1, 4) })
-    if (Math.random() < 0.4) add(1, () => ({ name: pick(ODDS) }))
+    if (Math.random() < 0.4) add(1, () => ({ name: odd() }))
   } else if (size === 'stash') {
     coins.push({ name: 'sp', amount: between(20, 120) }, { name: 'gp', amount: between(10, 60) })
-    add(between(0, 3), gem)
+    add(between(0, 3), () => gem(STASH_MOST))
     if (Math.random() < 0.5) add(1, art)
-    add(1, () => ({ name: pick(ODDS) }))
-    if (Math.random() < 0.3) add(1, () => ({ name: pick(MAGIC_MINOR), magic: true }))
+    add(1, () => ({ name: odd() }))
+    if (Math.random() < 0.3) add(1, () => ({ name: minor(), magic: true }))
   } else if (size === 'chest') {
     coins.push({ name: 'gp', amount: between(100, 600) }, { name: 'sp', amount: between(100, 500) })
     if (Math.random() < 0.3) coins.push({ name: 'pp', amount: between(5, 30) })
     add(between(2, 6), gem)
     add(between(1, 3), art)
-    add(between(0, 2), () => ({ name: pick(ODDS) }))
-    add(between(1, 2), () => ({ name: pick(MAGIC_MINOR), magic: true }))
-    if (Math.random() < 0.3) add(1, () => ({ name: pick(MAGIC_MAJOR), magic: true }))
+    add(between(0, 2), () => ({ name: odd() }))
+    add(between(1, 2), () => ({ name: minor(), magic: true }))
+    if (Math.random() < 0.3) add(1, () => ({ name: major(), magic: true }))
   } else {
     coins.push({ name: 'gp', amount: between(2000, 9000) }, { name: 'pp', amount: between(100, 900) }, { name: 'sp', amount: between(1000, 5000) })
     add(between(6, 14), gem)
     add(between(3, 7), art)
-    add(between(1, 3), () => ({ name: pick(ODDS) }))
-    add(between(2, 4), () => ({ name: pick(MAGIC_MINOR), magic: true }))
-    add(between(1, 3), () => ({ name: pick(MAGIC_MAJOR), magic: true }))
+    add(between(1, 3), () => ({ name: odd() }))
+    add(between(2, 4), () => ({ name: minor(), magic: true }))
+    add(between(1, 3), () => ({ name: major(), magic: true }))
   }
   return { coins: coins.filter((c) => c.amount > 0), items: stack(items) }
 }

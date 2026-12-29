@@ -338,6 +338,18 @@ test('before the first session the table tools are still listed, saying “Plan 
   for (const t of session) expect(toolPlace(t, { ...none, viewer: 'player' }), t.label).toEqual({})
 })
 
+test('a world with its game tools switched off is offered none of the table’s tools, even with sessions of its own (WORLDBUILDING-1)', () => {
+  // Every tool that needs a session, or lives at the Lectern, in a session or on Show players, is a game tool and says so.
+  for (const t of TOOLS) if (t.session || /^(the Lectern|Session|Show players)/.test(t.where)) expect(t.game, `${t.id} needs game: true in src/nav.ts`).toBe(true)
+  // Game tools off in a world that has had a campaign: a session is in hand, and shared or not nothing leads to it.
+  const off: NavFacts = { worldId: 'w', viewer: 'gm', building: true, campaignId: 'c', sessionId: 's', anySession: true, sessionHome: '/w/w/session', cloud: true }
+  const atTable = navPlaces(off).filter((p) => /\/(lectern|session|handouts|s\/)/.test(p.to))
+  expect(atTable.map((p) => p.title)).toEqual([])
+  const cards = screenCards(off, toolEntries(off)).cards.map((c) => c.id)
+  for (const id of ['lectern', 'session', 'handouts', 'screen']) expect(cards).not.toContain(id)
+  for (const t of TOOLS.filter((x) => x.session)) expect(toolPlace(t, off), t.label).toEqual({})
+})
+
 test('a map’s tools say where they are on a laptop (a button along the top) and on a phone (“All tools”)', () => {
   const onMap = TOOLS.filter((t) => t.where.startsWith('Maps'))
   expect(onMap.length).toBeGreaterThan(10)

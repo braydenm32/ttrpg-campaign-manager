@@ -2,6 +2,7 @@ import { generateNpc, generateShop, generateTavern, npcMarkdown, type GeneratedN
 import type { MenuCoins } from './menu/menu'
 import { CITY_GRID, type Drawing, type GroundStroke, type Point, type RoomStroke, type Shape } from './mapDrawing'
 import { alongside, face, label, line, piece, rng, Room, scatter } from './example/maps/draw'
+import { capital, personWords, withA } from './saying'
 import { generateTreasure, treasureMarkdown } from './treasure'
 import { generateName } from './names'
 
@@ -498,7 +499,7 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   const npc = (key: string, n: GeneratedNpc, parent: string): SitePage => ({
     key,
     name: n.name,
-    summary: `${n.manner} ${n.ancestry} ${n.role}`,
+    summary: capital(personWords(n)),
     body: npcMarkdown(n),
     type: 'npc',
     parent,
@@ -518,7 +519,7 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village's temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple })
   pages.push(npc('priest', priest, 'temple'))
   pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}'s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder })
-  pages.push(npc('elder-npc', { ...elder, role: `village elder (once a ${elder.role})` }, 'elder'))
+  pages.push(npc('elder-npc', { ...elder, role: `village elder (once ${withA(elder.role)})` }, 'elder'))
 
   return {
     name: title,

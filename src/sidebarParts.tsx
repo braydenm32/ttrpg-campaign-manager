@@ -93,9 +93,9 @@ export function SidebarNew({ world, facts }: { world: World; facts: NavFacts }) 
 /**
  * One kind of page in New. With templates of its kind it opens, in the menu itself, the same choice
  * as the list's own “+ New … ▾”: Blank page or From template (WORLDBUILDING-5: New never used a
- * kind's template). With none it makes the page at once.
+ * kind's template). With none it makes the page at once. The Desk's “New page” has the same lines.
  */
-function KindLine({ templates, close, create, children }: { templates: Entity[]; close: () => void; create: (from?: Entity) => void; children: ReactNode }) {
+export function KindLine({ templates, close, create, children }: { templates: Entity[]; close: () => void; create: (from?: Entity) => void; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const make = (from?: Entity) => {
     close()

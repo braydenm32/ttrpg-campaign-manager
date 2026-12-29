@@ -72,6 +72,7 @@ export const INIT_RULES: InitRule[] = [
 const BY_GAME: Record<string, string> = {
   dnd: 'd20',
   pf1: 'd20',
+  sf1: 'd20',
   pf2: 'perception',
   shadowdark: 'd20-dex',
   cyberpunk: 'd10-ref',

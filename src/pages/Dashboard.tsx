@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
 import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
-import { formatBytes, stillReading, useAssetUrl, useVisibleEntities, useWorld } from '../hooks'
+import { formatBytes, stillReading, useAssetUrl, useTemplates, useVisibleEntities, useWorld } from '../hooks'
 import { initials, showDay } from '../text'
 import { useFinish } from '../EndSession'
 import { campaignsOnDesk, isRunning, nextSessions, useCampaigns, useWorldSessions } from '../threads'
@@ -25,7 +25,7 @@ import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
 import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useFrameContext, useInbox } from '../Sidebar'
-import { MoreKinds } from '../sidebarParts'
+import { KindLine, MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
 import { Ico, TypeIcon } from '../icons'
@@ -61,7 +61,7 @@ import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
 import { KitCard } from '../kit/KitCard'
-import { gamesInOrder, suggestedCampaignName } from '../firstRun'
+import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
 import { useBuilding } from '../building'
@@ -392,6 +392,8 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
   const create = useCreatePage(world)
   const menu = useMenu()
   const navigate = useNavigate()
+  // A kind with a template offers it here too, as the sidebar's New does: a phone has only this one (WORLDBUILDING-9).
+  const templates = useTemplates(world.id)
   return (
     <span className="menu-wrap new-page-menu" {...menu.wrapProps}>
       <button className="primary" {...menu.buttonProps} title={(building && BUILDING_HELP.quickAdd) || HELP.quickAdd}>
@@ -400,14 +402,14 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
       {menu.open && (
         <span className="menu" {...menu.menuProps}>
           {(building ? BUILDING_TYPES : PICKER_TYPES).map((t) => (
-            <button key={t} role="menuitem" onClick={() => create(t)}>
+            <KindLine key={t} templates={templates.filter((x) => x.type === t)} close={() => menu.setOpen(false)} create={(from) => create(t, undefined, from)}>
               <TypeIcon type={t} /> {typeLabel({ type: t }, world).one}
-            </button>
+            </KindLine>
           ))}
           {world.customTypes?.map((c) => (
-            <button key={c.id} role="menuitem" onClick={() => create('custom', c.id)}>
+            <KindLine key={c.id} templates={templates.filter((x) => x.type === 'custom' && x.customType === c.id)} close={() => menu.setOpen(false)} create={(from) => create('custom', c.id, from)}>
               <TypeIcon type="custom" custom={c} /> {c.one}
-            </button>
+            </KindLine>
           ))}
           {/* The same foot as the sidebar's New (the owner's 8a): a phone has only this one. */}
           <MoreKinds world={world} close={() => menu.setOpen(false)} go={(to) => (menu.setOpen(false), navigate(to))} />
@@ -1312,6 +1314,10 @@ export function NewCampaign({
           Which game?
           <select value={system} onChange={(e) => setSystem(e.target.value)}>
             {!system && <option value="">Not picked yet (no rules in particular)</option>}
+            {/* The world's own words for its game, when they aren't on the list (WORLDBUILDING-2). */}
+            {notListed(GAME_SYSTEMS, defaultSystem).map((s) => (
+              <option key={s}>{s}</option>
+            ))}
             {gamesInOrder(GAME_SYSTEMS).map((s) => (
               <option key={s}>{s}</option>
             ))}

@@ -6,7 +6,7 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { TextArea } from '../stretch'
 import { toast } from '../undo'
-import { gamesInOrder, suggestedCampaignName } from '../firstRun'
+import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
 import { makeParty, partyNames } from '../addParty'
 import { useReview } from '../reveal'
 import { revealPicked, TickBox, TickGroup } from '../playersWillSee'
@@ -14,6 +14,7 @@ import { StartPlayingButton } from '../startPlaying'
 import { pagePath, worldPath } from '../paths'
 import { onPhone } from '../onPhone'
 import { foesOf, foeWords, foeOf, makeWords, progressOf, readWalk, STEP_IDS, writeDraft, writeWalk, type StepId, type Walk } from './walk'
+import { capital, personWithLook } from '../saying'
 import { doneOf, STEPS, useMade, type Made } from './lead'
 import { makeCampaign, makePages, makeSession, type PageRow } from './make'
 import type { PlaceKind, TownKind } from './surprise'
@@ -327,6 +328,10 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
         Which game?
         <select value={system} onChange={(e) => setDraft({ name, system: e.target.value })}>
           {!system && <option value="">Not picked yet (no rules in particular)</option>}
+          {/* The world's own words for its game, when they aren't on the list: without their line the browser shows the first game while another is kept (WORLDBUILDING-2). */}
+          {notListed(GAME_SYSTEMS, system, world.system).map((s) => (
+            <option key={s}>{s}</option>
+          ))}
           {gamesInOrder(GAME_SYSTEMS).map((s) => (
             <option key={s}>{s}</option>
           ))}
@@ -672,7 +677,7 @@ function TownStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
 
 /** A generated person's page text, as the Generators page writes it (the secret in a GM-only passage). */
 function npcBody(n: { manner: string; ancestry: string; role: string; look: string; wants: string; secret: string }) {
-  return `A ${n.manner} ${n.ancestry} ${n.role} with ${n.look}.\n\n**Wants:** ${n.wants}.\n\n:::gm\n**Secret:** ${n.secret}.\n:::`
+  return `${capital(personWithLook(n))}.\n\n**Wants:** ${n.wants}.\n\n:::gm\n**Secret:** ${n.secret}.\n:::`
 }
 
 function RowButtons({ what, onSurprise, onRemove }: { what: string; onSurprise: () => void; onRemove: () => void }) {
