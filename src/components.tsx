@@ -319,14 +319,21 @@ export function DraftText({
     const el = box.current
     if (!grow || !el) return
     let width = el.clientWidth
-    const watch = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
+    let gone = false
+    const fit = () => {
+      if (gone) return
       width = el.clientWidth
       el.style.height = 'auto'
       el.style.height = `${el.scrollHeight + 2}px`
-    })
+    }
+    const watch = new ResizeObserver(() => el.clientWidth !== width && fit())
     watch.observe(el)
-    return () => watch.disconnect()
+    // The first measure can be taken in the stand-in letters, before the app's own have come.
+    if (document.fonts?.status === 'loading') void document.fonts.ready.then(fit)
+    return () => {
+      gone = true
+      watch.disconnect()
+    }
   }, [grow])
   const props = {
     value: draft ?? value,

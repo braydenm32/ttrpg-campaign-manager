@@ -834,7 +834,7 @@ button.social.facebook .social-icon { background: #1877f2; }
   .topbar .live-badge-session { display: none; }
   .fight-bar { display: flex; align-items: center; gap: .4em; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top))); z-index: 800; margin: -1.25em -1em 1em; padding: .45em max(1em, env(safe-area-inset-right)) .45em max(1em, env(safe-area-inset-left)); background: var(--panel); border-bottom: 1px solid var(--border); box-shadow: 0 4px 10px rgb(0 0 0 / .2); }
   .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; white-space: normal; }
-  .fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  button.fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .fight-bar .primary { flex: none; }
 }
 /* Keyboard shortcuts, and what a key did. */
@@ -2829,10 +2829,12 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 
 /* Game-system packs in the fight list (src/initiativeRules.ts, src/statBlocks.tsx). */
 .init-rule { align-items: center; gap: .4em; margin: .3em 0; }
-.init-rule select { max-width: 100%; }
+.init-rule select { max-width: 100%; min-width: 0; }
+/* (its “?” stays beside the box, not alone on the next line) */
+.init-rule > label { max-width: calc(100% - 52px); }
 .init-rule-note { flex-basis: 100%; }
 .spotlight-button { white-space: nowrap; }
-.add-from-rules-open { margin: .4em .4em 0 0; }
+.add-from-rules-open { margin: .4em 0 0; }
 .add-from-rules { margin: .5em 0; padding: .5em; border: 1px solid var(--border); border-radius: 8px; }
 .add-from-rules input[type='search'] { flex: 1; min-width: 8em; }
 .add-from-rules .count-input { width: 4em; }
@@ -2959,7 +2961,7 @@ span.arms-coming { filter: none; }
   /* SESSION-1: the turn bar sticks under the top bar from the first combatant on, so Next stays put. */
   .lectern-page .fight-bar { display: flex; align-items: center; gap: .6em; position: sticky; top: var(--topbar-h); z-index: 800; margin: 0 0 .8em; padding: .35em .5em .35em .9em; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 4px 10px rgb(0 0 0 / .2); }
   .lectern-page .fight-bar-turn { flex: 1; min-width: 0; text-align: left; color: var(--text); overflow: hidden; white-space: normal; }
-  .lectern-page .fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .lectern-page button.fight-bar-turn > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .lectern-page .fight-bar .primary { flex: none; min-width: 7.5em; justify-content: center; }
   .lectern-page .combatant { scroll-margin-top: calc(var(--topbar-h) + 4.5em); }
   /* SESSION-2: on the Lectern the Show players panel says what is up and has Stop, so while that panel is open the banner above the page (which pushed it all down) is left out. Folded, or not in the layout, the banner is the only Stop in reach and stays. */

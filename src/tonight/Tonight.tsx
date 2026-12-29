@@ -266,6 +266,15 @@ function toTurnOrder(typed?: string) {
   })
 }
 
+/** To the top of the turn order once it is drawn: a fight just started takes a moment to come in. */
+function bringTurnOrderUp(tries = 60) {
+  requestAnimationFrame(() => {
+    const side = document.querySelector('.tonight-side #lectern-initiative')
+    if (side) side.scrollIntoView({ block: 'start' })
+    else if (tries) bringTurnOrderUp(tries - 1)
+  })
+}
+
 /**
  * Which panel is in the drawer, one at a time (the owner's 4b): its button opens it and closes it
  * again, and closing puts the page back where it was, scroll and focus, as it was when it opened.
@@ -562,7 +571,7 @@ function SoFar({ session, world, lectern, open }: { session: Session; world: Wor
     await runEncounter(session.id, enc)
     const added = ((await db.sessions.get(session.id))?.lectern?.combat.combatants ?? []).map((c) => c.id).filter((x) => !before.has(x))
     // On a phone the turn order comes in above the scene, out of sight from down here: go to it, as from the drawer.
-    if (onPhone()) requestAnimationFrame(() => document.querySelector('.tonight-side #lectern-initiative')?.scrollIntoView({ block: 'start' }))
+    if (onPhone()) bringTurnOrderUp()
     toast(`“${enc.name}” is in the turn order, ${onPhone() ? 'above' : 'beside'} the scene.`, () =>
       db.sessions
         .where('id')

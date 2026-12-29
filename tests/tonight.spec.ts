@@ -279,6 +279,9 @@ test('a fight from Fights ready: the turn order beside the scene, the turn bar, 
     await expect(side).toBeVisible()
     await expect(side).toContainText('ZZ Glass-spider 1')
     await expect(toast(page)).toContainText('ZZ Glass-spiders')
+    // On a phone the turn order comes in above the scene, and the page goes to it (SESSION-21).
+    await expect(toast(page)).toContainText(device === 'phone' ? 'above the scene' : 'beside the scene')
+    await expect(side.getByRole('heading').first()).toBeInViewport()
     await side.getByRole('button', { name: 'Start combat ▶' }).click()
     const bar = page.getByRole('toolbar', { name: 'Combat' })
     await expect(bar).toContainText('Round 1')
