@@ -1415,10 +1415,12 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
   background: linear-gradient(90deg, rgb(0 0 0 / .32) 0 9px, rgb(255 255 255 / .06) 9px 10px, transparent 10px), var(--world);
   box-shadow: inset -1px 0 rgb(255 255 255 / .08), 0 6px 14px rgb(0 0 0 / .3); transition: transform .15s ease; }
 .book-example { --world: #5a3e2b; }
-.book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 92%, transparent) 30%, transparent), var(--cover) center / cover; }
+.book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 94%, transparent) 50%, color-mix(in srgb, var(--world) 80%, transparent) 78%, transparent), var(--cover) center / cover; }
 .book:hover { border: none; transform: translateY(-4px); }
-.book b { font: 600 1.05rem/1.2 var(--font-display); margin-top: auto; }
-.book small { font-size: .8rem; opacity: .75; margin-top: .3em; }
+/* A name of one very long word breaks, and a very long name ends in “…” after three lines (the whole of it is the book's hover text and the open world's top bar): FIRSTRUN-11. */
+.book b { font: 600 1.05rem/1.2 var(--font-display); margin-top: auto; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
+.book.has-picture :is(b, small) { text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+.book small { font-size: .8rem; opacity: .9; margin-top: .3em; max-width: 100%; overflow-wrap: anywhere; }
 .book-sigil { width: 38px; height: 38px; }
 .book-new { background: transparent; border: 1.5px dashed var(--border); box-shadow: none; color: var(--muted); align-items: center; justify-content: center; padding: 1em; }
 .book-new:hover { border: 1.5px dashed var(--accent); color: var(--text); }

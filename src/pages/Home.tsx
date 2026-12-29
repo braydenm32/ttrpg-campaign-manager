@@ -7,7 +7,7 @@ import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
 import { Help, useTips } from '../help'
-import { db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
+import { coverColor, db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
 import { StartFromKit } from '../kit/StartKit'
@@ -534,7 +534,7 @@ function WorldBook({ world: w, onOpen, blurb }: { world: World; onOpen: () => vo
   const cover = useAssetUrl(w.coverId)
   const changed = useLastChanged(w)
   return (
-    <button className={`book ${cover ? 'has-picture' : ''}`} style={{ '--world': worldColor(w), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
+    <button className={`book ${cover ? 'has-picture' : ''}`} title={w.name.length > 30 ? w.name : undefined} style={{ '--world': coverColor(worldColor(w)), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
       <img className="book-sigil" src={logo} alt="" />
       <b>{w.name}</b>
       <small>
