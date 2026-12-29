@@ -631,7 +631,7 @@ try {
       </p>
     )}
     <div className="row spread">
-      <div className="row small">
+      <div className="row small auth-other">
         {mode !== 'signin' && (
           <button type="button" className="link" onClick={() => setMode('signin')}>
             Sign in instead

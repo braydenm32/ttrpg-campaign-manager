@@ -406,6 +406,8 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .fields dd { margin: 0; text-align: right; }
 .markdown { overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
+/* A tick list in a page's text: the box is its own small size, on the line of its words (FIRSTRUN-19). */
+.markdown input[type='checkbox'] { width: auto; margin: 0 .3em 0 0; vertical-align: baseline; }
 .markdown blockquote { border-left: 3px solid var(--accent); margin: 1em 0; padding: .2em 1em; color: var(--muted); font-style: italic; }
 /* Warded boxes: GM-only passages and notes, in the verdigris glow of a ward. */
 .secret { background: var(--secret-bg); border: 1px solid var(--secret-border); border-left: 3px solid var(--ward); border-radius: var(--radius); padding: .7em 1em; margin: 1em 0; position: relative; }
@@ -653,7 +655,7 @@ button.chip { border-color: var(--control-line, var(--border)); }
 /* A tick box with its words beside it, wherever it is (not stretched across the card like other inputs). */
 label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; }
 /* World settings › The world as one web page: each choice is a line with a note under it */
-.one-file label.check { align-items: flex-start; margin: .6em 0; }
+.one-file label.check, .form .one-file label.check { align-items: flex-start; margin: .6em 0; }
 .one-file label.check input { margin-top: .3em; flex: none; }
 .one-file .one-file-done { margin-top: .8em; }
 label.check input { width: auto; flex: none; }
@@ -3074,7 +3076,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 @media (pointer: coarse) { .pin-editor .swatches { gap: 6px; } .pin-editor .swatch { width: 44px; height: 44px; } }
 /* ---------- the publish group (round 3: Ready to publish?, a map's Private chip, arms in the picture box, lists drawn as they scroll) ---------- */
 .ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
-.ready-to-publish .ready-gaps { margin: 0; padding-left: 1.2em; }
+.ready-to-publish .ready-gaps { margin: 0; padding-left: 2em; }
 .ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
 .ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
 .map-toolbar .vis-control { flex-shrink: 0; }
@@ -3095,6 +3097,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .getting-started-next p { margin: 0; }
 .getting-started-next-title strong { font-size: 1.05rem; }
 .getting-started-all > summary { cursor: pointer; margin-bottom: .4em; }
+/* A link drawn as a small button is the size of the small buttons beside it (FIRSTRUN-29). */
+:is(.getting-started, .keep-safe) .button.small { font-size: max(.8rem, .85em); }
 /* Empty lists: what the kind is for, and its first page (FIRSTRUN-11). */
 .empty .empty-list-what { margin: 0 auto .8em; max-width: 60ch; }
 .session-holds { max-width: 70ch; }
@@ -3109,6 +3113,10 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .help-button.help-words { width: auto; height: auto; min-width: 0; border: 0; border-radius: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) {
   .getting-started-next :is(button, .button), .keep-safe :is(button, .button), .restored-note :is(button, .button), .home-header .invite-jump button { min-height: 44px; }
+  /* Missed by the fingertip rule (FIRSTRUN-32): the headings that open a fold, the links at the front page's foot, and the words under the sign-in box. */
+  .getting-started-all > summary, .fg-clues summary { padding-block: .7em; margin-bottom: 0; }
+  .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .auth-other button.link { min-height: 44px; }
 }
 /* ——— The players group (round 3, the owner's 18): the Journal's tabs on a phone, Suggest an edit in plain words, buying several, the welcome, the X-card at the top of Now, Leave on Me ——— */
 .journal-tabs { display: flex; flex-wrap: wrap; gap: .4em; position: sticky; top: var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))); z-index: 700; margin: 0 -1em 1em; padding: .4em 1em; background: var(--bg); }
