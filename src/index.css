@@ -506,6 +506,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   .layout-body > .sidebar { display: none; }
   .topbar { flex-wrap: wrap; align-content: flex-start; gap: 0 2px; padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); height: calc(var(--topbar-h) + env(safe-area-inset-top)); }
   .topbar > * { flex: none; }
+  /* The world's name takes the room that is left and ends in “…”, so the date and search stay on its line at the right edge (FRAME-2, FRAME-3). */
+  .topbar > .world-switch { display: flex; flex: 1 1 0; min-width: 0; }
   .world-tile { flex: 1 1 0; width: auto; height: 52px; padding: 0 .5em; }
   .world-tile.deep { padding-left: 0; }
   .world-tile.deep img { display: none; }
