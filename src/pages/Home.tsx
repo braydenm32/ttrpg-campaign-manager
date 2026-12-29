@@ -1,7 +1,7 @@
 import logo from '../assets/logo.svg'
 import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
@@ -421,11 +421,19 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
   const [description, setDescription] = useState('')
   // Undefined until one of the two answers is picked.
   const [game, setGame] = useState<boolean>()
+  // A second press (a double-click) while the first is making the world makes no second one (FIRSTRUN-4).
+  const making = useRef(false)
   const create = async (importing?: boolean) => {
-    if (!name.trim() || (!importing && game === undefined)) return
+    if (making.current || !name.trim() || (!importing && game === undefined)) return
+    making.current = true
     const id = newId()
     const now = Date.now()
-    await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
+    try {
+      await db.worlds.add({ id, name: name.trim(), system: GAME_SYSTEMS[0], description, createdAt: now, updatedAt: now })
+    } catch (err) {
+      making.current = false
+      throw err
+    }
     // "Running a game in it" holds for "Start from an export…" too (FIRSTRUN-1): the campaign is asked for first, then the importer.
     onCreated(id, importing, !!game)
   }
