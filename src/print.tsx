@@ -20,6 +20,8 @@ import { ForcePlayerView, useViewMode } from './viewMode'
 import { Ico, PageIcon } from './icons'
 import { ArrowLeft, Eye, Lock, Printer } from '@phosphor-icons/react'
 import { Skeleton } from './components'
+import { Highlights } from './highlights'
+import { showDay } from './text'
 import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
@@ -228,7 +230,7 @@ function PrintSession({ world, id }: { world: World; id: string }) {
       <h1>
         Session {s.number}: {s.title}
       </h1>
-      {s.date && <div className="muted">{s.date}</div>}
+      {s.date && <div className="muted print-date">{showDay(s.date)}</div>}
       {isGM ? <PrintPrep session={s} entities={entities} worldId={world.id} /> : null}
       {isGM && s.notes.trim() && (
         <Section title="Plan">
@@ -241,6 +243,8 @@ function PrintSession({ world, id }: { world: World; id: string }) {
         </Section>
       )}
       {!isGM && (s.recap ? <Markdown text={s.recap} entities={entities} worldId={world.id} showSecrets={false} stillLinks /> : <p className="muted">No recap yet.</p>)}
+      {/* The same list, drawn the same way, as on the session players read in the app. */}
+      {!isGM && <Highlights session={s} entities={entities} worldId={world.id} isGM={false} />}
       {featured.length > 0 && (
         <Section title="Featured">
           <ul>
@@ -273,7 +277,7 @@ function PrintPrep({ session, entities, worldId }: { session: Session; entities:
     <>
       {p.strongStart && (
         <Section title="Strong start">
-          <p>{p.strongStart}</p>
+          <p className="print-lines">{p.strongStart}</p>
         </Section>
       )}
       {p.scenes.length > 0 && <Section title="Scenes">{list(p.scenes)}</Section>}
