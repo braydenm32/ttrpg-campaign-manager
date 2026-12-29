@@ -1096,7 +1096,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 
 /* Soundboard */
 .sound-group { display: flex; flex-direction: column; gap: .3em; margin-bottom: .5em; }
-.sound-button { display: inline-flex; align-items: center; gap: .3em; }
+.sound-button { display: inline-flex; align-items: center; gap: .3em; max-width: 100%; min-width: 0; }
+.sound-button > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.sound-button > button > svg { flex: none; }
 .sound-button input[type='range'] { width: 70px; }
 .sound-table { width: 100%; border-collapse: collapse; }
 .sound-table td, .sound-table th { padding: .3em; text-align: left; vertical-align: top; }
@@ -1199,7 +1201,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
 .show-thumbs { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; max-height: 220px; overflow: auto; }
 .show-thumb { padding: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 6px; }
-.show-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.show-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .players-screen { min-height: 100cqh; padding: 2em; display: flex; flex-direction: column; align-items: center; gap: 1em; font-size: 1.25rem; }
 .players-screen > h1, .screen-show > h1 { font-size: 2.6rem; text-align: center; }
 .players-screen .showing-view { width: min(1200px, 100%); }
@@ -2102,7 +2104,8 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-thumbs:has(.named) { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5em; max-height: 280px; align-items: start; }
 .show-thumb.named { width: auto; height: auto; display: flex; flex-direction: column; align-items: stretch; gap: .2em; padding: .2em; background: none; border: 1px solid transparent; white-space: normal; }
 .show-thumb.named .thumb-img { display: block; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--panel-2); }
-.show-thumb.named img { width: 100%; height: 100%; object-fit: cover; }
+/* (cut from the top, as the faces under Who's speaking are, so a tall portrait keeps its head: MAPSPLAY-25) */
+.show-thumb.named img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .show-thumb.named .thumb-name { font-size: .8rem; line-height: 1.2; color: var(--muted); text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 /* Picked: one gold ring round picture and name, not a ring inside a ring. */
 .show-thumb.named.on { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
