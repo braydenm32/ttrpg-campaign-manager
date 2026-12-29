@@ -1161,7 +1161,6 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .print-page { max-width: 800px; margin: 0 auto; padding: 1.5em; }
 .print-controls { margin-bottom: 1.5em; align-items: center; }
 .print-image { max-width: 260px; float: right; margin: 0 0 1em 1em; border-radius: 6px; }
-.print-section { break-inside: avoid-page; }
 .print-checks { list-style: none; padding-left: 0; }
 .print-encounter { break-inside: avoid; }
 @media print {
@@ -1170,6 +1169,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
   .print-controls, .sidebar, .player-banner, .help { display: none !important; }
   .print-page { padding: 0; max-width: none; }
   a { color: inherit; text-decoration: none; }
+  /* A heading stays with what follows it, and a long section goes on over the page instead of leaving a blank (PAINT-9). */
+  h1, h2, h3, h4, h5, h6, .section-header { break-after: avoid; break-inside: avoid; }
+  p, li { orphans: 3; widows: 3; }
 }
 .check-item input[type='checkbox'] { width: auto; flex: none; }
 .check-item > input:not([type='checkbox']) { flex: 1; min-width: 0; }
