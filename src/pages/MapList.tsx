@@ -15,7 +15,7 @@ import { playersImageId } from '../fog'
 import { useVisibleMaps } from '../counts'
 import { isVttFile, readVtt } from '../mapArt/vttImport'
 import { TOOLS, whereFor } from '../nav'
-import { onPhone } from '../onPhone'
+import { forDevice, onPhone } from '../onPhone'
 import { useWords } from '../building'
 import { warnUntilClosed } from '../undo'
 import { errorText } from '../errorWords'
@@ -114,7 +114,7 @@ export default function MapList() {
       </header>
       {toolFor && (
         <p className="calm-note card map-tool-asked" role="status">
-          {maps.length ? `Open a map to use ${toolFor.label}: it is in ${toolFor.way}.` : `${toolFor.label} is on a map: draw or upload one first, then it is in ${toolFor.way}.`}
+          {maps.length ? toolFor.open : toolFor.none}
         </p>
       )}
       {/* An example's first open draws its maps after its pages: say so rather than "no maps" (SPEED-4). */}
@@ -139,10 +139,19 @@ export default function MapList() {
 
 /** A map's own tool by its id in TOOLS (src/nav.ts), with where it sits on an open map in this device's words. */
 function mapToolAsked(id: string | null, building: boolean) {
-  const tool = id ? TOOLS.find((t) => t.id === id && t.where?.startsWith('Maps (open a map')) : undefined
+  const tool = id ? TOOLS.find((t) => t.id === id && t.where.startsWith('Maps (open ')) : undefined
   if (!tool) return undefined
-  const where = (onPhone() && tool.wherePhone) || whereFor(tool.where!, { building })
-  return { label: tool.label, way: where.replace(/^Maps \(open a map › /, '').replace(/\)$/, '') }
+  const where = (onPhone() && tool.wherePhone) || whereFor(tool.where, { building })
+  const way = where.replace(/^Maps \(open [^›,]+(?: › |, )/, '').replace(/\)$/, '')
+  // Four whose names don't fit the sentence the others share (FRAME-12).
+  const own: Record<string, [string, string]> = {
+    doors: [`Open a map, then ${way} to open or shut that door.`, `Doors are on a map: draw or upload one first, then ${way}.`],
+    drawing: [`Open the map you’re showing players to draw on it: press ${way}.`, `Draw or upload a map first. Once you’re showing it to players, press ${way}.`],
+    drawon: [`Open an uploaded map to draw on it: press ${way}.`, `Upload a map picture first, then open it and press ${way}.`],
+    partyview: [`Open a map to use Party’s view, where the map uncovers itself: it is in ${way}.`, `Party’s view is on a map: draw or upload one first, then it is in ${way}.`],
+  }
+  const [open, none] = own[tool.id] ?? [`Open a map to use ${tool.label}: it is in ${way}.`, `${tool.label} is on a map: draw or upload one first, then it is in ${way}.`]
+  return { open: forDevice(open), none: forDevice(none) }
 }
 
 /**

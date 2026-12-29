@@ -192,7 +192,7 @@ export function SidebarStarred({ world, facts, here, open }: { world: World; fac
         return (
           <div key={e.key} className="sidebar-line">
             <Link to={e.to!} replace={e.to === here} className={lit ? 'on' : undefined} aria-current={lit ? 'page' : undefined} {...(e.item.external ? { target: '_blank', rel: 'noopener' } : {})}>
-              <Ico as={Star} weight="fill" size=".9em" /> <span>{e.item.label}</span>
+              <Ico as={Star} weight="fill" size=".9em" /> <span>{e.starLabel ?? e.item.label}</span>
             </Link>
             {/* Taken off where it is seen (FRAME-14), with Undo putting it back in its place. */}
             <button type="button" className="ghost sidebar-line-off" aria-label={`Unstar ${e.starLabel ?? e.item.label}`} title="Take it off Starred tools" onClick={(ev) => (keepPlaceInList(ev), void unstar(e.key, e.starLabel ?? e.item.label))}>

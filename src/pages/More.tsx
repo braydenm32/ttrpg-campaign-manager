@@ -11,6 +11,7 @@ import { onPhone } from '../onPhone'
 import { hrefFor } from '../paths'
 import { SettingsLink, ShellFoot, SyncBadge, useFrameContext, ViewingAs } from '../Sidebar'
 import { matches } from '../finder'
+import { useKeepScroll } from '../jump'
 import { isNew, StarButton, toolMatches, useToolStars } from '../toolbox'
 import { screenCards, toolEntries, type ScreenCard, type ToolEntry } from '../toolScreens'
 import { markToolboxSeen } from '../toolboxSeen'
@@ -92,6 +93,8 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
   const frame = useFrameContext()!
   const [query, setQuery] = useState('')
   const { stars, toggle } = useToolStars(world)
+  // Back from a tool lands where the Toolbox was left, as the lists do (FRAME-13).
+  useKeepScroll(frame.ready)
   const all = toolEntries(frame.facts)
   const q = query.trim()
   const fits = (e: ToolEntry) => !q || toolMatches(e, q)
@@ -112,10 +115,10 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
   )
   // A tool inside a screen: a small link with its own star; where exactly it is shows when pointed at.
   // On the Worldbuilding kit a screen of its own is a link too (24a), with its count and its line when pointed at.
-  const link = (e: ToolEntry) => (
+  const link = (e: ToolEntry, away = false) => (
     <li key={e.key} className="toolbox-link">
       <ToolLink item={e.item} to={e.to!} data-id={e.item.id} title={e.where ? `In ${(phone && e.wherePhone) || e.where}` : e.item.blurb}>
-        {e.item.label}
+        {(away && e.starLabel) || e.item.label}
         {isNew(e.key) && <span className="tool-new">New</span>}
         {e.planFirst && <span className="sr-only"> ({PLAN_FIRST})</span>}
       </ToolLink>
@@ -145,7 +148,7 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
         </div>
         {/* Before the first session: these tools go where one is planned, and the card says so once. */}
         {c.tools.some((e) => e.planFirst) && <p className="tool-plan-first small">{PLAN_FIRST}: these open where one is planned.</p>}
-        {c.tools.length > 0 && <ul className="toolbox-links">{c.tools.map(link)}</ul>}
+        {c.tools.length > 0 && <ul className="toolbox-links">{c.tools.map((e) => link(e))}</ul>}
       </li>
     )
   }
@@ -176,7 +179,7 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
         <section className="more-group toolbox-starred">
           <h2>Starred</h2>
           {/* One row of small links, as the cards' tools are, each with its own star (FRAME-15). */}
-          <ul className="toolbox-links">{starred.map(link)}</ul>
+          <ul className="toolbox-links">{starred.map((e) => link(e, true))}</ul>
         </section>
       )}
       {shownCards.length > 0 && (
@@ -193,7 +196,7 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
           <ul className="more-list">{shownAlone.map(tile)}</ul>
         </section>
       )}
-      {!shownCards.length && !shownAlone.length && <p className="muted">No tool matches “{query}”. Search (Ctrl+K) looks through pages and settings too.</p>}
+      {!shownCards.length && !shownAlone.length && <p className="muted">No tool matches “{query}”. Search ({phone ? 'the magnifier at the top' : 'Ctrl+K'}) looks through pages and settings too.</p>}
     </div>
   )
 }

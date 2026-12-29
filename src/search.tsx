@@ -243,7 +243,7 @@ function commandHits(query: string, world: World | null | undefined, isGM: boole
     if (p.external) score -= 15
     // A map's tools are behind “All tools” on a phone; a tool that needs a session says so before there is one.
     const where = (phone && p.wherePhone) || p.where
-    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : (p.note ?? 'Open'), score, external: p.external })
+    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : ((phone && p.notePhone) || p.note || 'Open'), score, external: p.external })
   }
   return hits
 }

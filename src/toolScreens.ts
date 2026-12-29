@@ -10,6 +10,8 @@ import { AREAS, labelOf, moreFor, MORE_GROUPS, toolPlace, TOOLS, whereFor, type 
 export interface ToolEntry {
   key: string
   item: NavTab
+  /** Its name in the Starred row and the sidebar, where that differs (NavTool.starLabel). */
+  starLabel?: string
   to?: string
   /** For a tool inside another screen: that screen ("the Lectern (Show players)"). */
   where?: string
@@ -104,17 +106,20 @@ const screenWords = (id: string) => {
   return s?.label ?? MORE_GROUPS.flatMap((g) => g.items).find((t) => t.id === s?.item)?.label ?? OTHER.label!
 }
 
+/** The tool by the name this world calls it (“Edit the calendar” in a world with no game, FRAME-16). */
+const called = <T extends NavTab>(t: T, f: NavFacts): T => (labelOf(t, f) === t.label ? t : { ...t, label: labelOf(t, f) })
+
 /** A tool inside another screen as the Toolbox lists it, if the GM has it now (one that needs a session waits for the first with “Plan a session first”). */
 export function insideEntry(t: NavTool, f: NavFacts): ToolEntry | undefined {
   const at = toolPlace(t, f)
   const screen = screenOf(t.where, t.kit)
-  return at.to ? { key: `t:${t.id}`, item: t, to: at.to, where: whereFor(t.where, f), wherePhone: t.wherePhone, planFirst: at.planFirst, group: screenWords(screen), screen } : undefined
+  return at.to ? { key: `t:${t.id}`, item: called(t, f), starLabel: t.starLabel, to: at.to, where: whereFor(t.where, f), wherePhone: t.wherePhone, planFirst: at.planFirst, group: screenWords(screen), screen } : undefined
 }
 
 /** Every tool the GM has right now, the More groups first and then the tools inside screens. */
 export function toolEntries(f: NavFacts): ToolEntry[] {
   const out: ToolEntry[] = []
-  for (const g of moreFor(f)) for (const t of g.items) out.push({ key: `m:${t.id}`, item: t, to: t.to(f), group: g.label })
+  for (const g of moreFor(f)) for (const t of g.items) out.push({ key: `m:${t.id}`, item: called(t, f), to: t.to(f), group: g.label })
   const inside: ToolEntry[] = TOOLS.map((t) => insideEntry(t, f)).filter((e): e is ToolEntry => !!e)
   const screens = screensFor(f)
   const order = (e: ToolEntry) => (e.screen === 'other' ? screens.length : screens.findIndex((s) => s.id === e.screen))

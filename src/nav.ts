@@ -149,6 +149,8 @@ export interface NavTab {
   searchNames?: string[]
   /** What search says under it, in place of “Open” (a note rather than a place: Undo, Bookmarks). */
   searchNote?: string
+  /** The same on a phone, which has no sidebar (FRAME-17). */
+  searchNotePhone?: string
   icon: Icon
   /** Where it goes. Nothing means it's left out of the menus for now. */
   to: (f: NavFacts) => string | undefined
@@ -660,6 +662,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         searchOnly: true,
         searchNames: ['Stars'],
         searchNote: 'Star a tool on the Toolbox and it stays in the sidebar, above its foot.',
+        searchNotePhone: 'Star a tool on More and it stays at the top of More, under Starred.',
         keywords: 'star starred favourite favourites favorite sidebar shortcuts',
       },
       {
@@ -671,6 +674,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         searchOnly: true,
         searchNames: ['Bookmarks'],
         searchNote: 'Bookmark a page from its More menu and it stays in the sidebar, under Starred tools.',
+        searchNotePhone: 'Bookmark a page from its More menu and it is kept in the Lectern’s Bookmarks.',
         keywords: 'bookmark bookmarks kept pages sidebar',
       },
       // The party, from search (the owner's 16e): the list of player characters, before the NPCs.
@@ -985,6 +989,8 @@ export interface NavTool extends NavTab {
   where: string
   /** Where it is on a phone, when the way there differs (a map's tools wait behind “All tools” there). */
   wherePhone?: string
+  /** Its name away from its own card (the Starred row, the sidebar), where its own name alone is another tool's too (FRAME-24). */
+  starLabel?: string
   /**
    * Needs a session to open. Before the world has one it is still listed, in the Toolbox and in
    * search, saying “Plan a session first” and going to where a session is planned (toolPlace).
@@ -1028,8 +1034,8 @@ const lectern = (panel?: string) => (f: NavFacts) => (f.sessionId ? w(f, `s/${f.
  */
 const onMap = (way: string, open = 'open a map', side?: 'Build' | 'Play') => ({ where: `Maps (${open} › ${side ? `${side} › ` : ''}${way})`, wherePhone: `Maps (${open} › All tools › ${way})` })
 
-/** A tool's `where` as the viewer's world has it: a worldbuilding world's map toolbar has no Build | Play. */
-export const whereFor = (where: string, f: Pick<NavFacts, 'building'>) => (f.building ? where.replace(/ › (Build|Play) › /, ' › ') : where)
+/** A tool's `where` as the viewer's world has it: a worldbuilding world's map toolbar has no Build | Play, its Date and time is the Calendar, and it has no sessions. */
+export const whereFor = (where: string, f: Pick<NavFacts, 'building'>) => (f.building ? where.replace(/ › (Build|Play) › /, ' › ').replace('Date and time', 'Calendar').replace('page or session', 'page') : where)
 
 export const TOOLS: NavTool[] = [
   // ——— The GM's Lectern ———
@@ -1039,7 +1045,7 @@ export const TOOLS: NavTool[] = [
   { id: 'timers', label: 'Timers', icon: Timer, to: lectern('timers'), who: own, session: true, where: 'the Lectern › More… › Timers (in Every panel, its own panel)', keywords: 'timer timers countdown stopwatch minutes' },
   { id: 'gametime', label: 'Time of day', icon: Hourglass, to: lectern('datetime'), who: own, session: true, where: 'the Lectern › Date and time', keywords: 'in-game time time of day hour day night game time next morning skip ahead date weather' },
   { id: 'journey', label: 'Journey', icon: Compass, to: lectern('journey'), who: own, session: true, where: 'the Lectern › Date and time › Travel', keywords: 'journey travel road trip overland weather pace rations' },
-  { id: 'show', label: 'Show players', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern › Show players', keywords: 'show players handout picture reveal screen' },
+  { id: 'show', label: 'Show players', starLabel: 'Show players (Lectern)', icon: Television, to: lectern('show'), who: own, session: true, where: 'the Lectern › Show players', keywords: 'show players handout picture reveal screen' },
   { id: 'showhandouts', label: 'Show players and arrange the table screen', icon: Television, to: (f) => w(f, 'handouts'), who: own, game: true, where: 'Show players', keywords: 'show players table screen tv curtain arrange layout peek handouts between sessions' },
   { id: 'gmscreen', label: 'Bookmarks', icon: PushPin, to: lectern('gmscreen'), who: own, session: true, where: 'the Lectern › More… › Bookmarks (in Every panel, its own panel)', keywords: 'bookmarks gm screen reference pinned pages rules' },
   { id: 'improvise', label: 'Roll on a table', icon: DiceFive, to: lectern('tables'), who: own, session: true, where: 'the Lectern › More… › Generators and tables (in Every panel, its own panel)', keywords: 'improvise random tables roll name npc tavern shop treasure generate' },
@@ -1123,8 +1129,9 @@ export interface NavPlace {
   /** A tool that needs a session, in a world with none yet: it goes to where one is planned. */
   planFirst?: boolean
   external?: boolean
-  /** What search says under it, in place of “Open” (`searchNote`). */
+  /** What search says under it, in place of “Open” (`searchNote`), and on a phone. */
   note?: string
+  notePhone?: string
 }
 
 /**
@@ -1149,7 +1156,7 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, note: t.searchNote })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, note: t.searchNote, notePhone: t.searchNotePhone })
   // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
   // campaign tab goes to is that tab's row already, under the same name.
   for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })
@@ -1173,7 +1180,7 @@ export function navPlaces(f: NavFacts): NavPlace[] {
       }
       const found = SETTINGS_SECTIONS.find((x) => x.id === e.tab)
       const section = found && sectionAs(found, !!f.building)
-      add(e.label, e.to ? w(f, e.to) : e.id === 'calendar' ? w(f, 'date?calendar=edit') : undefined, e.words, { where: section ? `World settings › ${section.label}` : (e.where ?? 'Date and time') })
+      add(e.label, e.to ? w(f, e.to) : e.id === 'calendar' ? w(f, 'date?calendar=edit') : undefined, e.words, { where: section ? `World settings › ${section.label}` : whereFor(e.where ?? 'Date and time', f) })
     }
   return out
 }
