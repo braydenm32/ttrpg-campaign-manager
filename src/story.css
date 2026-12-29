@@ -141,10 +141,10 @@ button.margin-quote:hover { color: var(--text); }
   .story-chapters, .story-contents { position: static; max-height: none; }
   .story-desk { padding: .9em .9em 1.1em; }
   .story-tools { justify-content: flex-start; }
-  .story-screen :is(button, .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }
-  .stories-page .page-header button, .stories-empty button { min-height: 44px; }
+  .story-screen :is(button:not(.help-button), .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }
+  .stories-page .page-header button:not(.help-button), .stories-empty button:not(.help-button) { min-height: 44px; }
   .story-screen :is(.story-chip, .story-back, .story-by) { display: inline-flex; align-items: center; }
-  .story-screen .chapter-meta button, .story-bits button { min-width: 44px; justify-content: center; }
+  .story-screen .chapter-meta button:not(.help-button), .story-bits button:not(.help-button) { min-width: 44px; justify-content: center; }
   .chapter-title { font-size: 1.4rem; }
 }
 
