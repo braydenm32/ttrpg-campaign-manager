@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { appLink, cloudErrorMessage } from '../cloud/client'
 import { listAvailability, listPlayers, setAvailability, type Member } from '../cloud/players'
@@ -27,13 +27,14 @@ import {
   stretch,
   usualDays,
   verdictLine,
+  verdictWords,
   withHand,
   type Planner,
 } from './datePlanner'
 
 /**
  * The session date planner. The GM puts a stretch of days on offer (or single dates) on the
- * campaign; everyone fills in their own row (the GM, each player who joined the world, and anyone
+ * campaign; everyone says which they can make (the GM, each player who joined the world, and anyone
  * the GM types in by name), and Best dates says which days the group can play. The GM books one.
  * Where each answer is kept: `src/players/datePlanner.ts`.
  */
@@ -123,8 +124,8 @@ function usePlannerAnswers(world: World) {
  */
 function plannerRows(options: DateOption[], players: { userId: string; name: string }[], all: Answers, isGM: boolean, me?: string) {
   const people: Planner[] = [
-    ...players.filter((p) => p.userId === me).map((p) => ({ key: `u:${p.userId}`, name: 'You', kind: 'player' as const })),
-    { key: 'gm', name: isGM ? 'You (GM)' : 'GM', kind: 'gm' },
+    ...players.filter((p) => p.userId === me).map((p) => ({ key: `u:${p.userId}`, name: 'You', kind: 'player' as const, you: true })),
+    { key: 'gm', name: isGM ? 'You (GM)' : 'GM', kind: 'gm', ...(isGM ? { you: true } : { said: 'your GM' }) },
     ...players.filter((p) => p.userId !== me).map((p) => ({ key: `u:${p.userId}`, name: p.name, kind: 'player' as const })),
     ...handNames(options).map((name) => ({ key: `n:${name}`, name, kind: 'hand' as const })),
   ]
@@ -157,11 +158,64 @@ export function BestDateSoFar({ world, campaign, to }: { world: World; campaign:
             ? `${verdicts.length === 1 ? 'One date' : `${verdicts.length} dates`} on offer, no answers yet`
             : everyone.length
               ? `The group can play on ${showDay(everyone[0].option)}${everyone.length > 1 ? ` and ${everyone.length - 1} more` : ''}`
-              : `Best so far ${showDay(best.option)}: ${verdictLine(best).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())}`}
+              : `Best so far ${showDay(best.option)}: ${verdictWords(best)}`}
         </small>
       </Link>
     </li>
   )
+}
+
+/**
+ * A square answers at once, and is kept after: each tap steps on from what the square shows, never
+ * from what the server last said, so quick taps all count (LIVE-4). One square sends one answer at a
+ * time, and the last tap's answer is always the one it ends on. An answer that can't be kept goes
+ * back to what it was, with the reason.
+ */
+function useTaps(
+  options: DateOption[],
+  people: Planner[],
+  kept: (o: DateOption, p: Planner) => Availability | undefined,
+  keep: (o: DateOption, p: Planner, a: Availability | undefined) => Promise<void>,
+  onError: (message: string) => void,
+) {
+  const [shown, setShown] = useState<Record<string, Availability | undefined>>({})
+  const wanted = useRef(new Map<string, Availability | undefined>())
+  const sending = useRef(new Set<string>())
+  const keyOf = (o: DateOption, p: Planner) => `${o.id}|${p.key}`
+  const answerOf = (o: DateOption, p: Planner) => (keyOf(o, p) in shown ? shown[keyOf(o, p)] : kept(o, p))
+  const tap = async (o: DateOption, p: Planner) => {
+    const key = keyOf(o, p)
+    const next = nextAnswer(wanted.current.has(key) ? wanted.current.get(key) : kept(o, p))
+    wanted.current.set(key, next)
+    setShown((s) => ({ ...s, [key]: next }))
+    if (sending.current.has(key)) return
+    sending.current.add(key)
+    onError('')
+    try {
+      let sent: Availability | undefined
+      do {
+        sent = wanted.current.get(key)
+        await keep(o, p, sent)
+      } while (wanted.current.get(key) !== sent)
+    } catch (e) {
+      wanted.current.delete(key)
+      setShown(({ [key]: _gone, ...rest }) => rest)
+      onError(cloudErrorMessage(e))
+    } finally {
+      sending.current.delete(key)
+      // One more look, below, now that nothing is on its way.
+      setShown((s) => ({ ...s }))
+    }
+  }
+  // Once the answer kept is the one shown, the square follows what is kept again (an answer given on another device).
+  useEffect(() => {
+    const done = options.flatMap((o) => people.filter((p) => keyOf(o, p) in shown && !sending.current.has(keyOf(o, p)) && kept(o, p) === shown[keyOf(o, p)]).map((p) => keyOf(o, p)))
+    if (!done.length) return
+    for (const key of done) wanted.current.delete(key)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShown((s) => Object.fromEntries(Object.entries(s).filter(([key]) => !done.includes(key))))
+  })
+  return { answerOf, tap }
 }
 
 export function SessionScheduler({
@@ -189,24 +243,23 @@ export function SessionScheduler({
   const me = shared?.me
   const canAnswer = isGM || !!shared?.memberOf
   const save = (schedule: Campaign['schedule']) => db.campaigns.update(campaign.id, { schedule })
-  const { people, answerOf } = plannerRows(options, players, all, isGM, me)
+  const { people, answerOf: keptAnswer } = plannerRows(options, players, all, isGM, me)
   const mine = (p: Planner) => (isGM ? p.kind !== 'player' : !!shared?.memberOf && p.key === `u:${me}`)
   const myRow = people.find((p) => (isGM ? p.kind === 'gm' : p.key === `u:${me}`))
 
-  /** Sets one answer: a player's through the server, the GM's own and typed-in ones on the campaign. */
-  const answer = async (o: DateOption, p: Planner, a: Availability | undefined) => {
-    setError('')
-    try {
-      if (p.kind === 'player') {
-        if (shared?.memberOf) await setAvailability(shared.memberOf, o.id, a ?? null)
-        return
-      }
-      const fresh = (await db.campaigns.get(campaign.id))?.schedule ?? []
-      await save(fresh.map((x) => (x.id === o.id ? withHand(x, p.kind === 'gm' ? { gm: true } : { name: p.name }, a) : x)))
-    } catch (e) {
-      setError(cloudErrorMessage(e))
+  /** Keeps one answer: a player's through the server, the GM's own and typed-in ones on the campaign. */
+  const keep = async (o: DateOption, p: Planner, a: Availability | undefined) => {
+    if (p.kind === 'player') {
+      if (shared?.memberOf) await setAvailability(shared.memberOf, o.id, a ?? null)
+      return
     }
+    // In one step, so two squares tapped together can't undo each other.
+    await db.campaigns
+      .where('id')
+      .equals(campaign.id)
+      .modify((c) => void (c.schedule = c.schedule?.map((x) => (x.id === o.id ? withHand(x, p.kind === 'gm' ? { gm: true } : { name: p.name }, a) : x))))
   }
+  const { answerOf, tap } = useTaps(ahead, people, keptAnswer, keep, setError)
 
   /** The group-chat card: a line and a link that opens the players' Common Room at this planner. */
   const askPlayers = (count: number) =>
@@ -215,7 +268,7 @@ export function SessionScheduler({
   const book = async (o: DateOption) => {
     const choice = await askFirst({
       title: `Book ${showDate(o)}?`,
-      note: 'This makes the next session with that date and clears the other dates, with everyone’s answers to them.',
+      note: 'This puts the date on your next session (making one if there is none) and clears the other dates, with everyone’s answers to them.',
       confirm: 'Book it',
       others: getWebhook(world.id) ? [{ label: 'Book it and tell everyone on Discord', value: 'discord' }] : undefined,
     })
@@ -297,7 +350,7 @@ export function SessionScheduler({
 
       {ahead.length > 0 && (
         <>
-          {canAnswer && <p className="muted small">{forDevice('Click a square to fill in your row: can make it, maybe, can’t, then blank again.')}</p>}
+          {canAnswer && <p className="muted small">{forDevice('Click a square to answer: can make it, maybe, can’t, then blank again.')}</p>}
           <div className="planner-scroll">
             <table className="planner">
               <thead>
@@ -323,7 +376,11 @@ export function SessionScheduler({
                       )}
                     </th>
                   ))}
-                  {isGM && <th scope="col" className="sr-only">Book or remove</th>}
+                  {isGM && (
+                    <th scope="col">
+                      <span className="sr-only">Book or remove</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -343,7 +400,7 @@ export function SessionScheduler({
                         return (
                           <td key={p.key} className={`cell ${a ?? 'none'}`}>
                             {mine(p) ? (
-                              <button className="planner-cell" aria-label={`${label}. Change`} title={info?.label ?? 'Not answered'} onClick={() => answer(o, p, nextAnswer(a))}>
+                              <button className="planner-cell" aria-label={`${label}. Change`} title={info?.label ?? 'Not answered'} onClick={() => void tap(o, p)}>
                                 {info && <Ico as={info.icon} weight="bold" />}
                               </button>
                             ) : (
@@ -468,7 +525,7 @@ export function SessionScheduler({
         </div>
       )}
       {isGM && !synced && (
-        <p className="muted small">So players can fill in their own rows, turn on cloud sync and invite them (World settings). Until then, add them by name and fill in what they tell you.</p>
+        <p className="muted small">So players can answer for themselves, turn on cloud sync and invite them (World settings). Until then, add them by name and fill in what they tell you.</p>
       )}
       {(error || loadError) && <p className="error small">{error || loadError}</p>}
     </section>
@@ -500,7 +557,7 @@ function UsualDays({ busy, onFill }: { busy: boolean; onFill: (usual: number[]) 
   )
 }
 
-/** The GM adds someone who isn't in the app, to fill in their row from what they said. */
+/** The GM adds someone who isn't in the app, to fill in what they said. */
 function AddSomeone({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => Promise<void> }) {
   const [name, setName] = useState('')
   const clean = name.trim().slice(0, 40)
@@ -515,11 +572,11 @@ function AddSomeone({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =
         setName('')
       }}
     >
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Someone not in the app, e.g. Jo" aria-label="Name of someone not in the app" />
+      <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Someone not in the app, e.g. Jo" aria-label="Name of someone not in the app" />
       <button className="small" disabled={!clean || clash}>
-        + Add a row
+        + Add a person
       </button>
-      {clash && <span className="muted small">{clean} already has a row.</span>}
+      {clash && <span className="muted small">{clean} is already in the planner.</span>}
     </form>
   )
 }

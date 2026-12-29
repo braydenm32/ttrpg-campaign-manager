@@ -1017,7 +1017,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 .best-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4em .8em; border-top: 1px solid var(--border); padding-top: .5em; }
 .best-list li:first-child { border-top: none; padding-top: 0; }
 .best-list li.everyone strong { color: var(--good-text, var(--good)); }
-.planner-scroll { overflow-x: auto; max-width: 100%; margin: .4em 0; }
+/* Its own frame: the heading hidden for screen readers is placed by it, so it can't widen a phone's page. */
+.planner-scroll { position: relative; overflow-x: auto; max-width: 100%; margin: .4em 0; }
 .planner { border-collapse: collapse; width: max-content; }
 .planner thead th:first-child { text-align: left; }
 .planner-add input { flex: 0 1 20em; min-width: 0; }

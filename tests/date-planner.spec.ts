@@ -1,7 +1,7 @@
 import { expect, open, test } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
-import { bestDates, fillFromUsual, handNames, nextAnswer, stretch, verdictLine, withHand, type Planner } from '../src/players/datePlanner'
+import { bestDates, fillFromUsual, handNames, nextAnswer, stretch, verdictLine, verdictWords, withHand, type Planner } from '../src/players/datePlanner'
 import type { Availability, DateOption } from '../src/db'
 
 /**
@@ -65,6 +65,15 @@ test.describe('without a browser', () => {
     expect(best.map((v) => v.option.id)).toEqual([two[1].id, two[2].id, two[3].id, two[0].id])
     expect(verdictLine(best[0])).toBe('Everyone can make it.')
     expect(verdictLine(best[1])).toBe('No one says no, Ash is a maybe.')
+    // The person reading is “you”, a player's GM is “your GM”, and a name keeps its capital inside a sentence.
+    const you: Planner = { key: 'u:me', name: 'You', kind: 'player', you: true }
+    const yourGM: Planner = { key: 'gm', name: 'GM', kind: 'gm', said: 'your GM' }
+    const bart: Planner = { key: 'n:Bartholomew', name: 'Bartholomew', kind: 'hand' }
+    const none = { option: two[0], yes: [], no: [], maybe: [], waiting: [], everyone: false }
+    expect(verdictLine({ ...none, maybe: [you], waiting: [yourGM, bart] })).toBe('You’re a maybe, waiting on your GM and Bartholomew.')
+    expect(verdictLine({ ...none, no: [you] })).toBe('You can’t.')
+    expect(verdictWords({ ...none, maybe: [bart], waiting: [you] })).toBe('Bartholomew is a maybe, waiting on you')
+    expect(verdictWords({ ...none, everyone: true })).toBe('everyone can make it')
     expect(verdictLine(best[2])).toBe('Waiting on Jo.')
     expect(verdictLine(best[3])).toBe('Ash can’t.')
     // A date gone by isn't counted.
@@ -100,10 +109,10 @@ test('the GM puts weeks of days on offer, fills in rows, and Best dates finds th
 
     // Someone who isn't in the app gets a row of their own.
     await planner.getByLabel('Name of someone not in the app').fill('Jo')
-    await planner.getByRole('button', { name: '+ Add a row' }).click()
+    await planner.getByRole('button', { name: '+ Add a person' }).click()
     await expect(planner.locator('thead th', { hasText: 'Jo' })).toBeVisible()
     await planner.getByLabel('Name of someone not in the app').fill('jo')
-    await expect(planner.getByText('Jo already has a row.')).toBeVisible()
+    await expect(planner.getByText('jo is already in the planner.')).toBeVisible()
     await planner.getByLabel('Name of someone not in the app').fill('')
 
     // The GM and Jo can both make the second date; one tap is can make it.
@@ -141,6 +150,29 @@ test('the GM puts weeks of days on offer, fills in rows, and Best dates finds th
     await line.getByRole('link').click()
     await expect(page).toHaveURL(new RegExp(`/c/${campaign.id}$`))
     await planner.scrollIntoViewIfNeeded()
+
+    // A whole table with a long name among them: the planner slides inside its own box, and the page
+    // (with a phone's bottom bar) stays the width of the screen (SESSION-2).
+    for (const name of ['Bartholomew Featherstonehaugh', 'Sam', 'Alexandrina']) {
+      await planner.getByLabel('Name of someone not in the app').fill(name)
+      await planner.getByRole('button', { name: '+ Add a person' }).click()
+      await expect(planner.locator('thead th', { hasText: name })).toBeVisible()
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+
+    // Quick taps in one square, and in two at once, all count.
+    const third = rows.nth(2)
+    const sam = third.getByRole('button', { name: /^Sam,/ })
+    await sam.evaluate((b: HTMLButtonElement) => {
+      b.click()
+      b.click()
+      b.click()
+    })
+    await third.getByRole('button', { name: /^Jo,/ }).click()
+    await expect(third.locator('td.cell.no')).toHaveCount(1)
+    await expect
+      .poll(async () => ((await getRecord(page, 'campaigns', campaign.id)) as Row & { schedule: DateOption[] }).schedule[2].hand?.filter((h) => !h.gm).map((h) => `${h.name} ${h.answer}`).sort())
+      .toEqual(['Jo yes', 'Sam no'])
 
     // Taking Jo out has Undo.
     await planner.getByRole('button', { name: 'Take Jo out of the planner' }).click()
@@ -198,6 +230,29 @@ test('a joined player reads everyone’s answers and changes only their own row'
     await expect(planner.getByRole('button', { name: 'Fill in my blanks' })).toBeVisible()
     await expect(planner.getByText('Put dates on offer')).toHaveCount(0)
     await shot(planner, 'player')
+    // Three quick taps on a slow line: the square answers at once, and what the server ends with is the last of them (LIVE-4).
+    const sent: unknown[] = []
+    await page.route(/\/rpc\/set_availability/, async (r) => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } })
+      sent.push((r.request().postDataJSON() as { answer: unknown }).answer)
+      await new Promise((done) => setTimeout(done, 700))
+      await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: 'null' })
+    })
+    const own = first.getByRole('button', { name: /^You,/ })
+    await own.click()
+    await own.click()
+    await own.click()
+    await expect(own).toHaveAccessibleName(/Can’t make it/)
+    await expect.poll(() => sent.at(-1)).toBe('no')
+    await expect
+      .poll(async () => ((await getRecord(page, 'worlds', copy.id)) as unknown as { shared: { availability: { optionId: string; userId: string; answer: string }[]; me: string } }).shared.availability.find((a) => a.optionId === 'd1' && !/ash|sam/.test(a.userId))?.answer)
+      .toBe('no')
+    await expect(own).toHaveAccessibleName(/Can’t make it/)
+    // One that can't be kept goes back, and says so.
+    await page.unroute(/\/rpc\/set_availability/)
+    await own.click()
+    await expect(planner.locator('.error')).toBeVisible()
+    await expect(own).toHaveAccessibleName(/Can’t make it/)
     // The room's Next session label sits beside its answer, never on top of it (search's answer rows once took its class).
     const chip = await page.locator('.room-answers .answer-row').first().locator('.stage-chip').boundingBox()
     const said = await page.locator('.room-answers .answer-row').first().locator('.answer-text').boundingBox()
