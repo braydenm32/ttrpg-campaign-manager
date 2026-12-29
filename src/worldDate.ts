@@ -1,7 +1,8 @@
 import { db, type CalDate, type Clock, type ClockFill, type Entity, type GmScreen, type Weather, type World, type WorldCalendar } from './db'
 import { addDays, cleanCalendar, formatDate, fromDays, holidaysOn, toDays } from './calendar'
 import { seeded, weatherFor } from './weather'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
+import { secretNames } from './SecretNamesWarning'
 
 /**
  * The one step every move of the world's date goes through: the date buttons, Skip ahead and Next
@@ -192,6 +193,24 @@ async function carryOut(step: DateStep) {
   return { before, filled, revealed }
 }
 
+/**
+ * A page a date has just revealed may name GM-only pages in its text: the review asked when the date
+ * was set (the page editor), but names can arrive afterwards (a page hidden since, a page made since,
+ * text changed outside the editor). Nothing can ask on the day, the date has moved, so the GM is told
+ * in a note that stays until it is closed, beside the step's own note and its Undo.
+ */
+export async function warnOfNames(pageIds: string[]) {
+  if (!pageIds.length) return
+  const shown = (await db.entities.bulkGet(pageIds)).filter((e): e is Entity => !!e && e.visibility === 'players' && !e.template)
+  if (!shown.length) return
+  const pages = await db.entities.where({ worldId: shown[0].worldId }).toArray()
+  const lines = shown.flatMap((e) => {
+    const names = secretNames([e.summary, e.body, e.playerBody], pages)
+    return names.length ? [`“${e.name}” names ${names.join(', ')}`] : []
+  })
+  if (lines.length) warnUntilClosed(`Revealed by the date, with GM-only pages named in the text, so players now read those names: ${lines.join('; ')}. Undo the date, hide the page again, or take the names out.`)
+}
+
 /** Puts the world and the pages back as they were before a step. */
 async function takeBack(worldId: string, was: WorldBefore, pages: PagesBefore) {
   await db.worlds
@@ -254,6 +273,7 @@ export async function finishStep(
   if (!c) return { pages: pages.before, undo: opts.tell ? back : undefined }
   const came = await cameUp(worldId, c, step)
   const text = sayStep(c, step, { ...pages, came }, opts.lead)
+  if (pages.revealed.length) await warnOfNames(step.reveals)
   if (opts.tell) return { pages: pages.before, undo: back, text }
   const undo = opts.undo !== false ? back : undefined
   toast(text, undo)
