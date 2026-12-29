@@ -6,8 +6,9 @@
 # (more in docs/ACCOUNT_SETUP.md).
 #
 # Content-Security-Policy says where the app may load code, pictures and fonts from, and which
-# servers it may talk to, so a slip in how text is shown can't run someone else's code or send
-# keys and worlds anywhere else. What each part is for:
+# servers it may talk to, so a slip in how text is shown can't run someone else's code. It does
+# not, by itself, stop data leaving the page: pictures may load from any https address (img-src)
+# and the outside services listed under connect-src can be sent to. What each part is for:
 #   script-src   the app's own code. The jsDelivr folder, blob: and 'wasm-unsafe-eval' are for
 #                on-device transcription: transformers.js downloads the speech engine
 #                (onnxruntime-web) from jsDelivr, runs it from a blob: copy and starts its
