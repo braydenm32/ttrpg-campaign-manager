@@ -50,6 +50,24 @@ export default function CloudSettings({ world }: { world: World }) {
         return
       await enableCloud(world.id)
     })
+  /** Puts a world whose cloud copy is gone back in the cloud, once the person has read what that means. */
+  const uploadAgain = async () => {
+    const known = world.cloud?.mine === true
+    if (
+      !(await sure({
+        title: 'Upload this world to the cloud again?',
+        note: `${
+          known
+            ? ''
+            : 'Only do this if the world is yours. If you were its co-GM, its owner took the cloud copy away: uploading it again would make it yours and stop the owner syncing it, so choose “Keep it on this device only” instead. '
+        }This makes a new cloud copy from this device’s copy, owned by the account signed in now. Nobody who joined the old one is brought back: ${building ? 'a co-GM needs a new link, and a wiki link has to be made again' : 'players and co-GMs need new invite links'}.`,
+        confirm: 'Upload it again',
+        danger: !known,
+      }))
+    )
+      return
+    await turnOn()
+  }
   // Sync for this world was turned on here by another account: it only syncs while that one is signed in.
   const otherAccount = enabled && !!user && !!world.cloud?.by && world.cloud.by !== user.id
 
@@ -136,17 +154,21 @@ export default function CloudSettings({ world }: { world: World }) {
       ) : world.cloud?.gone ? (
         <>
           <p className="notice small">
-            This world’s cloud copy is gone: it was deleted on another device, or you’re no longer one of its GMs. Your copy on this device is safe, but it
-            isn’t syncing.
+            {world.cloud.mine === false
+              ? 'This world’s cloud copy is gone: its owner deleted it, or you’re no longer one of its GMs. Your copy on this device is safe, but it isn’t syncing. Only the world’s owner can put it in the cloud again.'
+              : 'This world’s cloud copy is gone: it was deleted on another device, or you’re no longer one of its GMs. Your copy on this device is safe, but it isn’t syncing.'}
           </p>
           <div className="row wrap">
             {/* What was last synced is kept, so turning sync on again later merges instead of sending old copies over newer ones. */}
             <button disabled={busy} onClick={() => run(() => disableCloud(world.id))}>
               Keep it on this device only
             </button>
-            <button className="primary" disabled={busy} onClick={turnOn}>
-              {busy ? 'Uploading…' : 'Upload it to the cloud again'}
-            </button>
+            {/* Never offered to a co-GM, and always asked first (LIVE-3): the new cloud copy belongs to whoever uploads it, and the owner was locked out of their own world. */}
+            {world.cloud.mine !== false && (
+              <button className="primary" disabled={busy} onClick={uploadAgain}>
+                {busy ? 'Uploading…' : 'Upload it to the cloud again'}
+              </button>
+            )}
           </div>
         </>
       ) : (

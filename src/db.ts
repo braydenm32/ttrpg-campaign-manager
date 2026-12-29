@@ -381,6 +381,12 @@ export interface World {
     gone?: boolean
     /** The account (user id) that turned sync on here: the world only syncs while that account is signed in. */
     by?: string
+    /**
+     * Whether that account owns the cloud copy (false: a co-GM of someone else's world), as last seen
+     * while the copy was there. Not known on a device that hasn't synced since this was kept. A co-GM
+     * is never offered “Upload it to the cloud again” once the owner deletes the copy (LIVE-3).
+     */
+    mine?: boolean
   }
   /**
    * Device-only: set when this world is a read-only player copy, either opened from a share link

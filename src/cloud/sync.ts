@@ -1491,10 +1491,10 @@ async function recheckGone(userId: string) {
   for (const w of await db.worlds.toArray()) {
     if (!syncsFor(w, userId) || !w.cloud!.gone || recheckedGone.has(w.id)) continue
     recheckedGone.add(w.id)
-    const { data, error } = await supabase.from('cloud_worlds').select('id').eq('id', w.id).maybeSingle()
+    const { data, error } = await supabase.from('cloud_worlds').select('id, owner').eq('id', w.id).maybeSingle()
     if (error || !data) continue
     const now = await db.worlds.get(w.id)
-    if (now?.cloud?.enabled) await db.worlds.update(w.id, { cloud: { ...now.cloud, gone: undefined, by: userId } })
+    if (now?.cloud?.enabled) await db.worlds.update(w.id, { cloud: { ...now.cloud, gone: undefined, by: userId, mine: data.owner === userId } })
     confirmed.add(w.id)
   }
 }
@@ -1506,13 +1506,15 @@ async function recheckGone(userId: string) {
  */
 async function cloudCopyThere(worldId: string, userId: string) {
   if (confirmed.has(worldId)) return true
-  const { data, error } = await supabase.from('cloud_worlds').select('id').eq('id', worldId).maybeSingle()
+  const { data, error } = await supabase.from('cloud_worlds').select('id, owner').eq('id', worldId).maybeSingle()
   if (error) throw error
   if (data) {
     confirmed.add(worldId)
     // A world that synced before worlds remembered their account: it's this one's.
+    // And whether the copy is this account's own or one it helps run, for the day it is gone (LIVE-3).
     const w = await db.worlds.get(worldId)
-    if (w?.cloud?.enabled && !w.cloud.by) await db.worlds.update(worldId, { cloud: { ...w.cloud, by: userId } })
+    const mine = typeof data.owner === 'string' ? data.owner === userId : w?.cloud?.mine
+    if (w?.cloud?.enabled && (!w.cloud.by || w.cloud.mine !== mine)) await db.worlds.update(worldId, { cloud: { ...w.cloud, by: w.cloud.by ?? userId, mine } })
     return true
   }
   const w = await db.worlds.get(worldId)
@@ -1793,7 +1795,7 @@ export async function enableCloud(worldId: string) {
   const { count, error: countError } = await supabase.from('records').select('id', { count: 'exact', head: true }).eq('world_id', worldId)
   if (countError) throw countError
   if (!count) await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).delete()
-  await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id } })
+  await db.worlds.update(worldId, { cloud: { enabled: true, by: auth.user.id, mine: !row || row.owner === auth.user.id } })
   confirmed.add(worldId)
   await syncNow()
   // co-GMs can draw with the world's map packs once the cloud knows which they are
