@@ -201,6 +201,18 @@ test('typed HTML can’t pass for the app, and [[links]], rolls, pictures and se
   }
 })
 
+test('clicking a link at once leaves no preview card behind, over the menu', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/p/${world.page('Start Here').id}`)
+  const link = page.locator('.entity-prose a.wikilink[data-id]').first()
+  await link.scrollIntoViewIfNeeded()
+  const from = page.url()
+  // Pressed before the card has had time to open (it waits a third of a second).
+  await link.click()
+  await expect(page).not.toHaveURL(from)
+  await page.waitForTimeout(900)
+  await expect(page.locator('.link-peek')).toHaveCount(0)
+})
+
 test('the warning under a text box names a GM-only page even behind a label', async ({ page, world }) => {
   const p = otherPage(world, pcPage(world).id)
   const gm = gmOnly(world)
