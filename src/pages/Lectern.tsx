@@ -28,6 +28,8 @@ import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
+import { keepFocus } from '../keepFocus'
+import { Said } from '../said'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
@@ -1233,7 +1235,12 @@ function Initiative({
       {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
       {world && <AddFromRules worldId={world.id} system={system} edit={edit} />}
       {pcs.length > 0 && (
-        <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
+        <button
+          onClick={() => {
+            keepFocus(() => document.querySelector<HTMLElement>('#lectern-initiative .fighter-name'))
+            void edit((l) => addCombatants(l, pcs.map(fromEntity)))
+          }}
+        >
           <Ico as={Shield} /> Add the party ({pcs.length})
         </button>
       )}
@@ -1577,7 +1584,15 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
           <span className="muted">Fight · </span>
           {fighters.length} in it, not started
         </span>
-        <button className="primary" onClick={() => stepTurn(edit, 1, system)} disabled={!fighters.some((c) => !c.defeated)}>
+        <button
+          className="primary"
+          onClick={() => {
+            // (this bar is swapped for the one with Next)
+            keepFocus(() => document.querySelector<HTMLElement>('.fight-bar .primary'))
+            void stepTurn(edit, 1, system)
+          }}
+          disabled={!fighters.some((c) => !c.defeated)}
+        >
           Start combat ▶
         </button>
       </div>
@@ -1589,6 +1604,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   }
   return (
     <div className="fight-bar" role="toolbar" aria-label="Combat">
+      <Said at={`${round} ${turn.id}`} text={`${turn.name}’s turn, round ${round}`} />
       <button className="ghost" onClick={() => stepTurn(edit, -1, system)} aria-label="Back a turn" title="Back a turn">
         ◀
       </button>

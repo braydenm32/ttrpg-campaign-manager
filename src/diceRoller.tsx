@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { DiceFive, HandPointing, X } from '@phosphor-icons/react'
 import { diceExample, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
+import { Said } from './said'
 import { Ico } from './icons'
 import { removeWithUndo } from './undo'
 
@@ -115,9 +116,10 @@ export function DiceRoller({
       <TypeInRoll busy={busy} onAdd={(total, what) => go(() => typedRoll(total, what))} />
       {extra}
       {note && <p className="muted small dice-note">{note}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
+      {big && <SaidRoll r={first} />}
       {big && first && <RollResult r={first} />}
-      {(big ? rest : log).length > 0 && <RollLog rolls={big ? rest : log} limit={logLimit} />}
+      {(big ? rest : log).length > 0 && <RollLog rolls={big ? rest : log} limit={logLimit} quiet={big} />}
     </div>
   )
 }
@@ -217,10 +219,15 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
           </button>
         </form>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {!mine.list.length && !adding && <p className="muted small my-rolls-hint">Save rolls you make again and again, like “Goblin attack d20+4”. Each becomes a button.</p>}
     </div>
   )
+}
+
+/** The newest roll, said to a screen reader as it lands. */
+export function SaidRoll({ r }: { r?: ShownRoll }) {
+  return <Said at={r?.id ?? ''} text={r ? `${rollName(r.expr)}: ${r.total}${r.outcome ? `, ${r.outcome}` : ''}` : ''} />
 }
 
 /** The newest roll, large: its total, what it means, and how it came out. */
@@ -253,9 +260,9 @@ export function TypedTag() {
 const stripOutcome = (detail: string, outcome?: string) => (outcome && detail.endsWith(` · ${outcome}`) ? detail.slice(0, -(outcome.length + 3)) : detail)
 
 /** Rolls, newest first: the total, who, what was rolled and how it came out. */
-export function RollLog({ rolls, limit = 8 }: { rolls: ShownRoll[]; limit?: number }) {
+export function RollLog({ rolls, limit = 8, quiet }: { rolls: ShownRoll[]; limit?: number; /** The newest roll is said on its own (SaidRoll): a line moving down into this list isn't news. */ quiet?: boolean }) {
   return (
-    <ul className="roll-log table-rolls" aria-live="polite">
+    <ul className="roll-log table-rolls" aria-live={quiet ? undefined : 'polite'}>
       {rolls.slice(0, limit).map((r) => (
         <li key={r.id} className={r.crit ?? ''}>
           <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {r.outcome && <b className="small roll-outcome">{r.outcome}</b>}{' '}
