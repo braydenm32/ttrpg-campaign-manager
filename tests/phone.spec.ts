@@ -1,4 +1,5 @@
 import { expect, here, open, setView, test, type Page } from './fixtures'
+import { putBack } from './lib/records'
 
 /**
  * Scrolling and moving around on a phone (src/phone.css, src/phoneFrame.ts): the top bar slides away
@@ -318,10 +319,10 @@ test('a sixty-letter word in a name, a tag, a detail, a relationship and a want 
         const r = await b.boundingBox()
         if (r) expect(r.x + r.width, part).toBeLessThanOrEqual(391)
       }
-    await open(page, `/w/${world.slug}/pcs`)
-    await expect(page.getByText(word).first()).toBeVisible()
-    expect(await tooWide(page), 'the list').toBeLessThanOrEqual(0)
+    await open(page, `/w/${world.slug}/characters`)
     const card = page.locator('.entity-cards > .card', { hasText: word }).first()
+    await expect(card).toBeVisible()
+    expect(await tooWide(page), 'the list').toBeLessThanOrEqual(0)
     expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   } finally {
     await putBack(page, 'entities', [[id, null]])
