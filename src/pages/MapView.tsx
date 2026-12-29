@@ -2194,6 +2194,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
     } catch {
       // Storage blocked: start from the whole map.
     }
+    // (one far smaller than the whole map was kept by an older version as the map left the page: not a view anyone chose)
+    if (saved && !(saved.zoom >= map.getBoundsZoom(bounds) - 2)) saved = undefined
     if (saved) map.setView([saved.lat, saved.lng], saved.zoom, { animate: false })
     else {
       const size = map.getSize()
@@ -2222,6 +2224,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
   }, [party])
   useMapEvents({
     moveend: () => {
+      const { x, y } = map.getSize()
+      if (!x || !y) return
       const c = map.getCenter()
       try {
         sessionStorage.setItem(viewKey(mapId), JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }))
@@ -2617,6 +2621,9 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const told = () => {
+      // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
+      const box = map.getContainer()
+      if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
       // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
       const was = map.getSize()
       const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
