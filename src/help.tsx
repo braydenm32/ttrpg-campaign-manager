@@ -112,14 +112,12 @@ function wordsOf(el: Element): string {
   }
   return s.replace(/\s+/g, ' ').trim()
 }
-/** What stands before a “?” that is beside no title: a button's or a box's name. */
-function nameBefore(el: Element) {
-  for (let x = el.previousElementSibling; x; x = x.previousElementSibling) {
-    const name = x.getAttribute('aria-label') ?? (wordsOf(x) || x.querySelector('[aria-label]')?.getAttribute('aria-label'))
-    if (name) return name
-  }
-  return ''
-}
+/**
+ * For a “?” beside no title: the named set of buttons it follows, or the named part of the screen it is
+ * in. Never a plain button's words: a “?” called “Cancel…” beside Cancel would be taken for it.
+ */
+const GROUP = '[role=group][aria-label], [role=radiogroup][aria-label]'
+const placeOf = (el: Element) => (el.previousElementSibling?.matches(GROUP) ? el.previousElementSibling : el.parentElement?.closest('[aria-label]'))?.getAttribute('aria-label') ?? ''
 const BOX = 'input:not([type="hidden"]), select, textarea'
 const HEADING = 'h1, h2, h3, h4, h5, h6, legend, summary, [role=heading]'
 
@@ -134,8 +132,8 @@ function nameAround(help: HTMLElement): (() => void) | undefined {
   const button = help.querySelector<HTMLElement>('.help-button:not(.help-words)')
   const title = help.parentElement?.closest<HTMLElement>(TITLE) ?? besideTitle(help)
   const label = help.closest('label')
-  // In a label: the words the “?” stands with (“Status ?”), not all the label holds. Beside no title: the button or box before it.
-  const about = (label && wordsOf(help.parentElement!)) || (title && wordsOf(label ?? title)) || (!title && (nameBefore(help) || wordsOf(help.parentElement!) || help.parentElement?.closest('[aria-label]')?.getAttribute('aria-label')))
+  // In a label: the words the “?” stands with (“Status ?”), not all the label holds. Beside no title: the part of the screen it is in.
+  const about = (label && wordsOf(help.parentElement!)) || (title && wordsOf(label ?? title)) || (!title && placeOf(help))
   if (!about) return
   const short = about.length > 60 ? `${about.slice(0, 58).replace(/\s+\S*$/, '')}…` : about
   button?.setAttribute('aria-label', `${short.replace(/[:?.]$/, '')}: what’s this?`)

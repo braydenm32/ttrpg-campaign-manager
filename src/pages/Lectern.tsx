@@ -1571,7 +1571,19 @@ const SHOW_KEYS = 'lectern-show-keys'
  * it sticks at the top with the jump row (10b); on a laptop it sticks under the top bar from the first
  * combatant on, so Next stays in one place under the pointer through the whole fight (SESSION-1).
  */
-function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
+function FightBar(props: PanelProps & { system: string }) {
+  const { round, activeId, combatants } = props.lectern.combat
+  const turn = combatants.find((c) => c.id === activeId)
+  // (the words are said from outside the bar, which is made again when the fight starts: the first turn is said too)
+  return (
+    <>
+      <Said at={turn ? `${round} ${turn.id}` : ''} text={turn ? `${turn.name}’s turn, round ${round}` : ''} />
+      <FightBarRow {...props} />
+    </>
+  )
+}
+
+function FightBarRow({ lectern, edit, system }: PanelProps & { system: string }) {
   const { round, activeId } = lectern.combat
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
   const fighters = lectern.combat.combatants
@@ -1579,7 +1591,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   // is already there when Start combat is pressed and nothing moves down under the pointer then.
   if (!turn && fighters.length)
     return (
-      <div className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
+      <div key="waiting" className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
         <span className="fight-bar-turn">
           <span className="muted">Fight · </span>
           {fighters.length} in it, not started
@@ -1603,8 +1615,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
     row?.scrollIntoView({ behavior: glide(), block: 'center' })
   }
   return (
-    <div className="fight-bar" role="toolbar" aria-label="Combat">
-      <Said at={`${round} ${turn.id}`} text={`${turn.name}’s turn, round ${round}`} />
+    <div key="on" className="fight-bar" role="toolbar" aria-label="Combat">
       <button className="ghost" onClick={() => stepTurn(edit, -1, system)} aria-label="Back a turn" title="Back a turn">
         ◀
       </button>
