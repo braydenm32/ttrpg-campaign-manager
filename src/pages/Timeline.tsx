@@ -14,6 +14,7 @@ import { JumpRow } from '../jump'
 import { pagePath, worldPath } from '../paths'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
+import { toast } from '../undo'
 import { TimelineLine } from '../timelineLine'
 import { ageOfDate, eventDays, eventToday, inTimeOrder, whenOf, type Era } from '../timelineScale'
 
@@ -267,8 +268,17 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
         onSubmit={async (e) => {
           e.preventDefault()
           const clean = ages.filter((a) => a.name.trim()).map((a) => ({ ...a, name: a.name.trim(), span: a.span?.trim() || undefined, summary: a.summary?.trim() || undefined }))
+          const was = world.ages ?? []
           await db.worlds.update(world.id, { ages: clean, updatedAt: Date.now() })
           onClose()
+          const gone = was.flatMap((a, at) => (clean.some((x) => x.id === a.id) ? [] : [{ a, at }]))
+          if (gone.length)
+            toast(gone.length === 1 ? `Removed “${gone[0].a.name}”. Its events are kept.` : `Removed ${gone.length} ages. Their events are kept.`, async () => {
+              // Each goes back where it stood; ages changed since stay as they are.
+              const now = [...((await db.worlds.get(world.id))?.ages ?? [])]
+              for (const { a, at } of gone) if (!now.some((x) => x.id === a.id)) now.splice(Math.min(at, now.length), 0, a)
+              await db.worlds.update(world.id, { ages: now, updatedAt: Date.now() })
+            })
         }}
       >
         <p className="muted small">
