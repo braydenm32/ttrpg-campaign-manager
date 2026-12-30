@@ -27,7 +27,7 @@
 .rep-section { margin-top: 1.6em; }
 .rep-notes, .rep-history, .rep-characters { list-style: none; margin: .4em 0; padding: 0; display: flex; flex-direction: column; gap: .7em; }
 .rep-notes li { border-left: 3px solid var(--accent); padding-left: .7em; }
-.rep-notes li.gm-only { border-left-color: var(--secret-border); }
+.rep-notes li.gm-only { border-left-style: var(--secret-dash); border-left-color: var(--secret-border); }
 .rep-notes .rep-note-text { margin: .15em 0 0; }
 .rep-notes input.rep-note-text { width: 100%; max-width: 36em; }
 .rep-notes.compact { gap: .3em; margin: .3em 0 0; font-size: .92em; }

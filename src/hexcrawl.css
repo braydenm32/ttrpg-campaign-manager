@@ -7,7 +7,7 @@
 .hex-lines .hex-number { fill: rgba(20, 16, 10, .75); font-family: var(--font-body); font-weight: 600; paint-order: stroke; stroke: rgba(255, 250, 235, .6); stroke-width: .6px; }
 .hex-bar { flex-wrap: wrap; gap: .4rem .6rem; align-items: center; }
 .hex-bar .hex-name { font-variant-numeric: tabular-nums; }
-.hex-bar .hex-state { opacity: .75; }
+.hex-bar .hex-state { opacity: max(.75, var(--least-seen)); }
 .hex-bar .hex-state.seen { opacity: 1; }
 .hex-bar .hex-met, .hex-bar .hex-note { flex-basis: 100%; margin: 0; }
 .hex-bar .hex-settings { flex-basis: 100%; gap: .4rem .8rem; align-items: center; }

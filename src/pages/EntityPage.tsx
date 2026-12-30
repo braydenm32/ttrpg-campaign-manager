@@ -445,7 +445,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           )}
           {e.body ? (
             <div className="entity-prose">
-              <Markdown text={e.body} entities={entities} worldId={worldId} showSecrets={isGM} />
+              <Markdown text={e.body} entities={entities} worldId={worldId} showSecrets={isGM} opening />
             </div>
           ) : isGM && !e.template ? (
             <button className="write-description" onClick={() => onEdit()}>

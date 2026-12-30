@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { LOOKS, tabIcon } from '../src/looks'
 import { expect, go, here, open, setView, test, type Page } from './fixtures'
-import { block, faint, lookBlock, notBlue, paintBlue } from './lib/paint'
+import { block, faint, faintEdges, lookBlock, notBlue, paintBlue } from './lib/paint'
 
 /**
  * Every look, checked by itself: a new one in src/looks.ts gets all of this without a line here
@@ -21,7 +21,9 @@ delete usual['--logo-gold']
 delete usual['--logo-ink']
 const isColour = (v: string) => /^(#|rgb|color-mix|0 \d)/.test(v)
 
-for (const { id, name, light } of LOOKS) {
+for (const { id, name, light, contrast } of LOOKS) {
+  // High contrast is held to more: every word 7 to 1, however big, and every edge of a control 3 to 1.
+  const most = contrast ? { small: 7, big: 7 } : undefined
   test(`${name}: its block sets every colour a look must, and the script before the app knows it`, () => {
     const mine = lookBlock(id)
     expect(Object.keys(usual).filter((k) => !(k in mine)), `src/looks.css: missing from [data-theme='${id}']`).toEqual([])
@@ -48,7 +50,10 @@ for (const { id, name, light } of LOOKS) {
       const w = `/w/${world.slug}`
       const s = world.session(1).id
       const bad: string[] = []
-      const read = async (screen: string) => bad.push(...(await faint(page)).map((x) => `${screen}: ${x}`))
+      const read = async (screen: string) => {
+        bad.push(...(await faint(page, most)).map((x) => `${screen}: ${x}`))
+        if (contrast) bad.push(...(await faintEdges(page)).map((x) => `${screen}, an edge: ${x}`))
+      }
       await open(page, '/')
       await read('Front page')
       await open(page, w)
@@ -91,7 +96,7 @@ for (const { id, name, light } of LOOKS) {
       for (const [screen, url] of Object.entries({ 'Common Room': w, 'A page': `${w}/p/${world.page('Ford Street').id}`, 'The world': `${w}/everything`, 'Who can they see': `${w}/npcs` })) {
         await open(page, url)
         await page.waitForTimeout(500)
-        bad.push(...(await faint(page)).map((x) => `${screen}: ${x}`))
+        bad.push(...(await faint(page, most)).map((x) => `${screen}: ${x}`))
       }
       expect(bad, `Words too faint in ${name}: change the colour in its block in src/looks.css`).toEqual([])
     })
@@ -145,6 +150,8 @@ test('ornaments are off, and one turned on is drawn on a page and never at the L
   const w = `/w/${world.slug}`
   const under = () => page.locator('.entity-head').first().evaluate((el) => getComputedStyle(el, '::after').content)
   const corner = (of: string) => page.locator(of).first().evaluate((el) => getComputedStyle(el).backgroundImage)
+  // A look worn by the test before is still on this browser.
+  await page.addInitScript(() => localStorage.setItem('theme', 'candlelit'))
   await open(page, `${w}/p/${world.page('Ferrow Gant').id}`)
   await page.locator('.entity-main').waitFor()
   expect(await under()).toBe('none')

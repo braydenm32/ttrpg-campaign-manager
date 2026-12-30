@@ -320,7 +320,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await expect(page.getByText(/Player view: you’re seeing only|Player view as/)).toBeVisible()
 })
 
-for (const look of LOOKS) test(`${look.name}: buttons, muted text and chips are readable (4.5 to 1)`, async ({ page, world }) => {
+for (const look of LOOKS) test(`${look.name}: buttons, muted text and chips are readable (${look.contrast ? 7 : 4.5} to 1)`, async ({ page, world }) => {
   await page.addInitScript((id) => localStorage.setItem('theme', id), look.id)
   await open(page, `/w/${world.slug}`)
   await expect(page.locator('html')).toHaveAttribute('data-theme', look.id)
@@ -348,7 +348,7 @@ for (const look of LOOKS) test(`${look.name}: buttons, muted text and chips are 
     probe.remove()
     return out
   })
-  for (const [what, r] of Object.entries(ratios)) expect(r, what).toBeGreaterThanOrEqual(what === 'focus ring on page' ? 3 : 4.5)
+  for (const [what, r] of Object.entries(ratios)) expect(r, what).toBeGreaterThanOrEqual(what === 'focus ring on page' ? 3 : look.contrast ? 7 : 4.5)
   expect(here(page)).toContain(world.slug)
 })
 

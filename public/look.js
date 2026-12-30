@@ -12,6 +12,9 @@
     parchment: ['#efe2c6', '#3b2619'],
     moonlit: ['#0c111c', '#0a0e18'],
     greenwood: ['#14211a', '#0f1a14'],
+    illuminated: ['#f4efe1', '#ece5d1'],
+    contrast: ['#000000', '#000000'],
+    'contrast-light': ['#ffffff', '#ffffff'],
   }
   var choice = 'candlelit'
   try {
