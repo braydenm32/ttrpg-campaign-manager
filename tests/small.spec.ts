@@ -177,6 +177,30 @@ test.describe('invite and wiki links', () => {
     await tidy(page, device)
   })
 
+  test('the invite’s heading flows as words: its icon at the first line, its “?” after the last word, however long the world’s name', async ({ browser, device }) => {
+    const context = await freshContext(browser, device)
+    try {
+      const page = await context.newPage()
+      const server = await memberServer(page)
+      for (const world of ['Io', 'The Long and Terrible Winter of the Nine Drowned Kings and Bells', 'The Winter of Nine Drowned Kings']) {
+        server.answers.invite_preview = () => ({ body: { world } })
+        await page.goto('/join/test-token')
+        const heading = page.getByRole('heading', { name: new RegExp(`You’re invited to ${world}`) })
+        await expect(heading).toBeVisible()
+        const at = await heading.evaluate((h) => {
+          const words = [...h.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim())
+          const lines = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] }
+          const [icon, help] = [h.querySelector('svg')!.getBoundingClientRect(), h.querySelector('.help-button')!.getBoundingClientRect()]
+          const last = words.flatMap(lines).at(-1)!
+          return { icon: icon.top < lines(words.find((w) => /You/.test(w.textContent!))!)[0].bottom && icon.bottom > lines(words.find((w) => /You/.test(w.textContent!))!)[0].top, help: help.top < last.bottom && help.bottom > last.top && help.left >= last.right - 1 }
+        })
+        expect(at, world).toEqual({ icon: true, help: true })
+      }
+    } finally {
+      await context.close()
+    }
+  })
+
   test('joining says what is missing, warns about an email address, says Joining…, and offers the way in to someone already in it (question 5)', async ({ browser, device }) => {
     const context = await freshContext(browser, device)
     try {

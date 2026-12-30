@@ -8,7 +8,8 @@
 .join-page { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 .join-card { padding: 1.3em 1.4em; gap: .8em; }
 .join-card p { margin: 0; }
-.join-card h2 { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; font-size: 1.3rem; }
+/* (words that wrap, not a row: a long world's name put its icon and its “?” each on a line of their own) */
+.join-card h2 { font-size: 1.3rem; overflow-wrap: anywhere; }
 .join-actions { display: flex; flex-wrap: wrap; gap: .5em; justify-content: flex-end; margin-top: .3em; }
 .join-error { display: flex; flex-direction: column; gap: .4em; border-top: 1px solid var(--border); padding-top: .8em; }
 .join-card p.join-not-now { text-align: center; }
