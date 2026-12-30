@@ -145,7 +145,7 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
       await expect(kit.getByRole('heading', { name: 'Fight · round 2' })).toBeVisible()
       await expect(kit.locator('.kit-fighter').first()).toContainText('ZZBorrin Halt')
       await expect(kit.locator('.kit-fighter').first()).toContainText('9/13')
-      await expect(kit.getByRole('link', { name: 'All 3 on the Lectern' })).toBeVisible()
+      await expect(kit.getByRole('link', { name: 'On the Lectern' })).toBeVisible()
       await expect(kit.getByRole('heading', { name: 'Notes so far' })).toBeVisible()
       await expect(kit.locator('.kit-notes li').first()).toContainText('ZZTibbet walked into a web.')
       // The bar stays where it was, so Next is in the same place.
@@ -159,7 +159,8 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
     } else {
       // On a phone: one sheet with the quick note in it; the bar says whose turn it is, so no fight order.
       await expect(kit.getByRole('heading', { name: 'Quick note' })).toBeVisible()
-      await expect(kit.locator('.kit-fight')).toBeHidden()
+      // The fight is here on a phone too, for its hit points (SESSION-39).
+      await expect(kit.locator('.kit-fight')).toBeVisible()
       await expect(kit.locator('.kit-note li').first()).toContainText('ZZTibbet walked into a web.')
       expect(await smallIn(page, '.playing-dock')).toEqual([])
       await kit.getByRole('textbox', { name: 'Quick note' }).fill('ZZThe lantern went out.')

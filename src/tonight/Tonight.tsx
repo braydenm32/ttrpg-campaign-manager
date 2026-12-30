@@ -13,6 +13,7 @@ import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
 import { SceneFaces } from '../speaking'
 import { Soundboard } from '../sound/Soundboard'
+import MusicStop from '../sound/MusicStop'
 import { DateTimePanel } from '../gameClock'
 import { JourneyBody } from '../journey'
 import { CallForRoll } from '../rollCallPanel'
@@ -200,6 +201,7 @@ export function Tonight(props: TonightProps) {
           <GoLive world={world} session={session} />
           {cloud && <Help topic="goLive" />}
           <kit.RecordChip onOpen={() => open('recording')} />
+          <MusicStop />
         </span>
         {notStarted ? (
           <StartPlayingButton session={session} onStarted={(c) => c.record && open('recording')} />

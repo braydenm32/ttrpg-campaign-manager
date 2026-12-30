@@ -108,7 +108,7 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
           <FeatureRow
             id="feature-sounds"
             icon={MusicNotes}
-            name="Soundboard and Syrinscape"
+            name="Music and Syrinscape"
             pitch="Music and ambience for the table, from your own sounds or a Syrinscape mood."
             kept="world"
             help="soundboard"

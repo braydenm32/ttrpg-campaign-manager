@@ -6,7 +6,8 @@ import { pagesAnswering } from '../src/tonight/panels'
 /**
  * The game night and how it ends (the owner's questions 19 and 20, December 2026), on a laptop and a phone:
  * conditions whose number is a level stay while turns left count down; the button to the next scene stands in the
- * scene’s heading; the bar finds people by what they are. Each test puts back what it changed.
+ * scene’s heading; the bar finds people by what they are; music has a Stop wherever the GM is, and the Table kit
+ * changes hit points. Each test puts back what it changed.
  */
 
 /** The sums, on the laptop only (the same on a phone). */
@@ -152,6 +153,127 @@ test('Tonight and Every panel: First scene and Next scene are in the scene’s h
     expect(pageErrors).toEqual([])
   } finally {
     await page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
+    await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+/** A looping sound in the world, half a minute of silence, and how to take it away again. */
+const quietLoop = (page: Page, worldId: string, name: string) =>
+  page.evaluate(
+    ([worldId, name]) =>
+      new Promise<void>((done) => {
+        const n = 8000 * 30
+        const b = new DataView(new ArrayBuffer(44 + n))
+        const word = (at: number, s: string) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
+        word(0, 'RIFF')
+        b.setUint32(4, 36 + n, true)
+        word(8, 'WAVEfmt ')
+        b.setUint32(16, 16, true)
+        b.setUint16(20, 1, true)
+        b.setUint16(22, 1, true)
+        b.setUint32(24, 8000, true)
+        b.setUint32(28, 8000, true)
+        b.setUint16(32, 1, true)
+        b.setUint16(34, 8, true)
+        word(36, 'data')
+        b.setUint32(40, n, true)
+        for (let i = 0; i < n; i++) b.setUint8(44 + i, 128)
+        const q = indexedDB.open('ttrpg-campaign-manager')
+        q.onsuccess = () => {
+          const tx = q.result.transaction(['assets', 'sounds'], 'readwrite')
+          tx.objectStore('assets').put({ id: 'zz-loop-file', worldId, name: 'loop.wav', mime: 'audio/wav', blob: new Blob([b.buffer], { type: 'audio/wav' }), createdAt: 1 })
+          tx.objectStore('sounds').put({ id: 'zz-loop', worldId, name, group: 'Ambience', source: 'file', assetId: 'zz-loop-file', loop: true, volume: 0.1, createdAt: 1 })
+          tx.oncomplete = () => {
+            q.result.close()
+            done()
+          }
+        }
+      }),
+    [worldId, name],
+  )
+const noLoop = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const q = indexedDB.open('ttrpg-campaign-manager')
+        q.onsuccess = () => {
+          const tx = q.result.transaction(['assets', 'sounds'], 'readwrite')
+          tx.objectStore('assets').delete('zz-loop-file')
+          tx.objectStore('sounds').delete('zz-loop')
+          tx.oncomplete = () => {
+            q.result.close()
+            done()
+          }
+        }
+      }),
+  )
+
+test('music has a Stop on Tonight, on the playing bar and in the Table kit, under one name; the kit changes hit points with one Undo (SESSION-26, SESSION-39)', async ({ page, world, device, pageErrors }) => {
+  const s1 = world.session(1)
+  const long = 'ZZ The river under the Lantern Keep at night, with rain on the roof'
+  await open(page, `/w/${world.slug}`)
+  const was = await sess(page, s1.id)
+  const f = (id: string, name: string, init: number, hp: number): Fighter => ({ id, name, init, hp, maxHp: 13, side: 'foe', conditions: [] })
+  await patchRecord(page, 'sessions', s1.id, {
+    playedAt: undefined,
+    startedAt: Date.now(),
+    lectern: { ...(was.lectern as object), combat: { round: 1, activeId: 'mA', combatants: [f('mA', 'ZZAlpha', 20, 13), f('mB', 'ZZBravo', 15, 7), f('mC', 'ZZCharlie', 12, 7), f('mD', 'ZZDelta', 9, 1)] } },
+  })
+  await quietLoop(page, world.id, long)
+  const hp = async (n: number) => (await sess(page, s1.id)).lectern!.combat.combatants[n].hp
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const stop = page.getByRole('button', { name: `Stop the music: ${long}` })
+  try {
+    await page.evaluate(() => localStorage.setItem('lectern.view', 'tonight'))
+    await open(page, `/w/${world.slug}/s/${s1.id}/lectern`)
+    await expect(page.locator('.music-stop')).toHaveCount(0)
+    await page.locator('.tonight-panels').getByRole('button', { name: 'Music' }).click()
+    const drawer = page.locator('.tonight-drawer')
+    await expect(drawer.getByRole('heading', { name: /Music/ })).toBeVisible()
+    await drawer.getByRole('button', { name: long }).click()
+    // Beside Record, a long name cut and Stop whole, and the page no wider for it.
+    await expect(stop).toBeVisible()
+    await expect(stop.locator('.music-stop-word')).toBeInViewport({ ratio: 1 })
+    expect(await sideways()).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => window.innerWidth)).toBe(page.viewportSize()!.width)
+    await drawer.getByRole('button', { name: 'Close', exact: false }).first().click()
+
+    // Another page, inside the app: it plays on, and the bar has the Stop.
+    await page.getByRole('link', { name: 'Desk', exact: true }).last().click()
+    const bar = page.getByRole('region', { name: 'Playing bar' })
+    await expect(bar.getByRole('button', { name: `Stop the music: ${long}` })).toBeVisible()
+    expect(await sideways()).toBeLessThanOrEqual(0)
+
+    // The kit: −1 twice on the second in line, one note, one Undo.
+    await bar.getByRole('button', { name: 'Pop up the table kit' }).click()
+    const kit = page.getByRole('complementary', { name: 'Table kit' })
+    await kit.locator('.kit-fighter', { hasText: 'ZZBravo' }).click()
+    await kit.getByRole('button', { name: 'Damage ZZBravo by 1' }).dblclick()
+    await expect.poll(() => hp(1)).toBe(5)
+    await toast(page).filter({ hasText: 'ZZBravo: 7 → 5 HP' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => hp(1)).toBe(7)
+    // One at the end of the round, out of the first three, brought down: out of the order, and back with Undo.
+    await kit.getByRole('button', { name: 'Show all 4' }).click()
+    await kit.locator('.kit-fighter', { hasText: 'ZZDelta' }).click()
+    await kit.getByRole('button', { name: 'Damage ZZDelta by 5' }).click()
+    await expect(kit.locator('.kit-fighter', { hasText: 'ZZDelta' })).toHaveCount(0)
+    await toast(page).filter({ hasText: 'ZZDelta is at 0 HP and down' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => hp(3)).toBe(1)
+
+    // Music from the kit; Stop on the bar is quiet everywhere.
+    await expect(kit.locator('.kit-music').getByRole('button', { name: long })).toHaveClass(/primary/)
+    if (device === 'phone') await expect(kit.locator('.kit-music').getByRole('button', { name: long })).toHaveCSS('min-height', '44px')
+    await bar.getByRole('button', { name: `Stop the music: ${long}` }).click()
+    await expect(page.locator('.music-stop')).toHaveCount(0)
+    await expect(kit.locator('.kit-music').getByRole('button', { name: long })).not.toHaveClass(/primary/)
+    await expect(kit.getByRole('link', { name: 'Show players…' })).toBeVisible()
+    expect(pageErrors).toEqual([])
+  } finally {
+    await page.evaluate(() => {
+      localStorage.setItem('lectern.view', 'panels')
+      sessionStorage.removeItem('playingBar.kit')
+    })
+    await noLoop(page)
     await putBack(page, 'sessions', [[s1.id, was]])
   }
 })

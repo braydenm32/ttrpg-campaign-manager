@@ -573,7 +573,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       // The GM's Show players screen (the owner's 23b): the Lectern's panel laid out wide, with Handouts, the list of
       // what you've shown, under it (players' own Handouts is the same address, in their Journal). Its id and address stay.
       { id: 'handouts', label: 'Show players', icon: Television, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Put pictures, pages and notes on players’ screens, and Handouts: everything you’ve shown them.', keywords: 'handouts shown show players table screen tv' },
-      { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
+      { id: 'sounds', label: 'Music', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'soundboard music ambience sounds sound effects' },
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
         // One table screen (13c): "Usable with a touchscreen", ticked beside the Table screen button at Show

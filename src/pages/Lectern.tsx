@@ -29,6 +29,7 @@ import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
+import MusicStop from '../sound/MusicStop'
 import { keepFocus } from '../keepFocus'
 import { Said } from '../said'
 import { StatusBadge } from '../status'
@@ -241,6 +242,7 @@ export default function Lectern() {
             {world && <GoLive world={world} session={session} />}
             {world?.cloud?.enabled && <Help topic="goLive" />}
             <RecordChip onOpen={openRecording} />
+            <MusicStop />
           </span>
           {stage !== 'playing' && stage !== 'played' ? (
             // Already here, so nothing to open: with Record ticked, the recording panel (and its consent note) comes up.
