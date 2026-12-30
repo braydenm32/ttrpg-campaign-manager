@@ -301,10 +301,13 @@ for (const { id, name } of LOOKS.filter((l) => l.contrast)) {
     await page.goto(`/w/${world.slug}/npcs`)
     await page.locator('main button.primary').first().waitFor()
     for (const what of ['main button.primary', 'main input']) {
-      await page.locator(what).first().focus()
-      await page.keyboard.press('Shift')
-      const ring = await page.locator(what).first().evaluate((el) => [getComputedStyle(el).outlineWidth, getComputedStyle(el).outlineStyle, (getComputedStyle(el).boxShadow.match(/7px/g) ?? []).length] as const)
-      expect(ring, what).toEqual(['3px', 'solid', 1])
+      // (again if the list is drawn anew in between, as it is once when the page has just opened)
+      await expect(async () => {
+        await page.locator(what).first().focus()
+        await page.keyboard.press('Shift')
+        const ring = await page.locator(what).first().evaluate((el) => [getComputedStyle(el).outlineWidth, getComputedStyle(el).outlineStyle, (getComputedStyle(el).boxShadow.match(/7px/g) ?? []).length] as const)
+        expect(ring, what).toEqual(['3px', 'solid', 1])
+      }).toPass({ timeout: 10_000 })
     }
   })
 }
