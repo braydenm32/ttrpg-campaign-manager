@@ -236,6 +236,45 @@ laptop.describe('on a laptop', () => {
     }
   })
 
+  laptop('a merge follows the name into the GM’s written campaign summary, and its Undo puts that back too, unless it was written again since', async ({ page, world }) => {
+    const keep = blank(world.id, { name: 'ZZ Maren Keep', visibility: 'players' })
+    const gone = blank(world.id, { name: 'ZZ Maren Twin', visibility: 'players' })
+    await open(page, `/w/${world.slug}`)
+    const worldWas = (await getRecord(page, 'worlds', world.id))! as Row & { gmScreen?: Record<string, unknown> }
+    const written = async () => ((await getRecord(page, 'worlds', world.id))!.gmScreen as { campaignSummaries: Record<string, { text: string }> }).campaignSummaries['zz-camp'].text
+    const write = (text: string) => putBack(page, 'worlds', [[world.id, { ...worldWas, gmScreen: { pages: [], rolls: [], ...worldWas.gmScreen, campaignSummaries: { 'zz-camp': { text, at: 1 } } } }]])
+    const merge = async () => {
+      await putBack(page, 'entities', [[keep.id, keep], [gone.id, gone]])
+      await write('We met [[ZZ Maren Twin]].')
+      await open(page, `/w/${world.slug}/p/${gone.id}`)
+      await page.getByRole('button', { name: 'More' }).click()
+      await page.getByRole('button', { name: 'Merge into another page…' }).click()
+      const box = page.getByRole('dialog', { name: /Merge “ZZ Maren Twin”/ })
+      await box.getByRole('combobox', { name: 'The page to keep' }).fill('ZZ Maren Keep')
+      await box.locator('.page-picker-list button', { hasText: 'ZZ Maren Keep' }).click()
+      await box.getByRole('button', { name: 'Merge', exact: true }).click()
+      await expect.poll(written).toBe('We met [[ZZ Maren Keep]].')
+    }
+    const undo = async () => {
+      await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+      await expect.poll(async () => (await getRecord(page, 'entities', gone.id))?.name).toBe('ZZ Maren Twin')
+    }
+    try {
+      await merge()
+      await undo()
+      await expect.poll(written).toBe('We met [[ZZ Maren Twin]].')
+      // Written again between the merge and its Undo: the newer words stay.
+      await merge()
+      await write('Written since.')
+      await undo()
+      await page.waitForTimeout(500)
+      expect(await written()).toBe('Written since.')
+    } finally {
+      await forget(page, [keep.id, gone.id])
+      await putBack(page, 'worlds', [[world.id, worldWas]])
+    }
+  })
+
   laptop('a page’s History says what changed in words, and Files is a grid of tiles (15e, 15g)', async ({ page, world }) => {
     const p = blank(world.id, { name: 'ZZ History Page', body: '### Habits\nShe drinks tea.' })
     const v = { id: crypto.randomUUID(), entityId: p.id, worldId: world.id, at: Date.now() - 60_000, reason: 'edit', entity: { ...p, body: '### Habits\nShe drinks ale.' } }

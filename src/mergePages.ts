@@ -112,6 +112,8 @@ interface Rows {
   maps: WorldMap[]
   /** The merged page's name is followed in a campaign's words too (renameLinks, CODE-3), so the Undo puts those back as well. */
   campaigns: Campaign[]
+  /** …and in the GM's written summaries of the campaigns (World.gmScreen.campaignSummaries), as JSON. */
+  summaries: string
 }
 
 const rowsOf = async (worldId: string): Promise<Rows> => ({
@@ -120,6 +122,7 @@ const rowsOf = async (worldId: string): Promise<Rows> => ({
   pins: await db.pins.where({ worldId }).toArray(),
   maps: await db.maps.where({ worldId }).toArray(),
   campaigns: await db.campaigns.where({ worldId }).toArray(),
+  summaries: JSON.stringify((await db.worlds.get(worldId))?.gmScreen?.campaignSummaries ?? null),
 })
 
 /** The rows of `before` that the merge changed or took away: the only ones its Undo touches. */
@@ -204,7 +207,7 @@ export async function mergeInto(goneId: string, keepId: string): Promise<{ undo:
   const kept = (await db.entities.get(keep.id)) ?? keep
   const note = await renameLinks(worldId, gone, kept, { oldIsSecret: hide })
   const after = await rowsOf(worldId)
-  const back: Rows = {
+  const back: Omit<Rows, 'summaries'> = {
     entities: changedIn(before.entities, after.entities),
     sessions: changedIn(before.sessions, after.sessions),
     pins: changedIn(before.pins, after.pins),
@@ -212,12 +215,16 @@ export async function mergeInto(goneId: string, keepId: string): Promise<{ undo:
     campaigns: changedIn(before.campaigns, after.campaigns),
   }
   const undo = async () => {
-    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps, db.history, db.campaigns], async () => {
+    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps, db.history, db.campaigns, db.worlds], async () => {
       await putBack(db.entities, back.entities)
       await putBack(db.campaigns, back.campaigns)
       await putBack(db.sessions, back.sessions)
       await putBack(db.pins, back.pins)
       await putBack(db.maps, back.maps)
+      // The written summaries only while they are still as the merge left them: one written since stays.
+      const world = before.summaries === after.summaries ? undefined : await db.worlds.get(worldId)
+      if (world?.gmScreen && JSON.stringify(world.gmScreen.campaignSummaries ?? null) === after.summaries)
+        await db.worlds.update(worldId, { gmScreen: { ...world.gmScreen, campaignSummaries: JSON.parse(before.summaries) ?? undefined }, updatedAt: Date.now() })
       // The page is back, so it no longer waits in Recently deleted.
       if (deleted) await db.history.delete(deleted.id)
     })
