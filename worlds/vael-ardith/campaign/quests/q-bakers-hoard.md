@@ -8,7 +8,7 @@ tags: [ side quest, session 1, ford-street ]
 questStatus: open
 fields:
   Given by: Ada Pennock
-  Reward: Bread for the company for the rest of the campaign
+  Reward: Bread for the company, for as long as she has an oven
 gmFields:
   Sessions: 1 (the Barrow), payoff 2
 relations:
@@ -35,7 +35,7 @@ relations:
     note: Tom's apron, folded on a shelf in her hut at Sedgemere.
 ---
 
-[[Ada Pennock]] puts the bread down in front of the first of the party who looks like a Raveler, or a soldier, or just hungry, and says, in the voice of a woman reading a bill, "I don't suppose any of you is going down the culvert." She is, as it happens, hoping not to be told no. She puts it on the slate and makes it a joke.
+[[Ada Pennock]] puts the bread down in front of the first of you who looks like a Raveler, or a soldier, or just hungry, and says, in the voice of a woman reading a bill, "I don't suppose any of you is going down the culvert." She is, as it happens, hoping not to be told no. She puts it on the slate and makes it a joke.
 
 She does not want the money. There is money: a baker's takings, in a tin, in an oven in a bakery under the river. She wants the thing in the middle of it.
 
@@ -44,11 +44,10 @@ She does not want the money. There is money: a baker's takings, in a tin, in an 
 - The night of Cinders he went to the chapel at the end of the High Street, with the street, to keep the door, and left the tin where it was. The sorcery took the bakery into the glass with everything in it.
 - The Glassers say the ovens are standing, because Tom built them to stand. She has asked every one of them whether the tin was in it. None would say.
 - "I want the ring. The rest is yours. Don't tell Fennick I said so."
-- She will chalk the party's bread to the end of the campaign for it.
+- Bring it back and she will never chalk your bread again.
 
 ### Leads
 - The bakery was on the old High Street, which is under the river now: the Barrow, by the Flooded Street, if the Glassers are right.
-- Ada asks in the morning, over bread on credit, before the muster on 14 Ashfall.
 
 :::gm
 **The steps.**

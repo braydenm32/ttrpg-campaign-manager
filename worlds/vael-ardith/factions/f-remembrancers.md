@@ -54,7 +54,7 @@ Gold, libraries, a network of scholars across the continent, and the most patien
 
 ### How they act
 - **A commission:** an offer for a rubbing, a sketch, a chart.
-- **A visit:** Aelith asks to see an object, and takes notes while the party watches.
+- **A visit:** Aelith asks to see an object, and takes notes while its owner watches.
 - **A purchase:** from the Glassers, from the Velvet Ledger, from a drunk veteran.
 - **A letter:** from Ilmareth, asking politely for a favour that is not polite at all.
 

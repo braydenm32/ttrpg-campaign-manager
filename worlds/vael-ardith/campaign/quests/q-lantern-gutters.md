@@ -22,9 +22,9 @@ relations:
 
 The [[The Ninth Lantern|Ninth Lantern]] holds [[Cinderford]] under the [[The Treaty of Ashes]]. Its contract is carved over the hall door and read to every recruit: *"The company shall hold the Keep and the ford for the signatories, and shall stand down if the lantern ever goes out."* The lantern in its iron cage on the Keep's east wall has burned for nine years without a flicker.
 
-Now the pay hasn't come, half the company is muttering, and the flame is not what it was. The party's job is the oldest one in soldiering: keep the light on, and find out who wants it dark.
+Now the pay hasn't come, half the company is muttering, and the flame is not what it was. Your job is the oldest one in soldiering: keep the light on, and find out who wants it dark.
 
-### What the party knows
+### What you know
 - The pay notice came with nothing in it again. The Regency has paid nothing since Hollowfrost 3009, and the company has stopped asking when.
 - [[Brother Tallow]] tends [[The Lantern of the Ninth]] and says it has never once guttered.
 - Everyone in town has an opinion about the lantern. Most of them want something from it.

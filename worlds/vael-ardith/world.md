@@ -1,12 +1,12 @@
 ---
-version: 25 # raise by one to offer everyone with an older copy of the example a fresh one
+version: 26 # raise by one to offer everyone with an older copy of the example a fresh one
 name: Vael Ardith
-system: Any system (5e notes for the GM)
+system: Any system
 color: "#6b4a2b"
 cover: cover
 campaign:
   name: The Lantern Gutters
-  description: Eight sessions, levels 1 to 5. The Ninth Lantern’s pay doesn’t come, a drowned man walks out of the ford, and the flame that has burned for nine years starts to gutter. Everyone wants the lantern. Only the PCs can learn what it really is.
+  description: The Ninth Lantern’s pay doesn’t come, a drowned man walks out of the ford, and the flame that has burned for nine years starts to gutter. Everyone wants the lantern. Someone has to learn what it really is.
 calendar:
   preset: custom
   months:

@@ -29,8 +29,6 @@ relations:
 
 > "There's one slip in the strongbox that isn't a date. 'Never.' Placed the first morning, by a Raveler woman, five crowns, old gold, and she was gone by the next. Nine years. I've been adding to it every quarter-day out of my own pocket because that's how a book works, friend, an uncollected stake grows, and it's grown. If that lamp goes out, I pay the date and I'm sad. If it doesn't, ever, I owe a bird I can't find more than the pool's worth, and she'll have been right, and I don't like what that means about the lamp. I want the book closed before the next red moon. Find her. Find out why she bet it."
 
-If he hasn't already told the party what he saw at the oil store, he won't now. If he has, he looks like a man who would like something else to think about. He will say, if pressed, that a bookmaker likes to know which way a thing is going to go before he closes the book on it, and that lately he does not.
-
 ### What is known
 - The pool opened the morning after the first renewal ([[The Ninth's First Renewal]]); the best early odds were three weeks. Spoons's own copper is on a date very soon.
 - The slip says *Never*, and under it a Raveler's mark, a feather with a bar through it, and nothing else. Five old imperial crowns, gold, sat under it, which was more money than anyone in the hall had.
@@ -43,6 +41,8 @@ If he hasn't already told the party what he saw at the oil store, he won't now. 
 3. Ask her why she bet it.
 
 :::gm
+If he hasn't already told the party what he saw at the oil store, he won't now. If he has, he looks like a man who would like something else to think about. He will say, if pressed, that a bookmaker likes to know which way a thing is going to go before he closes the book on it, and that lately he does not.
+
 ### Steps in full
 1. **Who was she.** The Court will not say; Quorl can ask the right question of the wrong Raveler and be sent up the Rise. Corvane, if asked straight, and only if asked straight: "That was my sister. Keld. The Court's first watcher of your lamp. She watched it one night, and in the morning she bet against ever, and she left, and she did not say goodbye to me." She says it rattling her shawls, as if it were a joke. It is not.
 2. **Where she went.** Downriver. [[Kettle Brindlewake]] knows where every Raveler on the Cinder sleeps; so does Nan Crupp, and the price is something true. Keld keeps a slate at [[Sedgemere]], half a day by barge, and is called [[Keld Owes-Nothing]] there, which is a deed-name and a boast.

@@ -8,7 +8,7 @@ tags: [ side quest, concord, river ]
 questStatus: open
 fields:
   Given by: Mistress Hebbe, the toll clerk (or Kettle Brindlewake, for a favour)
-  Reward: Hebbe makes the party toll-free for life (worth more than it sounds)
+  Reward: Hebbe makes you toll-free for life (worth more than it sounds)
 gmFields:
   Sessions: "2 to 5 (salt-tows come up on Tidedays: 16 Ashfall at dusk, 22 and 28 are the clean windows); payoff in session 7"
 relations:

@@ -59,7 +59,7 @@ Money, forged papers, a little poison, the ear of anyone who ever filed a tax re
 - **Paperwork moves:** an unremarkable inventory shifts, and a soldier is reassigned to a post where he will be alone.
 - **Mote helps:** a handy tip, a loan, a favour. He is perfectly sincere about it.
 - **Sallow gets a gift:** wine, a sword, a name for the Council to remember.
-- **A body, tidily:** someone the PCs trusted is found with their affairs in order.
+- **A body, tidily:** someone everybody trusted is found with their affairs in order.
 
 :::gm
 Secret aim: carry out Marius Vell's order. Mote has a stack of unsigned forms, a sleeping draught, and a ledger of everyone in the Keep who is owed more than they can bear. He is not cruel; he is patient. Mote will not act until the clock fills, or until Sallow fails, or until somebody finds him out. If exposed, he claims to be a clerk, and an excellent one.

@@ -39,7 +39,7 @@ Good-natured river people, quick with a joke, slow to take offence. They carry a
 Each clan is led by a **Barge-Mother** or **Barge-Father**. Boats are commanded by **skippers**; crews are family. The clans meet in a **Quay-Moot** at every major port, and a Moot's decision binds all. The Mother of the Water of the Reedmarsh flotilla, [[Barge-Mother Posy Reedmarsh]], is the eldest on the Cinder and Kettle's superior; the Fairlock Water holds the Ardis, and its senior Mother, [[Barge-Mother Thimble Fairlock]], convenes the Quay-Moot at Sevenhaven each Turning. The Reedmarsh Water holds the first of four copies of the Charter of the Open River. Younger halflings start as **bargelings**, run errands, and learn who to trust.
 
 ### Notable members
-- [[Kettle Brindlewake]]: halfling barge-captain and smuggler at [[The Low Quay]], gossip, profit-seeker, fond of the PCs.
+- [[Kettle Brindlewake]]: halfling barge-captain and smuggler at [[The Low Quay]], gossip, profit-seeker, fond of the Ninth Lantern.
 - [[Barge-Mother Posy Reedmarsh]]: the eldest Mother of the Water on the Cinder, at Sedgemere.
 
 ### Others you will meet
@@ -62,7 +62,7 @@ Boats, contacts, smuggling routes, a network of family ties from the coast to th
 - **A rumour:** passed along as a favour, and worth exactly what you pay.
 - **A delivery:** a letter, a crate or a person arrives by barge, unannounced.
 - **A deal:** a crate "fell off" a barge and is available at a discount.
-- **A tip-off:** Kettle warns the party about something, for a price.
+- **A tip-off:** Kettle warns you about something, for a price.
 
 :::gm
 Secret aim: run the continent's best courier and intelligence network, and sell to all sides. The clans keep a map of every factor's price and every officer's weakness. Kettle reads [[Ansel Mote]]'s letters and knows he is no clerk. She also holds four casks of the company's own good oil (bought off [[Fennick Bottlebrook]] for bread) and a warm crate, Ketterin's stone hand, in the false floor of the *Grey Dumpling*. She has not decided whether to sell any of it, because she likes the PCs, and liking customers is a bad business habit. Posy takes a tithe from the Concord's salt-tows (one coin in thirteen, "the barrel's share") to let the unmarked barrel through the Weir at Sedgemere: see [[The Unmarked Barrel]].
