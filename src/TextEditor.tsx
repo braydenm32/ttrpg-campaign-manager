@@ -8,6 +8,7 @@ import { Markdown } from './Markdown'
 import { SecretTextarea } from './SecretTextarea'
 import { ArrowsIn, ArrowsOut, Eye } from '@phosphor-icons/react'
 import { TextArea } from './stretch'
+import { typedWhileWaiting } from './waitingText'
 import type { Inserter } from './editor/FormattedEditor'
 import type { Handover } from './editor/handover'
 import type { Margin } from './editor/margin'
@@ -46,11 +47,16 @@ const useMode = () =>
     () => fallback ?? readMode(),
   )
 
-/** The plain box that stands in while the formatted editor is fetched: it takes typing, and hands its words and caret on (src/editor/handover.ts). */
+/** The plain box that stands in while the formatted editor is fetched: it takes typing (never into a passage's marker: src/waitingText.ts), and hands its words and caret on (src/editor/handover.ts). */
 function Waiting({ handover, value, onChange, rows, label }: { handover: RefObject<Handover | null>; value: string; onChange: (v: string) => void; rows: number; label: string }) {
   const box = useRef<HTMLTextAreaElement>(null)
   // What is typed shows at once: the saved text can come back a moment later, and would drop letters.
   const [typed, setTyped] = useState<string>()
+  const caret = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (caret.current !== undefined) box.current?.setSelectionRange(caret.current, caret.current)
+    caret.current = undefined
+  })
   useLayoutEffect(() => {
     const el = box.current!
     handover.current = null
@@ -67,10 +73,13 @@ function Waiting({ handover, value, onChange, rows, label }: { handover: RefObje
       aria-label={label}
       aria-busy="true"
       onChange={(ev) => {
-        const v = ev.target.value
-        handover.current = { text: v }
-        setTyped(v)
-        onChange(v)
+        // (a text box gives every line end back as \n)
+        const kept = typedWhileWaiting((typed ?? value).replace(/\r\n?/g, '\n'), ev.target.value, ev.target.selectionStart)
+        if (!kept) return
+        if (kept.text !== ev.target.value) caret.current = kept.caret
+        handover.current = { text: kept.text }
+        setTyped(kept.text)
+        onChange(kept.text)
       }}
     />
   )

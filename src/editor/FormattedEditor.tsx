@@ -16,6 +16,7 @@ import { Ico, TypeIcon } from '../icons'
 import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
 import { saveFailed, toast } from '../undo'
+import { markersOf } from '../waitingText'
 import {
   addColumn,
   addRow,
@@ -93,7 +94,10 @@ const HERE = '\uE0C5'
  */
 function caretIn(text: string, at: number, typed: boolean): { doc?: PMNode; pos: number; sources?: Sources } | undefined {
   if (text.includes(HERE)) return undefined
-  const { doc, sources } = parseMarkdown(text.slice(0, at) + HERE + text.slice(at))
+  const marked = text.slice(0, at) + HERE + text.slice(at)
+  // (on a passage's own marker line the mark would break the passage: then it only says about where)
+  const whole = markersOf(marked) === markersOf(text)
+  const { doc, sources } = parseMarkdown(marked)
   let pos = -1
   doc.descendants((n, p) => {
     if (pos < 0 && n.isText) {
@@ -103,7 +107,7 @@ function caretIn(text: string, at: number, typed: boolean): { doc?: PMNode; pos:
     return pos < 0
   })
   if (pos < 0) return undefined
-  if (!typed) return { pos }
+  if (!typed || !whole) return { pos }
   const clean = EditorState.create({ doc }).tr.delete(pos, pos + 1).doc
   return serializeMarkdown(clean, sources).safe ? { doc: clean, pos, sources } : { pos }
 }
