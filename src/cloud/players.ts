@@ -361,7 +361,7 @@ export async function portraitJpeg(file: Blob): Promise<Blob> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    throw new Error('Couldn’t open that picture. Use a JPEG, PNG or WebP (on an iPhone, Settings, Camera, Formats, “Most Compatible”).')
+    throw new Error('Couldn’t open that picture. Use a JPEG, PNG or WebP (on an iPhone, Settings › Camera › Formats › “Most Compatible”).')
   }
   const scale = Math.min(1, PORTRAIT_SIDE / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')

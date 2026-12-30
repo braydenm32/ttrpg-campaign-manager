@@ -32,7 +32,7 @@ What none of them say aloud: the gods could never reach the Sleeper under mortal
 - **The Ashenreach** becomes a land of the walking dead within a month. Cinderford is evacuated, or isn't.
 - **The Ninth Lantern** stands down by contract (the flame went out). Most of them stay and fight anyway, because their own dead are walking.
 - **The Church of the Unburnt Saint.** Ilyra drinks the leak and ascends to full godhood within the year. Iskaveth marches west across the Saint's Spine "to bring mercy to the dead lands". It will feel like mercy. It will also be a conquest.
-- **The gods** feed. The Sleeper's world clock fills to its last segment and stops ticking: the gods are inside the ward now, and the thing under the land is screaming in a way only the Hollowborn can hear.
+- **The gods** feed. The Sleeper's world clock fills to its last slice and stops ticking: the gods are inside the ward now, and the thing under the land is screaming in a way only the Hollowborn can hear.
 - **The Hollowborn** all wake on the same night, weeping. [[The Sleepless]] are ecstatic, then horrified: this isn't the waking they wanted.
 - **The PCs** are heroes to the church, traitors to the Mothers, and very interesting to every god. Each gets a divine offer by the next new moon.
 

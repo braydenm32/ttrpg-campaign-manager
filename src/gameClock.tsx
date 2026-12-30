@@ -508,7 +508,7 @@ function ShowToggle({ worldId, c }: { worldId: string; c: GameClock }) {
     <button
       className={c.shown ? 'on' : ''}
       aria-pressed={!!c.shown}
-      title={c.shown ? 'The time of day is on the players’ screen and their phones now. Press to take it off.' : 'Put the time of day on the players’ screen and their phones'}
+      title={c.shown ? 'The time of day is on the table screen and players’ phones now. Press to take it off.' : 'Put the time of day on the table screen and players’ phones'}
       onClick={() => editClock(worldId, (x) => ({ ...x, shown: !x.shown || undefined }))}
     >
       <Ico as={c.shown ? EyeSlash : Eye} /> {c.shown ? 'Stop showing' : 'Show the time'}
@@ -653,7 +653,7 @@ export function GameClockCard({ world }: { world: World }) {
               ))}
             </span>
             <select
-              aria-label="Where on the players’ screen"
+              aria-label="Where on the table screen"
               value={c.place ?? 'br'}
               onChange={(e) => {
                 // Read now: the save runs later, when the list has gone back to how it was (CAMPAIGN-1).
@@ -671,7 +671,7 @@ export function GameClockCard({ world }: { world: World }) {
           <p className="muted small">
             In a corner it sits over whatever you’re showing; with nothing else up, it fills the screen.{' '}
             <Link to={screenPath(id)} target="_blank">
-              Open the players’ screen
+              Open the table screen
             </Link>
           </p>
         </div>

@@ -225,7 +225,7 @@ function ashenreach(): Drawing {
   L('the Burned Mill', [MILL[0], MILL[1] - 26], 11, 'place')
   L('Sedgemere', [SEDGEMERE[0] + 4, SEDGEMERE[1] - 18], 11, 'place')
   L('Bellwether', [BELLWETHER[0] + 4, BELLWETHER[1] + 20], 11, 'place')
-  L("Tally's Cut", [TALLYS_CUT[0], TALLYS_CUT[1] + 18], 11, 'place')
+  L("Tally’s Cut", [TALLYS_CUT[0], TALLYS_CUT[1] + 18], 11, 'place')
   L('Ambercote', [AMBERCOTE[0] + 6, AMBERCOTE[1] + 22], 11, 'place')
   L('the Ninth Stone', [NINTH[0] + 76, NINTH[1] - 4], 14, 'place')
   L('THE MARCH OF CINDERS', [215, 372], 16, 'region', arc(45, 372, 385, 380, -6))

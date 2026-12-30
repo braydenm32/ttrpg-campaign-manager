@@ -82,7 +82,7 @@ export const backupStore = {
  */
 export async function exportWorld(worldId: string, onProgress?: (done: number, total: number) => void, { recordings = false }: { recordings?: boolean } = {}) {
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
+  if (!world) throw new Error('This world isn’t on this device any more.')
   const campaigns = await db.campaigns.where({ worldId }).toArray()
   const maps = await db.maps.where({ worldId }).toArray()
   const { cloud: _cloud, shared: _shared, ...plainWorld } = world
@@ -531,7 +531,7 @@ async function unpackFiles(
 /** What to say when a backup is too big for this browser to open. */
 function tooBigToOpen(file: File) {
   const size = file.size >= 1e9 ? `${(file.size / 1e9).toFixed(1)} GB` : `${Math.round(file.size / 1e6)} MB`
-  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and bookmarks are still in it).`
+  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and marked moments are still in it).`
 }
 
 function base64ToBlob(data: string, mime: string) {

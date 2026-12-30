@@ -40,4 +40,4 @@ He feeds the company on eleven days of rations stretched to three weeks, and he 
 
 == GM notes ==
 
-Use him as the mutiny's barometer: the thinner his stew, the closer the company is to breaking. If the PCs bring him food, the Mutiny clock rolls back one segment. In 3011 Marrow cancels the silent muster after the pay notice, and he sends the pot round the barracks instead.
+Use him as the mutiny's barometer: the thinner his stew, the closer the company is to breaking. If the PCs bring him food, the Mutiny clock rolls back one slice. In 3011 Marrow cancels the silent muster after the pay notice, and he sends the pot round the barracks instead.

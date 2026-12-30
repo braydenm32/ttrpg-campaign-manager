@@ -31,7 +31,7 @@ export function tellExampleFailed(err: unknown) {
         ? `You’re offline, so ${what} can’t be fetched. Try again when you’re back online.`
         : fetching
           ? 'The example couldn’t be fetched. Check your connection, then try again.'
-          : `Couldn’t open ${what}: ${(err as Error)?.message ?? 'something went wrong'}`,
+          : `Couldn’t open ${what}. Reload the page and try again.`,
   )
 }
 

@@ -3,6 +3,7 @@ import { SVGOverlay } from 'react-leaflet'
 import { db, type MapGrid, type WorldMap } from './db'
 import { Help } from './help'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 
 /**
  * Squares on an uploaded battle map (Mithos's "grid alignment"): how wide a square is and where the
@@ -107,7 +108,7 @@ export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => v
               }}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
-            <button type="button" className="small" onClick={onMark} title="Click two opposite corners of one square on the map">
+            <button type="button" className="small" onClick={onMark} title={forDevice('Click two opposite corners of one square on the map')}>
               Mark one square
             </button>
           </span>

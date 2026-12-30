@@ -8,6 +8,7 @@ import { insideEntry, type ToolEntry } from './toolScreens'
 import { matches } from './finder'
 import { toast } from './undo'
 import { keepPlaceInList } from './sidebarRail'
+import { forDevice } from './onPhone'
 
 /**
  * The Toolbox (the GM's More page, December 2026): every tool in the app, the ones with a screen of
@@ -147,7 +148,7 @@ export function StarButton({ label, on, onClick }: { label: string; on: boolean;
       className={`ghost tool-star ${on ? 'on' : ''}`}
       aria-pressed={on}
       aria-label={on ? `Unstar ${label}` : `Star ${label}`}
-      title={on ? 'Starred: it’s in the sidebar under Starred tools. Click to take it off.' : 'Star it to keep it in the sidebar under Starred tools'}
+      title={on ? forDevice('Starred: it’s in the sidebar under Starred tools. Click to take it off.') : 'Star it to keep it in the sidebar under Starred tools'}
       onClick={onClick}
     >
       <Ico as={Star} weight={on ? 'fill' : 'regular'} />

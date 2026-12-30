@@ -69,7 +69,7 @@ A scream from the hold: the sealed chest stands open, and the cabin boy is gone.
 
 - The chest's lock was picked with something small and hooked, not forced.
 - A shuttered lamp is hidden in a coil of rope by the starboard rail, its wick fresh.
-- Pip Wray saw Osk Tamber flash a lamp toward the shore on the first night.
+- Pip Wray saw Osk Tamber flash a lamp from the rail the night before they sailed.
 - The raiders ask for the chest by its seal before they see it: someone in Gullhaven told them.
 
 == Lectern ==

@@ -73,7 +73,7 @@ const plainWorld = (w: World): World => {
 /** Saves the world as it is now as its starting point on this device (replacing any older one). */
 export async function saveStartingPoint(worldId: string) {
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
+  if (!world) throw new Error('This world isn’t on this device any more.')
   const sp: StartingPoint = { worldId, savedAt: Date.now(), world: plainWorld(world), ...withoutRecordings(await rowsOf(worldId)) }
   await db.startingPoints.put(sp)
   return sp
@@ -310,7 +310,7 @@ const LOG_SUMMARY = 'A short record of each time this one-shot was played. The r
  */
 export async function resetToStart(worldId: string, choices: ResetChoices): Promise<ResetResult> {
   const first = await db.worlds.get(worldId)
-  if (!first || first.shared) throw new Error('World not found')
+  if (!first || first.shared) throw new Error('This world isn’t on this device any more.')
   const cloud = !!first.cloud?.enabled
   // Anything another device sent meanwhile comes in first, so it's reset too rather than arriving after.
   if (cloud) await syncNow().catch(() => {})
@@ -321,7 +321,7 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
   await db.transaction('rw', [db.worlds, ...PARTS.map(table), db.bin, db.history, db.startingPoints], async () => {
     const world = await db.worlds.get(worldId)
     const sp = await db.startingPoints.get(worldId)
-    if (!world) throw new Error('World not found')
+    if (!world) throw new Error('This world isn’t on this device any more.')
     if (!sp) throw new Error('There’s no starting point saved on this device.')
     const now = await rowsOf(worldId)
     const keep = new Set(choices.keep)
@@ -392,7 +392,10 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
   if (cloud) {
     // Players' screens stop following the session that was being played.
     setLiveSession(worldId, undefined)
-    const server = (what: string) => (e: unknown) => problems.push(`${what} (${(e as Error)?.message || 'offline?'})`)
+    const server = (what: string) => (e: unknown) => {
+      console.warn('Resetting a one-shot', what, e)
+      problems.push(`${what} (check you’re online, then try again)`)
+    }
     if (choices.removePlayers && players)
       for (const m of players.members.filter((m) => m.role === 'player')) await removePlayer(worldId, m.userId).catch(server(`${m.name} couldn’t be removed`))
     if (choices.freeCharacters || choices.removePlayers) {
@@ -406,8 +409,8 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
       if (error)
         problems.push(
           /clear_group_notes|function|schema cache/i.test(error.message)
-            ? 'The group notes couldn’t be cleared: the server isn’t set up for it yet.'
-            : `The group notes couldn’t be cleared (${error.message}).`,
+            ? 'The group notes couldn’t be cleared (the cloud can’t do that yet)'
+            : 'The group notes couldn’t be cleared (check you’re online, then try again)',
         )
     }
     await tellPlayers(worldId).catch(() => {})

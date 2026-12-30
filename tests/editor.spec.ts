@@ -436,7 +436,7 @@ test('saving without typing changes nothing, a GM-only block can’t be opened b
     await press(device, inside)
     await select(2, 6)
     await page.keyboard.type('X')
-    await expect(page.locator('.undo-toast')).toContainText('into or out of a GM-only block')
+    await expect(page.locator('.undo-toast')).toContainText('into or out of a GM-only passage')
     expect(await markdownOf(page)).toBe(was)
     // Deleting it takes the selected words and leaves each side where it was: the block still opens on its own line.
     await press(device, inside)

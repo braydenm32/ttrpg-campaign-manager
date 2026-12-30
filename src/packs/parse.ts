@@ -323,7 +323,7 @@ async function encode(img: ImageBitmap | HTMLImageElement, px: number): Promise<
   const webp = await toBlob(c, 'image/webp', 0.9)
   if (webp && webp.type === 'image/webp') return { blob: webp, w: c.width, h: c.height, ext: 'webp' }
   const png = await toBlob(c, 'image/png')
-  if (!png) throw new Error('Could not read that picture')
+  if (!png) throw new Error('Couldn’t read that picture. Use a JPEG, PNG or WebP.')
   return { blob: png, w: c.width, h: c.height, ext: 'png' }
 }
 

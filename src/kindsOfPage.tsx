@@ -9,6 +9,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { cleanOptions, conditionsFor, GAME_NAMES, gameOf, ownSheet, saveSheet, sheetFor, starterConditions, withHeadings } from './sheetSetup'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 import './sheetSetup.css'
 
 /** The kinds of field a sheet can have, in plain words. */
@@ -96,7 +97,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
         : 'Players know this once a page is revealed. Click to make it GM only.'
   const tools = (x: SheetField, i: number) => (
     <>
-      <button type="button" className={`ghost field-lock ${x.gm ? 'on' : ''}`} title={lockTitle(x)} aria-label={x.gm ? `${x.name}: ${words.hidden}` : `${x.name}: ${building ? 'public' : 'players know'}`} aria-pressed={!!x.gm} onClick={() => change(i, { gm: !x.gm || undefined })}>
+      <button type="button" className={`ghost field-lock ${x.gm ? 'on' : ''}`} title={forDevice(lockTitle(x))} aria-label={x.gm ? `${x.name}: ${words.hidden}` : `${x.name}: ${building ? 'public' : 'players know'}`} aria-pressed={!!x.gm} onClick={() => change(i, { gm: !x.gm || undefined })}>
         <Ico as={x.gm ? Lock : Eye} />
         {/* Written on every row, a heading's and a detail's alike (PAGES-17). */}
         <span className="small"> {x.gm ? words.hidden : building ? 'Public' : 'Players know'}</span>
@@ -221,7 +222,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
                       <label className="row" title="A column on the party card, at the Lectern and on the campaign page">
                         <input type="checkbox" checked={!!x.party} onChange={() => change(i, { party: !x.party || undefined })} /> Party card
                       </label>
-                      <label className="row" title="A small chip on the combatant's line in the initiative order">
+                      <label className="row" title="A small chip on the combatant’s line in the initiative order">
                         <input type="checkbox" checked={!!x.turn} onChange={() => change(i, { turn: !x.turn || undefined })} /> Initiative line
                       </label>
                     </>

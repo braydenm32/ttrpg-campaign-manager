@@ -457,7 +457,7 @@ export async function deleteMyPackFiles() {
       // Nothing went (not allowed, say): stop, rather than list the same pictures again and again.
       if (!removed?.length) break
     }
-    throw new Error('Some map pack pictures could not be removed')
+    throw new Error('Some of the pack’s pictures couldn’t be removed. Try again.')
   }
   try {
     await empty(me, 0)

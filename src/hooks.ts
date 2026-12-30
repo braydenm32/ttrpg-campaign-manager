@@ -266,7 +266,7 @@ export function imageSize(file: Blob): Promise<{ width: number; height: number }
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('Could not read image'))
+      reject(new Error('Couldn’t read that picture. Use a JPEG, PNG or WebP.'))
     }
     img.src = url
   })

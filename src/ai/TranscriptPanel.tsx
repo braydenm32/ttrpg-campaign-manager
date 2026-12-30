@@ -128,7 +128,7 @@ function TranscriptPanelWithAi({
       if (engine === 'device') await runDevice(asset!.blob, abort.signal, progress)
       else await runCloud(asset?.blob, abort.signal, progress)
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'Transcription failed.')
+      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'The transcript couldn’t be made. The recording is safe: try again.')
     } finally {
       running.current = undefined
       setJob(undefined)
@@ -398,7 +398,7 @@ function TranscriptView({
               <input
                 defaultValue={t.speakers?.[l] ?? ''}
                 list={`speakers-${recording.assetId}`}
-                placeholder={`Who is speaker ${l}? e.g. "Sam (Wren)"`}
+                placeholder={`Who is speaker ${l}? e.g. “Sam (Wren)”`}
                 onBlur={(e) => rename(l, e.target.value)}
               />
               <span className="muted">first says “{t.lines.find((x) => x.speaker === l)?.text.slice(0, 60)}…”</span>

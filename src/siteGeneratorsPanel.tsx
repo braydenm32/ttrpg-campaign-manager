@@ -163,7 +163,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
       navigate(`${worldPath(world.id)}/maps/${mapId}`)
     } catch (err) {
       console.warn('Could not make it', err)
-      setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Could not make it. Try a smaller size, or try again.')
+      setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Couldn’t make it. Try a smaller size, or try again.')
     } finally {
       setBusy('')
     }

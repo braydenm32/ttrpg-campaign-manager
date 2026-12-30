@@ -61,7 +61,8 @@ import { worldPath } from '../paths'
 import { PlacePrompt, type PlaceChoice } from '../placePrompt'
 import { askOnPlace, pinLink } from '../placeLink'
 import { PagePicker } from '../PagePicker'
-import { forDevice } from '../onPhone'
+import { forDevice, onTouch } from '../onPhone'
+import { useWords } from '../building'
 import { Ico } from '../icons'
 import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DiceFive, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { askFirst } from '../review'
@@ -382,6 +383,7 @@ function afterTap(e: { pointerType: string }, then: () => void) {
 
 function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const { worldId, world } = useWorld()
+  const words = useWords()
   const W = map.width
   const H = map.height
   // an old flat-colour drawing is redrawn by hand the first time it's opened (and saved that way)
@@ -859,7 +861,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           console.warn('Map save failed', e)
           // still waiting to be saved: leaving the page, the next stroke or Try again saves it
           unsaved.current ??= latest.current
-          setSaveError(e instanceof Error && /quota/i.test(e.name + e.message) ? 'this device has run out of room.' : 'something went wrong.')
+          setSaveError(e instanceof Error && /quota/i.test(e.name + e.message) ? 'this device has run out of room.' : 'try again in a moment, and keep this page open until it says Saved.')
         }
         inFlight.current--
         if (latest.current === lastSaved.current) setSaved(true)
@@ -1861,7 +1863,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               const name = choice.entity?.name ?? choice.map?.name ?? 'It'
               // a map made just now is drawn straight away (this one is saved on the way out)
               if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`, { state: { fresh: true } })
-              else toast(`“${name}” is linked: ${forDevice('click')} it on the map to open it (GM only for now).`, () => db.pins.delete(pinId))
+              else toast(`“${name}” is linked: ${forDevice('click')} it on the map to open it (${words.building ? 'Private' : 'GM only'} for now).`, () => db.pins.delete(pinId))
             }}
           />
         )}
@@ -1957,7 +1959,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             </table>
             {hasSecrets(drawing) && (
               <label className="check">
-                <input type="checkbox" checked={seePlayers} onChange={(e) => setSeePlayers(e.target.checked)} /> See the players’ copy <Help topic="playersCopy" />
+                <input type="checkbox" checked={seePlayers} onChange={(e) => setSeePlayers(e.target.checked)} /> {words.building ? 'See the public copy' : 'See the players’ copy'} <Help topic="playersCopy" />
               </label>
             )}
           </section>
@@ -2086,7 +2088,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               </label>
               {(!under || battle) && (
                 <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
-                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
+                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline’s wiggles"}
                 </button>
               )}
               {!city && (
@@ -2155,6 +2157,7 @@ function ToolOptions(p: {
   setTileBrush: (b: TileBrush) => void
   groundKits: PackPiece[]
 }) {
+  const words = useWords()
   const battle = p.drawing.scene === 'battle'
   const city = p.drawing.scene === 'city'
   const top = fromAbove(p.drawing)
@@ -2254,7 +2257,7 @@ function ToolOptions(p: {
           )}
           {p.roomBrush.mode === 'dig' && (
             <label className="check">
-              <input type="checkbox" checked={p.roomBrush.secret} onChange={(e) => p.setRoomBrush({ ...p.roomBrush, secret: e.target.checked })} /> GM only: a secret room players don’t see <Help topic="secretRooms" />
+              <input type="checkbox" checked={p.roomBrush.secret} onChange={(e) => p.setRoomBrush({ ...p.roomBrush, secret: e.target.checked })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
             </label>
           )}
           <label>
@@ -2424,7 +2427,7 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
   const set = brush.set && kitOf(brush.set) ? brush.set : undefined
   return (
     <>
-      <div className="row wrap" role="group" aria-label="What the Walls tool does">
+      <div className="row wrap" role="group" aria-label="What the Wall pieces tool does">
         {modes.map((m) => (
           <button key={m.id} type="button" className={brush.mode === m.id ? 'primary' : ''} aria-pressed={brush.mode === m.id} onClick={() => setBrush({ ...brush, mode: m.id })}>
             {m.label}
@@ -2666,6 +2669,7 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
   onDelete: () => void
   onClose: () => void
 }) {
+  const words = useWords()
   const title =
     shape.kind === 'area' ? 'Area' : shape.kind === 'line' ? 'Line' : shape.kind === 'stamp' ? STAMPS[shape.stamp] : shape.kind === 'asset' ? (Atlas.assets[shape.asset]?.label ?? 'Piece') : 'Label'
   const way = shape.kind === 'line' ? wayOf(shape.style, drawing) : undefined
@@ -2675,20 +2679,20 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
     <section className="gm-only">
       {shape.kind === 'asset' && shape.asset === 'gm-secret-door' ? (
         <>
-          <p className="muted small">Players see plain wall here until they find it.</p>
+          <p className="muted small">{words.building ? 'Readers see plain wall here.' : 'Players see plain wall here until they find it.'}</p>
           {onReveal && (
             <button type="button" onClick={onReveal}>
-              Players found it: make it a door
+              {words.building ? 'Make it an ordinary door' : 'Players found it: make it a door'}
             </button>
           )}
         </>
       ) : shape.kind === 'asset' && shape.asset.startsWith('gm-') ? (
         <label className="check">
-          <input type="checkbox" checked={shape.gm !== false} onChange={(e) => onChange({ gm: e.target.checked ? undefined : false })} /> GM only: players don’t see it
+          <input type="checkbox" checked={shape.gm !== false} onChange={(e) => onChange({ gm: e.target.checked ? undefined : false })} /> {words.building ? 'Private: readers don’t see it' : 'GM only: players don’t see it'}
         </label>
       ) : (
         <label className="check">
-          <input type="checkbox" checked={!!shape.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> GM only: players don’t see it <Help topic="gmOnly" />
+          <input type="checkbox" checked={!!shape.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> {words.building ? 'Private: readers don’t see it' : 'GM only: players don’t see it'} <Help topic="gmOnly" />
         </label>
       )}
     </section>
@@ -2835,7 +2839,7 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
         </>
       )}
       <p className="muted small">
-        Drag it on the map to move it. Press Delete to remove it{shape.kind === 'asset' && canTurn(shape.asset) ? ', or R to turn it (Shift+R turns it back)' : ''}.
+        Drag it on the map to move it. {onTouch() ? 'Press Delete below to remove it' : `Press Delete to remove it${shape.kind === 'asset' && canTurn(shape.asset) ? ', or R to turn it (Shift+R turns it back)' : ''}`}.
       </p>
       <button className="danger" onClick={onDelete}>
         Delete
@@ -2852,6 +2856,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
   onDelete: () => void
   onClose: () => void
 }) {
+  const words = useWords()
   const city = drawing.scene === 'city'
   const room = 'shape' in stroke ? stroke : undefined
   const ground = 'ground' in stroke ? stroke : undefined
@@ -2877,7 +2882,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
           </div>
           {room.mode === 'dig' && (
             <label className="check">
-              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> GM only: a secret room players don’t see <Help topic="secretRooms" />
+              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
             </label>
           )}
         </>
@@ -2905,7 +2910,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
         </div>
       )}
       <p className="muted small">
-        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? forDevice(' Click inside a room to pick what stands in it.') : ''}` : 'Drag along it to move it.'} Press Delete to remove it.
+        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? forDevice(' Click inside a room to pick what stands in it.') : ''}` : 'Drag along it to move it.'} {onTouch() ? 'Press Delete below to remove it.' : 'Press Delete to remove it.'}
       </p>
       <button className="danger" onClick={onDelete}>
         Delete
@@ -2920,6 +2925,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
  */
 function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asset' }>; pin?: Pin; onLink: (entity: Entity) => void }) {
   const { worldId } = useWorld()
+  const words = useWords()
   const entities = useVisibleEntities(worldId)
   const linked = pin?.entityId ? entities.find((e) => e.id === pin.entityId) : undefined
   return (
@@ -2950,7 +2956,7 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
           </label>
           <div className="row spread">
             {gmOnly(shape) ? (
-              <span className="muted small">GM only, like the piece</span>
+              <span className="muted small">{words.building ? 'Private' : 'GM only'}, like the piece</span>
             ) : (
               <VisibilityControl
                 compact
@@ -2959,8 +2965,8 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
                 onChange={(v) => db.pins.update(pin.id, { visibility: v })}
                 name={`“${pin.label || linked?.name || 'this place'}” on the map`}
                 see={[
-                  `Its name on the map${pin.label ? `, “${pin.label}”` : ''}, and that they can click it`,
-                  linked ? (linked.visibility === 'players' ? `The page “${linked.name}” when they click` : `Not the page “${linked.name}”: that’s still GM only`) : 'No page: none is linked yet',
+                  `Its name on the map${pin.label ? `, “${pin.label}”` : ''}, and that they can open it`,
+                  linked ? (linked.visibility === 'players' ? `The page “${linked.name}” when they open it` : `Not the page “${linked.name}”: that’s still ${words.building ? 'private' : 'GM only'}`) : 'No page: none is linked yet',
                 ]}
               />
             )}
@@ -2977,10 +2983,10 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
           </div>
           <p className="muted small">
             {pin.visibility === 'gm'
-              ? 'Only you can click it for now.'
+              ? 'Only you can open it for now.'
               : linked?.visibility === 'gm'
-                ? `Players can click it, but they won’t see the page until you reveal that too. They do see the name on the map${pin.label ? `, “${pin.label}”` : ''}, so change it if that gives too much away.`
-                : 'Players can click it to open the page.'}{' '}
+                ? `${words.building ? 'Readers' : 'Players'} can open it, but they won’t see the page until you ${words.building ? 'make that public' : 'reveal that'} too. They do see the name on the map${pin.label ? `, “${pin.label}”` : ''}, so change it if that gives too much away.`
+                : `${words.building ? 'Readers' : 'Players'} can open it to read the page.`}{' '}
             A note and
             “opens map” are on the map itself, after you press Done.
           </p>

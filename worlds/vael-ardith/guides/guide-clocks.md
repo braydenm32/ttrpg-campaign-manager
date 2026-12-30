@@ -57,7 +57,7 @@ The Widow's congregation.
 - **At 6:** the Sleepless march in force on the Rent, sixty adults and their children, to watch the lamp go out. They arrive on the lip in S8 whatever the clock says; at full they arrive first, and are sitting across the top of the rope steps (session 8, scene 3, says how the party gets past them). If the full Ember fills it at the lip, it counts toward the Lip clock (session 8, scene 4).
 
 ### The Sleeper stirs (12, starts at 3)
-The world clock. One segment for each failing ward: the Fourth weak, the Eighth breached, the Ninth cracked.
+The world clock. One slice for each failing ward: the Fourth weak, the Eighth breached, the Ninth cracked.
 - **Ticks:** +1 at each full Ember (16 Ashfall, S3; 9 Leafrot, S8), and nothing else unless you speed it up. Spells in the Rent or within a mile of the Ninth Stone always frost the nearest wall. The Barrow and the Cold Seam frost and feed the Cold Captain but never tick this clock.
 - **Speeding it up (your choice, one at a time):** +1 if the lantern goes fully out for more than a breath; a d6 for each spell near the Stone or in the Rent, ticking on a 1 (or 1 to 2 for a fast clock); +1 for battle sorcery near the Stone; +1 when a PC answers the Choir or drinks the Orchard's sap at full Ember; +1 for a finished Sleepless rite; +1 each time the flame speaks through its holder. Full list on [[The Sleeper Below]].
 - **Rolls back:** Reseal the Ward −3. Nothing else.

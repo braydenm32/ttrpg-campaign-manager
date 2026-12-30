@@ -186,7 +186,7 @@ export function ExportMap({
       onClose()
     } catch (e) {
       console.warn('Map export failed', e)
-      setError(e instanceof Error && (e.message.startsWith('This device') || e.message.startsWith('The players')) ? e.message : 'Could not make the file at that size. Try a smaller one.')
+      setError(e instanceof Error && (e.message.startsWith('This device') || e.message.startsWith('The players')) ? e.message : 'Couldn’t make the file at that size. Try a smaller one.')
       setBusy(false)
     }
   }

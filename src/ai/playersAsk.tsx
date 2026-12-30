@@ -112,7 +112,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
           </p>
           {hasKey === false && (
             <p className="note small">
-              First save your Anthropic key to your account: under AI tools (this device), add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
+              First save your Anthropic key to your account: in World settings › This device › AI tools, add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
             </p>
           )}
           <div className="form">
@@ -243,7 +243,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
         rows={2}
         value={question}
         maxLength={1000}
-        placeholder="Who did we meet in Cinderford?"
+        placeholder="Who have we met so far?"
         aria-label="Your question for the Archivist"
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => {
@@ -263,7 +263,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <Ico as={PaperPlaneRight} /> {busy ? 'Reading the notes…' : 'Ask'}
         </button>
       </div>
-      <p className="muted small">Answers come from Claude and can be wrong: your GM has the last word.</p>
+      <p className="muted small">Your question and the pages you can see go to Anthropic, the US company that makes Claude, on your GM’s account. Answers can be wrong: your GM has the last word.</p>
     </div>
   )
 }

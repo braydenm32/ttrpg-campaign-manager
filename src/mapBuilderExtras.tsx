@@ -4,14 +4,11 @@
  */
 import { useState } from 'react'
 import { Help } from './help'
-import { forDevice } from './onPhone'
+import { forDevice, onTouch } from './onPhone'
 import { toast } from './undo'
 import { tintOf } from './mapArt/classic'
 import { hexColour, MAP_COLOURS, mapColours, type Drawing, type MapColour } from './mapDrawing'
 import { GROUP_MOST, GROUPS_MOST, saveGroups, type PieceGroup } from './mapPicks'
-
-/** A phone or tablet: a finger, and no Shift key to hold. */
-const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 /** What shows in place of a piece's own panel while several things are picked. */
 export function PickedPanel({ count, shapes, full, onDuplicate, onDelete, onSave, onClose }: {
@@ -37,7 +34,7 @@ export function PickedPanel({ count, shapes, full, onDuplicate, onDelete, onSave
           ×
         </button>
       </header>
-      <p className="muted small">Drag any one of them to move them all. R turns the pieces, lines and labels together (Shift+R turns them back). Shift+click adds a thing or takes it out.</p>
+      <p className="muted small">Drag any one of them to move them all.{onTouch() ? '' : ' R turns the pieces, lines and labels together (Shift+R turns them back). Shift+click adds a thing or takes it out.'}</p>
       <div className="row">
         <button onClick={onDuplicate} disabled={!shapes} title="A copy of the pieces, lines and labels, a little to one side (Ctrl+D)">
           Duplicate
@@ -109,7 +106,7 @@ export function SelectOptions({ worldId, groups, others, several, setSeveral, on
       <label className="check">
         <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} /> Pick several <Help topic="pickSeveral" />
       </label>
-      <p className="muted small">{several ? forDevice('Click things to add them or take them out. Drag across the map to pick everything in a box.') : touchOnly() ? 'Tick it to pick more than one thing at once.' : 'Or hold Shift: click to add a thing, drag to pick everything in a box.'}</p>
+      <p className="muted small">{several ? forDevice('Click things to add them or take them out. Drag across the map to pick everything in a box.') : onTouch() ? 'Press “Pick several”, then tap things or drag a box round them.' : 'Or hold Shift: click to add a thing, drag to pick everything in a box.'}</p>
       <h3>
         Saved groups <Help topic="pieceGroups" />
       </h3>

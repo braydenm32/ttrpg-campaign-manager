@@ -353,10 +353,10 @@ test.describe('Undo on the More area’s quick removes', () => {
       await open(page, `/w/${world.slug}/settings?tab=sheets`)
       await page.getByPlaceholder('Name, e.g. Ship').fill('Airship')
       await page.getByRole('button', { name: '+ New kind' }).click()
-      const remove = page.getByRole('button', { name: 'Remove the type Airships' })
+      const remove = page.getByRole('button', { name: 'Remove the kind Airships' })
       await remove.click()
       await expect(remove).toHaveCount(0)
-      await expect(toast(page)).toContainText('Page type “Airships” removed')
+      await expect(toast(page)).toContainText('Kind of page “Airships” removed')
       await undo(page).click()
       await expect(remove).toBeVisible()
     } finally {
@@ -670,7 +670,7 @@ test.describe('before players see something', () => {
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))!.spread as { items: unknown[] } | null)?.items.length).toBe(3)
       expect((await getRecord(page, 'entities', hidden.id))!.visibility).toBe('players')
       await expect(board.getByRole('status')).toContainText('on the players’ screens now')
-      await expect(board.getByRole('button', { name: 'Update players’ screen' })).toBeDisabled()
+      await expect(board.getByRole('button', { name: 'Update the table screen' })).toBeDisabled()
 
       // The players' screen lays them out as arranged, with none of the page's GM notes.
       const tv = await page.context().newPage()

@@ -42,7 +42,7 @@ export default function CloudSettings({ world }: { world: World }) {
         (await wouldOverwriteCloud(world.id)) &&
         !(await sure({
           title: 'Send this copy over the cloud’s?',
-          note: 'This world already has a copy in the cloud, and this device has no record of syncing with it. Turning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back. To use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Home (“In your cloud”).',
+          note: 'This world already has a copy in the cloud, and this device has no record of syncing with it. Turning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back. To use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Your worlds (“In your cloud”).',
           confirm: 'Turn sync on anyway',
           danger: true,
         }))
@@ -181,7 +181,7 @@ export default function CloudSettings({ world }: { world: World }) {
                 : sync.status === 'syncing'
                 ? 'Syncing now…'
                 : sync.status === 'offline'
-                  ? "You're offline; changes will upload when you reconnect."
+                  ? "You’re offline. Changes will upload when you’re back online."
                   : sync.lastSync
                     ? `Last synced ${new Date(sync.lastSync).toLocaleTimeString()}.`
                     : sync.status === 'error'
@@ -221,7 +221,7 @@ export default function CloudSettings({ world }: { world: World }) {
           </h3>
           <p className="muted">
             A read-only wiki of your world for anyone with the link, no account needed: friends outside the group, or a player before
-            they sign up. It shows only what you've revealed to the whole table. GM-only pages, pins, maps, sessions, GM-only passages,
+            they sign up. It shows only what you’ve revealed to the whole table. GM-only pages, pins, maps, sessions, GM-only passages,
             GM notes and anything revealed to just one player are removed on the server before anything is sent. It updates as you sync.
             To bring players into the game, use the invite link below instead.
           </p>

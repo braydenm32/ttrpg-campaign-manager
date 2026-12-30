@@ -8,6 +8,7 @@ import { Ico } from './icons'
 import { nameIndex } from './links'
 import { PagePicker } from './PagePicker'
 import { detailsUnderHeadings, sheetDetails, sheetGroups, sheetKindOf, sheetMatches, ticksOf, ticksText, trackOf, trackText, withHeadings } from './sheetSetup'
+import { forDevice } from './onPhone'
 import './sheetSetup.css'
 
 export { detailsUnderHeadings, sheetMatches }
@@ -65,15 +66,15 @@ export function SheetSlots({
                     <button
                       type="button"
                       className={`ghost field-lock ${d.gm ? 'on' : ''}`}
-                      title={
+                      title={forDevice(
                         building
                           ? d.gm
                             ? 'Private: only you see this detail. Click to make it public with the page.'
                             : 'Public with the page. Click to keep this detail private.'
                           : d.gm
                             ? 'GM only: players never see this. Click so players know it once the page is revealed.'
-                            : 'Players know this once the page is revealed. Click to make it GM only.'
-                      }
+                            : 'Players know this once the page is revealed. Click to make it GM only.',
+                      )}
                       aria-label={d.gm ? `${x.name}: ${building ? 'Private' : 'GM only'}` : `${x.name}: ${building ? 'public' : 'players know'}`}
                       aria-pressed={!!d.gm}
                       onClick={() => lock(i!)}

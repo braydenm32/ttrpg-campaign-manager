@@ -44,7 +44,7 @@ import {
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
-import { DraftText, Empty, Skeleton } from '../components'
+import { DraftText, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
@@ -60,6 +60,7 @@ import { AboutSettings, AccountSettings } from '../settingsAccount'
 import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 import { sure } from '../review'
 import { errorText } from '../errorWords'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -162,7 +163,7 @@ export default function WorldSettings() {
   // A player's copy of someone else's world has no settings to change.
   if (world.shared) return <Navigate to={worldPath(worldId)} replace />
   // Previewing as a player: settings would show GM-only names, so switch back to change them.
-  if (!isGM) return <Empty>World settings are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="World settings are" />
   const update = (patch: Partial<World>) => db.worlds.update(worldId, { ...patch, updatedAt: Date.now() })
 
   // The calendar is set up on Date and time now; old links to it go there.
@@ -500,7 +501,7 @@ function nowLine(id: Tab, world: World, email: string | undefined, building: boo
       return `${world.name} · ${world.system}`
     case 'sheets': {
       const n = world.customTypes?.length ?? 0
-      return n ? `${n} page type${n === 1 ? '' : 's'} of your own` : 'The usual kinds of page'
+      return n ? `${n} kind${n === 1 ? '' : 's'} of page of your own` : 'The usual kinds of page'
     }
     case 'players':
       return world.cloud?.enabled ? 'Cloud sync on' : 'Cloud sync off'
@@ -583,12 +584,12 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                 </Link>
                 <button
                   className="ghost small"
-                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this type'}
-                  aria-label={`Remove the type ${c.many}`}
+                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this kind'}
+                  aria-label={`Remove the kind ${c.many}`}
                   disabled={all.length > 0}
                   onClick={async () => {
                     await set(types.filter((x) => x.id !== c.id))
-                    toast(`Page type “${c.many}” removed`, () =>
+                    toast(`Kind of page “${c.many}” removed`, () =>
                       db.worlds
                         .where('id')
                         .equals(world.id)

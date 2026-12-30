@@ -16,6 +16,7 @@ import { PushPin, Spiral } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
 import { forDevice } from '../onPhone'
+import { NotForPlayers } from '../NotForPlayers'
 
 const W = 2400
 const H = 1600
@@ -35,7 +36,7 @@ export default function BoardView() {
   const { isGM } = useViewMode()
   const board = useLiveQuery(async () => (await db.boards.get(boardId)) ?? null, [boardId])
   if (board === undefined) return <Skeleton />
-  if (!isGM) return <Empty>Corkboards are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Corkboards are" />
   if (board === null || board.worldId !== worldId) return <Empty>Board not found.</Empty>
   return <BoardEditor board={board} worldId={worldId} />
 }
@@ -156,7 +157,7 @@ function BoardEditor({ board, worldId }: { board: Board; worldId: string }) {
             setNote('')
           }}
         >
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note card, e.g. ‘Who sent the letter?’" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note card, e.g. “Who sent the letter?”" />
           <button disabled={!note.trim()}>+ Note</button>
         </form>
         {connectFrom && (
@@ -167,7 +168,7 @@ function BoardEditor({ board, worldId }: { board: Board; worldId: string }) {
         {string && (
           <span className="row small string-edit">
             <Ico as={Spiral} /> String:
-            <DraftText value={string.label ?? ''} placeholder="Label, e.g. ‘owes money to’" onCommit={(v) => edit((b) => void (b.strings.find((s) => s.id === string.id)!.label = v || undefined))} />
+            <DraftText value={string.label ?? ''} placeholder="Label, e.g. “owes money to”" onCommit={(v) => edit((b) => void (b.strings.find((s) => s.id === string.id)!.label = v || undefined))} />
             <button
               className="danger"
               onClick={async () => {

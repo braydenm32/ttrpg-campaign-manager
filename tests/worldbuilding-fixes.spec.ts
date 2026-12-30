@@ -3,6 +3,7 @@ import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { Entity, World as WorldRecord } from '../src/db'
 import { generateNpc, generateShop, generateTavern, npcMarkdown, npcToEntity } from '../src/generators'
+import { generateName, NAME_STYLES, type NameStyle } from '../src/names'
 import { withA } from '../src/saying'
 import { generateTreasure } from '../src/treasure'
 import { gameOf, starterSheet } from '../src/sheetSetup'
@@ -10,7 +11,7 @@ import { bundledLine } from '../src/lookup/fetch'
 
 /**
  * What the pre-launch audit's worldbuilding part found (WORLDBUILDING-2 to 28), on a laptop. Without a
- * browser: people rolled are described in whole sentences, a small stash holds nothing dear and no pile
+ * browser: people rolled are described in whole sentences, names made read as names (WORDS-6), a small stash holds nothing dear and no pile
  * holds the same magic thing twice, Starfinder 1e has its own sheet. In the app: a tavern's rumours leave
  * nothing behind for players, the New campaign box keeps the world's own words for its game, a roll in a
  * worldbuilding world has only Copy and Save as page, the Desk's New page uses templates, readers of a
@@ -40,6 +41,19 @@ test('people rolled read as sentences, with “an” where it belongs (WORLDBUIL
     if (shop.includes('???')) wrong.push(shop)
   }
   expect(wrong).toEqual([])
+})
+
+test('names made in every style read as names: no “Joriie”, “Millley” or “Woodwood”, no “Stag & Stag” or “Three Maiden” (WORDS-6)', () => {
+  const slips: string[] = []
+  for (const style of Object.keys(NAME_STYLES) as NameStyle[]) {
+    for (let i = 0; i < 1500; i++) {
+      for (const kind of ['person', 'place', 'tavern', 'ship'] as const) {
+        const name = generateName(kind, style)
+        if (/(\p{L})\1\1|aa|uu|aea|aei|[aei]ie\b|iey\b|\b(wood|hollow)\2\b|(\w+) & \3$|Three \w*[^sne]$/iu.test(name)) slips.push(name)
+      }
+    }
+  }
+  expect(slips).toEqual([])
 })
 
 test('a small stash holds nothing worth over 500 gp, and no pile holds the same art, oddity or magic thing twice (WORLDBUILDING-17)', () => {

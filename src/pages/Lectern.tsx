@@ -1,5 +1,6 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
 import { HappenedChip } from '../happened/HappenedChip'
+import { NotForPlayers } from '../NotForPlayers'
 import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -13,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { isPlayed, partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
-import { DraftText, Empty, Skeleton } from '../components'
+import { DraftText, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
 import { roll } from '../dice'
@@ -146,7 +147,7 @@ export default function Lectern() {
   useKeyboardLift()
 
   if (session === undefined) return <Skeleton />
-  if (!isGM) return <Empty>The Lectern is a GM tool. Switch back to the GM view to use it.</Empty>
+  if (!isGM) return <NotForPlayers what="The Lectern is" />
   if (session === null || session.worldId !== worldId) return <NothingHere what="session" />
 
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
@@ -735,7 +736,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
         className="read-text scene-text"
         aria-label="Read-aloud text"
         value={lectern.sceneText}
-        placeholder="Read-aloud text, what's in the room, what happens next…"
+        placeholder="Read-aloud text, what’s in the room, what happens next…"
         onCommit={(v) => edit((l) => void (l.sceneText = v))}
       />
       {scenes.length > 0 && (
@@ -1531,7 +1532,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
               {/* The players' screen (a TV) shows timers with or without cloud sync, so the eye is always there. */}
               <button
                 className="ghost small"
-                title={t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only'}
+                title={forDevice(t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only')}
                 aria-label={t.hidden ? `Show ${t.label || 'this timer'} to players` : `Hide ${t.label || 'this timer'} from players`}
                 onClick={() => change(t.id, (x) => void (x.hidden = !x.hidden || undefined))}
               >

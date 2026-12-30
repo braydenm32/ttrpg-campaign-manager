@@ -303,7 +303,7 @@ function ScreenRoute() {
       <div className="players-screen world-bare">
         <div className="players-screen-idle" role="status">
           <h1>World not found.</h1>
-          <p className="muted">This world isn’t on this device. Open the players’ screen from the GM’s own copy of the world.</p>
+          <p className="muted">This world isn’t on this device. Open the table screen from the GM’s own copy of the world.</p>
         </div>
       </div>
     ) : (
@@ -538,10 +538,10 @@ function WorldShell() {
             <div className="player-banner preview-bar">
               <span className="not-phone">
                 {previewAs
-                  ? `Player view as ${previewAs.name}: what's revealed to everyone, plus what's just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
+                  ? `Player view as ${previewAs.name}: what’s revealed to everyone, plus what’s just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
                   : building
-                    ? "Reader view: you're seeing only what's public."
-                    : "Player view: you're seeing only what's been revealed to players."}
+                    ? "Reader view: you’re seeing only what’s public."
+                    : "Player view: you’re seeing only what’s been revealed to players."}
               </span>
               <span className="phone-only preview-words">{building ? 'Reader view' : 'Player view'}</span>
               <Part>

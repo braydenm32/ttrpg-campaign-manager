@@ -72,24 +72,48 @@ export type NameStyle = keyof typeof NAME_STYLES
 export const NAME_KINDS = { person: 'Person', place: 'Place', tavern: 'Tavern or inn', ship: 'Ship' } as const
 export type NameKind = keyof typeof NAME_KINDS
 
+/** Two pieces that read as a slip when joined: the same one twice, a vowel doubled, three vowels in a row. */
+function clash(a: string, b: string) {
+  const left = /[aeiou]+$/i.exec(a)?.[0] ?? ''
+  const right = /^(?:[aeiou]|y(?![aeiou]))+/i.exec(b)?.[0] ?? ''
+  if (a.toLowerCase() === b.toLowerCase()) return true
+  return !!left && !!right && (left.length + right.length > 2 || left.toLowerCase() === right.toLowerCase())
+}
+/** Something from the list that sits well after what comes before it. */
+const pickAfter = (before: string, xs: readonly string[]) => pick(xs.some((x) => !clash(before, x)) ? xs.filter((x) => !clash(before, x)) : xs)
+/** One word with one capital, and never three of a letter together (Mill + ley is Milley). */
+const oneWord = (s: string) => cap(s.toLowerCase().replace(/(\p{L})\1\1/gu, '$1$1'))
+
 function firstName(s: Style) {
-  return cap(`${pick(s.first[0])}${pick(s.first[1])}${pick(s.first[2])}`.toLowerCase())
+  const start = pick(s.first[0])
+  const middle = pick(s.first[1])
+  const end = pickAfter(start, s.first[2])
+  // The middle is there to part two consonants: beside another vowel it made “Joriie” and “Maeewin”.
+  const fits = !(/[aeiou]$/i.test(start) && /^[aeiou]/.test(middle)) && !(/[aeiou]$/.test(middle) && /^[aeiouy]/.test(end))
+  return oneWord(`${start}${fits ? middle : ''}${end}`)
 }
 function familyName(s: Style) {
   if (s.family.whole) return pick(s.family.whole)
   const a = pick(s.family.a!)
-  const b = pick(s.family.b!)
+  const b = pickAfter(a, s.family.b!)
   // "ibn " and "al-" keep the second word's capital; joined halves read as one word.
-  return /[\s-]$/.test(a) ? `${a}${b}` : a ? `${a}${b.toLowerCase()}` : b
+  return /[\s-]$/.test(a) ? `${a}${b}` : a ? oneWord(`${a}${b}`) : b
 }
 function placeName(s: Style) {
-  return cap(`${pick(s.place[0])}${pick(s.place[1])}`.toLowerCase())
+  const start = pick(s.place[0])
+  return oneWord(`${start}${pickAfter(start, s.place[1])}`)
 }
 
 const TAVERN_A = ['Prancing', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky', 'Black', 'Merry', 'Lame', 'Golden', 'Broken', 'Jolly', 'Weeping', 'Three']
 const TAVERN_B = ['Pony', 'Griffin', 'Tankard', 'Dragon', 'Goose', 'Barrel', 'Anchor', 'Lantern', 'Stag', 'Kraken', 'Wyvern', 'Boot', 'Hound', 'Crown', 'Maiden', 'Ox', 'Candle', 'Wheel', 'Fiddle', 'Crow']
 const SHIP_A = ['Restless', 'Silver', 'Grey', 'Bold', 'Last', 'Morning', 'Salt', 'Storm', 'Widow’s', 'Sea', 'Lady', 'Wandering', 'Red', 'Drowned', 'Lucky', 'Faithful']
 const SHIP_B = ['Gull', 'Maiden', 'Star', 'Wake', 'Fortune', 'Tide', 'Promise', 'Hope', 'Serpent', 'Swan', 'Lantern', 'Revenge', 'Mercy', 'Heron', 'Crown', 'Wind']
+
+const MANY: Record<string, string> = { Pony: 'Ponies', Goose: 'Geese', Ox: 'Oxen' }
+/** “The Three Maidens”, not “The Three Maiden”. */
+function signName(a: string, b: string) {
+  return `The ${a} ${a === 'Three' ? (MANY[b] ?? `${b}s`) : b}`
+}
 
 /** One name of a kind, in a style. */
 export function generateName(kind: NameKind, style: NameStyle): string {
@@ -98,8 +122,11 @@ export function generateName(kind: NameKind, style: NameStyle): string {
   if (kind === 'place') return placeName(s)
   if (kind === 'tavern') {
     const r = Math.random()
-    if (r < 0.6) return `The ${pick(TAVERN_A)} ${pick(TAVERN_B)}`
-    if (r < 0.8) return `The ${pick(TAVERN_B)} & ${pick(TAVERN_B)}`
+    if (r < 0.6) return signName(pick(TAVERN_A), pick(TAVERN_B))
+    if (r < 0.8) {
+      const first = pick(TAVERN_B)
+      return `The ${first} & ${pick(TAVERN_B.filter((x) => x !== first))}`
+    }
     return `${firstName(s)}’s ${pick(['Rest', 'Hall', 'House', 'Table', 'Taproom', 'Cellar'])}`
   }
   const r = Math.random()

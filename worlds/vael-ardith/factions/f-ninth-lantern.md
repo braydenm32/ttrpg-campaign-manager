@@ -105,7 +105,7 @@ The Keep, the gatehouse at the bridge-head in [[The Ford]] (the company keeps th
 
 **Kitchen and stores.** Hennet ran the Ninth's kitchen in the first winters and was never quartermaster. An unnamed man held the post 3003 to 3006 and was flogged out for selling the winter boots; Fennick has had it since 3006.
 
-**Mutiny (6 segments, starts at 2).** Ticks: the lantern gutters (end of S1: 3); pay fails; rations drop to half; a popular soldier dies pointlessly; Sallow wins an argument; the Concord at the gate (S7). Rolls back: someone feeds the company; the pay coin is spent on wages (-1); Marrow's savings come out (-2); Sallow is exposed with proof (-1). At 6 Sallow's mutiny breaks out openly, S7 at the latest. Strength that marches in S8: clock 0 to 2, about 120; 3 to 4, about 100; 5 to 6, about 60, with Sallow's diehards on the road.
+**Mutiny (6 slices, starts at 2).** Ticks: the lantern gutters (end of S1: 3); pay fails; rations drop to half; a popular soldier dies pointlessly; Sallow wins an argument; the Concord at the gate (S7). Rolls back: someone feeds the company; the pay coin is spent on wages (-1); Marrow's savings come out (-2); Sallow is exposed with proof (-1). At 6 Sallow's mutiny breaks out openly, S7 at the latest. Strength that marches in S8: clock 0 to 2, about 120; 3 to 4, about 100; 5 to 6, about 60, with Sallow's diehards on the road.
 :::
 
 == GM notes ==

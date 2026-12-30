@@ -445,7 +445,7 @@ function item(o: Obj, fields: Found['fields']) {
   }
   if (isObj(o.armor)) {
     const a = o.armor
-    add('Armor', cap(str(a.category)))
+    add('Armour', cap(str(a.category)))
     add('AC', str(a.ac_display) || (typeof a.ac_base === 'number' ? String(a.ac_base) : ''))
     if (typeof a.strength_score_required === 'number' && a.strength_score_required > 0) add('Strength needed', String(a.strength_score_required))
     if (a.grants_stealth_disadvantage) add('Stealth', 'Disadvantage')

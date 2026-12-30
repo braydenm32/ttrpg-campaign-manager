@@ -388,7 +388,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                 </button>
               </li>
             ))}
-            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">{doing(query) ? (answers.building ? 'Nothing to answer or do for that. Try >2d6, >today or >+1 day.' : 'Nothing to answer or do for that. Try >2d6, >+1 day, >give …, >show ….') : 'Nothing matches.'}</li>}
+            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">{doing(query) ? (answers.building ? 'Nothing to answer or do for that. Try >2d6, >today or >+1 day.' : 'Nothing to answer or do for that. Try >2d6, >+1 day, >give …, >show …') : 'Nothing matches.'}</li>}
           </ul>
         )}
       </div>

@@ -129,7 +129,7 @@ export async function recapWithClaude(prompt: string, apiKey: string, onText: (s
       onText(soFar)
     })
     const message = await stream.finalMessage()
-    if (message.stop_reason === 'refusal') throw new Error('Claude declined to write this recap. You can still use "Open in Claude" or "Open in ChatGPT" instead.')
+    if (message.stop_reason === 'refusal') throw new Error('Claude declined to write this recap. You can still use “Open in Claude” or “Open in ChatGPT” instead.')
     const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
     const cutOff = message.stop_reason === 'max_tokens' || message.stop_reason === 'model_context_window_exceeded'
     return { text, usage: addUsage(noUsage(), RECAP_MODEL, message), cutOff, warning: cutOff ? CUT_OFF : undefined }

@@ -82,7 +82,7 @@ function Swatches({ label, value, onPick, free, swap }: { label: string; value: 
         />
       ))}
       {swap && (
-        <button type="button" className={`arms-swap ${value === 'counterchanged' ? 'on' : ''}`} aria-pressed={value === 'counterchanged'} onClick={() => onPick('counterchanged')} title="The field's two colours, swapped across its line (counterchanged)">
+        <button type="button" className={`arms-swap ${value === 'counterchanged' ? 'on' : ''}`} aria-pressed={value === 'counterchanged'} onClick={() => onPick('counterchanged')} title="The field’s two colours, swapped across its line (counterchanged)">
           Swapped
         </button>
       )}
@@ -158,7 +158,7 @@ function ChargePick({ label, value, onPick, none }: { label: string; value: stri
               </div>
             )
           })}
-          {!found.length && <p className="muted small">No charge by that name yet. More are on their way.</p>}
+          {!found.length && <p className="muted small">No charge by that name. Try another word, like “bird” or “sword”.</p>}
         </div>
       )}
     </div>

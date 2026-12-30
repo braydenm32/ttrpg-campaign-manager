@@ -86,10 +86,10 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
         </div>
         {isGM && (
           <div className="row small">
-            <button className="small" aria-label={`Take a segment off “${clock.name}”`} title="Take a segment off" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
+            <button className="small" aria-label={`Take a slice off “${clock.name}”`} title="Take a slice off" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
               −
             </button>
-            <button className="small" aria-label={`Fill a segment of “${clock.name}”`} title="Fill a segment" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
+            <button className="small" aria-label={`Fill a slice of “${clock.name}”`} title="Fill a slice" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
               +
             </button>
             <label className="inline-check" title="Players can see this clock (on pages they can see)">
@@ -332,7 +332,7 @@ export default function ClocksPage() {
       {isGM && <NewClock entities={entities} />}
       {all.length === 0 ? (
         <Empty>
-          {isGM ? 'No clocks yet. Make one with + New clock above, or from the Clocks box on a faction’s, a villain’s or a quest’s page.' : 'Your GM hasn’t shared any clocks.'}
+          {isGM ? 'No clocks yet. Make one with + New clock above, or from the Progress clocks box on a faction’s, a villain’s or a quest’s page.' : 'Your GM hasn’t shared any clocks.'}
         </Empty>
       ) : (
         <>

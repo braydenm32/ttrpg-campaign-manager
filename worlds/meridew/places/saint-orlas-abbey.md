@@ -21,7 +21,7 @@ The abbey stands on Orla's Crag, two hundred feet above the lake, and from the w
 
 It was founded by [[Saint Orla]] the spring after [[The Tongue in the Net]], to keep one thing: [[The Stilled Tongue]], a bronze clapper as long as a man's arm, hauled up from the lake in a fisherman's net. Orla's reasoning has been the Order's rule ever since. *A bell without its tongue cannot be rung. So let it never have its tongue.*
 
-The bell has rung three times since.
+The bell has rung four times since.
 
 ### What the Order does
 - Keeps the Tongue, in the crypt, behind a door with seven locks and seven keyholders.

@@ -148,7 +148,7 @@ export function cloudErrorMessage(
   if (/signups? not allowed|signups? (is|are) disabled/i.test(msg)) return 'New accounts are closed for the moment. Try again later. Your worlds on this device work without one meanwhile.'
   if (/invalid login credentials/i.test(msg)) return 'That email and password don’t match an account. Check them both, or press “Forgot password” to set a new one.'
   if (/jwt expired|invalid jwt|refresh token|not authenticated/i.test(msg)) return 'Your sign-in has run out. Sign in again and it will carry on.'
-  if (/payload too large|request entity too large|maximum allowed size|413/i.test(msg)) return 'That’s too big to upload: the free plan allows 50 MB per file.'
+  if (/payload too large|request entity too large|maximum allowed size|413/i.test(msg)) return 'That’s too big to upload: a file can be up to 50 MB.'
   if (/unsupported unicode escape|\\u0000/i.test(msg)) return 'Some text has a hidden character the cloud can’t store (it often comes from copying out of a PDF).'
   return msg
 }

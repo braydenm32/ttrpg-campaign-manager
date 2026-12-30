@@ -9,6 +9,7 @@ import { inApp } from '../saveFile'
 import { toast } from '../undo'
 import type { OneFile } from './oneFile'
 import { ReadyToPublish } from '../readyToPublish'
+import { ownWords } from '../errorWords'
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
@@ -36,7 +37,8 @@ export function OneFilePanel({ world }: { world: World }) {
       // The desktop or phone app asked where to save it (and the GM may have closed that without saving).
       if (file.saved) toast(inApp() ? `Saved “${file.name}”.` : `Saved “${file.name}”. Look in your Downloads (or Files) folder.`)
     } catch (e) {
-      setError(`The file couldn’t be made: ${(e as Error).message || 'something went wrong'}.`)
+      console.warn('The web page file failed', e)
+      setError(ownWords(e) ? e.message : 'The file couldn’t be made. Nothing was changed: try again, and untick the pictures if it is a big world.')
     } finally {
       setBusy(undefined)
     }

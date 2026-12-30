@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject, type TextareaHTMLAttributes } from 'react'
+import { forDevice } from './onPhone'
 
 /**
  * Text boxes you can drag taller. Every box has a grip along its bottom edge: drag it to make the
@@ -88,7 +89,7 @@ export function Grip({ target, name, fit = 'text' }: { target: RefObject<HTMLEle
     <span
       className="grip"
       aria-hidden="true"
-      title="Drag to make this box taller or shorter. Double-click to fit the text."
+      title={forDevice('Drag to make this box taller or shorter. Double-click to fit the text.')}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}

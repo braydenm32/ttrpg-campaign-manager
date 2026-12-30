@@ -512,7 +512,7 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
         className="read-text scene-text"
         aria-label="Read-aloud text"
         value={lectern.sceneText}
-        placeholder="Read-aloud text, what's in the room, what happens next…"
+        placeholder="Read-aloud text, what’s in the room, what happens next…"
         onCommit={(v) => edit((l) => void (l.sceneText = v))}
       />
       <div className="tonight-here">
