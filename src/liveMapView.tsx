@@ -42,6 +42,9 @@ export interface TokenPlay {
   turnFeet: (id: string) => number | undefined
   /** Every token players see may be dragged on this screen (the master screen in the middle of the table, src/masterScreen.tsx), not only one's own. */
   anyToken?: boolean
+  /** One of their tokens being moved by Move or the arrow keys (src/mapMove.tsx), and each token's way into the keyboard. */
+  carried?: { id: string; at: [number, number]; path: [number, number][] }
+  keys?: (t: TokenView) => L.LeafletEventHandlerFnMap
 }
 
 export default function LiveMapView({
@@ -266,7 +269,7 @@ export default function LiveMapView({
       {tokens.length > 0 &&
         (play ? (
           // A player's own tokens drag (when they may); the rest are only looked at (a foe tapped says how hurt it is).
-          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={play.onTap} />
+          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={play.onTap} carried={play.carried} keys={play.keys} />
         ) : (
           <TokensLayer tokens={tokens} ground={ground} />
         ))}

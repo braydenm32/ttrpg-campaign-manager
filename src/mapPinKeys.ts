@@ -1,6 +1,9 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import type L from 'leaflet'
 
+/** On the element of a pin or a token: its id, so the arrow keys know what the focus is on (src/mapMove.tsx). */
+export const MOVES = 'data-moves'
+
 /**
  * Pins, towns and regions from the keyboard (A11Y-1): each is a button by its own name, Enter or Space
  * opens it as a click does, and the focus goes into the card beside the map. Escape there closes the card,
@@ -26,6 +29,7 @@ export function usePinKeys({ selectedId, card, onClose }: { selectedId: string |
     if (!el) return
     el.setAttribute('role', 'button')
     el.setAttribute('tabindex', '0')
+    el.setAttribute(MOVES, id)
     const { name, about } = layers.current.get(id)!
     el.setAttribute('aria-label', name)
     if (about) el.setAttribute('aria-description', about)

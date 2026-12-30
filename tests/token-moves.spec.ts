@@ -1068,9 +1068,53 @@ test('on a player’s own device a shown map opens full screen, and they move th
     await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0, { timeout: 3000 })
     take = true
 
+    // Without a drag (question 25, A11Y-3): the arrow keys carry it a square at a time and Enter puts it down, or
+    // Move and a press where it goes. Either is the very same try to the GM's app, with the way it went.
+    const carrying = layer.locator('.carry-bar')
+    let sofar = moves().length
+    await layer.locator('[data-moves="tm-t-wren"]').focus()
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key)
+    await expect(carrying).toContainText('Moving Wren')
+    await expect(carrying.getByRole('status')).toContainText('15 ft')
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? 'test-results'}/move-player-keys.png` })
+    expect(moves()).toHaveLength(sofar)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => moves().length).toBe(sofar + 1)
+    expect(moves()[sofar]).toMatchObject({ topic: `gm:${CLOUD}`, payload: { pin: 'tm-t-wren', to: [455, 175], uid: 'u-sam', via: [[525, 105], [455, 105]] } })
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(1)
+    pins([455, 175])
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    // (Escape while carrying leaves it, and the map stays up)
+    await layer.locator('[data-moves="tm-t-wren"]').focus()
+    await page.keyboard.press('ArrowUp')
+    await expect(carrying).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(carrying).toHaveCount(0)
+    await expect(layer).toBeVisible()
+    await strip.getByRole('button', { name: 'Move', exact: true }).click()
+    await expect(carrying).toBeVisible()
+    const spot = await onScreen(page, [595, 105])
+    await page.mouse.click(spot.x, spot.y)
+    await expect.poll(() => moves().length).toBe(sofar + 2)
+    expect(moves()[sofar + 1].payload).toMatchObject({ pin: 'tm-t-wren', to: [595, 105], uid: 'u-sam' })
+    pins([595, 105])
+    await expect(layer.locator('.map-token.mine.waiting')).toHaveCount(0)
+    // Someone else's token, and a foe's, are never taken up.
+    sofar = moves().length
+    for (const id of ['tm-t-isolde', 'tm-t-foe']) {
+      await layer.locator(`[data-moves="${id}"]`).focus()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForTimeout(200)
+      await expect(carrying).toHaveCount(0)
+    }
+    expect(moves()).toHaveLength(sofar)
+
     // Hold still: their token doesn't drag, and the strip says why.
     pins([595, 105], { hold: true, turns: true })
     await expect(strip).toContainText('Your GM is holding tokens still.')
+    await layer.locator('[data-moves="tm-t-wren"]').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(carrying).toHaveCount(0)
     await expect(layer.locator('.leaflet-marker-draggable')).toHaveCount(0)
     const tries = moves().length
     await drag(page, [595, 105], [385, 105])

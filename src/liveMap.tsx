@@ -856,7 +856,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   }, [waiting, showing.id])
   if (waiting) return <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
-  const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
+  const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap']; extra?: PlayTools['extra'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
       <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} {...more} />
     </Suspense>
