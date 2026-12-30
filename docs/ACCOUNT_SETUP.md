@@ -84,6 +84,21 @@ If a feature stops working after the app starts using a new outside service, the
 needs adding to `public/_headers` and to `src-tauri/tauri.conf.json`. The browser tests
 (`tests/csp.spec.ts`) check that the two still agree.
 
+### Addresses that aren't there, and search engines
+
+Nothing here needs setting up in the dashboard; Cloudflare reads these files from the website itself.
+
+- **`public/_redirects`** names the kinds of address the app has (`/w/…`, `/shared/…`, `/join/…`,
+  `/screen/…`, `/master/…`), so each opens the app. Anything else that isn't a file answers "not found"
+  (404), while a person still sees the app's front page. A new kind of address needs a line there;
+  `tests/site.spec.ts` fails until it has one.
+- **`public/robots.txt`** and **`public/sitemap.xml`** tell search engines which pages to list: the front
+  page, Support and the legal pages. Shared worlds and invites are marked "don't list this" in
+  `public/_headers`. To have Google read the list sooner: Google Search Console → **Sitemaps** → type
+  `sitemap.xml` → **Submit**.
+
+To put a line in front of everyone who has the app open ("Sync is down…"), see [NOTICE.md](NOTICE.md).
+
 ## 3. Google sign-in
 
 1. Go to <https://console.cloud.google.com>, make a project called The Warded Atlas.
@@ -196,6 +211,35 @@ on conflict (user_id) do update set bytes = excluded.bytes;
 ```
 
 To put them back to 300 MB: `delete from public.storage_limits where user_id = 'their-user-id';`
+
+## 8. A check against robots at sign-up (Cloudflare Turnstile)
+
+Robots sign up by the thousand to send junk or fill the emails you may send in a day. Turnstile is
+Cloudflare's free check: most people just see a small box tick itself. The app is ready for it and does
+nothing until you put your key in.
+
+**Not yet, unless robots are already a problem.** Supabase has one switch for signing up, signing in and
+"Forgot password" together. Once it is on, nobody can do any of the three in a copy of the app from before
+this change, and the Mac and iPhone apps may not be able to at all: Turnstile only answers to web
+addresses, and those two apps don't have one. People already signed in stay signed in, and Google sign-in
+isn't affected. So do steps 1 to 3 when you like (they change nothing for anyone but show the box), and
+step 4 only once the Mac and iPhone apps have been tried with it, or when robots leave you no choice.
+
+1. Cloudflare → **Turnstile → Add widget**. Name it The Warded Atlas. Under **Hostnames** add
+   `wardedatlas.com` and `tauri.localhost` (the Windows and Android apps). Widget mode: **Managed**. Press
+   **Create**. Cloudflare shows a **Site key** (public) and a **Secret key** (never paste that one into the
+   chat or the project).
+2. On GitHub, open **index.html**, press the pencil, find `turnstile-site-key` near the top and put the
+   site key between the empty quotes after `content=`. Commit it as in [NOTICE.md](NOTICE.md), steps 4 and 5.
+3. Open wardedatlas.com in a private window and press **Sign in to sync**: the check should show above the
+   button and tick itself. If you use the apps, publish new versions, install them and look there too.
+4. Supabase → **Authentication → Attack Protection → Enable Captcha protection**. Choose **Turnstile by
+   Cloudflare**, paste the **Secret key** and save. Sign out and in again straight away to see it works.
+
+To stop using it: turn the switch in step 4 off first, then empty the quotes in index.html.
+
+The privacy policy should say that Cloudflare checks visitors at sign-in before step 2 goes live: ask for
+that in the chat.
 
 ## What still says Supabase
 

@@ -46,7 +46,7 @@ export function HideAiSettings({ world, update, setUp, children }: { world: Worl
       setUp={setUp ? { to: setUp, label: 'Keys' } : undefined}
     >
       <p className="muted small">
-        How AI is used here: nothing in your world goes to an AI unless you press one of its buttons{building ? '' : ', or let your players ask the Archivist'}, and then only to the service you chose (your own Anthropic or AssemblyAI key, or a chat you open yourself). Recordings turned into text on this device never leave it. This app itself is written with help from Claude.
+        How AI is used here: nothing in your world goes to an AI unless you press one of its buttons{building ? '' : ', or let your players ask the Archivist'}, and then only to the service you chose (your own Anthropic or AssemblyAI key, or a chat you open yourself). The first time on each device, you{building ? '' : ' and your players'} are told what goes and to whom, and asked. Recordings turned into text on this device never leave it. This app itself is written with help from Claude.
       </p>
       {children}
     </FeatureRow>

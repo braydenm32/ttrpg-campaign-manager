@@ -1,8 +1,11 @@
-# Keeps the GitHub Actions the workflows use up to date. Each one is pinned to an exact commit (with
-# its version in a comment), so a changed or hijacked tag can't slip new code into a build; Dependabot
-# opens a pull request when a new version comes out.
+# A look once a month for newer versions of the parts the app is built from. Dependabot opens a pull
+# request for each group, the tests run on it, and nothing changes until it is merged. A part with a
+# known security hole gets its own pull request as soon as the mend is out (GitHub: Settings > Advanced
+# Security > Dependabot security updates).
 version: 2
 updates:
+  # The GitHub Actions the workflows use. Each one is pinned to an exact commit (with its version in a
+  # comment), so a changed or hijacked tag can't slip new code into a build.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -10,3 +13,33 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  # The app itself (package.json). Small steps come together in one pull request; a big one (a new main
+  # version, which may change how a part works) comes by itself, so it can be read and tried alone.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      small-steps:
+        patterns: ['*']
+        update-types: [minor, patch]
+    # Tauri's JavaScript half must match its Rust half below, so the two are moved together by hand.
+    ignore:
+      - dependency-name: '@tauri-apps/*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  # The desktop and phone apps' own shell (src-tauri/Cargo.toml).
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      shell:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: 'tauri*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']

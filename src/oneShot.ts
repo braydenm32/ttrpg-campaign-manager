@@ -1,3 +1,4 @@
+import { refuseNewer } from './backup'
 import { strFromU8 } from 'fflate'
 import type { Table } from 'dexie'
 import { blankEntity, blankPrep, db, keepVersion, newId, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
@@ -97,6 +98,7 @@ export async function startingPointFromBackup(worldId: string, file: File) {
     throw new Error('This file is damaged, or not a Warded Atlas backup.')
   }
   if (b.format !== 'campaign-codex-world' || !b.world) throw new Error('This file is not a Warded Atlas world backup.')
+  refuseNewer(b as { version?: unknown })
   if (b.world.id !== worldId)
     throw new Error(
       'That backup is of another world, or of the file this world was imported from (importing gives a world new ids). Use a backup downloaded from this world, in World settings › Data and backups.',

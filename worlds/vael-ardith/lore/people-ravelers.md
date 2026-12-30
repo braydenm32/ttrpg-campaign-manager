@@ -10,7 +10,7 @@ fields:
   Homelands: Rookeries beside battlefields and burial grounds; Corvel Rise outside Cinderford
   Numbers: A few thousand, following the armies
 gmFields:
-  5e: Use the SRD aarakocra stats without flight (fly speed 0; glide 30 ft from a height, no damage from the fall). Ravelers recall the last words of anyone they heard die, verbatim, without a check.
+  5e: Use human stats. They can't fly, but glide 30 ft from a height and take no damage from the fall. Ravelers recall the last words of anyone they heard die, verbatim, without a check.
 ---
 
 ### Appearance

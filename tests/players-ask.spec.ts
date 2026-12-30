@@ -90,7 +90,17 @@ test('a player asks from the Journal: only the question and the conversation go,
     await expect(card).toContainText('Ask the Archivist')
     reply = { status: 200, body: { answer: `You visited [[${shown.name}]].`, left: 4 } }
     await card.getByLabel('Your question for the Archivist').fill('Where have we been?')
+    await expect(card).toContainText('go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude')
     await card.getByRole('button', { name: 'Ask' }).click()
+    // Asked once on this device, before anything goes: Cancel sends nothing and keeps the question.
+    const ask = page.getByRole('dialog').filter({ hasText: 'Send your question to Claude?' })
+    await expect(ask).toContainText('everything you can read in this world')
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/players-ask-question.png` })
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(card.getByLabel('Your question for the Archivist')).toHaveValue('Where have we been?')
+    expect(sent).toHaveLength(0)
+    await card.getByRole('button', { name: 'Ask' }).click()
+    await ask.getByRole('button', { name: 'OK, ask it' }).click()
     await expect(card.locator('.ask-a')).toContainText(`You visited ${shown.name}.`)
     await expect(card).toContainText('4 questions left today.')
     await expect(card.locator('.ask-a').getByRole('link', { name: shown.name })).toBeVisible()
@@ -114,6 +124,13 @@ test('a player asks from the Journal: only the question and the conversation go,
     expect(sent[1]).toMatchObject({ question: 'And before that?', history: [{ q: 'Where have we been?', a: `You visited [[${shown.name}]].` }] })
     expect(Object.keys(sent[1]).sort()).toEqual(['auth', 'history', 'question', 'world'])
     await expect(card.getByLabel('Your question for the Archivist')).toHaveValue('And before that?')
+
+    // The yes can be taken back on the card, and the next press asks again.
+    await card.getByRole('button', { name: 'Take it back' }).click()
+    await card.getByRole('button', { name: 'Ask' }).click()
+    await expect(ask).toBeVisible()
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    expect(sent).toHaveLength(2)
 
     // Hide AI tools: gone.
     await patchRecord(page, 'worlds', copy.id, { hideAi: true })

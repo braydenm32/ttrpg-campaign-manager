@@ -20,6 +20,7 @@ import { watchPlayerCopy } from './cloud/share'
 import { startSync, stopSync } from './cloud/sync'
 import { Modal, Skeleton } from './components'
 import { UpdateBanner } from './appUpdate'
+import { SiteNoticeBanner } from './siteNotice'
 import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
 import { PlayingBar } from './playingBar'
@@ -108,6 +109,7 @@ export default function App() {
       <AskHost />
       <Router>
         <StatusBarColour />
+        <SiteNoticeBanner />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shared/:token" element={<SharedWorld />} />

@@ -4,6 +4,14 @@
 `public/rules/` is made by a script in `scripts/` from an open copy of the rules, and every page saved
 from it ends with a line naming where it came from and the licence. Keep that line if you share the page.
 
+The app shows these notices on its **Licences page** (`licences.html`), made with every build by
+`scripts/licences.ts`: the free code really in that build (a new package gets on by itself; one that
+doesn't name its licence stops the build), the fonts, the two D&D SRD notices
+(`src/lookup/srdNotices.ts`) and, word for word from this file, the sections “Pathfinder and Starfinder
+(ORC)” and “Daggerheart (DPCGL)” below: keep those two headings. The page is a file of its own, linked
+from the Terms and World settings › About. The desktop and phone apps also contain free code written in
+Rust, which the page doesn't list yet.
+
 | File | Game | Made by | Licence |
 |---|---|---|---|
 | `daggerheart.json` | Daggerheart SRD 1.0 | `scripts/build-daggerheart.mjs` | Darrington Press Community Gaming License (DPCGL) |

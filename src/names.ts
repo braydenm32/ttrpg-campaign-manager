@@ -34,7 +34,7 @@ export const NAME_STYLES = {
     label: 'Dwarvish',
     first: [['Bal', 'Bar', 'Dor', 'Dur', 'Gim', 'Gor', 'Har', 'Kil', 'Mor', 'Thor', 'Ul', 'Brom', 'Dag', 'Hild', 'Ris', 'Vond'], ['', '', 'a', 'i', 'o'], ['din', 'grim', 'rak', 'bek', 'li', 'gar', 'nar', 'dra', 'dis', 'vi', 'tok', 'mund']],
     family: { a: ['Iron', 'Stone', 'Fire', 'Gold', 'Deep', 'Battle', 'Rock', 'Anvil', 'Coal', 'Grim', 'Oak', 'Silver'], b: ['beard', 'fist', 'forge', 'hammer', 'delve', 'shield', 'helm', 'mantle', 'brow', 'axe', 'vein'] },
-    place: [['Khaz', 'Kar', 'Dun', 'Bar', 'Gund', 'Mor', 'Thar', 'Zirak', 'Bel', 'Grun'], ['ad-dum', 'gath', 'hold', 'dar', 'mak', 'rim', 'zund', 'kol', 'durn', 'gard']],
+    place: [['Khaz', 'Kar', 'Dun', 'Bar', 'Gund', 'Mor', 'Thar', 'Zirak', 'Bel', 'Grun'], ['adrun', 'gath', 'hold', 'dar', 'mak', 'rim', 'zund', 'kol', 'durn', 'gard']],
   },
   orcish: {
     label: 'Orcish',
@@ -84,7 +84,13 @@ const pickAfter = (before: string, xs: readonly string[]) => pick(xs.some((x) =>
 /** One word with one capital, and never three of a letter together (Mill + ley is Milley). */
 const oneWord = (s: string) => cap(s.toLowerCase().replace(/(\p{L})\1\1/gu, '$1$1'))
 
-function firstName(s: Style) {
+/** Names the pieces can spell that belong to someone else's book: never dealt (WORDS-4). */
+const TAKEN = ['galadriel', 'gimli', 'bilbo', 'samwise', 'malbolge']
+function firstName(s: Style): string {
+  const name = spellFirst(s)
+  return TAKEN.includes(name.toLowerCase()) ? firstName(s) : name
+}
+function spellFirst(s: Style) {
   const start = pick(s.first[0])
   const middle = pick(s.first[1])
   const end = pickAfter(start, s.first[2])
@@ -99,12 +105,13 @@ function familyName(s: Style) {
   // "ibn " and "al-" keep the second word's capital; joined halves read as one word.
   return /[\s-]$/.test(a) ? `${a}${b}` : a ? oneWord(`${a}${b}`) : b
 }
-function placeName(s: Style) {
+function placeName(s: Style): string {
   const start = pick(s.place[0])
-  return oneWord(`${start}${pickAfter(start, s.place[1])}`)
+  const name = oneWord(`${start}${pickAfter(start, s.place[1])}`)
+  return TAKEN.includes(name.toLowerCase()) ? placeName(s) : name
 }
 
-const TAVERN_A = ['Prancing', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky', 'Black', 'Merry', 'Lame', 'Golden', 'Broken', 'Jolly', 'Weeping', 'Three']
+const TAVERN_A = ['Last', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky', 'Black', 'Merry', 'Lame', 'Golden', 'Broken', 'Jolly', 'Weeping', 'Three']
 const TAVERN_B = ['Pony', 'Griffin', 'Tankard', 'Dragon', 'Goose', 'Barrel', 'Anchor', 'Lantern', 'Stag', 'Kraken', 'Wyvern', 'Boot', 'Hound', 'Crown', 'Maiden', 'Ox', 'Candle', 'Wheel', 'Fiddle', 'Crow']
 const SHIP_A = ['Restless', 'Silver', 'Grey', 'Bold', 'Last', 'Morning', 'Salt', 'Storm', 'Widow’s', 'Sea', 'Lady', 'Wandering', 'Red', 'Drowned', 'Lucky', 'Faithful']
 const SHIP_B = ['Gull', 'Maiden', 'Star', 'Wake', 'Fortune', 'Tide', 'Promise', 'Hope', 'Serpent', 'Swan', 'Lantern', 'Revenge', 'Mercy', 'Heron', 'Crown', 'Wind']

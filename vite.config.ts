@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { MAPS } from './src/example/maps/index.ts'
 import { MERIDEW_MAPS } from './src/example/meridew/maps/index.ts'
+import { licences } from './scripts/licences.ts'
 import { describeProblems, parseExampleFiles } from './src/example/parse.ts'
 
 /**
@@ -57,6 +58,69 @@ function checkExampleWorld(): Plugin {
   }
 }
 
+/** The notice for everyone is written by hand on GitHub (docs/NOTICE.md): a slip in it stops the build, so it is seen there instead of showing nobody anything. */
+function checkNotice(): Plugin {
+  return {
+    name: 'check-notice',
+    buildStart() {
+      const how = 'Copy one of the examples in docs/NOTICE.md and change only the words between the quotes.'
+      let n: Record<string, unknown>
+      try {
+        n = JSON.parse(readFileSync(join(import.meta.dirname, 'public/notice.json'), 'utf8'))
+      } catch (err) {
+        return this.error(`public/notice.json can’t be read (${(err as Error).message}). ${how}`)
+      }
+      if (typeof n.text !== 'string' || n.text.length > 300) this.error(`public/notice.json: "text" must be words between quotes, 300 letters at most. ${how}`)
+      if (n.link && !/^https:\/\/\S+$/.test(String(n.link))) this.error(`public/notice.json: "link" must be empty or start with https://. ${how}`)
+      if (n.until && !/^\d{4}-\d\d-\d\d$/.test(String(n.until))) this.error(`public/notice.json: "until" must be empty or a day like 2027-01-31. ${how}`)
+    },
+  }
+}
+
+/** The path of an address asked for, without its ?… */
+const pathOf = (url = '/') => url.split(/[?#]/)[0]
+/** Whether a rule of public/_headers or public/_redirects ("/w/*", "/notice.json") is about this path. */
+const ruleFits = (rule: string, path: string) => (rule.endsWith('*') ? path.startsWith(rule.slice(0, -1)) : rule === path)
+
+/**
+ * "Not found", as Cloudflare Pages answers it (LAUNCH-15). The build makes 404.html out of the app's own
+ * first page: with that file there, Cloudflare answers 404 for an address that is neither a file nor a
+ * screen named in public/_redirects, instead of the front page as if all were well. A person still gets
+ * the app's own first page, never a bare error. `vite preview` (and so the browser tests) answers
+ * by the same rules, read from the same files.
+ */
+function notFoundPage(): Plugin {
+  let dist = join(import.meta.dirname, 'dist')
+  return {
+    name: 'not-found-page',
+    enforce: 'post',
+    configResolved: (config) => void (dist = join(config.root, config.build.outDir)),
+    writeBundle() {
+      const page = readFileSync(join(dist, 'index.html'), 'utf8')
+      writeFileSync(join(dist, '404.html'), page.replace('<head>', '<head>\n    <meta name="robots" content="noindex" />'))
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = decodeURIComponent(pathOf(req.url))
+        const screens = readFileSync(join(import.meta.dirname, 'public/_redirects'), 'utf8')
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith('/'))
+          .map((l) => l.split(/\s+/)[0])
+        const isFile = (p: string) => join(dist, p).startsWith(dist) && existsSync(join(dist, p)) && statSync(join(dist, p)).isFile()
+        if (path === '/' || screens.some((rule) => ruleFits(rule, path)) || isFile(path)) return next()
+        // /support is support.html, as on the website.
+        if (isFile(`${path}.html`)) {
+          req.url = `${path}.html`
+          return next()
+        }
+        res.statusCode = 404
+        res.setHeader('content-type', 'text/html; charset=utf-8')
+        res.end(readFileSync(join(dist, '404.html')))
+      })
+    },
+  }
+}
+
 /**
  * The security headers in public/_headers, which Cloudflare Pages sends with every file of the live
  * site, are sent by `npm run dev` and `vite preview` too. So the app, and the browser tests, run
@@ -66,13 +130,13 @@ function checkExampleWorld(): Plugin {
  * script it puts in the page for instant reloads may run (the built app has no scripts in its pages).
  */
 function securityHeaders(): Plugin {
-  const headers = (devNonce?: string) => {
+  const headers = (path: string, devNonce?: string) => {
     const out: [string, string][] = []
     let rule = ''
     for (const line of readFileSync(join(import.meta.dirname, 'public/_headers'), 'utf8').split(/\r?\n/)) {
       if (!line.trim() || line.trim().startsWith('#')) continue
       if (!/^\s/.test(line)) rule = line.trim()
-      else if (rule === '/*') out.push([line.slice(0, line.indexOf(':')).trim(), line.slice(line.indexOf(':') + 1).trim()])
+      else if (ruleFits(rule, path)) out.push([line.slice(0, line.indexOf(':')).trim(), line.slice(line.indexOf(':') + 1).trim()])
     }
     if (process.env.TAURI_ENV_PLATFORM) {
       const csp = JSON.parse(readFileSync(join(import.meta.dirname, 'src-tauri/tauri.conf.json'), 'utf8')).app.security.csp as Record<string, string | string[]>
@@ -84,8 +148,8 @@ function securityHeaders(): Plugin {
   }
   const send =
     (devNonce?: string): Connect.NextHandleFunction =>
-    (_req, res, next) => {
-      for (const [name, value] of headers(devNonce)) res.setHeader(name, value)
+    (req, res, next) => {
+      for (const [name, value] of headers(pathOf(req.url), devNonce)) res.setHeader(name, value)
       next()
     }
   const nonce = randomBytes(16).toString('base64')
@@ -141,6 +205,7 @@ function built() {
   }
   return { version: conf.version ?? '', date, change }
 }
+const licencesPage = licences()
 
 // Addresses like wardedatlas.com/w/eldoria/locations need files loaded from the site's root, so the base is "/".
 export default defineConfig({
@@ -156,11 +221,16 @@ export default defineConfig({
   },
   base: '/',
   define: { __BUILT__: JSON.stringify(built()) },
+  worker: { plugins: () => [licencesPage.worker()] },
   plugins: [
     react(),
     trimIconWeights(),
     checkExampleWorld(),
+    checkNotice(),
     securityHeaders(),
+    // licences.html: the packages in this very build, with their notices (scripts/licences.ts).
+    licencesPage.app,
+    notFoundPage(),
     // The speech engine's own copy of its 26 MB runtime is never loaded: transformers.js fetches the
     // runtime from jsDelivr at run time. Leaving it out keeps every file under Cloudflare Pages' 25 MB limit.
     {
@@ -215,6 +285,10 @@ export default defineConfig({
           // "Tell voices apart" needs the internet for its model too, so it isn't kept for offline either (SPEED-5).
           '**/voices.worker-*.js',
           'social.png',
+          // Long, and read once if ever: opened from the website (or the app's own files).
+          'licences.html',
+          // Only ever sent by the website; the kept copy of the first page answers offline.
+          '404.html',
           'screenshot-*.png',
           'assets/content-*.js',
           'assets/sdk-*.js',
@@ -253,7 +327,8 @@ export default defineConfig({
             options: { cacheName: 'rules', expiration: { maxEntries: 20, purgeOnQuotaError: true } },
           },
         ],
-        navigateFallbackDenylist: [/\.html$/],
+        // Cloudflare sends /licences.html on to /licences, so the short addresses are left alone too.
+        navigateFallbackDenylist: [/\.html$/, /^\/(?:privacy|terms|data-deletion|support|licences)$/],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),

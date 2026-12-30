@@ -8,6 +8,7 @@ import { useAuthSession } from '../cloud/auth'
 import { saveKeysToAccount, useAccountKeys } from './accountKeys'
 import { toast } from '../undo'
 import { sure } from '../review'
+import { AgreedSettings } from './agreed'
 
 /** Keys and choices for transcription and recaps. Stored on this device, and the keys in the account if the GM ticks it. */
 export function AiSettingsSection() {
@@ -119,6 +120,7 @@ export function AiSettingsSection() {
         </label>
         <VoiceSettings />
       </div>
+      <AgreedSettings />
     </section>
   )
 }

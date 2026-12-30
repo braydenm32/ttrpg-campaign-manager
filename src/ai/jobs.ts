@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
+import { agree } from './agreed'
 
 /**
  * Claude jobs that keep going when the GM leaves the page they started on. Each job has a fixed id
@@ -87,12 +88,14 @@ function patch(id: string, p: Partial<ClaudeJobState>, keep = true) {
  * Starts a job (unless that one is already writing). `work` does the asking. It returns the answer
  * for its panel to pick up, or no text when it has already put the answer where it belongs (a recap
  * draft saved, an answer added to the conversation), which works even if the panel is closed by then.
+ * The first time on a device it asks before anything is sent (agreed.tsx); Cancel starts nothing.
  */
-export function startJob(
+export async function startJob(
   meta: Pick<ClaudeJobState, 'id' | 'worldId' | 'title' | 'path' | 'href' | 'model' | 'asked'>,
   work: (w: JobWork) => Promise<{ text?: string; note?: string; warning?: string }>,
 ) {
   if (jobs.get(meta.id)?.status === 'writing') return
+  if (!(await agree('claude')) || jobs.get(meta.id)?.status === 'writing') return
   const abort = new AbortController()
   aborts.set(meta.id, abort)
   jobs.set(meta.id, { ...meta, status: 'writing', text: '', step: '', startedAt: Date.now() })

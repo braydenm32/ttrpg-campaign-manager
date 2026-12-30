@@ -68,6 +68,12 @@ export function AboutSettings({ worldId }: { worldId: string }) {
           <Link to={`${worldPath(worldId)}?start=1`}>Getting started</Link> <span className="muted small">· the first steps for a world, on the Desk</span>
         </li>
         <li>
+          <a href={`${base}support.html`} target="_blank" rel="noreferrer">
+            Support
+          </a>{' '}
+          <span className="muted small">· common questions, and how to reach us</span>
+        </li>
+        <li>
           <a href={`${base}privacy.html`} target="_blank" rel="noreferrer">
             Privacy policy
           </a>
@@ -76,6 +82,12 @@ export function AboutSettings({ worldId }: { worldId: string }) {
           <a href={`${base}terms.html`} target="_blank" rel="noreferrer">
             Terms of service
           </a>
+        </li>
+        <li>
+          <a href={`${base}licences.html`} target="_blank" rel="noreferrer">
+            Licences
+          </a>{' '}
+          <span className="muted small">· the free code, fonts and game rules the app is made with</span>
         </li>
         <li>
           <a href={`${base}data-deletion.html`} target="_blank" rel="noreferrer">

@@ -11,7 +11,7 @@ const pickN = <T>(xs: readonly T[], n: number): T[] => [...xs].sort(() => Math.r
 const roll = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1))
 
 const FIRST = [
-  'Aldric', 'Brienne', 'Corvin', 'Dagny', 'Elric', 'Fenna', 'Garrick', 'Hilde', 'Isolde', 'Jory', 'Kestrel', 'Lysa',
+  'Aldric', 'Brienne', 'Corvin', 'Dagny', 'Garran', 'Fenna', 'Garrick', 'Hilde', 'Isolde', 'Jory', 'Kestrel', 'Lysa',
   'Marek', 'Nim', 'Orla', 'Perrin', 'Quill', 'Rowan', 'Sabine', 'Tamsin', 'Ulric', 'Vesna', 'Wren', 'Yorick', 'Zara',
   'Bram', 'Cass', 'Dorn', 'Esme', 'Fitz', 'Greta', 'Hob', 'Ivo', 'Juna', 'Kael', 'Lark', 'Mira', 'Nox', 'Odo', 'Pip',
 ]
@@ -68,7 +68,7 @@ export function npcMarkdown(n: GeneratedNpc) {
   return `${capital(personWithLook(n))}.\n\n**Wants:** ${n.wants}.\n\n:::gm\n**Secret:** ${n.secret}.\n:::`
 }
 
-const TAVERN_A = ['Prancing', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky']
+const TAVERN_A = ['Last', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky']
 const TAVERN_B = ['Pony', 'Griffin', 'Tankard', 'Dragon', 'Goose', 'Barrel', 'Anchor', 'Lantern', 'Stag', 'Kraken', 'Wyvern', 'Boot']
 const TAVERN_VIBE = [
   'smoky, loud and full of dockhands', 'quiet and candle-lit, favoured by scholars', 'rowdy with an arm-wrestling table',

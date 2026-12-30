@@ -22,9 +22,14 @@ import { DayList } from './monthDay'
 
 const months = (list: [string, number][]) => list.map(([name, days]) => ({ name, days }))
 
+/**
+ * The ready-made calendars. Five belong to published worlds: each goes by its calendar's own name, never
+ * its world's (the owner's launch answer 7b, WORDS-4). The keys are kept in worlds (`preset`) and must
+ * never change.
+ */
 export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCalendar }> = {
   harptos: {
-    label: 'Forgotten Realms (Harptos)',
+    label: 'Harptos',
     calendar: {
       preset: 'harptos',
       months: months([
@@ -42,7 +47,7 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
     },
   },
   golarion: {
-    label: 'Golarion (Absalom Reckoning)',
+    label: 'Absalom Reckoning',
     calendar: {
       preset: 'golarion',
       months: months([
@@ -58,7 +63,7 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
     },
   },
   eberron: {
-    label: 'Eberron (Galifar)',
+    label: 'Galifar',
     calendar: {
       preset: 'eberron',
       months: months([
@@ -72,7 +77,7 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
     },
   },
   greyhawk: {
-    label: 'Greyhawk (Common Year)',
+    label: 'Common Year',
     calendar: {
       preset: 'greyhawk',
       months: months([
@@ -89,7 +94,7 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
     },
   },
   exandria: {
-    label: 'Exandria (Tal’Dorei)',
+    label: 'Post-Divergence',
     calendar: {
       preset: 'exandria',
       months: months([

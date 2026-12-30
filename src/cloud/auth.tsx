@@ -9,6 +9,7 @@ import { recordingsOnlyHere } from '../backup'
 import { getAiSettings } from '../ai/settings'
 import { appLink, appUrl, cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, signInAbandoned, signInStarting, SUPABASE_KEY, SUPABASE_URL, supabase } from './client'
 import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
+import { useRobotCheck } from './robotCheck'
 import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
@@ -524,6 +525,8 @@ function ConfirmSent({ email, invite, onBack, onSignIn }: { email: string; invit
   const [left, setLeft] = useState(AGAIN_AFTER)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  // The server asks for the robot check here too, once it is switched on, so this box has one of its own.
+  const robot = useRobotCheck(true)
   const waiting = left > 0
   useEffect(() => {
     if (!waiting) return
@@ -543,6 +546,7 @@ function ConfirmSent({ email, invite, onBack, onSignIn }: { email: string; invit
       <p className="muted small">Nothing there in a minute or two? Look in your spam folder, or check the address. If it already has an account, no email comes: sign in instead.</p>
       {error && <p className="error small" role="alert">{error}</p>}
       {note && <p className="notice small" role="status">{note}</p>}
+      {robot.shown && <div ref={robot.ref} className="robot-check" />}
       <div className="row wrap">
         <button
           type="button"
@@ -551,7 +555,9 @@ function ConfirmSent({ email, invite, onBack, onSignIn }: { email: string; invit
             setLeft(AGAIN_AFTER)
             setError('')
             setNote('')
-            const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: comeBackTo() } })
+            const captchaToken = await robot.answer()
+            const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: comeBackTo(), captchaToken } })
+            robot.again()
             if (error) setError(cloudErrorMessage(error, { reader: 'anyone', doing: 'opening' }))
             else setNote('Sent again. The newest email is the one to use.')
           }}
@@ -598,6 +604,8 @@ export function AccountModal({ onClose, start = 'signin', invite }: { onClose: (
 if (!desktop) enabledProviders().then(setProviders)
   }, [desktop])
 
+  const robot = useRobotCheck(!gone && !user && !sentTo)
+
   // The account just deleted: the box says so, or it would only close on the signed-out front page (LIVE-12).
   if (gone)
     return (
@@ -638,26 +646,31 @@ setError('')
 setMessage('')
 try {
   if (mode === 'signin') {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const captchaToken = await robot.answer()
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
     if (error) throw error
     onClose()
   } else if (mode === 'signup') {
     const problem = passwordProblem(password)
     if (problem) return setError(problem)
     askedForEmail(email)
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: comeBackTo() } })
+      const captchaToken = await robot.answer()
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: comeBackTo(), captchaToken } })
     if (error) throw error
     if (data.session) onClose()
     else setSentTo(email.trim())
   } else {
     askedForEmail(email)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
+    const captchaToken = await robot.answer()
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl(), captchaToken })
     if (error) throw error
     setMessage('If that email has an account, a reset link is on its way.')
   }
 } catch (err) {
   setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
 } finally {
+  // Each answer works once, so the next try needs a fresh one.
+  robot.again()
   setBusy(false)
 }
   }
@@ -727,6 +740,7 @@ try {
         {desktop && mode === 'signin' && <small>Signed up with Google? Press “Forgot password” to set a password for the same email.</small>}
       </label>
     )}
+    {robot.shown && <div ref={robot.ref} className="robot-check" />}
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice">{message}</p>}
     {mode !== 'reset' && (

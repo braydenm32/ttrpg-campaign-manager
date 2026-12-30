@@ -1,3 +1,4 @@
+import { agreedTo, NOT_AGREED } from './agreed'
 import type { BetaMessageParam, BetaTextBlockParam, BetaTool, BetaToolResultBlockParam } from '@anthropic-ai/sdk/resources/beta/messages'
 
 /**
@@ -164,6 +165,7 @@ export interface AskOptions {
  * exchange (to carry on the conversation) and what it used.
  */
 export async function askClaude(opts: AskOptions) {
+  if (!agreedTo('claude')) throw new Error(NOT_AGREED)
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
   // The key belongs to the person using this device and is only ever sent to Anthropic.
   const client = new Anthropic({ apiKey: opts.apiKey, dangerouslyAllowBrowser: true })
