@@ -97,6 +97,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   const details = (fields: Detail[] | undefined): Detail[] =>
     (Array.isArray(fields) ? fields : [])
       .filter((f) => !f.gm && (!f.to || ids.has(f.to)))
+      // One that is all secret passage goes whole, its name too (public.detail_open on the server).
+      .filter((f) => !String(f.value ?? '').trim() || openText(String(f.value)).trim())
       // (A secret passage typed into a detail, a summary or the world's description goes too: LEAKS-6. Those boxes
       // offer no passages, but a ":::gm" typed there by habit must not ride out in a public file.)
       .map((f) => ({ key: String(f.key ?? ''), value: openLinks(openText(String(f.value ?? '')), names), ...(f.to ? { to: f.to } : {}), ...(f.when ? { when: f.when } : {}) }))

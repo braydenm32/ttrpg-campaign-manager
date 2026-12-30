@@ -140,6 +140,8 @@ function madeWorld(): WorldRows {
       statusKnown: false,
       fields: [
         { key: `${O}-detail`, value: `${O}-value\n:::gm\n${S} detail passage\n:::` },
+        // One that is all secret passage goes whole: its name says something too.
+        { key: `${S} emptied detail`, value: `:::gm\n${S} all of it\n:::` },
         { key: `${S} gm detail`, value: `${S} gm value`, gm: true },
         { key: 'Liege', value: `${S} linked name`, to: 'hidden' },
         { key: 'Ally', value: 'Open Friend', to: 'friend' },
