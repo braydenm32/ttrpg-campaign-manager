@@ -203,6 +203,8 @@ test('“Give them an HP detail” writes the fight’s number on their pages, o
     const give = fight.getByRole('button', { name: 'Give them an HP detail' })
     // A double press gives one detail each, not two.
     await give.dblclick()
+    // Resting on the note keeps it open, however slow the machine.
+    await page.locator('.undo-toast').hover()
     await expect.poll(() => hpOf(a.id)).toEqual([{ key: 'HP', value: '9' }])
     await expect.poll(() => hpOf(b.id)).toEqual([{ key: 'HP', value: '4 / 11' }])
     expect(await hpOf(kept.id)).toEqual([{ key: 'HP', value: '7391', gm: true }])
@@ -217,6 +219,7 @@ test('“Give them an HP detail” writes the fight’s number on their pages, o
     await give.click()
     await expect.poll(() => hpOf(b.id)).toEqual([{ key: 'HP', value: '4 / 11' }])
     // From now on damage in the fight reaches the page.
+    await fight.locator('.combatant', { hasText: a.name }).locator('.fighter-name').click()
     await fight.getByRole('textbox', { name: `Damage or healing for ${a.name}` }).fill('4')
     await fight.getByRole('button', { name: `Damage ${a.name}`, exact: true }).click()
     await expect.poll(() => hpOf(a.id)).toEqual([{ key: 'HP', value: '5 / 9' }])

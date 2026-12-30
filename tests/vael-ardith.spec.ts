@@ -300,6 +300,14 @@ test('three quests have steps and rewards, players see only their own, session 1
   }
 })
 
+test('the party’s table shows armour and hit points first, though the world names no system (Q3b)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/c/${(world.dump.campaigns[0] as { id: string }).id}`)
+  const table = page.locator('table', { has: page.getByRole('columnheader', { name: 'AC', exact: true }) })
+  await expect(table.getByRole('columnheader').nth(1)).toHaveText('AC')
+  await expect(table.getByRole('columnheader').nth(2)).toHaveText('HP')
+  await expect(table.getByRole('row', { name: /Borrin Halt/ })).toContainText('13')
+})
+
 test('the pictures the example draws are kept small, as the drawn maps are (SPEED-12)', async ({ page, world }) => {
   await open(page, `/w/${world.slug}`)
   const kept = await page.evaluate(
