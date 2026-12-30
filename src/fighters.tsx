@@ -121,7 +121,7 @@ export function HpControl({
         value={amount}
         placeholder="±"
         aria-label={`Damage or healing for ${c.name}`}
-        title="Amount of damage or healing. Type +5 to heal or -5 to damage; a plain number follows the button you press (Enter damages)."
+        title="Amount of damage or healing. Type +5 to heal or −5 to damage; a plain number follows the button you press (Enter damages)."
         onChange={(e) => setAmount(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && apply(-1)}
       />
@@ -404,7 +404,7 @@ export function Fighter({
           <Ico as={CaretDown} />
         </button>
         {onSpotlight && !active && (
-          <button className="ghost small spotlight-button" title={`Give ${c.name} the spotlight: it's their turn now`} onClick={onSpotlight}>
+          <button className="ghost small spotlight-button" title={`Give ${c.name} the spotlight: it’s their turn now`} onClick={onSpotlight}>
             <Ico as={Flashlight} /> Their turn
           </button>
         )}
