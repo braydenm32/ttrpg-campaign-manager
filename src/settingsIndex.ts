@@ -26,7 +26,7 @@ export const sectionAs = (s: SettingsSection, building: boolean) => (building ? 
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'features', label: 'Features', blurb: 'The big tools, each with what it does: switch game tools and AI tools on or off, and set up the rest.', group: 'world' },
-  { id: 'world', label: 'The world', blurb: 'Name, description, cover picture and colour, game system.', group: 'world' },
+  { id: 'world', label: 'The world', blurb: 'Name, description, cover picture and colour, its look, game system.', group: 'world' },
   { id: 'sheets', label: 'Sheets and pages', blurb: 'What a sheet holds, conditions in a fight, your own kinds of page and templates.', group: 'world', buildBlurb: 'What a sheet holds, your own kinds of page and templates.' },
   { id: 'players', label: 'Players and sharing', blurb: 'Cloud sync, invites, the wiki link and who plays whom.', group: 'world', buildLabel: 'Readers and sharing', buildBlurb: 'Cloud sync, invites and the wiki link.' },
   { id: 'account', label: 'Account', blurb: 'Who is signed in, your cloud space, signing out.', group: 'you' },
@@ -85,6 +85,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('name', 'World name and description', 'name rename title description', 'world', 'name'),
   entry('game-system', 'Game system', 'game system d&d 5e daggerheart pathfinder rules default', 'world', 'game-system'),
   entry('cover', 'Cover picture and colour', 'cover picture image colour color look book shelf', 'world', 'cover'),
+  entry('look', 'The world’s look', 'world look theme colours mood players see moonlit greenwood illuminated parchment candlelit', 'world', 'look'),
   entry('arms', 'Coats of arms: hatched ink or flat colour', 'coat of arms heraldry shield crest badge hatched ink flat colour color classic rules anything goes tincture', 'world', 'arms'),
   { id: 'calendar', label: 'Calendar', words: 'calendar months weekdays seasons moons holidays date', to: 'date?calendar=edit' },
   // Sheets and pages
@@ -104,7 +105,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('cloud-space', 'Cloud space', 'cloud space storage used files full megabytes', 'account', 'account'),
   entry('keys-in-account', 'Save my keys to my account', 'ai keys account save keys every device', 'device', 'ai-keys'),
   // This device
-  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment moonlit greenwood colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
+  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment moonlit greenwood illuminated high contrast match this device colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
+  entry('own-look', 'Use each world’s own look', 'world look own keep my look theme everywhere', 'device', 'theme'),
   entry('help-tips', 'Help tips', 'help tips ? question marks hints', 'device', 'theme'),
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),

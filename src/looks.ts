@@ -5,8 +5,8 @@
  */
 export type Look = 'candlelit' | 'parchment' | 'moonlit' | 'greenwood' | 'illuminated' | 'contrast' | 'contrast-light'
 
-/** `contrast`: made for someone who needs it to read (words 7 to 1), so it is a person's own choice, never one made for them. */
-export const LOOKS: { id: Look; name: string; light: boolean; line: string; contrast?: true }[] = [
+/** `contrast`: a look for eyes that need it (words 7 to 1). A person's own choice only: never offered for a world, and never set aside for a world's look. */
+export const LOOKS: { id: Look; name: string; light: boolean; line: string; contrast?: boolean }[] = [
   { id: 'candlelit', name: 'Candlelit', light: false, line: 'Dark, with candle gold' },
   { id: 'parchment', name: 'Parchment', light: true, line: 'Light: warm paper in a leather frame' },
   { id: 'moonlit', name: 'Moonlit', light: false, line: 'Dark: a night sky, silver and teal' },
@@ -25,8 +25,34 @@ export function readChoice(kept: string | null): LookChoice {
   return LOOKS.find((l) => l.id === kept)?.id ?? 'candlelit'
 }
 
-/** The look a choice comes to: “match this device” is Parchment on a device in light mode, Candlelit otherwise. */
-export const wornLook = (choice: LookChoice, deviceIsLight: boolean): Look => (choice !== 'system' ? choice : deviceIsLight ? 'parchment' : 'candlelit')
+/** What the device itself asks for: light mode, and more contrast (its own setting for it, or Windows' contrast themes). */
+export interface DeviceAsks {
+  light: boolean
+  contrast: boolean
+}
+
+/** The look a choice comes to: “match this device” is High contrast on a device that asks for it, else Parchment in light mode and Candlelit otherwise. */
+export function wornLook(choice: LookChoice, device: DeviceAsks): Look {
+  if (choice !== 'system') return choice
+  if (device.contrast) return device.light ? 'contrast-light' : 'contrast'
+  return device.light ? 'parchment' : 'candlelit'
+}
+
+const isContrast = (id: Look) => !!LOOKS.find((l) => l.id === id)?.contrast
+
+/** The looks a GM can give a world. */
+export const WORLD_LOOKS = LOOKS.filter((l) => !l.contrast)
+
+/** The look a world was given (World.look), if it is one a world may have: anything else in that place counts as none. */
+export const lookOfWorld = (world: { look?: unknown } | null | undefined): Look | undefined => WORLD_LOOKS.find((l) => l.id === world?.look)?.id
+
+/**
+ * The look worn in a world: the world's own, unless it has none, the person keeps their own everywhere, or
+ * theirs is High contrast, which always wins. `own` is what wornLook gave. public/look.js does the same.
+ */
+export const lookInWorld = (own: Look, world: Look | undefined, useWorlds: boolean): Look => (world && useWorlds && !isContrast(own) ? world : own)
+
+export const lookName = (id: Look) => LOOKS.find((l) => l.id === id)!.name
 
 /**
  * One of the look's variables, as the browser worked it out ('--accent'). For what cannot read a variable

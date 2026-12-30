@@ -1512,11 +1512,15 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .nav-foot-link:hover, .nav-foot-link.active { background: var(--panel-2); }
 .theme-picker { display: flex; flex-direction: column; gap: .4em; margin: 0 0 .8em; }
 .theme-picker .label { color: var(--muted); font-size: .9em; }
+.wiki-home .own-look { margin-top: 1.6em; }
+.theme-picker .look-now { margin: 0 0 .5em; }
 /* The looks as small cards, each wearing its own colours (data-theme on the sample; src/looks.css): two abreast on a phone, more where there is room. */
 .look-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: .6em; max-width: 46rem; }
 .look-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .15em; padding: .5em; text-align: left; white-space: normal; background: var(--panel); border-color: var(--border); }
 .look-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .look-samples { display: flex; height: 4.6rem; margin-bottom: .3em; border: 1px solid var(--control-line); border-radius: 6px; overflow: hidden; }
+/* (“None”, for a world: nothing to show, so an empty box) */
+.look-samples.none { border-style: dashed; }
 .look-sample { flex: 1; min-width: 0; display: flex; background: var(--bg); }
 .look-sample-bar { flex: none; width: 22%; background: var(--chrome-side); border-right: 1px solid var(--chrome-line); border-top: .8rem solid var(--chrome); }
 .look-sample-page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; margin: .5rem .45rem; padding: .4rem; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); }
@@ -1527,6 +1531,7 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .look-name { font-weight: 600; }
 .look-card.on .look-name::after { content: ' ✓'; color: var(--accent-text); }
 .look-line { font-size: .85rem; line-height: 1.35; }
+.worlds-look .look-now { margin-top: .7em; }
 /* A phone: the looks one under another, rather than the last alone on a second row (FRAME-26). */
 
 /* Help marks stay faint until you reach for them. */

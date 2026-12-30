@@ -67,6 +67,15 @@ for (const [theme, system, want] of [
     expect(await page.evaluate(() => document.querySelector('link[rel="icon"]')?.getAttribute('href'))).toContain(want === 'candlelit' ? 'tab.svg' : `/tab-${want}.svg`)
   })
 
+for (const [system, want] of [['dark', 'contrast'], ['light', 'contrast-light']] as const)
+  test(`“Match this device” is High contrast on a ${system} device that asks for more contrast, before the app's own code runs`, async ({ page }) => {
+    await look(page, 'system')
+    await page.emulateMedia({ colorScheme: system, contrast: 'more' })
+    await page.route(/\/assets\/.*\.js/, (r) => r.abort())
+    await page.goto('/')
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(want)
+  })
+
 for (const theme of ['dark', 'light'] as const)
   test(`tick boxes take the look's gold, and words in a card the ordinary ink (${theme})`, async ({ page, world }) => {
     await look(page, theme)

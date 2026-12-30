@@ -41,7 +41,7 @@ const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => ty
 /** Only the keys named, and only those that are there. */
 const pick = (o: Loose, keys: string[]) => Object.fromEntries(keys.flatMap((k) => (o[k] === undefined ? [] : [[k, o[k]]])))
 
-const WORLD_KEPT = ['id', 'name', 'description', 'system', 'customTypes', 'coverId', 'color', 'calendar', 'climate', 'ages', 'armsLook', 'hideAi']
+const WORLD_KEPT = ['id', 'name', 'description', 'system', 'customTypes', 'coverId', 'color', 'look', 'calendar', 'climate', 'ages', 'armsLook', 'hideAi']
 const ENTITY_KEPT = [
   'id', 'type', 'customType', 'template', 'name', 'summary', 'body', 'gmNotes', 'tags', 'parentId', 'fields', 'aliases', 'gmTags', 'imageId',
   'eventDate', 'eventEra', 'eventAge', 'eventOrder', 'eventWhen', 'eventEnd', 'questStatus', 'objectives', 'rewards', 'threadUrgency', 'raisedIn',

@@ -293,6 +293,12 @@ export interface World {
   coverId?: string
   /** The world's own colour, one of WORLD_COLORS, for its cover and book. */
   color?: string
+  /**
+   * The look the GM gave the world (an id from src/looks.ts, never a High contrast one; read it with
+   * lookOfWorld). Everyone who opens the world sees it, players and readers too, unless they keep their
+   * own on their device (src/theme.tsx). Unset: none.
+   */
+  look?: string
   /** Bookmarks at the Lectern (pinned pages) and the GM's saved rolls ("My rolls"). GM-only, never sent to players. */
   gmScreen?: GmScreen
   /**

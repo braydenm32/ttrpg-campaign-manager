@@ -1,6 +1,7 @@
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { db, type Entity, type EntityType, type World } from './db'
+import { keepWorldLooks } from './worldLooks'
 
 /**
  * Short, readable addresses: /w/eldoria/locations or /w/eldoria/p/rusty-tankard instead of long codes.
@@ -157,6 +158,8 @@ function setWorlds(worlds: World[]) {
     )
   })
   saveAliases(aliases)
+  // Which look each world was given, for the page and for public/look.js (which finds the world by these same names).
+  keepWorldLooks(worlds)
   changed()
 }
 
@@ -251,6 +254,12 @@ const COPY_TAIL = /@(?:m[0-9a-f]{8}|[\w-]{8})$/
  * link open for the GM.
  */
 export const idHere = (id: string, tail: string) => id.replace(COPY_TAIL, '') + tail
+
+/** The world an address is in, as the address names it (its screens, its table screens, its printed pages), or undefined outside one. public/look.js reads addresses the same way. */
+export function worldInAddress(): string | undefined {
+  const at = hashRouting ? window.location.hash.slice(1) : window.location.pathname
+  return /^\/(?:w|screen|master)\/([^/?#]+)/.exec(at)?.[1]
+}
 
 export const worldPath = (worldId: string) => `/w/${worldSlug.get(worldId) ?? worldId}`
 /** The table screen (for a TV, or a player's own laptop): a window of its own, outside the world's menus. */

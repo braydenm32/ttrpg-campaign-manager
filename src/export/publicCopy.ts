@@ -5,6 +5,7 @@ import { roll } from '../dice'
 import { withoutEmptyHeadings } from '../emptyHeadings'
 import { pinRevealed } from '../fog'
 import { cleanWhen, playersPin, shapeAt, stagesOf } from '../mapTime'
+import { lookOfWorld } from '../looks'
 import { widthOf } from '../mapLineKinds'
 import { playersLayout, sheetFor, sheetKindOf, usedLayout } from '../sheetSetup'
 import { isStory } from '../story'
@@ -316,6 +317,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(world.customTypes ? { customTypes: world.customTypes.filter((c) => usedKinds.has(c.id)) } : {}),
     ...(world.coverId ? { coverId: world.coverId } : {}),
     ...(world.color ? { color: world.color } : {}),
+    // (only a look the app knows: whatever else might stand there stays behind)
+    ...(lookOfWorld(world) ? { look: lookOfWorld(world) } : {}),
     ...(world.calendar ? { calendar: world.calendar } : {}),
     ...(world.ages ? { ages: world.ages.filter((a) => usedAges.has(a.id)) } : {}),
     ...(world.hideGame ? { hideGame: true } : {}),

@@ -54,6 +54,8 @@ function madeWorld(): WorldRows {
     // (LEAKS-6: a secret passage typed where the app offers none, in the world's description, a summary and a detail.)
     description: `About it ${O}-desc, by [[Hidden One|${O}-label]].\n:::gm\n${S} world description passage\n:::`,
     system: 'Any',
+    // The world's own look is meant for everyone (docs/notes/looks.md).
+    look: 'illuminated',
     createdAt: 1,
     updatedAt: 1,
     customTypes: [
@@ -349,6 +351,9 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(page('table').entries).toEqual([`${O}-line with something and {2d6} and {Open Table}`])
 
   expect(rows.world.description).toBe(`About it ${O}-desc, by ${O}-label.`)
+  expect(rows.world.look).toBe('illuminated')
+  // Anything else in that place is no look, and stays behind.
+  for (const look of [`${S} look`, 'contrast', 7]) expect(publicCopy({ ...madeWorld(), world: { ...madeWorld().world, look } as World }).rows.world).not.toHaveProperty('look')
   expect(rows.world.customTypes?.map((c) => c.id)).toEqual(['ct-open'])
   expect(rows.world.ages?.map((a) => a.id)).toEqual(['age-open'])
   // The sheet: only the headings and names the file's own pages use (a Private heading's detail goes first, under none).
@@ -925,6 +930,54 @@ test('a worldbuilding world saves a public copy: People, no story, Private and P
       expect(file.errors).toEqual([])
     } finally {
       await file.close()
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('the file wears the look the GM gave the world: before its script, with the button to the other side, and High contrast for a device that asks', async ({ page, world, browser }) => {
+  test.setTimeout(180_000)
+  const { patchRecord, putBack } = await import('./lib/records')
+  await open(page, `/w/${world.slug}`)
+  const before = await patchRecord(page, 'worlds', world.id, { look: 'moonlit' })
+  try {
+    const { html, path } = await saveFile(page, world, 'players', false)
+    expect(html).toContain('data-dark="moonlit" data-light="parchment" data-opens="dark"')
+    // (Playwright's own browser is a device in light mode: the world's look comes first.)
+    const file = await openFile(browser, path)
+    const f = file.page
+    const look = () => f.evaluate(() => document.documentElement.getAttribute('data-theme'))
+    try {
+      await f.evaluate(() => localStorage.removeItem('warded-wiki-theme'))
+      await f.reload()
+      expect(await look()).toBe('moonlit')
+      const button = f.getByRole('button', { name: 'Light or dark' })
+      await button.click()
+      expect(await look()).toBe('parchment')
+      await f.reload()
+      expect(await look()).toBe('parchment')
+      await button.click()
+      expect(await look()).toBe('moonlit')
+      await f.evaluate(() => localStorage.removeItem('warded-wiki-theme'))
+      for (const [colorScheme, want] of [['dark', 'contrast'], ['light', 'contrast-light']] as const) {
+        await f.emulateMedia({ colorScheme, contrast: 'more' })
+        await f.reload()
+        expect(await look()).toBe(want)
+      }
+      expect(file.errors).toEqual([])
+      expect(file.asked).toEqual([])
+    } finally {
+      await file.close()
+    }
+    // With scripts off, the page itself wears it.
+    const context = await browser.newContext({ offline: true, javaScriptEnabled: false, colorScheme: 'light' })
+    try {
+      const still = await context.newPage()
+      await still.goto(pathToFileURL(path).href)
+      await expect(still.locator('html')).toHaveCSS('color-scheme', 'dark')
+    } finally {
+      await context.close()
     }
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
