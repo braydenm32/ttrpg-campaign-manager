@@ -793,6 +793,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .temp-chip { color: var(--ward); font-weight: 600; }
 .one-hp { gap: .4em; align-items: center; margin-top: .6em; flex-wrap: nowrap; }
 .one-hp input { width: auto; flex: none; margin: 0; }
+.give-hp-why { margin: .4em 0 0; }
 .copy-fight { margin-top: .5em; gap: .4em; }
 .copy-fight select { width: auto; max-width: 100%; }
 @media (max-width: 800px) { .copy-fight select { min-height: 44px; } }

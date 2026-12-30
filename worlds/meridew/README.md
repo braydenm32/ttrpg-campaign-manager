@@ -11,10 +11,11 @@ Every page in the app is one file here, written exactly like a Vael Ardith page.
 | The world's name, blurb, calendar, holidays, today's date, the ages of history, the sheets | `world.md` |
 | The vale, its towns, roads and wild places | `places/` |
 | The halls and streets of Combe | `combe/` |
-| People | `people/` |
-| The three realms, the abbey's order and the two older peoples | `realms/` |
+| People, three generations of the Millwards among them | `people/` |
+| The three realms, the abbey's order, the two older peoples, and the Millward family | `realms/` |
 | The two gods | `faith/` |
-| Customs, money, the calendar, the stories people tell (the app's **Legends**) | `legends/` |
+| Customs, money, the calendar, the stories people tell (the app's **Legends**), the Weir-Eel and the table of pots | `legends/` |
+| The short story and its two chapters | `stories/` |
 | Things | `items/` |
 | History on the timeline | `history/` |
 | The "Start Here" tour | `guides/guide-start.md` |
@@ -28,6 +29,7 @@ The folders are only for tidiness: a page works in any folder. The file name is 
 - **No `campaign:` in `world.md`.** That is what makes it a worldbuilding world: the app tucks the game tools away and says **Private** and **Public**. So there is no `sessions/` folder, and no quests. (`npm run check` complains if a session file turns up here.)
 - **Private and Public** are written the same way as GM only and revealed: a page is Private unless it says `players: true`; a `:::gm` passage and anything under `== GM notes ==` are Private.
 - **Sheets.** `world.md` has a `sheets:` block: for each kind of page, the details it has, in order. That is what makes a detail a link, a date, a pick-list or a tick box, and gives the table of pages its columns.
+- **Pages of other kinds.** `type: story`, `chapter`, `family` and `beast` are here too, one of each kind to copy from. [How they work](../../docs/EDITING.md#6j-stories-beasts-and-families).
 
 ## Details and the sheet
 

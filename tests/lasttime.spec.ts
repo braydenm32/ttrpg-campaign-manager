@@ -110,6 +110,8 @@ test('Last time says so when there is no earlier session, no recap or no awards'
   const s2 = world.session(2)
   await open(page, `${w}/s/${s1.id}?tab=prep`)
   const before = await getRecord(page, 'sessions', s1.id)
+  // The example comes with what happened in #1 written up; this is about nothing written yet.
+  await patchRecord(page, 'sessions', s1.id, { happened: '' })
   try {
     // The first session of the campaign has no last time.
     const box = page.locator('#last-time')

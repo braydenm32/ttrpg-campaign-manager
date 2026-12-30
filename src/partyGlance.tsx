@@ -53,9 +53,9 @@ export function glanceColumns(world: World, party: Entity[], sheet: SheetField[]
   if (had.length) return had.map((x) => x.name)
   const most = (k: string) => party.filter((e) => detailOf(e, k)).length >= Math.max(1, Math.ceil(party.length / 2))
   const picked = partyKeys(party).filter((k) => most(k) && !isLong(party, k))
-  // Armour and hit points written inside a stat line still make good columns.
-  const fromStats = ['AC', 'HP'].filter((k) => !picked.some((p) => norm(p) === norm(k)) && most(k))
-  return [...fromStats, ...picked].slice(0, 4)
+  // Armour and hit points come first, as details of their own or written inside a stat line.
+  const first = ['AC', 'HP'].filter(most)
+  return [...first, ...picked.filter((p) => !first.some((k) => norm(k) === norm(p)))].slice(0, 4)
 }
 
 /** A character's value for a column: by the sheet's names for it (AC finds "Armor Class"), else by the column's name. */

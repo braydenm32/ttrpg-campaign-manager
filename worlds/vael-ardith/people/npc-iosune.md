@@ -31,8 +31,10 @@ Nineteen, slight, olive-skinned, with soft dark eyes and both hands wrapped in l
 
 > "She says the burning was a gift. That I'll understand it later. I'm sure she's right. She's always right."
 
-He wants, desperately, to be worthy. He wants the PCs to come to supper. He fears being told, once too often, that the burning was a gift, and beginning to believe it.
+He wants, desperately, to be worthy. He wants company at supper.
 
 :::gm
+He fears being told, once too often, that the burning was a gift, and beginning to believe it.
+
 On a night of the red moon, Iosune saw Seraphine's eyes go fully red and heard a voice that wasn't hers say his name. He has not slept since. He is terrified, and can't tell anyone. **Beat.** In session 4 he is the inside man: if the PCs are kind to him, he becomes their way in to the House's back rooms. In session 7 he is their warning when the faithful march. He wants out, and has no one to say so to.
 :::

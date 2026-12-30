@@ -59,7 +59,7 @@ The Smokes, a growing congregation, an unusual number of Hollowborn who can see 
 - **A vigil:** candles and chalk eyes on doors the night before a red moon.
 - **A kindness:** a free meal, a lost child returned, a debt forgiven.
 - **A march:** quiet crowds through the Smokes at midnight.
-- **A convert:** a soldier, a clerk, a child the party knows is suddenly smiling.
+- **A convert:** a soldier, a clerk, a child everybody knows is suddenly smiling.
 - **A cutting:** a Caller finds a dreamless charm on a sleeping soldier and cuts it off ([[A Dreamless Charm]]).
 
 :::gm

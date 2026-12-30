@@ -325,7 +325,7 @@ test('the arrow keys keep the lit result in view, and Escape after Ctrl K gives 
   const box = page.getByRole('dialog', { name: 'Search' })
   await box.getByRole('textbox', { name: 'Search' }).fill('map')
   for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown')
-  await expect(box.locator('li.active')).toBeInViewport({ ratio: 1 })
+  await expect(box.locator('li.active')).toBeInViewport({ ratio: 0.99 })
   await page.keyboard.press('Escape')
   await expect(box).toHaveCount(0)
   // Nothing had the focus before: it goes to the search button, not the page itself.

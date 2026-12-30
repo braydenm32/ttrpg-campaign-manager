@@ -83,6 +83,29 @@ test('sessions in a world with no campaign are a mistake the checker names', () 
   expect(read.problems.filter((p) => p.level === 'error').map((p) => p.message).join('\n')).toContain('no campaign')
 })
 
+test('stories, chapters, beasts, families and a quest’s steps are read from their files, and the checker names what is missing', () => {
+  const files = {
+    'world.md': WORLD.replace('sheets:\n', 'campaign:\n  name: One\n  description: Words.\nsheets:\n'),
+    'a/tale.md': page_('type: story\nname: A Tale\nplayers: true'),
+    'a/tale-1.md': page_('type: chapter\nname: One\nparent: tale\norder: 1\nsession: 1'),
+    'a/eel.md': page_('type: beast\nname: The Eel'),
+    'a/kin.md': page_('type: family\nname: The Kin'),
+    'a/job.md': page_('type: quest\nname: A Job\nsteps:\n  - Go.\ngmSteps:\n  - Find out why.\nrewards:\n  - 20 silver\ngmRewards:\n  - Trouble'),
+    'sessions/session-1.md': '---\nnumber: 1\ntitle: One\n---\n\nA plan.\n',
+  }
+  const read = parseExampleFiles(files, [])
+  expect(read.problems).toEqual([])
+  const page = (key: string) => read.content.pages.find((p) => p.key === key)!
+  expect(['tale', 'tale-1', 'eel', 'kin', 'job'].map((k) => [page(k).type, page(k).kind])).toEqual([['custom', 'story'], ['custom', 'chapter'], ['custom', 'beast'], ['custom', 'family'], ['quest', undefined]])
+  expect([page('tale-1').parent, page('tale-1').order, page('tale-1').session, !!page('tale-1').players]).toEqual(['tale', 1, 1, false])
+  expect(page('job')).toMatchObject({ steps: ['Go.'], gmSteps: ['Find out why.'], rewards: ['20 silver'], gmRewards: ['Trouble'] })
+  // A chapter in no story, in a page that isn't one, or of a session there isn't; steps on something that isn't a quest.
+  const bad = parseExampleFiles({ ...files, 'a/lost.md': page_('type: chapter\nname: Lost\norder: 1'), 'a/tale-1.md': page_('type: chapter\nname: One\nparent: job\norder: 1\nsession: 4'), 'a/eel.md': page_('type: beast\nname: The Eel\nsteps:\n  - Swim.') }, [])
+  const said = bad.problems.map((p) => p.message).join('\n')
+  for (const words of ['A chapter needs a "parent"', 'isn\'t a story', 'only shows on a quest']) expect(said).toContain(words)
+  expect(said).toContain('4')
+})
+
 async function freshContext(browser: Browser) {
   const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
   await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
@@ -189,6 +212,22 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     await expect(realms.filter({ hasText: 'The Free Towns' })).toHaveCount(0)
     await expect(realms.filter({ hasText: 'The Cairnfolk' })).toHaveCount(1)
 
+    // The digest's additions (4.3a): a story in two chapters, a family whose tree is found from its people's own pages, a beast and a table.
+    await open(page, `${w}/stories`)
+    await expect(page.locator('main')).toContainText('The Girl Who Pinched It Out')
+    await expect(page.locator('main')).toContainText('2 chapters')
+    await open(page, `${w}/web?view=family`)
+    for (const name of ['Ambrose Millward', 'Edda Millward', 'Corra Millward']) await expect(page.locator('main')).toContainText(name)
+    await open(page, `${w}/p/the-millwards-of-the-toll-keep`)
+    await expect(page.locator('.entity-head .kicker')).toContainText('Family')
+    await expect(page.locator('main').getByRole('link', { name: 'The Toll Keep' }).first()).toBeVisible()
+    await expect(page.locator('main')).toContainText('He never sent it')
+    await open(page, `${w}/p/the-weir-eel`)
+    await expect(page.locator('.entity-head .kicker')).toContainText('Beast')
+    await expect(page.locator('main')).toContainText('There was never an eel')
+    await open(page, `${w}/p/what-is-in-the-pot`)
+    await expect(page.getByRole('button', { name: 'Roll on What Is in the Pot?' })).toBeVisible()
+
     // Vael Ardith is still the main example, opens beside it, and stays a campaign world.
     await page.goto('/')
     await expect(page.locator('.shelf.examples').getByRole('button', { name: /Meridew/ })).toHaveCount(1)
@@ -206,6 +245,15 @@ test('Meridew opens from the shelf as a worldbuilding world, and shows each worl
     await open(page, `${w}/p/what-really-happened-to-the-bees`)
     await expect(page.locator('main')).not.toContainText('Maelis tells her council')
     await expect(page.getByRole('heading', { name: 'What Really Happened to the Bees', level: 1 })).toHaveCount(0)
+    await open(page, `${w}/p/the-weir-eel`)
+    await expect(page.locator('main')).toContainText('Nobody has. The League offered')
+    await expect(page.locator('main')).not.toContainText('There was never an eel')
+    await expect(page.locator('main')).not.toContainText('fenwives')
+    await open(page, `${w}/p/the-millwards-of-the-toll-keep`)
+    await expect(page.locator('main')).toContainText('By having barley when nobody else did')
+    await expect(page.locator('main')).not.toContainText('He never sent it')
+    await open(page, `${w}/stories`)
+    await expect(page.locator('main')).toContainText('The Girl Who Pinched It Out')
     await open(page, `${w}/maps/${vale.id}`)
     await expect(page.getByRole('group', { name: 'The map through time' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: /Realms/ })).toBeVisible()

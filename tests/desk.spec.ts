@@ -113,7 +113,7 @@ test('the strip’s main button follows the stage of the session in hand', async
     await expect.poll(() => here(page)).toBe(`${w}/s/${s1.id}?end=1`)
 
     // Nothing written yet: Planned, and the main button starts the prep; "Needs you" says so too.
-    await putBack(page, 'sessions', [[s1.id, { ...before!, notes: '', prep: undefined, startedAt: undefined }]])
+    await putBack(page, 'sessions', [[s1.id, { ...before!, notes: '', happened: '', prep: undefined, startedAt: undefined }]])
     await open(page, w)
     await expect(strip(page).locator('[data-stage]')).toHaveAttribute('data-stage', 'planned')
     await expect(strip(page).locator('.primary')).toHaveAttribute('data-next', 'prep')

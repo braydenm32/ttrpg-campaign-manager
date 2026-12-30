@@ -14,7 +14,7 @@ import type { Edit } from './playing'
  */
 
 /** Same rule as the player's HP tile (src/players/sheetGlance.tsx HP_KEY), which a page shares. */
-const HP_KEY = /^(hp|hit points|health)/i
+export const HP_KEY = /^(hp|hit points|health)/i
 
 /** Where a page keeps the hit points both sides use: the first one that isn't GM-only and has a number. */
 export function pageHpIndex(e: Entity) {

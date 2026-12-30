@@ -33,7 +33,7 @@ Small, silent and solemn, with one brown eye and one milky Hollowborn grey, a ch
 
 A vast shape under water. An eye the size of a lake, opening. Lately, a light above it, very small, in a cage.
 
-> (She hands a PC a scrap of slate with the picture on it, then points at the lantern on the hill, then at the picture. That's all.)
+> (She holds out a scrap of slate with the picture on it, then points at the lantern on the hill, then at the picture. That's all.)
 
 :::gm
 Sabe is a walking [[Sleeper Dreams]] table: each full Ember, her drawing gains a detail. After session 3: the crack. After session 5: a person with moth's wings standing in the light. After session 7: the cage, open, and nobody inside it. Her parents are Sleepless; the Widow is fond of her. The door-and-lamp she draws is not hers alone: Ilka Dunne, called Moth, drew the same picture on the Smokes' walls in 3006, when Sabe was about two, and it has run through the children there ever since ([[The Unlit Room]]). If the Sleepless march, Sabe walks at the front, asleep.

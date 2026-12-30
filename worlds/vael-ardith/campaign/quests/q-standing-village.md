@@ -41,23 +41,27 @@ At the end of the night of the full Ember, 16 Ashfall, when the Sleepless have g
 
 *Come and see the square before the moon is full again. They are going to cut the Salt Men out and Uncle Jeb will kill them. You were in the door. Cass, Ambercote, 212.*
 
-[[Ambercote]] is the village the rumour means, twenty miles out in the southern glass, where two hundred and twelve people stand fused where they stood on the night of Cinders and a dozen living graze goats in the lee of them. The cousins, asked, will say that much, and that the girl is eight, and that the headman is the quietest man they have ever been afraid of. The next full Ember is 9 Leafrot, and the campaign ends on it.
+[[Ambercote]] is the village the rumour means, twenty miles out in the southern glass, where two hundred and twelve people stand fused where they stood on the night of Cinders and a dozen living graze goats in the lee of them. The cousins, asked, will say that much, and that the girl is eight, and that the headman is the quietest man they have ever been afraid of. The next full Ember is 9 Leafrot.
 
 ### Steps
-1. **Get there.** A long day from the bridge by the Burned Mill fork and the glassland track, then south by a goat-track from [[Tally's Cut]]; or half a day from the Cut. Roll on Travellers on the Ash Road once on the road and the Ashenreach Encounters once on the glass.
+1. **Get there.** A long day from the bridge by the Burned Mill fork and the glassland track, then south by a goat-track from [[Tally's Cut]]; or half a day from the Cut.
 2. **The square.** Cass's tour. The rule: don't touch anybody. The two men in Salt Guard tabards at the square's eastern edge, who were never villagers.
 3. **Find out who is coming, and why.** Two crews of Glassers at Tally's Cut do not sleep, and mean to cut the two soldiers out of the glass at the next red moon.
 4. **Stop it.** Talk [[Jeb Marrowick]] down, which cannot be done once a pick is in the square; warn the crew off at the Cut, which can, with Ferrow Gant's help; or be in the square when they come, with Cass between the picks and the Salt Men, which is where she will be.
-5. **Stay a night.** At the full Ember the standing turn their heads east, all of them, and a Hollowborn in the square hears them.
+5. **Stay a night**, if you can bear to.
 
 ### Complications
 - The crews cannot be frightened, only reasoned with or stopped; they are gentle, certain, and twelve strong.
 - [[Vexa Glassjaw]] has forbidden the village to every Glasser on pain of the glass.
 - Jeb will not let a pick within a day of the square. Tick's sapper's tools count.
 - Cass wants to see the Smokes. The Widow wants to see Cass. The cousins have mentioned both to both.
-- The Salt Guard tabards: [[Ilse Marrow]] was the Salt Guard's supply clerk and knows the dead men's faces, if anyone thinks to draw them for her.
 
 :::gm
+### For the steps
+- **Getting there:** roll on Travellers on the Ash Road once on the road and the Ashenreach Encounters once on the glass. The campaign ends on the full Ember of 9 Leafrot.
+- **The tabards:** [[Ilse Marrow]] was the Salt Guard's supply clerk and knows the dead men's faces, if anyone thinks to draw them for her.
+- **The night:** at the full Ember the standing turn their heads east, all of them, and a Hollowborn in the square hears them.
+
 ### The truth
 The two crews are the Widow's Wakers ([[The Sleepless]]): a cult fanatic leading, the rest cultists, gentle and sure. She has told them the standing of Ambercote "hold the door", and that the two soldiers hold it hardest; they mean to carry them to the Rent's lip for her, and they believe the dead will thank them. Vexa does not know two of her crews are the Widow's: telling her is a way to stop them, and a way to get two crews killed.
 

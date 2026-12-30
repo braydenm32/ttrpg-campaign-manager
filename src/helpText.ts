@@ -662,7 +662,7 @@ export const HELP = {
   tableKit:
     'Table kit pops up everything you reach for mid-game at once: the turn order, the dice (with “Rolled real dice?” for a roll made at the table), your latest notes and your Bookmarks. The same button folds it away. Rolls and notes land in the same session as the Lectern’s, so nothing is lost when you go back.',
   oneHp:
-    'A player character’s hit points in the fight are the ones on their page: damage here shows on The party, the table screen and their phone, and when a player changes their HP on their phone it changes here. Only the HP detail players can see is used; one marked GM only stays on this list. Untick it to keep this list as your own scratch copy for the fight.',
+    'A player character’s hit points in the fight are the ones on their page: damage here shows on The party, the table screen and their phone, and when a player changes their HP on their phone it changes here. Only the HP detail players can see is used; one marked GM only stays on this list. A character with no HP detail keeps their number in this fight only: “Give them an HP detail” writes it on their page, where players can see it. Untick it to keep this list as your own scratch copy for the fight.',
   fightsWait:
     'Fights wait for you. A fight you planned and never fought goes on to the next session’s plan when you mark this one played (a scene card that had it keeps it), and a fight still going when the night ended carries on where it stopped. “Copy a fight from an earlier session” brings any fight you planned in this campaign back, fresh. In the HP column you can type dice, like 2d8+4, and each one rolls its own when the fight starts.',
   damageHelper:

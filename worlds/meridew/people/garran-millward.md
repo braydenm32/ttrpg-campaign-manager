@@ -16,9 +16,10 @@ fields:
   Home: The Toll Keep
 relations:
   - { to: corra-millward, kind: ancestor of, known: true, note: Six generations }
+  - { to: family-millward, kind: member of, known: true, note: The first }
 ---
 
-Garran Millward owned one mill on the Upper Mead when the bees left. Four years later he owned all nine, because he had barley when nobody else did and took the mills in payment. When the queen went into the lake he was the only man in the vale with a full granary and a plan.
+Garran Millward owned one mill on the Upper Mead when the bees left. Four years later all nine owed him, because he had barley when nobody else did and lent it at interest. When the queen went into the lake he was the only man in the vale with a full granary and a plan.
 
 He drew up [[The Weir-Lords' Charter]] with eight other millers, built [[The Toll Keep]] to shut the pass, [[Three Bridges]] to count what came through it, and then, at forty, began the work he is remembered for: [[The Great Weir]] ([[The Raising of the Great Weir]]). He named the town at its foot after himself and lived to see it rich.
 

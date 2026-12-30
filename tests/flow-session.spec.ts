@@ -488,7 +488,7 @@ test('two notes boxes: Plan before the game, What happened at the table, and the
     await shot(page, `notes-plan-${device}`)
 
     // At the table a quick note goes to What happened; the Plan is left as it was.
-    await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now() - 1000 })
+    await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now() - 1000, happened: '' })
     await open(page, `${w}/s/${s1.id}?end=1`)
     await expect(page.locator('#finish .end-steps')).toContainText('Write down what happened')
     await open(page, `${w}/s/${s1.id}/lectern?at=lectern-notes`)

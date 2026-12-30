@@ -51,7 +51,7 @@ Knowledge of the wards that the world forgot; the Ninth Stone itself; a few alli
 
 ### How they act
 - **A summons:** a Walker arrives at the Keep with a request that cannot wait.
-- **A warning:** the ground near the Rent hums, or a ward-song reaches the PCs in sleep.
+- **A warning:** the ground near the Rent hums, or a ward-song comes to sleepers.
 - **A gift:** old tools, a map, a name nobody remembers.
 - **A request:** to do something that sounds small and is not.
 

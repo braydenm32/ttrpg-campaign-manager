@@ -2,12 +2,12 @@
 type: lore
 name: Feasts, Fasts and Holy Days
 players: true
-summary: "Every holy day of the year with its date, who keeps it and what it looks like in Cinderford, and the five that fall inside the campaign."
+summary: "Every holy day of the year with its date, who keeps it and what it looks like in Cinderford, and the five that fall this autumn."
 aliases: [ the holy days, the feast days, Cinders Muster, Stake Day, Tally's Day, Eye-Night, Doorsnight ]
 tags: [ lore, calendar, customs ]
 fields:
   Year: "360 days; the first of every month is an Ironday, the thirtieth a Restday and Pallas dark"
-  Inside the campaign: "Cinders Muster 14 Ashfall; rent day 15 Ashfall; the Saint's Lamp 16 Ashfall and 9 Leafrot; the Unveiling 30 Ashfall; Doorsnight 1 Leafrot"
+  This autumn: "Cinders Muster 14 Ashfall; rent day 15 Ashfall; the Saint's Lamp 16 Ashfall and 9 Leafrot; the Unveiling 30 Ashfall; Doorsnight 1 Leafrot"
   Biggest in Cinderford: Cinders Muster, by a long way
 ---
 

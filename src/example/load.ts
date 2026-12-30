@@ -1,13 +1,14 @@
 import { lineLook } from '../mapLineKinds'
 import { readWhen } from '../mapTime'
-import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type Entity, type Pin, type Session, type World, type WorldCalendar, type WorldMap } from '../db'
-import type { ExampleContent, ExMap, ExPage } from './types'
+import { blankEntity, blankLectern, blankPrep, db, newId, type Asset, type CalDate, type CustomType, type Entity, type Pin, type Session, type SheetField, type World, type WorldCalendar, type WorldMap } from '../db'
+import type { ExampleContent, ExKind, ExMap, ExPage } from './types'
 import worldFile from '../../worlds/vael-ardith/world.md?raw'
 import meridewFile from '../../worlds/meridew/world.md?raw'
 import { formatDate } from '../calendar'
 import { loadInBackground } from '../worldLoading'
 import { myRole } from '../cloud/players'
 import { playerSheetsOf } from '../sheetSetup'
+import { coinsIn } from '../purse'
 
 const versionIn = (file: string) => Number(file.match(/^version:\s*(\d+)/m)?.[1] ?? 1)
 
@@ -127,6 +128,28 @@ export async function loadKitWorld(content: ExampleContent, onStep?: (words: str
   return worldId
 }
 
+/** The world's own kinds its files ask for (`type: beast`, `type: family`), with their ids, sheets and templates. */
+async function ownKinds(worldId: string, content: ExampleContent) {
+  const out = { types: [] as CustomType[], ids: {} as Partial<Record<ExKind, string>>, sheets: {} as Record<string, SheetField[]>, templates: [] as Entity[] }
+  const add = (word: 'beast' | 'family', kind: Omit<CustomType, 'id'>, sheet: SheetField[], template: (worldId: string, kindId: string) => Entity) => {
+    const type = { id: newId(), ...kind }
+    out.types.push(type)
+    out.ids[word] = type.id
+    out.sheets[`custom:${type.id}`] = content.world.sheets?.[word] ?? sheet
+    out.templates.push(template(worldId, type.id))
+  }
+  const has = (word: ExKind) => content.pages.some((p) => p.kind === word)
+  if (has('beast')) {
+    const { BEAST, BEAST_SHEET, beastTemplate } = await import('../beasts')
+    add('beast', BEAST, BEAST_SHEET, beastTemplate)
+  }
+  if (has('family')) {
+    const { FAMILY, FAMILY_SHEET, familyTemplate } = await import('../families')
+    add('family', FAMILY, FAMILY_SHEET, familyTemplate)
+  }
+  return out
+}
+
 async function addExample(key: ExampleKey | undefined, content: ExampleContent, drawArt: DrawArt): Promise<string> {
   const worldId = newId()
   const now = Date.now()
@@ -160,6 +183,10 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
   const date = (d?: CalDate) => d && { ...d, month: d.month - 1 }
 
   const ageIds = new Map(content.world.ages.map((a) => [a.key, newId()]))
+  // A beast or a family is one of the world's own kinds, made as its one button makes it (src/readyKind.ts):
+  // the kind, its sheet (the world file's own, if it writes one) and its template.
+  const kinds = await ownKinds(worldId, content)
+  const lines = (known: string[] | undefined, own: string[] | undefined) => [...(known ?? []).map((text) => ({ id: newId(), text, known: true })), ...(own ?? []).map((text) => ({ id: newId(), text }))]
   const entities: Entity[] = []
   for (const [i, p] of content.pages.entries()) {
     const e = blankEntity(worldId, p.type, p.name)
@@ -168,6 +195,8 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
     entities.push({
       ...e,
       id: id(p.key),
+      ...(p.kind ? { customType: kinds.ids[p.kind] ?? p.kind } : {}),
+      ...(p.kind === 'chapter' ? { storyOrder: p.order ?? i } : {}),
       summary: p.summary ?? '',
       body: p.body ?? '',
       gmNotes: p.gmNotes ?? '',
@@ -192,6 +221,8 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
         : {}),
       questStatus: p.questStatus ?? e.questStatus,
       threadUrgency: p.threadUrgency ?? e.threadUrgency,
+      ...(p.steps || p.gmSteps ? { objectives: lines(p.steps, p.gmSteps).map((x) => ({ ...x, done: false })) } : {}),
+      ...(p.rewards || p.gmRewards ? { rewards: lines(p.rewards, p.gmRewards).map((x) => ({ ...x, ...(coinsIn(x.text).length ? { coins: coinsIn(x.text) } : {}) })) } : {}),
       entries: p.entries ?? e.entries,
       heldBy: p.heldBy === 'party' ? 'party' : ref(p.heldBy),
       quantity: p.quantity,
@@ -203,6 +234,7 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
       updatedAt: now,
     })
   }
+  entities.push(...kinds.templates)
 
   // A setting with no campaign has no sessions either (the checker says so), and opens as a worldbuilding world.
   const campaignId = newId()
@@ -259,11 +291,15 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
   const w = content.world
   // The owner's own things, which players are never sent: the sheets, and the GM's own wants and hooks for each character.
   const gmHooks = Object.fromEntries(content.pages.flatMap((p) => (p.gmHooks?.length ? [[id(p.key), p.gmHooks.map((text) => ({ id: newId(), text, at: now }))]] : [])))
+  // The session a chapter draws on: the writer's own note, never on the chapter.
+  const storyNotes = Object.fromEntries(content.pages.flatMap((p) => (p.session !== undefined ? [[id(p.key), { session: sessionIds.get(p.session)! }]] : [])))
+  // The world file names a kind's sheet by its word; the app keeps it by the kind's id.
+  const sheets = w.sheets || kinds.types.length ? { ...Object.fromEntries(Object.entries(w.sheets ?? {}).filter(([k]) => k !== 'beast' && k !== 'family')), ...kinds.sheets } : undefined
   // A kit's card: the names it offers to change, by the pages' new ids (src/kit/KitCard.tsx).
   const kit = w.kit && { names: w.kit.names.map((n) => ({ id: id(n.page), what: n.what, role: n.role, ...(n.surprise ? { surprise: n.surprise } : {}) })) }
   const gmScreen =
-    w.sheets || kit || Object.keys(gmHooks).length
-      ? { pages: [], rolls: [], ...(w.sheets ? { sheets: w.sheets } : {}), ...(Object.keys(gmHooks).length ? { hooks: gmHooks } : {}), ...(kit ? { kit } : {}) }
+    sheets || kit || Object.keys(gmHooks).length || Object.keys(storyNotes).length
+      ? { pages: [], rolls: [], ...(sheets ? { sheets } : {}), ...(Object.keys(gmHooks).length ? { hooks: gmHooks } : {}), ...(Object.keys(storyNotes).length ? { storyNotes } : {}), ...(kit ? { kit } : {}) }
       : undefined
   const world: World = {
     id: worldId,
@@ -276,9 +312,10 @@ async function addExample(key: ExampleKey | undefined, content: ExampleContent, 
     ages: w.ages.map((a) => ({ id: ageIds.get(a.key)!, name: a.name, span: a.span, summary: a.summary })),
     safety: w.safety,
     partyCoin: w.partyCoin,
+    ...(kinds.types.length ? { customTypes: kinds.types } : {}),
     // Sheets live with the owner's own things, which players are never sent; what players get of them (headings, names) is beside the world.
     ...(gmScreen ? { gmScreen } : {}),
-    ...(w.sheets ? { playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets: w.sheets } }, entities) } : {}),
+    ...(sheets ? { playerSheets: playerSheetsOf({ gmScreen: { pages: [], rolls: [], sheets } }, entities) } : {}),
     // A kit is the GM's own world from the first moment: no example mark.
     ...(key ? { example: EXAMPLES[key].version } : {}),
     ...(!key || key === 'vael-ardith' ? {} : { exampleOf: key }),

@@ -2,12 +2,16 @@
 type: table
 name: Sayings, Oaths and Curses of the March
 players: true
-summary: "Thirty-odd things people in the Ashenreach say, who says them, and what they mean. Roll one into an NPC's mouth, or let a player pick one up."
+summary: "Thirty-odd things people in the Ashenreach say, who says them, and what they mean."
 aliases: [ sayings of the March ]
 tags: [ random, customs, sayings ]
 ---
 
-Roll when an NPC needs a mouth, or when a player asks what somebody meant. Each entry is the saying, who says it, and what it means. The oaths at the end are by people; nobody swears by another people's god and means it, except the soldiers, who swear by everyone's.
+:::gm
+Roll when an NPC needs a mouth, or when a player asks what somebody meant.
+:::
+
+Each entry is the saying, who says it, and what it means. The oaths at the end are by people; nobody swears by another people's god and means it, except the soldiers, who swear by everyone's.
 
 Some of these come from a story everyone knows ([[The Salt Feud]], [[The Hanging at Dunmeer]], [[The Ardmere Receipts]], [[The First Standing]], [[The Shellbacks Leave the Ness]]); most came out of nine years at [[The Last Candle]] and nobody can say who said them first, though Spoons will sell you a name.
 
