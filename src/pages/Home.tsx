@@ -16,6 +16,7 @@ import { AccountModal, useAuthSession } from '../cloud/auth'
 import { listMyMemberships, loadMemberWorld, memberWorldId, pendingInvite } from '../cloud/players'
 import { downloadCloudWorld, listCloudWorlds, type CloudWorld } from '../cloud/sync'
 import { worldPath } from '../paths'
+import { ReportButton, SUPPORT } from '../report'
 import { lastWorld } from '../install'
 import { toast } from '../undo'
 import { TextArea } from '../stretch'
@@ -394,6 +395,15 @@ function About() {
         Signing in is optional. An account, using your email{inApp() ? '' : ' or your Google account'}, lets you sync your worlds between your devices and invite players. The
         Warded Atlas only uses your sign-in to know who you are: your name and email address. It never posts anything or reads your contacts. See the{' '}
         <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> for details.
+      </p>
+      <h2>Something not working?</h2>
+      <p className="row wrap">
+        <ReportButton className="" about={{ kind: 'problem' }}>
+          Report a problem
+        </ReportButton>
+        <span>
+          or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+        </span>
       </p>
     </section>
   )

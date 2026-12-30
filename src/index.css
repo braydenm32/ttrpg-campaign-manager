@@ -1020,6 +1020,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 .player-list li { display: flex; justify-content: space-between; align-items: center; gap: .6em; border-bottom: 1px solid var(--border); padding: .35em 0; }
 .member-actions { gap: .4em; align-items: center; flex-wrap: wrap; }
 .member-name { overflow-wrap: anywhere; }
+/* (four buttons by a name now, so a narrow list puts them under it) */
+.player-list li:has(.member-actions > :nth-child(3)) { flex-wrap: wrap; }
+.player-list li:has(.member-actions > :nth-child(3)) > :first-child { flex: 1 1 14em; min-width: 0; }
 .rename-form { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
 .rename-form input { width: auto; flex: 1 1 10em; min-width: 8em; margin: 0; }
 .rename-form .error { flex-basis: 100%; margin: 0; }
@@ -1033,6 +1036,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 .player-notes .tabs { margin: 0; }
 .player-notes textarea { min-height: 8em; width: 100%; }
 .player-notes .note-meta { font-size: max(.8rem, .8em); color: var(--muted); }
+.note-links { display: inline-flex; flex-wrap: wrap; gap: 0 1.4em; }
+@media (pointer: coarse) { .note-links button.link { min-height: 44px; } }
 .scratchpad textarea { min-height: 18em; }
 .reveal-picker { display: flex; flex-wrap: wrap; gap: .3em .9em; align-items: center; }
 .reveal-picker label { display: inline-flex; flex-direction: row; gap: .3em; align-items: center; font-size: .9em; color: inherit; }
@@ -1308,6 +1313,13 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .about h2 + p, .about ul + h2 { margin-top: .4em; }
 .about ul { padding-left: 1.2em; }
 .about li { margin: .3em 0; }
+/* The Report form (src/reportForm.tsx), opened from About, a page, a player and an answer */
+@media (pointer: coarse) { .report-form summary { min-height: 44px; padding-block: .9em; } }
+.report-about { overflow-wrap: anywhere; }
+.report-sent { margin: .5em 0 0; display: grid; gap: .4em; }
+.report-sent dt { color: var(--muted); }
+.report-sent dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
+.report-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .92em; max-height: 45vh; overflow-y: auto; margin: .6em 0; padding: .7em .9em; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 /* The note on the opening page when the saved worlds can't be opened yet (src/startNote.ts). */
 .start-note { position: sticky; top: 0; z-index: 2000; display: flex; flex-wrap: wrap; gap: .6em 1em; align-items: center; justify-content: center; padding: .9em 16px; background: var(--panel, #fff); color: var(--text, #111); border-bottom: 2px solid var(--accent, #b8860b); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); font-size: 1.05rem; line-height: 1.45; }
 .start-note p { margin: 0; max-width: 46em; }
@@ -3437,6 +3449,10 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .room-foot button.link { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
 .room-leave { text-align: center; margin: .4em 0 1em; }
 .room-leave .leave-world { min-height: 44px; }
+/* (side by side with room between, and under each other when a phone is too narrow) */
+.room-leave, .report-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.6em; }
+.room-leave .leave-error { flex-basis: 100%; }
+.report-links { margin-top: 0; }
 /* Readers' “Also: Relationships” under People (18h): a fingertip's height on a touch screen. */
 @media (pointer: coarse) { .people-also a { display: inline-flex; align-items: center; min-height: 44px; } }
 .buy-count { display: inline-flex; align-items: center; gap: .4em; }

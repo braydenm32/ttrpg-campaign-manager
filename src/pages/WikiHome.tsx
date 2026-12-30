@@ -15,6 +15,7 @@ import { pagePath, typePath, worldPath } from '../paths'
 import { countByType, useVisibleMaps } from '../counts'
 import { HelpTipsToggle } from '../help'
 import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
+import { ReportButton } from '../report'
 
 /**
  * The front page of a world opened from a public wiki link: a tidy read-only wiki of everything the
@@ -140,6 +141,14 @@ export default function WikiHome({ world }: { world: World }) {
       </div>
       <p className="muted small wiki-footer">
         Made with the Warded Atlas. <WelcomeAgain worldId={worldId} label="How to read this world" />
+      </p>
+      <p className="small wiki-footer report-links">
+        <ReportButton className="link" about={{ kind: 'world', world }}>
+          Report this world
+        </ReportButton>
+        <ReportButton className="link" about={{ kind: 'problem' }}>
+          Report a problem
+        </ReportButton>
       </p>
       {/* A phone's reader has no More tab when there's nothing else to open (18h): the tips switch lives here. */}
       <div className="phone-only more-tips">

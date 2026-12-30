@@ -787,6 +787,18 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         blurb: 'How far the party’s name has spread.',
         keywords: 'fame infamy notoriety renown',
       },
+      // Buttons rather than a screen: at the foot of Me, and of a wiki's front page.
+      {
+        id: 'report',
+        label: 'Report a problem',
+        icon: Flag,
+        to: (f) => (f.viewer === 'wiki' ? w(f) : `${w(f)}?tab=me`),
+        who: readers,
+        searchOnly: true,
+        searchNames: ['Report this world'],
+        searchNote: 'At the foot of this screen: something that doesn’t work, or a world that shouldn’t be up. A page has “Report this page” in its More menu.',
+        keywords: 'report problem bug broken abuse complaint contact support help email rude safe',
+      },
     ],
   },
 ]

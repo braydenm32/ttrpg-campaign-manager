@@ -5,6 +5,8 @@ import { useAiSettings } from './ai/settings'
 import { useAiHidden } from './ai/hidden'
 import { Help } from './help'
 import { worldPath } from './paths'
+import { ReportButton, SUPPORT } from './report'
+import { appVersion } from './version'
 
 /**
  * World settings › Account: the account box (src/cloud/auth.tsx) laid out on the page: who is signed
@@ -48,6 +50,18 @@ export function AboutSettings({ worldId }: { worldId: string }) {
     <section id="settings-about" className="settings-about">
       <p>
         <strong>The Warded Atlas</strong> keeps your worlds on this device first, and in the cloud only when you switch sync on.
+      </p>
+      <p className="muted small">Version: {appVersion()}</p>
+      <h3 id="settings-report">
+        Something not working? <Help topic="report" />
+      </h3>
+      <p className="row wrap">
+        <ReportButton className="" about={{ kind: 'problem' }}>
+          Report a problem
+        </ReportButton>
+        <span className="muted small">
+          or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+        </span>
       </p>
       <ul className="settings-about-links">
         <li>

@@ -8,6 +8,7 @@ import { HistoryModal } from './History'
 import { useViewMode } from './viewMode'
 import { errorText } from './errorWords'
 import { partNotFetched, reloadToNewest } from './appUpdate'
+import { ReportButton } from './report'
 
 type Props = { children: ReactNode; resetKey?: string; whole?: boolean; quiet?: boolean; fallback?: ReactNode }
 
@@ -65,9 +66,9 @@ function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
             ? 'You’re offline, and this part of the Warded Atlas needs the internet the first time it is opened. Your worlds are safe on this device. Connect, then reload.'
             : part
               ? 'This part of the Warded Atlas couldn’t be opened: most often a new version has come out since this tab was opened. Your worlds are safe on this device. Reload fetches the new version.'
-          : 'Your worlds are safe on this device. Reloading usually fixes it. If it keeps happening, download a backup first, then email us what the message below says (the address is at the foot of the Terms of service).'}
+          : 'Your worlds are safe on this device. Reloading usually fixes it. If it keeps happening, download a backup first, then report it: the message below goes with it.'}
       </p>
-      <p className="row">
+      <p className="row wrap">
         {/* Onto the newest version: a plain reload opens the old one again from the offline copy, and fails again (CODE-4). */}
         <button
           className="primary"
@@ -99,6 +100,12 @@ function Crashed({ error, whole }: { error: Error; whole?: boolean }) {
           Download a backup of every world
         </button>
         {!whole && <PageHistoryOffer />}
+        {/* Offline or after an update there is nothing to report: the lines above say what to do. */}
+        {!closed && !part && (
+          <ReportButton className="" about={{ kind: 'problem', error: text }}>
+            Report a problem
+          </ReportButton>
+        )}
         <button onClick={() => navigator.clipboard?.writeText(text).catch(() => {})}>Copy the message</button>
         <label className="row small">
           <input type="checkbox" checked={withAudio} onChange={(e) => setWithAudio(e.target.checked)} />
