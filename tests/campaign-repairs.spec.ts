@@ -323,6 +323,8 @@ test.describe('a joined player', () => {
       online = true
       await leave()
       await expect(page).toHaveURL(/\/$/)
+      // The front page says it is done (LIVE-12).
+      await expect(page.getByText('You’ve left “The Test Marches”. It’s off this device.')).toBeVisible()
       expect(await getRecord(page, 'worlds', MEMBER_WORLD)).toBeUndefined()
       expect(await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.includes(id)), CLOUD_ID)).toEqual([])
     } finally {

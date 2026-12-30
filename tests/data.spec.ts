@@ -376,7 +376,7 @@ test('typing in a session’s notes in Markdown writing keeps every letter and t
     await open(page, `/w/${world.slug}/s/${s.id}?tab=notes`)
     const card = page.locator('section.wrap-card').filter({ has: page.getByRole('heading', { name: /What happened/ }) })
     await card.getByRole('button', { name: /Edit/ }).click()
-    const box = card.getByLabel('What happened', { exact: true })
+    const box = card.getByRole('textbox', { name: 'What happened', exact: true })
     await box.click()
     await box.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(6, 6))
     // In the middle of the text: the caret used to jump to the end after the first letter ("STARTm ENDiddle ").

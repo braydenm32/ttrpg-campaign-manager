@@ -349,11 +349,12 @@ test('a joined player: a welcome once (and back on asking), the X-card in reach,
     await expect(page.locator('main')).toContainText('The Archivist is a tool for the GM, so there’s nothing here for you.')
     await open(page, `/w/${copy.id}?tab=me`)
     await expect(page.getByRole('button', { name: 'Leave this world' })).toBeVisible()
-    // Leaving ends on the front page, which says it is done (LIVE-12).
-    const name = (await getRecord(page, 'worlds', copy.id))!.name as string
+    // With no connection (as here) leaving is refused, and the world stays (PLAYERS-4). A real leave, which ends on the
+    // front page saying it is done (LIVE-12), is in campaign-repairs.spec.ts, where a pretend server lets the player go.
     await page.getByRole('button', { name: 'Leave this world' }).click()
     await page.getByRole('dialog', { name: 'Leave this world?' }).getByRole('button', { name: 'Leave the world' }).click()
-    await expect(page.getByText(`You’ve left “${name}”. It’s off this device.`)).toBeVisible()
+    await expect(page.locator('.leave-error')).toContainText('you’re still in this world')
+    expect(await getRecord(page, 'worlds', copy.id)).toBeTruthy()
   } finally {
     await copy.remove()
   }
