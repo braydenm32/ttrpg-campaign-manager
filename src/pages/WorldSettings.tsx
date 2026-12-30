@@ -44,7 +44,7 @@ import {
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
-import { DraftText, Empty, Skeleton } from '../components'
+import { DraftText, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
@@ -60,6 +60,7 @@ import { AboutSettings, AccountSettings } from '../settingsAccount'
 import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 import { sure } from '../review'
 import { errorText } from '../errorWords'
+import { NotForPlayers } from '../NothingHere'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -162,7 +163,7 @@ export default function WorldSettings() {
   // A player's copy of someone else's world has no settings to change.
   if (world.shared) return <Navigate to={worldPath(worldId)} replace />
   // Previewing as a player: settings would show GM-only names, so switch back to change them.
-  if (!isGM) return <Empty>World settings are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="World settings are" />
   const update = (patch: Partial<World>) => db.worlds.update(worldId, { ...patch, updatedAt: Date.now() })
 
   // The calendar is set up on Date and time now; old links to it go there.

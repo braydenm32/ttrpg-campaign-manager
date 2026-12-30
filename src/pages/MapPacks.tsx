@@ -9,7 +9,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSession } from '../cloud/auth'
-import { Empty } from '../components'
 import { db, type MapPack, type PackPiece, type PackScene } from '../db'
 import { Help } from '../help'
 import { useWorld } from '../hooks'
@@ -25,6 +24,7 @@ import { useViewMode } from '../viewMode'
 import { errorText } from '../errorWords'
 import { glide } from '../jump'
 import { sure } from '../review'
+import { NotForPlayers } from '../NothingHere'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },
@@ -51,7 +51,7 @@ export default function MapPacks() {
   const waiting = useSyncExternalStore(packsWaiting.subscribe, packsWaiting.get)
 
   useEffect(() => void pullPacks().catch(() => {}), [user?.id])
-  if (!isGM) return <Empty>Map packs are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Map packs are" />
 
   const mine = new Set(packs.map((p) => p.id))
   const online = pieces.filter((p) => mine.has(p.packId)).reduce((n, p) => n + bytesOf(p), 0)

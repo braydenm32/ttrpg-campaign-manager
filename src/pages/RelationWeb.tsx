@@ -14,6 +14,7 @@ import { Graph, TreeStructure } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
+import { useNoCampaign } from '../building'
 import { forDevice } from '../onPhone'
 
 interface Edge {
@@ -32,6 +33,7 @@ type Pos = Record<string, { x: number; y: number }>
 export default function RelationWeb() {
   const { worldId } = useWorld()
   const { isGM, previewAs } = useViewMode()
+  const noGame = useNoCampaign()
   const { world } = useWorld()
   const entities = useVisibleEntities(worldId)
   const { owners } = useCharacterOwners(world)
@@ -139,7 +141,9 @@ export default function RelationWeb() {
             ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of” or the like.'
             : isGM
               ? 'No links yet. Open any page and use the Relationships box to say who knows, serves, loves or hates whom.'
-              : 'Your GM hasn’t shared any relationships yet.'}
+              : noGame
+                ? 'No relationships are public yet.'
+                : 'Your GM hasn’t shared any relationships yet.'}
         </Empty>
       ) : (
         <div className="web-layout">

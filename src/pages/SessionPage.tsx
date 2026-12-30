@@ -272,7 +272,7 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
         ]}
       />
       <p className="muted small wrap-intro">
-        After the game, top to bottom: your notes, the recording, the write-up, the players’ recap, then mark it played. <Help topic="wrapUp" />
+        After the game, top to bottom: your notes, the recording, the write-up{stage === 'played' ? ' and the players’ recap' : ', the players’ recap, then mark it played'}. <Help topic="wrapUp" />
       </p>
       {stage !== 'preparing' && stage !== 'planned' && <WrapProgress world={world} session={session} campaign={campaign} entities={entities} />}
       <NotesCard session={session} entities={entities} worldId={worldId} id="notes" box="happened" />
@@ -672,7 +672,7 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
         <p className="muted small">Session #{live.sessionNumber} is being recorded. Stop it there before starting another.</p>
       )}
       {!recordingSupported() ? (
-        <p className="muted">Recording isn't supported on this device or browser.</p>
+        <p className="muted">Recording isn’t supported on this device or browser.</p>
       ) : active ? (
         <>
           <div className="row">
@@ -692,7 +692,7 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
               setMark('')
             }}
           >
-            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Mark this moment (e.g. ‘party meets the lich’)" aria-label="Mark this moment" />
+            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Mark this moment (e.g. “party meets the lich”)" aria-label="Mark this moment" />
             <button><Ico as={BookmarkSimple} /> Mark</button>
           </form>
           {bookmarks.length > 0 && (
@@ -711,11 +711,11 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
             Ask everyone at the table before you record, and record only if they all agree (anyone under 18 needs a parent’s OK too). Tell them
             where it goes: the audio stays on this device unless you send it to AssemblyAI (a US company) for a transcript; the transcript, with
             who said what, syncs with the world, so any co-GM can read it; and Claude (Anthropic, also in the US) reads it if you ask for a recap.
-            In several Australian states it’s an offence to record a private conversation without everyone’s consent.
+            In many places it’s an offence to record a private conversation without everyone’s consent.
           </p>
           <span className="muted small">Keeps recording while you use the rest of the app, and saves as it goes.</span>
           <select value={source} onChange={(e) => setSource(e.target.value as RecordSource)} aria-label="What to record">
-            <option value="mic">In person: this device's microphone</option>
+            <option value="mic">In person: this device’s microphone</option>
             {systemAudioSupported() && <option value="mic+system">Online: microphone + call audio (Discord, Zoom…)</option>}
           </select>
           <button className="primary" onClick={start} disabled={!!live}>
@@ -725,7 +725,7 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
       )}
       {source === 'mic+system' && !active && (
         <p className="muted small">
-          You'll be asked what to share. Pick the browser tab or screen with your call, and turn on "Share audio".
+          You’ll be asked what to share. Pick the browser tab or screen with your call, and turn on “Share audio”.
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}

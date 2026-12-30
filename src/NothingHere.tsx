@@ -9,6 +9,8 @@ import { worldPath } from './paths'
 import { noteNotFound, useFrameContext } from './Sidebar'
 import { QuickSearch } from './search'
 import { useViewMode } from './viewMode'
+import { useBuilding, useNoCampaign } from './building'
+import { Empty } from './components'
 
 /** What wasn't found, for the card's heading: an address that goes nowhere, or a thing that isn't there. */
 export type Missing = 'address' | 'page' | 'map' | 'session' | 'campaign' | 'story' | 'world'
@@ -36,6 +38,8 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
   const { isGM } = useViewMode()
   const viewer = useFrameContext()?.facts.viewer ?? (world?.shared?.token ? 'wiki' : isGM ? 'gm' : 'player')
   const home = viewer === 'gm' ? 'the Desk' : viewer === 'wiki' ? 'the front page' : 'the Common Room'
+  // A world with no game has no GM to share anything (JOURNEYS-32).
+  const noGame = useNoCampaign()
   const [searching, setSearching] = useState(false)
   useEffect(() => noteNotFound(), [])
   if (what === 'world') return <WorldNotHere />
@@ -49,9 +53,11 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
           {thing
             ? viewer === 'gm'
               ? `It may have been deleted. Deleted things wait in Recently deleted, in World settings › Data and backups, where you can bring the ${thing} back.`
-              : `It may have been removed, or your GM hasn’t shared it with you yet.`
+              : noGame
+                ? 'It may have been removed, or it hasn’t been made public.'
+                : 'It may have been removed, or your GM hasn’t shared it with you yet.'
             : 'There’s nothing at this address. It may have been renamed or removed, or the link was mistyped.'}
-          {!thing && viewer !== 'gm' ? ' Some pages only appear once your GM reveals them.' : ''}
+          {!thing && viewer !== 'gm' ? ` Some pages only appear once ${noGame ? 'they are made public' : 'your GM reveals them'}.` : ''}
         </p>
         <div className="row wrap">
           <Link className="button primary" to={worldPath(worldId)}>
@@ -70,6 +76,21 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
       {searching && <QuickSearch worldId={worldId} world={world} onClose={() => setSearching(false)} />}
     </div>
   )
+}
+
+/**
+ * What stands in place of a GM's tool outside the GM's own view (`what`: “The Lectern is”, “Files are”).
+ * The world's owner previewing as a player is told the way back; a player or a wiki reader has no GM
+ * view to switch to (PLAYERS-17, LIVE-10), so they are only told it isn't theirs.
+ */
+export function NotForPlayers({ what }: { what: string }) {
+  const { world } = useWorld()
+  const building = useBuilding(world)
+  const noGame = useNoCampaign()
+  const many = what.endsWith(' are')
+  if (world?.shared) return <Empty>{`${what} ${many ? 'tools' : 'a tool'} for ${noGame ? 'whoever keeps this world' : 'the GM'}, so there’s nothing here for you.`}</Empty>
+  if (building) return <Empty>{`${what} yours alone, never your readers’. Go back to your view to use ${many ? 'them' : 'it'}.`}</Empty>
+  return <Empty>{`${what} a GM tool. Switch back to the GM view to use ${many ? 'them' : 'it'}.`}</Empty>
 }
 
 /** A world's id on the server, as the links for players carry it (src/groupPost.tsx, src/players/copyLink.tsx). */

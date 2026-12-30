@@ -16,6 +16,7 @@ import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } f
 import { saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
 import { sure } from '../review'
+import { NotForPlayers } from '../NothingHere'
 
 export default function Assets() {
   const { worldId } = useWorld()
@@ -38,7 +39,7 @@ export default function Assets() {
   const unusedCount = assets.filter(isUnused).length
   const total = assets.reduce((n, a) => n + a.size, 0)
   const { isGM } = useViewMode()
-  if (!isGM) return <Empty>Files are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Files are" />
   if (!stored) return <Skeleton />
 
   return (
