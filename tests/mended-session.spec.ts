@@ -53,6 +53,49 @@ const hiding = (words: string) => `${words} [[ZZHIDDEN Lord Vexis|the Stranger]]
 const pageRow = (worldId: string, id: string, more: Record<string, unknown>) =>
   ({ id, worldId, type: 'npc', name: id, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Row
 
+test('the players’ printed copies never show a hidden page’s name behind a link’s own words, or a GM-only passage: a session’s quotes, awards and featured pages, a campaign’s summary and keepsake', async ({ page, world }) => {
+  const s1 = world.session(1)
+  await open(page, `/w/${world.slug}`)
+  const vexis = pageRow(world.id, 'zz-print-vexis', { name: 'ZZHIDDEN Lord Vexis', visibility: 'gm' })
+  const shown = pageRow(world.id, 'zz-print-shown', { name: 'ZZ Shown', summary: hiding('Friend of') })
+  const secretOnly = pageRow(world.id, 'zz-print-quiet', { name: 'ZZ Quiet', summary: ':::gm\nZZHIDDEN only\n:::' })
+  const campaignId = (await getRecord(page, 'sessions', s1.id))!.campaignId as string
+  const hero = pageRow(world.id, 'zz-print-hero', { type: 'pc', name: 'ZZ Hero', campaignId, summary: hiding('Sworn to') })
+  await putBack(page, 'entities', [vexis, shown, secretOnly, hero].map((r) => [r.id, r] as [string, Row]))
+  const campaignWas = await patchRecord(page, 'campaigns', campaignId, { visibility: 'players' })
+  const before = await patchRecord(page, 'sessions', s1.id, {
+    visibility: 'players',
+    playedAt: 1,
+    recap: 'They crossed the river.',
+    entityIds: [shown.id, secretOnly.id],
+    highlights: [
+      { id: 'h1', kind: 'quote', text: hiding('I met'), who: '[[ZZHIDDEN Lord Vexis|the Stranger]]' },
+      { id: 'h2', kind: 'award', text: hiding('Duped by'), who: '[[ZZHIDDEN Lord Vexis|the Stranger]]' },
+      { id: 'h3', kind: 'award', text: 'Twice duped', who: '[[ZZHIDDEN Lord Vexis|the Stranger]]' },
+      { id: 'h4', kind: 'moment', text: hiding('A walk with') },
+    ],
+  })
+  const paper = page.locator('article')
+  try {
+    await open(page, `/w/${world.slug}/print/s/${s1.id}?copy=players`)
+    for (const words of ['I met the Stranger', 'Duped by the Stranger', 'A walk with the Stranger', '— the Stranger', 'ZZ Shown · Friend of the Stranger', 'ZZ Quiet']) await expect(paper).toContainText(words)
+    expect(await page.locator('body').innerText()).not.toMatch(/ZZHIDDEN|\[\[|:::/)
+    // The GM's own copy is as it was: their own words, whole.
+    await open(page, `/w/${world.slug}/print/s/${s1.id}`)
+    await expect(paper).toContainText('ZZHIDDEN passage')
+    for (const kind of ['c', 'k']) {
+      await open(page, `/w/${world.slug}/print/${kind}/${campaignId}?copy=players`)
+      for (const words of ['I met the Stranger', 'Duped by the Stranger', 'A walk with the Stranger']) await expect(paper).toContainText(words)
+      expect(await page.locator('body').innerText()).not.toMatch(/ZZHIDDEN|\[\[|:::/)
+    }
+    await expect(paper).toContainText('Sworn to the Stranger')
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, before]])
+    await putBack(page, 'campaigns', [[campaignId, campaignWas]])
+    await putBack(page, 'entities', [vexis, shown, secretOnly, hero].map((r) => [r.id, null] as [string, null]))
+  }
+})
+
 test('the players’ printed copy of a page, a table and a story leaves out what is hidden in a summary, a detail or a line; the GM’s own copy keeps it', async ({ page, world }) => {
   await open(page, `/w/${world.slug}`)
   const vexis = pageRow(world.id, 'zz-print-vexis', { name: 'ZZHIDDEN Lord Vexis', visibility: 'gm' })

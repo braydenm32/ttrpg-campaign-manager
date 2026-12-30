@@ -12,6 +12,9 @@ import { awardsByWinner, bookSessions, givenWords, keepsakeNumbers } from './kee
 import { useViewMode } from './viewMode'
 import './keepsake.css'
 
+/** A highlight's or a summary's words as the whole table may read them: no GM-only passage, and a link's own words, never the page behind them. */
+const plain = (text = '') => linkWordsOnly(stripForTable(text)).trim()
+
 /**
  * The campaign keepsake as a book (/print/k/<campaign>, always as players read it): see
  * src/keepsake.ts. The GM sees their draft words as players will get them; a player sees the words
@@ -60,7 +63,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
           <Num n={numbers.quotes} one="line quoted" many="lines quoted" />
           <Num n={numbers.awards} one="award given" many="awards given" />
           {numbers.mostSeen && <Fact label="Seen most often">{`${numbers.mostSeen.name}, in ${numbers.mostSeen.sessions} sessions`}</Fact>}
-          {numbers.mostAwarded && <Fact label="Most awards">{`${numbers.mostAwarded.name}, with ${numbers.mostAwarded.awards}`}</Fact>}
+          {numbers.mostAwarded && <Fact label="Most awards">{`${plain(numbers.mostAwarded.name)}, with ${numbers.mostAwarded.awards}`}</Fact>}
           {numbers.fallen.length > 0 && <Fact label="In memory of">{inWords(numbers.fallen)}</Fact>}
         </dl>
       </section>
@@ -88,7 +91,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
                   .filter((h) => h.kind !== 'award')
                   .map((h) => (
                     <li key={h.id} className={h.kind}>
-                      {h.kind === 'quote' ? `“${linkWordsOnly(h.text)}”${h.who ? ` — ${linkWordsOnly(h.who)}` : ''}` : linkWordsOnly(h.text)}
+                      {h.kind === 'quote' ? `“${plain(h.text)}”${h.who ? ` — ${plain(h.who)}` : ''}` : plain(h.text)}
                     </li>
                   ))}
               </ul>
@@ -102,11 +105,11 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
           <h2>The awards</h2>
           {awards.map(([who, list]) => (
             <div key={who}>
-              <h3>{linkWordsOnly(who)}</h3>
+              <h3>{plain(who)}</h3>
               <ul>
                 {list.map((a, i) => (
                   <li key={i}>
-                    {linkWordsOnly(a.text)} <span className="muted small">(session {a.session})</span>
+                    {plain(a.text)} <span className="muted small">(session {a.session})</span>
                   </li>
                 ))}
               </ul>
@@ -149,7 +152,7 @@ function PartyMember({ pc, epilogue, entities, world }: { pc: Entity; epilogue?:
           {pc.name}
           {pc.status === 'dead' && <span className="muted small"> · fallen</span>}
         </h3>
-        {pc.summary && <p className="lead">{linkWordsOnly(pc.summary)}</p>}
+        {plain(pc.summary) && <p className="lead">{plain(pc.summary)}</p>}
         {epilogue && (
           <>
             <h4>Epilogue</h4>

@@ -197,7 +197,9 @@ export function summaryFacts({ campaign, sessions, entities, calendar, gm }: { c
     if (inHand && (clues.length || scenes.length)) waiting = { session: inHand.number, clues, scenes }
   }
 
-  const lights = played.flatMap((s) => (s.highlights ?? []).map((h) => ({ ...h, session: s.number })))
+  // (for players without GM-only passages, and with a link's own words instead of the page behind it, awards too)
+  const forThem = (t: string) => plainLinks(stripForTable(t)).trim()
+  const lights = played.flatMap((s) => (s.highlights ?? []).map((h) => ({ ...h, ...(gm ? {} : { text: forThem(h.text), who: h.who && forThem(h.who) }), session: s.number })))
   const awards = new Map<string, { text: string; session: number }[]>()
   for (const h of lights)
     if (h.kind === 'award' && h.text.trim()) {
