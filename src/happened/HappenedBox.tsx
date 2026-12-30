@@ -256,7 +256,7 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
             </div>
             <label className="hap-field hap-note">
               <span>In a line (optional)</span>
-              <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="How it came about, in the timeline's words" />
+              <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="How it came about, in the timeline’s words" />
             </label>
           </div>
         </section>

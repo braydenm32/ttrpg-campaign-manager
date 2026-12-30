@@ -77,7 +77,7 @@ export function PrepSheet({ session, entities, worldId }: { session: Session; en
           <PlanList
             kind="scene"
             items={prep.scenes}
-            placeholder="Add a scene that might happen, e.g. ‘Ambush at the ford’"
+            placeholder="Add a scene that might happen, e.g. “Ambush at the ford”"
             doneLabel="Played"
             onEdit={(fn) => edit((p) => fn(p.scenes))}
             extra={{
@@ -105,7 +105,7 @@ export function PrepSheet({ session, entities, worldId }: { session: Session; en
             </h2>
             {prep.clues.length > 0 && <span className="muted small">{prepCounts(prep).clues.total}</span>}
           </div>
-          <PlanList kind="clue" items={prep.clues} placeholder="Add something the players could learn, e.g. ‘The mayor paid the bandits’" doneLabel="Found" onEdit={(fn) => edit((p) => fn(p.clues))} />
+          <PlanList kind="clue" items={prep.clues} placeholder="Add something the players could learn, e.g. “The mayor paid the bandits”" doneLabel="Found" onEdit={(fn) => edit((p) => fn(p.clues))} />
         </section>
       </div>
     </div>
@@ -332,7 +332,7 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
           setName('')
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New fight, e.g. ‘Bandits at the ford’" aria-label="New fight" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New fight, e.g. “Bandits at the ford”" aria-label="New fight" />
         <button disabled={!name.trim()}>
           <Ico as={Plus} /> Add
         </button>

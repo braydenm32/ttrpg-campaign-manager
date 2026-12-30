@@ -243,7 +243,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
         rows={2}
         value={question}
         maxLength={1000}
-        placeholder="Who did we meet in Cinderford?"
+        placeholder="Who have we met so far?"
         aria-label="Your question for the Archivist"
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => {

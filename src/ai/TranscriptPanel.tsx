@@ -398,7 +398,7 @@ function TranscriptView({
               <input
                 defaultValue={t.speakers?.[l] ?? ''}
                 list={`speakers-${recording.assetId}`}
-                placeholder={`Who is speaker ${l}? e.g. "Sam (Wren)"`}
+                placeholder={`Who is speaker ${l}? e.g. “Sam (Wren)”`}
                 onBlur={(e) => rename(l, e.target.value)}
               />
               <span className="muted">first says “{t.lines.find((x) => x.speaker === l)?.text.slice(0, 60)}…”</span>

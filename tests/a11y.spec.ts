@@ -315,7 +315,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await page.keyboard.press('Escape')
   results = await open_('player view')
   await results.locator('button', { has: page.locator('strong', { hasText: /^\s*Switch to Player view\s*$/ }) }).first().click()
-  await expect(page.getByText(/Player view: you're seeing only|Player view as/)).toBeVisible()
+  await expect(page.getByText(/Player view: you’re seeing only|Player view as/)).toBeVisible()
 })
 
 test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async ({ page, world }) => {

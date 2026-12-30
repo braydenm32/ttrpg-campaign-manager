@@ -162,7 +162,7 @@ function PlanJourney({ world, session, edit, tables }: { world: World; session: 
           </button>
         </p>
       )}
-      <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Where to? (Cinderford)" aria-label="Where to" />
+      <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Where to?" aria-label="Where to" />
       <div className="row wrap">
         <input className="hp-input" type="number" min={0} step="any" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="How far" aria-label="How far" />
         <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit">

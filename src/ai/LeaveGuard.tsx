@@ -7,6 +7,7 @@ import { hashRouting } from '../paths'
 import { anyWriting, clearJob, restoreJob, stopJob, useJobs } from './jobs'
 import { holdUp, setPending, usePending } from './leave'
 import { toast } from '../undo'
+import { forDevice } from '../onPhone'
 import './jobs.css'
 
 /**
@@ -103,7 +104,7 @@ export function ClaudeJobChips({ worldId }: { worldId: string }) {
         const short = j.status === 'writing' ? 'Claude writing…' : j.status === 'done' ? 'Claude done' : 'Claude problem'
         return (
           <span key={j.id} className={`claude-chip ${j.status}`}>
-            <Link to={j.href} title={`${j.title}: ${label} Click to go back to it.`}>
+            <Link to={j.href} title={forDevice(`${j.title}: ${label.replace('…', '')}. Click to go back to it.`)}>
               <Ico as={j.status === 'writing' ? PenNib : j.status === 'done' ? CheckCircle : Warning} />
               <span className="long">{label}</span>
               <span className="short">{short}</span>

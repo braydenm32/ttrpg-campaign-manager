@@ -538,10 +538,10 @@ function WorldShell() {
             <div className="player-banner preview-bar">
               <span className="not-phone">
                 {previewAs
-                  ? `Player view as ${previewAs.name}: what's revealed to everyone, plus what's just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
+                  ? `Player view as ${previewAs.name}: what’s revealed to everyone, plus what’s just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
                   : building
-                    ? "Reader view: you're seeing only what's public."
-                    : "Player view: you're seeing only what's been revealed to players."}
+                    ? "Reader view: you’re seeing only what’s public."
+                    : "Player view: you’re seeing only what’s been revealed to players."}
               </span>
               <span className="phone-only preview-words">{building ? 'Reader view' : 'Player view'}</span>
               <Part>

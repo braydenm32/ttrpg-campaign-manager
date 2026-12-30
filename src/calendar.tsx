@@ -122,7 +122,7 @@ export const CALENDAR_PRESETS: Record<string, { label: string; calendar: WorldCa
     calendar: {
       preset: 'custom',
       months: Array.from({ length: 12 }, (_, i) => ({ name: `Month ${i + 1}`, days: 30 })),
-      weekdays: ['Firstday', 'Seconday', 'Thirdday', 'Fourthday', 'Fifthday', 'Sixthday', 'Restday'],
+      weekdays: ['Firstday', 'Secondday', 'Thirdday', 'Fourthday', 'Fifthday', 'Sixthday', 'Restday'],
       era: '',
       moons: [],
       today: { year: 1, month: 0, day: 1 },

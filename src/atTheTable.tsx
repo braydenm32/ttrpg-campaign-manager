@@ -458,7 +458,7 @@ export function SignalButtons({ cloudId, who }: { cloudId?: string; who: string 
   return (
     <div className="signal-buttons">
       <div className="row wrap">
-        <button disabled={!cloudId} onClick={() => go('act')} title="Lets your GM know you have something you'd like to do, without interrupting">
+        <button disabled={!cloudId} onClick={() => go('act')} title="Lets your GM know you have something you’d like to do, without interrupting">
           <Ico as={HandWaving} /> I’d like to do something
         </button>
         <button disabled={!cloudId} onClick={() => go('break')} title="Asks your GM for a short break">

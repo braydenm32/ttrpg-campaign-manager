@@ -207,7 +207,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
           )}
           {pages.length > 0 && found(pages)}
           {!lines.length && !pages.length && (
-            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show ….' : 'Nothing found. Keep typing: a name, some dice, a panel, or a question.'}</p>
+            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show …' : 'Nothing found. Keep typing: a name, some dice, a panel, or a question.'}</p>
           )}
         </div>
       )}

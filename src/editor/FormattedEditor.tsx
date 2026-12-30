@@ -189,7 +189,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       wordsGuard(() => {
         if (Date.now() - refusedAt < 4000) return
         refusedAt = Date.now()
-        toast('That would have moved words into or out of a GM-only block, so nothing was changed. Cut and paste them, or use the block’s own button.')
+        toast('That would have moved words into or out of a GM-only passage, so nothing was changed. Cut and paste them, or use the passage’s own button.')
       }),
       // The last word on secrets: a change whose text wouldn't keep every line in the block it's shown
       // in (see serializeMarkdown) isn't made at all, so the editor never holds text it can't save.
@@ -198,7 +198,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
           if (!tr.docChanged || writeOut(tr.doc).safe) return true
           if (Date.now() - refusedAt >= 4000) {
             refusedAt = Date.now()
-            toast('That change would have moved the edge of a GM-only block, so it wasn’t made. Nothing you wrote was lost. To make it anyway, switch to Markdown.')
+            toast('That change would have moved the edge of a GM-only passage, so it wasn’t made. Nothing you wrote was lost. To make it anyway, switch to Markdown.')
           }
           return false
         },
@@ -728,7 +728,7 @@ class SecretView implements NodeView {
         onClose={() => act(closeSecret)}
         onShow={() => {
           act(unwrapSecret)
-          toast(this.around.secrets ? (kind === 'gm' ? 'Revealed: that passage is no longer GM only, so players can read it once the page is revealed. Undo, above the text, puts the block back.' : 'Revealed to all players: that passage is no longer for some characters only. Undo, above the text, puts the block back.') : 'The block is gone; its words stay in your notes.')
+          toast(this.around.secrets ? (kind === 'gm' ? 'Revealed: that passage is no longer GM only, so players can read it once the page is revealed. Undo, above the text, puts the passage back.' : 'Revealed to all players: that passage is no longer for some characters only. Undo, above the text, puts the passage back.') : 'The words are an ordinary part of your notes now.')
         }}
       />,
     )
@@ -806,25 +806,25 @@ function SecretHead({
                 {n} ×
               </button>
             ))}
-            {!pcs.length && !others.length && <span className="pm-secret-note">Add your players’ characters as Player Character pages to pick them here.</span>}
+            {!pcs.length && !others.length && <span className="pm-secret-note">Add your players’ characters as player character pages to pick them here.</span>}
           </>
         ) : (
           <>
             <Ico as={EyeClosed} /> <strong>Just for the player reading</strong>
           </>
         )}
-        <button type="button" className="ghost small pm-secret-show" title="Take the block away and keep its words, for everyone to read" {...keep} onClick={onShow}>
-          {around.secrets ? (kind === 'gm' ? (around.building ? 'Make public' : 'Reveal to players') : 'Reveal to all players') : 'Remove block'}
+        <button type="button" className="ghost small pm-secret-show" title="Open the passage up and keep its words, for everyone to read" {...keep} onClick={onShow}>
+          {around.secrets ? (kind === 'gm' ? (around.building ? 'Make public' : 'Reveal to players') : 'Reveal to all players') : 'Make it ordinary text'}
         </button>
       </div>
       {kind === 'for' && inGm ? (
-        <div className="pm-secret-warn">This secret is inside a GM-only block, so no player sees it. Move it out of the GM-only block to share it.</div>
+        <div className="pm-secret-warn">This secret is inside a GM-only passage, so no player sees it. Move it out of the GM-only passage to share it.</div>
       ) : kind === 'for' && !listed.length ? (
         <div className="pm-secret-warn">Nobody is picked yet, so no player sees this.</div>
       ) : null}
       {unclosed && (
         <div className="pm-secret-warn">
-          This block has no closing line (:::) in the text, so it runs to the end: everything after it is hidden too.{' '}
+          This passage has no closing line (:::) in the text, so it runs to the end: everything after it is hidden too.{' '}
           <button type="button" className="small" {...keep} onClick={onClose}>
             Close it here
           </button>

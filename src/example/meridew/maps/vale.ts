@@ -192,7 +192,7 @@ function vale(): Drawing {
   L('Skepstead', [SKEPSTEAD[0] + 4, SKEPSTEAD[1] + 16], 13, 'place', undefined, true)
   L('Lindenhall', [LINDENHALL[0] + 6, LINDENHALL[1] + 16], 13, 'place', undefined, true)
   L('Stiltwick', [STILTWICK[0] - 2, STILTWICK[1] + 15], 13, 'place', undefined, true)
-  L("Saint Orla's Abbey", [ABBEY[0] - 78, ABBEY[1] - 28], 13, 'place')
+  L("Saint Orla’s Abbey", [ABBEY[0] - 78, ABBEY[1] - 28], 13, 'place')
   L('Drowned Millward', [MILLWARD[0] - 76, MILLWARD[1] - 4], 12, 'place')
   L('the broken Weir', [WEIR[0] - 82, WEIR[1] - 34], 12, 'place')
   L('Cairn Hollow', [HOLLOW[0] + 6, HOLLOW[1] + 18], 12, 'place')

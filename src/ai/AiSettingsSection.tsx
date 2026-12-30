@@ -89,7 +89,7 @@ export function AiSettingsSection() {
                     ? 'Saving…'
                     : account.status === 'saved' && s.keysInAccount
                       ? 'Saved. Any device you sign in on gets them, and signing out takes them off that device again (putting back any keys it had of its own).'
-                      : 'No other user can read them, and they never go into worlds, backups or anything players see. They’re stored as plain text in the app’s database, which only Brayden (who makes the app) looks after, so set a spending limit with Anthropic.'}
+                      : 'No other user can read them, and they never go into worlds, backups or anything players see. They’re stored as plain text in the app’s database, which only the person who runs the app looks after, so set a spending limit with Anthropic.'}
             </span>
           </span>
         </label>

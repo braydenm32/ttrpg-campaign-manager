@@ -2088,7 +2088,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               </label>
               {(!under || battle) && (
                 <button type="button" onClick={() => commit({ ...drawing, seed: 1 + Math.floor(Math.random() * 99999) })}>
-                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline's wiggles"}
+                  {battle ? 'Redraw the uneven edges' : "Redraw the coastline’s wiggles"}
                 </button>
               )}
               {!city && (

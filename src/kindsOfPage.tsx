@@ -222,7 +222,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
                       <label className="row" title="A column on the party card, at the Lectern and on the campaign page">
                         <input type="checkbox" checked={!!x.party} onChange={() => change(i, { party: !x.party || undefined })} /> Party card
                       </label>
-                      <label className="row" title="A small chip on the combatant's line in the initiative order">
+                      <label className="row" title="A small chip on the combatant’s line in the initiative order">
                         <input type="checkbox" checked={!!x.turn} onChange={() => change(i, { turn: !x.turn || undefined })} /> Initiative line
                       </label>
                     </>

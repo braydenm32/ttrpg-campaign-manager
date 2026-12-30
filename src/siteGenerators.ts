@@ -310,7 +310,7 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
     if (open.length) here.push(`### Ways on\n${open.map(wayText).join('\n')}`)
     const gm: string[] = []
     if (hidden.length) gm.push(`${hidden.map(wayText).join('\n')}\n- Found by searching the wall (a hard check); it swings in on a pivot.`)
-    if (isTrap) gm.push(`**Trap:** ${pickOf(TRAPS)} (marked on your map; players don't see the mark).`)
+    if (isTrap) gm.push(`**Trap:** ${pickOf(TRAPS)} (marked on your map; players don’t see the mark).`)
     if (gm.length) here.push(`:::gm\n${gm.join('\n')}\n:::`)
     pages.push({
       key: `room-${room.n}`,
@@ -346,7 +346,7 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
     name: title,
     summary: `A dungeon of ${shown.length} rooms (and one hidden)`,
     body: [
-      `A dungeon of ${shown.length} rooms on 5 ft squares. Its map is in Atlas › Maps, with a pin on each room; each room has its own page here, with what's in it.`,
+      `A dungeon of ${shown.length} rooms on 5 ft squares. Its map is in Atlas › Maps, with a pin on each room; each room has its own page here, with what’s in it.`,
       `### Rooms\n${shown.map((x) => `- ${x.n}. ${x.kind.name}`).join('\n')}`,
       `:::gm\n${rooms.filter((x) => x.secret).map((x) => `- ${x.n}. ${x.kind.name}: behind a secret door; only you see it on the map until you show it.`).join('\n')}\n- The trap is in ${trapRoom.n}. ${trapRoom.kind.name}.\n:::`,
     ].join('\n\n'),
@@ -526,9 +526,9 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   }
   place('tavern', tavern)
   place('shop', shop)
-  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village's temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple })
+  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village’s temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple })
   pages.push(npc('priest', priest, 'temple'))
-  pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}'s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder })
+  pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}’s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder })
   pages.push(npc('elder-npc', { ...elder, role: `village elder (once ${withA(elder.role)})` }, 'elder'))
 
   return {
@@ -536,7 +536,7 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
     summary: `A village of about ${houses + 4} houses`,
     body: [
       `A village on the road, about ${houses + 4} houses round a market square with a well. Its map is in Atlas › Maps.`,
-      `### Places\n- [[${tavern.name}]], the tavern\n- [[${shop.name}]], the ${shop.summary.toLowerCase()}\n- The temple of ${god}\n- The elder's house: [[${elder.name}]]`,
+      `### Places\n- [[${tavern.name}]], the tavern\n- [[${shop.name}]], the ${shop.summary.toLowerCase()}\n- The temple of ${god}\n- The elder’s house: [[${elder.name}]]`,
       `:::gm\n**Trouble:** ${pickOf(VILLAGE_TROUBLE)}\n:::`,
     ].join('\n\n'),
     drawing,

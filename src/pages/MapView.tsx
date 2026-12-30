@@ -2769,7 +2769,7 @@ function PinDetails({
             <b>Scene:</b> {x.text}
             {sessionName && <span className="muted small"> · {sessionName}</span>}
           </span>
-          <button className="small" onClick={x.start} title="Start this scene at the Lectern: place, read-aloud text, who's here, the fight">
+          <button className="small" onClick={x.start} title="Start this scene at the Lectern: place, read-aloud text, who’s here, the fight">
             <Ico as={Play} /> Start
           </button>
         </p>

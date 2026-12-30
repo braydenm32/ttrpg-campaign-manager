@@ -112,7 +112,7 @@ export function generateTavern(coins: MenuCoins = MENU_COINS, menu?: Menu): Gene
   const beds = lodging(today, coins)
   const room = beds.length ? `${beds[beds.length > 2 ? 1 : 0].price} a night` : 'no beds'
   const body = [
-    `A tavern that's ${vibe}. Run by [[${keeper.name}]].`,
+    `A tavern that’s ${vibe}. Run by [[${keeper.name}]].`,
     menuMarkdown(today, coins),
     `### Patrons\n${patrons.map((p) => `- [[${p.name}]], ${withA(personWords({ manner: p.manner, role: p.role }))}`).join('\n')}`,
     // The heading is inside the passage: outside it, players and readers would see “Rumours” with nothing under it (WORLDBUILDING-11).
