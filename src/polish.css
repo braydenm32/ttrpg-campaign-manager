@@ -28,7 +28,7 @@
 /* ——— Progress clocks: each clock is a card, the same size as the rest ——— */
 .clocks-page .add-extra, .clocks-page .new-clock { margin-bottom: 1em; }
 .clock-list.clock-grid { grid-auto-rows: 1fr; gap: .8rem; }
-.clock-grid > .clock-row { position: relative; align-items: flex-start; padding: .8em 2.4em .8em .9em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.clock-grid > .clock-row { position: relative; align-items: flex-start; padding: .8em 2.4em .8em .9em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .clock-grid > .clock-row .clock-remove { position: absolute; top: .35em; right: .35em; }
 
 /* ——— World settings › Features: the switches and links line up in columns down the page ——— */

@@ -70,7 +70,7 @@
 .master-card-turn svg { flex: none; color: var(--here); font-size: 1.3em; }
 .master-full {
   flex: none; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 12px;
-  background: rgb(255 255 255 / .06); color: var(--ink); border: 1px solid var(--line); font-size: 1.3rem;
+  background: rgb(255 255 255 / .06); color: var(--ink); border: var(--edge-w) solid var(--line); font-size: 1.3rem;
 }
 
 /* ---------- the dock ---------- */
@@ -87,7 +87,7 @@
 .edge-left > .master-dock, .edge-right > .master-dock { flex-direction: column; }
 .master-dock-button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  width: 76px; min-height: 64px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--line);
+  width: 76px; min-height: 64px; padding: 6px 4px; border-radius: 14px; border: var(--edge-w) solid var(--line);
   background: rgb(255 255 255 / .05); color: var(--ink); font-size: .95rem; font-weight: 600; line-height: 1.1;
 }
 .master-dock-button svg { font-size: 1.6rem; }
@@ -117,7 +117,7 @@
   max-width: min(46rem, calc(100vw - 2 * var(--edge) - 220px)); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 22px rgb(0 0 0 / .45);
 }
 .edge-left .master-dock-options, .edge-right .master-dock-options { max-width: min(20rem, calc(100vw - 160px)); justify-content: flex-start; }
-.master-dock-options button { min-height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .35em; padding: .2em .8em; color: var(--ink); background: rgb(255 255 255 / .05); border: 1px solid var(--line); border-radius: 10px; }
+.master-dock-options button { min-height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .35em; padding: .2em .8em; color: var(--ink); background: rgb(255 255 255 / .05); border: var(--edge-w) solid var(--line); border-radius: 10px; }
 .master-dock-options button:disabled { opacity: .45; }
 .master-dock-options .segmented { border-color: var(--line); border-radius: 10px; }
 .master-dock-options .segmented button { border: none; border-radius: 0; background: transparent; }
@@ -157,7 +157,7 @@
 .gm-corner-lock { min-height: 52px; display: inline-flex; align-items: center; gap: .4em; padding: 0 1em; border-radius: 14px; border: 2px solid var(--gold); background: transparent; color: var(--gold); font-weight: 700; font-size: 1.05rem; }
 .gm-corner-row {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 8px 14px; box-sizing: border-box; text-align: left;
-  border-radius: 14px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: var(--ink);
+  border-radius: 14px; border: var(--edge-w) solid var(--line); background: rgb(255 255 255 / .04); color: var(--ink);
 }
 .gm-corner-row > svg { flex: none; font-size: 1.7rem; }
 .gm-corner-row > span:not(.gm-corner-pill) { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

@@ -4,12 +4,12 @@
 .rep-measure { display: flex; align-items: baseline; gap: .5em; flex-wrap: wrap; }
 .rep-measure strong { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); }
 .rep-ladder { list-style: none; margin: 0 0 .4em; padding: 0; display: flex; flex-wrap: wrap; gap: .3em; }
-.rep-ladder li { font-size: max(.8rem, .85em); padding: .15em .6em; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+.rep-ladder li { font-size: max(.8rem, .85em); padding: .15em .6em; border: var(--line-w) solid var(--border); border-radius: 999px; color: var(--muted); }
 .rep-ladder li.lit { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .rep-ladder li[aria-current='step'] { font-weight: 600; }
 .rep-scale { display: flex; align-items: center; gap: .6em; }
 .rep-dots { display: inline-flex; gap: .35em; align-items: center; }
-.rep-dot { width: .8em; height: .8em; border-radius: 50%; border: 1px solid var(--border); background: transparent; }
+.rep-dot { width: .8em; height: .8em; border-radius: 50%; border: var(--line-w) solid var(--border); background: transparent; }
 .rep-dot.on { width: 1.05em; height: 1.05em; border-width: 2px; }
 .rep-dot.on.fame { background: var(--good); border-color: var(--good); }
 .rep-dot.on.infamy { background: var(--danger); border-color: var(--danger); }
@@ -38,7 +38,7 @@
 .rep-history-meta { gap: .2em .9em; align-items: center; margin-top: .15em; }
 .rep-add-note { gap: .6em; max-width: 44em; margin-top: .6em; }
 .rep-add-note .grow { flex: 1 1 14em; }
-.rep-char { margin: 1em 0; padding: .6em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; gap: .5em; }
+.rep-char { margin: 1em 0; padding: .6em .8em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; gap: .5em; }
 .rep-char-line { align-items: center; gap: .3em .8em; }
 .rep-char-label { display: inline-flex; align-items: center; gap: .35em; font-weight: 600; color: var(--heading); }
 .rep-char .rep-history { margin: 0; }

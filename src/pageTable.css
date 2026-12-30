@@ -5,11 +5,11 @@
 
 .page-table-columns {
   display: flex; flex-wrap: wrap; gap: .35em 1.1em; align-items: center;
-  margin: 0 0 .75rem; padding: .6em .8em; border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+  margin: 0 0 .75rem; padding: .6em .8em; border: var(--line-w) solid var(--border); border-radius: 8px; background: var(--panel);
 }
 
 /* (relative: the hidden “Only you see this” in a locked cell is clipped by the box, instead of making the whole page as wide as the table.) */
-.page-table .table-scroll { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.page-table .table-scroll { position: relative; overflow-x: auto; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .page-table table { width: 100%; border-collapse: collapse; }
 .page-table th, .page-table td { text-align: left; padding: .55em .75em; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: top; }
 .page-table tbody:last-child tr:last-child > * { border-bottom: none; }
@@ -46,7 +46,7 @@
 /* The Cards | Table switch on a list of pages. */
 .list-tools .list-view { margin-left: auto; }
 .list-tools .list-view a { padding: .35em .9em; text-decoration: none; color: var(--text); }
-.list-tools .list-view a.on { background: var(--accent); color: var(--accent-ink); }
+.list-tools .list-view a.on { background: var(--accent); color: var(--accent-ink); text-decoration: var(--on-line); }
 
 @media (pointer: coarse) {
   .page-table thead th .sort-by { min-height: 44px; }
