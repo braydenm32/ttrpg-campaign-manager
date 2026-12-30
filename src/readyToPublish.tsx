@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Eye } from '@phosphor-icons/react'
 import { db, isStoryPage, saveEntity, typeLabel, type Entity, type Pin, type Relation, type World } from './db'
+import { dropRevealDays } from './revealDates'
 import { Help } from './help'
 import { Ico } from './icons'
 import { TickBox, TickGroup } from './playersWillSee'
@@ -137,6 +138,8 @@ export function ReadyToPublish({ world, anchor }: { world: World; anchor?: boole
       revealAt?: number
       ties: string[]
     }[] = []
+    // (made public, a date they were waiting for has done its job, the day in the world too: src/revealDates.ts)
+    const daysBack = await dropRevealDays(world.id, [...shownIds])
     for (const id of new Set([...shownIds, ...tiesOn.keys()])) {
       const fresh = await db.entities.get(id)
       if (!fresh) continue
@@ -182,6 +185,7 @@ export function ReadyToPublish({ world, anchor }: { world: World; anchor?: boole
           updatedAt: Date.now(),
         })
       }
+      await daysBack()
       await db.transaction('rw', db.maps, db.pins, async () => {
         for (const id of mapIds) await db.maps.update(id, { visibility: 'gm' })
         for (const id of pinIds) await db.pins.update(id, { visibility: 'gm' })

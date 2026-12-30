@@ -1,7 +1,7 @@
-import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type World, type WorldMap } from './db'
 import { carriedOf, withCarried, type LightKind } from './mapLight'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
-import { fogChangedHere } from './fog'
+import { fogChangedHere, mapPictureIds } from './fog'
 import { hexAt, hexDistance, hexMiddle, readHexes, toPoint } from './hexGrid'
 import { drawnWidth, gridOf, tokenSize } from './mapSquares'
 import { nowDay, pinAt, playersPin } from './mapTime'
@@ -624,6 +624,20 @@ export function nameOnMap(t: { name: string; side: TokenSide }) {
   return t.side === 'pc' && first.length >= 3 ? first : name
 }
 
+/**
+ * Whether a token still goes by its page's own name for players: "Dannic Rook" for that page, or
+ * "Goblin 2" for the page "Goblin" (a second one, as the Lectern numbers them). A token the GM gave
+ * another name under "Players see" ("A stranger in a grey coat") is in disguise: players' screens are
+ * then given nothing that leads from the token to the page, not its id on the live link and not its
+ * picture inside the token (pinsForPlayers in src/cloud/liveMap.ts, MapView). A player character's
+ * token is never in disguise (its name can't be changed on the card).
+ */
+export function namedForPage(label: string, pageName: string | undefined) {
+  const a = label.trim().toLowerCase()
+  const b = (pageName ?? '').trim().toLowerCase()
+  return !!b && (a === b || (a.startsWith(`${b} `) && /^\d+$/.test(a.slice(b.length + 1))))
+}
+
 /** The combatant a token stands for in this fight: by its own combatant, else by its page when that page is one combatant's only. */
 export function fighterOf(t: Pick<Pin, 'entityId' | 'token'>, fighters: Combatant[]): Combatant | undefined {
   const own = t.token?.fighter ? fighters.find((c) => c.id === t.token!.fighter) : undefined
@@ -897,40 +911,271 @@ export async function convertSpots(place: TokenPlace, session: Pick<Session, 'id
 export { tokenForPlayers }
 
 /**
- * For the turn order players get (tableStateFor): which tokens stand for each combatant of a
- * session's fight, by the GM's ids, and only tokens players get (on a map they can see, marked for
- * them, outside the fog): so their screens can ring whoever's turn it is, and never learn of a token
- * they don't have.
+ * A name as a token's and a combatant's are compared: no capitals, one kind of quote mark, single
+ * spaces, punctuation as a space ("Glass-spider" is "glass spider"), no number at the end ("Goblin 2"),
+ * no "the" or "a" in front, and no plural "s" ("Goblins").
  */
-export async function fightTokens(session: Pick<Session, 'worldId' | 'lectern'> | undefined | null): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>()
+const plainName = (s: string) =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02BC`\u00B4']/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/(\p{L})(?=\p{N})|(\p{N})(?=\p{L})/gu, '$1$2 ')
+    .trim()
+/**
+ * One of a kind for many: "wolves" is "wolf", "witches" is "witch", "goblins" is "goblin". Only a key
+ * to compare by, the same for both names, so "knife" and "knives" are both "knif", "slave" and
+ * "slaves" both "slaf".
+ */
+const oneOf = (w: string) =>
+  w.length > 4 && w.endsWith('ves')
+    ? `${w.slice(0, -3)}f`
+    : w.length > 3 && (w.endsWith('fe') || w.endsWith('ve'))
+      ? `${w.slice(0, -2)}f`
+      : w.length > 4 && /(ch|sh|x|ss)es$/.test(w)
+        ? w.slice(0, -2)
+        : w.length > 3 && w.endsWith('s') && !w.endsWith('ss')
+          ? w.slice(0, -1)
+          : w
+const bareName = (s: string) =>
+  plainName(s)
+    .replace(/ \d+$/, '')
+    .replace(/^(the|an|a) (?=.)/, '')
+    .split(' ')
+    .map(oneOf)
+    .join(' ')
+
+/**
+ * Whether a token put down under one name and a combatant typed in under another could be the same
+ * creature: the same name (see bareName), or one name holding the other as whole words ("The Cold
+ * Captain" and "The Cold Captain of the Seventh"; "Spider" and "Glass-spider"), the shorter at least
+ * three letters. Only fightForPlayers asks, and only about a token players can't see that is tied to
+ * nobody: wrong one way it leaves a foe out of the players' turn order until the GM ties or shows the
+ * token (the Lectern says so on its row); wrong the other way it would name a hidden foe to the table.
+ */
+export function couldBeNamed(a: string, b: string) {
+  const x = bareName(a)
+  const y = bareName(b)
+  // (a name of signs alone, "🕷": only the very same signs)
+  if (!x || !y) return !plainName(a) && !plainName(b) && !!a.trim() && a.trim() === b.trim()
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.length >= 3 && ` ${long} `.includes(` ${short} `)
+}
+
+/**
+ * What a session's fight is to players, by its tokens (for the turn order they get, tableStateFor):
+ *  - `tokens`: which tokens stand for each combatant, by the GM's ids, and only tokens players get (on
+ *    a map they can see, marked for them, outside the fog, a foe in Party's view only while a character
+ *    sees it: foeSeenBy), so their screens can ring whoever's turn it is and never learn of a token
+ *    they don't have;
+ *  - `names`: what players call a combatant that has such a token: the token's own name (its "Players
+ *    see" box), never the combatant's, so a disguise on the map is the same disguise in the turn order;
+ *  - `unseen`: the foes and allies players have no way of knowing are there, so the turn order leaves
+ *    them out. Never a player character (its player is at the table), and never a combatant with no
+ *    token anywhere that could be it. Each with where and why, for the GM's own screen (the Lectern
+ *    says so in words). Two ways in:
+ *      1. it stands on a map as its own token (tied: see below) and has no token players get (ticked
+ *         Hidden, under the fog, out of sight, a day that hasn't come, on a map that is GM only);
+ *      2. it has no token of its own, and a token players can't get that is tied to nobody could be it
+ *         (`loose`): the same page, or a name that fits (couldBeNamed, against the token's "Players
+ *         see" name and its page's name). A token and a combatant made apart are not tied (a name
+ *         typed on the map and typed again at the Lectern, a `token.fighter` left from an earlier
+ *         fight, two combatants of one page), and "not tied" must never read as "no token". Each
+ *         such token players DO get speaks for one combatant it could be (the same name first, then
+ *         the others in the fight's order), so two goblins in view and one in hiding leave one of
+ *         three out, and a table with nothing hidden leaves nobody out.
+ *
+ * Tied: by the token's own `token.fighter`, on any map (it was put down for this very combatant); or
+ * by a page only one combatant has, which like the loose match counts only where players could be
+ * looking: on the maps players can open themselves (`visibility: 'players'`) and on the map on their
+ * screens now (`World.showing`, whoever may see that map). Both at once, never one in place of the
+ * other: showing another map mid-fight must not bring a hidden foe into the order. A token of the
+ * same page or name waiting on a map the GM keeps private and isn't showing says nothing about
+ * tonight's fight (and so one on a GM-only map that was shown is named again once it comes down).
+ *
+ * `without`: as it would be with those tokens, or that map, gone (wouldBeNamed).
+ */
+export type UnseenWhy = 'map' | 'hidden' | 'sight' | 'fog' | 'day'
+export interface Unseen {
+  /** The map the token is on, by its name. */
+  map: string
+  why: UnseenWhy
+  /** Not its own token: one tied to nobody that could be it. */
+  loose?: boolean
+}
+export interface FightSeen {
+  tokens: Map<string, string[]>
+  names: Map<string, string>
+  unseen: Map<string, Unseen>
+}
+
+const WHY_NOT: Record<UnseenWhy, string> = {
+  map: 'a map that is GM only',
+  hidden: 'ticked Hidden from players',
+  sight: 'out of the party’s sight',
+  fog: 'under the fog',
+  day: 'not there for players today',
+}
+
+/** Why a combatant is left out of the players' turn order, for the GM (the Lectern's line): the map by name and the true reason. */
+export const unseenWords = (u: Unseen) =>
+  u.loose ? `no token of its own, and one on “${u.map}” that could be it is tied to nobody in this fight (${WHY_NOT[u.why]})` : `token on “${u.map}”, ${WHY_NOT[u.why]}`
+
+/** The map on players' screens now ("Show this map (live)", or a map's picture shown): its id, whoever may see the map. */
+async function shownMapId(world: Pick<World, 'id' | 'showing' | 'spread'> | undefined): Promise<string | undefined> {
+  const s = world?.showing
+  if (!world || !s || world.spread || s.kind !== 'image' || !(s.mapId || s.live)) return undefined
+  if (s.mapId) return s.mapId
+  return s.assetId ? (await db.maps.where({ worldId: world.id }).toArray()).find((m) => mapPictureIds(m).includes(s.assetId!))?.id : undefined
+}
+
+export async function fightForPlayers(
+  session: Pick<Session, 'worldId' | 'lectern'> | undefined | null,
+  without: { pins?: ReadonlySet<string>; mapId?: string } = {},
+): Promise<FightSeen> {
+  const out: FightSeen = { tokens: new Map(), names: new Map(), unseen: new Map() }
   const fighters = session?.lectern?.combat?.combatants ?? []
   if (!session || !fighters.length) return out
-  const all = await db.pins.where({ worldId: session.worldId }).toArray()
+  const all = (await db.pins.where({ worldId: session.worldId }).toArray()).filter((p) => !without.pins?.has(p.id) && p.mapId !== without.mapId)
   const tokens = tokensOf(all)
   if (!tokens.length) return out
   const maps = new Map((await db.maps.bulkGet([...new Set(tokens.map((t) => t.mapId))])).flatMap((m) => (m ? [[m.id, m] as const] : [])))
-  const calendar = (await db.worlds.get(session.worldId))?.calendar
+  const world = await db.worlds.get(session.worldId)
+  const calendar = world?.calendar
   const now = nowDay(calendar)
+  // A tie by page alone, and a token tied to nobody, count only where players could be looking: the
+  // maps they can open themselves, and the map on their screens. Both, always: were a shown map to
+  // stand in for the others, showing any other map mid-fight would bring a hidden foe into the order.
+  const shown = await shownMapId(world)
+  const counts = (m: WorldMap) => m.visibility === 'players' || m.id === shown
+  const tied = <P extends Pin>(c: Combatant, list: P[], m: WorldMap) =>
+    list.find((t) => t.token?.fighter === c.id) ?? (counts(m) ? list.find((t) => fighterOf(t, fighters)?.id === c.id) : undefined)
+  // Every combatant that stands on some map as its own token, whoever may see it (where, and why players can't).
+  const onAMap = new Map<string, Unseen>()
+  // The tokens tied to nobody, on the maps that count: each could be a combatant made apart from it.
+  const lone: { t: Pin; got: boolean; at: Unseen }[] = []
   for (const [mapId, m] of maps) {
-    if (m.visibility !== 'players') continue
+    const there = tokens.filter((t) => t.mapId === mapId)
     // On a Party's view map, as the live pins have them: a shown foe in uncovered map that no character
     // sees isn't one players get (pinsForPlayers in src/cloud/liveMap.ts); if it can't be worked out, no foe.
-    const sight = partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
+    const open = m.visibility === 'players'
+    const sight = open && partyView(m) ? await sightNow(m, all.filter((p) => p.mapId === mapId)).catch(() => null) : undefined
     const unseen = (t: Pin) => sight !== undefined && isFoe(t) && !(sight && foeSeenBy(sight, m.fog)(t))
     // As players have them today (a token is no different from any pin there).
-    const here = tokens.flatMap((t) => {
-      if (t.mapId !== mapId || !tokenForPlayers(t, m.fog) || unseen(t)) return []
-      const q = playersPin(t, calendar)
-      const at = q && pinAt(q, calendar, now)
-      return at && tokenForPlayers(at, m.fog) ? [t] : []
-    })
+    const here = !open
+      ? []
+      : there.flatMap((t) => {
+          if (!tokenForPlayers(t, m.fog) || unseen(t)) return []
+          const q = playersPin(t, calendar)
+          const at = q && pinAt(q, calendar, now)
+          return at && tokenForPlayers(at, m.fog) ? [t] : []
+        })
+    const got = new Set(here.map((t) => t.id))
+    // Why players don't get a token, in the order a GM would look for it.
+    const why = (t: Pin): UnseenWhy =>
+      !open ? 'map' : t.visibility !== 'players' ? (m.fog?.unseen?.includes(t.id) ? 'sight' : 'hidden') : unseen(t) ? 'sight' : !tokenForPlayers(t, m.fog) ? 'fog' : 'day'
+    const taken = new Set<string>()
     for (const c of fighters) {
-      const t = tokenFor(c, here, fighters)
-      if (t) out.set(c.id, [...(out.get(c.id) ?? []), t.id])
+      const any = tied(c, there, m)
+      if (any) taken.add(any.id)
+      // (a reason on a map players can see comes before "the map is GM only" on another)
+      if (any && !got.has(any.id) && (!onAMap.has(c.id) || (onAMap.get(c.id)!.why === 'map' && open))) onAMap.set(c.id, { map: m.name, why: why(any) })
+      const t = tied(c, here, m)
+      if (!t) continue
+      taken.add(t.id)
+      out.tokens.set(c.id, [...(out.tokens.get(c.id) ?? []), t.id])
+      const name = t.label.trim().slice(0, 80)
+      if (name && !out.names.has(c.id)) out.names.set(c.id, name)
+    }
+    // (a second token of a page whose combatant already has one here stands for nobody either)
+    const own = (t: Pin) => !!t.token?.fighter && fighters.some((c) => c.id === t.token!.fighter)
+    if (counts(m)) for (const t of there) if (sideOf(t.token?.side) !== 'pc' && !own(t) && !taken.has(t.id)) lone.push({ t, got: got.has(t.id), at: { map: m.name, why: got.has(t.id) ? 'day' : why(t), loose: true } })
+  }
+  for (const c of fighters) if (c.side !== 'pc' && onAMap.has(c.id) && !out.tokens.has(c.id)) out.unseen.set(c.id, onAMap.get(c.id)!)
+  // The combatants with no token of their own (a defeated one too: its token may still lie there, and
+  // must not speak for another), against the tokens tied to nobody.
+  const apart = fighters.filter((c) => c.side !== 'pc' && !out.tokens.has(c.id) && !out.unseen.has(c.id))
+  if (!apart.length || !lone.some((l) => !l.got)) return out
+  const pages = new Map((await db.entities.bulkGet([...new Set(lone.flatMap((l) => (l.t.entityId ? [l.t.entityId] : [])))])).flatMap((e) => (e ? [[e.id, e.name] as const] : [])))
+  const namesOf = (t: Pin) => [t.label, t.entityId ? pages.get(t.entityId) : undefined].filter((n): n is string => !!n?.trim())
+  const same = (c: Combatant, t: Pin) => namesOf(t).some((n) => (plainName(n) ? plainName(n) === plainName(c.name) : n.trim() === c.name.trim()))
+  // The same page, or the same name but for a number, "the" or a plural ("Ghost Captain 1" and "Ghost Captain").
+  const close = (c: Combatant, t: Pin) => (!!c.entityId && t.entityId === c.entityId) || namesOf(t).some((n) => !!bareName(n) && bareName(n) === bareName(c.name))
+  const fits = (c: Combatant, t: Pin) => close(c, t) || namesOf(t).some((n) => couldBeNamed(n, c.name))
+  const free = new Set(lone.filter((l) => l.got))
+  const spoken = new Set<string>()
+  const speakFor = (test: (c: Combatant, t: Pin) => boolean) => {
+    for (const c of apart) {
+      if (spoken.has(c.id) || out.unseen.has(c.id)) continue
+      // (a token speaks only for its own side: an ally in view never vouches for a foe)
+      const l = [...free].find((x) => sideOf(x.t.token?.side) === c.side && test(c, x.t))
+      if (!l) continue
+      free.delete(l)
+      spoken.add(c.id)
     }
   }
+  const leftOut = (test: (c: Combatant, t: Pin) => boolean) => {
+    for (const c of apart) {
+      if (spoken.has(c.id) || out.unseen.has(c.id)) continue
+      const l = lone.find((x) => !x.got && test(c, x.t))
+      if (l) out.unseen.set(c.id, l.at)
+    }
+  }
+  // By the very name first (a token players get speaks for its namesake; a namesake of one they don't
+  // get is left out, whatever else is in view), then by page or the name but for a number, then by a
+  // name that only fits: a looser token in view ("Captain") never speaks for a foe whose closer token
+  // ("Ghost Captain") is one players don't get.
+  speakFor(same)
+  leftOut(same)
+  speakFor(close)
+  leftOut(close)
+  speakFor(fits)
+  leftOut(fits)
   return out
+}
+
+/** "Ada", "Ada and Bran", "Ada, Bran and Cole". */
+const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/**
+ * What to say before something that would name them is done (see wouldBeNamed): what players will then
+ * read, and the safe way out. `gone`: a token taken off the map, or a whole map deleted.
+ */
+export function namedWords(names: string[], gone: 'token' | 'map') {
+  const it = names.length === 1 ? 'it' : 'them'
+  const read = `players read ${it} in the turn order at once, on their phones and the table screen (by name, or as “Enemy 2” when ${names.length === 1 ? 'its page is' : 'their pages are'} GM only)`
+  return gone === 'token'
+    ? {
+        warn: `Players can’t see this token, and that is all that keeps ${listed(names)} out of the turn order they get. With it off the map, ${read}.`,
+        safe: `To keep ${it} secret, leave the token where it is until the fight is over, or mark ${it} defeated at the Lectern first.`,
+      }
+    : {
+        warn: `Tokens on this map that players can’t see are all that keeps ${listed(names)} out of the turn order they get. With the map deleted, ${read}.`,
+        safe: `To keep ${it} secret, delete the map after the fight is over, or mark ${it} defeated at the Lectern first.`,
+      }
+}
+
+/** A fight players are being told of: started, not marked played, someone still standing. */
+const fightIsOn = (s: Session) => !s.playedAt && !!s.lectern?.combat?.activeId && !!s.lectern.combat.combatants?.some((c) => !c.defeated)
+
+/**
+ * Before a token is taken off a map, or a map deleted: the combatants of a running fight that players
+ * aren't told of now (unseen: only that token keeps them out of the turn order) and would be once it
+ * is gone, because a combatant with no token is in the order as always. By the names the GM knows
+ * them by, for the question asked first (askFirst): nothing is changed here.
+ */
+export async function wouldBeNamed(worldId: string, without: { pins?: ReadonlySet<string>; mapId?: string }): Promise<string[]> {
+  const names: string[] = []
+  for (const s of (await db.sessions.where({ worldId }).toArray()).filter(fightIsOn)) {
+    const before = (await fightForPlayers(s)).unseen
+    if (!before.size) continue
+    const after = (await fightForPlayers(s, without)).unseen
+    for (const c of s.lectern!.combat.combatants) if (!c.defeated && before.has(c.id) && !after.has(c.id)) names.push(c.name.trim() || 'A combatant')
+  }
+  return [...new Set(names)]
 }
 
 // ---------- how hurt a token is (the live link only) ----------

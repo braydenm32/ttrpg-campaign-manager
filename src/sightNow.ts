@@ -2,7 +2,7 @@
  * What the party sees on a map in Party's view, kept in memory on the GM's device (Round 4): worked out
  * once for the map as it is, and again only when what it depends on changes, so every write that puts
  * a foe somewhere can ask "is this spot seen?" at once (src/partySight.ts, sightWrite), and so can what
- * players are sent (pinsForPlayers in src/cloud/liveMap.ts, fightTokens in src/mapTokens.ts).
+ * players are sent (pinsForPlayers in src/cloud/liveMap.ts, fightForPlayers in src/mapTokens.ts).
  *
  * What it depends on, as two fingerprints, neither of them the foes: `inputs` (the map's size, squares,
  * hexes and scale, the fog's doors and light, the party marker carrying a light, and each eye's spot,

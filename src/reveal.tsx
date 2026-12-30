@@ -3,6 +3,7 @@ import { Eye, EyeClosed, Lock, Television } from '@phosphor-icons/react'
 import { useReview, type Review } from './review'
 import { useWords, useWordsHere, wordsFor, type Words } from './building'
 import { buildingWorlds, db, saveEntity, type Entity, type Visibility, type World } from './db'
+import { dropRevealDays } from './revealDates'
 import { Help } from './help'
 import { Ico } from './icons'
 import { splitSecrets } from './Markdown'
@@ -147,10 +148,14 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
     // Undo has to take it out of the waiting list too, or opening the curtain would reveal it after all.
     const held = answer === 'show' && (await curtainDown(worldId))
     const undoShow = answer === 'show' ? await revealAndShow(worldId, before) : undefined
+    // Revealed, a date it was waiting for has done its job, the real one and the day in the world
+    // (src/revealDates.ts): both go, and Undo puts both back once the page is GM only again.
+    const daysBack = answer !== 'show' ? await dropRevealDays(worldId, [e.id]) : undefined
     if (answer !== 'show') await saveEntity({ ...before, visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
     toast(answer === 'show' ? revealShowNote(e.name, held) : words.building ? `“${e.name}” is public.` : `“${e.name}” revealed to players.`, async () => {
       if (undoShow) return undoShow()
-      await db.entities.update(e.id, { visibility: before.visibility, updatedAt: Date.now() })
+      await db.entities.update(e.id, { visibility: before.visibility, revealAt: before.revealAt, updatedAt: Date.now() })
+      await daysBack?.()
     })
   }
   const hide = async () => {

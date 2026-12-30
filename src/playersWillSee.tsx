@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Eye } from '@phosphor-icons/react'
 import { db, isStoryPage, saveEntity, typeLabel, type Campaign, type Entity, type World, type WorldMap } from './db'
+import { dropRevealDays } from './revealDates'
 import { Help } from './help'
 import { Ico } from './icons'
 import { pagesReveal, useReview, type Review } from './reveal'
@@ -138,6 +139,8 @@ export async function revealPicked(
   const ok = await ask({ title: `Reveal ${count(total, 'thing')} to players?`, see, kept: pickPages.length === 1 ? r.kept.map((k) => <><strong>{pickPages[0].name}</strong>: {k}</>) : r.kept, warn: r.warn, confirm: 'Reveal to players' })
   if (ok !== 'ok') return false
   const before: Entity[] = []
+  // (revealed, a date they were waiting for has done its job, the day in the world too: src/revealDates.ts)
+  const daysBack = pickPages.length ? await dropRevealDays(pickPages[0].worldId, pickPages.map((e) => e.id)) : undefined
   for (const e of pickPages) {
     const fresh = await db.entities.get(e.id)
     if (!fresh || fresh.visibility === 'players') continue
@@ -165,6 +168,7 @@ export async function revealPicked(
   after?.done?.()
   toast(`Revealed ${count(total, 'thing')} to players.`, async () => {
     for (const b of before) await db.entities.update(b.id, { visibility: b.visibility, revealAt: b.revealAt, updatedAt: Date.now() })
+    await daysBack?.()
     await db.transaction('rw', db.maps, db.campaigns, async () => {
       for (const id of mapsDone) await db.maps.update(id, { visibility: 'gm' })
       for (const id of campaignsDone) await db.campaigns.update(id, { visibility: 'gm' })

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
+import { dropRevealDays } from './revealDates'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { A_MAP, isLiveMap, LiveMap, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
@@ -292,9 +293,11 @@ export async function revealAndShow(worldId: string, page: Entity) {
   const before = await db.worlds.get(worldId)
   const wasHidden = page.visibility !== 'players'
   const isPage = (x?: Showing | null) => x?.kind === 'page' && x.entityId === page.id
+  let daysBack: (() => Promise<void>) | undefined
   /** Undo once it's out: the page hidden again if it was, and the handouts and what's on screen as they were. */
   const takeBack = async () => {
-    if (wasHidden) await db.entities.update(page.id, { visibility: page.visibility, updatedAt: Date.now() })
+    if (wasHidden) await db.entities.update(page.id, { visibility: page.visibility, revealAt: page.revealAt, updatedAt: Date.now() })
+    await daysBack?.()
     await db.worlds
       .where('id')
       .equals(worldId)
@@ -330,7 +333,11 @@ export async function revealAndShow(worldId: string, page: Entity) {
       })
     }
   }
-  if (wasHidden) await db.entities.update(page.id, { visibility: 'players', updatedAt: Date.now() })
+  // (revealed, a date it was waiting for has done its job: src/revealDates.ts; Undo puts it back)
+  if (wasHidden) {
+    daysBack = await dropRevealDays(worldId, [page.id])
+    await db.entities.update(page.id, { visibility: 'players', revealAt: undefined, updatedAt: Date.now() })
+  }
   await showToPlayers(worldId, { kind: 'page', title: page.name, entityId: page.id })
   return takeBack
 }

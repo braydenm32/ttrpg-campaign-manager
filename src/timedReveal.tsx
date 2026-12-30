@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { CalendarCheck, X } from '@phosphor-icons/react'
-import { db, type Entity, type World } from './db'
+import { db, type CalDate, type Entity, type World } from './db'
 import { CalDateInput, cleanCalendar, formatDate, toDays } from './calendar'
-import { setRevealOnDay } from './worldDate'
 import { Help } from './help'
 import { Ico } from './icons'
 import { revealDue } from './revealDue'
+import { settleRevealDates } from './revealDates'
 
 /**
  * Timed reveals: a GM-only page can carry a "reveal on" date (Entity.revealAt). From that moment
@@ -27,6 +27,8 @@ export async function revealDuePages(worldId: string) {
       }
       delete e.revealAt
     })
+  // And a page revealed some other way has no date left to wait for (src/revealDates.ts).
+  await settleRevealDates(worldId)
 }
 
 /** While a GM's world is open: on opening it, then once a minute. */
@@ -73,18 +75,45 @@ export function RevealOnChip({ entity: e, world }: { entity: Pick<Entity, 'id' |
   )
 }
 
+/** The same day in the world (or neither set). */
+export const sameDay = (a: CalDate | undefined, b: CalDate | undefined) => (!a || !b ? !a && !b : a.year === b.year && a.month === b.month && a.day === b.day)
+
 /**
  * In the page editor, for a GM-only page: the day it reveals itself. The world's date comes first
  * ("when the world reaches 20 Ashfall": it happens as you move the date, with the date's Undo, and the
  * day is kept with your GM screen so players never learn it); a real date and time is the second
  * choice (the server reveals it then, even with your app closed).
+ *
+ * Both are only the editor's draft (`value` and `day`, changed through `onChange` and `onDay`): this
+ * box writes nothing. The editor writes them on Save, after the reveal review (src/pages/EntityPage.tsx),
+ * so Cancel leaves no page on a timer.
  */
-export function RevealOnField({ value, onChange, world, pageId }: { value: number | undefined; onChange: (t: number | undefined) => void; world?: World | null; pageId?: string }) {
+export function RevealOnField({
+  value,
+  onChange,
+  day,
+  onDay,
+  world,
+  pageId,
+}: {
+  value: number | undefined
+  onChange: (t: number | undefined) => void
+  /** The day in the world, as the draft has it. */
+  day: CalDate | undefined
+  onDay: (d: CalDate | undefined) => void
+  world?: World | null
+  pageId?: string
+}) {
   const c = cleanCalendar(world?.calendar)
-  const day = pageId ? world?.gmScreen?.revealOn?.[pageId] : undefined
   const canWorld = !!world && !!pageId && !!c?.today
-  const [open, setOpen] = useState(value !== undefined || !!day)
-  const [real, setReal] = useState(value !== undefined || !canWorld)
+  // Until the GM chooses, it shows what the page has: open when there is a date, and the real date
+  // only when that is the one set or the world has no date of its own (worked out each time, since the
+  // world can arrive a moment after the editor opens, and a day already set must not stay folded away).
+  // (going from one kind of date to the other is a choice to keep the box open: the date it showed is gone, and it must not fold shut)
+  const [chosen, setOpen] = useState<boolean>()
+  const [chosenReal, setReal] = useState<boolean>()
+  const open = chosen ?? (value !== undefined || !!day)
+  const real = chosenReal ?? (value !== undefined || !canWorld)
   if (!open)
     return (
       <p className="reveal-on">
@@ -101,7 +130,7 @@ export function RevealOnField({ value, onChange, world, pageId }: { value: numbe
       aria-label="No reveal date"
       onClick={() => {
         onChange(undefined)
-        if (pageId && world && day) void setRevealOnDay(world.id, pageId, undefined)
+        onDay(undefined)
         setOpen(false)
       }}
     >
@@ -115,7 +144,7 @@ export function RevealOnField({ value, onChange, world, pageId }: { value: numbe
         <span className="small">
           <Ico as={CalendarCheck} /> Reveal to players when the world reaches
         </span>
-        <CalDateInput calendar={c!} value={day} onChange={(d) => void setRevealOnDay(world!.id, pageId!, d)} />
+        <CalDateInput calendar={c!} value={day} onChange={onDay} />
         {close}
         <Help topic="revealOn" />
         <span className="small muted">
@@ -125,7 +154,7 @@ export function RevealOnField({ value, onChange, world, pageId }: { value: numbe
               ? `In ${toDays(c!, day) - toDays(c!, c!.today!)} days of the world’s time. It happens when you move the date on.`
               : 'That day isn’t after today: pick a later one, or reveal it by hand.'}
         </span>
-        <button type="button" className="link small" onClick={() => (void setRevealOnDay(world!.id, pageId!, undefined), setReal(true))}>
+        <button type="button" className="link small" onClick={() => (onDay(undefined), setReal(true), setOpen(true))}>
           Use a real date and time instead
         </button>
       </div>
@@ -149,7 +178,7 @@ export function RevealOnField({ value, onChange, world, pageId }: { value: numbe
       <Help topic="revealOn" />
       <span className="small muted">{past ? 'That time has passed: players get it as soon as you save.' : 'Players get it then, even if your app is closed. Needs cloud sync and your players invited.'}</span>
       {canWorld && (
-        <button type="button" className="link small" onClick={() => (onChange(undefined), setReal(false))}>
+        <button type="button" className="link small" onClick={() => (onChange(undefined), setReal(false), setOpen(true))}>
           Use a date in the world instead
         </button>
       )}

@@ -512,14 +512,11 @@ test('tokens for the fight: put down tap after tap, dragged, a ring for whose tu
     await expect(tv.locator('.live-map .map-token.active .map-token-name')).toHaveText('Enemy 1')
     expect(await tv.locator('.players-screen').innerHTML()).not.toContain(secret.name)
 
-    // Under the fog (only the left third uncovered), a token isn't sent, nor said to stand for a turn.
+    // Under the fog (only the left third uncovered), a token isn't sent, and the foe it stands for is
+    // out of the turn order players get until they can see it (tests/turn-order-secrets.spec.ts).
     await patchRecord(page, 'maps', m.id, { fog: { on: true, shapes: [{ id: 'f1', mode: 'reveal', points: [[0, 0], [0, 250], [700, 250], [700, 0]] }] } })
     await open(page, `/w/${world.slug}/maps/${m.id}`)
-    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.tokens ?? null])).toEqual([
-      [pc.name, [ids['c-pc']]],
-      ['Enemy 1', null],
-      ['Goblin', null],
-    ])
+    await expect.poll(() => lastTable()?.combat?.order.map((t) => [t.name, t.tokens ?? null])).toEqual([[pc.name, [ids['c-pc']]]])
     await open(tv, `/screen/${world.slug}`)
     await expect(tv.locator('.live-map .map-token')).toHaveCount(1)
     // The GM still sees all three.

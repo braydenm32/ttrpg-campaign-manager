@@ -7,6 +7,7 @@ import { binCampaign, binFile, binMap, binSession, deletedNote } from './bin'
 import { db, type Asset, type Campaign, type Session, type WorldMap } from './db'
 import { useDeleteCheck } from './deleteCheck'
 import { formatBytes } from './hooks'
+import { namedWords, wouldBeNamed } from './mapTokens.ts'
 
 /**
  * Deleting a session, a campaign, a map or a file: each asks first with the app's own dialog
@@ -121,6 +122,10 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
       (await db.maps.where({ worldId: map.worldId }).filter((x) => x.id !== map.id && (x.imageId === map.imageId || underlayOf(x) === map.imageId)).count()) +
       (await db.entities.where({ worldId: map.worldId }).filter((e) => e.imageId === map.imageId).count())
     const ways = await db.pins.where({ worldId: map.worldId }).filter((p) => p.childMapId === map.id && p.mapId !== map.id).count()
+    // Tokens players can't see keep their combatants out of the turn order players get: with the map
+    // gone those combatants would be named to the table at once, so the question says so first.
+    const named = tokens ? await wouldBeNamed(map.worldId, { mapId: map.id }) : []
+    const naming = named.length ? namedWords(named, 'map') : undefined
     const yes = await ask({
       title: `Delete the map “${map.name}”?`,
       goes: [
@@ -129,7 +134,10 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
         tokens ? plural(tokens, 'token') : '',
         map.fog?.on ? 'Its fog of war' : '',
       ].filter(Boolean),
-      affects: ways ? { title: 'Changed until you restore it', lines: [`${plural(ways, 'pin')} on other maps ${ways === 1 ? 'stops' : 'stop'} opening this one`] } : undefined,
+      affects:
+        ways || naming
+          ? { title: 'Changed until you restore it', lines: [...(ways ? [`${plural(ways, 'pin')} on other maps ${ways === 1 ? 'stops' : 'stop'} opening this one`] : []), ...(naming ? [`${naming.warn} ${naming.safe}`] : [])] }
+          : undefined,
       stays: linked ? [`The ${linked === 1 ? 'page its pins open' : `${linked} pages its pins open`}`] : undefined,
       back: back(),
       restorable: true,

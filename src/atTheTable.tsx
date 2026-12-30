@@ -31,7 +31,7 @@ import { pagePath, worldPath } from './paths'
 import { askQuestion, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
-import { fightTokens } from './mapTokens.ts'
+import { fightForPlayers } from './mapTokens.ts'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
 import { stripForTable } from './Markdown'
@@ -66,17 +66,22 @@ export function TableHost({ world }: { world: World }) {
     [key],
   )
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: world.id }).toArray(), [world.id])
-  // The tokens players get that stand for each combatant (for the turn ring on their maps): looked at
-  // again whenever a token or a map changes, as well as the fight.
-  const tokens = useLiveQuery(() => fightTokens(session), [session])
+  // The tokens players get that stand for each combatant (for the turn ring on their maps, and the
+  // names they go by), and the foes and allies whose tokens players can't see, who stay out of the turn
+  // order: looked at again whenever a token or a map changes, as well as the fight.
+  // Each answer counts only for the very session it looked at: while a new one is being worked out the
+  // old answer still comes back, and it knows nothing of a foe just added whose token is hidden, so
+  // nothing is sent until the answer for this session is in.
+  const looked = useLiveQuery(async () => ({ at: session, seen: await fightForPlayers(session) }), [session])
+  const seen = looked && looked.at === session ? looked.seen : undefined
   const playing = usePlaying()
   // Characters players have claimed go by their names (as this device last heard, offline too).
   const { owners } = useCharacterOwners(world)
   const approved = [...owners].filter(([, o]) => !o.pending).map(([id]) => id)
   const claimedKey = approved.length ? approved.sort().join(',') : [...claimedCharacters(world.id)].sort().join(',')
   const claimed = useMemo(() => new Set(claimedKey ? claimedKey.split(',') : []), [claimedKey])
-  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && tokens !== undefined
-  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), tokens, claimed, system: systemOf(world, campaign) }) : null
+  const ready = session !== undefined && pages !== undefined && sounds !== undefined && campaign !== undefined && seen !== undefined
+  const state = ready && session && session.worldId === world.id ? tableStateFor(session, pages, [...sounds, ...playingUnsaved(playing, sounds)], playing, campaign ?? undefined, { curtain: !!world.screen?.curtain, conditions: conditionsFor(world, systemOf(world, campaign)), ...seen, claimed, system: systemOf(world, campaign) }) : null
   const json = ready ? JSON.stringify(state) : ''
   const latest = useRef<TableState | null>(null)
   useEffect(() => {
@@ -383,7 +388,9 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
 /** Whose turn it is, for players: the order, with them marked. */
 export function TurnOrder({ combat, mine }: { combat: NonNullable<TableState['combat']>; mine: Set<string> }) {
   const i = combat.order.findIndex((t) => t.id === combat.turnId)
-  const next = combat.order.length > 1 ? combat.order[(i + 1) % combat.order.length] : undefined
+  // In a turn that names nobody (it is the turn of one players can't see) nobody is "next" either: the
+  // list can't say where in the order the turn is without saying where the one they can't see stands.
+  const next = i >= 0 && combat.order.length > 1 ? combat.order[(i + 1) % combat.order.length] : undefined
   return (
     <div className="turn-order">
       <div className="muted small">Turn order · round {combat.round}</div>

@@ -321,7 +321,7 @@ export type CornerSpot = 'bottom-right' | 'bottom-left'
  * The round "GM" button and, once the PIN is right, the panel. `map` is the map shown (none: the ordinary
  * table screen, where the map's own tools aren't offered). `fight`: players are told of a fight, so Next
  * turn is offered; `turn` says whose turn it is in the words players are told it ("Now Wren, then Enemy 1";
- * none when that can't be worked out, as when the one whose turn it is has been marked defeated).
+ * none when the turn order names nobody, as in the turn of a foe players can't see).
  */
 export function GmCorner({
   world,

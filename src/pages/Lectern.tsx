@@ -47,6 +47,7 @@ import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../scene
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
+import { fightForPlayers, unseenWords } from '../mapTokens.ts'
 import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
@@ -938,7 +939,26 @@ function Initiative({
   // How this fight's turn order works: the game's own way, or the one the GM switched it to.
   const rule = fightRule(lectern.combat, system)
   const list = ordered(lectern.combat.combatants, foesWinTies(lectern.combat, system))
+  // The foes and allies left out of the turn order players get, because players can't see their tokens
+  // (the same sum the phones and the table screen are sent by): each row says so. Looked at again when
+  // who is in the fight (or what one of them is called) changes or a token or map does, never for a turn or a hit.
+  const fightKey = lectern.combat.combatants.map((c) => `${c.id}:${c.entityId ?? ''}:${c.side}:${c.name}`).join(',')
+  const worldId = world?.id
+  const unseen = useLiveQuery(
+    async () => (worldId && fightKey ? (await fightForPlayers({ worldId, lectern })).unseen : undefined),
+    // (the fight's own list is in the key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [worldId, fightKey],
+  )
   const up = list.filter((c) => !c.defeated)
+  // Why each is left out, in words under the list (a tablet shows no hover text): the map by name and
+  // the true reason, those with the same reason on one line.
+  const unseenLines = [
+    ...up.reduce((lines, c) => {
+      const u = unseen?.get(c.id)
+      return u ? lines.set(unseenWords(u), [...(lines.get(unseenWords(u)) ?? []), c.name]) : lines
+    }, new Map<string, string[]>()),
+  ]
   const withNumbers = numbered(rule)
 
   // On a laptop a foe just brought down keeps its row while the GM works in the list (SESSION-9).
@@ -1126,6 +1146,7 @@ function Initiative({
             key={c.id}
             c={c}
             heldDown={steady.held.has(c.id)}
+            unseen={c.defeated || !unseen?.has(c.id) ? undefined : unseenWords(unseen.get(c.id)!)}
             active={c.id === activeId}
             open={opened.has(c.id)}
             onToggle={() => setOpened((o) => (o.has(c.id) ? new Set([...o].filter((x) => x !== c.id)) : new Set([...o, c.id])))}
@@ -1143,6 +1164,27 @@ function Initiative({
           />
         ))}
       </ol>
+      {unseenLines.length > 0 && (
+        <div className="muted small unseen-note">
+          <p>
+            <Ico as={EyeSlash} /> Marked “Players don’t see”: players can’t see its token, so it is left out of the turn order they get until they can. While it is its turn their screens mark nobody as “now” or “next”, so they can
+            tell a turn is passing but not whose.
+          </p>
+          <ul>
+            {unseenLines.map(([words, names]) => (
+              <li key={words}>
+                <strong>{names.join(', ')}</strong>: {words}.
+              </li>
+            ))}
+          </ul>
+          {up.some((c) => unseen?.get(c.id)?.loose) && (
+            <p>
+              A token and a combatant made apart are matched by page or by name. To tie them for sure, make one from the other: “Add a token” on the map puts down tonight’s combatants, and “Put the tokens here into the fight” in the
+              map’s Tokens panel makes combatants of the tokens.
+            </p>
+          )}
+        </div>
+      )}
       <DownList down={down} change={change} edit={edit} />
 
       {list.length > 0 && (

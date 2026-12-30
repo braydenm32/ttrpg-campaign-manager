@@ -3,6 +3,7 @@ import { ArrowBendDownRight, Copy, DownloadSimple, Eye, Lock, Tag, Trash, X } fr
 import { useWords } from './building'
 import { CopyPagesDialog } from './copyPagesDialog'
 import { db, deleteEntity, restoreDeletedPage, saveEntity, type Entity, type PageVersion } from './db'
+import { dropRevealDays } from './revealDates'
 import { Help } from './help'
 import { Ico } from './icons'
 import { exportMarkdown } from './importers'
@@ -62,8 +63,13 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         confirm: words.building ? 'Make them public' : 'Reveal to players',
       })
       if (!ok) return
+      // (revealed, a date they were waiting for has done its job, the day in the world too: src/revealDates.ts)
+      const daysBack = hidden.length ? await dropRevealDays(hidden[0].worldId, hidden.map((e) => e.id)) : undefined
       const undo = await change(hidden, () => ({ visibility: 'players', revealAt: undefined }))
-      toast(words.building ? `${count(hidden.length)} made public.` : `${count(hidden.length)} revealed to players.`, undo(['visibility', 'revealAt']))
+      toast(words.building ? `${count(hidden.length)} made public.` : `${count(hidden.length)} revealed to players.`, async () => {
+        await undo(['visibility', 'revealAt'])()
+        await daysBack?.()
+      })
     })
   const hide = () =>
     run(async () => {

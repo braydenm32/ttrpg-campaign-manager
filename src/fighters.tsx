@@ -4,7 +4,7 @@ import { Ico } from './icons'
 import { rollDie } from './dice'
 import { removeWithUndo, toast, toastShowing } from './undo'
 import { keepHpRun, lastHpRun, type HpRun } from './lecternFight'
-import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, HandPointing, Flashlight } from '@phosphor-icons/react'
+import { Shield, DiceFive, Skull, CaretDown, DeviceMobile, EyeSlash, HandPointing, Flashlight } from '@phosphor-icons/react'
 import type { Combatant, LecternState } from './db'
 import { marksFor } from './sheetSetup'
 import { initiativeOrder } from './encounters'
@@ -284,6 +284,7 @@ export function Fighter({
   line,
   thresholds,
   heldDown,
+  unseen,
 }: {
   c: Combatant
   active: boolean
@@ -309,6 +310,12 @@ export function Fighter({
   thresholds?: { major: number; severe: number }
   /** A foe just brought down, kept in its row for now (src/lecternFight.ts): marked Down, its quick buttons off. */
   heldDown?: boolean
+  /**
+   * Left out of the turn order players get, because players can't see its token (fightForPlayers in
+   * src/mapTokens.ts): where that token is and why, in words (unseenWords). The row says so, so the GM
+   * knows; the words themselves are in the line under the list too, where a tablet can read them.
+   */
+  unseen?: string
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -389,6 +396,11 @@ export function Fighter({
           </span>}
           <strong className="combatant-name">{c.name}</strong>
           {heldDown && <span className="tag held-down-tag">Down</span>}
+          {unseen !== undefined && (
+            <span className="tag unseen-tag" title={`Left out of the turn order players get: ${unseen}.`}>
+              <Ico as={EyeSlash} /> <span>Players don’t see</span>
+            </span>
+          )}
           <Ico as={CaretDown} />
         </button>
         {onSpotlight && !active && (

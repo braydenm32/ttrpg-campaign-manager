@@ -10,7 +10,7 @@ import { Help } from './help'
 import { rollOnTable } from './tables'
 import { daysText, distanceText, OVERLAND, PACES, paceIn } from './mapMeasure'
 import { weatherFor } from './weather'
-import { moveWorldDate, weatherOn } from './worldDate'
+import { moveWorldDate, warnOfNames, weatherOn } from './worldDate'
 
 /**
  * Journeys at the Lectern (the Travel fold of Date and time): how far, how fast, then one click per
@@ -90,6 +90,7 @@ export async function skipToArrival(world: World, sessionId: string, j: Journey,
       await moved?.undo?.()
     },
   )
+  if (moved) await warnOfNames(moved.step.reveals)
 }
 
 /**
@@ -274,6 +275,7 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
     // A page whose day came, or a clock that moved on, is said, as every other change of date says it.
     const news = moved ? await dayNews(moved.step.reveals, moved.step.fills) : ''
     if (news) toast(`On the road: ${news}`, undo, 'Undo the day')
+    if (moved) await warnOfNames(moved.step.reveals)
     // The last day: the party is there, and its marker moves on the map.
     if (moving && (j.toId || j.toAt) && j.travelled + went >= j.distance - 1e-6) {
       const before = structuredClone((await db.sessions.get(session.id))?.lectern)
