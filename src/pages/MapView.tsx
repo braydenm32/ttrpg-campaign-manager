@@ -25,7 +25,8 @@ import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
 import { db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
-import { useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
+import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
+import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
 import { StatusBadge, statusIcon } from '../status'
 import { TextEditor } from '../TextEditor'
@@ -190,12 +191,24 @@ export default function MapView() {
   const map = useFromAddress('maps', mapId)
   // previewing as a player shows their copy of a map with secrets on it, already fogged when there is a
   // fogged copy (so the uncovered map never flashes up before the fog is laid over it)
-  const url = useAssetUrl(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
+  const { url, missing } = usePicture(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
 
   if (map === undefined) return null
   if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <NothingHere what="map" />
-  if (!url) return <div className="loading">Loading map…</div>
+  if (!url) return <MapWaits missing={missing} />
   return <MapEditor key={map.id} map={map} url={url} />
+}
+
+/** A map whose picture isn't here: still being read, still on its way, or not to come (a browser that keeps no pictures). */
+function MapWaits({ missing }: { missing: boolean }) {
+  const cant = useCantKeepPictures(missing)
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!missing) return
+    const timer = setTimeout(() => setLate(true), 8000)
+    return () => clearTimeout(timer)
+  }, [missing])
+  return <div className="loading">{cant ? CANT_KEEP_PICTURES : missing && late ? 'This map’s picture isn’t on this device. If it is still on its way, it shows here by itself.' : 'Loading map…'}</div>
 }
 
 function MapEditor({ map, url }: { map: WorldMap; url: string }) {
@@ -478,6 +491,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [reshape, setReshape] = useState<{ id: string; before: [number, number][]; stage: number }>()
   // (sliding the time bar onto another of its shapes ends the reshaping: "Put it back" belongs to the shape it began on)
   const reshaping = reshape && selected?.id === reshape.id && editingPin === reshape.id && stageAt(selected, calendar, t) === reshape.stage ? reshape : undefined
+  /** Its new bends, on the pin as it is saved: written from the pin as drawn, a “GM only” just ticked on one of its changes would be lost. */
+  const reshapeTo = (id: string, points: [number, number][]) => db.pins.where('id').equals(id).modify((p) => void Object.assign(p, movePatch(p, calendar, t, { points })))
   // "Pin on a map…" from a page: the next click on the map places a pin for that page.
   const placing = isGM ? entities.find((e) => e.id === params.get('place')) : undefined
   // The Pin tool's “Number rooms” (17c): click after click puts down the next number of the key.
@@ -1517,7 +1532,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             }}
             reshaping={!!reshaping}
             onReshape={(on) => setReshape(on && selected.points ? { id: selected.id, before: selected.points, stage: stageAt(selected, calendar, t) } : undefined)}
-            onPutBack={reshaping && reshaping.before !== selected.points ? () => void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: reshaping.before })) : undefined}
+            onPutBack={reshaping && reshaping.before !== selected.points ? () => void reshapeTo(selected.id, reshaping.before) : undefined}
             onKind={setLineKind}
             map={map}
             joins={joins}
@@ -2048,7 +2063,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 // a bend of a line dragged onto a pin joins it (the one bend that moved)
                 const was = selected.points ?? []
                 const next = selected.kind === 'line' && points.length === was.length ? points.map((q, i) => (q[0] !== was[i][0] || q[1] !== was[i][1] ? joined(q, selected.id) : q)) : points
-                void db.pins.update(selected.id, movePatch(selected, calendar, t, { points: next }))
+                void reshapeTo(selected.id, next)
               }}
             />
           )}

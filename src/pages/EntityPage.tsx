@@ -25,6 +25,7 @@ import { TableRoller } from '../tableRoller'
 import { SharedTableRoller } from '../atTheTable'
 import { URGENCY, useCampaigns, useWorldSessions } from '../threads'
 import { asPlayerSees, saveFileAsAsset, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
+import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { findBacklinks, Markdown } from '../Markdown'
 import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
@@ -143,6 +144,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const image = useAssetUrl(e.imageId)
+  const cantKeep = useCantKeepPictures()
   useNoteOpened(worldId, e.id)
   // People, places and groups wear their initials where a picture would be; quests, threads, events, lore and tables a type icon ("The Drowned Man" would read as "DM").
   // An example world's own guide (Start Here and the others): read as a guide, not a bare page (FIRSTRUN-8).
@@ -519,6 +521,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {!e.template && <SessionMentions entity={e} sessions={sessions} worldId={worldId} isGM={isGM} />}
         </div>
         <aside className="entity-side" id="page-details">
+          {cantKeep && e.imageId && !image && <p className="small muted">{CANT_KEEP_PICTURES}</p>}
           <div className="infobox">
             {image ? (
               <img className="portrait" src={image} alt={e.name} />

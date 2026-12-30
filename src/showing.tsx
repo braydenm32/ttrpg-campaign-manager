@@ -9,6 +9,7 @@ import { dropRevealDays } from './revealDates'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
+import { CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
@@ -764,6 +765,7 @@ export function ShowingView({
   // preview: the GM's arranging board, showing a page not revealed yet as players will see it once it is.
   const page = showing.kind === 'page' ? entities.find((e) => e.id === showing.entityId && (preview || e.visibility === 'players') && !(shared && e.secretForYou)) : undefined
   const pageImage = useAssetUrl(page?.imageId)
+  const cantKeep = useCantKeepPictures()
   // A picture that never arrives says so, rather than "Loading" forever.
   const [slow, setSlow] = useState<string>()
   useEffect(() => {
@@ -782,7 +784,7 @@ export function ShowingView({
         ) : withheld && maps ? (
           <p className="muted">This map has secrets on it now, so it isn’t on the table screen. Show it again from the map.</p>
         ) : (
-          <p className="muted">{slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
+          <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
         ))}
       {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
       {showing.kind === 'text' && !showing.cards && (
@@ -792,6 +794,7 @@ export function ShowingView({
         (page ? (
           <>
             {pageImage && <img src={pageImage} alt={page.name} />}
+            {!pageImage && page.imageId && cantKeep && <p className="muted">{CANT_KEEP_PICTURES}</p>}
             {page.summary && <p className="lead">{linkWordsOnly(page.summary)}</p>}
             <Markdown text={shared ? stripForTable(page.body) : page.body} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
           </>
