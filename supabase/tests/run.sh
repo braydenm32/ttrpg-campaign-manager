@@ -70,6 +70,29 @@ db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
 db -U supabase_admin -d postgres -c 'create database atlas13 owner postgres'
 db -U supabase_admin -d atlas13 -f "$here/stubs.sql"
 db -U postgres -d atlas13 -f "$here/invite_preview.sql"
+# The changes written on 30 December 2026, each on a fresh database with everything that was live before it.
+# Each may go live by itself, whichever others are in (its own comment says so).
+fresh() {
+  db -U supabase_admin -d postgres -c "create database $1 owner postgres"
+  db -U supabase_admin -d "$1" -f "$here/stubs.sql"
+}
+# Secret passages typed into a description, a summary or a detail; a token's facts; the link without the purse.
+fresh atlas14; db -U postgres -d atlas14 -f "$here/plain_box_passages.sql"
+fresh atlas15; db -U postgres -d atlas15 -f "$here/token_facts.sql"
+fresh atlas16; db -U postgres -d atlas16 -f "$here/link_without_purse.sql"
+# The pages under a session: those that came up in play.
+fresh atlas17; db -U postgres -d atlas17 -f "$here/pages_in_play.sql"
+# Shop prices, and one pile for two of the same (before and after the prices).
+fresh atlas18; db -U postgres -d atlas18 -v prices="$here/prices.json" -f "$here/shop_prices.sql"
+fresh atlas19; db -U postgres -d atlas19 -f "$here/shop_piles.sql"
+fresh atlas19b; db -U postgres -d atlas19b -v prices=1 -f "$here/shop_piles.sql"
+# Portraits named without the account number (before and after S11, when that is here).
+fresh atlas20; db -U postgres -d atlas20 -f "$here/portrait_names.sql"
+if [ -f "$here/../migrations/20261231204000_portraits_make_room.sql" ]; then
+  fresh atlas20b; db -U postgres -d atlas20b -v room=1 -f "$here/portrait_names.sql"
+fi
+# All of them in one order and in the other: the same server either way.
+PGPORT=$port PGHOST=$tmp sh "$here/any_order.sh"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
